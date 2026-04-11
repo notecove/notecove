@@ -59,6 +59,10 @@ export function useSmartFolderResults(smartFolderId: string | null) {
 
     const cleanup = window.electronAPI.smartFolder.onUpdated((data) => {
       if (!isActive) return;
+      if (data.smartFolderId !== undefined && data.smartFolderId !== smartFolderId) {
+        // Update is for a different smart folder — ignore
+        return;
+      }
       if (data.operation === 'delete' && data.smartFolderId === smartFolderId) {
         // Folder was deleted — clear state instead of reloading
         setItems([]);

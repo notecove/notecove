@@ -10,6 +10,7 @@ import { join, resolve } from 'path';
 import { mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 import { execSync } from 'child_process';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 const cliPath = resolve(__dirname, '..', '..', 'cli', 'dist', 'index.js');
 
@@ -22,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForSelector('body', { timeout: 10000 });
 
   // Wait for app to be fully ready including CLI server registration
-  await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 15000 });
+  await waitForEditorReady(page, { timeout: 15000 });
   // CLI server needs extra time to bind its socket after the UI loads — no observable signal for socket readiness
   await page.waitForTimeout(3000);
 });
@@ -198,7 +199,7 @@ test.describe('CLI Note Operations', () => {
     await noteListItem.click();
 
     // Wait for editor to load
-    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
+    await waitForEditorReady(page, { timeout: 5000 });
 
     // Verify content is actually in the editor (not empty)
     const editorContent = await page.locator('.ProseMirror').textContent();
@@ -228,7 +229,7 @@ test.describe('CLI Note Operations', () => {
 
     // Open the note
     await page.locator(`[data-note-id="${noteId}"]`).click();
-    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
+    await waitForEditorReady(page, { timeout: 5000 });
 
     // Verify original content
     let editorContent = await page.locator('.ProseMirror').textContent();
@@ -304,7 +305,7 @@ const x = 42;
 
     await page.waitForSelector(`[data-note-id="${noteId}"]`, { timeout: 5000 });
     await page.locator(`[data-note-id="${noteId}"]`).click();
-    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
+    await waitForEditorReady(page, { timeout: 5000 });
 
     // Verify structured content is present
     const content = await page.locator('.ProseMirror').textContent();
@@ -327,7 +328,7 @@ const x = 42;
 
     await page.waitForSelector(`[data-note-id="${noteId}"]`, { timeout: 5000 });
     await page.locator(`[data-note-id="${noteId}"]`).click();
-    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
+    await waitForEditorReady(page, { timeout: 5000 });
 
     const content = await page.locator('.ProseMirror').textContent();
     expect(content).toContain('Plain text note');
@@ -349,7 +350,7 @@ const x = 42;
 
     await page.waitForSelector(`[data-note-id="${noteId}"]`, { timeout: 5000 });
     await page.locator(`[data-note-id="${noteId}"]`).click();
-    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
+    await waitForEditorReady(page, { timeout: 5000 });
 
     const content = await page.locator('.ProseMirror').textContent();
     expect(content).toContain('Note from File');

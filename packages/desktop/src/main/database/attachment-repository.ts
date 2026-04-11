@@ -301,18 +301,12 @@ export class AttachmentRepository {
     const placeholders = attachmentIds.map(() => '?').join(',');
     const timestamp = Date.now();
 
-    await this.adapter.exec(
+    const result = await this.adapter.run(
       `UPDATE attachments SET deleted_at = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
       [timestamp, ...attachmentIds]
     );
 
-    // Return count of actually updated rows
-    const row = await this.adapter.get<{ count: number }>(
-      `SELECT COUNT(*) as count FROM attachments WHERE id IN (${placeholders}) AND deleted_at = ?`,
-      [timestamp, ...attachmentIds]
-    );
-
-    return row?.count ?? 0;
+    return result.changes;
   }
 
   /**
@@ -328,17 +322,11 @@ export class AttachmentRepository {
 
     const placeholders = attachmentIds.map(() => '?').join(',');
 
-    await this.adapter.exec(
+    const result = await this.adapter.run(
       `UPDATE attachments SET deleted_at = NULL WHERE id IN (${placeholders}) AND deleted_at IS NOT NULL`,
       attachmentIds
     );
 
-    // Return count of actually updated rows
-    const row = await this.adapter.get<{ count: number }>(
-      `SELECT COUNT(*) as count FROM attachments WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
-      attachmentIds
-    );
-
-    return row?.count ?? 0;
+    return result.changes;
   }
 }

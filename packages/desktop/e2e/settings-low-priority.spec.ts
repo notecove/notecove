@@ -11,6 +11,7 @@ import { test, expect, type Page } from './fixtures';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('Phase 2.6 Low Priority Settings', () => {
   test('should persist user settings (username and handle)', async ({
@@ -32,7 +33,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     });
 
     await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(window, { timeout: 10000 });
 
     // Open Settings dialog with Cmd+,
     await window.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
@@ -107,7 +108,7 @@ test.describe('Phase 2.6 Low Priority Settings', () => {
     });
 
     await window.waitForLoadState('domcontentloaded');
-    await window.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(window, { timeout: 10000 });
 
     // On macOS, we can't easily click menu items in E2E tests, so we test the keyboard shortcut
     // which is wired to the same handler as the menu item

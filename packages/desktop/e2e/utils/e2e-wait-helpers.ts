@@ -7,7 +7,8 @@
  * See ADR/testing/e2e-wait-primitives.md for usage guidance.
  */
 
-import { Page, expect } from '@playwright/test';
+import type { Page } from '../fixtures';
+import { expect } from '../fixtures';
 
 // ==================== Named Timing Constants ====================
 
@@ -252,7 +253,10 @@ export async function captureNoteIdForNewNoteWait(page: Page): Promise<() => Pro
  *   await menuItem.click();
  *   await page.waitForTimeout(300-500);
  */
-async function waitForContextMenuClosed(page: Page, options: WaitOptions = {}): Promise<void> {
+export async function waitForContextMenuClosed(
+  page: Page,
+  options: WaitOptions = {}
+): Promise<void> {
   const { timeout = 10000 } = options;
   const menu = page.locator('[role="menu"]');
   await expect(menu).toHaveCount(0, { timeout });

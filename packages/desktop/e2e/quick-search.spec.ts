@@ -3,11 +3,12 @@
  */
 
 import { test, expect } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('Quick Search Dialog', () => {
   test('should open with Cmd+O and close with Escape', async ({ page }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Open quick search with Cmd+O
     await page.keyboard.press('Meta+o');
@@ -23,7 +24,7 @@ test.describe('Quick Search Dialog', () => {
 
   test('should search for notes by title', async ({ page }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Open quick search
     await page.keyboard.press('Meta+o');
@@ -44,7 +45,7 @@ test.describe('Quick Search Dialog', () => {
 
   test('should close when clicking outside the dialog', async ({ page }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Open quick search
     await page.keyboard.press('Meta+o');
@@ -58,7 +59,7 @@ test.describe('Quick Search Dialog', () => {
 
   test('should show recently modified items when search field is empty', async ({ page }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Open quick search
     await page.keyboard.press('Meta+o');
@@ -75,7 +76,7 @@ test.describe('Quick Search Dialog', () => {
 
   test('should navigate results with arrow keys and select with Enter', async ({ page }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Open quick search
     await page.keyboard.press('Meta+o');

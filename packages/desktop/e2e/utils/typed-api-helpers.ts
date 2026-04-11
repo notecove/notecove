@@ -14,7 +14,7 @@
  *   const sds = await listSDs(page);
  */
 
-import { Page } from '@playwright/test';
+import type { Page } from '../fixtures';
 
 // =============================================================================
 // Type declaration for the Electron API in the browser context
@@ -118,16 +118,8 @@ export async function listSDs(page: Page): Promise<{ id: string; name: string; p
   });
 }
 
-/**
- * Get the first SD ID from the running app.
- */
-export async function getFirstSdId(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const sds = await window.electronAPI.sd.list();
-    if (!sds[0]) throw new Error('No SD found');
-    return sds[0].id;
-  });
-}
+// getFirstSdId consolidated into sd-helpers.ts — import from there
+export { getFirstSdId } from './sd-helpers';
 
 /**
  * List folders in an SD.

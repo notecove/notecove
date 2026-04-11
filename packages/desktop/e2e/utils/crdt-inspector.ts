@@ -41,8 +41,8 @@ export class CRDTInspector {
    */
   getItemPath(itemId: string, type: ItemType): string {
     const typeDir = type === 'note' ? 'notes' : 'tasks';
-    const first = itemId[0];
-    const second = itemId[1];
+    const first = itemId.charAt(0).toLowerCase();
+    const second = itemId.charAt(1).toLowerCase();
     return join(this.sdPath, typeDir, first, second, itemId);
   }
 
@@ -103,34 +103,27 @@ export class CRDTInspector {
     const items: string[] = [];
 
     try {
-      // First level: single character directories
-      const firstLevelDirs = await readdir(basePath);
+      const firstLevelEntries = await readdir(basePath, { withFileTypes: true });
 
-      for (const first of firstLevelDirs) {
-        const firstPath = join(basePath, first);
+      for (const first of firstLevelEntries) {
+        if (!first.isDirectory() || first.name.length !== 1) continue;
 
         try {
-          const firstStat = await stat(firstPath);
-          if (!firstStat.isDirectory() || first.length !== 1) continue;
+          const secondLevelEntries = await readdir(join(basePath, first.name), {
+            withFileTypes: true,
+          });
 
-          // Second level: single character directories
-          const secondLevelDirs = await readdir(firstPath);
-
-          for (const second of secondLevelDirs) {
-            const secondPath = join(firstPath, second);
+          for (const second of secondLevelEntries) {
+            if (!second.isDirectory() || second.name.length !== 1) continue;
 
             try {
-              const secondStat = await stat(secondPath);
-              if (!secondStat.isDirectory() || second.length !== 1) continue;
+              const itemEntries = await readdir(join(basePath, first.name, second.name), {
+                withFileTypes: true,
+              });
 
-              // Item level: actual item directories
-              const itemDirs = await readdir(secondPath);
-
-              for (const itemId of itemDirs) {
-                const itemPath = join(secondPath, itemId);
-                const itemStat = await stat(itemPath);
-                if (itemStat.isDirectory()) {
-                  items.push(itemId);
+              for (const item of itemEntries) {
+                if (item.isDirectory()) {
+                  items.push(item.name);
                 }
               }
             } catch {

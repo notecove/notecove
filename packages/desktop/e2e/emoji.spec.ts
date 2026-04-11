@@ -6,7 +6,11 @@
  */
 
 import { test, expect } from './fixtures';
-import { CLIPBOARD_SETTLE, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
+import {
+  CLIPBOARD_SETTLE,
+  captureNoteIdForNewNoteWait,
+  waitForEditorReady,
+} from './utils/e2e-wait-helpers';
 
 let consoleMessages: string[];
 
@@ -22,14 +26,14 @@ test.describe('Emoji', () => {
 
     // Wait for the main app window to be ready (skip splash screen if it appears first)
     // The splash screen may close before this selector resolves, so wait for the main content
-    await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 20000 });
+    await waitForEditorReady(page, { timeout: 20000 });
   });
 
   test('should render Unicode emoji when shortcode is typed', async ({ page }) => {
     console.log('[Test] Starting Unicode emoji rendering test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
@@ -144,7 +148,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Starting blob emoji rendering test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Wait for blob emoji pack to be loaded asynchronously (fetched from ./emojis/blob-emoji/manifest.json)
     // The app logs "[Main] Blob emojis loaded:" when the pack finishes loading
@@ -203,7 +207,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Starting emoji autocomplete test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
@@ -227,7 +231,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Starting emoji insertion from autocomplete test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
@@ -269,7 +273,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Starting emoji picker test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
@@ -294,7 +298,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Starting emoji picker contains emojis test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
@@ -333,7 +337,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Starting emoji insertion from picker test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Create a new note
     const createButton = page.getByTitle('Create note');
@@ -365,7 +369,7 @@ test.describe('Emoji', () => {
     console.log('[Test] Starting variant picker test');
 
     // Wait for the editor to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Create a new note
     const createButton = page.getByTitle('Create note');

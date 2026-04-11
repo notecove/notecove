@@ -2,11 +2,20 @@
  * Mock for fractional-indexing package
  *
  * Provides jest-compatible mock of the fractional-indexing library.
- * Uses the actual implementation but re-exports it for jest compatibility.
+ * Counter resets automatically via beforeEach in jest setup.
  */
 
 // Simple counter-based implementation for testing
 let counter = 0;
+
+/**
+ * Reset the counter between tests to ensure deterministic key generation.
+ * Called automatically if you add `beforeEach(() => resetFractionalIndexCounter())` to your setup,
+ * or call it directly in individual test files.
+ */
+export function resetFractionalIndexCounter(): void {
+  counter = 0;
+}
 
 /**
  * Generate a fractional index between two keys

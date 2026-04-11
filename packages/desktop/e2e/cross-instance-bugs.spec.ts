@@ -8,12 +8,27 @@
  */
 
 import { test, expect } from './fixtures';
-import { mkdtempSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { DEBOUNCE_SAVE_PERIOD, captureNoteIdForNewNoteWait } from './utils/e2e-wait-helpers';
+import {
+  DEBOUNCE_SAVE_PERIOD,
+  captureNoteIdForNewNoteWait,
+  waitForEditorReady,
+} from './utils/e2e-wait-helpers';
 
 test.describe('Cross-Instance Bugs', () => {
+  const tempDirs: string[] = [];
+
+  test.afterAll(() => {
+    for (const dir of tempDirs) {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // best-effort cleanup
+      }
+    }
+  });
   test('should not duplicate welcome note content when opening two instances with same storage', async ({
     launchInstance,
   }) => {
@@ -21,6 +36,7 @@ test.describe('Cross-Instance Bugs', () => {
 
     // Create a shared temporary storage directory for both instances
     const testStorageDir = mkdtempSync(join(tmpdir(), 'notecove-cross-instance-'));
+    tempDirs.push(testStorageDir);
     console.log('[Cross-Instance] Shared storage directory:', testStorageDir);
 
     // Launch first instance
@@ -38,7 +54,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window1]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
+    await waitForEditorReady(window1, { timeout: 10000 });
 
     // Get initial content from first instance
     const content1Initial = await window1.locator('.ProseMirror').textContent();
@@ -66,7 +82,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window2]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
+    await waitForEditorReady(window2, { timeout: 10000 });
 
     // Get content from second instance
     const content2 = await window2.locator('.ProseMirror').textContent();
@@ -89,6 +105,7 @@ test.describe('Cross-Instance Bugs', () => {
 
     // Create a shared temporary storage directory for both instances
     const testStorageDir = mkdtempSync(join(tmpdir(), 'notecove-cross-instance-'));
+    tempDirs.push(testStorageDir);
     console.log('[Cross-Instance] Shared storage directory:', testStorageDir);
 
     console.log('[Test] Launching instances...');
@@ -108,7 +125,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window1]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(window1, { timeout: 10000 });
 
     // Launch second instance with SAME storage directory but DIFFERENT userData
     console.log('[Test] Launching second instance...');
@@ -126,7 +143,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window2]:', msg.text());
     });
 
-    await window2.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
+    await waitForEditorReady(window2, { timeout: 10000 });
 
     // Get initial note count in instance 2
     const middlePanel2 = window2.locator('#middle-panel');
@@ -174,6 +191,7 @@ test.describe('Cross-Instance Bugs', () => {
 
     // Create a temporary storage directory for this test
     const testStorageDir = mkdtempSync(join(tmpdir(), 'notecove-cross-instance-'));
+    tempDirs.push(testStorageDir);
     console.log('[Cross-Instance] Shared storage directory:', testStorageDir);
 
     // Launch instance
@@ -191,7 +209,7 @@ test.describe('Cross-Instance Bugs', () => {
       console.log('[Window]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(window1, { timeout: 10000 });
 
     const middlePanel = window1.locator('#middle-panel');
 

@@ -82,7 +82,7 @@ export class FaviconService {
   /**
    * Fetch a URL and return as base64 data URL
    */
-  private fetchAsDataUrl(url: string): Promise<string | null> {
+  private fetchAsDataUrl(url: string, maxRedirects = 5): Promise<string | null> {
     return new Promise((resolve) => {
       const request = net.request({
         url,
@@ -105,12 +105,12 @@ export class FaviconService {
         // Handle redirect
         if (response.statusCode >= 300 && response.statusCode < 400) {
           const location = response.headers['location'];
-          if (location) {
+          if (location && maxRedirects > 0) {
             clearTimeout(timeout);
             resolved = true;
             const redirectUrl = Array.isArray(location) ? location[0] : location;
             if (redirectUrl) {
-              this.fetchAsDataUrl(redirectUrl)
+              this.fetchAsDataUrl(redirectUrl, maxRedirects - 1)
                 .then(resolve)
                 .catch(() => {
                   resolve(null);

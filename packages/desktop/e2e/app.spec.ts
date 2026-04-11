@@ -5,6 +5,7 @@
  */
 
 import { test, expect } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('NoteCove Desktop App', () => {
   test('should launch and display the main window', async ({ page }) => {
@@ -31,7 +32,7 @@ test.describe('NoteCove Desktop App', () => {
 
   test('should display the editor panel', async ({ page }) => {
     // Wait for React to render and TipTap to initialize
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Check for TipTap editor (look for ProseMirror container)
     const editor = await page.locator('.ProseMirror').first();

@@ -27,6 +27,7 @@ import {
   cliRequest,
   getTestSocketPath,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('CLI folder mutations replicate via CRDT', () => {
   test.setTimeout(300000);
@@ -53,8 +54,8 @@ test.describe.serial('CLI folder mutations replicate via CRDT', () => {
     inst1.app.on('console', (msg) => console.log('[Inst1]:', msg.text()));
     inst2.app.on('console', (msg) => console.log('[Inst2]:', msg.text()));
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
 
@@ -107,8 +108,8 @@ test.describe.serial('CLI folder mutations replicate via CRDT', () => {
     inst1.app.on('console', (msg) => console.log('[Inst1]:', msg.text()));
     inst2.app.on('console', (msg) => console.log('[Inst2]:', msg.text()));
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
 
@@ -161,8 +162,8 @@ test.describe.serial('CLI folder mutations replicate via CRDT', () => {
     inst1.app.on('console', (msg) => console.log('[Inst1]:', msg.text()));
     inst2.app.on('console', (msg) => console.log('[Inst2]:', msg.text()));
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
 
@@ -216,8 +217,8 @@ test.describe.serial('CLI folder mutations replicate via CRDT', () => {
     inst1.app.on('console', (msg) => console.log('[Inst1]:', msg.text()));
     inst2.app.on('console', (msg) => console.log('[Inst2]:', msg.text()));
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
 

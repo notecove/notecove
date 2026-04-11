@@ -90,10 +90,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onContextMenu,
   fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
 }) => {
-  console.log(
-    `[TaskCard] Rendering ${task.id.substring(0, 8)}..., title: "${task.title}", state: ${task.stateName}, modified: ${task.modified}`
-  );
-
   const slug = task.slug;
 
   return (

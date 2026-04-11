@@ -6,11 +6,12 @@
  */
 
 import { test, expect } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe('Window Titlebar', () => {
   test('should display [DEV] prefix in dev build', async ({ page }) => {
     // Wait for app to be ready
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     // Get the document title from the renderer
     const documentTitle = await page.title();
@@ -21,7 +22,7 @@ test.describe('Window Titlebar', () => {
   });
 
   test('should include NoteCove in title', async ({ page }) => {
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     const documentTitle = await page.title();
 
@@ -30,7 +31,7 @@ test.describe('Window Titlebar', () => {
 
   test('should show note title when a note is selected', async ({ page }) => {
     // Wait for app to be ready and default note to load
-    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+    await waitForEditorReady(page, { timeout: 15000 });
 
     const documentTitle = await page.title();
 

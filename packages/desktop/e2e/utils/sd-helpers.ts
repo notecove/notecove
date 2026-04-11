@@ -8,7 +8,7 @@
  * NOT 'default'. Tests must use these helpers to get the actual SD ID.
  */
 
-import { Page } from '@playwright/test';
+import type { Page } from '../fixtures';
 
 /**
  * Get the first/active SD ID from the running app.
@@ -53,16 +53,6 @@ export async function getAllSdIds(page: Page): Promise<string[]> {
  */
 export function getAllNotesTestId(sdId: string): string {
   return `folder-tree-node-all-notes:${sdId}`;
-}
-
-/**
- * Get the data-testid for an SD folder tree node.
- *
- * @param sdId - The SD ID
- * @returns The data-testid string (e.g., "folder-tree-node-sd:abc123")
- */
-function getSdTestId(sdId: string): string {
-  return `folder-tree-node-sd:${sdId}`;
 }
 
 /**

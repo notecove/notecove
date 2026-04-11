@@ -23,9 +23,14 @@ jest.mock('../sync-note-indexes', () => ({
   syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
 }));
 
-// Mock 'fs' so we can control existsSync in processRemoteDeletion
+// Mock 'fs' so we can control existsSync() in checkItemExists and processRemoteDeletion
 jest.mock('fs', () => ({
   existsSync: jest.fn().mockReturnValue(false),
+}));
+
+// Mock 'fs/promises' for rm()
+jest.mock('fs/promises', () => ({
+  rm: jest.fn().mockResolvedValue(undefined),
 }));
 
 // Mock safe-broadcast to avoid Electron window dependency
@@ -517,18 +522,7 @@ describe('createActivitySyncCallbacks', () => {
   });
 
   describe('checkItemExists', () => {
-    // We need to mock fs.existsSync for these tests
-    let mockExistsSync: jest.SpyInstance;
-
-    beforeEach(() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const fsModule = require('fs');
-      mockExistsSync = jest.spyOn(fsModule as typeof import('fs'), 'existsSync');
-    });
-
-    afterEach(() => {
-      mockExistsSync.mockRestore();
-    });
+    const mockExistsSync = existsSync as jest.Mock;
 
     it('should check sharded task path for task items', async () => {
       const { context } = createMockContext({ sdPath: '/sd/root' });

@@ -5,7 +5,7 @@
  * and persists them to per-window state or global appState.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { AppStateKey } from '@notecove/shared';
 
 interface PanelLayoutState {
@@ -156,24 +156,32 @@ export function usePanelLayout(windowId: string | null | undefined): PanelLayout
   const middlePaneCollapsed = !showNotesListPanel;
 
   // Layout change handlers
-  const handleLayoutChange = (sizes: number[]): void => {
-    if (windowId) {
-      void window.electronAPI.windowState.reportPanelLayout(windowId, { panelSizes: sizes });
-    } else {
-      void window.electronAPI.appState.set(AppStateKey.PanelSizes, JSON.stringify(sizes));
-    }
-  };
+  const handleLayoutChange = useCallback(
+    (sizes: number[]): void => {
+      if (windowId) {
+        void window.electronAPI.windowState.reportPanelLayout(windowId, { panelSizes: sizes });
+      } else {
+        void window.electronAPI.appState.set(AppStateKey.PanelSizes, JSON.stringify(sizes));
+      }
+    },
+    [windowId]
+  );
 
-  const handleLeftSidebarLayoutChange = (sizes: number[]): void => {
-    if (windowId) {
-      void window.electronAPI.windowState.reportPanelLayout(windowId, { leftSidebarSizes: sizes });
-    } else {
-      void window.electronAPI.appState.set(
-        AppStateKey.LeftSidebarPanelSizes,
-        JSON.stringify(sizes)
-      );
-    }
-  };
+  const handleLeftSidebarLayoutChange = useCallback(
+    (sizes: number[]): void => {
+      if (windowId) {
+        void window.electronAPI.windowState.reportPanelLayout(windowId, {
+          leftSidebarSizes: sizes,
+        });
+      } else {
+        void window.electronAPI.appState.set(
+          AppStateKey.LeftSidebarPanelSizes,
+          JSON.stringify(sizes)
+        );
+      }
+    },
+    [windowId]
+  );
 
   return {
     initialPanelSizes,

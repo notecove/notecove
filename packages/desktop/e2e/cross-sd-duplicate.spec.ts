@@ -17,6 +17,7 @@ import {
   DEBOUNCE_SAVE_PERIOD,
   KEYBOARD_SETTLE,
   captureNoteIdForNewNoteWait,
+  waitForEditorReady,
 } from './utils/e2e-wait-helpers';
 
 let electronApp: ElectronApplication;
@@ -176,7 +177,7 @@ test.describe('Cross-SD Duplicate', () => {
     });
 
     page = await electronApp.firstWindow();
-    await page.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
 
     // Capture the auto-created SD path
     testStorageDir = await page.evaluate(async () => {

@@ -348,25 +348,34 @@ export async function exportAllNotes(
 
         // Copy each image
         for (const ref of imageRefs) {
-          if (!ref.imageId) {
-            console.warn(`[Export] Skipping image reference without imageId`);
+          // Build media reference string (supports both new and legacy formats)
+          let mediaRef: string;
+          if (ref.itemType && ref.itemId !== undefined && ref.attachmentId !== undefined) {
+            // New attachment format (base32 or ordinal)
+            const itemTypeStr = ref.itemType === 'note' ? 'notes' : 'tasks';
+            mediaRef = `${itemTypeStr}_${ref.itemId}_${ref.attachmentId}`;
+          } else if (ref.imageId) {
+            // Legacy hash-based format
+            mediaRef = ref.imageId;
+          } else {
+            console.warn('[Export] Invalid image reference (missing required fields)');
             continue;
           }
 
-          const destImagePath = `${attachmentsPath}/${ref.imageId}`;
+          const destImagePath = `${attachmentsPath}/${mediaRef}`;
           const result = await window.electronAPI.export.copyImageFile(
             note.sdId,
-            ref.imageId,
+            mediaRef,
             destImagePath
           );
 
           if (result.success && result.extension) {
-            imageExtensions.set(ref.imageId, result.extension);
+            imageExtensions.set(mediaRef, result.extension);
           } else if (!result.success) {
             // Log warning but continue - missing images shouldn't break export
-            console.warn(`[Export] Failed to copy image ${ref.imageId}: ${result.error}`);
+            console.warn(`[Export] Failed to copy image ${mediaRef}: ${result.error}`);
             errors.push(
-              `Warning: Image "${ref.alt || ref.imageId}" not found for note "${note.title}"`
+              `Warning: Image "${ref.alt || mediaRef}" not found for note "${note.title}"`
             );
           }
         }
@@ -421,7 +430,7 @@ function buildFolderPaths(folders: FolderInfo[]): Map<string, string> {
 
   const paths = new Map<string, string>();
 
-  function getPath(folderId: string): string {
+  function getPath(folderId: string, visited?: Set<string>): string {
     const cachedPath = paths.get(folderId);
     if (cachedPath !== undefined) {
       return cachedPath;
@@ -436,7 +445,14 @@ function buildFolderPaths(folders: FolderInfo[]): Map<string, string> {
     const safeName = folder.name.replace(/[<>:"/\\|?*]/g, '_');
 
     if (folder.parentId && folderMap.has(folder.parentId)) {
-      const parentPath = getPath(folder.parentId);
+      const ancestors = visited ?? new Set<string>();
+      if (ancestors.has(folder.parentId)) {
+        // Cycle detected — treat as root
+        paths.set(folderId, safeName);
+        return safeName;
+      }
+      ancestors.add(folderId);
+      const parentPath = getPath(folder.parentId, ancestors);
       const fullPath = parentPath ? `${parentPath}/${safeName}` : safeName;
       paths.set(folderId, fullPath);
       return fullPath;

@@ -51,6 +51,7 @@ export function createWindowConfigureBuffer(ipc: IpcRendererLike): WindowConfigu
     callback: (config: WindowConfig, ack: () => void) => void
   ): () => void {
     callbackRegistered = true;
+    ipc.removeListener('window:configure', earlyListener as Parameters<IpcRendererLike['on']>[1]);
 
     const sendAck = (): void => {
       ipc.send('window:configure-ack');

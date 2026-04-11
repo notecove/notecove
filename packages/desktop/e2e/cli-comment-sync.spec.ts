@@ -25,6 +25,7 @@ import {
   cliRequest,
   getTestSocketPath,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 async function setupInstances(
   launchInstance: Parameters<Parameters<typeof test>[1]>[0]['launchInstance'],
@@ -49,8 +50,8 @@ async function setupInstances(
   inst1.app.on('console', (msg) => console.log(`[Comment ${tag} Inst1]:`, msg.text()));
   inst2.app.on('console', (msg) => console.log(`[Comment ${tag} Inst2]:`, msg.text()));
 
-  await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-  await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+  await waitForEditorReady(inst1.window, { timeout: 30000 });
+  await waitForEditorReady(inst2.window, { timeout: 30000 });
 
   const sdId = await getFirstSdId(inst1.window);
   await expect(async () => {

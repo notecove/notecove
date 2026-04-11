@@ -773,7 +773,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       const folderId = selectedFolderId === 'all-notes' ? null : selectedFolderId;
 
       // Create note via IPC - use the currently active SD
-      console.log('[NotesListPanel] Creating note with activeSdId:', activeSdId);
       const noteId = await window.electronAPI.note.create(activeSdId, folderId, '');
 
       // Notify parent that a new note was created (for initial formatting)

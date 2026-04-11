@@ -5,13 +5,13 @@
  * between desktop and iOS for full matrix testing.
  */
 
-import { _electron as electron, ElectronApplication, Page } from 'playwright';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { existsSync } from 'fs';
 import { getFirstWindow } from '../cross-machine-sync-helpers';
-import { clearMacOSSavedState } from '../fixtures';
+import { clearMacOSSavedState, electron, MAIN_PATH } from '../fixtures';
+import type { ElectronApplication, Page } from '../fixtures';
 import { waitForEditorReady } from './e2e-wait-helpers';
 
 export interface DesktopInstance {
@@ -53,10 +53,8 @@ export async function launchDesktopInstance(
   console.log(`[${instanceName}] Launching with user data: ${userDataDir}`);
   console.log(`[${instanceName}] Instance ID: ${instanceId}`);
 
-  const mainPath = join(__dirname, '..', '..', 'dist-electron', 'main', 'index.js');
-
   const app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${userDataDir}`],
+    args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
     env: {
       ...process.env,
       TEST_STORAGE_DIR: sdPath,
@@ -126,20 +124,8 @@ export async function createMultiDesktopContext(instanceCount: number): Promise<
   return { sdPath, desktopInstances, cleanup };
 }
 
-/**
- * Get the first SD ID from a desktop window
- */
-export async function getFirstSdId(window: Page): Promise<string> {
-  return await window.evaluate(async () => {
-    const api = window as unknown as {
-      electronAPI: {
-        sd: { list: () => Promise<{ id: string }[]> };
-      };
-    };
-    const sds = await api.electronAPI.sd.list();
-    return sds[0]?.id ?? '';
-  });
-}
+// getFirstSdId consolidated into sd-helpers.ts — import from there
+export { getFirstSdId } from './sd-helpers';
 
 /**
  * Create a project on a desktop instance
@@ -152,18 +138,7 @@ export async function createProject(
 ): Promise<{ id: string; slugPrefix: string }> {
   return await window.evaluate(
     async ({ sdId, name, slugPrefix }) => {
-      const api = window as unknown as {
-        electronAPI: {
-          project: {
-            create: (input: {
-              sdId: string;
-              name: string;
-              slugPrefix: string;
-            }) => Promise<{ id: string; slugPrefix: string }>;
-          };
-        };
-      };
-      return api.electronAPI.project.create({ sdId, name, slugPrefix });
+      return window.electronAPI.project.create({ sdId, name, slugPrefix });
     },
     { sdId, name, slugPrefix }
   );
@@ -179,17 +154,7 @@ export async function createTask(
 ): Promise<{ id: string; title: string }> {
   return await window.evaluate(
     async ({ projectId, title }) => {
-      const api = window as unknown as {
-        electronAPI: {
-          task: {
-            create: (input: {
-              projectId: string;
-              title: string;
-            }) => Promise<{ id: string; title: string }>;
-          };
-        };
-      };
-      return api.electronAPI.task.create({ projectId, title });
+      return window.electronAPI.task.create({ projectId, title });
     },
     { projectId, title }
   );
@@ -207,27 +172,14 @@ export async function listTasks(
 
   return await window.evaluate(
     async ({ projectId, includeDeleted }) => {
-      const api = window as unknown as {
-        electronAPI: {
-          task: {
-            list: (opts: {
-              projectId: string;
-              deleted?: boolean;
-            }) => Promise<Array<{ id: string; title: string; deleted: boolean }>>;
-          };
-        };
-      };
-      // If includeDeleted, we need to query both deleted and non-deleted
-      // Otherwise, use default behavior (non-deleted only)
       if (includeDeleted) {
-        // Get both non-deleted and deleted tasks
         const [nonDeleted, deleted] = await Promise.all([
-          api.electronAPI.task.list({ projectId }),
-          api.electronAPI.task.list({ projectId, deleted: true }),
+          window.electronAPI.task.list({ projectId }),
+          window.electronAPI.task.list({ projectId, deleted: true }),
         ]);
         return [...nonDeleted, ...deleted];
       }
-      return api.electronAPI.task.list({ projectId });
+      return window.electronAPI.task.list({ projectId });
     },
     { projectId, includeDeleted }
   );
@@ -238,12 +190,7 @@ export async function listTasks(
  */
 export async function softDeleteTask(window: Page, taskId: string): Promise<void> {
   await window.evaluate(async (taskId) => {
-    const api = window as unknown as {
-      electronAPI: {
-        task: { delete: (taskId: string) => Promise<void> };
-      };
-    };
-    await api.electronAPI.task.delete(taskId);
+    await window.electronAPI.task.delete(taskId);
   }, taskId);
 }
 
@@ -252,12 +199,7 @@ export async function softDeleteTask(window: Page, taskId: string): Promise<void
  */
 export async function permanentDeleteTask(window: Page, taskId: string): Promise<void> {
   await window.evaluate(async (taskId) => {
-    const api = window as unknown as {
-      electronAPI: {
-        task: { permanentDelete: (taskId: string) => Promise<void> };
-      };
-    };
-    await api.electronAPI.task.permanentDelete(taskId);
+    await window.electronAPI.task.permanentDelete(taskId);
   }, taskId);
 }
 
@@ -269,17 +211,7 @@ export async function listDeletedTasks(
   sdId: string
 ): Promise<Array<{ id: string; title: string }>> {
   return await window.evaluate(async (sdId) => {
-    const api = window as unknown as {
-      electronAPI: {
-        task: {
-          list: (opts: {
-            sdId: string;
-            deleted: boolean;
-          }) => Promise<Array<{ id: string; title: string }>>;
-        };
-      };
-    };
-    return api.electronAPI.task.list({ sdId, deleted: true });
+    return window.electronAPI.task.list({ sdId, deleted: true });
   }, sdId);
 }
 
@@ -393,10 +325,8 @@ export async function restartApp(
   // Clear macOS saved state to prevent "unexpectedly quit" dialog
   clearMacOSSavedState();
 
-  const mainPath = join(__dirname, '..', '..', 'dist-electron', 'main', 'index.js');
-
   const app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${userDataDir}`],
+    args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
     env: {
       ...process.env,
       ...env,

@@ -21,12 +21,12 @@ describe('AttachmentRepository', () => {
     it('marks multiple attachments for deletion', async () => {
       const attachmentIds = ['att1', 'att2', 'att3'];
 
-      (mockAdapter.get as jest.Mock).mockResolvedValue({ count: 3 });
+      (mockAdapter.run as jest.Mock).mockResolvedValue({ changes: 3 });
 
       const count = await repo.markAttachmentsDeleted(attachmentIds);
 
       expect(count).toBe(3);
-      expect(mockAdapter.exec).toHaveBeenCalledWith(
+      expect(mockAdapter.run).toHaveBeenCalledWith(
         expect.stringContaining('UPDATE attachments SET deleted_at = ?'),
         expect.arrayContaining([expect.any(Number), ...attachmentIds])
       );
@@ -36,17 +36,17 @@ describe('AttachmentRepository', () => {
       const count = await repo.markAttachmentsDeleted([]);
 
       expect(count).toBe(0);
-      expect(mockAdapter.exec).not.toHaveBeenCalled();
+      expect(mockAdapter.run).not.toHaveBeenCalled();
     });
 
     it('only marks attachments that are not already deleted', async () => {
       const attachmentIds = ['att1', 'att2'];
 
-      (mockAdapter.get as jest.Mock).mockResolvedValue({ count: 2 });
+      (mockAdapter.run as jest.Mock).mockResolvedValue({ changes: 2 });
 
       await repo.markAttachmentsDeleted(attachmentIds);
 
-      expect(mockAdapter.exec).toHaveBeenCalledWith(
+      expect(mockAdapter.run).toHaveBeenCalledWith(
         expect.stringContaining('AND deleted_at IS NULL'),
         expect.any(Array)
       );
@@ -57,12 +57,12 @@ describe('AttachmentRepository', () => {
     it('unmarks multiple attachments', async () => {
       const attachmentIds = ['att1', 'att2', 'att3'];
 
-      (mockAdapter.get as jest.Mock).mockResolvedValue({ count: 3 });
+      (mockAdapter.run as jest.Mock).mockResolvedValue({ changes: 3 });
 
       const count = await repo.unmarkAttachmentsDeleted(attachmentIds);
 
       expect(count).toBe(3);
-      expect(mockAdapter.exec).toHaveBeenCalledWith(
+      expect(mockAdapter.run).toHaveBeenCalledWith(
         expect.stringContaining('UPDATE attachments SET deleted_at = NULL'),
         attachmentIds
       );
@@ -72,17 +72,17 @@ describe('AttachmentRepository', () => {
       const count = await repo.unmarkAttachmentsDeleted([]);
 
       expect(count).toBe(0);
-      expect(mockAdapter.exec).not.toHaveBeenCalled();
+      expect(mockAdapter.run).not.toHaveBeenCalled();
     });
 
     it('only unmarks attachments that are currently deleted', async () => {
       const attachmentIds = ['att1', 'att2'];
 
-      (mockAdapter.get as jest.Mock).mockResolvedValue({ count: 2 });
+      (mockAdapter.run as jest.Mock).mockResolvedValue({ changes: 2 });
 
       await repo.unmarkAttachmentsDeleted(attachmentIds);
 
-      expect(mockAdapter.exec).toHaveBeenCalledWith(
+      expect(mockAdapter.run).toHaveBeenCalledWith(
         expect.stringContaining('AND deleted_at IS NOT NULL'),
         expect.any(Array)
       );

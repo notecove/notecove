@@ -70,7 +70,7 @@ export class SnapshotManager {
     // - Very high activity (>10 edits/min): snapshot every 10 updates
     // - High activity (5-10 edits/min): snapshot every 20 updates
     // - Medium activity (1-5 edits/min): snapshot every 50 updates
-    // - Low activity (<1 edit/min): snapshot every 10 updates (TEMPORARY: for debugging)
+    // - Low activity (<1 edit/min): snapshot every 500 updates
     // - Also snapshot if >30 minutes since last snapshot (catch idle documents)
 
     if (editsPerMinute > 10) {
@@ -82,7 +82,7 @@ export class SnapshotManager {
     } else if (timeSinceLastSnapshot > 30 * 60 * 1000) {
       return 10; // Force snapshot for idle documents (>30 min)
     } else {
-      return 10; // Low activity - TEMPORARY: reduced from 500 for debugging
+      return 500; // Low activity
     }
   }
 

@@ -3,7 +3,7 @@
  * Handles all storage directory operations
  */
 
-import * as fs from 'fs';
+import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { DatabaseAdapter, StorageDirCache } from '@notecove/shared';
 
@@ -17,16 +17,9 @@ export class StorageDirRepository {
     const existing = await this.getAllStorageDirs();
     const isActive = existing.length === 0;
 
-    // Create the directory on disk if it doesn't exist
-    if (!fs.existsSync(sdPath)) {
-      fs.mkdirSync(sdPath, { recursive: true });
-    }
-
-    // Create required subdirectories
-    const notesDir = path.join(sdPath, 'notes');
-    if (!fs.existsSync(notesDir)) {
-      fs.mkdirSync(notesDir, { recursive: true });
-    }
+    // Create the directory and required subdirectories on disk
+    await fs.mkdir(sdPath, { recursive: true });
+    await fs.mkdir(path.join(sdPath, 'notes'), { recursive: true });
 
     // Note: SD_ID file is already created/migrated by handleCreateStorageDir
     // using migrateAndGetSdId(). We use the same id for both columns.

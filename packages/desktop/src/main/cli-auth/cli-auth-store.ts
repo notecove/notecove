@@ -42,10 +42,22 @@ interface CLIAuthRow {
 }
 
 function rowToAuth(row: CLIAuthRow): CLIAuthorization {
+  let scope: CLIAccessScope;
+  try {
+    scope = JSON.parse(row.scope_json) as CLIAccessScope;
+  } catch {
+    console.error(
+      `[CLI Auth] Failed to parse scope_json for cwd=${row.cwd}, using default full-access scope`
+    );
+    scope = {
+      projects: { mode: 'all', allowedSlugs: [] },
+      storage: { mode: 'all' },
+    };
+  }
   return {
     sharedSecret: row.shared_secret,
     cwd: row.cwd,
-    scope: JSON.parse(row.scope_json) as CLIAccessScope,
+    scope,
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
   };

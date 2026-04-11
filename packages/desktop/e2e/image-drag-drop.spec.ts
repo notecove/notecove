@@ -234,7 +234,7 @@ test.describe('Image Drag and Drop from File System', () => {
     const imageData = await fs.readFile(imagePath);
 
     // Wait for default note to load
-    await page.waitForSelector('.ProseMirror', { timeout: 10000 });
+    await waitForEditorReady(page, { timeout: 10000 });
     const editor = page.locator('.ProseMirror');
 
     // Clear any default content

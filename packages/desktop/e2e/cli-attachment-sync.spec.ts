@@ -27,6 +27,7 @@ import {
   cliRequest,
   getTestSocketPath,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('CLI attachment uploads store files correctly', () => {
   test.setTimeout(300000);
@@ -46,7 +47,7 @@ test.describe.serial('CLI attachment uploads store files correctly', () => {
     });
     inst1.app.on('console', (msg) => console.log('[Attach Inst1]:', msg.text()));
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
 
@@ -97,7 +98,7 @@ test.describe.serial('CLI attachment uploads store files correctly', () => {
     });
     inst1.app.on('console', (msg) => console.log('[Attach Task Inst1]:', msg.text()));
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
 

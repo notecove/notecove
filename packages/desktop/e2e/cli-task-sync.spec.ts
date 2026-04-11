@@ -27,6 +27,7 @@ import {
   cliRequest,
   getTestSocketPath,
 } from './cross-machine-sync-helpers';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
 
 test.describe.serial('CLI task mutations replicate via CRDT', () => {
   test.setTimeout(300000); // 5 minutes
@@ -79,8 +80,8 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
 
     // Wait for both instances to be fully initialized with their editor ready
     await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
@@ -199,8 +200,8 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       console.log('[Instance2 Renderer]:', msg.text());
     });
 
-    await window1.waitForSelector('.ProseMirror', { timeout: 30000 });
-    await window2.waitForSelector('.ProseMirror', { timeout: 30000 });
+    await waitForEditorReady(window1, { timeout: 30000 });
+    await waitForEditorReady(window2, { timeout: 30000 });
 
     await expect(window1.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
       timeout: 10000,
@@ -271,8 +272,8 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       timeout: 120000,
     });
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
     const project = await createProject(inst1.window, sdId, 'CLI Task Create', 'CTSK');
@@ -325,8 +326,8 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
     inst1.app.on('console', (msg) => console.log('[TaskContent Inst1]:', msg.text()));
     inst2.app.on('console', (msg) => console.log('[TaskContent Inst2]:', msg.text()));
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
     const project = await createProject(inst1.window, sdId, 'Content Test', 'CTNT');
@@ -379,8 +380,8 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       timeout: 120000,
     });
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
     const project = await createProject(inst1.window, sdId, 'Blocker Test', 'BLKT');
@@ -455,8 +456,8 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       timeout: 120000,
     });
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
     const project = await createProject(inst1.window, sdId, 'DiscFrom Test', 'DFRT');
@@ -513,8 +514,8 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       timeout: 120000,
     });
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
-    await inst2.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
+    await waitForEditorReady(inst2.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
     const project1 = await createProject(inst1.window, sdId, 'Source Project', 'SRCP');
@@ -566,7 +567,7 @@ test.describe.serial('CLI task mutations replicate via CRDT', () => {
       timeout: 120000,
     });
 
-    await inst1.window.waitForSelector('.ProseMirror[contenteditable="true"]', { timeout: 30000 });
+    await waitForEditorReady(inst1.window, { timeout: 30000 });
 
     const sdId = await getFirstSdId(inst1.window);
     const project = await createProject(inst1.window, sdId, 'Tag Test', 'TAGT');

@@ -191,10 +191,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
 });
 
 // Set window.__NOTECOVE_PROFILE__ for DevTools inspection
-void ipcRenderer.invoke('profile:getInfo').then((info: unknown) => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
-  (window as any).__NOTECOVE_PROFILE__ = info;
-});
+void ipcRenderer.invoke('profile:getInfo').then(
+  (info: unknown) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+    (window as any).__NOTECOVE_PROFILE__ = info;
+  },
+  (err: unknown) => {
+    console.warn('[preload] Failed to get profile info:', err);
+  }
+);
 
 // Set window.__NOTECOVE_OEMBED_DEBUG__ for oEmbed debugging from console
 // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access

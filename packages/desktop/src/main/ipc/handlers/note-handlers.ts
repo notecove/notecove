@@ -167,58 +167,10 @@ function handleGetState(ctx: HandlerContext) {
       throw new Error(`Note ${noteId} not loaded`);
     }
 
-    // DEBUG: Inspect document content before encoding
-    const content = doc.getXmlFragment('content');
-    let contentPreview = '';
-    try {
-      content.forEach((item) => {
-        if (item instanceof Y.XmlText) {
-          contentPreview += item.toString();
-        } else if (item instanceof Y.XmlElement) {
-          const extractText = (el: Y.XmlElement | Y.XmlText): string => {
-            if (el instanceof Y.XmlText) {
-              return el.toString() as string;
-            }
-            let text = '';
-            el.forEach((child: unknown) => {
-              text += extractText(child as Y.XmlElement | Y.XmlText);
-            });
-            return text;
-          };
-          contentPreview += extractText(item);
-        }
-      });
-    } catch (e) {
-      contentPreview = `[error extracting: ${String(e)}]`;
-    }
-    console.log(
-      `[handleGetState] Note ${noteId}: Doc content preview: "${contentPreview.substring(0, 100)}..."`
-    );
-    console.log(
-      `[handleGetState] Note ${noteId}: Content fragment length: ${content.length} items`
-    );
-
     if (stateVector) {
-      console.log(
-        `[handleGetState] Note ${noteId}: Received state vector (${stateVector.length} bytes)`
-      );
-      const update = Y.encodeStateAsUpdate(doc, stateVector);
-      console.log(
-        `[handleGetState] Note ${noteId}: Returning diff update (${update.length} bytes)`
-      );
-      return update;
+      return Y.encodeStateAsUpdate(doc, stateVector);
     } else {
-      console.log(`[handleGetState] Note ${noteId}: No state vector, returning full state`);
-      const update = Y.encodeStateAsUpdate(doc);
-      console.log(
-        `[handleGetState] Note ${noteId}: Returning full update (${update.length} bytes)`
-      );
-      console.log(
-        `[handleGetState] Note ${noteId}: Update first 50 bytes: ${Array.from(update.slice(0, 50))
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join(' ')}`
-      );
-      return update;
+      return Y.encodeStateAsUpdate(doc);
     }
   };
 }
