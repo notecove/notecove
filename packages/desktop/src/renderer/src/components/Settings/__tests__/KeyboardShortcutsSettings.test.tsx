@@ -22,6 +22,7 @@ describe('KeyboardShortcutsSettings', () => {
   it('should render navigation shortcuts', () => {
     render(<KeyboardShortcutsSettings />);
     expect(screen.getByText('Find in Note')).toBeInTheDocument();
+    expect(screen.getByText('Find Notes')).toBeInTheDocument();
     expect(screen.getByText('Advanced Search')).toBeInTheDocument();
   });
 
