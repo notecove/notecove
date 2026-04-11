@@ -987,6 +987,16 @@ void app.whenReady().then(async () => {
           if (!database) throw new Error('Database not initialized');
           return database.getSmartFolderSyncStateRepository().upsertSmartFolderSyncState(state);
         },
+        getReferenceSyncState: (referenceId: string, sdId: string) => {
+          if (!database) throw new Error('Database not initialized');
+          return database
+            .getReferenceSyncStateRepository()
+            .getReferenceSyncState(referenceId, sdId);
+        },
+        upsertReferenceSyncState: (state) => {
+          if (!database) throw new Error('Database not initialized');
+          return database.getReferenceSyncStateRepository().upsertReferenceSyncState(state);
+        },
       },
       profileId,
       instanceId,

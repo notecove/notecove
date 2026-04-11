@@ -55,6 +55,8 @@ import { TaskLinkRepository } from './task-link-repository';
 import { FolderLinkRepository } from './folder-link-repository';
 import { SmartFolderSyncStateRepository } from './smart-folder-sync-state-repository';
 import { SmartFolderRepository } from './smart-folder-repository';
+import { ReferenceRepository } from './reference-repository';
+import { ReferenceSyncStateRepository } from './reference-sync-state-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -80,6 +82,8 @@ export class SqliteDatabase implements Database {
   private readonly folderLinkRepo: FolderLinkRepository;
   private readonly smartFolderSyncStateRepo: SmartFolderSyncStateRepository;
   private readonly smartFolderRepo: SmartFolderRepository;
+  private readonly referenceRepo: ReferenceRepository;
+  private readonly referenceSyncStateRepo: ReferenceSyncStateRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -105,6 +109,8 @@ export class SqliteDatabase implements Database {
     this.folderLinkRepo = new FolderLinkRepository(adapter);
     this.smartFolderSyncStateRepo = new SmartFolderSyncStateRepository(adapter);
     this.smartFolderRepo = new SmartFolderRepository(adapter);
+    this.referenceRepo = new ReferenceRepository(adapter);
+    this.referenceSyncStateRepo = new ReferenceSyncStateRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -871,5 +877,20 @@ export class SqliteDatabase implements Database {
    */
   getSmartFolderRepository(): SmartFolderRepository {
     return this.smartFolderRepo;
+  }
+
+  /**
+   * Get the reference repository for direct access
+   * Used by IPC handlers and ReferenceManager for bibliographic reference CRUD
+   */
+  getReferenceRepository(): ReferenceRepository {
+    return this.referenceRepo;
+  }
+
+  /**
+   * Get the reference sync state repository for CRDT snapshot management
+   */
+  getReferenceSyncStateRepository(): ReferenceSyncStateRepository {
+    return this.referenceSyncStateRepo;
   }
 }

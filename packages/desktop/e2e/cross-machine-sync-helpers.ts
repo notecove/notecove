@@ -1270,3 +1270,170 @@ async function setTaskBoardPosition(
     { taskId, projectId, boardId, columnId, position }
   );
 }
+
+// ==================== Reference Helpers ====================
+
+export interface ReferenceCacheResult {
+  id: string;
+  sdId: string;
+  citekey: string;
+  title: string;
+  authorsJson: string;
+  year: number | null;
+  abstract: string;
+  journal: string;
+  doi: string;
+  url: string;
+  type: string;
+  tagsJson: string;
+  sourceFile: string;
+  created: number;
+  modified: number;
+  deleted: boolean;
+}
+
+export interface CreateReferenceOptions {
+  sdId: string;
+  citekey: string;
+  title: string;
+  authors?: string[];
+  year?: number | null;
+  abstract?: string;
+  journal?: string;
+  doi?: string;
+  url?: string;
+  type?: string;
+  tags?: string[];
+  sourceFile?: string;
+}
+
+/**
+ * Create a reference via IPC (uses CRDT path, returns cache entry)
+ */
+export async function createReference(
+  window: Page,
+  referenceId: string,
+  options: CreateReferenceOptions
+): Promise<ReferenceCacheResult | null> {
+  return window.evaluate(
+    async ({ referenceId, options }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.reference.create(options.sdId, {
+        id: referenceId,
+        sdId: options.sdId,
+        citekey: options.citekey,
+        title: options.title,
+        authors: options.authors ?? [],
+        year: options.year ?? null,
+        abstract: options.abstract ?? '',
+        journal: options.journal ?? '',
+        doi: options.doi ?? '',
+        url: options.url ?? '',
+        type: options.type ?? 'misc',
+        tags: options.tags ?? [],
+        sourceFile: options.sourceFile ?? '',
+      });
+    },
+    { referenceId, options }
+  );
+}
+
+/**
+ * Get a reference by ID from SQLite cache
+ */
+export async function getReference(
+  window: Page,
+  referenceId: string
+): Promise<ReferenceCacheResult | null> {
+  return window.evaluate(async (id) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.reference.get(id);
+  }, referenceId);
+}
+
+/**
+ * List references for an SD from SQLite cache
+ */
+export async function listReferences(
+  window: Page,
+  sdId: string,
+  options?: { includeDeleted?: boolean }
+): Promise<ReferenceCacheResult[]> {
+  return window.evaluate(
+    async ({ sdId, options }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.reference.listBySD(sdId, options);
+    },
+    { sdId, options }
+  );
+}
+
+/**
+ * Update a reference via IPC
+ */
+export async function updateReference(
+  window: Page,
+  sdId: string,
+  referenceId: string,
+  updates: {
+    citekey?: string;
+    title?: string;
+    authors?: string[];
+    year?: number | null;
+    abstract?: string;
+    journal?: string;
+    doi?: string;
+    url?: string;
+    type?: string;
+    tags?: string[];
+    sourceFile?: string;
+  }
+): Promise<void> {
+  return window.evaluate(
+    async ({ sdId, referenceId, updates }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.reference.update(sdId, referenceId, updates);
+    },
+    { sdId, referenceId, updates }
+  );
+}
+
+/**
+ * Delete (soft) a reference via IPC
+ */
+export async function deleteReference(
+  window: Page,
+  sdId: string,
+  referenceId: string
+): Promise<void> {
+  return window.evaluate(
+    async ({ sdId, referenceId }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.reference.delete(sdId, referenceId);
+    },
+    { sdId, referenceId }
+  );
+}
+
+/**
+ * Get a reference by citekey from SQLite cache
+ */
+export async function getReferenceByCitekey(
+  window: Page,
+  sdId: string,
+  citekey: string
+): Promise<ReferenceCacheResult | null> {
+  return window.evaluate(
+    async ({ sdId, citekey }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      return api.electronAPI.reference.getByCitekey(sdId, citekey);
+    },
+    { sdId, citekey }
+  );
+}

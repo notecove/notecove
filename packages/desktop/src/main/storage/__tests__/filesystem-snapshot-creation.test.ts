@@ -24,6 +24,8 @@ const mockDb: AppendLogManagerDb = {
   upsertProjectsSyncState: async () => {},
   getSmartFolderSyncState: async () => null,
   upsertSmartFolderSyncState: async () => {},
+  getReferenceSyncState: async () => null,
+  upsertReferenceSyncState: async () => {},
 };
 
 describe('AppendLogManager filesystem snapshot creation', () => {

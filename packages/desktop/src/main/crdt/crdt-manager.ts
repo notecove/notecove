@@ -19,6 +19,7 @@ import type { SqliteDatabase } from '../database/database';
 import { FolderTreeManager } from './folder-operations';
 import { ProjectsManager } from './project-operations';
 import { SmartFolderManager } from './smart-folder-manager';
+import { ReferenceManager } from './reference-manager';
 import { SnapshotManager } from './snapshot-manager';
 import { appendFileSync } from 'fs';
 import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
@@ -59,10 +60,11 @@ export class CRDTManagerImpl implements CRDTManager {
   // Prevents concurrent loads of the same note
   private loadNoteQueues = new Map<string, Promise<Y.Doc>>();
 
-  // Delegated managers for folder trees, projects, smart folders, and snapshots
+  // Delegated managers for folder trees, projects, smart folders, references, and snapshots
   private folderTreeManager: FolderTreeManager;
   private projectsManager: ProjectsManager;
   private smartFolderManager: SmartFolderManager;
+  private referenceManager: ReferenceManager;
   private snapshotManager: SnapshotManager;
 
   constructor(
@@ -106,6 +108,9 @@ export class CRDTManagerImpl implements CRDTManager {
       database,
       (sdId) => this.activityLoggers.get(sdId),
       onIntegrityViolation
+    );
+    this.referenceManager = new ReferenceManager(storageManager, database, (sdId) =>
+      this.activityLoggers.get(sdId)
     );
     this.snapshotManager = new SnapshotManager(
       this.documents,
@@ -886,8 +891,9 @@ export class CRDTManagerImpl implements CRDTManager {
       // Smart folders are singleton CRDTs per SD at {SD}/virtual-folders/logs/
       logsPath = fsAdapter.joinPath(sdPath, VIRTUAL_FOLDERS_DIR_NAME, 'logs');
     } else {
-      // Notes and tasks use sharded storage
-      const baseDir = itemType === 'task' ? 'tasks' : 'notes';
+      // Notes, tasks, and references use sharded storage
+      const baseDir =
+        itemType === 'task' ? 'tasks' : itemType === 'reference' ? 'references' : 'notes';
       const shardedRelativePath = getShardedPath(baseDir, itemId);
       logsPath = fsAdapter.joinPath(sdPath, shardedRelativePath, 'logs');
 
@@ -1318,6 +1324,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
   removeSmartFolderDoc(sdId: string): void {
     this.smartFolderManager.removeSmartFolderDoc(sdId);
+    this.referenceManager.removeSD(sdId);
   }
 
   /**
@@ -1386,6 +1393,30 @@ export class CRDTManagerImpl implements CRDTManager {
    */
   async syncSmartFoldersToCache(sdId: string): Promise<void> {
     return this.smartFolderManager.syncSmartFoldersToCache(sdId);
+  }
+
+  /**
+   * Reload a reference from disk (for cross-instance sync)
+   */
+  async reloadReference(referenceId: string, sdId: string): Promise<void> {
+    return this.referenceManager.reloadReference(sdId, referenceId);
+  }
+
+  /**
+   * Load a ReferenceDoc into memory and return it.
+   */
+  async loadReferenceDoc(
+    sdId: string,
+    referenceId: string
+  ): Promise<import('@notecove/shared').ReferenceDoc> {
+    return this.referenceManager.loadReference(sdId, referenceId);
+  }
+
+  /**
+   * Get a loaded ReferenceDoc (if in memory).
+   */
+  getReferenceDoc(referenceId: string): import('@notecove/shared').ReferenceDoc | undefined {
+    return this.referenceManager.getReferenceDoc(referenceId);
   }
 
   /**

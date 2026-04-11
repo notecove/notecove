@@ -103,4 +103,14 @@ export const SYNCABLE_ENTITY_TYPES: readonly SyncableEntityTypeEntry[] = [
       'cross-machine-sloppy-smart-folder-sync.spec.ts',
     ],
   },
+  {
+    type: 'reference',
+    label: 'Reference',
+    singleton: false,
+    storagePath: 'references',
+    expectedSyncTestFiles: [
+      'reference-sync.spec.ts',
+      'cross-machine-sloppy-reference-sync.spec.ts',
+    ],
+  },
 ] as const;

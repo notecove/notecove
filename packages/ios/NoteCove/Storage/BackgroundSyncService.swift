@@ -214,7 +214,7 @@ final class BackgroundSyncService: ObservableObject {
     /// Reconciliation state (separate from syncState per ADR)
     @Published private(set) var reconciliationState: ReconciliationState = .idle
 
-    private let crdtManager = CRDTManager.shared
+    let crdtManager = CRDTManager.shared
     private let dbManager = DatabaseManager.shared
     private let storageManager = StorageDirectoryManager.shared
     private let projectsSyncManager = ProjectsSyncManager.shared
@@ -1141,7 +1141,7 @@ final class BackgroundSyncService: ObservableObject {
 
         // 4. Scan activity logs backwards
         let batchSize = 100
-        let knownItemTypes = Set(["note", "task", "folder", "project", "media-note", "media-task", "virtual-folder"])
+        let knownItemTypes = Set(["note", "task", "folder", "project", "media-note", "media-task", "virtual-folder", "reference"])
 
         // Accumulate stale items: staleKey → (itemType, itemId, expectedSequences)
         var staleItems: [String: (itemType: String, itemId: String, expectedSequences: [String: Int])] = [:]
@@ -1545,6 +1545,8 @@ final class BackgroundSyncService: ObservableObject {
                 } catch {
                     print("[BackgroundSyncService] Error syncing smart folders from activity: \(error)")
                 }
+            } else if entry.itemType == "reference" {
+                await handleReferenceActivityEntry(entry, sdId: sdId, sdURL: sdURL)
             } else if entry.itemType == "media-note" {
                 // Media files sync via iCloud Drive, not CRDT. Trigger download of
                 // the attachments directory so files materialize faster.
@@ -1589,7 +1591,7 @@ final class BackgroundSyncService: ObservableObject {
     // Per ADR/storage/startup-sync-strategy.md — same model as desktop, iOS tick every 3 seconds.
 
     /// Add an item to the polling group via the JS bridge
-    private func addToPollingGroup(
+    func addToPollingGroup(
         itemId: String,
         itemType: String,
         sdId: String,
@@ -1628,7 +1630,7 @@ final class BackgroundSyncService: ObservableObject {
     }
 
     /// Mark an item as polled and check if it should exit the polling group
-    private func markPolledAndCheckExit(
+    func markPolledAndCheckExit(
         itemId: String,
         itemType: String,
         sdId: String,
@@ -1845,6 +1847,8 @@ final class BackgroundSyncService: ObservableObject {
                 }
 
                 markPolledAndCheckExit(itemId: itemId, itemType: itemType, sdId: sdId, wasHit: wasHit)
+            } else if itemType == "reference" {
+                await handleReferencePollingEntry(entry, itemId: itemId, sdId: sdId, sdURL: sdURL)
             }
 
             // Yield between items so the main run loop can process UI events

@@ -887,6 +887,16 @@ export function createActivitySyncCallbacks(
           console.error(`[ActivitySync] Error reloading smart folders:`, error);
           // Don't rethrow - log and continue
         }
+      } else if (itemType === 'reference') {
+        // Reference reload - reload the per-item reference CRDT
+        console.log(`[ActivitySync] Reloading reference ${itemId} from SD ${sdIdFromSync}`);
+        try {
+          await crdtManager.reloadReference(itemId, sdIdFromSync);
+          safeBroadcast('reference.updated', { sdId: sdIdFromSync, referenceId: itemId });
+        } catch (error) {
+          console.error(`[ActivitySync] Error reloading reference ${itemId}:`, error);
+          // Don't rethrow - log and continue
+        }
       } else if (itemType === 'media-note' || itemType === 'media-task') {
         // Media files - signal that media may have been updated
         console.log(`[ActivitySync] Media update signaled for ${itemType} ${itemId}`);
@@ -915,7 +925,8 @@ export function createActivitySyncCallbacks(
       }
       // Check if the item directory exists on disk using sharded paths
       // If it doesn't exist, the item was permanently deleted and we should skip syncing
-      const baseDir = itemType === 'task' ? 'tasks' : 'notes';
+      const baseDir =
+        itemType === 'task' ? 'tasks' : itemType === 'reference' ? 'references' : 'notes';
       const shardedPath = getShardedPath(baseDir, itemId);
       // getShardedPath returns trailing slash, e.g. "tasks/2/1/taskId/" — join handles it
       const itemDirPath = join(sdPath, shardedPath);

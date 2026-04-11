@@ -26,7 +26,7 @@ import { serializeVectorClock, type VectorClock } from '../utils/vector-clock.js
  * virtual-folder) encode deletions inside their CRDT documents and propagate
  * via the activity log — they do NOT write deletion log entries.
  */
-export type ItemType = 'note' | 'task';
+export type ItemType = 'note' | 'task' | 'reference';
 
 export class DeletionLogger {
   private deletionLogPath: string;

@@ -60,6 +60,8 @@ const mockSyncDb: AppendLogManagerDb = {
   upsertProjectsSyncState: async () => {},
   getSmartFolderSyncState: async () => null,
   upsertSmartFolderSyncState: async () => {},
+  getReferenceSyncState: async () => null,
+  upsertReferenceSyncState: async () => {},
 };
 
 describe('Note history CLI server routes', () => {

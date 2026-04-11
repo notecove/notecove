@@ -111,6 +111,10 @@ export type {
   SmartFolderData,
   FilterConfig,
   SortConfig,
+  ReferenceCacheData,
+  ReferenceTypeValue,
+  CreateReferenceCacheInput,
+  UpdateReferenceCacheInput,
 } from './electron';
 
 // Import types for use in Window interface
@@ -196,6 +200,9 @@ import type {
   SmartFolderData,
   FilterConfig,
   SortConfig,
+  ReferenceCacheData,
+  CreateReferenceCacheInput,
+  UpdateReferenceCacheInput,
 } from './electron';
 
 /** Startup stage for progress tracking (splash window) */
@@ -657,6 +664,28 @@ declare global {
         ) => () => void;
         onReordered: (
           callback: (data: { sdId: string; folderIds: string[] }) => void
+        ) => () => void;
+      };
+
+      reference: {
+        create: (
+          sdId: string,
+          input: CreateReferenceCacheInput
+        ) => Promise<ReferenceCacheData | null>;
+        update: (
+          sdId: string,
+          referenceId: string,
+          updates: UpdateReferenceCacheInput
+        ) => Promise<void>;
+        delete: (sdId: string, referenceId: string) => Promise<void>;
+        get: (referenceId: string) => Promise<ReferenceCacheData | null>;
+        listBySD: (
+          sdId: string,
+          options?: { includeDeleted?: boolean }
+        ) => Promise<ReferenceCacheData[]>;
+        getByCitekey: (sdId: string, citekey: string) => Promise<ReferenceCacheData | null>;
+        onUpdated: (
+          callback: (data: { sdId: string; operation: string; referenceId: string }) => void
         ) => () => void;
       };
 

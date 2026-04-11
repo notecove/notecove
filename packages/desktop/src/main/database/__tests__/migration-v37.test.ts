@@ -20,10 +20,10 @@ describe('Migration v36 -> v37', () => {
     await cleanupTestDatabase(ctx);
   });
 
-  it('should have schema version matching SCHEMA_VERSION (37)', async () => {
+  it('should have schema version at least 37', async () => {
     const version = await ctx.db.getCurrentVersion();
     expect(version).toBe(SCHEMA_VERSION);
-    expect(version).toBe(37);
+    expect(version).toBeGreaterThanOrEqual(37);
   });
 
   describe('note_section_embeddings table', () => {

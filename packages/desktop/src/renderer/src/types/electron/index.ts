@@ -129,6 +129,14 @@ export type {
   SortConfig,
 } from './smart-folder-types';
 
+// Reference types
+export type {
+  ReferenceCacheData,
+  ReferenceTypeValue,
+  CreateReferenceCacheInput,
+  UpdateReferenceCacheInput,
+} from './reference-types';
+
 // Window types
 export type {
   AppInfo,

@@ -37,3 +37,10 @@ export {
 } from './text-extractor.js';
 export { type UpdateOrigin, UPDATE_ORIGINS } from './update-origin.js';
 export { RevisionTagsDoc, type RevisionTag } from './revision-tags-doc.js';
+export {
+  ReferenceDoc,
+  type ReferenceRecord,
+  type ReferenceType,
+  type CreateReferenceInput,
+  type UpdateReferenceInput,
+} from './reference-doc.js';

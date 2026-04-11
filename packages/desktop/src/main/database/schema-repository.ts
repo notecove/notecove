@@ -143,6 +143,13 @@ export class SchemaRepository {
 
     // Note-folder links (v36)
     await this.adapter.exec(SCHEMA_SQL.noteFolderLinks);
+
+    // Note section embeddings (v37)
+    await this.adapter.exec(SCHEMA_SQL.noteSectionEmbeddings);
+
+    // References (v38)
+    await this.adapter.exec(SCHEMA_SQL.referenceSyncState);
+    await this.adapter.exec(SCHEMA_SQL.references);
   }
 
   /**
@@ -325,6 +332,11 @@ export class SchemaRepository {
     // Migration v36 -> v37: Add note_section_embeddings table for semantic search
     if (fromVersion < 37) {
       await this.migrateToVersion37();
+    }
+
+    // Migration v37 -> v38: Add references table for bibliographic reference records
+    if (fromVersion < 38) {
+      await this.migrateToVersion38();
     }
   }
 
@@ -1158,6 +1170,16 @@ export class SchemaRepository {
       'Added note_section_embeddings table for semantic search vector storage'
     );
     console.log('[Database] Migration to v37 complete');
+  }
+
+  private async migrateToVersion38(): Promise<void> {
+    console.log('[Database] Migrating to v38: Adding references and reference_sync_state tables');
+
+    await this.adapter.exec(SCHEMA_SQL.referenceSyncState);
+    await this.adapter.exec(SCHEMA_SQL.references);
+
+    await this.recordVersion(38, 'Added references table for bibliographic reference records');
+    console.log('[Database] Migration to v38 complete');
   }
 
   // ===========================================================================

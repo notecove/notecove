@@ -34,7 +34,8 @@ export type ActivityItemType =
   | 'project'
   | 'virtual-folder'
   | 'media-note'
-  | 'media-task';
+  | 'media-task'
+  | 'reference';
 
 export interface ActivitySyncCallbacks {
   /**
@@ -272,6 +273,7 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
     'virtual-folder',
     'media-note',
     'media-task',
+    'reference',
   ];
   const isNewestFormat = knownItemTypes.includes(firstPart);
 

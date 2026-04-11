@@ -299,6 +299,7 @@
 		12B0F95A86C031F20445B3BE /* FolderOperationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D48B5EB89E9BBA19E7F119CB /* FolderOperationsTests.swift */; };
 		12CB583DCA04FAC5E9ECF6E3 /* emoji_u1f554.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3E14278EC56C64837F65A08F /* emoji_u1f554.svg */; };
 		12D97885E40E2182662B22C6 /* CRDTManager+Deletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA53A199E6D68EF8DE47161 /* CRDTManager+Deletion.swift */; };
+		6CED5010FED4454A997A49E8 /* CRDTManager+References.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3E4DC0A0C9D4F778EE50753 /* CRDTManager+References.swift */; };
 		130299ACE04AAC22A83186C3 /* CloudDownloadWaiter.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC832126D636C3B90FE1687E /* CloudDownloadWaiter.swift */; };
 		13078457170130855422D7E5 /* emoji_u1f468_1f3fb_200d_1f692.svg in Resources */ = {isa = PBXBuildFile; fileRef = 515D3AF97D56D327F0A1AA95 /* emoji_u1f468_1f3fb_200d_1f692.svg */; };
 		1313F6061C79556853D3982B /* woman vampire medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 771004772EE4D581AB56A529 /* woman vampire medium-light skin tone.svg */; };
@@ -1882,6 +1883,7 @@
 		7AF12793EADEBE67D12D8DBD /* emoji_u1f3fb.svg in Resources */ = {isa = PBXBuildFile; fileRef = B2C0C22FB7BCF193379258D7 /* emoji_u1f3fb.svg */; };
 		7B030B1003F6A6B0D33435D6 /* emoji_u1f307.svg in Resources */ = {isa = PBXBuildFile; fileRef = C3340786D4587276128CE4CE /* emoji_u1f307.svg */; };
 		7B0FDDFF9B07D51279B09176 /* BackgroundSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90F723AFA3EDB05EB484EE3 /* BackgroundSyncService.swift */; };
+		4650899810D5433F80E17777 /* BackgroundSyncService+References.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D3736106E95431993701F7E /* BackgroundSyncService+References.swift */; };
 		7B1ED36F144C3E094B4BC3D8 /* men holding hands light skin tone medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3AD3EAD8450C99925BA5A68A /* men holding hands light skin tone medium-dark skin tone.svg */; };
 		7B39A0325E45EC07A33ED4F3 /* cook light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 225BC33A51D9DAB164DAD364 /* cook light skin tone.svg */; };
 		7B5C973EB58D89F6EB3772E3 /* emoji_u1f98a.svg in Resources */ = {isa = PBXBuildFile; fileRef = 23868D6CEFDC872C62A56BD5 /* emoji_u1f98a.svg */; };
@@ -5747,6 +5749,7 @@
 		7B862C088E86BD2F092B1594 /* NoteCoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveUITests.swift; sourceTree = "<group>"; };
 		7BA503648D6EA003EE27DD76 /* emoji_u264f.svg */ = {isa = PBXFileReference; path = emoji_u264f.svg; sourceTree = "<group>"; };
 		7BA53A199E6D68EF8DE47161 /* CRDTManager+Deletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Deletion.swift"; sourceTree = "<group>"; };
+		D3E4DC0A0C9D4F778EE50753 /* CRDTManager+References.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+References.swift"; sourceTree = "<group>"; };
 		7BC45A07000136E93DB83CD8 /* DeletionLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionLogger.swift; sourceTree = "<group>"; };
 		7BD354A3EAB9D9AA6CEDB051 /* emoji_u1f9d8_1f3ff_200d_2642.svg */ = {isa = PBXFileReference; path = emoji_u1f9d8_1f3ff_200d_2642.svg; sourceTree = "<group>"; };
 		7BD41FDB23B4771213CAF2CC /* emoji_u270a_1f3fd.svg */ = {isa = PBXFileReference; path = emoji_u270a_1f3fd.svg; sourceTree = "<group>"; };
@@ -7656,6 +7659,7 @@
 		F8F43B1A6A2B71A26262901D /* emoji_u25fb.svg */ = {isa = PBXFileReference; path = emoji_u25fb.svg; sourceTree = "<group>"; };
 		F908046940460B70249984BA /* emoji_u1f486_1f3ff_200d_2642.svg */ = {isa = PBXFileReference; path = emoji_u1f486_1f3ff_200d_2642.svg; sourceTree = "<group>"; };
 		F90F723AFA3EDB05EB484EE3 /* BackgroundSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSyncService.swift; sourceTree = "<group>"; };
+		2D3736106E95431993701F7E /* BackgroundSyncService+References.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BackgroundSyncService+References.swift"; sourceTree = "<group>"; };
 		F9158D2C6CDD86E1B2928914 /* emoji_u264e.svg */ = {isa = PBXFileReference; path = emoji_u264e.svg; sourceTree = "<group>"; };
 		F9199A8648A73F6C25989AAD /* palm up hand medium-light skin tone.svg */ = {isa = PBXFileReference; path = "palm up hand medium-light skin tone.svg"; sourceTree = "<group>"; };
 		F93D41730AEED4D669D116D1 /* emoji_u1f469_1f3fb_200d_1f3eb.svg */ = {isa = PBXFileReference; path = emoji_u1f469_1f3fb_200d_1f3eb.svg; sourceTree = "<group>"; };
@@ -7831,6 +7835,7 @@
 				212852AD0F9EDAABA361BFAB /* CRDTManager+ActivitySync.swift */,
 				E6AD2AE54B5F5B893710F0E8 /* CRDTManager+Comments.swift */,
 				7BA53A199E6D68EF8DE47161 /* CRDTManager+Deletion.swift */,
+				D3E4DC0A0C9D4F778EE50753 /* CRDTManager+References.swift */,
 				7FDFF33FE38464F40527484C /* CRDTManager+FileIO.swift */,
 				EBA2A5B713CCBD42DF04A966 /* CRDTManager+Folders.swift */,
 				909E31ACCCF5C1C0BA94EBE2 /* CRDTManager+Notes.swift */,
@@ -11520,6 +11525,7 @@
 				908880A716BD8039A5B7AB30 /* ActivityMonitor.swift */,
 				0CF95C11B7DE943A4E372208 /* ActivitySync.swift */,
 				F90F723AFA3EDB05EB484EE3 /* BackgroundSyncService.swift */,
+				2D3736106E95431993701F7E /* BackgroundSyncService+References.swift */,
 				9893A5C34D712C130AAC797D /* BoardDataBridge.swift */,
 				EC832126D636C3B90FE1687E /* CloudDownloadWaiter.swift */,
 				7BC45A07000136E93DB83CD8 /* DeletionLogger.swift */,
@@ -15668,6 +15674,7 @@
 				1ED0F8673FA38563A217C7C3 /* ActivitySync.swift in Sources */,
 				1B7F36CE6859FF68D9AD478B /* AddStorageView.swift in Sources */,
 				7B0FDDFF9B07D51279B09176 /* BackgroundSyncService.swift in Sources */,
+				4650899810D5433F80E17777 /* BackgroundSyncService+References.swift in Sources */,
 				BF9E061343E7D8F68D3932D0 /* Base32IdGenerator.swift in Sources */,
 				EE6D8206DED21CDD28FABAEB /* BoardDataBridge.swift in Sources */,
 				9F64732149A12ABC66CB9560 /* BoardEditorView.swift in Sources */,
@@ -15675,6 +15682,7 @@
 				E9A054D1FA9A936E044EC012 /* CRDTManager+ActivitySync.swift in Sources */,
 				7096DB88C6AF8D8E521B5575 /* CRDTManager+Comments.swift in Sources */,
 				12D97885E40E2182662B22C6 /* CRDTManager+Deletion.swift in Sources */,
+				6CED5010FED4454A997A49E8 /* CRDTManager+References.swift in Sources */,
 				D437B96563548E7428C097BD /* CRDTManager+FileIO.swift in Sources */,
 				1B8DB96ED821BA72DB6D9983 /* CRDTManager+Folders.swift in Sources */,
 				D2ADA789FC121F1745CE6085 /* CRDTManager+Notes.swift in Sources */,

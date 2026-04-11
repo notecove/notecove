@@ -53,6 +53,8 @@ const mockSyncDb: AppendLogManagerDb = {
   upsertProjectsSyncState: async () => {},
   getSmartFolderSyncState: async () => null,
   upsertSmartFolderSyncState: async () => {},
+  getReferenceSyncState: async () => null,
+  upsertReferenceSyncState: async () => {},
 };
 
 describe('PUT /cli/tasks/:taskId/content — real CRDT round-trip (disk persistence)', () => {

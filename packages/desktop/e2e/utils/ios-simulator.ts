@@ -44,7 +44,7 @@ export function getShardedNotePath(sdPath: string, noteId: string): string {
  */
 export async function writeActivityLogEntry(
   sdPath: string,
-  itemType: 'note' | 'task' | 'folder' | 'project' | 'virtual-folder',
+  itemType: 'note' | 'task' | 'folder' | 'project' | 'virtual-folder' | 'reference',
   itemId: string,
   sequenceNumber: number
 ): Promise<void> {
@@ -1086,6 +1086,117 @@ export async function loadExistingSmartFolderDoc(sdPath: string): Promise<Y.Doc>
   }
 
   console.log(`[iOS Simulator] Loaded existing CRDT state for smart folders`);
+  return doc;
+}
+
+// ==================== Reference Helpers ====================
+
+/**
+ * Get the sharded path for a reference ID
+ * Format: references/{first}/{second}/{referenceId}/
+ */
+export function getShardedReferencePath(sdPath: string, referenceId: string): string {
+  const first = referenceId.charAt(0).toLowerCase();
+  const second = referenceId.charAt(1).toLowerCase();
+  return join(sdPath, 'references', first, second, referenceId);
+}
+
+/**
+ * Create a reference CRDT document with metadata (simulates iOS writing a reference)
+ */
+export function createReferenceDoc(
+  referenceId: string,
+  options: {
+    sdId: string;
+    citekey: string;
+    title: string;
+    authors?: string[];
+    year?: number | null;
+    abstract?: string;
+    journal?: string;
+    doi?: string;
+    url?: string;
+    type?: string;
+    tags?: string[];
+    sourceFile?: string;
+  }
+): Y.Doc {
+  const doc = new Y.Doc();
+  const metadata = doc.getMap('metadata');
+  const now = Date.now();
+
+  doc.transact(() => {
+    metadata.set('id', referenceId);
+    metadata.set('sdId', options.sdId);
+    metadata.set('citekey', options.citekey);
+    metadata.set('title', options.title);
+    metadata.set('authors', JSON.stringify(options.authors ?? []));
+    metadata.set('year', options.year ?? null);
+    metadata.set('abstract', options.abstract ?? '');
+    metadata.set('journal', options.journal ?? '');
+    metadata.set('doi', options.doi ?? '');
+    metadata.set('url', options.url ?? '');
+    metadata.set('type', options.type ?? 'misc');
+    metadata.set('tags', JSON.stringify(options.tags ?? []));
+    metadata.set('sourceFile', options.sourceFile ?? '');
+    metadata.set('created', now);
+    metadata.set('modified', now);
+    metadata.set('deleted', false);
+  }, 'user');
+
+  return doc;
+}
+
+/**
+ * Write a CRDT log file for a reference (simulates iOS writing a reference)
+ */
+export async function writeReferenceCRDTLog(
+  sdPath: string,
+  referenceId: string,
+  doc: Y.Doc,
+  sequenceNumber: number
+): Promise<void> {
+  const refPath = getShardedReferencePath(sdPath, referenceId);
+  const logsDir = join(refPath, 'logs');
+  await mkdir(logsDir, { recursive: true });
+
+  const timestamp = Date.now();
+  const filename = `${IOS_PROFILE_ID}.${IOS_INSTANCE_ID}.${timestamp}.crdtlog`;
+  const filePath = join(logsDir, filename);
+
+  const update = Y.encodeStateAsUpdate(doc);
+  const fileContent = buildCRDTLogFile(update, timestamp, sequenceNumber);
+
+  await writeFile(filePath, fileContent);
+  console.log(
+    `[iOS Simulator] Wrote CRDT log for reference ${referenceId}: ${filename} (${fileContent.length} bytes)`
+  );
+}
+
+/**
+ * Simulate iOS creating a reference (writes CRDT log + activity log entry)
+ */
+export async function simulateIOSCreateReference(
+  sdPath: string,
+  referenceId: string,
+  options: {
+    sdId: string;
+    citekey: string;
+    title: string;
+    authors?: string[];
+    year?: number | null;
+    abstract?: string;
+    journal?: string;
+    doi?: string;
+    url?: string;
+    type?: string;
+    tags?: string[];
+    sourceFile?: string;
+  }
+): Promise<Y.Doc> {
+  const doc = createReferenceDoc(referenceId, options);
+  await writeReferenceCRDTLog(sdPath, referenceId, doc, 1);
+  await writeActivityLogEntry(sdPath, 'reference', referenceId, 1);
   return doc;
 }
 

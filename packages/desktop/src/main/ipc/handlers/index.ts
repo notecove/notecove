@@ -68,6 +68,7 @@ import {
   registerSmartFolderHandlers,
   unregisterSmartFolderHandlers,
 } from './smart-folder-handlers';
+import { registerReferenceHandlers, unregisterReferenceHandlers } from './reference-handlers';
 
 /**
  * Main IPC Handlers class
@@ -246,6 +247,7 @@ export class IPCHandlers {
     registerMiscHandlers(this.ctx);
     registerCliIntegrationHandlers(this.ctx);
     registerSmartFolderHandlers(this.ctx);
+    registerReferenceHandlers(this.ctx);
   }
 
   /**
@@ -275,5 +277,6 @@ export class IPCHandlers {
     unregisterMiscHandlers();
     unregisterCliIntegrationHandlers();
     unregisterSmartFolderHandlers();
+    unregisterReferenceHandlers();
   }
 }

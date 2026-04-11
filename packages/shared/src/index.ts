@@ -39,6 +39,11 @@ export {
   ATTACHMENT_PLACEHOLDERS,
   type UpdateOrigin,
   UPDATE_ORIGINS,
+  ReferenceDoc,
+  type ReferenceRecord,
+  type ReferenceType,
+  type CreateReferenceInput,
+  type UpdateReferenceInput,
 } from './crdt/index.js';
 export * from './storage/index.js';
 export * from './database/index.js';

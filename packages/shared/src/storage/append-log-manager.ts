@@ -18,6 +18,7 @@ import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager
 import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager.js';
 import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js';
 import { SmartFolderStorage, type SmartFolderSyncStateDb } from './smart-folder-storage.js';
+import { ReferenceStorageManager, type ReferenceSyncStateDb } from './reference-storage-manager.js';
 import { LogSync } from './log-sync.js';
 import { SnapshotReader } from './snapshot-reader.js';
 import { SnapshotWriter, type SnapshotWriteOptions } from './snapshot-writer.js';
@@ -46,7 +47,8 @@ export interface AppendLogManagerDb
     TaskSyncStateDb,
     FolderSyncStateDb,
     ProjectsSyncStateDb,
-    SmartFolderSyncStateDb {}
+    SmartFolderSyncStateDb,
+    ReferenceSyncStateDb {}
 
 export class AppendLogManager {
   private readonly fs: FileSystemAdapter;
@@ -61,6 +63,7 @@ export class AppendLogManager {
   private readonly folderManagers = new Map<string, FolderStorageManager>();
   private readonly projectsManagers = new Map<string, ProjectsStorage>();
   private readonly smartFolderManagers = new Map<string, SmartFolderStorage>();
+  private readonly referenceManagers = new Map<string, ReferenceStorageManager>();
 
   /** Track current vector clocks per note for snapshot building */
   private readonly noteVectorClocks = new Map<string, VectorClock>();
@@ -68,6 +71,7 @@ export class AppendLogManager {
   private readonly folderVectorClocks = new Map<string, VectorClock>();
   private readonly projectsVectorClocks = new Map<string, VectorClock>();
   private readonly smartFolderVectorClocks = new Map<string, VectorClock>();
+  private readonly referenceVectorClocks = new Map<string, VectorClock>();
 
   constructor(
     fs: FileSystemAdapter,
@@ -288,6 +292,42 @@ export class AppendLogManager {
         this.compressionOptions
       );
       this.smartFolderManagers.set(sdId, manager);
+    }
+    return manager;
+  }
+
+  /**
+   * Get reference paths for a given SD and reference.
+   * Uses sharding: {SD}/references/{first}/{second}/{referenceId}/
+   */
+  private getReferencePaths(
+    sdId: string,
+    referenceId: string
+  ): { logs: string; snapshots: string; root: string } {
+    const sdPath = this.getSDPath(sdId);
+    const shardedRelativePath = getShardedPath('references', referenceId);
+    const referenceRoot = this.fs.joinPath(sdPath, shardedRelativePath.slice(0, -1));
+    return {
+      root: referenceRoot,
+      logs: this.fs.joinPath(referenceRoot, 'logs'),
+      snapshots: this.fs.joinPath(referenceRoot, 'snapshots'),
+    };
+  }
+
+  /**
+   * Get or create a ReferenceStorageManager for an SD.
+   */
+  private getReferenceManager(sdId: string): ReferenceStorageManager {
+    let manager = this.referenceManagers.get(sdId);
+    if (!manager) {
+      manager = new ReferenceStorageManager(
+        this.fs,
+        this.db,
+        this.profileId,
+        this.instanceId,
+        this.compressionOptions
+      );
+      this.referenceManagers.set(sdId, manager);
     }
     return manager;
   }
@@ -624,6 +664,73 @@ export class AppendLogManager {
    */
   getSmartFolderVectorClock(sdId: string): VectorClock {
     return this.smartFolderVectorClocks.get(sdId) || {};
+  }
+
+  /**
+   * Write a reference CRDT update to the log file.
+   * Returns the save result with sequence number, offset, and file.
+   */
+  async writeReferenceUpdate(
+    sdId: string,
+    referenceId: string,
+    update: Uint8Array
+  ): Promise<SaveUpdateResult> {
+    const manager = this.getReferenceManager(sdId);
+    const paths = this.getReferencePaths(sdId, referenceId);
+
+    const result = await manager.saveUpdate(sdId, referenceId, paths, update);
+
+    // Update vector clock for this reference
+    const key = `${sdId}:${referenceId}`;
+    const existingClock = this.referenceVectorClocks.get(key) || {};
+    existingClock[this.instanceId] = {
+      sequence: result.sequence,
+      offset: result.offset,
+      file: result.file,
+    };
+    this.referenceVectorClocks.set(key, existingClock);
+
+    return result;
+  }
+
+  /**
+   * Load a reference from storage.
+   * First tries DB cache, then falls back to full load from files.
+   * Uses sharded paths: {SD}/references/{first}/{second}/{referenceId}/
+   */
+  async loadReference(sdId: string, referenceId: string): Promise<LoadResult> {
+    const manager = this.getReferenceManager(sdId);
+    const paths = this.getReferencePaths(sdId, referenceId);
+
+    // Try cache first
+    const cached = await manager.loadReferenceFromCache(sdId, referenceId, paths);
+    if (cached) {
+      return cached;
+    }
+
+    // Full load from files (no cache exists)
+    return manager.loadReference(sdId, referenceId, paths);
+  }
+
+  /**
+   * Save a reference snapshot to the database.
+   */
+  async saveReferenceSnapshot(
+    sdId: string,
+    referenceId: string,
+    encodedState: Uint8Array,
+    vectorClock?: VectorClock
+  ): Promise<void> {
+    const manager = this.getReferenceManager(sdId);
+    const vc = vectorClock ?? this.referenceVectorClocks.get(`${sdId}:${referenceId}`) ?? {};
+    await manager.saveDbSnapshot(sdId, referenceId, encodedState, vc);
+  }
+
+  /**
+   * Get the current vector clock for a reference.
+   */
+  getReferenceVectorClock(sdId: string, referenceId: string): VectorClock {
+    return this.referenceVectorClocks.get(`${sdId}:${referenceId}`) || {};
   }
 
   /**

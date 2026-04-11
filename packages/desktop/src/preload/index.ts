@@ -38,6 +38,7 @@ import { projectApi } from './api/project-api';
 import { cliAuthApi } from './api/cli-auth-api';
 import { cliIntegrationApi } from './api/cli-integration-api';
 import { smartFolderApi } from './api/smart-folder-api';
+import { referenceApi } from './api/reference-api';
 import { updateApi } from './api/update-api';
 
 // Expose IPC API to renderer
@@ -170,6 +171,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Smart folder operations
   smartFolder: smartFolderApi,
+
+  // Bibliographic reference operations
+  reference: referenceApi,
 
   // Auto-update operations
   update: updateApi,

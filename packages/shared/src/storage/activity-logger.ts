@@ -26,7 +26,8 @@ export type ItemType =
   | 'project'
   | 'virtual-folder'
   | 'media-note'
-  | 'media-task';
+  | 'media-task'
+  | 'reference';
 
 /** Default compaction threshold: compact when log reaches this many entries */
 const DEFAULT_COMPACTION_THRESHOLD = 100_000;
@@ -55,6 +56,7 @@ const KNOWN_ITEM_TYPES = new Set([
   'virtual-folder',
   'media-note',
   'media-task',
+  'reference',
 ]);
 
 /**

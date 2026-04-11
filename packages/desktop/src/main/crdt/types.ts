@@ -147,6 +147,31 @@ export interface CRDTManager {
   removeSmartFolderDoc(sdId: string): void;
 
   /**
+   * Load a reference CRDT document for cross-instance sync.
+   * Called by ActivitySync when a 'reference' activity entry is detected.
+   * @param referenceId The reference ID
+   * @param sdId Storage Directory ID
+   */
+  reloadReference(referenceId: string, sdId: string): Promise<void>;
+
+  /**
+   * Load a ReferenceDoc into memory and return it.
+   * Used by IPC handlers for write operations.
+   * @param sdId Storage Directory ID
+   * @param referenceId Reference ID
+   */
+  loadReferenceDoc(
+    sdId: string,
+    referenceId: string
+  ): Promise<import('@notecove/shared').ReferenceDoc>;
+
+  /**
+   * Get a loaded ReferenceDoc (if in memory).
+   * @param referenceId Reference ID
+   */
+  getReferenceDoc(referenceId: string): import('@notecove/shared').ReferenceDoc | undefined;
+
+  /**
    * Load a projects document for an SD
    * @param sdId Sync Directory ID
    * @returns Promise resolving to the ProjectsDoc instance

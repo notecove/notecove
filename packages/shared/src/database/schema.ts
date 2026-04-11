@@ -417,6 +417,17 @@ export interface TaskSyncState {
 }
 
 /**
+ * Reference sync state (cached CRDT state for fast loading)
+ */
+export interface ReferenceSyncState {
+  referenceId: string;
+  sdId: string;
+  vectorClock: string; // JSON: { [instanceId]: { sequence, offset, file } }
+  documentState: Uint8Array; // Yjs encoded state
+  updatedAt: number;
+}
+
+/**
  * Folder tree sync state
  */
 export interface FolderSyncState {
@@ -622,6 +633,7 @@ export interface OEmbedFetchCache {
  * - v26: Added smart folder tables (smart_folders, smart_folder_sync_state, smart_folder_item_positions), list_position column to notes
  * - v30: Removed color column from tasks table
  * - v31: Added cli_authorizations table (replaces shared JSON file)
+ * - v38: Added references table for bibliographic reference records
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -629,7 +641,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 37;
+export const SCHEMA_VERSION = 38;
 
 /**
  * SQL schema definitions
@@ -1500,5 +1512,59 @@ export const SCHEMA_SQL = {
     CREATE INDEX IF NOT EXISTS idx_nse_sd_id ON note_section_embeddings(sd_id);
     CREATE INDEX IF NOT EXISTS idx_nse_content_hash ON note_section_embeddings(content_hash);
     CREATE INDEX IF NOT EXISTS idx_nse_model_version ON note_section_embeddings(model_version);
+  `,
+
+  // ============================================================================
+  // REFERENCES (v38)
+  // ============================================================================
+
+  /**
+   * Reference sync state table
+   * Stores CRDT snapshot state per reference per SD for fast loading.
+   * Follows the same pattern as note_sync_state and task_sync_state.
+   */
+  referenceSyncState: `
+    CREATE TABLE IF NOT EXISTS reference_sync_state (
+      reference_id TEXT NOT NULL,
+      sd_id TEXT NOT NULL,
+      vector_clock TEXT NOT NULL,
+      document_state BLOB NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (reference_id, sd_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_reference_sync_state_sd_id ON reference_sync_state(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_reference_sync_state_updated_at ON reference_sync_state(updated_at);
+  `,
+
+  /**
+   * References table
+   * SQLite cache for bibliographic reference records.
+   * CRDT is the source of truth; this table is a write-through cache.
+   * Per-item sharded CRDT: {SD}/references/{a}/{b}/{id}/logs/
+   */
+  references: `
+    CREATE TABLE IF NOT EXISTS reference_cache (
+      id TEXT PRIMARY KEY,
+      sd_id TEXT NOT NULL,
+      citekey TEXT NOT NULL,
+      title TEXT NOT NULL,
+      authors_json TEXT NOT NULL DEFAULT '[]',
+      year INTEGER,
+      abstract TEXT NOT NULL DEFAULT '',
+      journal TEXT NOT NULL DEFAULT '',
+      doi TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL DEFAULT '',
+      type TEXT NOT NULL DEFAULT 'misc',
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      source_file TEXT NOT NULL DEFAULT '',
+      created INTEGER NOT NULL,
+      modified INTEGER NOT NULL,
+      deleted INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_reference_cache_sd_id ON reference_cache(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_reference_cache_citekey ON reference_cache(sd_id, citekey);
+    CREATE INDEX IF NOT EXISTS idx_reference_cache_modified ON reference_cache(modified);
   `,
 };
