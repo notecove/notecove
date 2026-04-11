@@ -26,24 +26,24 @@ The `electronFuses` block applied at build time:
   "enableEmbeddedAsarIntegrityValidation": true,
   "onlyLoadAppFromAsar": true,
   "loadBrowserProcessSpecificV8Snapshot": false,
-  "grantFileProtocolExtraPrivileges": false,
+  "grantFileProtocolExtraPrivileges": true,
   // wasmTrapHandlers: not configurable via electron-builder 26.x; defaults to enabled
 }
 ```
 
 ### Per-fuse rationale
 
-| Fuse                                    | Setting               | Rationale                                                                                                                                                                                                                                                                                                                 |
-| --------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runAsNode`                             | `true` (keep enabled) | **CLI dependency** — see "RunAsNode and the CLI" below                                                                                                                                                                                                                                                                    |
-| `enableCookieEncryption`                | `true`                | Safe: NoteCove has zero cookie usage (`session.cookies`, `document.cookie`). Defense-in-depth if cookies are ever introduced. One-way transition — enabling is safe, disabling requires a migration.                                                                                                                      |
-| `enableNodeOptionsEnvironmentVariable`  | `false`               | Prevents `NODE_OPTIONS` environment variable from injecting arbitrary code (e.g. `--require malicious.js`). No legitimate production use.                                                                                                                                                                                 |
-| `enableNodeCliInspectArguments`         | `false`               | Prevents `--inspect`/`--debug` from opening a TCP debugging port. The default-on setting is a significant RCE vector that allows any local process to attach a debugger.                                                                                                                                                  |
-| `enableEmbeddedAsarIntegrityValidation` | `true`                | Validates the SHA256 hash of `app.asar` at runtime. The app terminates on mismatch, preventing tampering with the packaged JavaScript. Must be paired with `onlyLoadAppFromAsar`.                                                                                                                                         |
-| `onlyLoadAppFromAsar`                   | `true`                | Required companion to `enableEmbeddedAsarIntegrityValidation`. Prevents an attacker from placing a loose `app.js` file next to the binary to bypass the integrity check.                                                                                                                                                  |
-| `loadBrowserProcessSpecificV8Snapshot`  | `false`               | No benefit for NoteCove's architecture — `contextIsolation` already provides the intended isolation.                                                                                                                                                                                                                      |
-| `grantFileProtocolExtraPrivileges`      | `false`               | Removes cross-origin `file://` fetch and service worker registration privileges. Safe for NoteCove: all windows are loaded via `loadFile()` for initial HTML only; the renderer communicates exclusively via IPC, never making cross-origin `file://` requests from JavaScript. Tested at build time before each release. |
-| `wasmTrapHandlers`                      | not set               | Not configurable via electron-builder 26.x (rejected as unknown property). Defaults to enabled — no action needed.                                                                                                                                                                                                        |
+| Fuse                                    | Setting               | Rationale                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `runAsNode`                             | `true` (keep enabled) | **CLI dependency** — see "RunAsNode and the CLI" below                                                                                                                                                                                                                                                                                                                         |
+| `enableCookieEncryption`                | `true`                | Safe: NoteCove has zero cookie usage (`session.cookies`, `document.cookie`). Defense-in-depth if cookies are ever introduced. One-way transition — enabling is safe, disabling requires a migration.                                                                                                                                                                           |
+| `enableNodeOptionsEnvironmentVariable`  | `false`               | Prevents `NODE_OPTIONS` environment variable from injecting arbitrary code (e.g. `--require malicious.js`). No legitimate production use.                                                                                                                                                                                                                                      |
+| `enableNodeCliInspectArguments`         | `false`               | Prevents `--inspect`/`--debug` from opening a TCP debugging port. The default-on setting is a significant RCE vector that allows any local process to attach a debugger.                                                                                                                                                                                                       |
+| `enableEmbeddedAsarIntegrityValidation` | `true`                | Validates the SHA256 hash of `app.asar` at runtime. The app terminates on mismatch, preventing tampering with the packaged JavaScript. Must be paired with `onlyLoadAppFromAsar`.                                                                                                                                                                                              |
+| `onlyLoadAppFromAsar`                   | `true`                | Required companion to `enableEmbeddedAsarIntegrityValidation`. Prevents an attacker from placing a loose `app.js` file next to the binary to bypass the integrity check.                                                                                                                                                                                                       |
+| `loadBrowserProcessSpecificV8Snapshot`  | `false`               | No benefit for NoteCove's architecture — `contextIsolation` already provides the intended isolation.                                                                                                                                                                                                                                                                           |
+| `grantFileProtocolExtraPrivileges`      | `true`                | **Must be true.** Electron's ASAR-aware `file://` protocol handler is part of the "extra privileges" this fuse controls. Setting it to `false` causes Chromium to use its standard file handler, which cannot read from `.asar` archives — every `loadFile()` call fails with `ERR_FILE_NOT_FOUND` in production builds. See "GrantFileProtocolExtraPrivileges" section below. |
+| `wasmTrapHandlers`                      | not set               | Not configurable via electron-builder 26.x (rejected as unknown property). Defaults to enabled — no action needed.                                                                                                                                                                                                                                                             |
 
 ---
 
@@ -62,6 +62,20 @@ This is the **primary** execution path. System Node.js is a fallback only. Disab
 **Threat model:** The `RunAsNode` attack vector requires an attacker to already have user-level code execution on the machine. For a personal notes app this risk is acceptable.
 
 **Revisit when:** There is appetite for a standalone CLI binary (e.g. via Bun compile or `pkg`). Compiling a self-contained CLI binary would eliminate the `ELECTRON_RUN_AS_NODE` dependency entirely and allow this fuse to be disabled.
+
+---
+
+## GrantFileProtocolExtraPrivileges
+
+This fuse **must remain `true`** for any Electron app that loads content from an ASAR via `loadFile()`.
+
+**What happened:** Setting `grantFileProtocolExtraPrivileges: false` was intended to strip unnecessary cross-origin fetch and service worker privileges from `file://` pages. The Electron docs describe this as making `file://` "behave equivalently to how Chromium uses it."
+
+However, Electron's custom `file://` protocol handler — which includes ASAR virtual filesystem support — is itself one of the "extra privileges." Disabling the fuse falls back to Chromium's standard `file://` handler, which treats paths like `/path/to/app.asar/dist-electron/renderer/index.html` as literal filesystem paths. Since the file doesn't exist on disk (it's inside the archive), Chromium returns `ERR_FILE_NOT_FOUND`.
+
+**Symptoms:** Every `BrowserWindow.loadFile()` call fails in the packaged app. The main process starts (Node.js uses its own ASAR-patched `fs` module, unaffected by this fuse), but no renderer window can load content.
+
+**Why it wasn't caught in dev:** Development mode uses the Vite dev server (`loadURL()` with `http://localhost`), and `npx electron .` runs from the filesystem — neither path touches ASAR.
 
 ---
 

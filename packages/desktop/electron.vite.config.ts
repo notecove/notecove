@@ -146,6 +146,11 @@ export default defineConfig({
     },
     build: {
       outDir: 'dist-electron/renderer',
+      // emptyOutDir must be explicit: Vite defaults to false when outDir is outside
+      // the Vite root (src/renderer). Without this, stale artifacts (e.g. an old
+      // profile-picker/ directory) are left behind, causing ASAR path resolution
+      // failures when a same-named file and directory coexist.
+      emptyOutDir: true,
       rollupOptions: {
         input: {
           // Main app window

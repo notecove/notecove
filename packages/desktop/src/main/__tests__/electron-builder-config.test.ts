@@ -87,8 +87,11 @@ describe('electron-builder.json5 configuration', () => {
       expect(fuses['loadBrowserProcessSpecificV8Snapshot']).toBe(false);
     });
 
-    it('disables extra file:// protocol privileges (app uses IPC only, not cross-origin file://)', () => {
-      expect(fuses['grantFileProtocolExtraPrivileges']).toBe(false);
+    it('enables file:// protocol privileges (required for ASAR-backed loadFile())', () => {
+      // Must be true: Electron's ASAR-aware file:// handler is part of the "extra
+      // privileges". Setting false falls back to Chromium's standard handler which
+      // can't read from .asar archives — ERR_FILE_NOT_FOUND for every loadFile().
+      expect(fuses['grantFileProtocolExtraPrivileges']).toBe(true);
     });
 
     it('does not set wasmTrapHandlers (not configurable in electron-builder 26.x, defaults to enabled)', () => {

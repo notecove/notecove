@@ -31,9 +31,11 @@
     "onlyLoadAppFromAsar": true,
     // No benefit for NoteCove's setup (contextIsolation already in place).
     "loadBrowserProcessSpecificV8Snapshot": false,
-    // Safe: the app uses loadFile() for local HTML only and communicates via
-    // IPC exclusively — no cross-origin file:// fetches or service workers.
-    "grantFileProtocolExtraPrivileges": false,
+    // MUST be true: loadFile() loads HTML from inside app.asar via file:// protocol.
+    // Electron's ASAR-aware file:// handler is part of the "extra privileges" — setting
+    // this to false falls back to Chromium's standard handler which can't read from ASAR
+    // archives, causing ERR_FILE_NOT_FOUND for all loadFile() calls in production.
+    "grantFileProtocolExtraPrivileges": true,
     // Note: wasmTrapHandlers is not configurable via electron-builder 26.x —
     // it defaults to enabled and requires no explicit setting.
   },
@@ -47,10 +49,41 @@
     // source tree and cannot be accidentally bundled into a subsequent build's asar.
     "output": "../../desktop-release/${version}"
   },
-  // No "files" property here — we use packages/desktop/.npmignore instead.
-  // When .npmignore is present, electron-builder uses it in place of .gitignore,
-  // so dist-electron (excluded from root .gitignore) is correctly included.
-  // Setting an explicit "files" config would override .npmignore entirely.
+  // Explicit file exclusions — .npmignore is unreliable with pnpm workspaces.
+  // Only exclusion patterns here; the default "include everything" base still applies.
+  // Platform-specific "files" arrays in mac/win/linux sections are merged with this.
+  "files": [
+    "!src/**",
+    "!dist-browser/**",
+    "!coverage/**",
+    "!test-results/**",
+    "!e2e/**",
+    "!__tests__/**",
+    "!*.spec.ts",
+    "!*.test.ts",
+    "!*.test.tsx",
+    "!plans/**",
+    "!docs/**",
+    "!scripts/**",
+    "!tools/**",
+    "!startlog/**",
+    "!private/**",
+    "!digested/**",
+    "!native/**",
+    "!public/**",
+    "!.turbo/**",
+    "!.claude/**",
+    "!.electron-vite/**",
+    "!*.tsbuildinfo",
+    "!debug-*.js",
+    // Exclude test coverage and TypeScript source from workspace dependencies
+    // (but keep .json data files — some are runtime dependencies via package exports)
+    "!node_modules/@notecove/*/coverage/**",
+    "!node_modules/@notecove/*/src/**/*.ts",
+    "!node_modules/@notecove/*/src/**/*.tsx",
+    "!node_modules/@notecove/*/src/**/*.html",
+    "!node_modules/@notecove/*/src/__tests__/**"
+  ],
   "asarUnpack": [
     "node_modules/**/*.node",
     "node_modules/**/*.dylib",

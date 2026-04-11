@@ -16,7 +16,7 @@
 #   1. Bumps the version (if semver keyword given) — skipped for --nightly
 #   2. Syncs the version across all packages — skipped for --nightly
 #   3. Builds the desktop app for macOS
-#   4. Packages with electron-builder (unsigned for --nightly)
+#   4. Packages with electron-builder (notarized for release, signed for --nightly)
 #   5. Outputs the release artifacts directory
 #
 # Prerequisites:
@@ -121,10 +121,7 @@ echo ""
 # Step 4: Package for macOS
 echo "Packaging for macOS..."
 if [[ "$NIGHTLY" == true ]]; then
-  # Skip signing and notarization for nightly builds
-  CSC_IDENTITY_AUTO_DISCOVERY=false \
-    pnpm exec electron-builder --mac --publish never \
-    --config.mac.identity=null \
+  pnpm exec electron-builder --mac --publish never \
     --config.extraMetadata.version="$NEW_VERSION"
 else
   pnpm exec electron-builder --mac --publish never
