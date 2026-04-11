@@ -30,6 +30,8 @@ interface QuickSearchDialogProps {
   onSelectNote: (noteId: string) => void;
   onSelectTask: (taskId: string) => void;
   recentItems: RecentItem[];
+  /** Open the Advanced Search dialog */
+  onAdvancedSearch?: () => void;
 }
 
 interface ResolvedRecentItem {
@@ -44,6 +46,7 @@ export function QuickSearchDialog({
   onSelectNote,
   onSelectTask,
   recentItems,
+  onAdvancedSearch,
 }: QuickSearchDialogProps): JSX.Element | null {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<UnifiedSearchResult[]>([]);
@@ -370,6 +373,19 @@ export function QuickSearchDialog({
         <Box sx={{ p: 3, textAlign: 'center' }}>
           <Typography variant="body2" color="text.secondary">
             No results found
+          </Typography>
+        </Box>
+      )}
+
+      {onAdvancedSearch && (
+        <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider', textAlign: 'center' }}>
+          <Typography
+            variant="caption"
+            color="primary"
+            sx={{ cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}
+            onClick={onAdvancedSearch}
+          >
+            Advanced Search
           </Typography>
         </Box>
       )}

@@ -290,6 +290,15 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:find-in-note', listener);
     };
   },
+  onAdvancedSearch: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:advanced-search', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:advanced-search', listener);
+    };
+  },
   onToggleDarkMode: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
@@ -450,6 +459,15 @@ export const menuApi = {
     ipcRenderer.on('menu:featureFlags', listener);
     return () => {
       ipcRenderer.removeListener('menu:featureFlags', listener);
+    };
+  },
+  onSemanticIndexStatus: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:semanticIndexStatus', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:semanticIndexStatus', listener);
     };
   },
   onPrint: (callback: () => void): (() => void) => {

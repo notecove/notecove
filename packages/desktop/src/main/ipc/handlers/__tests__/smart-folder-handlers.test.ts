@@ -106,6 +106,7 @@ function createMockContext(): {
   smartFolderRepo: {
     getSmartFolder: jest.Mock;
     getSmartFoldersBySd: jest.Mock;
+    getAllSmartFolders: jest.Mock;
     upsertSmartFolder: jest.Mock;
     deleteSmartFolder: jest.Mock;
     executeQuery: jest.Mock;
@@ -120,6 +121,7 @@ function createMockContext(): {
   const smartFolderRepo = {
     getSmartFolder: jest.fn().mockResolvedValue(null),
     getSmartFoldersBySd: jest.fn().mockResolvedValue([]),
+    getAllSmartFolders: jest.fn().mockResolvedValue([]),
     upsertSmartFolder: jest.fn(),
     deleteSmartFolder: jest.fn(),
     executeQuery: jest.fn().mockResolvedValue([]),
@@ -182,6 +184,7 @@ describe('SmartFolderHandlers', () => {
 
       const expectedChannels = [
         'smart-folder:list',
+        'smart-folder:listAll',
         'smart-folder:get',
         'smart-folder:create',
         'smart-folder:update',
@@ -190,6 +193,9 @@ describe('SmartFolderHandlers', () => {
         'smart-folder:count',
         'smart-folder:update-position',
         'smart-folder:duplicate',
+        'smart-folder:reorder',
+        'smart-folder:queryDirect',
+        'smart-folder:countDirect',
       ];
 
       for (const channel of expectedChannels) {
@@ -204,6 +210,7 @@ describe('SmartFolderHandlers', () => {
 
       const expectedChannels = [
         'smart-folder:list',
+        'smart-folder:listAll',
         'smart-folder:get',
         'smart-folder:create',
         'smart-folder:update',
@@ -212,6 +219,9 @@ describe('SmartFolderHandlers', () => {
         'smart-folder:count',
         'smart-folder:update-position',
         'smart-folder:duplicate',
+        'smart-folder:reorder',
+        'smart-folder:queryDirect',
+        'smart-folder:countDirect',
       ];
 
       for (const channel of expectedChannels) {
@@ -451,6 +461,54 @@ describe('SmartFolderHandlers', () => {
         'smart_folder.updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'update-position' })
       );
+    });
+  });
+
+  describe('smart-folder:queryDirect', () => {
+    it('should execute query from raw filter/sort config', async () => {
+      const { ctx, smartFolderRepo } = createMockContext();
+      smartFolderRepo.executeQuery.mockResolvedValue([
+        { id: 'note-1', item_type: 'note', title: 'Test' },
+      ]);
+
+      registerSmartFolderHandlers(ctx);
+      const handler = getRegisteredHandler('smart-folder:queryDirect');
+      const result = await handler({}, createMockFilterConfig(), createMockSortConfig(), 10);
+
+      expect(smartFolderRepo.executeQuery).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(Array)
+      );
+      expect(result).toHaveLength(1);
+    });
+
+    it('should work without limit', async () => {
+      const { ctx, smartFolderRepo } = createMockContext();
+      smartFolderRepo.executeQuery.mockResolvedValue([]);
+
+      registerSmartFolderHandlers(ctx);
+      const handler = getRegisteredHandler('smart-folder:queryDirect');
+      const result = await handler({}, createMockFilterConfig(), createMockSortConfig());
+
+      expect(smartFolderRepo.executeQuery).toHaveBeenCalled();
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('smart-folder:countDirect', () => {
+    it('should return count from raw filter/sort config', async () => {
+      const { ctx, smartFolderRepo } = createMockContext();
+      smartFolderRepo.getQueryCount.mockResolvedValue(42);
+
+      registerSmartFolderHandlers(ctx);
+      const handler = getRegisteredHandler('smart-folder:countDirect');
+      const result = await handler({}, createMockFilterConfig(), createMockSortConfig());
+
+      expect(smartFolderRepo.getQueryCount).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(Array)
+      );
+      expect(result).toBe(42);
     });
   });
 });

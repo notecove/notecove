@@ -22,6 +22,7 @@ import {
 } from '@mui/material';
 import { isElectron } from '../../utils/platform';
 import type { PollingGroupStoredSettings } from '@notecove/shared';
+import { useSemanticSearchSettings } from '../../contexts/SemanticSearchSettingsContext';
 
 // Default values matching the PollingGroup defaults
 const DEFAULTS = {
@@ -139,6 +140,8 @@ export const AdvancedSettings: React.FC = () => {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
 
+  const { semanticSearchEnabled, setSemanticSearchEnabled } = useSemanticSearchSettings();
+
   const handleFullRepollToggle = (enabled: boolean): void => {
     setFullRepollEnabled(enabled);
     if (enabled) {
@@ -171,6 +174,27 @@ export const AdvancedSettings: React.FC = () => {
   return (
     <Box>
       <Stack spacing={3}>
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Typography variant="h6" gutterBottom>
+            Semantic Search
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Enable AI-powered semantic search to find notes by meaning, not just keywords. Uses an
+            embedded language model (~50MB RAM) to understand your content.
+          </Typography>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={semanticSearchEnabled}
+                onChange={(e) => {
+                  void setSemanticSearchEnabled(e.target.checked);
+                }}
+              />
+            }
+            label="Enable semantic search"
+          />
+        </Paper>
+
         <Typography variant="subtitle2" color="text.secondary" sx={{ mb: -1 }}>
           Configure how NoteCove polls for changes from other devices. These settings affect battery
           usage and sync speed.

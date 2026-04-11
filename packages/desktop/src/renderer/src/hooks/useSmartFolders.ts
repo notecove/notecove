@@ -7,13 +7,13 @@
 import { useState, useEffect } from 'react';
 import type { SmartFolderCacheData } from '../types/electron';
 
-export function useSmartFolders(sdId: string | null | undefined) {
+export function useSmartFolders(sdId: string | null | undefined, crossSd = false) {
   const [smartFolders, setSmartFolders] = useState<SmartFolderCacheData[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    if (!sdId) {
+    if (!crossSd && !sdId) {
       setSmartFolders([]);
       setLoading(false);
       setError(null);
@@ -26,7 +26,9 @@ export function useSmartFolders(sdId: string | null | undefined) {
       setLoading(true);
       setError(null);
       try {
-        const data = await window.electronAPI.smartFolder.list(sdId);
+        const data = crossSd
+          ? await window.electronAPI.smartFolder.listAll()
+          : await window.electronAPI.smartFolder.list(sdId!);
         if (isActive) {
           const active = data
             .filter((sf) => !sf.deleted)
@@ -48,7 +50,8 @@ export function useSmartFolders(sdId: string | null | undefined) {
     void load();
 
     const cleanupUpdated = window.electronAPI.smartFolder.onUpdated((data) => {
-      if (data.sdId === sdId && isActive) {
+      // Reload on any update when cross-SD, or only for matching SD
+      if (isActive && (crossSd || data.sdId === sdId)) {
         void load();
       }
     });
@@ -71,7 +74,7 @@ export function useSmartFolders(sdId: string | null | undefined) {
       cleanupUpdated();
       cleanupReordered();
     };
-  }, [sdId]);
+  }, [sdId, crossSd]);
 
   return { smartFolders, loading, error };
 }

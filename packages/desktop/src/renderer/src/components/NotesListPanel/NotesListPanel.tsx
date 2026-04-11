@@ -79,6 +79,8 @@ interface NotesListPanelProps {
   selectedTaskId?: string | null;
   /** Callback when a task is selected */
   onTaskSelect?: (taskId: string | null) => void;
+  /** Opens the Advanced Search dialog */
+  onOpenAdvancedSearch?: () => void;
 }
 
 export const NotesListPanel: React.FC<NotesListPanelProps> = ({
@@ -93,6 +95,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   onExportComplete,
   selectedTaskId,
   onTaskSelect,
+  onOpenAdvancedSearch,
 }) => {
   // Get window state hook for reporting visible notes and tasks
   const { reportVisibleNotes, reportVisibleTasks } = useWindowState();
@@ -1035,6 +1038,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           onClearSearch={handleClearSearch}
           onCreateNote={() => {}}
           onCreateTask={() => {}}
+          {...(onOpenAdvancedSearch ? { onOpenAdvancedSearch } : {})}
         />
       ) : (
         <NotesListPanelHeader
@@ -1054,6 +1058,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           onClearSearch={handleClearSearch}
           onCreateNote={() => void handleCreateNote()}
           onCreateTask={() => setShowCreateTaskDialog(true)}
+          {...(onOpenAdvancedSearch ? { onOpenAdvancedSearch } : {})}
         />
       )}
 

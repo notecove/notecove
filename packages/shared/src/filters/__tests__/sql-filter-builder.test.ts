@@ -42,7 +42,8 @@ describe('SQL Filter Builder', () => {
       // SQL should contain ? placeholders, not the actual values
       expect(result.where).not.toContain('Robert');
       expect(result.where).not.toContain('DROP TABLE');
-      expect(result.params).toContain("Robert'; DROP TABLE notes;--");
+      // Single quotes are escaped for FTS5 ('' instead of ') before being parameterized
+      expect(result.params).toContain("Robert''; DROP TABLE notes;--");
     });
   });
 

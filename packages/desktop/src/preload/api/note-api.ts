@@ -430,6 +430,37 @@ export const linkApi = {
     ipcRenderer.invoke('link:getBacklinks', noteId) as Promise<NoteCache[]>,
   getBacklinksEnriched: (noteId: string): Promise<BacklinkItem[]> =>
     ipcRenderer.invoke('link:getBacklinksEnriched', noteId) as Promise<BacklinkItem[]>,
+  getSimilarNotes: (
+    noteId: string,
+    limit?: number
+  ): Promise<
+    {
+      noteId: string;
+      title: string;
+      sdId: string;
+      folderId: string | null;
+      created: number;
+      modified: number;
+      heading: string | null;
+      distance: number;
+      inboundLinkCount: number;
+      score: number;
+    }[]
+  > =>
+    ipcRenderer.invoke('link:getSimilarNotes', noteId, limit) as Promise<
+      {
+        noteId: string;
+        title: string;
+        sdId: string;
+        folderId: string | null;
+        created: number;
+        modified: number;
+        heading: string | null;
+        distance: number;
+        inboundLinkCount: number;
+        score: number;
+      }[]
+    >,
   searchNotesForAutocomplete: (
     query: string
   ): Promise<

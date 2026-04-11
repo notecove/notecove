@@ -97,6 +97,16 @@ export interface FilterConfig {
   /** Full-text search string, or null for no text filtering */
   textSearch: string | null;
 
+  /** Semantic search query for vector-based similarity matching, or null for no semantic filtering */
+  semanticQuery?: string | null;
+
+  /**
+   * Restrict results to these note IDs — injected by the main process after
+   * running semantic search, then intersected with all other filters.
+   * Not persisted in smart folder filterJson.
+   */
+  noteIdAllowList?: string[] | null;
+
   /** Only include items created after this timestamp */
   createdAfter: number | null;
 

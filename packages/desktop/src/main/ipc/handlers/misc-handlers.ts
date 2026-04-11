@@ -33,6 +33,7 @@ import {
   type InspectorFileType,
 } from '../../storage-inspector';
 import { getSelectedProfileMode } from '../../profile-state';
+import type { SimilarNoteResult } from '../../services/semantic-search';
 
 // Re-export AppStateKey for use in the handlers
 const AppStateKeys = {
@@ -79,6 +80,7 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   // Link operations
   ipcMain.handle('link:getBacklinks', handleGetBacklinks(ctx));
   ipcMain.handle('link:getBacklinksEnriched', handleGetBacklinksEnriched(ctx));
+  ipcMain.handle('link:getSimilarNotes', handleGetSimilarNotes(ctx));
   ipcMain.handle('link:searchNotesForAutocomplete', handleSearchNotesForAutocomplete(ctx));
   ipcMain.handle('link:searchFoldersForAutocomplete', handleSearchFoldersForAutocomplete(ctx));
   ipcMain.handle('link:getFolderById', handleGetFolderById(ctx));
@@ -99,6 +101,8 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
 
   // Tools operations
   ipcMain.handle('tools:reindexNotes', handleReindexNotes(ctx));
+  ipcMain.handle('tools:reindexEmbeddings', handleReindexEmbeddings(ctx));
+  ipcMain.handle('tools:embeddingStats', handleEmbeddingStats(ctx));
 
   // Theme operations (for cross-window sync)
   ipcMain.handle('theme:set', handleSetTheme(ctx));
@@ -128,6 +132,8 @@ export function unregisterMiscHandlers(): void {
   ipcMain.removeHandler('tag:getForNotes');
 
   ipcMain.removeHandler('link:getBacklinks');
+  ipcMain.removeHandler('link:getBacklinksEnriched');
+  ipcMain.removeHandler('link:getSimilarNotes');
   ipcMain.removeHandler('link:searchNotesForAutocomplete');
   ipcMain.removeHandler('link:searchFoldersForAutocomplete');
   ipcMain.removeHandler('link:getFolderById');
@@ -144,6 +150,8 @@ export function unregisterMiscHandlers(): void {
   ipcMain.removeHandler('inspector:parseFile');
 
   ipcMain.removeHandler('tools:reindexNotes');
+  ipcMain.removeHandler('tools:reindexEmbeddings');
+  ipcMain.removeHandler('tools:embeddingStats');
 
   ipcMain.removeHandler('theme:set');
   ipcMain.removeHandler('font:set');
@@ -192,6 +200,19 @@ function handleGetBacklinks(ctx: HandlerContext) {
 function handleGetBacklinksEnriched(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<BacklinkItem[]> => {
     return await ctx.database.getBacklinksEnriched(noteId);
+  };
+}
+
+function handleGetSimilarNotes(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    noteId: string,
+    limit = 10
+  ): Promise<SimilarNoteResult[]> => {
+    if (!ctx.semanticSearchService) return [];
+    const enabled = await ctx.database.getState(AppStateKey.SemanticSearchEnabled);
+    if (enabled !== 'true') return [];
+    return ctx.semanticSearchService.findSimilarNotes(noteId, limit);
   };
 }
 
@@ -528,6 +549,122 @@ function handleReindexNotes(ctx: HandlerContext) {
       broadcastToAll('tools:reindex-error', { error: message });
       return { success: false, error: message };
     }
+  };
+}
+
+function handleReindexEmbeddings(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent
+  ): Promise<{
+    success: boolean;
+    indexed: number;
+    errors: number;
+    total: number;
+    withContent: number;
+    error?: string;
+  }> => {
+    const { database, embeddingIndexer, broadcastToAll } = ctx;
+
+    if (!embeddingIndexer) {
+      return {
+        success: false,
+        indexed: 0,
+        errors: 0,
+        total: 0,
+        withContent: 0,
+        error: 'Embedding indexer not available',
+      };
+    }
+
+    try {
+      const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
+      if (enabled !== 'true') {
+        return {
+          success: false,
+          indexed: 0,
+          errors: 0,
+          total: 0,
+          withContent: 0,
+          error: 'Semantic search is not enabled',
+        };
+      }
+
+      // Query ALL content rows (notes + task descriptions) — getNotesBySd/getActiveNotes
+      // exclude tasks via `tasks.note_id IS NULL`, which is wrong here: task descriptions
+      // live in the notes table and must be embedded too.
+      const adapter = (database as SqliteDatabase).getAdapter();
+      const allRows = await adapter.all<{
+        id: string;
+        sd_id: string;
+        content_text: string | null;
+      }>(`SELECT id, sd_id, content_text FROM notes WHERE deleted = 0`);
+
+      const total = allRows.length;
+      const withContent = allRows.filter((r) => r.content_text && r.content_text.trim()).length;
+      let indexed = 0;
+      let errorCount = 0;
+      let firstError: string | undefined;
+
+      ctx.logger.info(
+        `[Embedding] Starting bulk reindex: ${total} items, ${withContent} with content`
+      );
+
+      for (const row of allRows) {
+        if (!row.content_text?.trim()) {
+          // No content to embed — skip without counting as indexed or error
+          continue;
+        }
+        try {
+          await embeddingIndexer.indexNote(row.id, row.sd_id, row.content_text);
+          indexed++;
+          broadcastToAll('tools:embedding-progress', { current: indexed, total: withContent });
+        } catch (err) {
+          errorCount++;
+          let msg: string;
+          if (err instanceof Error) {
+            msg = err.message || err.constructor.name || 'unknown error';
+          } else if (err !== null && err !== undefined) {
+            msg = typeof err === 'string' ? err : typeof err;
+          } else {
+            msg = 'null/undefined thrown';
+          }
+          ctx.logger.error(`[Embedding] Failed to index ${row.id}: ${msg}`);
+          if (firstError === undefined) firstError = msg;
+        }
+      }
+
+      ctx.logger.info(`[Embedding] Bulk reindex done: ${indexed} indexed, ${errorCount} errors`);
+      broadcastToAll('tools:embedding-complete', { indexed });
+
+      if (firstError !== undefined) {
+        return {
+          success: false,
+          indexed,
+          errors: errorCount,
+          total,
+          withContent,
+          error: `Model error on ${errorCount} note(s): ${firstError}`,
+        };
+      }
+      return { success: true, indexed, errors: 0, total, withContent };
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message || error.constructor.name || 'unknown outer error'
+          : String(error);
+      return { success: false, indexed: 0, errors: 0, total: 0, withContent: 0, error: message };
+    }
+  };
+}
+
+function handleEmbeddingStats(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent
+  ): Promise<{ embeddedNoteCount: number; totalSectionCount: number; modelVersion: string }> => {
+    if (!ctx.embeddingIndexer) {
+      return { embeddedNoteCount: 0, totalSectionCount: 0, modelVersion: 'N/A' };
+    }
+    return ctx.embeddingIndexer.getEmbeddingStats();
   };
 }
 

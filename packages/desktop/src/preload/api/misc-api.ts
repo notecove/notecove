@@ -37,6 +37,56 @@ export const toolsApi = {
       ipcRenderer.removeListener('tools:reindex-error', listener);
     };
   },
+
+  reindexEmbeddings: (): Promise<{
+    success: boolean;
+    indexed: number;
+    errors: number;
+    total: number;
+    withContent: number;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('tools:reindexEmbeddings') as Promise<{
+      success: boolean;
+      indexed: number;
+      errors: number;
+      total: number;
+      withContent: number;
+      error?: string;
+    }>,
+
+  embeddingStats: (): Promise<{
+    embeddedNoteCount: number;
+    totalSectionCount: number;
+    modelVersion: string;
+  }> =>
+    ipcRenderer.invoke('tools:embeddingStats') as Promise<{
+      embeddedNoteCount: number;
+      totalSectionCount: number;
+      modelVersion: string;
+    }>,
+
+  onEmbeddingProgress: (
+    callback: (data: { current: number; total: number }) => void
+  ): (() => void) => {
+    const listener = (_event: unknown, data: { current: number; total: number }): void => {
+      callback(data);
+    };
+    ipcRenderer.on('tools:embedding-progress', listener);
+    return () => {
+      ipcRenderer.removeListener('tools:embedding-progress', listener);
+    };
+  },
+
+  onEmbeddingComplete: (callback: (data: { indexed: number }) => void): (() => void) => {
+    const listener = (_event: unknown, data: { indexed: number }): void => {
+      callback(data);
+    };
+    ipcRenderer.on('tools:embedding-complete', listener);
+    return () => {
+      ipcRenderer.removeListener('tools:embedding-complete', listener);
+    };
+  },
 };
 
 export const exportApi = {

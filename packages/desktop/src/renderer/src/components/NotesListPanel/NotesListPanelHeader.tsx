@@ -18,6 +18,7 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
+  Tooltip,
   type SelectChangeEvent,
 } from '@mui/material';
 import {
@@ -26,6 +27,7 @@ import {
   Clear as ClearIcon,
   Description as NoteIcon,
   CheckBox as TaskIcon,
+  Tune as AdvancedSearchIcon,
 } from '@mui/icons-material';
 import type { ViewFilter, DateFilter, SortOption } from './NotesListPanelUtils';
 import { SORT_OPTION_LABELS } from './NotesListPanelUtils';
@@ -57,6 +59,7 @@ interface NotesListPanelHeaderProps {
   onClearSearch: () => void;
   onCreateNote: () => void;
   onCreateTask: () => void;
+  onOpenAdvancedSearch?: () => void;
 }
 
 // ============================================================================
@@ -81,6 +84,7 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
   onClearSearch,
   onCreateNote,
   onCreateTask,
+  onOpenAdvancedSearch,
 }) => {
   const showCreateButtons = !isSmartFolder;
   const showViewFilter = !isSpecialFolder || isSmartFolder;
@@ -227,23 +231,41 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
       </Box>
 
       {/* Search Box */}
-      <TextField
-        fullWidth
-        size="small"
-        placeholder="Search notes..."
-        value={searchQuery}
-        onChange={onSearchChange}
-        inputRef={searchInputRef}
-        InputProps={{
-          endAdornment: searchQuery && (
-            <InputAdornment position="end">
-              <IconButton size="small" onClick={onClearSearch} edge="end" aria-label="clear search">
-                <ClearIcon fontSize="small" />
-              </IconButton>
-            </InputAdornment>
-          ),
-        }}
-      />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+        <TextField
+          fullWidth
+          size="small"
+          placeholder="Search notes..."
+          value={searchQuery}
+          onChange={onSearchChange}
+          inputRef={searchInputRef}
+          InputProps={{
+            endAdornment: searchQuery && (
+              <InputAdornment position="end">
+                <IconButton
+                  size="small"
+                  onClick={onClearSearch}
+                  edge="end"
+                  aria-label="clear search"
+                >
+                  <ClearIcon fontSize="small" />
+                </IconButton>
+              </InputAdornment>
+            ),
+          }}
+        />
+        {onOpenAdvancedSearch && (
+          <Tooltip title="Advanced Search (⌘⌥F)">
+            <IconButton
+              size="small"
+              onClick={onOpenAdvancedSearch}
+              aria-label="open advanced search"
+            >
+              <AdvancedSearchIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+      </Box>
     </Box>
   );
 };

@@ -28,6 +28,9 @@ interface MenuHandlerDeps {
   setBacklinksPanelOpen: Dispatch<SetStateAction<boolean>>;
   setCommentPanelOpen: Dispatch<SetStateAction<boolean>>;
   setQuickSearchOpen: Dispatch<SetStateAction<boolean>>;
+  setAdvancedSearchOpen: Dispatch<SetStateAction<boolean>>;
+  setAdvancedSearchEditId: Dispatch<SetStateAction<string | null>>;
+  setSemanticIndexStatusOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
@@ -51,6 +54,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setBacklinksPanelOpen,
     setCommentPanelOpen,
     setQuickSearchOpen,
+    setAdvancedSearchOpen,
+    setAdvancedSearchEditId,
+    setSemanticIndexStatusOpen,
   } = deps;
 
   // Keyboard shortcuts
@@ -69,10 +75,11 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
           setHistoryPanelOpen((prev) => !prev);
         }
       }
-      // Check for Shift+Cmd+F (macOS) or Shift+Ctrl+F (Windows/Linux) to focus notes search
-      if (event.key.toLowerCase() === 'f' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
+      // Check for Cmd+Option+F (macOS) or Ctrl+Alt+F (Windows/Linux) to open Advanced Search
+      if (event.key.toLowerCase() === 'f' && event.altKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        window.dispatchEvent(new CustomEvent('notecove:clearAndFocusSearch'));
+        setAdvancedSearchEditId(null);
+        setAdvancedSearchOpen(true);
       }
       // Check for Cmd+O (macOS) or Ctrl+O (Windows/Linux) to open quick search
       if (event.key.toLowerCase() === 'o' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
@@ -80,7 +87,12 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
         setQuickSearchOpen(true);
       }
       // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-editor search
-      if (event.key.toLowerCase() === 'f' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
+      if (
+        event.key.toLowerCase() === 'f' &&
+        !event.shiftKey &&
+        !event.altKey &&
+        (event.metaKey || event.ctrlKey)
+      ) {
         event.preventDefault();
         if (selectedNoteId || selectedTaskId) {
           if (searchPanelOpen) {
@@ -328,6 +340,17 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setFeatureFlagsOpen(true);
     });
 
+    // Advanced Search
+    const cleanupAdvancedSearch = window.electronAPI.menu.onAdvancedSearch(() => {
+      setAdvancedSearchEditId(null);
+      setAdvancedSearchOpen(true);
+    });
+
+    // Semantic Index Status
+    const cleanupSemanticIndexStatus = window.electronAPI.menu.onSemanticIndexStatus(() => {
+      setSemanticIndexStatusOpen(true);
+    });
+
     // CLI Integration
     const cleanupCliInstall = window.electronAPI.menu.onCliInstall(() => {
       setCliDialogMode('install');
@@ -394,6 +417,8 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupCliStatus();
       cleanupPrint();
       cleanupPresent();
+      cleanupAdvancedSearch();
+      cleanupSemanticIndexStatus();
     };
   }, [
     selectedNoteId,
@@ -411,5 +436,8 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setCliDialogMode,
     setBacklinksPanelOpen,
     setCommentPanelOpen,
+    setAdvancedSearchOpen,
+    setAdvancedSearchEditId,
+    setSemanticIndexStatusOpen,
   ]);
 }

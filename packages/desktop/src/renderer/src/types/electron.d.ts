@@ -363,6 +363,27 @@ declare global {
       link: {
         getBacklinks: (noteId: string) => Promise<NoteListItem[]>;
         getBacklinksEnriched: (noteId: string) => Promise<BacklinkListItem[]>;
+        getSimilarNotes: (
+          noteId: string,
+          limit?: number
+        ) => Promise<
+          {
+            noteId: string;
+            title: string;
+            sdId: string;
+            folderId: string | null;
+            created: number;
+            modified: number;
+            heading: string | null;
+            distance: number;
+            inboundLinkCount: number;
+            score: number;
+            task?: {
+              slug: string;
+              stateColor: string;
+            };
+          }[]
+        >;
         searchNotesForAutocomplete: (query: string) => Promise<LinkAutocompleteResult[]>;
         searchFoldersForAutocomplete: (query: string) => Promise<FolderAutocompleteResult[]>;
         getFolderById: (folderId: string) => Promise<FolderAutocompleteResult | null>;
@@ -520,6 +541,7 @@ declare global {
         onQuickOpen: (callback: () => void) => () => void;
         onFind: (callback: () => void) => () => void;
         onFindInNote: (callback: () => void) => () => void;
+        onAdvancedSearch: (callback: () => void) => () => void;
         onToggleDarkMode: (callback: () => void) => () => void;
         onToggleFolderPanel: (callback: () => void) => () => void;
         onToggleTagsPanel: (callback: () => void) => () => void;
@@ -538,6 +560,7 @@ declare global {
         onRepairFolderTree: (callback: () => void) => () => void;
         onStorageInspector: (callback: () => void) => () => void;
         onFeatureFlags: (callback: () => void) => () => void;
+        onSemanticIndexStatus: (callback: () => void) => () => void;
         onPrint: (callback: () => void) => () => void;
         onPresent: (callback: () => void) => () => void;
         onViewItemJSON: (callback: () => void) => () => void;
@@ -558,6 +581,23 @@ declare global {
         ) => () => void;
         onReindexComplete: (callback: () => void) => () => void;
         onReindexError: (callback: (data: { error: string }) => void) => () => void;
+        reindexEmbeddings: () => Promise<{
+          success: boolean;
+          indexed: number;
+          errors: number;
+          total: number;
+          withContent: number;
+          error?: string;
+        }>;
+        embeddingStats: () => Promise<{
+          embeddedNoteCount: number;
+          totalSectionCount: number;
+          modelVersion: string;
+        }>;
+        onEmbeddingProgress: (
+          callback: (data: { current: number; total: number }) => void
+        ) => () => void;
+        onEmbeddingComplete: (callback: (data: { indexed: number }) => void) => () => void;
       };
 
       cliIntegration: {
@@ -574,6 +614,7 @@ declare global {
 
       smartFolder: {
         list: (sdId: string) => Promise<SmartFolderCacheData[]>;
+        listAll: () => Promise<SmartFolderCacheData[]>;
         get: (id: string) => Promise<SmartFolderCacheData | null>;
         create: (
           sdId: string,
@@ -604,6 +645,12 @@ declare global {
         ) => Promise<void>;
         duplicate: (id: string, sdId: string) => Promise<SmartFolderData>;
         reorder: (sdId: string, folderIds: string[]) => Promise<void>;
+        queryDirect: (
+          filter: FilterConfig,
+          sort: SortConfig,
+          limit?: number
+        ) => Promise<Record<string, unknown>[]>;
+        countDirect: (filter: FilterConfig, sort: SortConfig) => Promise<number>;
         onUpdated: (
           callback: (data: { sdId: string; operation: string; smartFolderId: string }) => void
         ) => () => void;

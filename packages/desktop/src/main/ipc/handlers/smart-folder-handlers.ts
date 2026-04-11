@@ -23,6 +23,7 @@ import type { SmartFolderCache } from '../../database/smart-folder-repository';
 
 export function registerSmartFolderHandlers(ctx: HandlerContext): void {
   ipcMain.handle('smart-folder:list', handleListSmartFolders(ctx));
+  ipcMain.handle('smart-folder:listAll', handleListAllSmartFolders(ctx));
   ipcMain.handle('smart-folder:get', handleGetSmartFolder(ctx));
   ipcMain.handle('smart-folder:create', handleCreateSmartFolder(ctx));
   ipcMain.handle('smart-folder:update', handleUpdateSmartFolder(ctx));
@@ -32,10 +33,13 @@ export function registerSmartFolderHandlers(ctx: HandlerContext): void {
   ipcMain.handle('smart-folder:update-position', handleUpdatePosition(ctx));
   ipcMain.handle('smart-folder:duplicate', handleDuplicateSmartFolder(ctx));
   ipcMain.handle('smart-folder:reorder', handleReorderSmartFolders(ctx));
+  ipcMain.handle('smart-folder:queryDirect', handleQueryDirect(ctx));
+  ipcMain.handle('smart-folder:countDirect', handleCountDirect(ctx));
 }
 
 export function unregisterSmartFolderHandlers(): void {
   ipcMain.removeHandler('smart-folder:list');
+  ipcMain.removeHandler('smart-folder:listAll');
   ipcMain.removeHandler('smart-folder:get');
   ipcMain.removeHandler('smart-folder:create');
   ipcMain.removeHandler('smart-folder:update');
@@ -45,6 +49,8 @@ export function unregisterSmartFolderHandlers(): void {
   ipcMain.removeHandler('smart-folder:update-position');
   ipcMain.removeHandler('smart-folder:duplicate');
   ipcMain.removeHandler('smart-folder:reorder');
+  ipcMain.removeHandler('smart-folder:queryDirect');
+  ipcMain.removeHandler('smart-folder:countDirect');
 }
 
 // =============================================================================
@@ -114,6 +120,13 @@ function handleListSmartFolders(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<SmartFolderCache[]> => {
     const repo = getSmartFolderRepo(ctx);
     return repo.getSmartFoldersBySd(sdId);
+  };
+}
+
+function handleListAllSmartFolders(ctx: HandlerContext) {
+  return async (): Promise<SmartFolderCache[]> => {
+    const repo = getSmartFolderRepo(ctx);
+    return repo.getAllSmartFolders();
   };
 }
 
@@ -316,6 +329,60 @@ function handleDuplicateSmartFolder(ctx: HandlerContext) {
     });
 
     return duplicate;
+  };
+}
+
+/**
+ * Resolve semanticQuery → noteIdAllowList by calling the semantic search service.
+ * Returns the filter with noteIdAllowList populated (and semanticQuery/textSearch cleared),
+ * or the original filter if semantic search is unavailable or not requested.
+ */
+async function applySemanticFilter(
+  filter: FilterConfig,
+  ctx: HandlerContext
+): Promise<FilterConfig> {
+  if (!filter.semanticQuery || !ctx.semanticSearchService) return filter;
+
+  const results = await ctx.semanticSearchService.searchSemantic(filter.semanticQuery, 100);
+  const noteIdAllowList = results.map((r) => r.noteId);
+
+  return {
+    ...filter,
+    // Semantic replaces text search — avoids double-filtering
+    textSearch: null,
+    semanticQuery: null,
+    noteIdAllowList,
+  };
+}
+
+/** Ad-hoc query with raw FilterConfig/SortConfig — used by Advanced Search. */
+function handleQueryDirect(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    filter: FilterConfig,
+    sort: SortConfig,
+    limit?: number
+  ): Promise<Record<string, unknown>[]> => {
+    const repo = getSmartFolderRepo(ctx);
+    const resolvedFilter = await applySemanticFilter(filter, ctx);
+    const pagination = limit ? { limit, offset: 0 } : undefined;
+    // Use a sentinel ID — manual sort positions won't apply for ad-hoc queries
+    const query = buildSmartFolderQuery('__adhoc__', resolvedFilter, sort, pagination);
+    return repo.executeQuery(query.sql, query.params);
+  };
+}
+
+/** Ad-hoc count with raw FilterConfig/SortConfig — used by Advanced Search. */
+function handleCountDirect(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    filter: FilterConfig,
+    sort: SortConfig
+  ): Promise<number> => {
+    const repo = getSmartFolderRepo(ctx);
+    const resolvedFilter = await applySemanticFilter(filter, ctx);
+    const query = buildSmartFolderQuery('__adhoc__', resolvedFilter, sort);
+    return repo.getQueryCount(query.sql, query.params);
   };
 }
 

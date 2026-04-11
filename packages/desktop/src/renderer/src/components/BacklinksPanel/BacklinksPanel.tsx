@@ -3,12 +3,40 @@
  *
  * Displays notes and tasks that link to the current note in a right sidebar.
  * Task backlinks show their project slug prefix colored by state.
+ *
+ * Also shows a "Similar Items" section powered by semantic embeddings
+ * (only visible when semantic search is enabled and the note has been indexed).
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Box, Typography, IconButton, Chip, CircularProgress } from '@mui/material';
-import { Link as LinkIcon, Close as CloseIcon } from '@mui/icons-material';
+import {
+  Box,
+  Typography,
+  IconButton,
+  Chip,
+  CircularProgress,
+  Divider,
+  Tooltip,
+} from '@mui/material';
+import {
+  Link as LinkIcon,
+  Close as CloseIcon,
+  AutoAwesome as SimilarIcon,
+} from '@mui/icons-material';
 import type { BacklinkListItem } from '../../types/electron';
+
+type SimilarNoteResult = {
+  noteId: string;
+  title: string;
+  heading: string | null;
+  distance: number;
+  inboundLinkCount: number;
+  score: number;
+  task?: {
+    slug: string;
+    stateColor: string;
+  };
+};
 
 interface BacklinksPanelProps {
   noteId: string | null;
@@ -25,6 +53,9 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
 }) => {
   const [backlinks, setBacklinks] = useState<BacklinkListItem[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [similarNotes, setSimilarNotes] = useState<SimilarNoteResult[]>([]);
+  const [similarLoading, setSimilarLoading] = useState(false);
 
   const loadBacklinks = useCallback(async () => {
     if (!noteId) {
@@ -45,9 +76,29 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
     }
   }, [noteId]);
 
+  const loadSimilarNotes = useCallback(async () => {
+    if (!noteId) {
+      setSimilarNotes([]);
+      return;
+    }
+
+    setSimilarLoading(true);
+    try {
+      const items = await window.electronAPI.link.getSimilarNotes(noteId, 8);
+      setSimilarNotes(items);
+    } catch (err) {
+      // getSimilarNotes returning empty/failing is non-fatal (semantic may be disabled)
+      console.debug('[BacklinksPanel] Similar notes unavailable:', err);
+      setSimilarNotes([]);
+    } finally {
+      setSimilarLoading(false);
+    }
+  }, [noteId]);
+
   useEffect(() => {
     void loadBacklinks();
-  }, [loadBacklinks]);
+    void loadSimilarNotes();
+  }, [loadBacklinks, loadSimilarNotes]);
 
   const handleItemClick = (item: BacklinkListItem) => {
     if (item.task) {
@@ -93,75 +144,187 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
         </IconButton>
       </Box>
 
-      {/* Backlinks list */}
-      <Box sx={{ flex: 1, overflow: 'auto', p: 1 }}>
-        {backlinks.length === 0 ? (
-          <Box sx={{ p: 2, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
-              No other notes link to this note.
-            </Typography>
-          </Box>
-        ) : (
-          backlinks.map((item) => (
-            <Box
-              key={item.id}
-              onClick={() => handleItemClick(item)}
-              sx={{
-                p: 1.5,
-                mb: 0.5,
-                borderRadius: 1,
-                cursor: 'pointer',
-                '&:hover': {
-                  backgroundColor: 'action.hover',
-                },
-              }}
-            >
-              {/* Task slug chip */}
-              {item.task && (
-                <Chip
-                  label={item.task.slug}
-                  size="small"
-                  sx={{
-                    height: 18,
-                    fontSize: '0.7rem',
-                    fontWeight: 600,
-                    backgroundColor: item.task.stateColor,
-                    color: '#fff',
-                    mb: 0.5,
-                    mr: 0.5,
-                  }}
-                />
-              )}
-              <Typography
-                variant="body2"
-                fontWeight={500}
+      {/* Scrollable content */}
+      <Box sx={{ flex: 1, overflow: 'auto' }}>
+        {/* Backlinks list */}
+        <Box sx={{ p: 1 }}>
+          {backlinks.length === 0 ? (
+            <Box sx={{ p: 2, textAlign: 'center' }}>
+              <Typography variant="body2" color="text.secondary">
+                No other notes link to this note.
+              </Typography>
+            </Box>
+          ) : (
+            backlinks.map((item) => (
+              <Box
+                key={item.id}
+                onClick={() => handleItemClick(item)}
                 sx={{
-                  display: item.task ? 'inline' : 'block',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
+                  p: 1.5,
+                  mb: 0.5,
+                  borderRadius: 1,
+                  cursor: 'pointer',
+                  '&:hover': {
+                    backgroundColor: 'action.hover',
+                  },
                 }}
               >
-                {item.title}
-              </Typography>
-              {!item.task && item.contentPreview && (
+                {/* Task slug chip */}
+                {item.task && (
+                  <Chip
+                    label={item.task.slug}
+                    size="small"
+                    sx={{
+                      height: 18,
+                      fontSize: '0.7rem',
+                      fontWeight: 600,
+                      backgroundColor: item.task.stateColor,
+                      color: '#fff',
+                      mb: 0.5,
+                      mr: 0.5,
+                    }}
+                  />
+                )}
                 <Typography
-                  variant="caption"
-                  color="text.secondary"
+                  variant="body2"
+                  fontWeight={500}
                   sx={{
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
+                    display: item.task ? 'inline' : 'block',
                     overflow: 'hidden',
-                    mt: 0.25,
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {item.contentPreview}
+                  {item.title}
                 </Typography>
-              )}
-            </Box>
-          ))
-        )}
+                {!item.task && item.contentPreview && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      mt: 0.25,
+                    }}
+                  >
+                    {item.contentPreview}
+                  </Typography>
+                )}
+              </Box>
+            ))
+          )}
+        </Box>
+
+        {/* Similar Items section — only shown when there are results not already in backlinks */}
+        {(() => {
+          const backlinkIds = new Set(backlinks.map((b) => b.id));
+          // Deduplicate by noteId and title (results are pre-sorted by score desc,
+          // so the first occurrence of a noteId/title is the best-scoring one).
+          // Also remove: the currently-viewed item, anything already in backlinks.
+          const seenIds = new Set<string>();
+          if (noteId) seenIds.add(noteId); // exclude the item being viewed
+          const seenTitles = new Set<string>();
+          const filteredSimilar = similarNotes.filter((s) => {
+            if (seenIds.has(s.noteId) || backlinkIds.has(s.noteId)) return false;
+            const titleKey = s.title.trim().toLowerCase();
+            if (titleKey && seenTitles.has(titleKey)) return false;
+            seenIds.add(s.noteId);
+            if (titleKey) seenTitles.add(titleKey);
+            return true;
+          });
+          if (!similarLoading && filteredSimilar.length === 0) return null;
+          return (
+            <>
+              <Divider />
+              <Box sx={{ p: 1 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 0.5, py: 1 }}>
+                  <SimilarIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                  <Typography variant="subtitle2" fontWeight={600} color="text.secondary">
+                    Similar Items
+                  </Typography>
+                </Box>
+
+                {similarLoading ? (
+                  <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
+                    <CircularProgress size={20} />
+                  </Box>
+                ) : (
+                  filteredSimilar.map((item) => (
+                    <Tooltip
+                      key={item.noteId}
+                      title={
+                        item.inboundLinkCount > 0
+                          ? `${item.inboundLinkCount} note${item.inboundLinkCount > 1 ? 's' : ''} link here`
+                          : undefined
+                      }
+                      placement="left"
+                    >
+                      <Box
+                        onClick={() =>
+                          item.task ? onTaskClick(item.noteId) : onNavigateToNote(item.noteId)
+                        }
+                        sx={{
+                          p: 1.5,
+                          mb: 0.5,
+                          borderRadius: 1,
+                          cursor: 'pointer',
+                          overflow: 'hidden',
+                          '&:hover': { backgroundColor: 'action.hover' },
+                        }}
+                      >
+                        {item.task && (
+                          <Chip
+                            label={item.task.slug}
+                            size="small"
+                            sx={{
+                              height: 18,
+                              fontSize: '0.7rem',
+                              fontWeight: 600,
+                              backgroundColor: item.task.stateColor,
+                              color: '#fff',
+                              mb: 0.5,
+                              mr: 0.5,
+                            }}
+                          />
+                        )}
+                        <Typography
+                          variant="body2"
+                          fontWeight={500}
+                          sx={{
+                            display: item.task ? 'inline' : 'block',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            maxWidth: '100%',
+                          }}
+                        >
+                          {item.title || 'Untitled'}
+                        </Typography>
+                        {item.heading && (
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{
+                              display: 'block',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              mt: 0.25,
+                            }}
+                          >
+                            § {item.heading}
+                          </Typography>
+                        )}
+                      </Box>
+                    </Tooltip>
+                  ))
+                )}
+              </Box>
+            </>
+          );
+        })()}
       </Box>
     </Box>
   );

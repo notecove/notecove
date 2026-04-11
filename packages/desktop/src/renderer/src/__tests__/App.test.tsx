@@ -209,6 +209,9 @@ const mockElectronAPI = {
     onFeatureFlags: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onSemanticIndexStatus: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onPrint: jest.fn(() => () => {
       /* unsubscribe */
     }),
@@ -228,6 +231,9 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
     onKeyboardShortcuts: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onAdvancedSearch: jest.fn(() => () => {
       /* unsubscribe */
     }),
     setEnabled: jest.fn(),
@@ -422,12 +428,15 @@ const mockElectronAPI = {
   },
   smartFolder: {
     list: jest.fn().mockResolvedValue([]),
+    listAll: jest.fn().mockResolvedValue([]),
     get: jest.fn().mockResolvedValue(null),
     create: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
     query: jest.fn().mockResolvedValue([]),
     count: jest.fn().mockResolvedValue(0),
+    queryDirect: jest.fn().mockResolvedValue([]),
+    countDirect: jest.fn().mockResolvedValue(0),
     updatePosition: jest.fn(),
     duplicate: jest.fn(),
     onUpdated: jest.fn().mockReturnValue(noop),

@@ -380,12 +380,13 @@ describe('FilterBuilder', () => {
 
   // --- Tag Filter Section ---
 
-  it('renders tag chips when tags are loaded', async () => {
+  it('renders tag chips when tags are loaded and section is expanded', async () => {
     mockTagGetAll.mockResolvedValue([
       { id: 'tag-1', name: 'work', count: 5 },
       { id: 'tag-2', name: 'personal', count: 3 },
     ]);
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /filter by tags/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/#work/)).toBeInTheDocument();
@@ -393,9 +394,22 @@ describe('FilterBuilder', () => {
     });
   });
 
-  it('renders Tags section header', async () => {
+  const expandTagsSection = () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: /filter by tags/i }));
+  };
+
+  it('renders Tags section checkbox', async () => {
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
-    expect(screen.getByText('Tags')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /filter by tags/i })).toBeInTheDocument();
+  });
+
+  it('tags section is collapsed by default — tag chips not in DOM', async () => {
+    mockTagGetAll.mockResolvedValue([{ id: 'tag-1', name: 'work', count: 5 }]);
+    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    // Wait for tags to load, but section is collapsed so chips should not render
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/#work/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Search tags…')).not.toBeInTheDocument();
   });
 
   it('highlights included tags from value prop', async () => {
@@ -405,6 +419,7 @@ describe('FilterBuilder', () => {
       tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null },
     };
     render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       const chip = screen.getByText(/#work/).closest('.MuiChip-root');
@@ -419,6 +434,7 @@ describe('FilterBuilder', () => {
       tagFilter: { includeTagIds: null, excludeTagIds: ['tag-1'] },
     };
     render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       const chip = screen.getByText(/#work/).closest('.MuiChip-root');
@@ -429,6 +445,7 @@ describe('FilterBuilder', () => {
   it('calls onChange with includeTagIds when clicking a neutral tag', async () => {
     mockTagGetAll.mockResolvedValue([{ id: 'tag-1', name: 'work', count: 5 }]);
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       expect(screen.getByText(/#work/)).toBeInTheDocument();
@@ -455,6 +472,7 @@ describe('FilterBuilder', () => {
       tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null },
     };
     render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       expect(screen.getByText(/#work/)).toBeInTheDocument();
@@ -481,6 +499,7 @@ describe('FilterBuilder', () => {
       tagFilter: { includeTagIds: null, excludeTagIds: ['tag-1'] },
     };
     render(<FilterBuilder value={filter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       expect(screen.getByText(/#work/)).toBeInTheDocument();
@@ -497,31 +516,14 @@ describe('FilterBuilder', () => {
 
   // --- Tag Search Widget ---
 
-  it('does not show tag search input when tags count is <= 5', async () => {
+  it('tag search input is shown when tags section is expanded', async () => {
     mockTagGetAll.mockResolvedValue([
       { id: 'tag-1', name: 'alpha', count: 1 },
       { id: 'tag-2', name: 'beta', count: 1 },
       { id: 'tag-3', name: 'gamma', count: 1 },
     ]);
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/#alpha/)).toBeInTheDocument();
-    });
-
-    expect(screen.queryByPlaceholderText('Search tags…')).not.toBeInTheDocument();
-  });
-
-  it('shows tag search input when tags count is > 5', async () => {
-    mockTagGetAll.mockResolvedValue([
-      { id: 'tag-1', name: 'alpha', count: 1 },
-      { id: 'tag-2', name: 'beta', count: 1 },
-      { id: 'tag-3', name: 'gamma', count: 1 },
-      { id: 'tag-4', name: 'delta', count: 1 },
-      { id: 'tag-5', name: 'epsilon', count: 1 },
-      { id: 'tag-6', name: 'zeta', count: 1 },
-    ]);
-    render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();
@@ -538,6 +540,7 @@ describe('FilterBuilder', () => {
       { id: 'tag-6', name: 'zeta', count: 1 },
     ]);
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();
@@ -563,6 +566,7 @@ describe('FilterBuilder', () => {
       { id: 'tag-6', name: 'zeta', count: 1 },
     ]);
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();
@@ -952,6 +956,7 @@ describe('FilterBuilder', () => {
       { id: 'tag-6', name: 'zeta', count: 1 },
     ]);
     render(<FilterBuilder value={defaultFilter} onChange={onChange} sdId="sd-1" />);
+    expandTagsSection();
 
     await waitFor(() => {
       expect(screen.getByPlaceholderText('Search tags…')).toBeInTheDocument();

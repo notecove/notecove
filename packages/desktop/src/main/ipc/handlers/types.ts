@@ -18,6 +18,8 @@ import type { DiagnosticsManager } from '../../diagnostics-manager';
 import type { SyncStatus } from '../types';
 import type { OEmbedService } from '../../oembed';
 import type { ProjectWindowManager } from '../../project-window-manager';
+import type { SemanticSearchService } from '../../services/semantic-search';
+import type { EmbeddingIndexer } from '../../services/embedding-indexer';
 import type { CreateWindowOptions as WindowManagerCreateOptions } from '../../window-manager';
 import type { EventBus } from '../../events/event-bus';
 
@@ -104,6 +106,10 @@ export interface HandlerDependencies {
   getActiveSyncs?: GetActiveSyncsFn;
   /** Called after theme preset is saved and broadcast, so main process can update cached window background color */
   onThemeChanged?: (presetId: string) => void;
+  /** Semantic search service (available when semantic search is enabled) */
+  semanticSearchService?: SemanticSearchService;
+  /** Embedding indexer for computing note/task embeddings */
+  embeddingIndexer?: EmbeddingIndexer;
 }
 
 /**

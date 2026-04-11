@@ -814,6 +814,59 @@ describe('Note Core Handlers', () => {
       // handleLoadNote now explicitly passes isTask=false for regular notes
       expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(noteId, sdId, false);
     });
+
+    it('should NOT update modified timestamp when CRDT metadata is incomplete', async () => {
+      // Regression test: opening a note was updating its modification time because
+      // getMetadata() returns Date.now() for missing timestamp fields, and the old
+      // guard `crdtMetadata.id` could be truthy even when `modified` was absent.
+      // Fix: use noteDoc.hasMetadata() which requires ALL fields to be present.
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const sdId = 'test-sd';
+      const originalModified = 1000000; // fixed timestamp from the past
+
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId,
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: 999000,
+        modified: originalModified,
+      };
+
+      // CRDT doc has id but is missing modified — simulates a partially-initialized doc
+      const mockNoteDoc = createMockNoteDoc({
+        hasMetadata: jest.fn().mockReturnValue(false), // incomplete metadata
+        getMetadata: jest.fn().mockReturnValue({
+          id: noteId,
+          sdId,
+          folderId: null,
+          deleted: false,
+          pinned: false,
+          created: 999000,
+          modified: Date.now(), // would be now() if used (the bug)
+        }),
+      });
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+
+      await invokeHandler('note:load', mockEvent, noteId);
+
+      // upsertNote should NOT have been called with a "now" modified timestamp
+      // (and ideally not called at all for the metadata sync path)
+      const upsertCalls = mocks.database.upsertNote.mock.calls;
+      for (const [calledNote] of upsertCalls) {
+        // If upsertNote was called, the modified value must be the original, not a fresh Date.now()
+        if (calledNote && 'modified' in calledNote) {
+          expect(calledNote.modified).toBe(originalModified);
+        }
+      }
+    });
   });
 
   describe('note:unload', () => {

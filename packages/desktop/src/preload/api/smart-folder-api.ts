@@ -12,6 +12,9 @@ export const smartFolderApi = {
   list: (sdId: string): Promise<SmartFolderCache[]> =>
     ipcRenderer.invoke('smart-folder:list', sdId) as Promise<SmartFolderCache[]>,
 
+  listAll: (): Promise<SmartFolderCache[]> =>
+    ipcRenderer.invoke('smart-folder:listAll') as Promise<SmartFolderCache[]>,
+
   get: (id: string): Promise<SmartFolderCache | null> =>
     ipcRenderer.invoke('smart-folder:get', id) as Promise<SmartFolderCache | null>,
 
@@ -67,6 +70,18 @@ export const smartFolderApi = {
 
   reorder: (sdId: string, folderIds: string[]): Promise<void> =>
     ipcRenderer.invoke('smart-folder:reorder', sdId, folderIds) as Promise<void>,
+
+  queryDirect: (
+    filter: FilterConfig,
+    sort: SortConfig,
+    limit?: number
+  ): Promise<Record<string, unknown>[]> =>
+    ipcRenderer.invoke('smart-folder:queryDirect', filter, sort, limit) as Promise<
+      Record<string, unknown>[]
+    >,
+
+  countDirect: (filter: FilterConfig, sort: SortConfig): Promise<number> =>
+    ipcRenderer.invoke('smart-folder:countDirect', filter, sort) as Promise<number>,
 
   onUpdated: (
     callback: (data: { sdId: string; operation: string; smartFolderId: string }) => void

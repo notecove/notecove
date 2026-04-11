@@ -10,10 +10,12 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   Checkbox,
+  Collapse,
   FormControl,
   FormControlLabel,
   FormGroup,
   FormLabel,
+  InputAdornment,
   InputLabel,
   MenuItem,
   Radio,
@@ -22,6 +24,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
 import type { FilterConfig, TaskFilterConfig } from '@notecove/shared';
 import type { StateConfig, TypeConfig } from '@notecove/shared';
 import { TagChips, type TagChipData } from '../TagPanel/TagChips';
@@ -31,6 +34,8 @@ interface FilterBuilderProps {
   value: FilterConfig;
   onChange: (config: FilterConfig) => void;
   sdId: string;
+  /** When true, hides the built-in text search field (caller provides its own) */
+  hideTextSearch?: boolean;
 }
 
 interface ProjectOption {
@@ -38,7 +43,12 @@ interface ProjectOption {
   name: string;
 }
 
-export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, sdId }) => {
+export const FilterBuilder: React.FC<FilterBuilderProps> = ({
+  value,
+  onChange,
+  sdId,
+  hideTextSearch,
+}) => {
   const [folders, setFolders] = useState<FolderData[]>([]);
   const [tags, setTags] = useState<TagChipData[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
@@ -70,6 +80,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
   }, [sdId]);
 
   const [tagSearch, setTagSearch] = useState('');
+  const [tagsExpanded, setTagsExpanded] = useState(false);
 
   // Load tags for tag filter section
   useEffect(() => {
@@ -401,15 +412,17 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
         </FormGroup>
       </Box>
 
-      {/* Text Search */}
-      <TextField
-        label="Text search"
-        value={value.textSearch || ''}
-        onChange={(e) => handleTextSearchChange(e.target.value)}
-        size="small"
-        fullWidth
-        placeholder="Search in title and content..."
-      />
+      {/* Text Search (hidden when caller provides its own) */}
+      {!hideTextSearch && (
+        <TextField
+          label="Text search"
+          value={value.textSearch || ''}
+          onChange={(e) => handleTextSearchChange(e.target.value)}
+          size="small"
+          fullWidth
+          placeholder="Search in title and content..."
+        />
+      )}
 
       {/* Date Filters */}
       <Box>
@@ -487,35 +500,76 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({ value, onChange, s
 
       {/* Tags */}
       <Box>
-        <FormLabel component="legend">
-          <Typography variant="subtitle2">Tags</Typography>
-        </FormLabel>
-        {tags.length > 5 && (
-          <TextField
-            size="small"
-            placeholder="Search tags…"
-            value={tagSearch}
-            onChange={(e) => setTagSearch(e.target.value)}
-            sx={{ mt: 1, mb: 1, width: '100%' }}
-          />
-        )}
-        {tags.length > 0 ? (
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
-            <TagChips
-              tags={
-                tagSearch
-                  ? tags.filter((t) => t.name.toLowerCase().includes(tagSearch.toLowerCase()))
-                  : tags
-              }
-              tagFilters={tagFiltersRecord}
-              onTagSelect={handleTagSelect}
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={tagsExpanded}
+              onChange={(e) => setTagsExpanded(e.target.checked)}
+              size="small"
             />
+          }
+          label={<Typography variant="subtitle2">Filter by tags</Typography>}
+        />
+        <Collapse in={tagsExpanded} unmountOnExit>
+          <Box
+            sx={{
+              mt: 1,
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1,
+              overflow: 'hidden',
+            }}
+          >
+            <TextField
+              size="small"
+              placeholder="Search tags…"
+              value={tagSearch}
+              onChange={(e) => setTagSearch(e.target.value)}
+              fullWidth
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                  </InputAdornment>
+                ),
+              }}
+              sx={{
+                '& .MuiOutlinedInput-root': {
+                  borderRadius: 0,
+                  '& fieldset': { border: 'none' },
+                  borderBottom: 1,
+                  borderColor: 'divider',
+                },
+              }}
+            />
+            <Box
+              sx={{
+                maxHeight: 160,
+                overflow: 'auto',
+                p: 1,
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 0.75,
+              }}
+            >
+              {tags.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  No tags available
+                </Typography>
+              ) : (
+                <TagChips
+                  tags={
+                    tagSearch
+                      ? tags.filter((t) => t.name.toLowerCase().includes(tagSearch.toLowerCase()))
+                      : tags
+                  }
+                  tagFilters={tagFiltersRecord}
+                  onTagSelect={handleTagSelect}
+                />
+              )}
+            </Box>
           </Box>
-        ) : (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            No tags available
-          </Typography>
-        )}
+        </Collapse>
       </Box>
 
       {/* Combine Mode */}

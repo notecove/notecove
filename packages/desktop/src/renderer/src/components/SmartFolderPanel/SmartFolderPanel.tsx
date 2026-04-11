@@ -76,7 +76,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   collapsed,
   onToggleCollapse,
 }) => {
-  const { smartFolders, loading } = useSmartFolders(activeSdId);
+  const { smartFolders, loading } = useSmartFolders(activeSdId, true);
 
   // Context menu state
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);

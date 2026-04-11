@@ -215,6 +215,9 @@ export enum AppStateKey {
 
   // Editor outline TOC
   ShowOutlineToc = 'showOutlineToc', // Show outline table of contents panel (default: true)
+
+  // Semantic search
+  SemanticSearchEnabled = 'semanticSearchEnabled', // Enable semantic search (default: false)
 }
 
 /**
@@ -626,7 +629,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 36;
+export const SCHEMA_VERSION = 37;
 
 /**
  * SQL schema definitions
@@ -1471,5 +1474,31 @@ export const SCHEMA_SQL = {
     );
 
     CREATE INDEX IF NOT EXISTS idx_cli_authorizations_cwd ON cli_authorizations(cwd);
+  `,
+
+  /**
+   * Note section embeddings table
+   * Stores vector embeddings for semantic search. Each row is one section
+   * of a note or task, chunked on ## headings. Embeddings are derived data
+   * (not synced via CRDT) — rebuilt from content when needed.
+   */
+  noteSectionEmbeddings: `
+    CREATE TABLE IF NOT EXISTS note_section_embeddings (
+      id TEXT PRIMARY KEY,
+      note_id TEXT NOT NULL,
+      sd_id TEXT NOT NULL,
+      heading TEXT,
+      heading_id TEXT,
+      section_index INTEGER NOT NULL,
+      content_hash TEXT NOT NULL,
+      model_version TEXT NOT NULL,
+      embedding BLOB NOT NULL,
+      embedded_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_nse_note_id ON note_section_embeddings(note_id);
+    CREATE INDEX IF NOT EXISTS idx_nse_sd_id ON note_section_embeddings(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_nse_content_hash ON note_section_embeddings(content_hash);
+    CREATE INDEX IF NOT EXISTS idx_nse_model_version ON note_section_embeddings(model_version);
   `,
 };

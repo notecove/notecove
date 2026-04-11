@@ -24,6 +24,8 @@ interface LeftSidebarProps {
   onSectionLayoutChange?: (sizes: number[]) => void;
   /** Initial section sizes */
   initialSectionSizes?: number[];
+  /** Callback to edit a smart folder (opens Advanced Search dialog) */
+  onEditSmartFolder?: (smartFolderId: string) => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -37,6 +39,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onClearTagFilters,
   onSectionLayoutChange,
   initialSectionSizes,
+  onEditSmartFolder,
 }) => {
   // Build FolderPanel props conditionally to avoid passing undefined
   const folderPanelProps: {
@@ -50,6 +53,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     onClearTagFilters: () => void;
     onSectionLayoutChange?: (sizes: number[]) => void;
     initialSectionSizes?: number[];
+    onEditSmartFolder?: (smartFolderId: string) => void;
   } = {
     selectedFolderId,
     onFolderSelect,
@@ -63,6 +67,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   if (onActiveSdChange) folderPanelProps.onActiveSdChange = onActiveSdChange;
   if (onSectionLayoutChange) folderPanelProps.onSectionLayoutChange = onSectionLayoutChange;
   if (initialSectionSizes) folderPanelProps.initialSectionSizes = initialSectionSizes;
+  if (onEditSmartFolder) folderPanelProps.onEditSmartFolder = onEditSmartFolder;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

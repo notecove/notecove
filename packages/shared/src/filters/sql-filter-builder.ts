@@ -59,6 +59,16 @@ export function buildFilterSQL(config: FilterConfig, noteIdColumn = 'n.id'): Fil
   // Mandatory: always exclude deleted items
   mandatoryClauses.push('n.deleted = 0');
 
+  // noteIdAllowList — semantic search pre-filter; always mandatory (AND, never OR'd with user clauses)
+  if (config.noteIdAllowList && config.noteIdAllowList.length > 0) {
+    const placeholders = config.noteIdAllowList.map(() => '?').join(', ');
+    mandatoryClauses.push(`${noteIdColumn} IN (${placeholders})`);
+    mandatoryParams.push(...config.noteIdAllowList);
+  } else if (config.noteIdAllowList?.length === 0) {
+    // Empty allowlist means semantic search returned nothing — match nothing
+    mandatoryClauses.push('0 = 1');
+  }
+
   // Folder scope
   buildFolderFilter(config, mandatoryClauses, mandatoryParams, (c) => {
     cte = c;
@@ -235,6 +245,10 @@ function buildTextSearchFilter(
   // and /command to __slash__command during indexing.
   searchTerm = searchTerm.replace(/#(\w+)/g, '__hashtag__$1');
   searchTerm = searchTerm.replace(/\/(\w+)/g, '__slash__$1');
+
+  // FTS5 uses single quotes to delimit phrases; a literal ' in user input must be
+  // doubled ('') to avoid a syntax error (e.g. "it's" → "it''s").
+  searchTerm = searchTerm.replace(/'/g, "''");
 
   // Join notes_fts for FTS5 full-text search
   clauses.push(`notes_fts MATCH ?`);

@@ -321,6 +321,11 @@ export class SchemaRepository {
     if (fromVersion < 36) {
       await this.migrateToVersion36();
     }
+
+    // Migration v36 -> v37: Add note_section_embeddings table for semantic search
+    if (fromVersion < 37) {
+      await this.migrateToVersion37();
+    }
   }
 
   /**
@@ -1141,6 +1146,18 @@ export class SchemaRepository {
 
     await this.recordVersion(36, 'Added note_folder_links table for folder reference tracking');
     console.log('[Database] Migration to v36 complete');
+  }
+
+  private async migrateToVersion37(): Promise<void> {
+    console.log('[Database] Migrating to v37: Adding note_section_embeddings table');
+
+    await this.adapter.exec(SCHEMA_SQL.noteSectionEmbeddings);
+
+    await this.recordVersion(
+      37,
+      'Added note_section_embeddings table for semantic search vector storage'
+    );
+    console.log('[Database] Migration to v37 complete');
   }
 
   // ===========================================================================

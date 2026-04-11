@@ -106,6 +106,13 @@ export class SmartFolderRepository {
     return rows.map((r) => this.mapRow(r));
   }
 
+  async getAllSmartFolders(): Promise<SmartFolderCache[]> {
+    const rows = await this.adapter.all<SmartFolderRow>(
+      `SELECT * FROM smart_folders WHERE deleted = 0 ORDER BY sort_order ASC, name COLLATE NOCASE`
+    );
+    return rows.map((r) => this.mapRow(r));
+  }
+
   async deleteSmartFolder(id: string): Promise<void> {
     await this.adapter.exec(`DELETE FROM smart_folders WHERE id = ?`, [id]);
   }

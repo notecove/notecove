@@ -30,6 +30,7 @@ Object.defineProperty(window, 'electronAPI', {
   value: {
     smartFolder: {
       list: mockList,
+      listAll: jest.fn().mockResolvedValue([]),
       onUpdated: mockOnUpdated,
       onReordered: mockOnReordered,
     },

@@ -35,6 +35,7 @@ import { FontSettingsProvider } from './contexts/FontSettingsContext';
 import { SpellcheckSettingsProvider } from './contexts/SpellcheckSettingsContext';
 import { WordCountSettingsProvider } from './contexts/WordCountSettingsContext';
 import { OutlineTocSettingsProvider } from './contexts/OutlineTocSettingsContext';
+import { SemanticSearchSettingsProvider } from './contexts/SemanticSearchSettingsContext';
 import { ProfileModeProvider } from './contexts/ProfileModeContext';
 import { StorageDirectoryProvider } from './contexts/StorageDirectoryContext';
 import { SDInitProgressDialog } from './components/SDInitProgress/SDInitProgressDialog';
@@ -73,6 +74,8 @@ import { useSystemTheme } from './hooks/useSystemTheme';
 import { useWindowMode } from './hooks/useWindowMode';
 import { useRecentlyOpened } from './hooks/useRecentlyOpened';
 import { QuickSearchDialog } from './components/QuickSearchDialog/QuickSearchDialog';
+import { AdvancedSearchDialog } from './components/AdvancedSearchDialog/AdvancedSearchDialog';
+import { SemanticIndexStatusDialog } from './components/SemanticIndexStatusDialog/SemanticIndexStatusDialog';
 
 const DIDJA_KNOW_DISABLED_KEY = 'didjaKnow:disabled';
 const DIDJA_KNOW_ORDER_KEY = 'didjaKnow:order';
@@ -189,6 +192,11 @@ function App(): React.ReactElement | null {
 
   // Quick search dialog state
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+
+  // Advanced search dialog state
+  const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
+  const [advancedSearchEditId, setAdvancedSearchEditId] = useState<string | null>(null);
+  const [semanticIndexStatusOpen, setSemanticIndexStatusOpen] = useState(false);
   const { recentItems, addRecentItem } = useRecentlyOpened();
 
   // Progress dialogs
@@ -225,6 +233,9 @@ function App(): React.ReactElement | null {
     setBacklinksPanelOpen,
     setCommentPanelOpen,
     setQuickSearchOpen,
+    setAdvancedSearchOpen,
+    setAdvancedSearchEditId,
+    setSemanticIndexStatusOpen,
   });
 
   // Handle "Open With" from macOS Finder: pull any pending file on startup, and
@@ -708,83 +719,85 @@ function App(): React.ReactElement | null {
           <SpellcheckSettingsProvider>
             <WordCountSettingsProvider>
               <OutlineTocSettingsProvider>
-                <CheckboxSettingsProvider>
-                  <CheckboxSettingsSync />
-                  <DndProvider backend={HTML5Backend}>
-                    <NoteDragLayer />
-                    <TaskDragLayer />
-                    <SmartFolderItemDragLayer />
-                    <Box
-                      sx={{
-                        height: '100vh',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {selectedTaskId ? (
-                        <TaskDetailPanel
-                          taskId={selectedTaskId}
-                          onTaskClick={handleTaskSelect}
-                          onNavigateToNote={handleNavigateToNote}
-                          showSearchPanel={searchPanelOpen}
-                          onSearchPanelClose={() => {
-                            setSearchPanelOpen(false);
+                <SemanticSearchSettingsProvider>
+                  <CheckboxSettingsProvider>
+                    <CheckboxSettingsSync />
+                    <DndProvider backend={HTML5Backend}>
+                      <NoteDragLayer />
+                      <TaskDragLayer />
+                      <SmartFolderItemDragLayer />
+                      <Box
+                        sx={{
+                          height: '100vh',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {selectedTaskId ? (
+                          <TaskDetailPanel
+                            taskId={selectedTaskId}
+                            onTaskClick={handleTaskSelect}
+                            onNavigateToNote={handleNavigateToNote}
+                            showSearchPanel={searchPanelOpen}
+                            onSearchPanelClose={() => {
+                              setSearchPanelOpen(false);
+                            }}
+                            showHistoryPanel={historyPanelOpen}
+                            onHistoryPanelClose={() => {
+                              setHistoryPanelOpen(false);
+                            }}
+                            showBacklinksPanel={backlinksPanelOpen}
+                            onBacklinksPanelClose={() => {
+                              setBacklinksPanelOpen(false);
+                            }}
+                          />
+                        ) : (
+                          <EditorPanel
+                            selectedNoteId={selectedNoteId}
+                            isNewlyCreated={false}
+                            onNoteLoaded={handleNoteLoaded}
+                            showHistoryPanel={historyPanelOpen}
+                            onHistoryPanelClose={() => {
+                              setHistoryPanelOpen(false);
+                            }}
+                            showSearchPanel={searchPanelOpen}
+                            onSearchPanelClose={() => {
+                              setSearchPanelOpen(false);
+                            }}
+                            showCommentPanel={commentPanelOpen}
+                            onCommentPanelClose={() => {
+                              setCommentPanelOpen(false);
+                            }}
+                            showBacklinksPanel={backlinksPanelOpen}
+                            onBacklinksPanelClose={() => {
+                              setBacklinksPanelOpen(false);
+                            }}
+                            noteTitle={selectedNoteTitle}
+                            noteFolderId={selectedNoteFolderId}
+                            noteSdId={selectedNoteSdId}
+                            onCommentAdded={() => {
+                              setBacklinksPanelOpen(false);
+                              setCommentPanelOpen(true);
+                            }}
+                            onNavigateToNote={handleNavigateToNote}
+                            {...(pendingHeadingId && { pendingHeadingId })}
+                            onTaskClick={handleTaskSelect}
+                          />
+                        )}
+                      </Box>
+                      {cliDialogOpen && (
+                        <CliDialog
+                          open={cliDialogOpen}
+                          mode={cliDialogMode}
+                          onClose={() => {
+                            setCliDialogOpen(false);
                           }}
-                          showHistoryPanel={historyPanelOpen}
-                          onHistoryPanelClose={() => {
-                            setHistoryPanelOpen(false);
-                          }}
-                          showBacklinksPanel={backlinksPanelOpen}
-                          onBacklinksPanelClose={() => {
-                            setBacklinksPanelOpen(false);
-                          }}
-                        />
-                      ) : (
-                        <EditorPanel
-                          selectedNoteId={selectedNoteId}
-                          isNewlyCreated={false}
-                          onNoteLoaded={handleNoteLoaded}
-                          showHistoryPanel={historyPanelOpen}
-                          onHistoryPanelClose={() => {
-                            setHistoryPanelOpen(false);
-                          }}
-                          showSearchPanel={searchPanelOpen}
-                          onSearchPanelClose={() => {
-                            setSearchPanelOpen(false);
-                          }}
-                          showCommentPanel={commentPanelOpen}
-                          onCommentPanelClose={() => {
-                            setCommentPanelOpen(false);
-                          }}
-                          showBacklinksPanel={backlinksPanelOpen}
-                          onBacklinksPanelClose={() => {
-                            setBacklinksPanelOpen(false);
-                          }}
-                          noteTitle={selectedNoteTitle}
-                          noteFolderId={selectedNoteFolderId}
-                          noteSdId={selectedNoteSdId}
-                          onCommentAdded={() => {
-                            setBacklinksPanelOpen(false);
-                            setCommentPanelOpen(true);
-                          }}
-                          onNavigateToNote={handleNavigateToNote}
-                          {...(pendingHeadingId && { pendingHeadingId })}
-                          onTaskClick={handleTaskSelect}
                         />
                       )}
-                    </Box>
-                    {cliDialogOpen && (
-                      <CliDialog
-                        open={cliDialogOpen}
-                        mode={cliDialogMode}
-                        onClose={() => {
-                          setCliDialogOpen(false);
-                        }}
-                      />
-                    )}
-                  </DndProvider>
-                </CheckboxSettingsProvider>
+                    </DndProvider>
+                  </CheckboxSettingsProvider>
+                </SemanticSearchSettingsProvider>
               </OutlineTocSettingsProvider>
             </WordCountSettingsProvider>
           </SpellcheckSettingsProvider>
@@ -844,257 +857,287 @@ function App(): React.ReactElement | null {
           <SpellcheckSettingsProvider>
             <WordCountSettingsProvider>
               <OutlineTocSettingsProvider>
-                <CheckboxSettingsProvider>
-                  <CheckboxSettingsSync />
-                  <ProfileModeProvider>
-                    <FeatureFlagsProvider>
-                      <StorageDirectoryProvider>
-                        <DndProvider backend={HTML5Backend}>
-                          <NoteDragLayer />
-                          <TaskDragLayer />
-                          <SmartFolderItemDragLayer />
-                          <Box
-                            data-testid="app-root"
-                            data-active-sd-id={activeSdId}
-                            sx={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                              height: '100vh',
-                              overflow: 'hidden',
-                            }}
-                          >
-                            <CloudSyncWarningBanner />
-                            <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-                              <ThreePanelLayout
-                                leftPanel={
-                                  <LeftSidebar
-                                    onOpenSettings={() => {
-                                      setSettingsOpen(true);
-                                    }}
-                                    activeSdId={activeSdId}
-                                    onActiveSdChange={setActiveSdId}
-                                    selectedFolderId={selectedFolderId}
-                                    onFolderSelect={setSelectedFolderId}
-                                    tagFilters={tagFilters}
-                                    onTagSelect={handleTagSelect}
-                                    onClearTagFilters={handleClearTagFilters}
-                                    onSectionLayoutChange={handleLeftSidebarLayoutChange}
-                                    {...(leftSidebarSizes
-                                      ? { initialSectionSizes: leftSidebarSizes }
-                                      : {})}
-                                  />
-                                }
-                                middlePanel={
-                                  <NotesListPanel
-                                    selectedNoteId={selectedNoteId}
-                                    onNoteSelect={handleNoteSelect}
-                                    onNoteCreated={setNewlyCreatedNoteId}
-                                    activeSdId={activeSdId}
-                                    activeSdName={activeSdName}
-                                    selectedFolderId={selectedFolderId}
-                                    tagFilters={tagFilters}
-                                    exportTrigger={exportTrigger}
-                                    onExportComplete={() => {
-                                      setExportTrigger(null);
-                                    }}
-                                    selectedTaskId={selectedTaskId}
-                                    onTaskSelect={handleTaskSelect}
-                                  />
-                                }
-                                rightPanel={
-                                  selectedTaskId ? (
-                                    <TaskDetailPanel
-                                      taskId={selectedTaskId}
-                                      onTaskClick={handleTaskSelect}
-                                      onNavigateToNote={handleNavigateToNote}
-                                      showSearchPanel={searchPanelOpen}
-                                      onSearchPanelClose={() => {
-                                        setSearchPanelOpen(false);
+                <SemanticSearchSettingsProvider>
+                  <CheckboxSettingsProvider>
+                    <CheckboxSettingsSync />
+                    <ProfileModeProvider>
+                      <FeatureFlagsProvider>
+                        <StorageDirectoryProvider>
+                          <DndProvider backend={HTML5Backend}>
+                            <NoteDragLayer />
+                            <TaskDragLayer />
+                            <SmartFolderItemDragLayer />
+                            <Box
+                              data-testid="app-root"
+                              data-active-sd-id={activeSdId}
+                              sx={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                height: '100vh',
+                                overflow: 'hidden',
+                              }}
+                            >
+                              <CloudSyncWarningBanner />
+                              <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                                <ThreePanelLayout
+                                  leftPanel={
+                                    <LeftSidebar
+                                      onOpenSettings={() => {
+                                        setSettingsOpen(true);
                                       }}
-                                      showHistoryPanel={historyPanelOpen}
-                                      onHistoryPanelClose={() => {
-                                        setHistoryPanelOpen(false);
-                                      }}
-                                      showBacklinksPanel={backlinksPanelOpen}
-                                      onBacklinksPanelClose={() => {
-                                        setBacklinksPanelOpen(false);
+                                      activeSdId={activeSdId}
+                                      onActiveSdChange={setActiveSdId}
+                                      selectedFolderId={selectedFolderId}
+                                      onFolderSelect={setSelectedFolderId}
+                                      tagFilters={tagFilters}
+                                      onTagSelect={handleTagSelect}
+                                      onClearTagFilters={handleClearTagFilters}
+                                      onSectionLayoutChange={handleLeftSidebarLayoutChange}
+                                      {...(leftSidebarSizes
+                                        ? { initialSectionSizes: leftSidebarSizes }
+                                        : {})}
+                                      onEditSmartFolder={(smartFolderId) => {
+                                        setAdvancedSearchEditId(smartFolderId);
+                                        setAdvancedSearchOpen(true);
                                       }}
                                     />
-                                  ) : (
-                                    <EditorPanel
+                                  }
+                                  middlePanel={
+                                    <NotesListPanel
                                       selectedNoteId={selectedNoteId}
-                                      isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
-                                      onNoteLoaded={handleNoteLoaded}
-                                      showHistoryPanel={historyPanelOpen}
-                                      onHistoryPanelClose={() => {
-                                        setHistoryPanelOpen(false);
+                                      onNoteSelect={handleNoteSelect}
+                                      onNoteCreated={setNewlyCreatedNoteId}
+                                      activeSdId={activeSdId}
+                                      activeSdName={activeSdName}
+                                      selectedFolderId={selectedFolderId}
+                                      tagFilters={tagFilters}
+                                      exportTrigger={exportTrigger}
+                                      onExportComplete={() => {
+                                        setExportTrigger(null);
                                       }}
-                                      showSearchPanel={searchPanelOpen}
-                                      onSearchPanelClose={() => {
-                                        setSearchPanelOpen(false);
+                                      selectedTaskId={selectedTaskId}
+                                      onTaskSelect={handleTaskSelect}
+                                      onOpenAdvancedSearch={() => {
+                                        setAdvancedSearchEditId(null);
+                                        setAdvancedSearchOpen(true);
                                       }}
-                                      showCommentPanel={commentPanelOpen}
-                                      onCommentPanelClose={() => {
-                                        setCommentPanelOpen(false);
-                                      }}
-                                      showBacklinksPanel={backlinksPanelOpen}
-                                      onBacklinksPanelClose={() => {
-                                        setBacklinksPanelOpen(false);
-                                      }}
-                                      noteTitle={selectedNoteTitle}
-                                      noteFolderId={selectedNoteFolderId}
-                                      noteSdId={selectedNoteSdId}
-                                      onCommentAdded={() => {
-                                        setBacklinksPanelOpen(false);
-                                        setCommentPanelOpen(true);
-                                      }}
-                                      onNavigateToNote={handleNavigateToNote}
-                                      {...(pendingHeadingId && { pendingHeadingId })}
-                                      onTaskClick={handleTaskSelect}
                                     />
-                                  )
-                                }
-                                onLayoutChange={handleLayoutChange}
-                                initialSizes={initialPanelSizes}
-                                leftPaneCollapsed={leftPaneCollapsed}
-                                middlePaneCollapsed={middlePaneCollapsed}
+                                  }
+                                  rightPanel={
+                                    selectedTaskId ? (
+                                      <TaskDetailPanel
+                                        taskId={selectedTaskId}
+                                        onTaskClick={handleTaskSelect}
+                                        onNavigateToNote={handleNavigateToNote}
+                                        showSearchPanel={searchPanelOpen}
+                                        onSearchPanelClose={() => {
+                                          setSearchPanelOpen(false);
+                                        }}
+                                        showHistoryPanel={historyPanelOpen}
+                                        onHistoryPanelClose={() => {
+                                          setHistoryPanelOpen(false);
+                                        }}
+                                        showBacklinksPanel={backlinksPanelOpen}
+                                        onBacklinksPanelClose={() => {
+                                          setBacklinksPanelOpen(false);
+                                        }}
+                                      />
+                                    ) : (
+                                      <EditorPanel
+                                        selectedNoteId={selectedNoteId}
+                                        isNewlyCreated={selectedNoteId === newlyCreatedNoteId}
+                                        onNoteLoaded={handleNoteLoaded}
+                                        showHistoryPanel={historyPanelOpen}
+                                        onHistoryPanelClose={() => {
+                                          setHistoryPanelOpen(false);
+                                        }}
+                                        showSearchPanel={searchPanelOpen}
+                                        onSearchPanelClose={() => {
+                                          setSearchPanelOpen(false);
+                                        }}
+                                        showCommentPanel={commentPanelOpen}
+                                        onCommentPanelClose={() => {
+                                          setCommentPanelOpen(false);
+                                        }}
+                                        showBacklinksPanel={backlinksPanelOpen}
+                                        onBacklinksPanelClose={() => {
+                                          setBacklinksPanelOpen(false);
+                                        }}
+                                        noteTitle={selectedNoteTitle}
+                                        noteFolderId={selectedNoteFolderId}
+                                        noteSdId={selectedNoteSdId}
+                                        onCommentAdded={() => {
+                                          setBacklinksPanelOpen(false);
+                                          setCommentPanelOpen(true);
+                                        }}
+                                        onNavigateToNote={handleNavigateToNote}
+                                        {...(pendingHeadingId && { pendingHeadingId })}
+                                        onTaskClick={handleTaskSelect}
+                                      />
+                                    )
+                                  }
+                                  onLayoutChange={handleLayoutChange}
+                                  initialSizes={initialPanelSizes}
+                                  leftPaneCollapsed={leftPaneCollapsed}
+                                  middlePaneCollapsed={middlePaneCollapsed}
+                                />
+                              </Box>
+                              <BottomStatusbar>
+                                <WordCountDisplay
+                                  noteId={selectedNoteId}
+                                  sdId={selectedNoteSdId ?? null}
+                                  folderId={selectedNoteFolderId ?? null}
+                                  isProjectView={projectWindowMode}
+                                />
+                              </BottomStatusbar>
+                              <UpdateNotification />
+                              <WhatsNewDialog
+                                open={whatsNewOpen}
+                                entries={whatsNewEntries}
+                                onClose={() => {
+                                  void handleWhatsNewClose();
+                                }}
                               />
+                              {(() => {
+                                const currentTip = TIPS[didjaKnowTipIndex];
+                                return currentTip ? (
+                                  <DidYouKnowDialog
+                                    open={didjaKnowOpen}
+                                    tip={currentTip}
+                                    onClose={() => {
+                                      void handleDidjaKnowClose();
+                                    }}
+                                    onDisable={() => {
+                                      void handleDidjaKnowDisable();
+                                    }}
+                                    onNext={() => {
+                                      void handleDidjaKnowNext();
+                                    }}
+                                  />
+                                ) : null;
+                              })()}
                             </Box>
-                            <BottomStatusbar>
-                              <WordCountDisplay
-                                noteId={selectedNoteId}
-                                sdId={selectedNoteSdId ?? null}
-                                folderId={selectedNoteFolderId ?? null}
-                                isProjectView={projectWindowMode}
+                            {settingsOpen && (
+                              <SettingsDialog
+                                open={settingsOpen}
+                                onClose={() => {
+                                  setSettingsOpen(false);
+                                  setSettingsInitialTab(undefined);
+                                }}
+                                themePreset={themePreset.id}
+                                {...(settingsInitialTab !== undefined
+                                  ? { initialTab: settingsInitialTab }
+                                  : {})}
                               />
-                            </BottomStatusbar>
-                            <UpdateNotification />
-                            <WhatsNewDialog
-                              open={whatsNewOpen}
-                              entries={whatsNewEntries}
-                              onClose={() => {
-                                void handleWhatsNewClose();
+                            )}
+                            {featureFlagsOpen && (
+                              <FeatureFlagsDialog
+                                open={featureFlagsOpen}
+                                onClose={() => {
+                                  setFeatureFlagsOpen(false);
+                                }}
+                              />
+                            )}
+                            {cliDialogOpen && (
+                              <CliDialog
+                                open={cliDialogOpen}
+                                mode={cliDialogMode}
+                                onClose={() => {
+                                  setCliDialogOpen(false);
+                                }}
+                              />
+                            )}
+                            <QuickSearchDialog
+                              open={quickSearchOpen}
+                              onClose={() => setQuickSearchOpen(false)}
+                              onSelectNote={handleQuickSearchSelectNote}
+                              onSelectTask={handleQuickSearchSelectTask}
+                              recentItems={recentItems}
+                              onAdvancedSearch={() => {
+                                setQuickSearchOpen(false);
+                                setAdvancedSearchEditId(null);
+                                setAdvancedSearchOpen(true);
                               }}
                             />
-                            {(() => {
-                              const currentTip = TIPS[didjaKnowTipIndex];
-                              return currentTip ? (
-                                <DidYouKnowDialog
-                                  open={didjaKnowOpen}
-                                  tip={currentTip}
-                                  onClose={() => {
-                                    void handleDidjaKnowClose();
-                                  }}
-                                  onDisable={() => {
-                                    void handleDidjaKnowDisable();
-                                  }}
-                                  onNext={() => {
-                                    void handleDidjaKnowNext();
-                                  }}
-                                />
-                              ) : null;
-                            })()}
-                          </Box>
-                          {settingsOpen && (
-                            <SettingsDialog
-                              open={settingsOpen}
+                            <AdvancedSearchDialog
+                              open={advancedSearchOpen}
                               onClose={() => {
-                                setSettingsOpen(false);
-                                setSettingsInitialTab(undefined);
+                                setAdvancedSearchOpen(false);
+                                setAdvancedSearchEditId(null);
                               }}
-                              themePreset={themePreset.id}
-                              {...(settingsInitialTab !== undefined
-                                ? { initialTab: settingsInitialTab }
+                              onSelectNote={handleQuickSearchSelectNote}
+                              onSelectTask={handleQuickSearchSelectTask}
+                              activeSdId={activeSdId}
+                              editSmartFolderId={advancedSearchEditId}
+                            />
+                            <SemanticIndexStatusDialog
+                              open={semanticIndexStatusOpen}
+                              onClose={() => setSemanticIndexStatusOpen(false)}
+                            />
+                            <ImportDialog
+                              open={importDialogOpen}
+                              {...(initialImportFilePath
+                                ? { initialFilePath: initialImportFilePath }
+                                : {})}
+                              onClose={() => {
+                                setImportDialogOpen(false);
+                                setInitialImportFilePath(null);
+                              }}
+                              onImportComplete={(result) => {
+                                console.log('[App] Import complete:', result);
+                                // Navigate to the imported content
+                                if (result.folderIds.length > 0) {
+                                  const folderId = result.folderIds[0];
+                                  if (folderId) {
+                                    void window.electronAPI.appState.set(
+                                      'selectedFolderId',
+                                      folderId
+                                    );
+                                  }
+                                }
+                                if (result.noteIds.length > 0) {
+                                  const noteId = result.noteIds[0];
+                                  if (noteId) {
+                                    setSelectedNoteId(noteId);
+                                  }
+                                }
+                              }}
+                            />
+                            <CLIAuthDialog
+                              request={cliAuthRequest}
+                              onApprove={handleCLIAuthApprove}
+                              onDeny={handleCLIAuthDeny}
+                            />
+                            <SDInitProgressDialog
+                              open={sdInitProgress.open}
+                              step={sdInitProgress.step}
+                              total={sdInitProgress.total}
+                              message={sdInitProgress.message}
+                              {...(sdInitProgress.error ? { error: sdInitProgress.error } : {})}
+                              {...(sdInitProgress.itemCurrent != null
+                                ? { itemCurrent: sdInitProgress.itemCurrent }
+                                : {})}
+                              {...(sdInitProgress.itemTotal != null
+                                ? { itemTotal: sdInitProgress.itemTotal }
                                 : {})}
                             />
-                          )}
-                          {featureFlagsOpen && (
-                            <FeatureFlagsDialog
-                              open={featureFlagsOpen}
-                              onClose={() => {
-                                setFeatureFlagsOpen(false);
-                              }}
+                            <ShutdownProgressDialog
+                              open={shutdownProgress.open}
+                              current={shutdownProgress.current}
+                              total={shutdownProgress.total}
                             />
-                          )}
-                          {cliDialogOpen && (
-                            <CliDialog
-                              open={cliDialogOpen}
-                              mode={cliDialogMode}
-                              onClose={() => {
-                                setCliDialogOpen(false);
-                              }}
+                            <ReindexProgressDialog
+                              open={reindexProgress.open}
+                              current={reindexProgress.current}
+                              total={reindexProgress.total}
+                              {...(reindexProgress.error ? { error: reindexProgress.error } : {})}
                             />
-                          )}
-                          <QuickSearchDialog
-                            open={quickSearchOpen}
-                            onClose={() => setQuickSearchOpen(false)}
-                            onSelectNote={handleQuickSearchSelectNote}
-                            onSelectTask={handleQuickSearchSelectTask}
-                            recentItems={recentItems}
-                          />
-                          <ImportDialog
-                            open={importDialogOpen}
-                            {...(initialImportFilePath
-                              ? { initialFilePath: initialImportFilePath }
-                              : {})}
-                            onClose={() => {
-                              setImportDialogOpen(false);
-                              setInitialImportFilePath(null);
-                            }}
-                            onImportComplete={(result) => {
-                              console.log('[App] Import complete:', result);
-                              // Navigate to the imported content
-                              if (result.folderIds.length > 0) {
-                                const folderId = result.folderIds[0];
-                                if (folderId) {
-                                  void window.electronAPI.appState.set(
-                                    'selectedFolderId',
-                                    folderId
-                                  );
-                                }
-                              }
-                              if (result.noteIds.length > 0) {
-                                const noteId = result.noteIds[0];
-                                if (noteId) {
-                                  setSelectedNoteId(noteId);
-                                }
-                              }
-                            }}
-                          />
-                          <CLIAuthDialog
-                            request={cliAuthRequest}
-                            onApprove={handleCLIAuthApprove}
-                            onDeny={handleCLIAuthDeny}
-                          />
-                          <SDInitProgressDialog
-                            open={sdInitProgress.open}
-                            step={sdInitProgress.step}
-                            total={sdInitProgress.total}
-                            message={sdInitProgress.message}
-                            {...(sdInitProgress.error ? { error: sdInitProgress.error } : {})}
-                            {...(sdInitProgress.itemCurrent != null
-                              ? { itemCurrent: sdInitProgress.itemCurrent }
-                              : {})}
-                            {...(sdInitProgress.itemTotal != null
-                              ? { itemTotal: sdInitProgress.itemTotal }
-                              : {})}
-                          />
-                          <ShutdownProgressDialog
-                            open={shutdownProgress.open}
-                            current={shutdownProgress.current}
-                            total={shutdownProgress.total}
-                          />
-                          <ReindexProgressDialog
-                            open={reindexProgress.open}
-                            current={reindexProgress.current}
-                            total={reindexProgress.total}
-                            {...(reindexProgress.error ? { error: reindexProgress.error } : {})}
-                          />
-                        </DndProvider>
-                      </StorageDirectoryProvider>
-                    </FeatureFlagsProvider>
-                  </ProfileModeProvider>
-                </CheckboxSettingsProvider>
+                          </DndProvider>
+                        </StorageDirectoryProvider>
+                      </FeatureFlagsProvider>
+                    </ProfileModeProvider>
+                  </CheckboxSettingsProvider>
+                </SemanticSearchSettingsProvider>
               </OutlineTocSettingsProvider>
             </WordCountSettingsProvider>
           </SpellcheckSettingsProvider>

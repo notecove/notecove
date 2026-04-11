@@ -8,6 +8,8 @@
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-require-imports
 const BetterSqlite3 = require('better-sqlite3');
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-require-imports
+const sqliteVec = require('sqlite-vec');
 import type { DatabaseAdapter } from '@notecove/shared';
 import type BetterSqlite3Type from 'better-sqlite3';
 
@@ -51,9 +53,18 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
   async initialize(): Promise<void> {
     // better-sqlite3 is synchronous, so we just wrap in Promise
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call
-    this.db = new BetterSqlite3(this.dbPath) as BetterSqlite3Type.Database;
+    this.db = new BetterSqlite3(this.dbPath, {
+      // Required for sqlite-vec extension loading. The extension is bundled
+      // with the app (not user-supplied), so this is safe.
+      // See ADR/security/electron-hardening.md for security context.
+      enableLoadExtension: true,
+    }) as BetterSqlite3Type.Database;
     // Enable foreign keys
     this.db.pragma('foreign_keys = ON');
+
+    // Load sqlite-vec extension for vector similarity search
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+    sqliteVec.load(this.db);
 
     // Register custom function for FTS transformation (handles hashtags, slash commands, etc.)
     // Named 'transform_hashtags' for backward compatibility with existing triggers

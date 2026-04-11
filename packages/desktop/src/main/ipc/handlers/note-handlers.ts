@@ -23,12 +23,22 @@ import {
   getShardedPath,
   extractSnippet,
   extractHeadingsFromFragment,
+  AppStateKey,
 } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import { NoteDeletionService } from '../../services/note-deletion-service.js';
 import { emitLocalEvent } from '../../events/emit-local-event.js';
+
+/**
+ * Per-note debounce timers for embedding indexing.
+ * Keyed by noteId. Cleared when the timer fires, note is deleted, or handlers are unregistered.
+ */
+const embeddingDebounceTimers = new Map<string, NodeJS.Timeout>();
+
+/** Delay after the last CRDT update before triggering embedding indexing (ms) */
+const EMBEDDING_DEBOUNCE_MS = 30_000;
 
 /**
  * Register all core note IPC handlers
@@ -49,6 +59,11 @@ export function registerNoteHandlers(ctx: HandlerContext): void {
  * Unregister all core note IPC handlers
  */
 export function unregisterNoteHandlers(): void {
+  // Cancel any pending embedding debounce timers
+  for (const timer of embeddingDebounceTimers.values()) {
+    clearTimeout(timer);
+  }
+  embeddingDebounceTimers.clear();
   ipcMain.removeHandler('note:load');
   ipcMain.removeHandler('note:unload');
   ipcMain.removeHandler('note:getState');
@@ -136,8 +151,12 @@ function handleLoadNote(ctx: HandlerContext) {
     if (noteDoc) {
       const crdtMetadata = noteDoc.getMetadata();
 
-      // Only update if CRDT has initialized metadata
-      if (crdtMetadata.id) {
+      // Only update if CRDT has initialized metadata.
+      // Use hasMetadata() which checks that ALL required fields (including modified)
+      // are actually present in the CRDT map — not just their fallback defaults.
+      // Without this guard, getMetadata() returns Date.now() for missing timestamp
+      // fields, causing opened notes to appear newly modified.
+      if (noteDoc.hasMetadata()) {
         await database.upsertNote({
           ...note,
           folderId: crdtMetadata.folderId,
@@ -324,6 +343,33 @@ function handleApplyUpdate(ctx: HandlerContext) {
       );
     }
 
+    // Index embeddings for semantic search — debounced per note to avoid
+    // hammering the model on every keystroke. Only fires after 30s of inactivity.
+    if (ctx.embeddingIndexer) {
+      const existing = embeddingDebounceTimers.get(noteId);
+      if (existing) clearTimeout(existing);
+
+      const timer = setTimeout(() => {
+        embeddingDebounceTimers.delete(noteId);
+        void (async () => {
+          try {
+            const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
+            if (enabled !== 'true') return;
+            const note = await database.getNote(noteId);
+            if (!note || note.deleted) return;
+            await ctx.embeddingIndexer!.indexNote(noteId, note.sdId, note.contentText ?? '');
+          } catch (err) {
+            ctx.logger.error(
+              `[Embedding] Failed to index note ${noteId}`,
+              err instanceof Error ? err : undefined
+            );
+          }
+        })();
+      }, EMBEDDING_DEBOUNCE_MS);
+
+      embeddingDebounceTimers.set(noteId, timer);
+    }
+
     // Broadcast update to all other windows
     broadcastToAll('note:updated', noteId, update);
   };
@@ -449,6 +495,23 @@ function handleDeleteNote(ctx: HandlerContext) {
     const fs = new NodeFileSystemAdapter();
     const deletionService = new NoteDeletionService(database, fs);
     await deletionService.markNoteAttachmentsDeleted(noteId, note.sdId);
+
+    // Cancel any pending debounced index for this note
+    const pendingTimer = embeddingDebounceTimers.get(noteId);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      embeddingDebounceTimers.delete(noteId);
+    }
+
+    // Remove embeddings for deleted note
+    if (ctx.embeddingIndexer) {
+      void ctx.embeddingIndexer.deleteEmbeddings(noteId).catch((err) => {
+        ctx.logger.error(
+          `[Embedding] Failed to delete embeddings for note ${noteId}`,
+          err instanceof Error ? err : undefined
+        );
+      });
+    }
 
     broadcastToAll('note:deleted', noteId);
     emitLocalEvent(

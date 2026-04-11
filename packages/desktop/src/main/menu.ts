@@ -452,6 +452,18 @@ export function createMenu(deps: MenuDependencies): void {
             }
           },
         },
+        {
+          label: 'Advanced Search',
+          accelerator: 'CmdOrCtrl+Alt+F',
+          click: () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+              focusedWindow.webContents.send('menu:advanced-search');
+            } else if (mainWindow) {
+              mainWindow.webContents.send('menu:advanced-search');
+            }
+          },
+        },
       ],
     },
     {
@@ -730,6 +742,17 @@ export function createMenu(deps: MenuDependencies): void {
                     shell.showItemInFolder(result.filePath);
                   }
                 })();
+              },
+            },
+            {
+              label: 'Semantic Index Status...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:semanticIndexStatus');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:semanticIndexStatus');
+                }
               },
             },
             {

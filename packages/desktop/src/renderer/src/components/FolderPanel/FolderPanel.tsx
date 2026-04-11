@@ -47,6 +47,8 @@ interface FolderPanelProps {
   onSectionLayoutChange?: (sizes: number[]) => void;
   /** Initial section sizes in pixels */
   initialSectionSizes?: number[];
+  /** Callback to edit a smart folder (opens Advanced Search dialog) */
+  onEditSmartFolder?: (smartFolderId: string) => void;
 }
 
 export const FolderPanel: React.FC<FolderPanelProps> = ({
@@ -60,6 +62,7 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
   onClearTagFilters,
   onSectionLayoutChange: _onSectionLayoutChange,
   initialSectionSizes: _initialSectionSizes,
+  onEditSmartFolder,
 }) => {
   const [expandedFolderIds, setExpandedFolderIds] = useState<string[]>([]);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -393,7 +396,9 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
             onFolderSelect={onFolderSelect}
             onCreateClick={() => setSmartFolderDialog({ open: true, mode: 'create' })}
             onEditClick={(smartFolderId) =>
-              setSmartFolderDialog({ open: true, mode: 'edit', smartFolderId })
+              onEditSmartFolder
+                ? onEditSmartFolder(smartFolderId)
+                : setSmartFolderDialog({ open: true, mode: 'edit', smartFolderId })
             }
             collapsed={smartFoldersCollapsed}
             onToggleCollapse={toggleSmartFolders}

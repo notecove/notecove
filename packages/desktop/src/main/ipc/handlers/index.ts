@@ -57,6 +57,9 @@ import { registerMediaHandlers, unregisterMediaHandlers } from './media-handlers
 import { registerAttachmentHandlers, unregisterAttachmentHandlers } from './attachment-handlers';
 import { OEmbedService } from '../../oembed';
 import { OEmbedRepository } from '../../database/oembed-repository';
+import { EmbeddingIndexer } from '../../services/embedding-indexer';
+import { SemanticSearchService } from '../../services/semantic-search';
+import { embedText } from '../../services/embedding-service';
 import {
   registerCliIntegrationHandlers,
   unregisterCliIntegrationHandlers,
@@ -84,6 +87,11 @@ export class IPCHandlers {
     const oembedRepository = new OEmbedRepository(deps.database.getAdapter());
     const oembedService = new OEmbedService(oembedRepository);
 
+    // Initialize embedding services for semantic search
+    const adapter = deps.database.getAdapter();
+    const embeddingIndexer = new EmbeddingIndexer(adapter, embedText);
+    const semanticSearchService = new SemanticSearchService(adapter, embedText);
+
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
     this.ctx = {
@@ -93,6 +101,8 @@ export class IPCHandlers {
       discoverImageAcrossSDs: this.discoverImageAcrossSDs.bind(this),
       oembedService,
       eventBus: new EventBus(),
+      embeddingIndexer,
+      semanticSearchService,
     } as HandlerContext;
 
     // Register all handlers
