@@ -677,6 +677,53 @@ export class APIClient {
     return response.results;
   }
 
+  /**
+   * Advanced search using a FilterConfig + SortConfig. Supports semantic search,
+   * date filters, tag filters, task-specific filters, etc.
+   */
+  async searchAdvanced(
+    filter: Record<string, unknown>,
+    sort: Record<string, unknown>,
+    options?: { limit?: number; offset?: number; projectSlugs?: string[] }
+  ): Promise<{ results: Record<string, unknown>[] }> {
+    return this.request<{ results: Record<string, unknown>[] }>('POST', '/cli/search/advanced', {
+      filter,
+      sort,
+      ...(options?.limit !== undefined && { limit: options.limit }),
+      ...(options?.offset !== undefined && options.offset > 0 && { offset: options.offset }),
+      ...(options?.projectSlugs && { projectSlugs: options.projectSlugs }),
+    });
+  }
+
+  /**
+   * Find notes and tasks semantically similar to the given note.
+   */
+  async findSimilarNotes(
+    noteId: string,
+    limit?: number
+  ): Promise<{ results: Record<string, unknown>[] }> {
+    const query = limit !== undefined ? `?limit=${limit}` : '';
+    return this.request<{ results: Record<string, unknown>[] }>(
+      'GET',
+      `/cli/notes/${noteId}/similar${query}`
+    );
+  }
+
+  /**
+   * Find notes and tasks semantically similar to the given task (by noteId/taskId).
+   * Slug resolution is done client-side before calling this method.
+   */
+  async findSimilarTasks(
+    taskId: string,
+    limit?: number
+  ): Promise<{ results: Record<string, unknown>[] }> {
+    const query = limit !== undefined ? `?limit=${limit}` : '';
+    return this.request<{ results: Record<string, unknown>[] }>(
+      'GET',
+      `/cli/tasks/${taskId}/similar${query}`
+    );
+  }
+
   // Open operations (Phase 9.2.3)
   async openNote(
     noteId: string,

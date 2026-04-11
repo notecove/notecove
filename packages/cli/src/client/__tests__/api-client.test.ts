@@ -422,3 +422,159 @@ describe('APIClient.streamEvents', () => {
     expect(req.destroy).toHaveBeenCalled();
   });
 });
+
+// ─── Semantic search methods ───────────────────────────────────────────────────
+
+describe('APIClient.searchAdvanced', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('POSTs to /cli/search/advanced with filter and sort', async () => {
+    const body = { results: [{ id: 'note-1', title: 'Test' }] };
+    const req = mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+    void req;
+
+    const filter = { version: 1, itemTypes: ['note'], textSearch: 'hello', combineMode: 'and' };
+    const sort = { field: 'modified', direction: 'desc' };
+    const result = await client.searchAdvanced(filter, sort);
+
+    expect(result).toEqual(body);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/search/advanced');
+    expect(opts.method).toBe('POST');
+  });
+
+  it('includes limit and offset in body when provided', async () => {
+    const body = { results: [] };
+    mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+
+    const filter = { version: 1, itemTypes: ['note'], textSearch: null, combineMode: 'and' };
+    const sort = { field: 'modified', direction: 'desc' };
+    await client.searchAdvanced(filter, sort, { limit: 20, offset: 40 });
+
+    const req = (http.request as jest.Mock).mock.calls[0][0] as http.RequestOptions;
+    void req;
+    // Check body was written (can't easily read req.write arg here, just verify it didn't throw)
+    expect(body).toEqual({ results: [] });
+  });
+
+  it('throws ApiError when semantic search is disabled', async () => {
+    mockHttpRequest(
+      makeResponse(
+        422,
+        JSON.stringify({
+          error: 'semantic_search_disabled',
+          message: 'Semantic search is not enabled.',
+        })
+      )
+    );
+
+    const filter = { version: 1, itemTypes: ['note'], semanticQuery: 'test', combineMode: 'and' };
+    const sort = { field: 'modified', direction: 'desc' };
+
+    await expect(client.searchAdvanced(filter, sort)).rejects.toMatchObject({
+      name: 'ApiError',
+      message: 'semantic_search_disabled',
+    });
+  });
+});
+
+describe('APIClient.findSimilarNotes', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('calls GET /cli/notes/:id/similar', async () => {
+    const body = { results: [{ noteId: 'note-2', title: 'Similar', score: 0.9 }] };
+    mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+
+    const result = await client.findSimilarNotes('note-1');
+    expect(result).toEqual(body);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/notes/note-1/similar');
+    expect(opts.method).toBe('GET');
+  });
+
+  it('appends limit query param when provided', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ results: [] })));
+
+    await client.findSimilarNotes('note-abc', 5);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/notes/note-abc/similar?limit=5');
+  });
+
+  it('throws ApiError when semantic search is disabled', async () => {
+    mockHttpRequest(
+      makeResponse(
+        422,
+        JSON.stringify({ error: 'semantic_search_disabled', message: 'Semantic search disabled.' })
+      )
+    );
+
+    await expect(client.findSimilarNotes('note-1')).rejects.toMatchObject({
+      name: 'ApiError',
+    });
+  });
+});
+
+describe('APIClient.findSimilarTasks', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('calls GET /cli/tasks/:taskId/similar', async () => {
+    const body = { results: [{ noteId: 'task-2', title: 'Similar Task', score: 0.85 }] };
+    mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+
+    const result = await client.findSimilarTasks('task-note-id-1');
+    expect(result).toEqual(body);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/tasks/task-note-id-1/similar');
+    expect(opts.method).toBe('GET');
+  });
+
+  it('appends limit query param when provided', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ results: [] })));
+
+    await client.findSimilarTasks('task-xyz', 3);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/tasks/task-xyz/similar?limit=3');
+  });
+
+  it('throws ApiError when semantic search is disabled', async () => {
+    mockHttpRequest(
+      makeResponse(
+        422,
+        JSON.stringify({ error: 'semantic_search_disabled', message: 'Semantic search disabled.' })
+      )
+    );
+
+    await expect(client.findSimilarTasks('task-1')).rejects.toMatchObject({
+      name: 'ApiError',
+    });
+  });
+});

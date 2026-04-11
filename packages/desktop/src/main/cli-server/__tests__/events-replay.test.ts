@@ -189,7 +189,9 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       const ctx = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', { timeoutMs: 300 });
+      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
+        timeoutMs: 300,
+      });
       await connected;
 
       eventBus.emit(makeEvent('task.created', 'my-unique-uuid-abc'));
@@ -208,7 +210,9 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       const ctx = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', { timeoutMs: 300 });
+      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
+        timeoutMs: 300,
+      });
       await connected;
 
       eventBus.emit(makeEvent('task.created', 'evt-1'));
@@ -229,7 +233,9 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       const ctx = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', { timeoutMs: 300 });
+      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
+        timeoutMs: 300,
+      });
       await connected;
 
       eventBus.emit(makeEvent('task.created', 'evt-seq-check'));
@@ -256,7 +262,9 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       setCLIServerContext(ctx);
 
       // Connect without Last-Event-ID — should NOT receive the pre-emitted events
-      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', { timeoutMs: 300 });
+      const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
+        timeoutMs: 300,
+      });
       await connected;
 
       // Emit a live event after connection

@@ -13,11 +13,13 @@ import { attachmentsCommand } from './attachments.js';
 import { attachmentCommand } from './attachment-get.js';
 import { headingsCommand } from './headings.js';
 import { recentCommand } from './recent.js';
+import { noteSimilarCommand } from './similar.js';
 
 export const noteCommand = new Command('note')
   .description('Note operations')
   .addCommand(listCommand)
   .addCommand(recentCommand)
+  .addCommand(noteSimilarCommand)
   .addCommand(showCommand)
   .addCommand(createCommand)
   .addCommand(editCommand)

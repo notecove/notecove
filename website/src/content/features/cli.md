@@ -159,6 +159,13 @@ notecove note list --limit 10
 notecove note search "project ideas"
 ```
 
+**Find similar notes** (semantic search required — enable in Settings > Search):
+
+```bash
+notecove note similar <note-id>
+notecove note similar <note-id> --limit 5
+```
+
 **View a note**:
 
 ```bash
@@ -211,6 +218,13 @@ notecove task ready --priority 3
 notecove task search "authentication"
 ```
 
+**Find similar tasks** (semantic search required — enable in Settings > Search):
+
+```bash
+notecove task similar PROJ-42
+notecove task similar PROJ-42 --limit 5
+```
+
 **Delete a task**:
 
 ```bash
@@ -224,6 +238,47 @@ notecove task delete PROJ-42 --force  # skip confirmation
 notecove task comments list PROJ-42
 notecove task comments add PROJ-42 "Looks good to me"
 notecove task comments reply PROJ-42 <thread-id> "Thanks!"
+```
+
+### Advanced Search
+
+**Full-text search across notes and tasks**:
+
+```bash
+notecove search "query"
+notecove search "query" --type notes
+notecove search "query" --type tasks
+```
+
+**Semantic search** (enable in Settings > Search):
+
+```bash
+notecove search "distributed systems" --semantic
+notecove search "project management" --semantic --limit 10
+```
+
+**Filter by date**:
+
+```bash
+notecove search "query" --modified-after 2025-01-01
+notecove search "query" --created-after 2024-06-01 --created-before 2024-12-31
+```
+
+**Filter by tags**:
+
+```bash
+notecove search "query" --tag work --tag urgent
+notecove search "query" --exclude-tag archive
+```
+
+**Task filters**:
+
+```bash
+notecove search "query" --terminal           # completed tasks only
+notecove search "query" --active             # active tasks only
+notecove search "query" --project PROJ --state "In Progress"
+notecove search "query" --min-priority 3
+notecove search "query" --has-blockers
 ```
 
 ### Folders

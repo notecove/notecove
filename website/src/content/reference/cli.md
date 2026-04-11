@@ -45,6 +45,11 @@ notecove note list --folder "Work" --limit 10
 # Search
 notecove note search "query"
 
+# Similar notes (semantic search required)
+notecove note similar <note-id>
+notecove note similar <note-id> --limit 5
+notecove note similar <note-id> --json
+
 # Show
 notecove note show <note-id>
 notecove note show <note-id> --format markdown
@@ -95,6 +100,11 @@ notecove task ready --project PROJ --priority 3
 # Search
 notecove task search "query" --project PROJ
 
+# Similar tasks (semantic search required)
+notecove task similar PROJ-42 --project PROJ
+notecove task similar PROJ-42 --project PROJ --limit 5
+notecove task similar PROJ-42 --project PROJ --json
+
 # Delete
 notecove task delete PROJ-42 --project PROJ
 notecove task delete PROJ-42 --project PROJ --force
@@ -103,6 +113,44 @@ notecove task delete PROJ-42 --project PROJ --force
 notecove task comments list PROJ-42 --project PROJ
 notecove task comments add PROJ-42 "content" --project PROJ
 notecove task comments reply PROJ-42 <thread-id> "content" --project PROJ
+```
+
+## Search
+
+```bash
+# Full-text search
+notecove search "query"
+notecove search "query" --type notes
+notecove search "query" --type tasks
+notecove search "query" --limit 20 --offset 0
+
+# Semantic search (requires semantic search enabled in Settings > Search)
+notecove search "distributed systems" --semantic
+notecove search "project management" --semantic --limit 10
+
+# Date filters
+notecove search "query" --created-after 2024-01-01 --created-before 2024-12-31
+notecove search "query" --modified-after 2025-01-01
+
+# Tag filters
+notecove search "query" --tag work --tag urgent
+notecove search "query" --exclude-tag archive
+
+# Combine mode
+notecove search "query" --tag work --tag personal --combine or
+
+# Task-specific filters
+notecove search "query" --terminal                    # completed tasks only
+notecove search "query" --active                      # active tasks only
+notecove search "query" --min-priority 3 --max-priority 5
+notecove search "query" --project PROJ --state "In Progress"
+notecove search "query" --task-type Bug
+notecove search "query" --has-parent
+notecove search "query" --no-parent
+notecove search "query" --has-blockers
+
+# Sort
+notecove search "query" --sort created --sort-dir asc
 ```
 
 ## Folders

@@ -31,6 +31,9 @@ import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
 import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
+import type { FilterConfig, SortConfig } from '@notecove/shared';
+import { buildSmartFolderQuery, AppStateKey } from '@notecove/shared';
+import type { SimilarNoteResult } from '../services/semantic-search';
 import {
   extractTextFromFragment,
   xmlFragmentToJson,
@@ -6878,6 +6881,284 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     return { ok: true };
+  });
+
+  // ─── Semantic search endpoints ───────────────────────────────────────────────
+
+  /**
+   * POST /cli/search/advanced
+   *
+   * Advanced search using FilterConfig + SortConfig (mirrors the Advanced Search
+   * dialog). Accepts a CLI-friendly request body with:
+   *   - filter: FilterConfig (tags by name via tagFilter.includeTagNames/excludeTagNames)
+   *   - sort: SortConfig
+   *   - limit?: number (default 50)
+   *   - offset?: number (default 0)
+   *   - projectSlugs?: string[] — resolved to statesByProject + typesByProject
+   *   - stateNames?: string[] — state names scoped to projectSlugs
+   *   - taskTypeNames?: string[] — type names scoped to projectSlugs
+   *
+   * When semanticQuery is set, requires semantic search to be enabled (422 otherwise).
+   */
+  fastify.post<{
+    Body: {
+      filter: FilterConfig;
+      sort: SortConfig;
+      limit?: number;
+      offset?: number;
+      projectSlugs?: string[];
+      stateNames?: string[];
+      taskTypeNames?: string[];
+    };
+  }>('/cli/search/advanced', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const body = request.body;
+    if (!body || !body.filter || !body.sort) {
+      reply.code(400).send({ error: 'Request body must include "filter" and "sort" fields' });
+      return;
+    }
+
+    const { filter, sort } = body;
+    const limit = body.limit ?? 50;
+    const offset = body.offset ?? 0;
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+
+      // If semanticQuery is set, verify semantic search is enabled
+      if (filter.semanticQuery) {
+        const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
+        if (enabled !== 'true' || !handlerContext.semanticSearchService) {
+          reply.code(422).send({
+            error: 'semantic_search_disabled',
+            message:
+              'Semantic search is not enabled. Enable it in the desktop app Settings > Search.',
+          });
+          return;
+        }
+      }
+
+      // Resolve project slugs → statesByProject and typesByProject
+      let resolvedFilter = { ...filter };
+      if (body.projectSlugs && body.projectSlugs.length > 0) {
+        const projectRepo = db.getProjectRepository();
+        const allProjects = await projectRepo.listProjects();
+        const statesByProject: Record<string, string[]> = {};
+        const typesByProject: Record<string, string[]> = {};
+
+        for (const slugPrefix of body.projectSlugs) {
+          const project = allProjects.find(
+            (p) => p.slugPrefix.toLowerCase() === slugPrefix.toLowerCase()
+          );
+          if (!project) continue;
+
+          // Resolve state names to state IDs for this project
+          if (body.stateNames && body.stateNames.length > 0) {
+            const projectStates = await projectRepo.getStates(project.id);
+            const matchedStateIds = body.stateNames
+              .map((name) => {
+                const state = projectStates.find(
+                  (s) => s.name.toLowerCase() === name.toLowerCase()
+                );
+                return state?.id;
+              })
+              .filter((id): id is string => id !== undefined);
+            statesByProject[project.id] = matchedStateIds;
+          } else {
+            statesByProject[project.id] = [];
+          }
+
+          // Resolve task type names to type IDs for this project
+          if (body.taskTypeNames && body.taskTypeNames.length > 0) {
+            const projectTypes = await projectRepo.getTypes(project.id);
+            const matchedTypeIds = body.taskTypeNames
+              .map((name) => {
+                const type = projectTypes.find((t) => t.name.toLowerCase() === name.toLowerCase());
+                return type?.id;
+              })
+              .filter((id): id is string => id !== undefined);
+            typesByProject[project.id] = matchedTypeIds;
+          } else {
+            typesByProject[project.id] = [];
+          }
+        }
+
+        if (Object.keys(statesByProject).length > 0 || Object.keys(typesByProject).length > 0) {
+          resolvedFilter = {
+            ...resolvedFilter,
+            task: {
+              projectIds: null,
+              stateIds: null,
+              typeIds: null,
+              isTerminal: null,
+              minPriority: null,
+              maxPriority: null,
+              hasParent: null,
+              hasChildren: null,
+              hasBlockers: null,
+              hasUncompletedBlockers: null,
+              ...resolvedFilter.task,
+              ...(Object.keys(statesByProject).length > 0 && { statesByProject }),
+              ...(Object.keys(typesByProject).length > 0 && { typesByProject }),
+            },
+          };
+        }
+      }
+
+      // Apply semantic filter (converts semanticQuery → noteIdAllowList)
+      if (resolvedFilter.semanticQuery && handlerContext.semanticSearchService) {
+        const semanticResults = await handlerContext.semanticSearchService.searchSemantic(
+          resolvedFilter.semanticQuery,
+          100
+        );
+        const noteIdAllowList = semanticResults.map((r) => r.noteId);
+        resolvedFilter = {
+          ...resolvedFilter,
+          textSearch: null,
+          semanticQuery: null,
+          noteIdAllowList,
+        };
+      }
+
+      // Build and execute the smart folder query
+      const sfRepo = db.getSmartFolderRepository();
+      const pagination = { limit: limit + offset, offset: 0 };
+      const query = buildSmartFolderQuery('__adhoc__', resolvedFilter, sort, pagination);
+      const rows = await sfRepo.executeQuery(query.sql, query.params);
+
+      // Apply authorization filtering
+      const authorized = rows.filter((row) => {
+        const itemType = row['item_type'] as string;
+        if (itemType === 'task') {
+          const projectId = row['project_id'] as string | null;
+          return projectId !== null && isProjectAuthorized(request, projectId);
+        }
+        return isNoteAuthorized(request, {
+          sdId: row['sd_id'] as string,
+          folderId: row['folder_id'] as string | null,
+        });
+      });
+
+      return { results: authorized.slice(offset, offset + limit) };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  /**
+   * GET /cli/notes/:noteId/similar
+   *
+   * Find notes/tasks semantically similar to the given note.
+   * Uses findSimilarNotes() which blends cosine similarity with link-count boost.
+   *
+   * Query params:
+   *   limit — max results (default 10)
+   */
+  fastify.get<{
+    Params: { noteId: string };
+    Querystring: { limit?: string };
+  }>('/cli/notes/:noteId/similar', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const limit = request.query.limit ? parseInt(request.query.limit, 10) : 10;
+
+    try {
+      const { database } = handlerContext;
+
+      // Verify semantic search is enabled
+      const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
+      if (enabled !== 'true' || !handlerContext.semanticSearchService) {
+        reply.code(422).send({
+          error: 'semantic_search_disabled',
+          message:
+            'Semantic search is not enabled. Enable it in the desktop app Settings > Search.',
+        });
+        return;
+      }
+
+      const results: SimilarNoteResult[] =
+        await handlerContext.semanticSearchService.findSimilarNotes(noteId, limit);
+
+      // Apply authorization filtering
+      const authorized = results.filter((r) =>
+        isNoteAuthorized(request, { sdId: r.sdId, folderId: r.folderId })
+      );
+
+      return { results: authorized };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  /**
+   * GET /cli/tasks/:taskId/similar
+   *
+   * Find notes/tasks semantically similar to the given task.
+   * In NoteCove, task IDs ARE note IDs (tasks are stored as notes with task
+   * metadata). The CLI command resolves slug → taskId client-side before calling
+   * this endpoint, consistent with all other /cli/tasks/:taskId endpoints.
+   *
+   * Query params:
+   *   limit — max results (default 10)
+   */
+  fastify.get<{
+    Params: { taskId: string };
+    Querystring: { limit?: string };
+  }>('/cli/tasks/:taskId/similar', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { taskId } = request.params;
+    const limit = request.query.limit ? parseInt(request.query.limit, 10) : 10;
+
+    try {
+      const { database } = handlerContext;
+
+      // Verify semantic search is enabled
+      const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
+      if (enabled !== 'true' || !handlerContext.semanticSearchService) {
+        reply.code(422).send({
+          error: 'semantic_search_disabled',
+          message:
+            'Semantic search is not enabled. Enable it in the desktop app Settings > Search.',
+        });
+        return;
+      }
+
+      const results: SimilarNoteResult[] =
+        await handlerContext.semanticSearchService.findSimilarNotes(taskId, limit);
+
+      // Apply authorization filtering — tasks are notes; filter by note authorization
+      const authorized = results.filter((r) =>
+        isNoteAuthorized(request, { sdId: r.sdId, folderId: r.folderId })
+      );
+
+      return { results: authorized };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
   });
 
   // Start server on Unix socket or named pipe

@@ -14,6 +14,7 @@ import { createTaskHistoryCommand } from './history.js';
 import { taskAttachmentsCommand, taskAttachmentCommand } from './attachments.js';
 import { createInboundLinksCommand } from './inbound-links.js';
 import { recentCommand } from './recent.js';
+import { taskSimilarCommand } from './similar.js';
 
 export const taskCommand = new Command('task')
   .description('Task management commands')
@@ -32,4 +33,5 @@ export const taskCommand = new Command('task')
   .addCommand(createTaskHistoryCommand())
   .addCommand(taskAttachmentsCommand)
   .addCommand(taskAttachmentCommand)
-  .addCommand(createInboundLinksCommand());
+  .addCommand(createInboundLinksCommand())
+  .addCommand(taskSimilarCommand);
