@@ -1116,39 +1116,27 @@ export class FileSyncSimulator {
           direction,
         });
 
-        const completionPromise = new Promise<void>((resolve) => {
-          const completionTimeout = setTimeout(() => {
-            const work = async () => {
-              if (!this.stopped) {
-                try {
-                  const currentContent = await readFile(sourceFilePath);
-                  this.config.logger.log(
-                    `Completing partial sync: ${relativePath} (${direction}) - ${currentContent.length} bytes`
-                  );
-                  await writeFilePromise(destFilePath, currentContent);
-                } catch (err) {
-                  if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-                    this.config.logger.error(
-                      `Error completing partial sync for ${relativePath}:`,
-                      err
-                    );
-                  }
-                }
+        const completionTimeout = setTimeout(async () => {
+          if (!this.stopped) {
+            // Re-read source file to get current content (file may have grown since partial sync)
+            try {
+              const currentContent = await readFile(sourceFilePath);
+              this.config.logger.log(
+                `Completing partial sync: ${relativePath} (${direction}) - ${currentContent.length} bytes`
+              );
+              await writeFilePromise(destFilePath, currentContent);
+            } catch (err) {
+              // File may have been deleted
+              if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+                this.config.logger.error(`Error completing partial sync for ${relativePath}:`, err);
               }
-              this.pendingSyncs.delete(completionKey);
-              this.pendingPartialCompletions.delete(completionKey);
-              resolve();
-            };
-            work().catch((err) => {
-              this.config.logger.error(`Unhandled error in partial sync completion:`, err);
-              resolve();
-            });
-          }, completionDelay);
+            }
+          }
+          this.pendingSyncs.delete(completionKey);
+          this.pendingPartialCompletions.delete(completionKey);
+        }, completionDelay);
 
-          this.pendingSyncs.set(completionKey, completionTimeout);
-        });
-
-        this.pendingSyncOperations.set(completionKey, completionPromise);
+        this.pendingSyncs.set(completionKey, completionTimeout);
       } else {
         // Full sync: write complete file
         this.config.logger.log(
@@ -1248,7 +1236,7 @@ export class FileSyncSimulator {
     }
     this.pendingSyncs.clear();
 
-    // Await any in-flight sync operations
+    // Await any in-flight sync operations (only those already executing, not cleared timeouts)
     if (this.pendingSyncOperations.size > 0) {
       this.config.logger.log(
         `Awaiting ${this.pendingSyncOperations.size} in-flight sync operations...`

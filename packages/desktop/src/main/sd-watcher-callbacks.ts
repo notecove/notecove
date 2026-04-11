@@ -8,7 +8,8 @@
 import { BrowserWindow } from 'electron';
 import { join } from 'path';
 import { safeBroadcast } from './safe-broadcast';
-import { access, rm } from 'fs/promises';
+import { existsSync } from 'fs';
+import { rm } from 'fs/promises';
 import * as Y from 'yjs';
 import type { Database } from '@notecove/shared';
 import type { SqliteDatabase } from './database';
@@ -867,10 +868,7 @@ export function createActivitySyncCallbacks(
       const shardedPath = getShardedPath(baseDir, itemId);
       // getShardedPath returns trailing slash, e.g. "tasks/2/1/taskId/" — join handles it
       const itemDirPath = join(sdPath, shardedPath);
-      return access(itemDirPath).then(
-        () => true,
-        () => false
-      );
+      return Promise.resolve(existsSync(itemDirPath));
     },
     // Hand off to polling group when fast path exponential backoff times out
     ...(addToPollingGroup && {
@@ -920,11 +918,7 @@ export function createDeletionSyncCallbacks(
           const sdRecord = await database.getStorageDir(sdId);
           if (sdRecord) {
             const crdtDir = join(sdRecord.path, getShardedPath('notes', itemId));
-            const crdtDirExists = await access(crdtDir).then(
-              () => true,
-              () => false
-            );
-            if (!crdtDirExists) {
+            if (!existsSync(crdtDir)) {
               // CRDT files gone — another node permanently deleted this note (empty trash)
               await database.deleteNote(itemId);
               if (crdtManager.getNoteDoc(itemId)) {
@@ -949,12 +943,7 @@ export function createDeletionSyncCallbacks(
         // so users understand why the note appears there.
         const sd = await database.getStorageDir(sdId);
         const mappingPath = sd ? join(sd.path, 'moved', 'notes', itemId) : null;
-        const isCrossSDMove = mappingPath
-          ? await access(mappingPath).then(
-              () => true,
-              () => false
-            )
-          : false;
+        const isCrossSDMove = mappingPath ? existsSync(mappingPath) : false;
 
         if (isCrossSDMove) {
           // Soft-delete: keep in DB as deleted with informative title.

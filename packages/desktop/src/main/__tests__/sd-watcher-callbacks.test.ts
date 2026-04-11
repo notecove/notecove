@@ -9,7 +9,7 @@ import * as Y from 'yjs';
 import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from '../sd-watcher-callbacks';
 import type { ActivityCallbackContext, DeletionCallbackContext } from '../sd-watcher-callbacks';
 import { safeBroadcast } from '../safe-broadcast';
-import { access } from 'fs/promises';
+import { existsSync } from 'fs';
 
 // Mock electron
 jest.mock('electron', () => ({
@@ -23,9 +23,13 @@ jest.mock('../sync-note-indexes', () => ({
   syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
 }));
 
-// Mock 'fs/promises' so we can control access() in processRemoteDeletion
+// Mock 'fs' so we can control existsSync() in checkItemExists and processRemoteDeletion
+jest.mock('fs', () => ({
+  existsSync: jest.fn().mockReturnValue(false),
+}));
+
+// Mock 'fs/promises' for rm()
 jest.mock('fs/promises', () => ({
-  access: jest.fn().mockRejectedValue(new Error('ENOENT')),
   rm: jest.fn().mockResolvedValue(undefined),
 }));
 
@@ -518,17 +522,17 @@ describe('createActivitySyncCallbacks', () => {
   });
 
   describe('checkItemExists', () => {
-    const mockAccess = access as jest.Mock;
+    const mockExistsSync = existsSync as jest.Mock;
 
     it('should check sharded task path for task items', async () => {
       const { context } = createMockContext({ sdPath: '/sd/root' });
-      mockAccess.mockResolvedValue(undefined); // file exists
+      mockExistsSync.mockReturnValue(true);
 
       const callbacks = createActivitySyncCallbacks(context);
       const result = await callbacks.checkItemExists!('task', 'abcdef1234567890abcdef1234');
 
       // Should check sharded path: tasks/a/b/abcdef1234567890abcdef1234/
-      expect(mockAccess).toHaveBeenCalledWith(
+      expect(mockExistsSync).toHaveBeenCalledWith(
         expect.stringContaining('/sd/root/tasks/a/b/abcdef1234567890abcdef1234')
       );
       expect(result).toBe(true);
@@ -536,13 +540,13 @@ describe('createActivitySyncCallbacks', () => {
 
     it('should check sharded note path for note items', async () => {
       const { context } = createMockContext({ sdPath: '/sd/root' });
-      mockAccess.mockResolvedValue(undefined); // file exists
+      mockExistsSync.mockReturnValue(true);
 
       const callbacks = createActivitySyncCallbacks(context);
       const result = await callbacks.checkItemExists!('note', 'abcdef1234567890abcdef1234');
 
       // Should check sharded path: notes/a/b/abcdef1234567890abcdef1234/
-      expect(mockAccess).toHaveBeenCalledWith(
+      expect(mockExistsSync).toHaveBeenCalledWith(
         expect.stringContaining('/sd/root/notes/a/b/abcdef1234567890abcdef1234')
       );
       expect(result).toBe(true);
@@ -550,7 +554,7 @@ describe('createActivitySyncCallbacks', () => {
 
     it('should return false when task directory does not exist', async () => {
       const { context } = createMockContext({ sdPath: '/sd/root' });
-      mockAccess.mockRejectedValue(new Error('ENOENT'));
+      mockExistsSync.mockReturnValue(false);
 
       const callbacks = createActivitySyncCallbacks(context);
       const result = await callbacks.checkItemExists!('task', 'zz1234567890abcdef12345678');
@@ -744,11 +748,11 @@ describe('createDeletionSyncCallbacks', () => {
   });
 
   describe('processRemoteDeletion - note', () => {
-    const mockAccess = access as jest.Mock;
+    const mockExistsSync = existsSync as jest.Mock;
     const mockSafeBroadcast = safeBroadcast as jest.Mock;
 
     beforeEach(() => {
-      mockAccess.mockRejectedValue(new Error('ENOENT'));
+      mockExistsSync.mockReturnValue(false);
       mockSafeBroadcast.mockClear();
     });
 
@@ -768,7 +772,7 @@ describe('createDeletionSyncCallbacks', () => {
       });
       database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
       // No mapping file
-      mockAccess.mockRejectedValue(new Error('ENOENT'));
+      mockExistsSync.mockReturnValue(false);
 
       const callbacks = createDeletionSyncCallbacks(context);
       const result = await callbacks.processRemoteDeletion('note', 'note-abc');
@@ -796,7 +800,7 @@ describe('createDeletionSyncCallbacks', () => {
       database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
       database.upsertNote = jest.fn().mockResolvedValue(undefined);
       // Mapping file exists
-      mockAccess.mockResolvedValue(undefined);
+      mockExistsSync.mockReturnValue(true);
 
       const callbacks = createDeletionSyncCallbacks(context);
       const result = await callbacks.processRemoteDeletion('note', 'note-abc');
@@ -876,7 +880,7 @@ describe('createDeletionSyncCallbacks', () => {
         contentText: '',
       });
       database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
-      mockAccess.mockRejectedValue(new Error('ENOENT')); // CRDT files are gone
+      mockExistsSync.mockReturnValue(false); // CRDT files are gone
 
       const callbacks = createDeletionSyncCallbacks(context);
       const result = await callbacks.processRemoteDeletion('note', 'note-emptied');
@@ -903,7 +907,7 @@ describe('createDeletionSyncCallbacks', () => {
         contentText: '',
       });
       database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
-      mockAccess.mockResolvedValue(undefined); // CRDT files still exist
+      mockExistsSync.mockReturnValue(true); // CRDT files still exist
 
       const callbacks = createDeletionSyncCallbacks(context);
       const result = await callbacks.processRemoteDeletion('note', 'note-reprocessed');
