@@ -90,14 +90,18 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
           setHistoryPanelOpen((prev) => !prev);
         }
       }
-      // Check for Cmd+Option+Shift+F (macOS) or Ctrl+Alt+Shift+F (Windows/Linux) to focus folder search
+      // Check for Cmd+Option+Shift+F (macOS) or Ctrl+Alt+Shift+F (Windows/Linux) to focus folder search.
+      // Use event.code instead of event.key because Option+Shift+F on macOS produces 'Ï' not 'f'.
       if (
-        event.key.toLowerCase() === 'f' &&
+        event.code === 'KeyF' &&
         event.altKey &&
         event.shiftKey &&
         (event.metaKey || event.ctrlKey)
       ) {
         event.preventDefault();
+        event.stopPropagation();
+        // Ensure the sidebar is visible before dispatching the focus event
+        setShowLeftSidebar(true);
         window.dispatchEvent(new CustomEvent('notecove:focusFolderSearch'));
         return;
       }
@@ -141,6 +145,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     selectedTaskId,
     setSettingsOpen,
     setHistoryPanelOpen,
+    setShowLeftSidebar,
     searchPanelOpen,
     setSearchPanelOpen,
     setQuickSearchOpen,

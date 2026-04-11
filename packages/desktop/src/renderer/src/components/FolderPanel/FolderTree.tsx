@@ -122,11 +122,19 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Focus the folder search box when the global shortcut fires
+  // Focus the folder search box when the global shortcut fires.
+  // Defer with setTimeout so the panel has time to expand before the focus attempt.
+  // Use document.querySelector as the focus mechanism since InputBase's inputRef
+  // may not be populated reliably across remounts.
   useEffect(() => {
     const handler = (): void => {
-      searchInputRef.current?.focus();
-      searchInputRef.current?.select();
+      setTimeout(() => {
+        const el =
+          searchInputRef.current ??
+          document.querySelector<HTMLInputElement>('[aria-label="Filter folders"]');
+        el?.focus();
+        el?.select();
+      }, 50);
     };
     window.addEventListener('notecove:focusFolderSearch', handler);
     return () => window.removeEventListener('notecove:focusFolderSearch', handler);
