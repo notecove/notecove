@@ -2,7 +2,7 @@
  * Electron Main Process
  */
 
-import { app, BrowserWindow, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
@@ -1006,6 +1006,12 @@ void app.whenReady().then(async () => {
         // Production build: refuse to load dev SDs
         if (!isDevBuild && existingMarker === 'dev') {
           console.warn(`[Init] Skipping dev SD in production: ${sd.name} at ${sd.path}`);
+          dialog.showMessageBoxSync({
+            type: 'warning',
+            title: 'Storage Directory Skipped',
+            message: `"${sd.name}" was created by a development build and cannot be opened in a production build.`,
+            detail: `Path: ${sd.path}\n\nTo use this storage directory, remove the .notecove marker file inside it and relaunch, or open it with a development build instead.\n\nYour data is safe — nothing has been modified or deleted.`,
+          });
           continue;
         }
 

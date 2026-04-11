@@ -79,6 +79,49 @@ However, Electron's custom `file://` protocol handler — which includes ASAR vi
 
 ---
 
+## ASAR File Allowlist (electron-builder `files` config)
+
+The `files` arrays in each platform section (`mac`, `win`, `linux`) use an **allowlist** strategy: only explicitly listed patterns are included in the asar. This is more secure and predictable than a blocklist, which requires enumerating every possible dev artifact.
+
+### How it works
+
+Each platform's `files` array contains:
+
+1. **Positive patterns** — files to include (e.g., `package.json`, `dist-electron{,/**/*}`)
+2. **Negative patterns** — node_modules sub-trees to exclude (e.g., `!node_modules/@img/sharp-linux-*`)
+
+When positive patterns are present, electron-builder's `containsOnlyIgnore` check returns `false`, so the default `**/*` glob is **not prepended**. Only explicitly matched files end up in the asar. `node_modules` are handled separately by `nodeModuleFilePatterns` and always included.
+
+### Pattern syntax
+
+Use `{,/**/*}` brace expansion to match a directory and all its contents:
+
+```
+dist-electron{,/**/*}     ✅  matches dist-electron/ and everything inside
+dist-electron/**           ❌  does NOT match (electron-builder glob quirk)
+dist-electron/*            ❌  only matches one level deep
+```
+
+The `{,/**/*}` syntax expands to two patterns: `dist-electron` (the directory entry) and `dist-electron/**/*` (all contents recursively). This is the same syntax electron-builder uses internally for its default exclusions (e.g., `!build{,/**/*}`).
+
+### Why not top-level `files`?
+
+The top-level `"files": []` is intentionally empty. electron-builder 26.x `mergeFileSets()` reverses the order of config-level and platform-level file sets, placing platform patterns in `matchers[0]` and top-level patterns in `matchers[1]`. The `getMainFileMatchers()` function only processes `matchers[0]` for the default pattern logic (`containsOnlyIgnore` check, `**/*` prepend). Top-level patterns are silently ignored.
+
+### Runtime files in the asar
+
+Only these files belong in the asar:
+
+- `package.json` — Electron reads `main` to find the entry point
+- `dist-electron{,/**/*}` — compiled main/preload/renderer code
+- `icons{,/**/*}` — app icons used at runtime
+- `dev-app-update.yml` — auto-update configuration
+- `node_modules/` — runtime dependencies (managed separately)
+
+Everything else (source code, tests, build config, dev tools) is excluded.
+
+---
+
 ## Known Gap: Unpacked Native Modules
 
 Files in `app.asar.unpacked` — `.node`, `.dylib`, `.so`, `.dll`, `sharp`, `@img/*` — are **not** covered by ASAR integrity validation. An attacker with filesystem write access could replace these native binaries.

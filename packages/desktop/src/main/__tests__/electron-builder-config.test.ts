@@ -47,6 +47,54 @@ describe('electron-builder.json5 configuration', () => {
     config = parseJson5(content);
   });
 
+  describe('files allowlist', () => {
+    // The asar must contain only runtime files. Each platform's files array
+    // must include positive patterns for the runtime files and negative
+    // patterns for cross-platform native binaries. This test guards against
+    // accidentally removing a required pattern or adding dev artifacts.
+
+    const requiredPositivePatterns = [
+      'package.json',
+      'dist-electron{,/**/*}',
+      'icons{,/**/*}',
+      'dev-app-update.yml',
+    ];
+
+    it('top-level files is an empty array (patterns must go in platform sections)', () => {
+      const files = config['files'] as string[];
+      expect(files).toEqual([]);
+    });
+
+    for (const platform of ['mac', 'win', 'linux'] as const) {
+      describe(`${platform}.files`, () => {
+        let files: string[];
+
+        beforeAll(() => {
+          const platformConfig = config[platform] as Record<string, unknown>;
+          files = platformConfig['files'] as string[];
+        });
+
+        it('includes all required runtime file patterns', () => {
+          for (const pattern of requiredPositivePatterns) {
+            expect(files).toContain(pattern);
+          }
+        });
+
+        it('does not include dev artifact patterns (no **/* catchall)', () => {
+          // If **/* appears as a positive pattern, everything gets included
+          const positivePatterns = files.filter((f) => !f.startsWith('!'));
+          expect(positivePatterns).not.toContain('**/*');
+        });
+
+        it('excludes cross-platform better-sqlite3 build artifacts', () => {
+          expect(files).toContain('!node_modules/better-sqlite3/build/Release/obj');
+          expect(files).toContain('!node_modules/better-sqlite3/deps');
+          expect(files).toContain('!node_modules/better-sqlite3/src');
+        });
+      });
+    }
+  });
+
   describe('electronFuses', () => {
     let fuses: Record<string, unknown>;
 

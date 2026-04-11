@@ -49,41 +49,13 @@
     // source tree and cannot be accidentally bundled into a subsequent build's asar.
     "output": "../../desktop-release/${version}"
   },
-  // Explicit file exclusions — .npmignore is unreliable with pnpm workspaces.
-  // Only exclusion patterns here; the default "include everything" base still applies.
-  // Platform-specific "files" arrays in mac/win/linux sections are merged with this.
-  "files": [
-    "!src/**",
-    "!dist-browser/**",
-    "!coverage/**",
-    "!test-results/**",
-    "!e2e/**",
-    "!__tests__/**",
-    "!*.spec.ts",
-    "!*.test.ts",
-    "!*.test.tsx",
-    "!plans/**",
-    "!docs/**",
-    "!scripts/**",
-    "!tools/**",
-    "!startlog/**",
-    "!private/**",
-    "!digested/**",
-    "!native/**",
-    "!public/**",
-    "!.turbo/**",
-    "!.claude/**",
-    "!.electron-vite/**",
-    "!*.tsbuildinfo",
-    "!debug-*.js",
-    // Exclude test coverage and TypeScript source from workspace dependencies
-    // (but keep .json data files — some are runtime dependencies via package exports)
-    "!node_modules/@notecove/*/coverage/**",
-    "!node_modules/@notecove/*/src/**/*.ts",
-    "!node_modules/@notecove/*/src/**/*.tsx",
-    "!node_modules/@notecove/*/src/**/*.html",
-    "!node_modules/@notecove/*/src/__tests__/**"
-  ],
+  // DO NOT put file patterns here — they will be silently ignored on macOS/Windows/Linux.
+  // electron-builder 26.x mergeFileSets reverses the order so platform-specific files
+  // end up in matchers[0] and top-level patterns go to matchers[1], which
+  // getMainFileMatchers ignores for the default pattern logic (only matchers[0] gets
+  // **/* prepended / containsOnlyIgnore checks). All file patterns must go in each
+  // platform's files array instead. See ADR/security/electron-hardening.md.
+  "files": [],
   "asarUnpack": [
     "node_modules/**/*.node",
     "node_modules/**/*.dylib",
@@ -131,11 +103,16 @@
   ],
   "mac": {
     "files": [
-      // Belt-and-suspenders: exclude any release output that lands inside packages/desktop
-      // (shouldn't happen with output set to ../../desktop-release, but safety net)
-      "!release/**",
-      "!coverage/**",
-      // Exclude non-macOS sharp platform binaries
+      // ── Allowlist: only runtime files belong in the asar ──
+      // When positive patterns are present, electron-builder does NOT prepend **/*
+      // so only explicitly matched files are included. node_modules are handled
+      // separately by nodeModuleFilePatterns and always included.
+      // Use {,/**/*} brace expansion (not /**) to match directory + contents.
+      "package.json",
+      "dist-electron{,/**/*}",
+      "icons{,/**/*}",
+      "dev-app-update.yml",
+      // ── Platform exclusions (non-macOS native binaries) ──
       "!node_modules/@img/sharp-linux-*",
       "!node_modules/@img/sharp-win32-*",
       "!node_modules/@img/sharp-libvips-linux-*",
@@ -193,10 +170,12 @@
   },
   "win": {
     "files": [
-      // Belt-and-suspenders: exclude any release output that lands inside packages/desktop
-      "!release/**",
-      "!coverage/**",
-      // Exclude non-Windows sharp platform binaries
+      // ── Allowlist: only runtime files belong in the asar ──
+      "package.json",
+      "dist-electron{,/**/*}",
+      "icons{,/**/*}",
+      "dev-app-update.yml",
+      // ── Platform exclusions (non-Windows native binaries) ──
       "!node_modules/@img/sharp-darwin-*",
       "!node_modules/@img/sharp-linux-*",
       "!node_modules/@img/sharp-libvips-darwin-*",
@@ -230,11 +209,12 @@
   },
   "linux": {
     "files": [
-      // Belt-and-suspenders: exclude any release output that lands inside packages/desktop
-      // (shouldn't happen with output set to ../../desktop-release, but safety net)
-      "!release/**",
-      "!coverage/**",
-      // Exclude non-Linux sharp platform binaries
+      // ── Allowlist: only runtime files belong in the asar ──
+      "package.json",
+      "dist-electron{,/**/*}",
+      "icons{,/**/*}",
+      "dev-app-update.yml",
+      // ── Platform exclusions (non-Linux native binaries) ──
       "!node_modules/@img/sharp-darwin-*",
       "!node_modules/@img/sharp-win32-*",
       "!node_modules/@img/sharp-libvips-darwin-*",
