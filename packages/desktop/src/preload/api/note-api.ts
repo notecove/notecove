@@ -201,9 +201,9 @@ export const noteApi = {
     ): void => {
       callback(noteId, update);
     };
-    ipcRenderer.on('note:updated', listener);
+    ipcRenderer.on('note.modified', listener);
     return () => {
-      ipcRenderer.removeListener('note:updated', listener);
+      ipcRenderer.removeListener('note.modified', listener);
     };
   },
   onMetadataUpdated: (
@@ -236,9 +236,9 @@ export const noteApi = {
     const listener = (_event: Electron.IpcRendererEvent, noteId: string): void => {
       callback(noteId);
     };
-    ipcRenderer.on('note:deleted', listener);
+    ipcRenderer.on('note.deleted', listener);
     return () => {
-      ipcRenderer.removeListener('note:deleted', listener);
+      ipcRenderer.removeListener('note.deleted', listener);
     };
   },
   onRestored: (callback: (noteId: string) => void): (() => void) => {
@@ -266,9 +266,9 @@ export const noteApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('note:pinned', listener);
+    ipcRenderer.on('note.modified', listener);
     return () => {
-      ipcRenderer.removeListener('note:pinned', listener);
+      ipcRenderer.removeListener('note.modified', listener);
     };
   },
   onCreated: (
@@ -280,9 +280,9 @@ export const noteApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('note:created', listener);
+    ipcRenderer.on('note.created', listener);
     return () => {
-      ipcRenderer.removeListener('note:created', listener);
+      ipcRenderer.removeListener('note.created', listener);
     };
   },
   onExternalUpdate: (
@@ -313,9 +313,9 @@ export const noteApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('note:title-updated', listener);
+    ipcRenderer.on('note.modified', listener);
     return () => {
-      ipcRenderer.removeListener('note:title-updated', listener);
+      ipcRenderer.removeListener('note.modified', listener);
     };
   },
   onMoved: (
@@ -327,9 +327,9 @@ export const noteApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('note:moved', listener);
+    ipcRenderer.on('note.modified', listener);
     return () => {
-      ipcRenderer.removeListener('note:moved', listener);
+      ipcRenderer.removeListener('note.modified', listener);
     };
   },
   onModifiedUpdated: (

@@ -77,9 +77,9 @@ export const smartFolderApi = {
     ) => {
       callback(data);
     };
-    ipcRenderer.on('smart-folder:updated', listener);
+    ipcRenderer.on('smart_folder.updated', listener);
     return () => {
-      ipcRenderer.removeListener('smart-folder:updated', listener);
+      ipcRenderer.removeListener('smart_folder.updated', listener);
     };
   },
 
@@ -90,9 +90,9 @@ export const smartFolderApi = {
     ) => {
       callback(data);
     };
-    ipcRenderer.on('smart-folder:reordered', listener);
+    ipcRenderer.on('smart_folder.updated', listener);
     return () => {
-      ipcRenderer.removeListener('smart-folder:reordered', listener);
+      ipcRenderer.removeListener('smart_folder.updated', listener);
     };
   },
 };

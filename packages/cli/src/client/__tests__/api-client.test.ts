@@ -281,3 +281,144 @@ describe('APIClient.recent (unified)', () => {
     expect(opts.path).toContain('cold_days=45');
   });
 });
+
+describe('APIClient.streamEvents', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  /**
+   * Build an SSE response mock that streams the given SSE text chunks.
+   */
+  function makeSSEResponse(statusCode: number, chunks: string[]) {
+    const handlers: Record<string, Array<(arg?: unknown) => void>> = {};
+    const res: {
+      statusCode: number;
+      on: jest.Mock;
+      emit: (event: string, arg?: unknown) => void;
+    } = {
+      statusCode,
+      on: jest.fn((event: string, handler: (arg?: unknown) => void) => {
+        handlers[event] = handlers[event] ?? [];
+        handlers[event].push(handler);
+        return res;
+      }),
+      emit: (event: string, arg?: unknown) => {
+        for (const h of handlers[event] ?? []) h(arg);
+      },
+    };
+
+    const req: { on: jest.Mock; end: jest.Mock; destroy: jest.Mock } = {
+      on: jest.fn((_event: string, _handler: (arg: unknown) => void) => {
+        return req;
+      }),
+      end: jest.fn(() => {
+        // Simulate async streaming
+        setImmediate(() => {
+          for (const chunk of chunks) {
+            res.emit('data', Buffer.from(chunk));
+          }
+          res.emit('end');
+        });
+      }),
+      destroy: jest.fn(),
+    };
+
+    (http.request as jest.Mock).mockImplementationOnce(
+      (_opts: unknown, cb: (r: unknown) => void) => {
+        cb(res);
+        return req;
+      }
+    );
+
+    return { req, res };
+  }
+
+  it('yields parsed SSE events to the callback', async () => {
+    const sseText =
+      'id: 1\ndata: {"type":"task.created","id":"evt-1"}\n\n' +
+      'id: 2\ndata: {"type":"note.created","id":"evt-2"}\n\n';
+
+    makeSSEResponse(200, [sseText]);
+
+    const received: Array<{ id?: string; data: string }> = [];
+    await client.streamEvents({}, (event) => received.push(event));
+
+    expect(received).toHaveLength(2);
+    expect(received[0].id).toBe('1');
+    expect(JSON.parse(received[0].data).type).toBe('task.created');
+    expect(received[1].id).toBe('2');
+    expect(JSON.parse(received[1].data).type).toBe('note.created');
+  });
+
+  it('passes types, detail, and lastEventId as query params / headers', async () => {
+    makeSSEResponse(200, []);
+
+    await client.streamEvents({ types: 'task.*', detail: 'full', lastEventId: '17' }, () => {});
+
+    const callArgs = (http.request as jest.Mock).mock.calls[0][0] as {
+      path: string;
+      headers: Record<string, string>;
+    };
+    expect(callArgs.path).toContain('types=task.');
+    expect(callArgs.path).toContain('detail=full');
+    expect(callArgs.headers['Last-Event-ID']).toBe('17');
+  });
+
+  it('rejects with error message when server returns non-200 status', async () => {
+    const errorRes: { statusCode: number; on: jest.Mock } = {
+      statusCode: 403,
+      on: jest.fn((event: string, handler: (arg?: unknown) => void) => {
+        if (event === 'data') handler(Buffer.from(JSON.stringify({ error: 'Forbidden' })));
+        if (event === 'end') handler();
+        return errorRes;
+      }),
+    };
+    const req = { on: jest.fn().mockReturnThis(), end: jest.fn(), destroy: jest.fn() };
+    (http.request as jest.Mock).mockImplementationOnce(
+      (_opts: unknown, cb: (r: unknown) => void) => {
+        cb(errorRes);
+        return req;
+      }
+    );
+
+    await expect(client.streamEvents({}, () => {})).rejects.toThrow('Forbidden');
+  });
+
+  it('resolves cleanly when AbortSignal is aborted', async () => {
+    const controller = new AbortController();
+    const req = {
+      on: jest.fn().mockReturnThis(),
+      end: jest.fn(() => {
+        // Don't fire end — simulate never-ending stream
+      }),
+      destroy: jest.fn(),
+    };
+
+    const res = {
+      statusCode: 200,
+      on: jest.fn().mockReturnThis(),
+    };
+
+    (http.request as jest.Mock).mockImplementationOnce(
+      (_opts: unknown, cb: (r: unknown) => void) => {
+        cb(res);
+        return req;
+      }
+    );
+
+    const promise = client.streamEvents({}, () => {}, controller.signal);
+
+    // Abort immediately
+    controller.abort();
+
+    await expect(promise).resolves.toBeUndefined();
+    expect(req.destroy).toHaveBeenCalled();
+  });
+});

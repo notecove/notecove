@@ -167,6 +167,20 @@ export class SmartFolderRepository {
   }
 
   /**
+   * Check whether a specific item ID appears in the pre-built query results.
+   * More efficient than fetchng all results — uses `SELECT 1 ... WHERE id = ? LIMIT 1`.
+   */
+  async isItemInResults(
+    sql: string,
+    params: (string | number)[],
+    itemId: string
+  ): Promise<boolean> {
+    const checkSql = `SELECT 1 FROM (${sql}) WHERE id = ? LIMIT 1`;
+    const row = await this.adapter.get<{ 1: number }>(checkSql, [...params, itemId]);
+    return row != null;
+  }
+
+  /**
    * Sync a smart folder from CRDT data into the SQLite cache.
    */
   async reorderSmartFolders(folderIds: string[]): Promise<void> {

@@ -169,9 +169,9 @@ export const projectApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('project:created', listener);
+    ipcRenderer.on('project.created', listener);
     return () => {
-      ipcRenderer.removeListener('project:created', listener);
+      ipcRenderer.removeListener('project.created', listener);
     };
   },
 
@@ -184,9 +184,9 @@ export const projectApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('project:updated', listener);
+    ipcRenderer.on('project.modified', listener);
     return () => {
-      ipcRenderer.removeListener('project:updated', listener);
+      ipcRenderer.removeListener('project.modified', listener);
     };
   },
 
@@ -197,9 +197,9 @@ export const projectApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('project:deleted', listener);
+    ipcRenderer.on('project.deleted', listener);
     return () => {
-      ipcRenderer.removeListener('project:deleted', listener);
+      ipcRenderer.removeListener('project.deleted', listener);
     };
   },
 
@@ -212,9 +212,9 @@ export const projectApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('project:restored', listener);
+    ipcRenderer.on('project.modified', listener);
     return () => {
-      ipcRenderer.removeListener('project:restored', listener);
+      ipcRenderer.removeListener('project.modified', listener);
     };
   },
 
@@ -393,9 +393,9 @@ export const projectApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('project:boardAdded', listener);
+    ipcRenderer.on('project.modified', listener);
     return () => {
-      ipcRenderer.removeListener('project:boardAdded', listener);
+      ipcRenderer.removeListener('project.modified', listener);
     };
   },
 

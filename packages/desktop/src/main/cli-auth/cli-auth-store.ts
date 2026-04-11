@@ -17,11 +17,18 @@ export interface StorageAccess {
   folderAccess?: FolderAccessConfig;
 }
 
+export interface EventsAccess {
+  /** Whether this token may subscribe to the SSE /events stream */
+  subscribe: boolean;
+}
+
 export interface CLIAccessScope {
   projects: ProjectAccess;
   storage: StorageAccess;
   /** Whether the token can create/rename/delete storage directories */
   sdAdmin?: boolean;
+  /** Events stream subscription permission */
+  events?: EventsAccess;
 }
 
 export interface CLIAuthorization {

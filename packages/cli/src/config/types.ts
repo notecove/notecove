@@ -23,6 +23,8 @@ export interface CLIAccessScope {
   storage: CLIStorageAccess;
   /** Whether the token can create/rename/delete storage directories */
   sdAdmin?: boolean;
+  /** Whether the token can subscribe to the event stream */
+  events?: { subscribe: boolean };
 }
 
 /**

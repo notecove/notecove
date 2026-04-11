@@ -1,8 +1,9 @@
 /**
- * Tests for SDWatcherManager active sync tracking
+ * Tests for SDWatcherManager active sync tracking and sync.completed event emission
  */
 
 import { SDWatcherManager } from '../sd-watcher-manager';
+import type { EventBus } from '../events/event-bus';
 
 describe('SDWatcherManager Active Sync Tracking', () => {
   let manager: SDWatcherManager;
@@ -286,6 +287,74 @@ describe('SDWatcherManager Active Sync Tracking', () => {
       // Note: After stopPollingGroup, the syncs remain because we only cleared the timer,
       // not the active syncs themselves. This is acceptable as the manager is stopping.
       // If this behavior needs to change, we can update the implementation.
+    });
+  });
+
+  describe('sync.completed event emission', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('emits sync.completed via eventBus when quiet period elapses', () => {
+      const emitMock = jest.fn();
+      manager.setEventBus({ emit: emitMock } as unknown as EventBus);
+
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      jest.advanceTimersByTime(2000);
+
+      expect(emitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'sync.completed',
+          source: 'local',
+          payload: expect.objectContaining({ sdId: 'sd1' }),
+        })
+      );
+    });
+
+    it('includes instanceId in sync.completed payload', () => {
+      const emitMock = jest.fn();
+      manager.setEventBus({ emit: emitMock } as unknown as EventBus);
+      manager.setInstanceId('my-instance-123');
+
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      jest.advanceTimersByTime(2000);
+
+      expect(emitMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({ instanceId: 'my-instance-123' }),
+        })
+      );
+    });
+
+    it('emits one sync.completed per SD when multiple SDs quiet down', () => {
+      const emitMock = jest.fn();
+      manager.setEventBus({ emit: emitMock } as unknown as EventBus);
+
+      manager.addActiveSyncs('sd1', new Set(['note1']));
+      manager.addActiveSyncs('sd2', new Set(['note2']));
+
+      jest.advanceTimersByTime(2000);
+
+      const completedEvents = emitMock.mock.calls.filter(
+        (args: [{ type: string }]) => args[0].type === 'sync.completed'
+      );
+      expect(completedEvents).toHaveLength(2);
+      const sdIds = completedEvents.map(
+        (args: [{ payload: { sdId: string } }]) => args[0].payload.sdId
+      );
+      expect(sdIds).toContain('sd1');
+      expect(sdIds).toContain('sd2');
+    });
+
+    it('does not throw when no eventBus is set', () => {
+      expect(() => {
+        manager.addActiveSyncs('sd1', new Set(['note1']));
+        jest.advanceTimersByTime(2000);
+      }).not.toThrow();
     });
   });
 

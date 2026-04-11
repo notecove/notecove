@@ -30,7 +30,7 @@ describe('IPCEvents', () => {
       const update = new Uint8Array([1, 2, 3]);
       IPCEvents.sendNoteUpdated('note-1', update);
 
-      expect(mockSend).toHaveBeenCalledWith('note:updated', 'note-1', update);
+      expect(mockSend).toHaveBeenCalledWith('note.modified', 'note-1', update);
     });
 
     it('should send to multiple windows', () => {
@@ -40,8 +40,8 @@ describe('IPCEvents', () => {
       const update = new Uint8Array([1, 2, 3]);
       IPCEvents.sendNoteUpdated('note-1', update);
 
-      expect(mockSend).toHaveBeenCalledWith('note:updated', 'note-1', update);
-      expect(mockWindow2.webContents.send).toHaveBeenCalledWith('note:updated', 'note-1', update);
+      expect(mockSend).toHaveBeenCalledWith('note.modified', 'note-1', update);
+      expect(mockWindow2.webContents.send).toHaveBeenCalledWith('note.modified', 'note-1', update);
     });
   });
 
@@ -49,7 +49,7 @@ describe('IPCEvents', () => {
     it('should send note:deleted event to all windows', () => {
       IPCEvents.sendNoteDeleted('note-1');
 
-      expect(mockSend).toHaveBeenCalledWith('note:deleted', 'note-1');
+      expect(mockSend).toHaveBeenCalledWith('note.deleted', 'note-1');
     });
   });
 
@@ -57,7 +57,7 @@ describe('IPCEvents', () => {
     it('should send folder:updated event to all windows', () => {
       IPCEvents.sendFolderUpdated('folder-1');
 
-      expect(mockSend).toHaveBeenCalledWith('folder:updated', 'folder-1');
+      expect(mockSend).toHaveBeenCalledWith('folder.updated', 'folder-1');
     });
   });
 

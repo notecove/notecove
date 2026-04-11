@@ -14,7 +14,35 @@ Available top-level commands:
   sd       - list, create, rename, delete
   search   - full-text search across notes and tasks
   open     - open a note or task in the desktop app
+  events   - subscribe to the event stream or poll recent events
   profiles - list available profiles
+
+## Event stream
+
+The "events" command provides access to the Notecove event bus:
+
+  ["events", "recent", "--json"]
+    Returns recent buffered events as JSON (non-streaming, suitable for polling).
+    Each line is one JSON event with fields: id, seq, type, timestamp, source, item, payload.
+
+  ["events", "recent", "--since", "<seq>", "--json"]
+    Returns only events after the given sequence number (Last-Event-ID cursor).
+    Use the seq field from a previous response as the cursor.
+
+  ["events", "recent", "--types", "task.*", "--json"]
+    Filter by event type patterns (comma-separated).
+
+  ["events", "recent", "--limit", "20", "--json"]
+    Limit number of returned events.
+
+Typical polling pattern:
+  1. Call ["events", "recent", "--json"] to get current state
+  2. Record the highest seq value seen
+  3. Call ["events", "recent", "--since", "<last-seq>", "--json"] to get new events
+
+Event types include: task.created, task.modified, task.deleted, note.created, note.modified,
+note.deleted, folder.updated, project.created, project.modified, project.deleted,
+smart_folder.item_matched, smart_folder.item_unmatched, sync.completed
 
 ## Discovering output schemas
 

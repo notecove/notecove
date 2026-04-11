@@ -388,7 +388,7 @@ describe('Note Edit Handlers', () => {
 
       // Find the note:title-updated broadcast call
       const titleUpdatedCall = mockSafeBroadcast.mock.calls.find(
-        (call) => call[0] === 'note:title-updated'
+        (call) => call[0] === 'note.modified'
       );
       expect(titleUpdatedCall).toBeDefined();
       expect(titleUpdatedCall![1]).toEqual(
@@ -453,7 +453,7 @@ describe('Note Edit Handlers', () => {
       );
 
       // Should NOT broadcast on note:updated (that's for Yjs binary updates)
-      const updatedCall = mockSafeBroadcast.mock.calls.find((call) => call[0] === 'note:updated');
+      const updatedCall = mockSafeBroadcast.mock.calls.find((call) => call[0] === 'note.modified');
       expect(updatedCall).toBeUndefined();
     });
 

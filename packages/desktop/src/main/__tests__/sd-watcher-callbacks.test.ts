@@ -816,8 +816,8 @@ describe('createDeletionSyncCallbacks', () => {
           title: '[Moved] Valuable Note',
         })
       );
-      // Should broadcast note:deleted (not permanentDeleted)
-      expect(mockSafeBroadcast).toHaveBeenCalledWith('note:deleted', 'note-abc');
+      // Should broadcast note.deleted (not permanentDeleted)
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('note.deleted', 'note-abc');
       expect(mockSafeBroadcast).not.toHaveBeenCalledWith('note:permanentDeleted', 'note-abc');
     });
 
@@ -918,6 +918,165 @@ describe('createDeletionSyncCallbacks', () => {
         'note:permanentDeleted',
         expect.anything()
       );
+    });
+  });
+});
+
+describe('createActivitySyncCallbacks - source: sync events', () => {
+  // Reuse the same mock factory from the main describe block
+  function createMockNoteDoc(metadata: Record<string, unknown>, hasMetadata = true) {
+    return {
+      getMetadata: jest.fn().mockReturnValue(metadata),
+      hasMetadata: jest.fn().mockReturnValue(hasMetadata),
+      getRelationships: jest.fn().mockReturnValue({ blockers: [], discoveredFrom: [] }),
+    };
+  }
+
+  function createMockYDoc(contentLength: number) {
+    const mockXmlFragment = {
+      length: contentLength,
+      forEach: jest.fn(),
+      toArray: jest.fn().mockReturnValue([]),
+      get: jest.fn().mockReturnValue(null),
+      toString: jest.fn().mockReturnValue(''),
+    };
+    return {
+      getXmlFragment: jest.fn().mockReturnValue(mockXmlFragment),
+      getText: jest.fn().mockReturnValue({ toJSON: () => '' }),
+    };
+  }
+
+  function makeTaskMetadata(overrides = {}) {
+    return {
+      isTask: true,
+      projectId: 'project-1',
+      title: 'Synced Task',
+      sdId: 'test-sd',
+      folderId: 'folder-1',
+      created: 1000,
+      modified: 2000,
+      deleted: false,
+      pinned: false,
+      stateId: null,
+      priority: null,
+      typeId: null,
+      color: null,
+      parentTaskId: null,
+      listPosition: null,
+      boardPositions: null,
+      ...overrides,
+    };
+  }
+
+  it('emits task.created with source=sync when a new task arrives via sync', async () => {
+    const emitMock = jest.fn();
+    const eventBus = { emit: emitMock };
+
+    const taskRepo = {
+      getTask: jest.fn().mockResolvedValue(null), // task doesn't exist yet
+      upsertTaskFromSync: jest
+        .fn()
+        .mockResolvedValue({ id: 'task-sync-1', title: 'Synced Task', projectId: 'project-1' }),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(createMockNoteDoc(makeTaskMetadata())),
+      getDocument: jest.fn().mockReturnValue(createMockYDoc(0)),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    };
+
+    const context = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd',
+      crdtManager: crdtManager as never,
+      database: database as never,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      eventBus: eventBus as any,
+    };
+
+    const callbacks = createActivitySyncCallbacks(context);
+    await callbacks.reloadItem!('task', 'task-sync-1', 'test-sd');
+
+    const syncEmits = emitMock.mock.calls.filter(
+      (args: [{ type: string }]) => args[0].type === 'task.created'
+    );
+    expect(syncEmits.length).toBeGreaterThan(0);
+    expect(syncEmits[0][0]).toMatchObject({
+      type: 'task.created',
+      source: 'sync',
+      item: expect.objectContaining({ type: 'task', id: 'task-sync-1' }),
+    });
+  });
+
+  it('emits task.modified with source=sync when an existing task is updated via sync', async () => {
+    const emitMock = jest.fn();
+    const eventBus = { emit: emitMock };
+
+    const existingTask = {
+      id: 'task-existing-1',
+      title: 'Old Title',
+      projectId: 'project-1',
+      folderId: 'folder-1',
+      sdId: 'test-sd',
+      deleted: false,
+    };
+    const syncedTask = { ...existingTask, title: 'Updated Title' };
+    const taskRepo = {
+      getTask: jest.fn().mockResolvedValue(existingTask), // task exists
+      upsertTaskFromSync: jest.fn().mockResolvedValue(syncedTask),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+    // Use a real Y.Doc so Y.encodeStateAsUpdate works
+    const realYDoc = new Y.Doc();
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest
+        .fn()
+        .mockReturnValue(createMockNoteDoc(makeTaskMetadata({ title: 'Updated Title' }))),
+      getDocument: jest.fn().mockReturnValue(realYDoc),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    };
+
+    const context = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd',
+      crdtManager: crdtManager as never,
+      database: database as never,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      eventBus: eventBus as any,
+    };
+
+    const callbacks = createActivitySyncCallbacks(context);
+    await callbacks.reloadItem!('task', 'task-existing-1', 'test-sd');
+
+    const modifiedEmits = emitMock.mock.calls.filter(
+      (args: [{ type: string }]) => args[0].type === 'task.modified'
+    );
+    expect(modifiedEmits.length).toBeGreaterThan(0);
+    expect(modifiedEmits[0][0]).toMatchObject({
+      type: 'task.modified',
+      source: 'sync',
     });
   });
 });

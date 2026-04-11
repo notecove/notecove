@@ -167,7 +167,7 @@ describe('PATCH /cli/notes/:noteId/comments/:threadId', () => {
       expect.objectContaining({ resolved: true, resolvedBy: PROFILE_ID })
     );
     expect(database.upsertCommentThread).toHaveBeenCalled();
-    expect(broadcastToAll).toHaveBeenCalledWith('comment:threadUpdated', NOTE_ID, THREAD_ID);
+    expect(broadcastToAll).toHaveBeenCalledWith('comment.thread_updated', NOTE_ID, THREAD_ID);
   });
 
   it('reopens a thread: sets resolved=false, clears resolvedBy and resolvedAt', async () => {

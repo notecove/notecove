@@ -173,9 +173,9 @@ async function importNote(
 
   await crdtManager.saveImportSnapshot(sdId, noteId, doc, vectorClock, isTask);
 
-  safeBroadcast('note:created', { sdId, noteId, folderId });
+  safeBroadcast('note.created', { sdId, noteId, folderId });
   if (crdtMetadata.deleted) {
-    safeBroadcast('note:deleted', noteId);
+    safeBroadcast('note.deleted', noteId);
   }
 
   console.log(`[discoverNewItems] Successfully imported note ${noteId}: "${resolvedTitle}"`);
@@ -280,7 +280,7 @@ async function importTask(
   await crdtManager.saveImportSnapshot(sdId, taskId, doc, vectorClock, true);
 
   // Include full task so UI can add it reactively without re-fetching
-  safeBroadcast('task:created', {
+  safeBroadcast('task.created', {
     task: syncedTask ?? undefined,
     sdId,
     taskId,
@@ -288,7 +288,7 @@ async function importTask(
     folderId: crdtMetadata.folderId ?? null,
   });
   if (crdtMetadata.deleted) {
-    safeBroadcast('task:deleted', {
+    safeBroadcast('task.deleted', {
       taskId,
       projectId: crdtMetadata.projectId,
       folderId: crdtMetadata.folderId,
@@ -440,7 +440,7 @@ export async function discoverNewItems(
           await database.upsertFolder({ ...folder, sdId });
         }
 
-        safeBroadcast('folder:updated', { sdId });
+        safeBroadcast('folder.updated', { sdId });
       } catch (error) {
         console.error(`[discoverNewItems] Failed to reload folder tree for SD ${sdId}:`, error);
       }

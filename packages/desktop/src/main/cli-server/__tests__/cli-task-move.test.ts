@@ -259,8 +259,8 @@ describe('POST /cli/tasks/:taskId/move-to-project', () => {
 
     expect(res.statusCode).toBe(200);
     const broadcastCalls = mocks.broadcastToAll.mock.calls.map((c: unknown[]) => c[0]);
-    expect(broadcastCalls).toContain('task:movedToProject');
-    expect(broadcastCalls).toContain('task:updated');
+    // task.modified replaces both task:movedToProject and task:updated in the new dot-syntax
+    expect(broadcastCalls).toContain('task.modified');
   });
 
   it('returns 404 when task not found', async () => {

@@ -65,6 +65,7 @@ describe('Feature Flag Handlers', () => {
       } as any,
       profileId: 'test-profile',
       discoverImageAcrossSDs: jest.fn() as any,
+      eventBus: { on: jest.fn(), emit: jest.fn() } as any,
     };
 
     // Capture registered handlers

@@ -107,9 +107,9 @@ export const folderApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('folder:updated', listener);
+    ipcRenderer.on('folder.updated', listener);
     return () => {
-      ipcRenderer.removeListener('folder:updated', listener);
+      ipcRenderer.removeListener('folder.updated', listener);
     };
   },
 

@@ -228,7 +228,7 @@ function handleRepairFolderTree(ctx: HandlerContext) {
         totalActions += actions.length;
 
         if (actions.length > 0) {
-          broadcastToAll('folder:updated', { sdId: sd.id, operation: 'repair' });
+          broadcastToAll('folder.updated', { sdId: sd.id, operation: 'repair' });
         }
       }
 

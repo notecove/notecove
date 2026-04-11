@@ -288,9 +288,9 @@ export const commentApi = {
     ): void => {
       callback(noteId, threadId);
     };
-    ipcRenderer.on('comment:threadAdded', listener);
+    ipcRenderer.on('comment.thread_added', listener);
     return () => {
-      ipcRenderer.removeListener('comment:threadAdded', listener);
+      ipcRenderer.removeListener('comment.thread_added', listener);
     };
   },
   onThreadUpdated: (callback: (noteId: string, threadId: string) => void): (() => void) => {
@@ -301,9 +301,9 @@ export const commentApi = {
     ): void => {
       callback(noteId, threadId);
     };
-    ipcRenderer.on('comment:threadUpdated', listener);
+    ipcRenderer.on('comment.thread_updated', listener);
     return () => {
-      ipcRenderer.removeListener('comment:threadUpdated', listener);
+      ipcRenderer.removeListener('comment.thread_updated', listener);
     };
   },
   onThreadDeleted: (callback: (noteId: string, threadId: string) => void): (() => void) => {
@@ -330,9 +330,9 @@ export const commentApi = {
     ): void => {
       callback(noteId, threadId, replyId);
     };
-    ipcRenderer.on('comment:replyAdded', listener);
+    ipcRenderer.on('comment.reply_added', listener);
     return () => {
-      ipcRenderer.removeListener('comment:replyAdded', listener);
+      ipcRenderer.removeListener('comment.reply_added', listener);
     };
   },
   onReplyUpdated: (

@@ -15,6 +15,8 @@ export interface ResolvedAccessScope {
   folderIds: Set<string> | null;
   /** Whether the token can create/rename/delete storage directories */
   hasSdAdminAccess: boolean;
+  /** Whether the token may subscribe to the SSE /events stream */
+  hasEventsSubscribeAccess: boolean;
 }
 
 /**
@@ -110,7 +112,14 @@ export async function resolveAccessScope(
     }
   }
 
-  return { projectIds, hasNotesAccess, sdIds, folderIds, hasSdAdminAccess: scope.sdAdmin === true };
+  return {
+    projectIds,
+    hasNotesAccess,
+    sdIds,
+    folderIds,
+    hasSdAdminAccess: scope.sdAdmin === true,
+    hasEventsSubscribeAccess: scope.events?.subscribe === true,
+  };
 }
 
 /**

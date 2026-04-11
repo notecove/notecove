@@ -221,6 +221,33 @@ describe('SmartFolderRepository', () => {
     });
   });
 
+  describe('isItemInResults', () => {
+    it('returns true when item is in query results', async () => {
+      adapter.get.mockResolvedValueOnce({ 1: 1 });
+      const result = await repo.isItemInResults('SELECT id FROM tasks', [], 'task-1');
+      expect(adapter.get).toHaveBeenCalledWith(
+        'SELECT 1 FROM (SELECT id FROM tasks) WHERE id = ? LIMIT 1',
+        ['task-1']
+      );
+      expect(result).toBe(true);
+    });
+
+    it('returns false when item is not in query results', async () => {
+      adapter.get.mockResolvedValueOnce(null);
+      const result = await repo.isItemInResults('SELECT id FROM tasks', [], 'task-99');
+      expect(result).toBe(false);
+    });
+
+    it('appends itemId to existing params', async () => {
+      adapter.get.mockResolvedValueOnce({ 1: 1 });
+      await repo.isItemInResults('SELECT id FROM tasks WHERE sd_id = ?', ['sd-1'], 'task-1');
+      expect(adapter.get).toHaveBeenCalledWith(expect.stringContaining('WHERE id = ? LIMIT 1'), [
+        'sd-1',
+        'task-1',
+      ]);
+    });
+  });
+
   describe('syncFromCRDT', () => {
     it('should upsert from CRDT smart folder data', async () => {
       const smartFolder = {

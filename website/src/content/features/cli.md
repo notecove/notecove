@@ -56,26 +56,32 @@ The CLI uses a per-directory authentication model. Before using commands, you mu
 
 ```bash
 # Basic: single project access (tasks only)
-notecove init --profile <profile-id> --project MYPROJ
+notecove init --profile <profile-id> --tasks-project MYPROJ
 
 # Multiple projects
-notecove init --profile <profile-id> --project PROJ1 --project PROJ2
+notecove init --profile <profile-id> --tasks-project PROJ1 --tasks-project PROJ2
 
 # All projects
-notecove init --profile <profile-id> --all-projects
+notecove init --profile <profile-id> --all-tasks
 
 # With notes access (SD-scoped to your project)
-notecove init --profile <profile-id> --project MYPROJ --notes
+notecove init --profile <profile-id> --tasks-project MYPROJ --notes
 
 # With folder-scoped notes access (by path or ID)
-notecove init --profile <profile-id> --project MYPROJ --notes --folder "Documents"
-notecove init --profile <profile-id> --project MYPROJ --notes --folder "Work/Projects"
+notecove init --profile <profile-id> --tasks-project MYPROJ --notes --folder "Documents"
+notecove init --profile <profile-id> --tasks-project MYPROJ --notes --folder "Work/Projects"
 
 # Disambiguate when folder exists in multiple SDs (prefix with /sdname/)
-notecove init --profile <profile-id> --project MYPROJ --notes --folder "/My SD/Documents"
+notecove init --profile <profile-id> --tasks-project MYPROJ --notes --folder "/My SD/Documents"
 
 # Full access to all notes across all SDs
-notecove init --profile <profile-id> --all-projects --all-notes
+notecove init --profile <profile-id> --all-tasks --all-notes
+
+# With event stream access
+notecove init --profile <profile-id> --tasks-project MYPROJ --events
+
+# Events only (no task or notes access)
+notecove init --profile <profile-id> --events
 ```
 
 When you run `init`, the desktop app will show an approval dialog describing exactly what access is being requested. Access is only granted after approval.
@@ -253,6 +259,45 @@ See [Remote CLI Access](/docs/features/remote-cli-access) for the full walkthrou
 notecove project list
 ```
 
+### Event Stream
+
+Subscribe to live events from the NoteCove desktop app. Useful for automation, reactive scripts, and AI agents that need to observe what's changing.
+
+> **Requires `--events` permission.** When running `notecove init`, include `--events` to request event stream access:
+>
+> ```bash
+> notecove init --profile <profile-id> --tasks-project MYPROJ --events
+> ```
+>
+> Without this flag your token will receive `Token does not have events:subscribe permission`.
+
+**Subscribe to all events** (live SSE stream):
+
+```bash
+notecove events
+notecove events --types "task.*,note.created"
+notecove events --json   # raw JSON per line
+```
+
+**Resume after disconnection** (replay missed events):
+
+```bash
+notecove events --last-event-id 42   # replay events since seq 42
+```
+
+**Poll for recent events** (non-streaming, for scripts and MCP):
+
+```bash
+notecove events recent --json
+notecove events recent --since 42 --json   # only events after seq 42
+notecove events recent --types "task.*" --json
+notecove events recent --limit 20 --json
+```
+
+Event types include: `task.created`, `task.modified`, `task.deleted`, `note.created`, `note.modified`, `note.deleted`, `folder.updated`, `project.created`, `smart_folder.item_matched`, `sync.completed`, and more.
+
+The `seq` field in each event is a monotonically increasing cursor. Use it with `--last-event-id` (streaming) or `--since` (polling) to receive only events that arrived after your last known position.
+
 ### Quick Add
 
 **Add content quickly**:
@@ -336,7 +381,7 @@ After installing, you may need to:
 The CLI is designed for integration with AI assistants. When using Claude Code or similar tools:
 
 1. Install the CLI using the desktop app menu
-2. Initialize access in your project directory: `notecove init --profile <id> --project MYPROJ --notes`
+2. Initialize access in your project directory: `notecove init --profile <id> --tasks-project MYPROJ --notes --events`
 3. Approve the access request in the desktop app
 4. The AI can now use `notecove` commands within the authorized scope
 
@@ -368,6 +413,12 @@ NoteCove ships a built-in [Model Context Protocol (MCP)](https://modelcontextpro
 ### How It Works
 
 The MCP server exposes a single `notecove_cli` tool that accepts any notecove CLI arguments and returns the output. Agents that already understand the CLI get the same surface over MCP with zero extra configuration.
+
+MCP clients can use `events recent` to poll for recent changes without a long-lived connection:
+
+```json
+["events", "recent", "--since", "42", "--json"]
+```
 
 ### Stdio Mode (local processes)
 

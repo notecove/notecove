@@ -1314,6 +1314,12 @@ void app.whenReady().then(async () => {
       console.log('[CLI Server] Context configured');
     }
 
+    // Wire EventBus into SDWatcherManager so sync-induced changes emit source=sync events
+    if (sdWatcherManager && ipcHandlers) {
+      sdWatcherManager.setEventBus(ipcHandlers.getContext().eventBus);
+      sdWatcherManager.setInstanceId(instanceId);
+    }
+
     // Set up broadcast callback for CRDT manager to send updates to renderer
 
     crdtManager.setBroadcastCallback((noteId: string, update: Uint8Array) => {

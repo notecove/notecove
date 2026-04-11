@@ -26,6 +26,7 @@ export function createInitCommand(): Command {
     .option('--notes', 'Request access to notes (SD-scoped to authorized projects)')
     .option('--all-notes', 'Request access to all notes across all SDs')
     .option('--sd-admin', 'Request permission to create, rename, and remove storage directories')
+    .option('--events', 'Request permission to subscribe to the SSE events stream')
     .option(
       '--sd <id...>',
       'Restrict notes access to specific storage directory ID(s) (repeatable, requires --notes)'
@@ -44,6 +45,7 @@ export function createInitCommand(): Command {
         notes?: boolean;
         allNotes?: boolean;
         sdAdmin?: boolean;
+        events?: boolean;
         sd?: string[];
         folder?: string[];
       }) => {
@@ -66,11 +68,12 @@ export function createInitCommand(): Command {
           !options.allTasks &&
           !options.notes &&
           !options.allNotes &&
-          !options.sdAdmin
+          !options.sdAdmin &&
+          !options.events
         ) {
           console.error(
             chalk.red(
-              'Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, or --sd-admin'
+              'Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, --sd-admin, or --events'
             )
           );
           process.exit(1);
@@ -105,6 +108,7 @@ export function createInitCommand(): Command {
             : { mode: 'allowlist', allowedSlugs: options.tasksProject ?? [] },
           storage: buildStorageAccess(options),
           sdAdmin: options.sdAdmin,
+          events: options.events ? { subscribe: true } : undefined,
         };
 
         // Check for existing config — warn but proceed (re-init is allowed)
@@ -144,6 +148,9 @@ export function createInitCommand(): Command {
         console.log(`\nRequesting access to ${projectDesc}...`);
         if (scope.storage.mode !== 'none') {
           console.log(chalk.dim(`  Notes access: ${describeStorageAccess(scope)}`));
+        }
+        if (scope.events?.subscribe) {
+          console.log(chalk.dim('  Events: SSE stream subscription'));
         }
         console.log(chalk.dim('Please approve in the Notecove app.'));
 
@@ -218,6 +225,9 @@ export function createInitCommand(): Command {
         if (scope.storage.mode !== 'none') {
           console.log(`  Notes: ${describeStorageAccess(scope)}`);
         }
+        if (scope.events?.subscribe) {
+          console.log(`  Events: SSE stream subscription`);
+        }
         console.log(`\nYou can now use commands like:`);
         if (options.tasksProject || options.allTasks) {
           console.log(`  notecove task list`);
@@ -226,6 +236,9 @@ export function createInitCommand(): Command {
         if (scope.storage.mode !== 'none') {
           console.log(`  notecove note list`);
           console.log(`  notecove note create --content "Hello"`);
+        }
+        if (scope.events?.subscribe) {
+          console.log(`  notecove events`);
         }
       }
     );

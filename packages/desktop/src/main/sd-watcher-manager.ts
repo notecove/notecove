@@ -42,6 +42,8 @@ import { reindexTagsForNotes } from './sd-watcher-helpers';
 import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from './sd-watcher-callbacks';
 import type { SqliteDatabase } from './database';
 import type { ProjectWindowManager } from './project-window-manager';
+import type { EventBus } from './events/event-bus';
+import { randomUUID } from 'crypto';
 
 /**
  * Quiet period (in ms) before clearing active syncs after no new syncs arrive.
@@ -106,8 +108,22 @@ export class SDWatcherManager {
   // SDs whose startup grace period has ended (queryable for test instrumentation)
   private gracePeriodEndedSdIds = new Set<string>();
 
+  // EventBus for emitting sync.completed events to SSE subscribers
+  private eventBus: EventBus | null = null;
+  private currentInstanceId = 'unknown';
+
   constructor(profilePresenceReader: ProfilePresenceReader | null = null) {
     this.profilePresenceReader = profilePresenceReader;
+  }
+
+  /** Wire in the EventBus (called after HandlerContext is created) */
+  setEventBus(eventBus: EventBus): void {
+    this.eventBus = eventBus;
+  }
+
+  /** Set the instance ID for use in sync.completed payloads */
+  setInstanceId(id: string): void {
+    this.currentInstanceId = id;
   }
 
   /**
@@ -204,6 +220,18 @@ export class SDWatcherManager {
     this.activeSyncTimers.delete(sdId);
 
     console.log(`[SDWatcherManager] Active syncs cleared for SD: ${sdId} (quiet period elapsed)`);
+
+    // Emit sync.completed event so SSE subscribers know a sync batch finished
+    if (this.eventBus) {
+      this.eventBus.emit({
+        id: randomUUID(),
+        type: 'sync.completed',
+        timestamp: new Date().toISOString(),
+        source: 'local',
+        item: null as never,
+        payload: { sdId, instanceId: this.currentInstanceId },
+      });
+    }
 
     // Notify listeners
     this.onActiveSyncsChangedCallback?.();
@@ -913,6 +941,7 @@ export class SDWatcherManager {
       // Use polling group settings for max delay (default 60s), if available
       ...(pollingGroupMaxDelay !== undefined && { fastPathMaxDelayMs: pollingGroupMaxDelay }),
       ...(this.projectWindowManager ? { projectWindowManager: this.projectWindowManager } : {}),
+      ...(this.eventBus ? { eventBus: this.eventBus } : {}),
     });
 
     const activitySync = new ActivitySync(

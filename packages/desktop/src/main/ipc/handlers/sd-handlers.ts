@@ -91,7 +91,7 @@ function handleCreateStorageDir(ctx: HandlerContext) {
     }
 
     // Broadcast SD update to all windows
-    broadcastToAll('sd:updated', { operation: 'create', sdId: id });
+    broadcastToAll('storage_dir.updated', { operation: 'create', sdId: id });
 
     return id;
   };
@@ -100,7 +100,7 @@ function handleCreateStorageDir(ctx: HandlerContext) {
 function handleSetActiveStorageDir(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<void> => {
     await ctx.database.setActiveStorageDir(sdId);
-    ctx.broadcastToAll('sd:updated', { operation: 'setActive', sdId });
+    ctx.broadcastToAll('storage_dir.updated', { operation: 'setActive', sdId });
   };
 }
 
@@ -142,14 +142,14 @@ function handleDeleteStorageDir(ctx: HandlerContext) {
       });
     }
 
-    ctx.broadcastToAll('sd:updated', { operation: 'delete', sdId });
+    ctx.broadcastToAll('storage_dir.updated', { operation: 'delete', sdId });
   };
 }
 
 function handleRenameStorageDir(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string, newName: string): Promise<void> => {
     await ctx.database.updateStorageDirName(sdId, newName);
-    ctx.broadcastToAll('sd:updated', { operation: 'rename', sdId });
+    ctx.broadcastToAll('storage_dir.updated', { operation: 'rename', sdId });
   };
 }
 
@@ -236,7 +236,7 @@ function handleCreateNewStorageDir(ctx: HandlerContext) {
       await ctx.onStorageDirCreated(id, sdPath);
     }
 
-    ctx.broadcastToAll('sd:updated', { operation: 'create', sdId: id });
+    ctx.broadcastToAll('storage_dir.updated', { operation: 'create', sdId: id });
 
     // Apply folder icon (fire-and-forget)
     void setSDFolderIcon(sdPath);

@@ -1,5 +1,6 @@
 import Fastify, { FastifyInstance } from 'fastify';
 import { CLI_MUTATING_ENDPOINTS } from './cli-endpoint-registry.js';
+import type { NotecoveEvent } from '../events/event-types.js';
 import * as Y from 'yjs';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
@@ -64,6 +65,10 @@ import {
   isBlockedExtension,
 } from '@notecove/shared';
 import { syncNoteIndexes } from '../sync-note-indexes.js';
+import {
+  getSmartFolderMembership,
+  emitSmartFolderMembershipDelta,
+} from '../events/smart-folder-membership.js';
 import {
   resolveAnchorToCharOffset,
   charOffsetToLineInfo,
@@ -436,6 +441,26 @@ export function setCLIServerContext(ctx: HandlerContext): void {
 }
 
 /**
+ * Emit a structured event to the EventBus.
+ * No-ops if the event bus is not available (e.g. in narrow tests that don't wire it up).
+ */
+function emitLocalEvent(
+  type: string,
+  item: { type: 'note' | 'task' | 'folder' | 'project' | 'smart_folder'; id: string } | null,
+  payload: Record<string, unknown>
+): void {
+  if (!handlerContext?.eventBus) return;
+  handlerContext.eventBus.emit({
+    id: generateBase32Id(),
+    type,
+    timestamp: new Date().toISOString(),
+    source: 'local',
+    item: item ?? { type: 'task', id: '' },
+    payload,
+  } as NotecoveEvent);
+}
+
+/**
  * Transform TaskCache to CLI response format.
  * Uses the pre-computed per-task slug from TaskCache.
  */
@@ -665,33 +690,48 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const secret = authHeader.substring(7);
 
-    // Test mode: allow hardcoded test secret
-    if (process.env['NODE_ENV'] === 'test' && secret === 'test-secret') {
-      // Create a mock authorization for test mode (fully permissive)
-      const testScope: CLIAccessScope = {
-        projects: { mode: 'all', allowedSlugs: [] },
-        storage: { mode: 'all' },
-        sdAdmin: true,
-      };
-      request.cliAuth = {
-        scope: testScope,
-        sharedSecret: 'test-secret',
-        cwd: process.cwd(),
-        createdAt: Date.now(),
-        lastUsedAt: null,
-      };
-      // Resolve scope for test mode too
-      if (handlerContext?.database) {
-        try {
-          request.resolvedScope = await resolveAccessScope(
-            testScope,
-            handlerContext.database as SqliteDatabase
-          );
-        } catch {
-          // In test mode, if resolution fails, create a permissive fallback
-        }
+    // Test mode: allow hardcoded test secrets
+    if (process.env['NODE_ENV'] === 'test') {
+      let testScope: CLIAccessScope | null = null;
+
+      if (secret === 'test-secret') {
+        // Fully permissive token except events
+        testScope = {
+          projects: { mode: 'all', allowedSlugs: [] },
+          storage: { mode: 'all' },
+          sdAdmin: true,
+        };
+      } else if (secret === 'events-test-secret') {
+        // Fully permissive token including events:subscribe
+        testScope = {
+          projects: { mode: 'all', allowedSlugs: [] },
+          storage: { mode: 'all' },
+          sdAdmin: true,
+          events: { subscribe: true },
+        };
       }
-      return;
+
+      if (testScope) {
+        request.cliAuth = {
+          scope: testScope,
+          sharedSecret: secret,
+          cwd: process.cwd(),
+          createdAt: Date.now(),
+          lastUsedAt: null,
+        };
+        // Resolve scope for test mode too
+        if (handlerContext?.database) {
+          try {
+            request.resolvedScope = await resolveAccessScope(
+              testScope,
+              handlerContext.database as SqliteDatabase
+            );
+          } catch {
+            // In test mode, if resolution fails, create a permissive fallback
+          }
+        }
+        return;
+      }
     }
 
     if (!handlerContext?.database) {
@@ -955,12 +995,36 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
-      // Broadcast event
-      broadcastToAll('task:created', {
-        task,
-        projectId: task.projectId,
-        folderId: task.folderId,
-      });
+      // Emit event
+      emitLocalEvent(
+        'task.created',
+        { type: 'task', id: task.id },
+        {
+          title: task.title,
+          projectId: task.projectId,
+          folderId: task.folderId,
+        }
+      );
+      broadcastToAll('task.created', { task, projectId: task.projectId, folderId: task.folderId });
+
+      // Emit smart folder membership events (task was just created, prev = empty)
+      const ctx1313 = handlerContext;
+      if (ctx1313) {
+        getSmartFolderMembership(database as SqliteDatabase, task.id, task.sdId)
+          .then((nextMembership) => {
+            emitSmartFolderMembershipDelta(
+              ctx1313,
+              task.id,
+              'task',
+              task.sdId,
+              new Map(),
+              nextMembership
+            );
+          })
+          .catch(() => {
+            /* best-effort */
+          });
+      }
 
       return formatOneSingleTask(task);
     } catch (error: unknown) {
@@ -1211,6 +1275,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      // Capture SF membership before the mutation so we can compute delta after
+      const prevSfMembership = await getSmartFolderMembership(
+        database as SqliteDatabase,
+        taskId,
+        existingTask.sdId
+      ).catch(() => new Map());
+
       // Map update fields to CRDT metadata (mirrors handleUpdateTask in task-handlers.ts)
       const crdtMeta: Parameters<NoteDoc['updateMetadata']>[0] = { modified: Date.now() };
       if (updates.stateId !== undefined) crdtMeta.stateId = updates.stateId;
@@ -1233,11 +1304,35 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const task = await taskRepo.updateTask(taskId, updates);
 
       // Broadcast event
-      broadcastToAll('task:updated', {
-        task,
-        projectId: task.projectId,
-        updates,
-      });
+      emitLocalEvent(
+        'task.modified',
+        { type: 'task', id: task.id },
+        {
+          title: updates.title,
+          projectId: task.projectId,
+          folderId: updates.folderId,
+        }
+      );
+      broadcastToAll('task.modified', { task, projectId: task.projectId, updates });
+
+      // Emit smart folder membership delta events (best-effort)
+      const ctx1314 = handlerContext;
+      if (ctx1314) {
+        getSmartFolderMembership(database as SqliteDatabase, task.id, existingTask.sdId)
+          .then((nextSfMembership) => {
+            emitSmartFolderMembershipDelta(
+              ctx1314,
+              task.id,
+              'task',
+              existingTask.sdId,
+              prevSfMembership,
+              nextSfMembership
+            );
+          })
+          .catch(() => {
+            /* best-effort */
+          });
+      }
 
       return formatOneSingleTask(task);
     } catch (error: unknown) {
@@ -1500,6 +1595,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
+      // Capture SF membership BEFORE deletion (after deletion the task won't appear in queries)
+      const prevSfMembership = await getSmartFolderMembership(
+        database as SqliteDatabase,
+        taskId,
+        task.sdId
+      ).catch(() => new Map());
+
       // Mark deleted in CRDT before SQL — CRDT is source of truth
       await withTaskCrdt(handlerContext, task, (noteDoc) => {
         noteDoc.markDeleted();
@@ -1508,11 +1610,25 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Delete task (soft delete)
       await taskRepo.deleteTask(taskId);
 
-      // Broadcast event
-      broadcastToAll('task:deleted', {
+      emitLocalEvent(
+        'task.deleted',
+        { type: 'task', id: taskId },
+        {
+          projectId: task.projectId,
+          folderId: task.folderId,
+        }
+      );
+      broadcastToAll('task.deleted', { taskId, projectId: task.projectId });
+
+      // Emit SF unmatched events (task is now deleted, next membership = empty)
+      emitSmartFolderMembershipDelta(
+        handlerContext,
         taskId,
-        projectId: task.projectId,
-      });
+        'task',
+        task.sdId,
+        prevSfMembership,
+        new Map()
+      );
 
       return { success: true };
     } catch (error: unknown) {
@@ -1681,15 +1797,30 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           handlerContext.logger
         );
 
-        broadcastToAll('task:deleted', { taskId: existingTask.id });
-        broadcastToAll('task:movedToProject', {
+        emitLocalEvent(
+          'task.deleted',
+          { type: 'task', id: existingTask.id },
+          { projectId: oldProjectId }
+        );
+        broadcastToAll('task.deleted', { taskId: existingTask.id });
+        emitLocalEvent(
+          'task.modified',
+          { type: 'task', id: newTask.id },
+          { projectId: targetProject.id }
+        );
+        broadcastToAll('task.modified', {
           task: newTask,
           oldProjectId,
           newProjectId: targetProject.id,
           crossSD: true,
           oldTaskId: existingTask.id,
         });
-        broadcastToAll('task:updated', { task: newTask });
+        emitLocalEvent(
+          'task.modified',
+          { type: 'task', id: newTask.id },
+          { projectId: targetProject.id }
+        );
+        broadcastToAll('task.modified', { task: newTask });
 
         return formatOneSingleTask(newTask);
       }
@@ -1722,18 +1853,33 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       });
 
       // Broadcast events
-      broadcastToAll('task:movedToProject', {
+      emitLocalEvent(
+        'task.modified',
+        { type: 'task', id: movedTask.id },
+        { projectId: targetProject.id }
+      );
+      broadcastToAll('task.modified', {
         task: movedTask,
         oldProjectId,
         newProjectId: targetProject.id,
       });
-      broadcastToAll('task:updated', { task: movedTask });
+      emitLocalEvent(
+        'task.modified',
+        { type: 'task', id: movedTask.id },
+        { projectId: movedTask.projectId }
+      );
+      broadcastToAll('task.modified', { task: movedTask });
 
       // Broadcast to any affected children (none expected with preserveParent=true)
       if (affectedChildIds.length > 0) {
         const childTasks = await taskRepo.getTasks(affectedChildIds);
         for (const childTask of childTasks) {
-          broadcastToAll('task:updated', { task: childTask });
+          emitLocalEvent(
+            'task.modified',
+            { type: 'task', id: childTask.id },
+            { projectId: childTask.projectId }
+          );
+          broadcastToAll('task.modified', { task: childTask });
         }
       }
 
@@ -1875,7 +2021,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Broadcast event (re-fetch updated task; skip broadcast if task not found)
       const updatedTask = await taskRepo.getTask(taskId);
       if (updatedTask) {
-        broadcastToAll('task:updated', {
+        emitLocalEvent(
+          'task.modified',
+          { type: 'task', id: updatedTask.id },
+          { projectId: updatedTask.projectId }
+        );
+        broadcastToAll('task.modified', {
           task: updatedTask,
           projectId: task.projectId,
           updates: { content },
@@ -2289,7 +2440,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await crdtManager.unloadNote(taskId);
 
       // Broadcast the update
-      broadcastToAll('comment:threadAdded', taskId, threadId);
+      emitLocalEvent(
+        'comment.thread_added',
+        { type: 'task', id: taskId },
+        { itemId: taskId, threadId }
+      );
+      broadcastToAll('comment.thread_added', taskId, threadId);
 
       return {
         success: true,
@@ -2395,7 +2551,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await crdtManager.unloadNote(taskId);
 
       // Broadcast the update
-      broadcastToAll('comment:replyAdded', taskId, threadId, replyId);
+      emitLocalEvent(
+        'comment.reply_added',
+        { type: 'task', id: taskId },
+        { itemId: taskId, threadId, replyId }
+      );
+      broadcastToAll('comment.reply_added', taskId, threadId, replyId);
 
       return {
         success: true,
@@ -2514,7 +2675,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const warning = await taskRepo.addBlockingTask(taskId, blockingTaskId);
 
-      broadcastToAll('task:relationship-changed', {
+      emitLocalEvent('task.modified', { type: 'task', id: taskId }, { projectId: task.projectId });
+      broadcastToAll('task.modified', {
         taskId,
         relatedTaskId: blockingTaskId,
         type: 'blocks',
@@ -2561,7 +2723,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       await taskRepo.removeBlockingTask(taskId, blockerId);
 
-      broadcastToAll('task:relationship-changed', {
+      emitLocalEvent('task.modified', { type: 'task', id: taskId }, { projectId: task.projectId });
+      broadcastToAll('task.modified', {
         taskId,
         relatedTaskId: blockerId,
         type: 'blocks',
@@ -2645,7 +2808,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       await taskRepo.addDiscoveredFrom(taskId, sourceTaskId);
 
-      broadcastToAll('task:relationship-changed', {
+      emitLocalEvent('task.modified', { type: 'task', id: taskId }, { projectId: task.projectId });
+      broadcastToAll('task.modified', {
         taskId,
         relatedTaskId: sourceTaskId,
         type: 'discovered_from',
@@ -2972,7 +3136,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         await onStorageDirCreated(id, sdPath);
       }
 
-      broadcastToAll('sd:updated', { operation: 'create', sdId: id });
+      emitLocalEvent('storage_dir.updated', null, { sdId: id, operation: 'create' });
+      broadcastToAll('storage_dir.updated', { operation: 'create', sdId: id });
 
       reply.code(201).send({ id, name: name.trim(), path: sdPath });
     } catch (error: unknown) {
@@ -3018,7 +3183,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       await db.updateStorageDirName(sdId, name.trim());
-      broadcastToAll('sd:updated', { operation: 'rename', sdId });
+      emitLocalEvent('storage_dir.updated', null, { sdId, operation: 'rename' });
+      broadcastToAll('storage_dir.updated', { operation: 'rename', sdId });
 
       reply.send({ id: sdId, name: name.trim(), path: sd.path });
     } catch (error: unknown) {
@@ -3075,12 +3241,23 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await db.deleteStorageDir(sdId);
 
       for (const project of projects) {
-        broadcastToAll('project:deleted', { projectId: project.id, sdId });
+        emitLocalEvent(
+          'project.deleted',
+          { type: 'project', id: project.id },
+          { sdId, projectId: project.id }
+        );
+        broadcastToAll('project.deleted', { projectId: project.id, sdId });
       }
       for (const sf of smartFolders) {
-        broadcastToAll('smart-folder:updated', { sdId, operation: 'delete', smartFolderId: sf.id });
+        emitLocalEvent(
+          'smart_folder.updated',
+          { type: 'smart_folder', id: sf.id },
+          { sdId, operation: 'delete', smartFolderId: sf.id }
+        );
+        broadcastToAll('smart_folder.updated', { sdId, operation: 'delete', smartFolderId: sf.id });
       }
-      broadcastToAll('sd:updated', { operation: 'delete', sdId });
+      emitLocalEvent('storage_dir.updated', null, { sdId, operation: 'delete' });
+      broadcastToAll('storage_dir.updated', { operation: 'delete', sdId });
 
       reply.send({ success: true });
     } catch (error: unknown) {
@@ -3267,7 +3444,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       await crdtManager.syncProjectsToCache(project.sdId);
-      broadcastToAll('project:updated', { projectId: project.id, sdId: project.sdId });
+      emitLocalEvent(
+        'project.modified',
+        { type: 'project', id: project.id },
+        { sdId: project.sdId, projectId: project.id }
+      );
+      broadcastToAll('project.modified', { projectId: project.id, sdId: project.sdId });
 
       reply.send({ success: true });
     } catch (error: unknown) {
@@ -3377,10 +3559,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         };
         projectsDoc.addBoard(project.id, defaultBoard);
         await crdtManager.syncProjectsToCache(targetSdId);
-        broadcastToAll('project:boardAdded', { projectId: project.id, board: defaultBoard });
+        emitLocalEvent(
+          'project.modified',
+          { type: 'project', id: project.id },
+          { sdId: targetSdId, projectId: project.id }
+        );
+        broadcastToAll('project.modified', { projectId: project.id, board: defaultBoard });
       }
 
-      broadcastToAll('project:created', { project, sdId: targetSdId });
+      emitLocalEvent(
+        'project.created',
+        { type: 'project', id: project.id },
+        { sdId: targetSdId, project: {} }
+      );
+      broadcastToAll('project.created', { project, sdId: targetSdId });
 
       // Return cached project
       const cached = await projectRepo.getProject(project.id);
@@ -3423,7 +3615,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const projectsDoc = await crdtManager.loadProjectsDoc(project.sdId);
       projectsDoc.deleteProject(project.id);
       await crdtManager.syncProjectsToCache(project.sdId);
-      broadcastToAll('project:deleted', { projectId: project.id, sdId: project.sdId });
+      emitLocalEvent(
+        'project.deleted',
+        { type: 'project', id: project.id },
+        { sdId: project.sdId, projectId: project.id }
+      );
+      broadcastToAll('project.deleted', { projectId: project.id, sdId: project.sdId });
 
       const updated = await projectRepo.getProject(project.id);
       return updated ?? { ...project, deleted: true };
@@ -3478,7 +3675,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       await crdtManager.syncProjectsToCache(project.sdId);
-      broadcastToAll('project:restored', { projectId: project.id, sdId: project.sdId });
+      emitLocalEvent(
+        'project.modified',
+        { type: 'project', id: project.id },
+        { sdId: project.sdId, projectId: project.id }
+      );
+      broadcastToAll('project.modified', { projectId: project.id, sdId: project.sdId });
 
       const updated = await projectRepo.getProject(project.id);
       return updated ?? { ...project, deleted: false };
@@ -4347,7 +4549,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await crdtManager.unloadNote(noteId);
 
       // Broadcast event
-      broadcastToAll('note:created', {
+      emitLocalEvent(
+        'note.created',
+        { type: 'note', id: noteId },
+        { title: note.title, folderId, sdId: inferredSdId }
+      );
+      broadcastToAll('note.created', {
         noteId,
         sdId: inferredSdId,
         folderId,
@@ -4605,20 +4812,24 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Broadcast specific events so the renderer UI updates in real-time
       if (pinned !== undefined) {
-        broadcastToAll('note:pinned', { noteId, pinned });
+        emitLocalEvent('note.modified', { type: 'note', id: noteId }, { pinned });
+        broadcastToAll('note.modified', { noteId, pinned });
       }
       if (folderId !== undefined) {
-        broadcastToAll('note:moved', {
+        emitLocalEvent('note.modified', { type: 'note', id: noteId }, { folderId });
+        broadcastToAll('note.modified', {
           noteId,
           oldFolderId: originalFolderId,
           newFolderId: folderId,
         });
       }
       if (title !== undefined) {
-        broadcastToAll('note:title-updated', { noteId, title });
+        emitLocalEvent('note.modified', { type: 'note', id: noteId }, { title });
+        broadcastToAll('note.modified', { noteId, title });
       }
       if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
-        broadcastToAll('note:updated', { noteId });
+        emitLocalEvent('note.modified', { type: 'note', id: noteId }, {});
+        broadcastToAll('note.modified', { noteId });
       }
 
       // Return updated note
@@ -4689,7 +4900,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await noteRepo.upsertNote(note);
 
       // Broadcast event
-      broadcastToAll('note:deleted', noteId);
+      emitLocalEvent(
+        'note.deleted',
+        { type: 'note', id: noteId },
+        { sdId: note.sdId, folderId: note.folderId }
+      );
+      broadcastToAll('note.deleted', noteId);
 
       return { success: true };
     } catch (error: unknown) {
@@ -5052,7 +5268,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
       await seedWriter.finalize();
-      broadcastToAll('note:created', {
+      emitLocalEvent(
+        'note.created',
+        { type: 'note', id: newNoteId },
+        { title: note.title, folderId: note.folderId, sdId: note.sdId }
+      );
+      broadcastToAll('note.created', {
         sdId: note.sdId,
         noteId: newNoteId,
         folderId: note.folderId,
@@ -5287,7 +5508,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       await crdtManager.unloadNote(noteId);
 
-      broadcastToAll('comment:threadAdded', noteId, threadId);
+      emitLocalEvent(
+        'comment.thread_added',
+        { type: 'note', id: noteId },
+        { itemId: noteId, threadId }
+      );
+      broadcastToAll('comment.thread_added', noteId, threadId);
 
       return {
         success: true,
@@ -5399,7 +5625,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       await crdtManager.unloadNote(noteId);
 
-      broadcastToAll('comment:replyAdded', noteId, threadId, replyId);
+      emitLocalEvent(
+        'comment.reply_added',
+        { type: 'note', id: noteId },
+        { itemId: noteId, threadId, replyId }
+      );
+      broadcastToAll('comment.reply_added', noteId, threadId, replyId);
 
       return {
         success: true,
@@ -5508,7 +5739,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       await crdtManager.unloadNote(noteId);
 
-      broadcastToAll('comment:threadUpdated', noteId, threadId);
+      emitLocalEvent(
+        'comment.thread_updated',
+        { type: 'note', id: noteId },
+        { itemId: noteId, threadId }
+      );
+      broadcastToAll('comment.thread_updated', noteId, threadId);
 
       return {
         success: true,
@@ -6026,7 +6262,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           }
         }
 
-        broadcastToAll('folder:updated', { sdId: targetSdId, operation: 'create', folderId });
+        emitLocalEvent(
+          'folder.updated',
+          { type: 'folder', id: folderId },
+          { sdId: targetSdId, operation: 'create', folderId }
+        );
+        broadcastToAll('folder.updated', { sdId: targetSdId, operation: 'create', folderId });
 
         return {
           folder: {
@@ -6112,7 +6353,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           name: trimmedName,
         });
 
-        broadcastToAll('folder:updated', { sdId: foundSdId, operation: 'rename', folderId });
+        emitLocalEvent(
+          'folder.updated',
+          { type: 'folder', id: folderId },
+          { sdId: foundSdId, operation: 'rename', folderId }
+        );
+        broadcastToAll('folder.updated', { sdId: foundSdId, operation: 'rename', folderId });
 
         return {
           folder: {
@@ -6246,7 +6492,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           await database.upsertFolder({ ...folder, deleted: true });
         }
 
-        broadcastToAll('folder:updated', { sdId: foundSdId, operation: 'delete', folderId });
+        emitLocalEvent(
+          'folder.updated',
+          { type: 'folder', id: folderId },
+          { sdId: foundSdId, operation: 'delete', folderId }
+        );
+        broadcastToAll('folder.updated', { sdId: foundSdId, operation: 'delete', folderId });
 
         return { success: true };
       } catch (error: unknown) {
@@ -6349,7 +6600,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Update SQLite cache
         await database.upsertFolder({ ...folder, parentId: newParentId, order: newOrder });
 
-        broadcastToAll('folder:updated', { sdId: foundSdId, operation: 'move', folderId });
+        emitLocalEvent(
+          'folder.updated',
+          { type: 'folder', id: folderId },
+          { sdId: foundSdId, operation: 'move', folderId }
+        );
+        broadcastToAll('folder.updated', { sdId: foundSdId, operation: 'move', folderId });
 
         return {
           folder: {
@@ -6398,6 +6654,201 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
   });
+
+  // REST endpoint: recent events from the ring buffer (non-streaming, for polling / MCP use)
+  fastify.get<{
+    Querystring: { since?: string; limit?: string; types?: string };
+  }>('/cli/events/recent', async (request, reply) => {
+    if (!request.resolvedScope?.hasEventsSubscribeAccess) {
+      reply.code(403).send({ error: 'Token does not have events:subscribe permission' });
+      return;
+    }
+
+    if (!handlerContext?.eventBus) {
+      reply.code(503).send({ error: 'Event bus not ready' });
+      return;
+    }
+
+    const sinceParam = request.query.since;
+    const afterSeq = sinceParam !== undefined ? parseInt(sinceParam, 10) : 0;
+    const limitParam = request.query.limit;
+    const maxEvents = limitParam !== undefined ? Math.max(1, parseInt(limitParam, 10)) : 100;
+
+    // Parse optional types filter
+    const typePatterns: string[] = request.query.types
+      ? request.query.types
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
+
+    let events = handlerContext.eventBus.getEventsSince(isNaN(afterSeq) ? 0 : afterSeq);
+
+    // Apply types filter
+    if (typePatterns.length > 0) {
+      events = events.filter((event) =>
+        typePatterns.some((pattern) => {
+          if (pattern === '*') return true;
+          if (pattern.endsWith('.*')) return event.type.startsWith(pattern.slice(0, -2) + '.');
+          return event.type === pattern;
+        })
+      );
+    }
+
+    // Apply limit — take the last N (most recent)
+    if (events.length > maxEvents) {
+      events = events.slice(events.length - maxEvents);
+    }
+
+    reply.send({ events });
+  });
+
+  // SSE events stream
+  fastify.get<{ Querystring: { types?: string; detail?: string } }>(
+    '/cli/events',
+    async (request, reply) => {
+      // Require events:subscribe permission
+      if (!request.resolvedScope?.hasEventsSubscribeAccess) {
+        reply.code(403).send({ error: 'Token does not have events:subscribe permission' });
+        return;
+      }
+
+      if (!handlerContext?.eventBus) {
+        reply.code(503).send({ error: 'Event bus not ready' });
+        return;
+      }
+
+      // Parse optional ?detail= parameter (minimal | full); default = minimal
+      const detailParam = request.query.detail ?? 'minimal';
+      if (detailParam !== 'minimal' && detailParam !== 'full') {
+        reply
+          .code(400)
+          .send({ error: `Invalid detail value: "${detailParam}". Must be "minimal" or "full".` });
+        return;
+      }
+      const detailFull = detailParam === 'full';
+
+      // Parse optional ?types= filter (comma-separated patterns, e.g. "task.*,note.created")
+      const typePatterns: string[] = request.query.types
+        ? request.query.types
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : [];
+
+      // Upgrade to SSE
+      reply.raw.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      reply.raw.flushHeaders?.();
+      reply.hijack();
+
+      // Fetch current DB state for the event's entity (for detail=full)
+      const fetchSnapshot = async (
+        event: NotecoveEvent
+      ): Promise<Record<string, unknown> | null> => {
+        if (!handlerContext) return null;
+        const { item } = event;
+        if (!item?.id) return null;
+        try {
+          if (item.type === 'task') {
+            const taskRepo = (handlerContext.database as SqliteDatabase).getTaskRepository();
+            return (await taskRepo.getTask(item.id)) as Record<string, unknown> | null;
+          }
+          if (item.type === 'note') {
+            const noteRepo = (handlerContext.database as SqliteDatabase).getNoteRepository();
+            return (await noteRepo.getNote(item.id)) as Record<string, unknown> | null;
+          }
+        } catch {
+          // Best-effort: return null on any DB error
+        }
+        return null;
+      };
+
+      // Helper: write one SSE event frame using seq as the SSE id: cursor
+      const writeFrame = (event: NotecoveEvent, snapshot?: Record<string, unknown> | null) => {
+        const sseId = event.seq ?? event.id;
+        if (snapshot !== undefined) {
+          const enriched = { ...event, snapshot };
+          reply.raw.write(`id: ${sseId}\ndata: ${JSON.stringify(enriched)}\n\n`);
+        } else {
+          reply.raw.write(`id: ${sseId}\ndata: ${JSON.stringify(event)}\n\n`);
+        }
+      };
+
+      // Subscribe to the event bus (one subscription per pattern, deduplicated by event ID)
+      const seenIds = new Set<string>();
+      const sendEvent = (event: NotecoveEvent) => {
+        if (seenIds.has(event.id)) return;
+        seenIds.add(event.id);
+        if (detailFull) {
+          // Fetch snapshot asynchronously then write the enriched event
+          fetchSnapshot(event)
+            .then((snapshot) => {
+              writeFrame(event, snapshot);
+            })
+            .catch(() => {
+              writeFrame(event, null);
+            });
+        } else {
+          writeFrame(event);
+        }
+      };
+
+      const patterns = typePatterns.length > 0 ? typePatterns : ['*'];
+
+      // Replay buffered events if client reconnected with Last-Event-ID
+      const lastEventIdHeader = request.headers['last-event-id'];
+      if (lastEventIdHeader !== undefined) {
+        const afterSeq = parseInt(String(lastEventIdHeader), 10);
+        if (!isNaN(afterSeq)) {
+          const buffered = handlerContext.eventBus.getEventsSince(afterSeq);
+          for (const event of buffered) {
+            // Apply types filter to replayed events
+            const matchesFilter =
+              typePatterns.length === 0 ||
+              typePatterns.some((pattern) => {
+                if (pattern === '*') return true;
+                if (pattern.endsWith('.*'))
+                  return event.type.startsWith(pattern.slice(0, -2) + '.');
+                return event.type === pattern;
+              });
+            if (!matchesFilter) continue;
+            seenIds.add(event.id);
+            if (detailFull) {
+              fetchSnapshot(event)
+                .then((snapshot) => {
+                  writeFrame(event, snapshot);
+                })
+                .catch(() => {
+                  writeFrame(event, null);
+                });
+            } else {
+              writeFrame(event);
+            }
+          }
+        }
+      }
+
+      const unsubscribers = patterns.map((pattern) =>
+        handlerContext!.eventBus.on(pattern, sendEvent)
+      );
+
+      // Send a sentinel comment after replay and subscription are both active.
+      // Clients can wait for this before emitting events to ensure they won't miss anything.
+      // SSE comment lines (starting with ":") are ignored by event listeners but flush through
+      // buffered HTTP streams, making them ideal as connection-established signals.
+      reply.raw.write(': connected\n\n');
+
+      // Clean up subscriptions when client disconnects
+      request.raw.on('close', () => {
+        for (const unsub of unsubscribers) unsub();
+      });
+    }
+  );
 
   // Inter-instance file routing: called by a newly launched process when a running
   // instance is already open. No auth required — the Unix socket is user-restricted.

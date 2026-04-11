@@ -201,9 +201,9 @@ export const taskApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('task:created', listener);
+    ipcRenderer.on('task.created', listener);
     return () => {
-      ipcRenderer.removeListener('task:created', listener);
+      ipcRenderer.removeListener('task.created', listener);
     };
   },
 
@@ -231,9 +231,9 @@ export const taskApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('task:deleted', listener);
+    ipcRenderer.on('task.deleted', listener);
     return () => {
-      ipcRenderer.removeListener('task:deleted', listener);
+      ipcRenderer.removeListener('task.deleted', listener);
     };
   },
 

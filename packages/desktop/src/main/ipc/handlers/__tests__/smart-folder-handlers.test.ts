@@ -348,7 +348,7 @@ describe('SmartFolderHandlers', () => {
       );
       // No explicit save/sync needed - SmartFolderManager handles it
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
-        'smart-folder:updated',
+        'smart_folder.updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'create' })
       );
       expect(result).toBeDefined();
@@ -377,7 +377,7 @@ describe('SmartFolderHandlers', () => {
         name: 'Updated Name',
       });
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
-        'smart-folder:updated',
+        'smart_folder.updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'update' })
       );
     });
@@ -394,7 +394,7 @@ describe('SmartFolderHandlers', () => {
       expect(mockSmartFolderDocInstance.deleteFolder).toHaveBeenCalledWith('sf-1');
       expect(smartFolderRepo.deleteAllItemPositions).toHaveBeenCalledWith('sf-1');
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
-        'smart-folder:updated',
+        'smart_folder.updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'delete' })
       );
     });
@@ -413,7 +413,7 @@ describe('SmartFolderHandlers', () => {
         expect.objectContaining({ name: 'Test Smart Folder (copy)' })
       );
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
-        'smart-folder:updated',
+        'smart_folder.updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'create' })
       );
       expect(result).toBeDefined();
@@ -448,7 +448,7 @@ describe('SmartFolderHandlers', () => {
         'a0'
       );
       expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
-        'smart-folder:updated',
+        'smart_folder.updated',
         expect.objectContaining({ sdId: 'sd-1', operation: 'update-position' })
       );
     });

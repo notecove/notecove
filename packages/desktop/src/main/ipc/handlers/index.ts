@@ -7,6 +7,7 @@
 
 import { safeBroadcast } from '../../safe-broadcast';
 import type { HandlerContext, HandlerDependencies } from './types';
+import { EventBus } from '../../events/event-bus';
 import {
   isValidImageId,
   ImageStorage,
@@ -91,6 +92,7 @@ export class IPCHandlers {
       broadcastToAll: this.broadcastToAll.bind(this),
       discoverImageAcrossSDs: this.discoverImageAcrossSDs.bind(this),
       oembedService,
+      eventBus: new EventBus(),
     } as HandlerContext;
 
     // Register all handlers

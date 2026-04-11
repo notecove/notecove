@@ -118,7 +118,7 @@ export class CRDTCommentObserver {
   notifyThreadsReloaded(noteId: string, threadIds: string[]): void {
     log(`Notifying about ${threadIds.length} reloaded threads for note ${noteId}`);
     for (const threadId of threadIds) {
-      this.broadcastToAll('comment:threadAdded', noteId, threadId);
+      this.broadcastToAll('comment.thread_added', noteId, threadId);
     }
   }
 
@@ -175,12 +175,12 @@ export class CRDTCommentObserver {
     // Map event type to IPC channel and broadcast
     switch (event.type) {
       case 'thread-add':
-        this.broadcastToAll('comment:threadAdded', noteId, event.threadId);
+        this.broadcastToAll('comment.thread_added', noteId, event.threadId);
         // Database update will be handled when renderer fetches the thread
         break;
 
       case 'thread-update':
-        this.broadcastToAll('comment:threadUpdated', noteId, event.threadId);
+        this.broadcastToAll('comment.thread_updated', noteId, event.threadId);
         break;
 
       case 'thread-delete':
@@ -189,7 +189,7 @@ export class CRDTCommentObserver {
         break;
 
       case 'reply-add':
-        this.broadcastToAll('comment:replyAdded', noteId, event.threadId, event.replyId);
+        this.broadcastToAll('comment.reply_added', noteId, event.threadId, event.replyId);
         break;
 
       case 'reply-update':

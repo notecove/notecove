@@ -24,6 +24,7 @@ import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { parseMediaRef, createMediaRef } from './media-handlers';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
 import { replaceWikilinkId, rewriteWikilinksInFragment } from '../../utils/wikilink-rewriter.js';
+import { emitLocalEvent } from '../../events/emit-local-event.js';
 
 /**
  * Register all note edit IPC handlers
@@ -338,7 +339,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
         headingsJson: sourceNote.headingsJson ?? null,
       });
 
-      broadcastToAll('note:created', {
+      broadcastToAll('note.created', {
         sdId: destSdId,
         noteId: newNoteId,
         folderId: destFolderId,
@@ -394,7 +395,13 @@ function handleTogglePinNote(ctx: HandlerContext) {
       modified: now,
     });
 
-    broadcastToAll('note:pinned', { noteId, pinned: newPinned });
+    broadcastToAll('note.modified', { noteId, pinned: newPinned });
+    emitLocalEvent(
+      ctx.eventBus,
+      'note.modified',
+      { type: 'note', id: noteId },
+      { pinned: newPinned }
+    );
   };
 }
 
@@ -453,7 +460,13 @@ function handleMoveNote(ctx: HandlerContext) {
       modified: Date.now(),
     });
 
-    broadcastToAll('note:moved', { noteId, oldFolderId: note.folderId, newFolderId });
+    broadcastToAll('note.modified', { noteId, oldFolderId: note.folderId, newFolderId });
+    emitLocalEvent(
+      ctx.eventBus,
+      'note.modified',
+      { type: 'note', id: noteId },
+      { folderId: newFolderId }
+    );
   };
 }
 
@@ -542,14 +555,14 @@ async function handleMoveNoteCrossSD(args: {
 
   // Notify UI: update title first so the renderer's cached state reflects the
   // [Moved] prefix before the deletion event moves it to Recently Deleted.
-  broadcastToAll('note:title-updated', {
+  broadcastToAll('note.modified', {
     noteId: note.id,
     title: movedTitle,
     modified: movedModified,
   });
   // Notify UI: old note X is deleted; new note Y arrived in target SD/folder
-  broadcastToAll('note:deleted', note.id);
-  broadcastToAll('note:created', {
+  broadcastToAll('note.deleted', note.id);
+  broadcastToAll('note.created', {
     sdId: targetSdId,
     noteId: newNoteId,
     folderId: newFolderId,
@@ -604,7 +617,7 @@ async function rewriteWikilinksForMove(
       await syncNoteIndexes(database, linkingNoteId, newContentText);
 
       // Notify other windows that this note's content changed
-      broadcastToAll('note:updated', { ...linkingNote, contentText: newContentText });
+      broadcastToAll('note.modified', { ...linkingNote, contentText: newContentText });
     } catch (err) {
       console.error(`[Migration] Failed to rewrite wikilinks in note ${linkingNoteId}:`, err);
     }
@@ -880,7 +893,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
           });
 
           // Notify UI that this backlink's preview has changed
-          safeBroadcast('note:title-updated', {
+          safeBroadcast('note.modified', {
             noteId: backlinkId,
             title: resolvedBacklinkTitle,
             modified: backlinkNote.modified,
@@ -912,20 +925,32 @@ function handleUpdateTitle(ctx: HandlerContext) {
     }
 
     // Include modified timestamp so note list can update ordering
-    broadcastToAll('note:title-updated', {
+    broadcastToAll('note.modified', {
       noteId,
       title: resolvedTitle,
       modified: updates.modified,
       ...(updates.contentPreview !== undefined && { contentPreview: updates.contentPreview }),
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'note.modified',
+      { type: 'note', id: noteId },
+      { title: resolvedTitle }
+    );
 
-    // If this note is a task, also broadcast task:updated so kanban/project views update
+    // If this note is a task, also broadcast task.modified so kanban/project views update
     if (contentChanged) {
       try {
         const taskRepo = (database as SqliteDatabase).getTaskRepository();
         const task = await taskRepo.getTask(noteId);
         if (task) {
-          broadcastToAll('task:updated', { task });
+          broadcastToAll('task.modified', { task });
+          emitLocalEvent(
+            ctx.eventBus,
+            'task.modified',
+            { type: 'task', id: noteId },
+            { title: resolvedTitle }
+          );
         }
       } catch {
         // Not a task or task repo unavailable — that's fine

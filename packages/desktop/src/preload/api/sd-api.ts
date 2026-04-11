@@ -60,9 +60,9 @@ export const sdApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('sd:updated', listener);
+    ipcRenderer.on('storage_dir.updated', listener);
     return () => {
-      ipcRenderer.removeListener('sd:updated', listener);
+      ipcRenderer.removeListener('storage_dir.updated', listener);
     };
   },
   onInitProgress: (

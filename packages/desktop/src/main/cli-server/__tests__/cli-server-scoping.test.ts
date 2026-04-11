@@ -31,6 +31,7 @@ describe('isProjectAuthorized', () => {
     sdIds: new Set(),
     folderIds: null,
     hasSdAdminAccess: false,
+    hasEventsSubscribeAccess: false,
   };
 
   it('should return true for an authorized project', () => {
@@ -57,6 +58,7 @@ describe('isProjectAuthorized', () => {
       sdIds: new Set(),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     const request = { resolvedScope: emptyScope };
     expect(isProjectAuthorized(request, 'proj-a')).toBe(false);
@@ -69,6 +71,7 @@ describe('isProjectAuthorized', () => {
       sdIds: new Set(),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     const request = { resolvedScope: singleScope };
     expect(isProjectAuthorized(request, 'only-this')).toBe(true);
@@ -83,6 +86,7 @@ describe('isTaskAuthorized', () => {
     sdIds: new Set(),
     folderIds: null,
     hasSdAdminAccess: false,
+    hasEventsSubscribeAccess: false,
   };
 
   it('should return true for a task in an authorized project', () => {
@@ -110,6 +114,7 @@ describe('isTaskAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     const request = { resolvedScope: multiScope };
 
@@ -128,6 +133,7 @@ describe('hasNotesAccess', () => {
       sdIds: new Set(['sd-1']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(hasNotesAccess({ resolvedScope: scope })).toBe(true);
   });
@@ -139,6 +145,7 @@ describe('hasNotesAccess', () => {
       sdIds: new Set(),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(hasNotesAccess({ resolvedScope: scope })).toBe(false);
   });
@@ -156,6 +163,7 @@ describe('isNoteAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1' })).toBe(false);
   });
@@ -167,6 +175,7 @@ describe('isNoteAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-other' })).toBe(false);
   });
@@ -178,6 +187,7 @@ describe('isNoteAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1' })).toBe(true);
     expect(
@@ -192,6 +202,7 @@ describe('isNoteAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: new Set(['folder-a', 'folder-b']),
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1', folderId: 'folder-a' })).toBe(
       true
@@ -211,6 +222,7 @@ describe('isNoteAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: new Set(['folder-a']),
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isNoteAuthorized({ resolvedScope: scope }, { sdId: 'sd-1', folderId: null })).toBe(
       false
@@ -233,6 +245,7 @@ describe('isSdAuthorized', () => {
       sdIds: new Set(['sd-1', 'sd-2']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-1')).toBe(true);
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-2')).toBe(true);
@@ -245,6 +258,7 @@ describe('isSdAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-other')).toBe(false);
   });
@@ -256,6 +270,7 @@ describe('isSdAuthorized', () => {
       sdIds: new Set(['sd-1']),
       folderIds: null,
       hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
     };
     expect(isSdAuthorized({ resolvedScope: scope }, 'sd-1')).toBe(false);
   });

@@ -30,6 +30,8 @@ import type { CRDTManager } from './crdt';
 import type { ProjectWindowManager } from './project-window-manager';
 import { mainLogger } from './logger';
 import type { NoteDoc } from '@shared/crdt';
+import type { EventBus } from './events/event-bus';
+import { randomUUID } from 'crypto';
 
 /**
  * Sync comment threads from a CRDT NoteDoc to the SQLite comment_threads cache.
@@ -103,6 +105,8 @@ export interface ActivityCallbackContext {
   fastPathMaxDelayMs?: number;
   /** Optional manager to close project windows when a project is remotely deleted */
   projectWindowManager?: ProjectWindowManager;
+  /** Optional EventBus for emitting source=sync events to SSE subscribers */
+  eventBus?: EventBus;
 }
 
 export interface DeletionCallbackContext {
@@ -127,7 +131,29 @@ export function createActivitySyncCallbacks(
     addToPollingGroup,
     fastPathMaxDelayMs,
     projectWindowManager,
+    eventBus,
   } = context;
+
+  /** Emit a source=sync event to SSE subscribers (best-effort, never throws) */
+  function emitSyncEvent(
+    type: string,
+    item: { type: 'task' | 'note' | 'folder' | 'project' | 'smart_folder'; id: string } | null,
+    payload: Record<string, unknown>
+  ): void {
+    if (!eventBus) return;
+    try {
+      eventBus.emit({
+        id: randomUUID(),
+        type,
+        timestamp: new Date().toISOString(),
+        source: 'sync',
+        item: item ?? ({ type: 'task', id: '' } as never),
+        payload,
+      });
+    } catch {
+      // best-effort
+    }
+  }
 
   // Shared note reload logic used by both reloadNote and reloadItem
   const reloadNoteImpl = async (noteId: string, sdIdFromSync: string) => {
@@ -281,13 +307,13 @@ export function createActivitySyncCallbacks(
         }
 
         // Broadcast to all windows
-        safeBroadcast('note:created', { sdId: sdIdFromSync, noteId, folderId });
+        safeBroadcast('note.created', { sdId: sdIdFromSync, noteId, folderId });
 
         // If note was created already deleted, also broadcast deleted event
         // so the Recently Deleted view can show it
         if (isDeleted) {
           console.log(`[ActivitySync] New note ${noteId} synced as already deleted`);
-          safeBroadcast('note:deleted', noteId);
+          safeBroadcast('note.deleted', noteId);
         }
 
         // Debug: broadcast successful import
@@ -330,7 +356,7 @@ export function createActivitySyncCallbacks(
                 `[ActivitySync] Broadcasting ${threads.length} comment thread(s) for cold-loaded note ${noteId}`
               );
               for (const thread of threads) {
-                safeBroadcast('comment:threadAdded', noteId, thread.id);
+                safeBroadcast('comment.thread_added', noteId, thread.id);
               }
             }
           }
@@ -362,7 +388,7 @@ export function createActivitySyncCallbacks(
           console.log(
             `[ActivitySync] Broadcasting note:updated for ${noteId} (${stateUpdate.length} bytes), content: "${debugContentText.substring(0, 50)}..."`
           );
-          safeBroadcast('note:updated', noteId, stateUpdate);
+          safeBroadcast('note.modified', noteId, stateUpdate);
 
           const crdtMetadata = noteDoc?.getMetadata();
           // Prefer CRDT metadata title when explicitly set (migration, tasks);
@@ -456,7 +482,7 @@ export function createActivitySyncCallbacks(
                 });
 
                 // Notify UI that this backlink's preview has changed
-                safeBroadcast('note:title-updated', {
+                safeBroadcast('note.modified', {
                   noteId: backlinkId,
                   title: resolvedBacklinkTitle,
                   modified: backlinkNote.modified,
@@ -491,7 +517,8 @@ export function createActivitySyncCallbacks(
           if (!wasDeletedBefore && deletedState) {
             // Note was just soft-deleted by another instance
             console.log(`[ActivitySync] Note ${noteId} was soft-deleted by another instance`);
-            safeBroadcast('note:deleted', noteId);
+            safeBroadcast('note.deleted', noteId);
+            emitSyncEvent('note.deleted', { type: 'note', id: noteId }, {});
           } else if (wasDeletedBefore && !deletedState) {
             // Note was just restored by another instance
             console.log(`[ActivitySync] Note ${noteId} was restored by another instance`);
@@ -499,12 +526,17 @@ export function createActivitySyncCallbacks(
           } else {
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
-            safeBroadcast('note:title-updated', {
+            safeBroadcast('note.modified', {
               noteId,
               title: titleToSave,
               modified: syncedModified,
               contentPreview: resolvedPreview,
             });
+            emitSyncEvent(
+              'note.modified',
+              { type: 'note', id: noteId },
+              { title: titleToSave ?? null }
+            );
           }
 
           // Broadcast folder change if folderId changed (synced from another instance)
@@ -512,7 +544,8 @@ export function createActivitySyncCallbacks(
             console.log(
               `[ActivitySync] Note ${noteId} folder changed: ${oldFolderId} -> ${newFolderId}`
             );
-            safeBroadcast('note:moved', { noteId, oldFolderId, newFolderId });
+            safeBroadcast('note.modified', { noteId, oldFolderId, newFolderId });
+            emitSyncEvent('note.modified', { type: 'note', id: noteId }, { folderId: newFolderId });
           }
 
           // If note wasn't originally loaded, unload it to free memory
@@ -623,20 +656,29 @@ export function createActivitySyncCallbacks(
             await syncCommentThreadsToDb(noteDoc!, itemId, database);
 
             if (syncedTask) {
-              // Broadcast task:created event (include full task so UI can add it reactively)
-              safeBroadcast('task:created', {
+              // Broadcast task.created event (include full task so UI can add it reactively)
+              safeBroadcast('task.created', {
                 task: syncedTask,
                 sdId: sdIdFromSync,
                 taskId: itemId,
                 projectId: crdtMetadata.projectId,
                 folderId: crdtMetadata.folderId ?? null,
               });
+              emitSyncEvent(
+                'task.created',
+                { type: 'task', id: itemId },
+                {
+                  title: syncedTask.title,
+                  projectId: crdtMetadata.projectId,
+                  folderId: crdtMetadata.folderId ?? null,
+                }
+              );
 
               // If task was created already deleted, also broadcast deleted event
               // so the Recently Deleted view can show it
               if (crdtMetadata.deleted) {
                 console.log(`[ActivitySync] New task ${itemId} synced as already deleted`);
-                safeBroadcast('task:deleted', {
+                safeBroadcast('task.deleted', {
                   taskId: itemId,
                   projectId: crdtMetadata.projectId,
                   folderId: crdtMetadata.folderId,
@@ -666,7 +708,7 @@ export function createActivitySyncCallbacks(
             if (doc) {
               // Send CRDT update for real-time sync (tasks are stored as notes)
               const stateUpdate = Y.encodeStateAsUpdate(doc);
-              safeBroadcast('note:updated', itemId, stateUpdate);
+              safeBroadcast('note.modified', itemId, stateUpdate);
 
               const crdtMetadata = noteDoc?.getMetadata();
               console.log(
@@ -739,7 +781,7 @@ export function createActivitySyncCallbacks(
               if (!wasDeletedBefore && isDeletedNow) {
                 // Task was just soft-deleted by another instance
                 console.log(`[ActivitySync] Task ${itemId} was soft-deleted by another instance`);
-                safeBroadcast('task:deleted', {
+                safeBroadcast('task.deleted', {
                   taskId: itemId,
                   projectId: existingTask.projectId,
                   folderId: existingTask.folderId,
@@ -747,9 +789,18 @@ export function createActivitySyncCallbacks(
               } else if (syncedTask) {
                 // Normal update - send full task object
                 console.log(
-                  `[sd-watcher-callbacks] Broadcasting task:updated for ${syncedTask.id.substring(0, 8)}... to ${BrowserWindow.getAllWindows().length} window(s)`
+                  `[sd-watcher-callbacks] Broadcasting task.modified for ${syncedTask.id.substring(0, 8)}... to ${BrowserWindow.getAllWindows().length} window(s)`
                 );
-                safeBroadcast('task:updated', { task: syncedTask });
+                safeBroadcast('task.modified', { task: syncedTask });
+                emitSyncEvent(
+                  'task.modified',
+                  { type: 'task', id: syncedTask.id },
+                  {
+                    title: syncedTask.title,
+                    projectId: syncedTask.projectId,
+                    folderId: syncedTask.folderId ?? null,
+                  }
+                );
               }
 
               if (!wasLoaded) {
@@ -780,7 +831,7 @@ export function createActivitySyncCallbacks(
           }
 
           // Broadcast folder tree updated event
-          safeBroadcast('folder:updated', {
+          safeBroadcast('folder.updated', {
             sdId: sdIdFromSync,
             operation: 'sync',
             folderId: '0',
@@ -813,7 +864,7 @@ export function createActivitySyncCallbacks(
           }
 
           // Broadcast project updated event
-          safeBroadcast('project:updated', { sdId: sdIdFromSync });
+          safeBroadcast('project.modified', { sdId: sdIdFromSync });
         } catch (error) {
           console.error(`[ActivitySync] Error reloading projects:`, error);
           // Rethrow so pollAndReload can detect the failure and retry.
@@ -827,7 +878,7 @@ export function createActivitySyncCallbacks(
         console.log(`[ActivitySync] Reloading smart folders from SD ${sdIdFromSync}`);
         try {
           await crdtManager.reloadSmartFolders(sdIdFromSync);
-          safeBroadcast('smart-folder:updated', {
+          safeBroadcast('smart_folder.updated', {
             sdId: sdIdFromSync,
             operation: 'sync',
             smartFolderId: '0',
@@ -969,9 +1020,9 @@ export function createDeletionSyncCallbacks(
           // Broadcast title update first so the renderer's cached state is updated
           // before the deletion event moves the note to Recently Deleted. Without
           // this, the UI shows the old title (without the [Moved] prefix).
-          safeBroadcast('note:title-updated', { noteId: itemId, title: movedTitle, modified: now });
+          safeBroadcast('note.modified', { noteId: itemId, title: movedTitle, modified: now });
           // Broadcast soft-deletion so Recently Deleted view shows this note
-          safeBroadcast('note:deleted', itemId);
+          safeBroadcast('note.deleted', itemId);
 
           console.log(
             `[DeletionSync] Note ${itemId} was moved cross-SD; soft-deleted as "${movedTitle}"`
@@ -1069,7 +1120,7 @@ export function createDeletionSyncCallbacks(
           }
 
           // Broadcast project deleted event
-          safeBroadcast('project:deleted', { projectId: itemId, sdId });
+          safeBroadcast('project.deleted', { projectId: itemId, sdId });
           return true;
         } catch (error) {
           console.error(`[DeletionSync] Error reloading projects:`, error);

@@ -34,6 +34,7 @@ import { rewriteTaskReferencesForMove } from '../../utils/task-reference-rewrite
 import { rewriteTaskLinksInFragment } from '../../utils/wikilink-rewriter.js';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { extractTextAndSnippet } from '@notecove/shared';
+import { emitLocalEvent } from '../../events/emit-local-event.js';
 
 /**
  * After a task is created or deleted, check if other tasks in the project
@@ -264,6 +265,12 @@ function handleCreateTask(ctx: HandlerContext) {
       projectId: task.projectId,
       folderId: task.folderId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'task.created',
+      { type: 'task', id: task.id, slug: task.slug?.full },
+      { title: task.title, projectId: task.projectId, folderId: task.folderId }
+    );
 
     // If this task has a parent, broadcast update for parent (childCount changed)
     if (task.parentTaskId) {
@@ -495,6 +502,12 @@ function handleUpdateTask(ctx: HandlerContext) {
       projectId: task.projectId,
       updates,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'task.modified',
+      { type: 'task', id: task.id, slug: task.slug?.full },
+      { title: updates.title, projectId: task.projectId, folderId: updates.folderId }
+    );
 
     // When stateId changes, tasks blocked by this task may update their
     // hasUncompletedBlockers value. Re-fetch and broadcast each so renderers
@@ -552,6 +565,12 @@ function handleDeleteTask(ctx: HandlerContext) {
       projectId: task.projectId,
       folderId: task.folderId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'task.deleted',
+      { type: 'task', id: taskId, slug: task.slug?.full },
+      { projectId: task.projectId, folderId: task.folderId }
+    );
 
     // If this task had a parent, broadcast update for parent (childCount changed)
     if (parentTaskId) {
@@ -1231,6 +1250,12 @@ function handleUpdateTaskState(ctx: HandlerContext) {
       projectId: task.projectId,
       newStateId: stateId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'task.state_changed',
+      { type: 'task', id: task.id, slug: task.slug?.full },
+      { from: existingTask.stateId ?? null, to: stateId, projectId: task.projectId }
+    );
 
     // When a task transitions state, tasks it blocks may change their
     // hasUncompletedBlockers value. Re-fetch and broadcast each affected task

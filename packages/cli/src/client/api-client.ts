@@ -868,6 +868,129 @@ export class APIClient {
     );
   }
 
+  /**
+   * Get recent events from the ring buffer (non-streaming REST endpoint).
+   * Suitable for polling and MCP tool use.
+   *
+   * @param opts.since - only return events with seq > this value (default: 0 = all buffered)
+   * @param opts.limit - max number of events to return (default: 100)
+   * @param opts.types - comma-separated event type patterns (same format as SSE endpoint)
+   */
+  async getRecentEvents(
+    opts: {
+      since?: number;
+      limit?: number;
+      types?: string;
+    } = {}
+  ): Promise<{ events: Array<Record<string, unknown>> }> {
+    const params = new URLSearchParams();
+    if (opts.since !== undefined) params.set('since', String(opts.since));
+    if (opts.limit !== undefined) params.set('limit', String(opts.limit));
+    if (opts.types) params.set('types', opts.types);
+    const query = params.toString();
+    return this.request('GET', query ? `/cli/events/recent?${query}` : '/cli/events/recent');
+  }
+
+  /**
+   * Subscribe to the SSE events stream.
+   *
+   * Opens a persistent HTTP connection to GET /cli/events and parses incoming
+   * SSE frames. Calls `callback` for each complete event frame.
+   *
+   * The returned Promise resolves when the connection closes (either by the
+   * server or because the AbortSignal was aborted).
+   *
+   * @param opts.types - comma-separated event type patterns (e.g. "task.*,note.created")
+   * @param opts.detail - "minimal" (default) or "full" (includes DB snapshot)
+   * @param opts.lastEventId - SSE cursor to resume from (Last-Event-ID header)
+   * @param callback - called for each received { id?, data } SSE frame
+   * @param signal - optional AbortSignal to tear down the connection
+   */
+  streamEvents(
+    opts: {
+      types?: string;
+      detail?: string;
+      lastEventId?: string;
+    },
+    callback: (event: { id?: string; data: string }) => void,
+    signal?: AbortSignal
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const params = new URLSearchParams();
+      if (opts.types) params.set('types', opts.types);
+      if (opts.detail) params.set('detail', opts.detail);
+      const query = params.toString();
+      const path = query ? `/cli/events?${query}` : '/cli/events';
+
+      const headers: Record<string, string> = {
+        Accept: 'text/event-stream',
+        ...(this.config ? { Authorization: `Bearer ${this.config.sharedSecret}` } : {}),
+        ...(opts.lastEventId !== undefined ? { 'Last-Event-ID': opts.lastEventId } : {}),
+      };
+
+      const req = http.request(
+        { socketPath: this.socketPath, path, method: 'GET', headers },
+        (res) => {
+          if (res.statusCode !== 200) {
+            const chunks: Buffer[] = [];
+            res.on('data', (c: Buffer) => chunks.push(c));
+            res.on('end', () => {
+              const body = Buffer.concat(chunks).toString();
+              let msg = `Request failed: ${res.statusCode}`;
+              try {
+                const parsed = JSON.parse(body) as Record<string, unknown>;
+                if (typeof parsed.error === 'string') msg = parsed.error;
+              } catch {
+                /* ignore parse errors */
+              }
+              reject(new Error(msg));
+            });
+            return;
+          }
+
+          let buf = '';
+          let currentId: string | undefined;
+          let currentData: string | undefined;
+
+          res.on('data', (chunk: Buffer) => {
+            buf += chunk.toString();
+            const lines = buf.split('\n');
+            buf = lines.pop() ?? '';
+
+            for (const line of lines) {
+              if (line.startsWith('id: ')) {
+                currentId = line.slice(4);
+              } else if (line.startsWith('data: ')) {
+                currentData = line.slice(6);
+              } else if (line === '') {
+                // Empty line = end of event block
+                if (currentData !== undefined) {
+                  callback({ id: currentId, data: currentData });
+                }
+                currentId = undefined;
+                currentData = undefined;
+              }
+            }
+          });
+
+          res.on('end', resolve);
+          res.on('error', reject);
+        }
+      );
+
+      req.on('error', (err) => reject(new Error(`Connection failed: ${err.message}`)));
+
+      if (signal) {
+        signal.addEventListener('abort', () => {
+          req.destroy();
+          resolve();
+        });
+      }
+
+      req.end();
+    });
+  }
+
   // Note history operations
   async getNoteHistorySessions(noteId: string): Promise<
     Array<{

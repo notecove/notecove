@@ -16,6 +16,7 @@ import { mcpCommand } from './commands/mcp/index.js';
 import { agentInstructionsCommand, AGENT_HINT } from './commands/agent-instructions.js';
 import { importCommand } from './commands/import/index.js';
 import { recentCommand } from './commands/recent.js';
+import { eventsCommand } from './commands/events.js';
 import { setVerbose } from './utils/logger.js';
 import { setExplicitConfigPath } from './config/notecove-file.js';
 import { CLI_VERSION } from './version.js';
@@ -48,6 +49,7 @@ program.addCommand(mcpCommand);
 program.addCommand(agentInstructionsCommand);
 program.addCommand(importCommand);
 program.addCommand(recentCommand);
+program.addCommand(eventsCommand);
 program.addHelpText('after', AGENT_HINT);
 
 // Set explicit config path before any command runs, so all commands use the right .notecove file.

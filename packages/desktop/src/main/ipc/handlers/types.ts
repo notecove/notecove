@@ -19,6 +19,7 @@ import type { SyncStatus } from '../types';
 import type { OEmbedService } from '../../oembed';
 import type { ProjectWindowManager } from '../../project-window-manager';
 import type { CreateWindowOptions as WindowManagerCreateOptions } from '../../window-manager';
+import type { EventBus } from '../../events/event-bus';
 
 /**
  * Callback type for getting deletion logger by SD
@@ -115,6 +116,12 @@ export interface HandlerContext extends HandlerDependencies {
    * Broadcast an event to all renderer windows and web clients
    */
   broadcastToAll: (channel: string, ...args: unknown[]) => void;
+
+  /**
+   * Typed event bus — emit structured NotecoveEvents that fan out to
+   * SSE subscribers, Electron IPC, and the MCP server.
+   */
+  eventBus: EventBus;
 
   /**
    * Create a new window (required - must be provided at runtime)

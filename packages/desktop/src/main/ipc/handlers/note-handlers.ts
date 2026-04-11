@@ -28,6 +28,7 @@ import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
 import { NoteDeletionService } from '../../services/note-deletion-service.js';
+import { emitLocalEvent } from '../../events/emit-local-event.js';
 
 /**
  * Register all core note IPC handlers
@@ -309,6 +310,9 @@ function handleApplyUpdate(ctx: HandlerContext) {
               if (updatedTask) {
                 broadcastToAll('task:updated', { task: updatedTask });
               }
+              emitLocalEvent(ctx.eventBus, 'task.modified', { type: 'task', id: noteId }, {});
+            } else {
+              emitLocalEvent(ctx.eventBus, 'note.modified', { type: 'note', id: noteId }, {});
             }
           }
         }
@@ -397,6 +401,7 @@ function handleCreateNote(ctx: HandlerContext) {
     });
 
     broadcastToAll('note:created', { sdId, noteId, folderId });
+    emitLocalEvent(ctx.eventBus, 'note.created', { type: 'note', id: noteId }, { sdId, folderId });
 
     return noteId;
   };
@@ -446,6 +451,12 @@ function handleDeleteNote(ctx: HandlerContext) {
     await deletionService.markNoteAttachmentsDeleted(noteId, note.sdId);
 
     broadcastToAll('note:deleted', noteId);
+    emitLocalEvent(
+      ctx.eventBus,
+      'note.deleted',
+      { type: 'note', id: noteId },
+      { sdId: note.sdId, folderId: note.folderId ?? null }
+    );
   };
 }
 

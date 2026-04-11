@@ -151,7 +151,7 @@ function handleCreateSmartFolder(ctx: HandlerContext) {
     // Ensure cache is synced before broadcasting so renderer reads fresh data.
     await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
-    ctx.broadcastToAll('smart-folder:updated', {
+    ctx.broadcastToAll('smart_folder.updated', {
       sdId,
       operation: 'create',
       smartFolderId: folder.id,
@@ -191,7 +191,7 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
     // Ensure cache is synced before broadcasting so renderer reads fresh data.
     await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
-    ctx.broadcastToAll('smart-folder:updated', {
+    ctx.broadcastToAll('smart_folder.updated', {
       sdId,
       operation: 'update',
       smartFolderId: id,
@@ -212,7 +212,7 @@ function handleDeleteSmartFolder(ctx: HandlerContext) {
     const repo = getSmartFolderRepo(ctx);
     await repo.deleteAllItemPositions(id);
 
-    ctx.broadcastToAll('smart-folder:updated', {
+    ctx.broadcastToAll('smart_folder.updated', {
       sdId,
       operation: 'delete',
       smartFolderId: id,
@@ -276,7 +276,7 @@ function handleUpdatePosition(ctx: HandlerContext) {
     const repo = getSmartFolderRepo(ctx);
     await repo.upsertItemPosition(smartFolderId, itemId, itemType, position);
 
-    ctx.broadcastToAll('smart-folder:updated', {
+    ctx.broadcastToAll('smart_folder.updated', {
       sdId,
       operation: 'update-position',
       smartFolderId,
@@ -309,7 +309,7 @@ function handleDuplicateSmartFolder(ctx: HandlerContext) {
     // Ensure cache is synced before broadcasting so renderer reads fresh data.
     await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
-    ctx.broadcastToAll('smart-folder:updated', {
+    ctx.broadcastToAll('smart_folder.updated', {
       sdId,
       operation: 'create',
       smartFolderId: duplicate.id,
@@ -327,7 +327,7 @@ function handleReorderSmartFolders(ctx: HandlerContext) {
     sfDoc.reorderSmartFolders(folderIds);
     await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
-    ctx.broadcastToAll('smart-folder:reordered', {
+    ctx.broadcastToAll('smart_folder.updated', {
       sdId,
       folderIds,
     });

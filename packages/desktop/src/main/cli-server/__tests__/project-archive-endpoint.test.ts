@@ -140,7 +140,7 @@ describe('DELETE /cli/projects/:slugPrefix — archive', () => {
     });
 
     expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
-      'project:deleted',
+      'project.deleted',
       expect.objectContaining({ projectId: 'proj-1' })
     );
   });
@@ -225,7 +225,7 @@ describe('POST /cli/projects/:slugPrefix/restore', () => {
     });
 
     expect((ctx as unknown as { broadcastToAll: jest.Mock }).broadcastToAll).toHaveBeenCalledWith(
-      'project:restored',
+      'project.modified',
       expect.objectContaining({ projectId: 'proj-1' })
     );
   });
