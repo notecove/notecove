@@ -71,6 +71,7 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
       { action: 'Quick Open', mac: 'Cmd+O', win: 'Ctrl+O' },
       { action: 'Find in Note', mac: 'Cmd+F', win: 'Ctrl+F' },
       { action: 'Find Notes', mac: 'Cmd+Shift+F', win: 'Ctrl+Shift+F' },
+      { action: 'Find Folder', mac: 'Cmd+Alt+Shift+F', win: 'Ctrl+Alt+Shift+F' },
       { action: 'Advanced Search', mac: 'Cmd+Alt+F', win: 'Ctrl+Alt+F' },
     ],
   },

@@ -122,6 +122,16 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // Focus the folder search box when the global shortcut fires
+  useEffect(() => {
+    const handler = (): void => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+    window.addEventListener('notecove:focusFolderSearch', handler);
+    return () => window.removeEventListener('notecove:focusFolderSearch', handler);
+  }, []);
+
   // Listen for folder:selected events (e.g., from clicking folder link chips in the editor)
   // Clear search bar, expand ancestor folders, and scroll the selected folder into view
   useEffect(() => {

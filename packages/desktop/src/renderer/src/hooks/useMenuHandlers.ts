@@ -90,6 +90,17 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
           setHistoryPanelOpen((prev) => !prev);
         }
       }
+      // Check for Cmd+Option+Shift+F (macOS) or Ctrl+Alt+Shift+F (Windows/Linux) to focus folder search
+      if (
+        event.key.toLowerCase() === 'f' &&
+        event.altKey &&
+        event.shiftKey &&
+        (event.metaKey || event.ctrlKey)
+      ) {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent('notecove:focusFolderSearch'));
+        return;
+      }
       // Check for Cmd+Option+F (macOS) or Ctrl+Alt+F (Windows/Linux) to open Advanced Search
       if (event.key.toLowerCase() === 'f' && event.altKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
