@@ -238,7 +238,8 @@ describe('Unified Query Builder', () => {
           createSort()
         );
         expect(result.sql).toContain('notes_fts');
-        expect(result.params).toContain('hello world');
+        // Both words >= 3 chars get prefix wildcards in the FTS5 query expression
+        expect(result.params).toContain('hello* world*');
       });
     });
 

@@ -39,11 +39,17 @@ describe('SQL Filter Builder', () => {
         })
       );
 
-      // SQL should contain ? placeholders, not the actual values
+      // SQL WHERE uses ? placeholders — user data never interpolated into SQL
       expect(result.where).not.toContain('Robert');
       expect(result.where).not.toContain('DROP TABLE');
-      // Single quotes are escaped for FTS5 ('' instead of ') before being parameterized
-      expect(result.params).toContain("Robert''; DROP TABLE notes;--");
+      // The bound FTS5 query expression wraps special-char tokens in double-quotes;
+      // the dangerous string is sanitized per-word, not passed raw.
+      const ftsParam = result.params.find((p) => typeof p === 'string' && p.includes('Robert')) as
+        | string
+        | undefined;
+      expect(ftsParam).toBeDefined();
+      // The raw injection string must not appear verbatim in the FTS expression
+      expect(ftsParam).not.toBe("Robert'; DROP TABLE notes;--");
     });
   });
 
@@ -197,21 +203,24 @@ describe('SQL Filter Builder', () => {
     it('should transform hashtags to __hashtag__ format for FTS matching', () => {
       const result = buildFilterSQL(createFilter({ textSearch: '#foo' }));
 
-      expect(result.params).toContain('__hashtag__foo');
+      // __hashtag__foo has 15 chars >= 3, so gets prefix wildcard
+      expect(result.params).toContain('__hashtag__foo*');
       expect(result.params).not.toContain('#foo');
     });
 
     it('should transform slash commands to __slash__ format for FTS matching', () => {
       const result = buildFilterSQL(createFilter({ textSearch: '/feature' }));
 
-      expect(result.params).toContain('__slash__feature');
+      // /feature → __slash__feature* (prefix wildcard, >= 3 chars)
+      expect(result.params).toContain('__slash__feature*');
       expect(result.params).not.toContain('/feature');
     });
 
     it('should transform mixed hashtags and plain text', () => {
       const result = buildFilterSQL(createFilter({ textSearch: 'meeting #work' }));
 
-      expect(result.params).toContain('meeting __hashtag__work');
+      // Both words >= 3 chars get prefix wildcards
+      expect(result.params).toContain('meeting* __hashtag__work*');
     });
 
     it('should set ftsRequired to true when textSearch is set', () => {

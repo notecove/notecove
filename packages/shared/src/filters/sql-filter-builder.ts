@@ -241,14 +241,33 @@ function buildTextSearchFilter(
   let searchTerm = config.textSearch.trim();
 
   // Transform hashtags and slash commands to match the FTS index format.
-  // The FTS triggers use transform_hashtags() which converts #tag to __hashtag__tag
-  // and /command to __slash__command during indexing.
   searchTerm = searchTerm.replace(/#(\w+)/g, '__hashtag__$1');
   searchTerm = searchTerm.replace(/\/(\w+)/g, '__slash__$1');
 
-  // FTS5 uses single quotes to delimit phrases; a literal ' in user input must be
-  // doubled ('') to avoid a syntax error (e.g. "it's" → "it''s").
-  searchTerm = searchTerm.replace(/'/g, "''");
+  // Build a safe FTS5 query expression word-by-word.
+  // Characters like ' " ( ) ^ have special meaning in FTS5 query syntax — a bare
+  // apostrophe (e.g. in "I'm") causes a parse error even with parameterized queries
+  // because the bound value is still parsed as a query expression by FTS5.
+  // Words with special chars are wrapped in double-quotes so FTS5 treats them literally.
+  const fts5SpecialChars = /[/@:.^$(){}[\]\\|!&~<>'\-,;%?=`+]/;
+  searchTerm = searchTerm
+    .split(/\s+/)
+    .filter((word) => word.length > 0)
+    .map((word) => {
+      // Already a quoted phrase — pass through
+      if (word.startsWith('"') && word.endsWith('"')) return word;
+      // User-supplied wildcard — pass through
+      if (word.includes('*')) return word;
+      if (fts5SpecialChars.test(word)) {
+        // Escape inner double-quotes and wrap; add prefix wildcard for longer words
+        const escaped = word.replace(/"/g, '""');
+        return word.length >= 3 ? `"${escaped}"*` : `"${escaped}"`;
+      }
+      return word.length >= 3 ? `${word}*` : word;
+    })
+    .join(' ');
+
+  if (!searchTerm) return null;
 
   // Join notes_fts for FTS5 full-text search
   clauses.push(`notes_fts MATCH ?`);
