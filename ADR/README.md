@@ -45,10 +45,11 @@ ADR/
 
 ### Integration
 
-| Document                                                         | Description                                                                             | Status | Tags                                     |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------ | ---------------------------------------- |
-| [ipc-protocol.md](./integration/ipc-protocol.md)                 | Inter-process communication protocol between Electron main and renderer processes       | Active | ipc, electron, protocol, communication   |
-| [cli-ipc-architecture.md](./integration/cli-ipc-architecture.md) | CLI↔Desktop communication via HTTP-over-Unix-socket: instance registry, discovery, auth | Active | cli, ipc, unix-socket, instance-registry |
+| Document                                                               | Description                                                                                                               | Status | Tags                                            |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------- |
+| [ipc-protocol.md](./integration/ipc-protocol.md)                       | Inter-process communication protocol between Electron main and renderer processes                                         | Active | ipc, electron, protocol, communication          |
+| [cli-ipc-architecture.md](./integration/cli-ipc-architecture.md)       | CLI↔Desktop communication via HTTP-over-Unix-socket: instance registry, discovery, auth                                   | Active | cli, ipc, unix-socket, instance-registry        |
+| [temporal-insight-engine.md](./integration/temporal-insight-engine.md) | Temporal Insight Engine Phase 1+2: hot/cold SQL analytics via `modified` timestamp, CLI commands, daily-skill integration | Active | cli, temporal, analytics, sql, llm, daily-skill |
 
 ### Testing
 
@@ -104,6 +105,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | Debugging data corruption or CRDT issues                | `debugging/README.md`                                                                                      |
 | Testing strategy for a new feature                      | `testing/README.md` (strategy catalog)                                                                     |
 | Adding a new mutating CLI endpoint                      | `testing/cli-endpoint-sync-coverage.md` (registry, startup check, cross-machine test)                      |
+| Temporal analytics / hot-cold CLI queries               | `integration/temporal-insight-engine.md`                                                                   |
 | UI-only changes                                         | None required (unless they affect IPC calls)                                                               |
 | Simple isolated bug fixes                               | None required                                                                                              |
 | Electron security configuration or fuse hardening       | `security/electron-hardening.md`                                                                           |
@@ -154,6 +156,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-04-10: Added `integration/temporal-insight-engine.md` (TIE Phase 1+2 — hot/cold SQL analytics)
 - 2026-04-08: Added `security/electron-hardening.md`; created `security/` category
 - 2026-04-04: Moved `Storage_Implementation_Tenets.md` and `task-crdt-structure.md` into `storage/`; added missing documents to index; expanded AI routing table
 - 2026-01-28: Initial ADR structure created, migrated technical documents from website

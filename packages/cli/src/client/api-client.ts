@@ -813,6 +813,61 @@ export class APIClient {
     return this.request('POST', '/cli/tools/reindex-indexes');
   }
 
+  // Temporal analytics (TIE Phase 1+2)
+  async recentNotes(options?: {
+    days?: number;
+    limit?: number;
+    cold?: boolean;
+    coldDays?: number;
+  }): Promise<{ notes: unknown[] }> {
+    const params = new URLSearchParams();
+    if (options?.days !== undefined) params.set('days', String(options.days));
+    if (options?.limit !== undefined) params.set('limit', String(options.limit));
+    if (options?.cold) params.set('cold', 'true');
+    if (options?.coldDays !== undefined) params.set('cold_days', String(options.coldDays));
+    const query = params.toString();
+    return this.request<{ notes: unknown[] }>(
+      'GET',
+      query ? `/cli/notes/recent?${query}` : '/cli/notes/recent'
+    );
+  }
+
+  async recentTasks(options?: {
+    days?: number;
+    limit?: number;
+    cold?: boolean;
+    coldDays?: number;
+  }): Promise<{ tasks: unknown[] }> {
+    const params = new URLSearchParams();
+    if (options?.days !== undefined) params.set('days', String(options.days));
+    if (options?.limit !== undefined) params.set('limit', String(options.limit));
+    if (options?.cold) params.set('cold', 'true');
+    if (options?.coldDays !== undefined) params.set('cold_days', String(options.coldDays));
+    const query = params.toString();
+    return this.request<{ tasks: unknown[] }>(
+      'GET',
+      query ? `/cli/tasks/recent?${query}` : '/cli/tasks/recent'
+    );
+  }
+
+  async recent(options?: {
+    days?: number;
+    limit?: number;
+    cold?: boolean;
+    coldDays?: number;
+  }): Promise<{ notes: unknown[]; tasks: unknown[] }> {
+    const params = new URLSearchParams();
+    if (options?.days !== undefined) params.set('days', String(options.days));
+    if (options?.limit !== undefined) params.set('limit', String(options.limit));
+    if (options?.cold) params.set('cold', 'true');
+    if (options?.coldDays !== undefined) params.set('cold_days', String(options.coldDays));
+    const query = params.toString();
+    return this.request<{ notes: unknown[]; tasks: unknown[] }>(
+      'GET',
+      query ? `/cli/recent?${query}` : '/cli/recent'
+    );
+  }
+
   // Note history operations
   async getNoteHistorySessions(noteId: string): Promise<
     Array<{

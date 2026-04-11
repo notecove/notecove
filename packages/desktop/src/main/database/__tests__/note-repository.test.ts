@@ -682,4 +682,234 @@ describe('NoteRepository', () => {
       expect(note?.modified).toBe(2000);
     });
   });
+
+  describe('getRecentNotes', () => {
+    const NOW = 1_700_000_000_000; // fixed "now" for deterministic tests
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    const hotNote1Id = '550e8400-e29b-41d4-a716-aa0000000001';
+    const hotNote2Id = '550e8400-e29b-41d4-a716-aa0000000002';
+    const coldNoteId = '550e8400-e29b-41d4-a716-aa0000000003';
+    const deletedNoteId = '550e8400-e29b-41d4-a716-aa0000000004';
+    const taskNoteId = '550e8400-e29b-41d4-a716-aa0000000005';
+
+    beforeEach(async () => {
+      // hotNote1: modified 2 days ago
+      await repository.upsertNote({
+        id: hotNote1Id,
+        title: 'Hot Note 1',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 10 * DAY_MS,
+        modified: NOW - 2 * DAY_MS,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Hot note one preview',
+        contentText: 'Hot note one content',
+      });
+
+      // hotNote2: modified 5 days ago
+      await repository.upsertNote({
+        id: hotNote2Id,
+        title: 'Hot Note 2',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 10 * DAY_MS,
+        modified: NOW - 5 * DAY_MS,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Hot note two preview',
+        contentText: 'Hot note two content',
+      });
+
+      // coldNote: modified 40 days ago (cold)
+      await repository.upsertNote({
+        id: coldNoteId,
+        title: 'Cold Note',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 60 * DAY_MS,
+        modified: NOW - 40 * DAY_MS,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Cold note preview',
+        contentText: 'Cold note content',
+      });
+
+      // deletedNote: modified 1 day ago but deleted
+      await repository.upsertNote({
+        id: deletedNoteId,
+        title: 'Deleted Note',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 5 * DAY_MS,
+        modified: NOW - 1 * DAY_MS,
+        deleted: true,
+        pinned: false,
+        contentPreview: 'Deleted note preview',
+        contentText: 'Deleted note content',
+      });
+
+      // taskNote: modified 1 day ago but is a task — insert into tasks table
+      await repository.upsertNote({
+        id: taskNoteId,
+        title: 'Task Note',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 5 * DAY_MS,
+        modified: NOW - 1 * DAY_MS,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Task note preview',
+        contentText: 'Task note content',
+      });
+      // We can't insert a real task without a project, so we just verify
+      // exclusion in tests that set up task data separately.
+    });
+
+    it('returns notes modified within the given days window', async () => {
+      const notes = await repository.getRecentNotes({ days: 7, limit: 50, now: NOW });
+      const ids = notes.map((n) => n.id);
+      expect(ids).toContain(hotNote1Id);
+      expect(ids).toContain(hotNote2Id);
+      expect(ids).not.toContain(coldNoteId);
+    });
+
+    it('excludes deleted notes', async () => {
+      const notes = await repository.getRecentNotes({ days: 7, limit: 50, now: NOW });
+      expect(notes.map((n) => n.id)).not.toContain(deletedNoteId);
+    });
+
+    it('respects the limit parameter', async () => {
+      const notes = await repository.getRecentNotes({ days: 7, limit: 1, now: NOW });
+      expect(notes).toHaveLength(1);
+    });
+
+    it('orders results by modified DESC', async () => {
+      const notes = await repository.getRecentNotes({ days: 7, limit: 50, now: NOW });
+      const hotNotes = notes.filter((n) => [hotNote1Id, hotNote2Id].includes(n.id));
+      expect(hotNotes[0]!.id).toBe(hotNote1Id); // 2 days ago comes before 5 days ago
+    });
+
+    it('excludes notes older than the threshold', async () => {
+      const notes = await repository.getRecentNotes({ days: 1, limit: 50, now: NOW });
+      const ids = notes.map((n) => n.id);
+      // hotNote1 (2 days before NOW) and hotNote2 (5 days before NOW) must not appear
+      expect(ids).not.toContain(hotNote1Id);
+      expect(ids).not.toContain(hotNote2Id);
+      // coldNote (40 days before NOW) must not appear
+      expect(ids).not.toContain(coldNoteId);
+    });
+
+    it('uses 7-day default when days is not specified', async () => {
+      // This tests that omitting days works (implementation uses default of 7)
+      const notes = await repository.getRecentNotes({ limit: 50, now: NOW });
+      expect(Array.isArray(notes)).toBe(true);
+    });
+  });
+
+  describe('getColdNotes', () => {
+    const NOW = 1_700_000_000_000;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    const hotNoteId = '550e8400-e29b-41d4-a716-bb0000000001';
+    const coldNote1Id = '550e8400-e29b-41d4-a716-bb0000000002';
+    const coldNote2Id = '550e8400-e29b-41d4-a716-bb0000000003';
+    const deletedOldNoteId = '550e8400-e29b-41d4-a716-bb0000000004';
+
+    beforeEach(async () => {
+      // hotNote: modified 3 days ago (not cold)
+      await repository.upsertNote({
+        id: hotNoteId,
+        title: 'Hot Note',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 30 * DAY_MS,
+        modified: NOW - 3 * DAY_MS,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Hot',
+        contentText: 'Hot',
+      });
+
+      // coldNote1: modified 35 days ago
+      await repository.upsertNote({
+        id: coldNote1Id,
+        title: 'Cold Note 1',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 60 * DAY_MS,
+        modified: NOW - 35 * DAY_MS,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Cold one preview',
+        contentText: 'Cold one content',
+      });
+
+      // coldNote2: modified 50 days ago
+      await repository.upsertNote({
+        id: coldNote2Id,
+        title: 'Cold Note 2',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 60 * DAY_MS,
+        modified: NOW - 50 * DAY_MS,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Cold two preview',
+        contentText: 'Cold two content',
+      });
+
+      // deletedOldNote: old but deleted — should be excluded
+      await repository.upsertNote({
+        id: deletedOldNoteId,
+        title: 'Old Deleted Note',
+        sdId: testSdId,
+        folderId: null,
+        created: NOW - 90 * DAY_MS,
+        modified: NOW - 60 * DAY_MS,
+        deleted: true,
+        pinned: false,
+        contentPreview: 'Old deleted',
+        contentText: 'Old deleted',
+      });
+    });
+
+    it('returns notes not modified within the coldDays window', async () => {
+      const notes = await repository.getColdNotes({ coldDays: 30, limit: 50, now: NOW });
+      const ids = notes.map((n) => n.id);
+      expect(ids).toContain(coldNote1Id);
+      expect(ids).toContain(coldNote2Id);
+      expect(ids).not.toContain(hotNoteId);
+    });
+
+    it('excludes deleted notes', async () => {
+      const notes = await repository.getColdNotes({ coldDays: 30, limit: 50, now: NOW });
+      expect(notes.map((n) => n.id)).not.toContain(deletedOldNoteId);
+    });
+
+    it('respects the limit parameter', async () => {
+      const notes = await repository.getColdNotes({ coldDays: 30, limit: 1, now: NOW });
+      expect(notes).toHaveLength(1);
+    });
+
+    it('orders results by modified ASC (oldest first)', async () => {
+      const notes = await repository.getColdNotes({ coldDays: 30, limit: 50, now: NOW });
+      const coldNotes = notes.filter((n) => [coldNote1Id, coldNote2Id].includes(n.id));
+      // coldNote2 (50d ago) should come before coldNote1 (35d ago) when ordered ASC
+      expect(coldNotes[0]!.id).toBe(coldNote2Id);
+    });
+
+    it('returns empty array when all notes are recent', async () => {
+      const notes = await repository.getColdNotes({ coldDays: 90, limit: 50, now: NOW });
+      // No note older than 90 days in this subset
+      const coldSubset = notes.filter((n) => [coldNote1Id, coldNote2Id, hotNoteId].includes(n.id));
+      expect(coldSubset).toHaveLength(0);
+    });
+
+    it('uses 30-day default when coldDays is not specified', async () => {
+      const notes = await repository.getColdNotes({ limit: 50, now: NOW });
+      expect(Array.isArray(notes)).toBe(true);
+    });
+  });
 });

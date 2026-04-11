@@ -2270,6 +2270,55 @@ export class TaskRepository {
   /**
    * Build the base task query with JOINs
    */
+  /**
+   * Get recently modified tasks (excluding deleted) within the given time window.
+   * @param days - How many days back to look (default: 7)
+   * @param limit - Max results (default: 20)
+   * @param now - Reference timestamp in ms (default: Date.now()); injectable for testing
+   */
+  async getRecentTasks({
+    days = 7,
+    limit = 20,
+    now = Date.now(),
+  }: {
+    days?: number;
+    limit?: number;
+    now?: number;
+  } = {}): Promise<TaskCache[]> {
+    const cutoff = now - days * 24 * 60 * 60 * 1000;
+    const rows = await this.adapter.all<TaskRow>(
+      this.buildTaskQuery(
+        'WHERE n.deleted = 0 AND n.modified >= ? ORDER BY n.modified DESC LIMIT ?'
+      ),
+      [cutoff, limit]
+    );
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
+  }
+
+  /**
+   * Get cold tasks (excluding deleted) not modified in coldDays days.
+   * Results ordered by modified ASC (oldest first).
+   * @param coldDays - Inactivity threshold in days (default: 30)
+   * @param limit - Max results (default: 20)
+   * @param now - Reference timestamp in ms (default: Date.now()); injectable for testing
+   */
+  async getColdTasks({
+    coldDays = 30,
+    limit = 20,
+    now = Date.now(),
+  }: {
+    coldDays?: number;
+    limit?: number;
+    now?: number;
+  } = {}): Promise<TaskCache[]> {
+    const cutoff = now - coldDays * 24 * 60 * 60 * 1000;
+    const rows = await this.adapter.all<TaskRow>(
+      this.buildTaskQuery('WHERE n.deleted = 0 AND n.modified < ? ORDER BY n.modified ASC LIMIT ?'),
+      [cutoff, limit]
+    );
+    return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
+  }
+
   private buildTaskQuery(whereClause: string): string {
     return `
       SELECT

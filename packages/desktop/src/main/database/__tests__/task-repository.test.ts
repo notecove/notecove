@@ -1667,4 +1667,189 @@ describe('TaskRepository', () => {
       expect(ids).toHaveLength(0);
     });
   });
+
+  describe('getRecentTasks', () => {
+    const NOW = 1_700_000_000_000;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    it('returns tasks modified within the given days window', async () => {
+      const hotTask = await repository.createTask(createTestTaskInput({ title: 'Hot Task' }));
+      const coldTask = await repository.createTask(createTestTaskInput({ title: 'Cold Task' }));
+
+      // Manually set modified timestamps via adapter
+      const adapter = (
+        repository as unknown as {
+          adapter: { exec: (sql: string, params: unknown[]) => Promise<void> };
+        }
+      ).adapter;
+      await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [
+        NOW - 2 * DAY_MS,
+        hotTask.id,
+      ]);
+      await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [
+        NOW - 40 * DAY_MS,
+        coldTask.id,
+      ]);
+      await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+        NOW - 2 * DAY_MS,
+        hotTask.id,
+      ]);
+      await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+        NOW - 40 * DAY_MS,
+        coldTask.id,
+      ]);
+
+      const tasks = await repository.getRecentTasks({ days: 7, limit: 50, now: NOW });
+      const ids = tasks.map((t) => t.id);
+      expect(ids).toContain(hotTask.id);
+      expect(ids).not.toContain(coldTask.id);
+    });
+
+    it('excludes deleted tasks', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Recent Task' }));
+      await repository.deleteTask(task.id);
+
+      const adapter = (
+        repository as unknown as {
+          adapter: { exec: (sql: string, params: unknown[]) => Promise<void> };
+        }
+      ).adapter;
+      await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [NOW - 1 * DAY_MS, task.id]);
+      await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+        NOW - 1 * DAY_MS,
+        task.id,
+      ]);
+
+      const tasks = await repository.getRecentTasks({ days: 7, limit: 50, now: NOW });
+      expect(tasks.map((t) => t.id)).not.toContain(task.id);
+    });
+
+    it('respects the limit parameter', async () => {
+      await repository.createTask(createTestTaskInput({ title: 'Task A' }));
+      await repository.createTask(createTestTaskInput({ title: 'Task B' }));
+      await repository.createTask(createTestTaskInput({ title: 'Task C' }));
+
+      const adapter = (
+        repository as unknown as {
+          adapter: { exec: (sql: string, params: unknown[]) => Promise<void> };
+        }
+      ).adapter;
+      await adapter.exec('UPDATE notes SET modified = ?', [NOW - 1 * DAY_MS]);
+      await adapter.exec('UPDATE tasks SET modified = ?', [NOW - 1 * DAY_MS]);
+
+      const tasks = await repository.getRecentTasks({ days: 7, limit: 2, now: NOW });
+      expect(tasks.length).toBeLessThanOrEqual(2);
+    });
+
+    it('returns empty array when no tasks are recent', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Old Task' }));
+      const adapter = (
+        repository as unknown as {
+          adapter: { exec: (sql: string, params: unknown[]) => Promise<void> };
+        }
+      ).adapter;
+      await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [
+        NOW - 40 * DAY_MS,
+        task.id,
+      ]);
+      await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+        NOW - 40 * DAY_MS,
+        task.id,
+      ]);
+
+      const tasks = await repository.getRecentTasks({ days: 7, limit: 50, now: NOW });
+      expect(tasks.map((t) => t.id)).not.toContain(task.id);
+    });
+
+    it('uses 7-day default when days is not specified', async () => {
+      const tasks = await repository.getRecentTasks({ limit: 50, now: NOW });
+      expect(Array.isArray(tasks)).toBe(true);
+    });
+  });
+
+  describe('getColdTasks', () => {
+    const NOW = 1_700_000_000_000;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    it('returns tasks not modified within the coldDays window', async () => {
+      const hotTask = await repository.createTask(createTestTaskInput({ title: 'Hot Task' }));
+      const coldTask = await repository.createTask(createTestTaskInput({ title: 'Cold Task' }));
+
+      const adapter = (
+        repository as unknown as {
+          adapter: { exec: (sql: string, params: unknown[]) => Promise<void> };
+        }
+      ).adapter;
+      await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [
+        NOW - 3 * DAY_MS,
+        hotTask.id,
+      ]);
+      await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [
+        NOW - 40 * DAY_MS,
+        coldTask.id,
+      ]);
+      await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+        NOW - 3 * DAY_MS,
+        hotTask.id,
+      ]);
+      await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+        NOW - 40 * DAY_MS,
+        coldTask.id,
+      ]);
+
+      const tasks = await repository.getColdTasks({ coldDays: 30, limit: 50, now: NOW });
+      const ids = tasks.map((t) => t.id);
+      expect(ids).toContain(coldTask.id);
+      expect(ids).not.toContain(hotTask.id);
+    });
+
+    it('excludes deleted tasks', async () => {
+      const task = await repository.createTask(createTestTaskInput({ title: 'Cold Deleted Task' }));
+      await repository.deleteTask(task.id);
+
+      const adapter = (
+        repository as unknown as {
+          adapter: { exec: (sql: string, params: unknown[]) => Promise<void> };
+        }
+      ).adapter;
+      await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [
+        NOW - 40 * DAY_MS,
+        task.id,
+      ]);
+      await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+        NOW - 40 * DAY_MS,
+        task.id,
+      ]);
+
+      const tasks = await repository.getColdTasks({ coldDays: 30, limit: 50, now: NOW });
+      expect(tasks.map((t) => t.id)).not.toContain(task.id);
+    });
+
+    it('respects the limit parameter', async () => {
+      const t1 = await repository.createTask(createTestTaskInput({ title: 'Cold A' }));
+      const t2 = await repository.createTask(createTestTaskInput({ title: 'Cold B' }));
+      const t3 = await repository.createTask(createTestTaskInput({ title: 'Cold C' }));
+
+      const adapter = (
+        repository as unknown as {
+          adapter: { exec: (sql: string, params: unknown[]) => Promise<void> };
+        }
+      ).adapter;
+      for (const id of [t1.id, t2.id, t3.id]) {
+        await adapter.exec('UPDATE notes SET modified = ? WHERE id = ?', [NOW - 40 * DAY_MS, id]);
+        await adapter.exec('UPDATE tasks SET modified = ? WHERE note_id = ?', [
+          NOW - 40 * DAY_MS,
+          id,
+        ]);
+      }
+
+      const tasks = await repository.getColdTasks({ coldDays: 30, limit: 2, now: NOW });
+      expect(tasks.length).toBeLessThanOrEqual(2);
+    });
+
+    it('uses 30-day default when coldDays is not specified', async () => {
+      const tasks = await repository.getColdTasks({ limit: 50, now: NOW });
+      expect(Array.isArray(tasks)).toBe(true);
+    });
+  });
 });

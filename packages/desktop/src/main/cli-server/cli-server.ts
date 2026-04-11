@@ -3540,6 +3540,139 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Temporal notes endpoint — recently modified (hot) or long-idle (cold) notes
+  fastify.get<{
+    Querystring: {
+      days?: string;
+      limit?: string;
+      cold?: string;
+      cold_days?: string;
+    };
+  }>('/cli/notes/recent', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    const { days = '7', limit = '20', cold, cold_days = '30' } = request.query;
+    const daysNum = parseInt(days, 10);
+    const limitNum = parseInt(limit, 10);
+    const coldDaysNum = parseInt(cold_days, 10);
+    const isCold = cold === 'true';
+
+    try {
+      const { database } = handlerContext;
+      const noteRepo = (database as SqliteDatabase).getNoteRepository();
+
+      let notes;
+      if (isCold) {
+        notes = await noteRepo.getColdNotes({ coldDays: coldDaysNum, limit: limitNum });
+      } else {
+        notes = await noteRepo.getRecentNotes({ days: daysNum, limit: limitNum });
+      }
+
+      const authorizedNotes = notes.filter((n) => isNoteAuthorized(request, n));
+      return { notes: authorizedNotes };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Temporal tasks endpoint — recently modified (hot) or long-idle (cold) tasks
+  fastify.get<{
+    Querystring: {
+      days?: string;
+      limit?: string;
+      cold?: string;
+      cold_days?: string;
+    };
+  }>('/cli/tasks/recent', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { days = '7', limit = '20', cold, cold_days = '30' } = request.query;
+    const daysNum = parseInt(days, 10);
+    const limitNum = parseInt(limit, 10);
+    const coldDaysNum = parseInt(cold_days, 10);
+    const isCold = cold === 'true';
+
+    try {
+      const { database } = handlerContext;
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      let tasks;
+      if (isCold) {
+        tasks = await taskRepo.getColdTasks({ coldDays: coldDaysNum, limit: limitNum });
+      } else {
+        tasks = await taskRepo.getRecentTasks({ days: daysNum, limit: limitNum });
+      }
+
+      const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
+      return { tasks: authorizedTasks };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Unified temporal endpoint — combines recent/cold notes and tasks
+  fastify.get<{
+    Querystring: {
+      days?: string;
+      limit?: string;
+      cold?: string;
+      cold_days?: string;
+    };
+  }>('/cli/recent', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { days = '7', limit = '20', cold, cold_days = '30' } = request.query;
+    const daysNum = parseInt(days, 10);
+    const limitNum = parseInt(limit, 10);
+    const coldDaysNum = parseInt(cold_days, 10);
+    const isCold = cold === 'true';
+
+    try {
+      const { database } = handlerContext;
+      const noteRepo = (database as SqliteDatabase).getNoteRepository();
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+      let notes, tasks;
+      if (isCold) {
+        [notes, tasks] = await Promise.all([
+          noteRepo.getColdNotes({ coldDays: coldDaysNum, limit: limitNum }),
+          taskRepo.getColdTasks({ coldDays: coldDaysNum, limit: limitNum }),
+        ]);
+      } else {
+        [notes, tasks] = await Promise.all([
+          noteRepo.getRecentNotes({ days: daysNum, limit: limitNum }),
+          taskRepo.getRecentTasks({ days: daysNum, limit: limitNum }),
+        ]);
+      }
+
+      const authorizedNotes = notes.filter((n) => isNoteAuthorized(request, n));
+      const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
+      return { notes: authorizedNotes, tasks: authorizedTasks };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
   // Get note by ID (includes content by default)
   // Supports ?timestamp=<ms|ISO> for historical content retrieval.
   fastify.get<{

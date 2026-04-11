@@ -397,6 +397,89 @@ export class NoteRepository {
     return rows.map((row) => this.mapNoteRow(row));
   }
 
+  /**
+   * Get recently modified notes (excluding tasks and deleted) within the given time window.
+   * @param days - How many days back to look (default: 7)
+   * @param limit - Max results (default: 20)
+   * @param now - Reference timestamp in ms (default: Date.now()); injectable for testing
+   */
+  async getRecentNotes({
+    days = 7,
+    limit = 20,
+    now = Date.now(),
+  }: {
+    days?: number;
+    limit?: number;
+    now?: number;
+  } = {}): Promise<NoteCache[]> {
+    const cutoff = now - days * 24 * 60 * 60 * 1000;
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      sd_id: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      deleted: number;
+      pinned: number;
+      content_preview: string;
+      content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
+      headings_json: string | null;
+    }>(
+      `SELECT notes.* FROM notes
+       LEFT JOIN tasks ON tasks.note_id = notes.id
+       WHERE notes.deleted = 0 AND tasks.note_id IS NULL AND notes.modified >= ?
+       ORDER BY notes.modified DESC
+       LIMIT ?`,
+      [cutoff, limit]
+    );
+    return rows.map((row) => this.mapNoteRow(row));
+  }
+
+  /**
+   * Get cold notes (excluding tasks and deleted) that haven't been modified in coldDays days.
+   * Results ordered by modified ASC (oldest first).
+   * @param coldDays - Inactivity threshold in days (default: 30)
+   * @param limit - Max results (default: 20)
+   * @param now - Reference timestamp in ms (default: Date.now()); injectable for testing
+   */
+  async getColdNotes({
+    coldDays = 30,
+    limit = 20,
+    now = Date.now(),
+  }: {
+    coldDays?: number;
+    limit?: number;
+    now?: number;
+  } = {}): Promise<NoteCache[]> {
+    const cutoff = now - coldDays * 24 * 60 * 60 * 1000;
+    const rows = await this.adapter.all<{
+      id: string;
+      title: string;
+      sd_id: string;
+      folder_id: string | null;
+      created: number;
+      modified: number;
+      deleted: number;
+      pinned: number;
+      content_preview: string;
+      content_text: string;
+      list_position: string | null;
+      folder_list_position: string | null;
+      headings_json: string | null;
+    }>(
+      `SELECT notes.* FROM notes
+       LEFT JOIN tasks ON tasks.note_id = notes.id
+       WHERE notes.deleted = 0 AND tasks.note_id IS NULL AND notes.modified < ?
+       ORDER BY notes.modified ASC
+       LIMIT ?`,
+      [cutoff, limit]
+    );
+    return rows.map((row) => this.mapNoteRow(row));
+  }
+
   async getDeletedNotes(sdId?: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
     const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
     const params: (string | number)[] = [];

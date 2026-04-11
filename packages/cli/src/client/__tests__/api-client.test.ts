@@ -149,3 +149,135 @@ describe('APIClient 2xx status handling', () => {
     });
   });
 });
+
+// ─── Temporal analytics methods ───────────────────────────────────────────────
+
+describe('APIClient.recentNotes', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('calls GET /cli/notes/recent with default params', async () => {
+    const body = { notes: [{ id: 'note-1', title: 'Recent' }] };
+    const req = mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+    void req;
+
+    const result = await client.recentNotes();
+    expect(result).toEqual(body);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/notes/recent');
+  });
+
+  it('appends days and limit query params', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ notes: [] })));
+
+    await client.recentNotes({ days: 14, limit: 5 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('days=14');
+    expect(opts.path).toContain('limit=5');
+  });
+
+  it('appends cold=true and cold_days when cold is requested', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ notes: [] })));
+
+    await client.recentNotes({ cold: true, coldDays: 60 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('cold=true');
+    expect(opts.path).toContain('cold_days=60');
+  });
+});
+
+describe('APIClient.recentTasks', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('calls GET /cli/tasks/recent with default params', async () => {
+    const body = { tasks: [{ id: 'task-1', title: 'Recent Task' }] };
+    mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+
+    const result = await client.recentTasks();
+    expect(result).toEqual(body);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/tasks/recent');
+  });
+
+  it('appends days and limit query params', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ tasks: [] })));
+
+    await client.recentTasks({ days: 3, limit: 10 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('days=3');
+    expect(opts.path).toContain('limit=10');
+  });
+
+  it('appends cold=true and cold_days when cold is requested', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ tasks: [] })));
+
+    await client.recentTasks({ cold: true, coldDays: 90 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('cold=true');
+    expect(opts.path).toContain('cold_days=90');
+  });
+});
+
+describe('APIClient.recent (unified)', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('calls GET /cli/recent with default params', async () => {
+    const body = { notes: [], tasks: [] };
+    mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+
+    const result = await client.recent();
+    expect(result).toEqual(body);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/recent');
+  });
+
+  it('appends days and limit query params', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ notes: [], tasks: [] })));
+
+    await client.recent({ days: 14, limit: 10 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('days=14');
+    expect(opts.path).toContain('limit=10');
+  });
+
+  it('appends cold=true and cold_days when cold is requested', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ notes: [], tasks: [] })));
+
+    await client.recent({ cold: true, coldDays: 45 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('cold=true');
+    expect(opts.path).toContain('cold_days=45');
+  });
+});

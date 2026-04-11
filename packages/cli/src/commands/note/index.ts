@@ -12,10 +12,12 @@ import { createNoteHistoryCommand } from './history.js';
 import { attachmentsCommand } from './attachments.js';
 import { attachmentCommand } from './attachment-get.js';
 import { headingsCommand } from './headings.js';
+import { recentCommand } from './recent.js';
 
 export const noteCommand = new Command('note')
   .description('Note operations')
   .addCommand(listCommand)
+  .addCommand(recentCommand)
   .addCommand(showCommand)
   .addCommand(createCommand)
   .addCommand(editCommand)
