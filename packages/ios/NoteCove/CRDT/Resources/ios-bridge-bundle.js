@@ -15398,6 +15398,13 @@ ${err2.toString()}`);
     let joins = "";
     let cte = "";
     mandatoryClauses.push("n.deleted = 0");
+    if (config.noteIdAllowList && config.noteIdAllowList.length > 0) {
+      const placeholders = config.noteIdAllowList.map(() => "?").join(", ");
+      mandatoryClauses.push(`${noteIdColumn} IN (${placeholders})`);
+      mandatoryParams.push(...config.noteIdAllowList);
+    } else if (config.noteIdAllowList?.length === 0) {
+      mandatoryClauses.push("0 = 1");
+    }
     buildFolderFilter(config, mandatoryClauses, mandatoryParams, (c) => {
       cte = c;
     });
@@ -15497,6 +15504,17 @@ ${err2.toString()}`);
     let searchTerm = config.textSearch.trim();
     searchTerm = searchTerm.replace(/#(\w+)/g, "__hashtag__$1");
     searchTerm = searchTerm.replace(/\/(\w+)/g, "__slash__$1");
+    const fts5SpecialChars = /[/@:.^$(){}[\]\\|!&~<>'\-,;%?=`+]/;
+    searchTerm = searchTerm.split(/\s+/).filter((word2) => word2.length > 0).map((word2) => {
+      if (word2.startsWith('"') && word2.endsWith('"')) return word2;
+      if (word2.includes("*")) return word2;
+      if (fts5SpecialChars.test(word2)) {
+        const escaped = word2.replace(/"/g, '""');
+        return word2.length >= 3 ? `"${escaped}"*` : `"${escaped}"`;
+      }
+      return word2.length >= 3 ? `${word2}*` : word2;
+    }).join(" ");
+    if (!searchTerm) return null;
     clauses.push(`notes_fts MATCH ?`);
     params2.push(searchTerm);
     return `INNER JOIN notes_fts ON notes_fts.note_id = ${noteIdColumn}`;
