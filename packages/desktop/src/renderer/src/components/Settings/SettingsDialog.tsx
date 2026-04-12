@@ -30,6 +30,7 @@ import { AdvancedSettings } from './AdvancedSettings';
 import { CLIAuthSettings } from './CLIAuthSettings';
 import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
 import { AttachmentSettings } from './AttachmentSettings';
+import { BibTeXSettings } from './BibTeXSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
@@ -130,6 +131,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         label: 'Attachments',
         electronOnly: true,
         component: <AttachmentSettings />,
+      },
+      {
+        label: 'BibTeX',
+        electronOnly: true,
+        component: <BibTeXSettings />,
       },
       {
         label: 'Advanced',

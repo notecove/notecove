@@ -129,6 +129,12 @@ function createMockContext(): {
     profileId: 'test-profile',
     createWindow: jest.fn(),
     discoverImageAcrossSDs: jest.fn(),
+    bibTeXWatcher: {
+      updateWatcher: jest.fn(),
+      triggerExport: jest.fn(),
+      startAll: jest.fn().mockResolvedValue(undefined),
+      stopAll: jest.fn().mockReturnValue(undefined),
+    },
   } as unknown as HandlerContext;
 
   return { ctx, referenceRepo };
@@ -241,6 +247,17 @@ describe('ReferenceHandlers', () => {
 
       await expect(handler({} as unknown, input.sdId, input)).rejects.toThrow(/already exists/i);
     });
+
+    it('triggers export after create', async () => {
+      const { ctx } = createMockContext();
+      registerReferenceHandlers(ctx);
+
+      const input = createMockCreateInput();
+      const handler = getRegisteredHandler('reference:create');
+      await handler({} as unknown, input.sdId, input);
+
+      expect(ctx.bibTeXWatcher.triggerExport).toHaveBeenCalledWith(input.sdId);
+    });
   });
 
   // ----------------------------------------------------------
@@ -264,6 +281,16 @@ describe('ReferenceHandlers', () => {
         referenceId: 'ref-001',
       });
     });
+
+    it('triggers export after update', async () => {
+      const { ctx } = createMockContext();
+      registerReferenceHandlers(ctx);
+
+      const handler = getRegisteredHandler('reference:update');
+      await handler({} as unknown, 'sd-1', 'ref-001', { title: 'New' });
+
+      expect(ctx.bibTeXWatcher.triggerExport).toHaveBeenCalledWith('sd-1');
+    });
   });
 
   // ----------------------------------------------------------
@@ -285,6 +312,16 @@ describe('ReferenceHandlers', () => {
         operation: 'delete',
         referenceId: 'ref-001',
       });
+    });
+
+    it('triggers export after delete', async () => {
+      const { ctx } = createMockContext();
+      registerReferenceHandlers(ctx);
+
+      const handler = getRegisteredHandler('reference:delete');
+      await handler({} as unknown, 'sd-1', 'ref-001');
+
+      expect(ctx.bibTeXWatcher.triggerExport).toHaveBeenCalledWith('sd-1');
     });
   });
 

@@ -689,6 +689,12 @@ declare global {
         ) => () => void;
       };
 
+      bibtex: {
+        getSettings: (sdId: string) => Promise<{ bibPath: string | null }>;
+        setSettings: (sdId: string, bibPath: string | null) => Promise<void>;
+        selectFile: (defaultPath?: string) => Promise<string | null>;
+      };
+
       export: {
         selectDirectory: () => Promise<string | null>;
         writeFile: (

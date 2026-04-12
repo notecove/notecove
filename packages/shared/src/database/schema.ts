@@ -110,6 +110,7 @@ export interface StorageDirCache {
   uuid: string | null; // Globally unique identifier for cross-instance coordination
   created: number;
   isActive: boolean; // Only one SD can be active at a time
+  bibtex_path?: string | null;
 }
 
 /**
@@ -634,6 +635,7 @@ export interface OEmbedFetchCache {
  * - v30: Removed color column from tasks table
  * - v31: Added cli_authorizations table (replaces shared JSON file)
  * - v38: Added references table for bibliographic reference records
+ * - v39: Added bibtex_path column to storage_dirs
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -641,7 +643,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 38;
+export const SCHEMA_VERSION = 39;
 
 /**
  * SQL schema definitions
@@ -1567,4 +1569,9 @@ export const SCHEMA_SQL = {
     CREATE INDEX IF NOT EXISTS idx_reference_cache_citekey ON reference_cache(sd_id, citekey);
     CREATE INDEX IF NOT EXISTS idx_reference_cache_modified ON reference_cache(modified);
   `,
+
+  /**
+   * v39 migration: Add bibtex_path column to storage_dirs
+   */
+  bibtexMigration: `ALTER TABLE storage_dirs ADD COLUMN bibtex_path TEXT;`,
 };

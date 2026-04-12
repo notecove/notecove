@@ -66,6 +66,12 @@ describe('Feature Flag Handlers', () => {
       profileId: 'test-profile',
       discoverImageAcrossSDs: jest.fn() as any,
       eventBus: { on: jest.fn(), emit: jest.fn() } as any,
+      bibTeXWatcher: {
+        updateWatcher: jest.fn(),
+        triggerExport: jest.fn(),
+        startAll: jest.fn().mockResolvedValue(undefined),
+        stopAll: jest.fn().mockReturnValue(undefined),
+      } as any,
     };
 
     // Capture registered handlers

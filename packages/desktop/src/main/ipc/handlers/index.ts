@@ -69,6 +69,9 @@ import {
   unregisterSmartFolderHandlers,
 } from './smart-folder-handlers';
 import { registerReferenceHandlers, unregisterReferenceHandlers } from './reference-handlers';
+import { registerBibtexHandlers, unregisterBibtexHandlers } from './bibtex-handlers';
+import { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
+import type { SqliteDatabase } from '../../database';
 
 /**
  * Main IPC Handlers class
@@ -93,6 +96,13 @@ export class IPCHandlers {
     const embeddingIndexer = new EmbeddingIndexer(adapter, embedText);
     const semanticSearchService = new SemanticSearchService(adapter, embedText);
 
+    // Initialize BibTeX watcher service
+    const bibTeXWatcher = new BibTeXWatcherService(
+      deps.database as SqliteDatabase,
+      deps.crdtManager
+    );
+    void bibTeXWatcher.startAll();
+
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
     this.ctx = {
@@ -104,6 +114,7 @@ export class IPCHandlers {
       eventBus: new EventBus(),
       embeddingIndexer,
       semanticSearchService,
+      bibTeXWatcher,
     } as HandlerContext;
 
     // Register all handlers
@@ -248,6 +259,7 @@ export class IPCHandlers {
     registerCliIntegrationHandlers(this.ctx);
     registerSmartFolderHandlers(this.ctx);
     registerReferenceHandlers(this.ctx);
+    registerBibtexHandlers(this.ctx);
   }
 
   /**
@@ -255,6 +267,7 @@ export class IPCHandlers {
    * Call this when cleaning up (e.g., for tests)
    */
   destroy(): void {
+    this.ctx.bibTeXWatcher.stopAll();
     unregisterNoteHandlers();
     unregisterNoteEditHandlers();
     unregisterNoteQueryHandlers();
@@ -278,5 +291,6 @@ export class IPCHandlers {
     unregisterCliIntegrationHandlers();
     unregisterSmartFolderHandlers();
     unregisterReferenceHandlers();
+    unregisterBibtexHandlers();
   }
 }

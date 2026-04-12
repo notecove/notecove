@@ -39,6 +39,7 @@ import { cliAuthApi } from './api/cli-auth-api';
 import { cliIntegrationApi } from './api/cli-integration-api';
 import { smartFolderApi } from './api/smart-folder-api';
 import { referenceApi } from './api/reference-api';
+import { bibtexApi } from './api/bibtex-api';
 import { updateApi } from './api/update-api';
 
 // Expose IPC API to renderer
@@ -174,6 +175,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Bibliographic reference operations
   reference: referenceApi,
+
+  // Per-SD BibTeX settings
+  bibtex: bibtexApi,
 
   // Auto-update operations
   update: updateApi,

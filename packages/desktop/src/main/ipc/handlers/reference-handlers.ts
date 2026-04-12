@@ -70,6 +70,7 @@ function handleCreateReference(ctx: HandlerContext) {
       operation: 'create',
       referenceId: input.id,
     });
+    ctx.bibTeXWatcher.triggerExport(sdId);
 
     return refDoc.getRecord()
       ? ({
@@ -110,6 +111,7 @@ function handleUpdateReference(ctx: HandlerContext) {
       operation: 'update',
       referenceId,
     });
+    ctx.bibTeXWatcher.triggerExport(sdId);
   };
 }
 
@@ -124,6 +126,7 @@ function handleDeleteReference(ctx: HandlerContext) {
       operation: 'delete',
       referenceId,
     });
+    ctx.bibTeXWatcher.triggerExport(sdId);
   };
 }
 

@@ -22,6 +22,7 @@ import type { SemanticSearchService } from '../../services/semantic-search';
 import type { EmbeddingIndexer } from '../../services/embedding-indexer';
 import type { CreateWindowOptions as WindowManagerCreateOptions } from '../../window-manager';
 import type { EventBus } from '../../events/event-bus';
+import type { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
 
 /**
  * Callback type for getting deletion logger by SD
@@ -152,4 +153,9 @@ export interface HandlerContext extends HandlerDependencies {
    * oEmbed service for link unfurling (optional - created lazily)
    */
   oembedService?: OEmbedService;
+
+  /**
+   * BibTeX watcher service — watches .bib files and triggers import/export
+   */
+  bibTeXWatcher: BibTeXWatcherService;
 }

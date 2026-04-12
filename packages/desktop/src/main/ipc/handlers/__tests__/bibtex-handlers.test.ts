@@ -1,0 +1,216 @@
+/**
+ * BibTeX IPC Handler Tests
+ *
+ * Tests for per-SD BibTeX settings: getSettings and setSettings.
+ */
+
+import type { HandlerContext } from '../types';
+
+// Mock electron
+jest.mock('electron', () => ({
+  ipcMain: {
+    handle: jest.fn(),
+    removeHandler: jest.fn(),
+  },
+}));
+
+import { ipcMain } from 'electron';
+import { registerBibtexHandlers, unregisterBibtexHandlers } from '../bibtex-handlers';
+
+// ============================================================
+// Context factory
+// ============================================================
+
+function createMockContext(rows: Record<string, unknown>[] = []): {
+  ctx: HandlerContext;
+  adapter: {
+    get: jest.Mock;
+    exec: jest.Mock;
+  };
+} {
+  const adapter = {
+    get: jest.fn().mockResolvedValue(rows[0] ?? null),
+    exec: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const database = {
+    getAdapter: jest.fn().mockReturnValue(adapter),
+  };
+
+  const ctx = {
+    database,
+    crdtManager: {},
+    storageManager: {},
+    broadcastToAll: jest.fn(),
+    configManager: {},
+    diagnosticsManager: {},
+    profileId: 'test-profile',
+    createWindow: jest.fn(),
+    discoverImageAcrossSDs: jest.fn(),
+    bibTeXWatcher: {
+      updateWatcher: jest.fn(),
+      triggerExport: jest.fn(),
+      startAll: jest.fn().mockResolvedValue(undefined),
+      stopAll: jest.fn().mockReturnValue(undefined),
+    },
+  } as unknown as HandlerContext;
+
+  return { ctx, adapter };
+}
+
+// ============================================================
+// Helper to retrieve registered handler by channel name
+// ============================================================
+
+function getRegisteredHandler(channel: string): (...args: unknown[]) => Promise<unknown> {
+  const calls = (ipcMain.handle as jest.Mock).mock.calls;
+  const match = calls.find((call: unknown[]) => call[0] === channel);
+  if (!match) {
+    throw new Error(`No handler registered for channel: ${channel}`);
+  }
+  return match[1] as (...args: unknown[]) => Promise<unknown>;
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+describe('BibtexHandlers', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  // ----------------------------------------------------------
+  // Registration / unregistration
+  // ----------------------------------------------------------
+
+  describe('registerBibtexHandlers', () => {
+    it('registers all expected IPC channels', () => {
+      const { ctx } = createMockContext();
+      registerBibtexHandlers(ctx);
+
+      expect(ipcMain.handle).toHaveBeenCalledWith('bibtex:getSettings', expect.any(Function));
+      expect(ipcMain.handle).toHaveBeenCalledWith('bibtex:setSettings', expect.any(Function));
+    });
+  });
+
+  describe('unregisterBibtexHandlers', () => {
+    it('unregisters all IPC channels', () => {
+      unregisterBibtexHandlers();
+
+      expect(ipcMain.removeHandler).toHaveBeenCalledWith('bibtex:getSettings');
+      expect(ipcMain.removeHandler).toHaveBeenCalledWith('bibtex:setSettings');
+    });
+  });
+
+  // ----------------------------------------------------------
+  // bibtex:getSettings
+  // ----------------------------------------------------------
+
+  describe('bibtex:getSettings', () => {
+    it('returns { bibPath: null } when no path is set', async () => {
+      const { ctx } = createMockContext([{ bibtex_path: null }]);
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:getSettings');
+      const result = await handler({} as unknown, 'sd-1');
+
+      expect(result).toEqual({ bibPath: null });
+    });
+
+    it('returns { bibPath: null } when SD row not found', async () => {
+      const { ctx } = createMockContext([]);
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:getSettings');
+      const result = await handler({} as unknown, 'sd-1');
+
+      expect(result).toEqual({ bibPath: null });
+    });
+
+    it('returns the bib path when one is set', async () => {
+      const { ctx } = createMockContext([{ bibtex_path: '/path/to/refs.bib' }]);
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:getSettings');
+      const result = await handler({} as unknown, 'sd-1');
+
+      expect(result).toEqual({ bibPath: '/path/to/refs.bib' });
+    });
+
+    it('queries with the correct SQL and sdId', async () => {
+      const { ctx, adapter } = createMockContext([{ bibtex_path: null }]);
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:getSettings');
+      await handler({} as unknown, 'sd-abc');
+
+      expect(adapter.get).toHaveBeenCalledWith(
+        'SELECT bibtex_path FROM storage_dirs WHERE id = ?',
+        ['sd-abc']
+      );
+    });
+  });
+
+  // ----------------------------------------------------------
+  // bibtex:setSettings
+  // ----------------------------------------------------------
+
+  describe('bibtex:setSettings', () => {
+    it('calls the correct UPDATE query with the bib path', async () => {
+      const { ctx, adapter } = createMockContext();
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:setSettings');
+      await handler({} as unknown, 'sd-1', '/some/path.bib');
+
+      expect(adapter.exec).toHaveBeenCalledWith(
+        'UPDATE storage_dirs SET bibtex_path = ? WHERE id = ?',
+        ['/some/path.bib', 'sd-1']
+      );
+    });
+
+    it('calls the correct UPDATE query with null to clear the path', async () => {
+      const { ctx, adapter } = createMockContext();
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:setSettings');
+      await handler({} as unknown, 'sd-1', null);
+
+      expect(adapter.exec).toHaveBeenCalledWith(
+        'UPDATE storage_dirs SET bibtex_path = ? WHERE id = ?',
+        [null, 'sd-1']
+      );
+    });
+
+    it('returns undefined (void)', async () => {
+      const { ctx } = createMockContext();
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:setSettings');
+      const result = await handler({} as unknown, 'sd-1', '/path.bib');
+
+      expect(result).toBeUndefined();
+    });
+
+    it('calls updateWatcher with sdId and new bibPath', async () => {
+      const { ctx } = createMockContext();
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:setSettings');
+      await handler({} as unknown, 'sd-1', '/new/path.bib');
+
+      expect(ctx.bibTeXWatcher.updateWatcher).toHaveBeenCalledWith('sd-1', '/new/path.bib');
+    });
+
+    it('calls updateWatcher with null when clearing the path', async () => {
+      const { ctx } = createMockContext();
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:setSettings');
+      await handler({} as unknown, 'sd-1', null);
+
+      expect(ctx.bibTeXWatcher.updateWatcher).toHaveBeenCalledWith('sd-1', null);
+    });
+  });
+});
