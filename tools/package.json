@@ -1,6 +1,6 @@
 {
   "name": "@notecove/tools",
-  "version": "0.3.14",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Build tools and scripts for NoteCove",

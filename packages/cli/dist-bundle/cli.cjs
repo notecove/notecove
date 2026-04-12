@@ -51587,7 +51587,7 @@ var REMOTE_WRAPPER = `${REMOTE_LIB_DIR}/notecove`;
 var REMOTE_BUNDLE = `${REMOTE_LIB_DIR}/cli.cjs`;
 
 // src/version.ts
-var CLI_VERSION = "0.3.14";
+var CLI_VERSION = "1.0.0";
 
 // src/commands/serve.ts
 function getRemotePaths(platform, instanceId, homeDir = "~") {
