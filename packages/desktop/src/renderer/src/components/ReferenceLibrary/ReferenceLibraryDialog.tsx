@@ -8,27 +8,35 @@
  * Opened via Cmd+Shift+R or from the BibTeX settings tab.
  */
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   Dialog,
   DialogTitle,
   DialogContent,
+  DialogActions,
   Box,
   TextField,
   Typography,
   List,
+  ListItem,
   ListItemButton,
   Divider,
   IconButton,
   Chip,
   Link,
   InputAdornment,
+  Button,
+  Tooltip,
+  Alert,
 } from '@mui/material';
 import {
   Close as CloseIcon,
   Search as SearchIcon,
   MenuBook as ReferenceIcon,
   ArrowBack as BackIcon,
+  Delete as DeleteIcon,
+  CleaningServices as DedupeIcon,
+  Warning as WarningIcon,
 } from '@mui/icons-material';
 import type { ReferenceCacheData } from '../../types/electron/reference-types';
 
@@ -52,15 +60,119 @@ function authorsDisplay(authors: string[]): string {
   return `${authors[0]}, et al.`;
 }
 
+/** Compute which ref IDs are duplicates (not the keeper) and which are keepers. */
+function computeDedupPlan(references: ReferenceCacheData[]): {
+  toDelete: ReferenceCacheData[];
+  toKeep: Set<string>; // IDs of the keeper per citekey group
+  dupCitekeys: Set<string>; // citekeys that have duplicates
+} {
+  const groups = new Map<string, ReferenceCacheData[]>();
+  for (const ref of references) {
+    const g = groups.get(ref.citekey) ?? [];
+    g.push(ref);
+    groups.set(ref.citekey, g);
+  }
+  const toDelete: ReferenceCacheData[] = [];
+  const toKeep = new Set<string>();
+  const dupCitekeys = new Set<string>();
+  for (const group of groups.values()) {
+    if (group.length <= 1) continue;
+    dupCitekeys.add(group[0]!.citekey);
+    // Sort by modified desc — most recent survives
+    const sorted = [...group].sort((a, b) => b.modified - a.modified);
+    toKeep.add(sorted[0]!.id);
+    for (const ref of sorted.slice(1)) toDelete.push(ref);
+  }
+  return { toDelete, toKeep, dupCitekeys };
+}
+
+// ─── Dedup Confirmation Dialog ────────────────────────────────────────────────
+
+interface DedupConfirmDialogProps {
+  toDelete: ReferenceCacheData[];
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+const DedupConfirmDialog: React.FC<DedupConfirmDialogProps> = ({
+  toDelete,
+  onConfirm,
+  onCancel,
+}) => (
+  <Dialog open onClose={onCancel} maxWidth="sm" fullWidth>
+    <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <WarningIcon color="warning" fontSize="small" />
+      Remove Duplicate References
+    </DialogTitle>
+    <DialogContent>
+      <Typography variant="body2" sx={{ mb: 2 }}>
+        The following {toDelete.length} reference{toDelete.length !== 1 ? 's' : ''} will be
+        permanently deleted. For each citekey the most recently modified entry is kept.
+      </Typography>
+      <List dense disablePadding>
+        {toDelete.map((ref, i) => {
+          const authors = parseAuthors(ref.authorsJson);
+          const meta = [authorsDisplay(authors), ref.year != null ? String(ref.year) : null]
+            .filter(Boolean)
+            .join(', ');
+          return (
+            <React.Fragment key={ref.id}>
+              {i > 0 && <Divider component="li" />}
+              <ListItem sx={{ py: 0.75, px: 0, alignItems: 'flex-start' }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  >
+                    {ref.title || `@${ref.citekey}`}
+                  </Typography>
+                  {meta && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                      {meta}
+                    </Typography>
+                  )}
+                  <Typography variant="caption" color="text.secondary">
+                    Modified: {new Date(ref.modified).toLocaleString()}
+                  </Typography>
+                </Box>
+                <Chip
+                  label={`@${ref.citekey}`}
+                  size="small"
+                  variant="outlined"
+                  color="warning"
+                  sx={{ ml: 1, fontFamily: 'monospace', fontSize: '0.7rem', flexShrink: 0 }}
+                />
+              </ListItem>
+            </React.Fragment>
+          );
+        })}
+      </List>
+    </DialogContent>
+    <DialogActions>
+      <Button onClick={onCancel}>Cancel</Button>
+      <Button onClick={onConfirm} color="error" variant="contained">
+        Delete {toDelete.length} reference{toDelete.length !== 1 ? 's' : ''}
+      </Button>
+    </DialogActions>
+  </Dialog>
+);
+
 // ─── Detail View ─────────────────────────────────────────────────────────────
 
 interface ReferenceDetailProps {
-  ref: ReferenceCacheData;
+  reference: ReferenceCacheData;
+  isDuplicate: boolean;
   onBack: () => void;
+  onDelete: (ref: ReferenceCacheData) => void;
 }
 
-const ReferenceDetail: React.FC<ReferenceDetailProps> = ({ ref, onBack }) => {
-  const authors = parseAuthors(ref.authorsJson);
+const ReferenceDetail: React.FC<ReferenceDetailProps> = ({
+  reference,
+  isDuplicate,
+  onBack,
+  onDelete,
+}) => {
+  const authors = parseAuthors(reference.authorsJson);
 
   return (
     <Box sx={{ p: 2 }}>
@@ -68,17 +180,33 @@ const ReferenceDetail: React.FC<ReferenceDetailProps> = ({ ref, onBack }) => {
         <IconButton size="small" onClick={onBack} aria-label="Back to list">
           <BackIcon fontSize="small" />
         </IconButton>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
           Back to list
         </Typography>
+        <Tooltip title="Delete reference">
+          <IconButton
+            size="small"
+            color="error"
+            onClick={() => onDelete(reference)}
+            aria-label="Delete reference"
+          >
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </Box>
 
+      {isDuplicate && (
+        <Alert severity="warning" sx={{ mb: 1.5 }}>
+          This citekey has duplicates in the library.
+        </Alert>
+      )}
+
       <Typography variant="h6" sx={{ lineHeight: 1.3, mb: 1 }}>
-        {ref.title || `@${ref.citekey}`}
+        {reference.title || `@${reference.citekey}`}
       </Typography>
 
       <Chip
-        label={`@${ref.citekey}`}
+        label={`@${reference.citekey}`}
         size="small"
         variant="outlined"
         color="info"
@@ -91,34 +219,40 @@ const ReferenceDetail: React.FC<ReferenceDetailProps> = ({ ref, onBack }) => {
         </Typography>
       )}
 
-      {(ref.year != null || ref.journal) && (
+      {(reference.year != null || reference.journal) && (
         <Typography variant="body2" color="text.secondary" fontStyle="italic" sx={{ mb: 1 }}>
-          {[ref.journal, ref.year != null ? String(ref.year) : null].filter(Boolean).join(' · ')}
+          {[reference.journal, reference.year != null ? String(reference.year) : null]
+            .filter(Boolean)
+            .join(' · ')}
         </Typography>
       )}
 
-      {ref.abstract && (
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+        Modified: {new Date(reference.modified).toLocaleString()}
+      </Typography>
+
+      {reference.abstract && (
         <>
           <Divider sx={{ my: 1.5 }} />
           <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
-            {ref.abstract}
+            {reference.abstract}
           </Typography>
         </>
       )}
 
-      {(ref.doi || ref.url) && (
+      {(reference.doi || reference.url) && (
         <>
           <Divider sx={{ my: 1.5 }} />
-          {ref.doi ? (
+          {reference.doi ? (
             <Typography variant="body2">
               <Link
                 component="button"
                 underline="hover"
                 onClick={() => {
-                  void window.electronAPI.shell.openExternal(`https://doi.org/${ref.doi}`);
+                  void window.electronAPI.shell.openExternal(`https://doi.org/${reference.doi}`);
                 }}
               >
-                doi:{ref.doi}
+                doi:{reference.doi}
               </Link>
             </Typography>
           ) : (
@@ -127,10 +261,10 @@ const ReferenceDetail: React.FC<ReferenceDetailProps> = ({ ref, onBack }) => {
                 component="button"
                 underline="hover"
                 onClick={() => {
-                  void window.electronAPI.shell.openExternal(ref.url);
+                  void window.electronAPI.shell.openExternal(reference.url);
                 }}
               >
-                {ref.url}
+                {reference.url}
               </Link>
             </Typography>
           )}
@@ -150,6 +284,7 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
   const [references, setReferences] = useState<ReferenceCacheData[]>([]);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<ReferenceCacheData | null>(null);
+  const [dedupConfirm, setDedupConfirm] = useState(false);
 
   useEffect(() => {
     if (!open || !sdId) {
@@ -162,6 +297,27 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
       .listBySD(sdId)
       .then((refs) => setReferences(refs.filter((r) => !r.deleted)));
   }, [open, sdId]);
+
+  const handleDelete = useCallback(
+    async (ref: ReferenceCacheData) => {
+      if (!sdId) return;
+      await window.electronAPI.reference.delete(sdId, ref.id);
+      setReferences((prev) => prev.filter((r) => r.id !== ref.id));
+      setSelected(null);
+    },
+    [sdId]
+  );
+
+  const { toDelete, dupCitekeys } = useMemo(() => computeDedupPlan(references), [references]);
+
+  const handleDedupConfirm = useCallback(async () => {
+    if (!sdId) return;
+    setDedupConfirm(false);
+    await Promise.all(toDelete.map((ref) => window.electronAPI.reference.delete(sdId, ref.id)));
+    const deletedIds = new Set(toDelete.map((r) => r.id));
+    setReferences((prev) => prev.filter((r) => !deletedIds.has(r.id)));
+    if (selected && deletedIds.has(selected.id)) setSelected(null);
+  }, [sdId, toDelete, selected]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -178,112 +334,156 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
   }, [references, query]);
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pb: 1 }}>
-        <ReferenceIcon fontSize="small" color="action" />
-        <Box sx={{ flex: 1 }}>
-          Reference Library
-          {references.length > 0 && (
-            <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-              {references.length} reference{references.length !== 1 ? 's' : ''}
-            </Typography>
-          )}
-        </Box>
-        <IconButton size="small" onClick={onClose} edge="end">
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-
-      <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column', minHeight: 400 }}>
-        {selected ? (
-          <ReferenceDetail ref={selected} onBack={() => setSelected(null)} />
-        ) : (
-          <>
-            <Box sx={{ px: 2, pt: 1, pb: 1.5 }}>
-              <TextField
-                fullWidth
-                size="small"
-                placeholder="Search by title, author, citekey, year…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                autoFocus
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon fontSize="small" color="action" />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Box>
-
-            {filtered.length === 0 ? (
-              <Box
-                sx={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  p: 4,
-                }}
-              >
-                <Typography variant="body2" color="text.secondary">
-                  {references.length === 0
-                    ? 'No references in this storage directory.'
-                    : 'No matches for your search.'}
-                </Typography>
-              </Box>
-            ) : (
-              <List dense disablePadding sx={{ overflow: 'auto', flex: 1 }}>
-                {filtered.map((ref, i) => {
-                  const authors = parseAuthors(ref.authorsJson);
-                  const meta = [authorsDisplay(authors), ref.year != null ? String(ref.year) : null]
-                    .filter(Boolean)
-                    .join(', ');
-                  return (
-                    <React.Fragment key={ref.id}>
-                      {i > 0 && <Divider component="li" />}
-                      <ListItemButton
-                        onClick={() => setSelected(ref)}
-                        sx={{ py: 1, px: 2, alignItems: 'flex-start' }}
-                      >
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Typography
-                            variant="body2"
-                            fontWeight={500}
-                            sx={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {ref.title || `@${ref.citekey}`}
-                          </Typography>
-                          {meta && (
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{ display: 'block' }}
-                            >
-                              {meta}
-                            </Typography>
-                          )}
-                        </Box>
-                        <Chip
-                          label={`@${ref.citekey}`}
-                          size="small"
-                          variant="outlined"
-                          sx={{ ml: 1, fontFamily: 'monospace', fontSize: '0.7rem', flexShrink: 0 }}
-                        />
-                      </ListItemButton>
-                    </React.Fragment>
-                  );
-                })}
-              </List>
+    <>
+      <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pb: 1 }}>
+          <ReferenceIcon fontSize="small" color="action" />
+          <Box sx={{ flex: 1 }}>
+            Reference Library
+            {references.length > 0 && (
+              <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                {references.length} reference{references.length !== 1 ? 's' : ''}
+              </Typography>
             )}
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+          </Box>
+          {toDelete.length > 0 && (
+            <Tooltip title="Review and remove duplicate citekeys">
+              <Button
+                size="small"
+                color="warning"
+                startIcon={<DedupeIcon fontSize="small" />}
+                onClick={() => setDedupConfirm(true)}
+                sx={{ mr: 0.5 }}
+              >
+                {toDelete.length} duplicate{toDelete.length !== 1 ? 's' : ''}
+              </Button>
+            </Tooltip>
+          )}
+          <IconButton size="small" onClick={onClose} edge="end">
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column', minHeight: 400 }}>
+          {selected ? (
+            <ReferenceDetail
+              reference={selected}
+              isDuplicate={dupCitekeys.has(selected.citekey)}
+              onBack={() => setSelected(null)}
+              onDelete={(ref) => void handleDelete(ref)}
+            />
+          ) : (
+            <>
+              <Box sx={{ px: 2, pt: 1, pb: 1.5 }}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Search by title, author, citekey, year…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  autoFocus
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon fontSize="small" color="action" />
+                      </InputAdornment>
+                    ),
+                  }}
+                />
+              </Box>
+
+              {filtered.length === 0 ? (
+                <Box
+                  sx={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    p: 4,
+                  }}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {references.length === 0
+                      ? 'No references in this storage directory.'
+                      : 'No matches for your search.'}
+                  </Typography>
+                </Box>
+              ) : (
+                <List dense disablePadding sx={{ overflow: 'auto', flex: 1 }}>
+                  {filtered.map((ref, i) => {
+                    const authors = parseAuthors(ref.authorsJson);
+                    const meta = [
+                      authorsDisplay(authors),
+                      ref.year != null ? String(ref.year) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ');
+                    const isDup = dupCitekeys.has(ref.citekey);
+                    return (
+                      <React.Fragment key={ref.id}>
+                        {i > 0 && <Divider component="li" />}
+                        <ListItemButton
+                          onClick={() => setSelected(ref)}
+                          sx={{ py: 1, px: 2, alignItems: 'flex-start' }}
+                        >
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography
+                              variant="body2"
+                              fontWeight={500}
+                              sx={{
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {ref.title || `@${ref.citekey}`}
+                            </Typography>
+                            {meta && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{ display: 'block' }}
+                              >
+                                {meta}
+                              </Typography>
+                            )}
+                          </Box>
+                          <Box sx={{ display: 'flex', gap: 0.5, ml: 1, flexShrink: 0 }}>
+                            {isDup && (
+                              <Chip
+                                label="dup"
+                                size="small"
+                                color="warning"
+                                variant="outlined"
+                                icon={<WarningIcon />}
+                                sx={{ fontSize: '0.65rem', height: 20 }}
+                              />
+                            )}
+                            <Chip
+                              label={`@${ref.citekey}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }}
+                            />
+                          </Box>
+                        </ListItemButton>
+                      </React.Fragment>
+                    );
+                  })}
+                </List>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {dedupConfirm && (
+        <DedupConfirmDialog
+          toDelete={toDelete}
+          onConfirm={() => void handleDedupConfirm()}
+          onCancel={() => setDedupConfirm(false)}
+        />
+      )}
+    </>
   );
 };

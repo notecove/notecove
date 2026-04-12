@@ -129,7 +129,9 @@ describe('BibtexHandlers', () => {
     });
 
     it('returns the bib path when one is set', async () => {
-      const { ctx } = createMockContext([{ bibtex_path: '/path/to/refs.bib', citation_style: null }]);
+      const { ctx } = createMockContext([
+        { bibtex_path: '/path/to/refs.bib', citation_style: null },
+      ]);
       registerBibtexHandlers(ctx);
 
       const handler = getRegisteredHandler('bibtex:getSettings');
