@@ -38424,6 +38424,40 @@ var APIClient = class {
     const response = await this.request("GET", `/cli/search?${queryString}`);
     return response.results;
   }
+  /**
+   * Advanced search using a FilterConfig + SortConfig. Supports semantic search,
+   * date filters, tag filters, task-specific filters, etc.
+   */
+  async searchAdvanced(filter, sort, options) {
+    return this.request("POST", "/cli/search/advanced", {
+      filter,
+      sort,
+      ...options?.limit !== void 0 && { limit: options.limit },
+      ...options?.offset !== void 0 && options.offset > 0 && { offset: options.offset },
+      ...options?.projectSlugs && { projectSlugs: options.projectSlugs }
+    });
+  }
+  /**
+   * Find notes and tasks semantically similar to the given note.
+   */
+  async findSimilarNotes(noteId, limit) {
+    const query = limit !== void 0 ? `?limit=${limit}` : "";
+    return this.request(
+      "GET",
+      `/cli/notes/${noteId}/similar${query}`
+    );
+  }
+  /**
+   * Find notes and tasks semantically similar to the given task (by noteId/taskId).
+   * Slug resolution is done client-side before calling this method.
+   */
+  async findSimilarTasks(taskId, limit) {
+    const query = limit !== void 0 ? `?limit=${limit}` : "";
+    return this.request(
+      "GET",
+      `/cli/tasks/${taskId}/similar${query}`
+    );
+  }
   // Open operations (Phase 9.2.3)
   async openNote(noteId, headingId, noteOnly = false) {
     return this.request("POST", "/cli/open", {
@@ -38462,6 +38496,139 @@ var APIClient = class {
   }
   async reindexIndexes() {
     return this.request("POST", "/cli/tools/reindex-indexes");
+  }
+  // Temporal analytics (TIE Phase 1+2)
+  async recentNotes(options) {
+    const params = new URLSearchParams();
+    if (options?.days !== void 0) params.set("days", String(options.days));
+    if (options?.limit !== void 0) params.set("limit", String(options.limit));
+    if (options?.cold) params.set("cold", "true");
+    if (options?.coldDays !== void 0) params.set("cold_days", String(options.coldDays));
+    const query = params.toString();
+    return this.request(
+      "GET",
+      query ? `/cli/notes/recent?${query}` : "/cli/notes/recent"
+    );
+  }
+  async recentTasks(options) {
+    const params = new URLSearchParams();
+    if (options?.days !== void 0) params.set("days", String(options.days));
+    if (options?.limit !== void 0) params.set("limit", String(options.limit));
+    if (options?.cold) params.set("cold", "true");
+    if (options?.coldDays !== void 0) params.set("cold_days", String(options.coldDays));
+    const query = params.toString();
+    return this.request(
+      "GET",
+      query ? `/cli/tasks/recent?${query}` : "/cli/tasks/recent"
+    );
+  }
+  async recent(options) {
+    const params = new URLSearchParams();
+    if (options?.days !== void 0) params.set("days", String(options.days));
+    if (options?.limit !== void 0) params.set("limit", String(options.limit));
+    if (options?.cold) params.set("cold", "true");
+    if (options?.coldDays !== void 0) params.set("cold_days", String(options.coldDays));
+    const query = params.toString();
+    return this.request(
+      "GET",
+      query ? `/cli/recent?${query}` : "/cli/recent"
+    );
+  }
+  /**
+   * Get recent events from the ring buffer (non-streaming REST endpoint).
+   * Suitable for polling and MCP tool use.
+   *
+   * @param opts.since - only return events with seq > this value (default: 0 = all buffered)
+   * @param opts.limit - max number of events to return (default: 100)
+   * @param opts.types - comma-separated event type patterns (same format as SSE endpoint)
+   */
+  async getRecentEvents(opts = {}) {
+    const params = new URLSearchParams();
+    if (opts.since !== void 0) params.set("since", String(opts.since));
+    if (opts.limit !== void 0) params.set("limit", String(opts.limit));
+    if (opts.types) params.set("types", opts.types);
+    const query = params.toString();
+    return this.request("GET", query ? `/cli/events/recent?${query}` : "/cli/events/recent");
+  }
+  /**
+   * Subscribe to the SSE events stream.
+   *
+   * Opens a persistent HTTP connection to GET /cli/events and parses incoming
+   * SSE frames. Calls `callback` for each complete event frame.
+   *
+   * The returned Promise resolves when the connection closes (either by the
+   * server or because the AbortSignal was aborted).
+   *
+   * @param opts.types - comma-separated event type patterns (e.g. "task.*,note.created")
+   * @param opts.detail - "minimal" (default) or "full" (includes DB snapshot)
+   * @param opts.lastEventId - SSE cursor to resume from (Last-Event-ID header)
+   * @param callback - called for each received { id?, data } SSE frame
+   * @param signal - optional AbortSignal to tear down the connection
+   */
+  streamEvents(opts, callback, signal) {
+    return new Promise((resolve, reject) => {
+      const params = new URLSearchParams();
+      if (opts.types) params.set("types", opts.types);
+      if (opts.detail) params.set("detail", opts.detail);
+      const query = params.toString();
+      const path14 = query ? `/cli/events?${query}` : "/cli/events";
+      const headers = {
+        Accept: "text/event-stream",
+        ...this.config ? { Authorization: `Bearer ${this.config.sharedSecret}` } : {},
+        ...opts.lastEventId !== void 0 ? { "Last-Event-ID": opts.lastEventId } : {}
+      };
+      const req = import_http.default.request(
+        { socketPath: this.socketPath, path: path14, method: "GET", headers },
+        (res) => {
+          if (res.statusCode !== 200) {
+            const chunks = [];
+            res.on("data", (c) => chunks.push(c));
+            res.on("end", () => {
+              const body = Buffer.concat(chunks).toString();
+              let msg = `Request failed: ${res.statusCode}`;
+              try {
+                const parsed = JSON.parse(body);
+                if (typeof parsed.error === "string") msg = parsed.error;
+              } catch {
+              }
+              reject(new Error(msg));
+            });
+            return;
+          }
+          let buf = "";
+          let currentId;
+          let currentData;
+          res.on("data", (chunk) => {
+            buf += chunk.toString();
+            const lines = buf.split("\n");
+            buf = lines.pop() ?? "";
+            for (const line of lines) {
+              if (line.startsWith("id: ")) {
+                currentId = line.slice(4);
+              } else if (line.startsWith("data: ")) {
+                currentData = line.slice(6);
+              } else if (line === "") {
+                if (currentData !== void 0) {
+                  callback({ id: currentId, data: currentData });
+                }
+                currentId = void 0;
+                currentData = void 0;
+              }
+            }
+          });
+          res.on("end", resolve);
+          res.on("error", reject);
+        }
+      );
+      req.on("error", (err) => reject(new Error(`Connection failed: ${err.message}`)));
+      if (signal) {
+        signal.addEventListener("abort", () => {
+          req.destroy();
+          resolve();
+        });
+      }
+      req.end();
+    });
   }
   // Note history operations
   async getNoteHistorySessions(noteId) {
@@ -38516,7 +38683,7 @@ function createInitCommand() {
   return new Command("init").description("Initialize CLI access for this directory").requiredOption("--profile <id>", "Profile ID to connect to").option(
     "--global",
     "Write config to ~/.config/notecove/.notecove (for Claude Desktop extensions and global use)"
-  ).option("--tasks-project <slug...>", "Project slug prefix(es) to authorize (repeatable)").option("--all-tasks", "Authorize access to all projects").option("--notes", "Request access to notes (SD-scoped to authorized projects)").option("--all-notes", "Request access to all notes across all SDs").option("--sd-admin", "Request permission to create, rename, and remove storage directories").option(
+  ).option("--tasks-project <slug...>", "Project slug prefix(es) to authorize (repeatable)").option("--all-tasks", "Authorize access to all projects").option("--notes", "Request access to notes (SD-scoped to authorized projects)").option("--all-notes", "Request access to all notes across all SDs").option("--sd-admin", "Request permission to create, rename, and remove storage directories").option("--events", "Request permission to subscribe to the SSE events stream").option(
     "--sd <id...>",
     "Restrict notes access to specific storage directory ID(s) (repeatable, requires --notes)"
   ).option(
@@ -38534,10 +38701,10 @@ function createInitCommand() {
         console.error(source_default.red("Error: cannot use --tasks-project and --all-tasks together"));
         process.exit(1);
       }
-      if (!options.tasksProject && !options.allTasks && !options.notes && !options.allNotes && !options.sdAdmin) {
+      if (!options.tasksProject && !options.allTasks && !options.notes && !options.allNotes && !options.sdAdmin && !options.events) {
         console.error(
           source_default.red(
-            "Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, or --sd-admin"
+            "Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, --sd-admin, or --events"
           )
         );
         process.exit(1);
@@ -38561,7 +38728,8 @@ function createInitCommand() {
       const scope = {
         projects: options.allTasks ? { mode: "all", allowedSlugs: [] } : { mode: "allowlist", allowedSlugs: options.tasksProject ?? [] },
         storage: buildStorageAccess(options),
-        sdAdmin: options.sdAdmin
+        sdAdmin: options.sdAdmin,
+        events: options.events ? { subscribe: true } : void 0
       };
       try {
         const existing = findNotecoveConfig();
@@ -38589,6 +38757,9 @@ function createInitCommand() {
 Requesting access to ${projectDesc}...`);
       if (scope.storage.mode !== "none") {
         console.log(source_default.dim(`  Notes access: ${describeStorageAccess(scope)}`));
+      }
+      if (scope.events?.subscribe) {
+        console.log(source_default.dim("  Events: SSE stream subscription"));
       }
       console.log(source_default.dim("Please approve in the Notecove app."));
       const client = new APIClient(instance.socketPath);
@@ -38656,6 +38827,9 @@ ${errMsg}`));
       if (scope.storage.mode !== "none") {
         console.log(`  Notes: ${describeStorageAccess(scope)}`);
       }
+      if (scope.events?.subscribe) {
+        console.log(`  Events: SSE stream subscription`);
+      }
       console.log(`
 You can now use commands like:`);
       if (options.tasksProject || options.allTasks) {
@@ -38665,6 +38839,9 @@ You can now use commands like:`);
       if (scope.storage.mode !== "none") {
         console.log(`  notecove note list`);
         console.log(`  notecove note create --content "Hello"`);
+      }
+      if (scope.events?.subscribe) {
+        console.log(`  notecove events`);
       }
     }
   );
@@ -39309,6 +39486,7 @@ var AppStateKey;
   AppStateKey2["AcceptedTermsVersion"] = "acceptedTermsVersion";
   AppStateKey2["RecentlyOpened"] = "recentlyOpened";
   AppStateKey2["ShowOutlineToc"] = "showOutlineToc";
+  AppStateKey2["SemanticSearchEnabled"] = "semanticSearchEnabled";
 })(AppStateKey || (AppStateKey = {}));
 
 // ../shared/dist/esm/database/types.js
@@ -49750,8 +49928,140 @@ function createInboundLinksCommand() {
   });
 }
 
+// src/commands/task/recent.ts
+function formatTasksList(tasks, label) {
+  if (tasks.length === 0) return "";
+  const lines = [`## ${label}
+`];
+  for (const task of tasks) {
+    const date5 = new Date(task.modified).toLocaleDateString();
+    const slugStr = task.slug?.full ? `${task.slug.full} \u2014 ` : "";
+    const stateStr = task.stateName ? ` [${task.stateName}]` : "";
+    lines.push(`- ${slugStr}**${task.title}**${stateStr} (modified: ${date5})`);
+    lines.push(`  ID: ${task.id}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+function createRecentCommand() {
+  return new Command("recent").description(
+    "Show recently modified (hot) or long-idle (cold) tasks. Defaults to hot mode (last 7 days)."
+  ).option("--hot", "Show recently modified tasks (default if no mode flag)").option("--cold", "Show cold tasks (not modified in --cold-days days)").option("--hot-days <n>", "Hot threshold in days (default: 7)", (v) => parseInt(v, 10), 7).option("--cold-days <n>", "Cold threshold in days (default: 30)", (v) => parseInt(v, 10), 30).option("--limit <n>", "Max results per mode (default: 20)", (v) => parseInt(v, 10), 20).option("--json", "Output raw JSON").action(async (options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const showHot = options.hot === true || !options.cold;
+    const showCold = options.cold === true;
+    try {
+      let hotTasks = [];
+      let coldTasks = [];
+      if (showHot) {
+        const result = await client.recentTasks({
+          days: options.hotDays,
+          limit: options.limit
+        });
+        hotTasks = result.tasks;
+      }
+      if (showCold) {
+        const result = await client.recentTasks({
+          cold: true,
+          coldDays: options.coldDays,
+          limit: options.limit
+        });
+        coldTasks = result.tasks;
+      }
+      if (options.json) {
+        if (showHot && showCold) {
+          console.log(JSON.stringify({ hot: hotTasks, cold: coldTasks }, null, 2));
+        } else {
+          console.log(JSON.stringify(showHot ? hotTasks : coldTasks, null, 2));
+        }
+        return;
+      }
+      const sections = [];
+      if (showHot) {
+        const label = `Recently Modified Tasks (last ${options.hotDays} days)`;
+        const section = formatTasksList(hotTasks, label);
+        if (section) sections.push(section);
+      }
+      if (showCold) {
+        const label = `Cold Tasks (not modified in ${options.coldDays} days)`;
+        const section = formatTasksList(coldTasks, label);
+        if (section) sections.push(section);
+      }
+      if (sections.length === 0) {
+        console.log(source_default.dim("No results."));
+        return;
+      }
+      console.log(sections.join("\n"));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to get recent tasks:"), message);
+      process.exit(1);
+    }
+  });
+}
+var recentCommand = createRecentCommand();
+
+// src/commands/task/similar.ts
+function formatSimilarResults(results) {
+  results.forEach((result, index) => {
+    const rank = source_default.dim(`${index + 1}.`);
+    const score = source_default.dim(`(score: ${result.score.toFixed(3)})`);
+    const typeLabel = result.task ? source_default.green("[Task]") : source_default.blue("[Note]");
+    const titleLine = `${rank} ${typeLabel} ${source_default.bold(result.title)} ${score}`;
+    console.log(titleLine);
+    if (result.task) {
+      console.log(source_default.dim(`   Task: ${result.task.slug}`));
+    } else {
+      console.log(source_default.dim(`   ID: ${result.noteId.substring(0, 8)}`));
+    }
+    if (result.heading) {
+      console.log(source_default.dim(`   Section: ${result.heading}`));
+    }
+    console.log("");
+  });
+}
+function createTaskSimilarCommand() {
+  return new Command("similar").description("Find notes and tasks semantically similar to a given task").argument("[slug]", "Task slug (e.g., ABC-123) or ID").option("--limit <n>", "Max results (default: 10)", (v) => parseInt(v, 10)).option("--project <slug>", "Project slug prefix").option("--json", "Output raw JSON").action(
+    async (slug, options) => {
+      if (!slug) {
+        console.error("error: missing required argument 'slug'");
+        process.exit(1);
+      }
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      const projectSlug = getProjectSlug(config3, options.project);
+      try {
+        const taskId = await resolveSlugOrExit(client, slug, projectSlug);
+        const response = await client.findSimilarTasks(taskId, options.limit);
+        const results = response.results;
+        if (options.json) {
+          console.log(JSON.stringify(results, null, 2));
+          return;
+        }
+        if (results.length === 0) {
+          console.log(source_default.dim("No similar notes or tasks found."));
+          return;
+        }
+        console.log(source_default.bold(`
+Similar to task ${slug}:
+`));
+        formatSimilarResults(results);
+        console.log(source_default.dim(`Showing ${results.length} result(s)`));
+      } catch (error48) {
+        console.error(
+          source_default.red("Failed to find similar tasks:"),
+          error48 instanceof Error ? error48.message : String(error48)
+        );
+        process.exit(1);
+      }
+    }
+  );
+}
+var taskSimilarCommand = createTaskSimilarCommand();
+
 // src/commands/task/index.ts
-var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand).addCommand(migrateSdMismatchesCommand).addCommand(createTaskHistoryCommand()).addCommand(taskAttachmentsCommand).addCommand(taskAttachmentCommand).addCommand(createInboundLinksCommand());
+var taskCommand = new Command("task").description("Task management commands").addCommand(createCommand2).addCommand(listCommand).addCommand(showCommand).addCommand(changeCommand).addCommand(deleteCommand).addCommand(searchCommand).addCommand(readyCommand).addCommand(recentCommand).addCommand(commentsCommand).addCommand(treeCommand).addCommand(openCommand).addCommand(migrateSdMismatchesCommand).addCommand(createTaskHistoryCommand()).addCommand(taskAttachmentsCommand).addCommand(taskAttachmentCommand).addCommand(createInboundLinksCommand()).addCommand(taskSimilarCommand);
 
 // src/commands/note/list.ts
 function createListCommand() {
@@ -50751,8 +51061,138 @@ var headingsCommand = new Command("headings").description("List headings for a n
   }
 });
 
+// src/commands/note/recent.ts
+function formatNotesList(notes, label) {
+  if (notes.length === 0) return "";
+  const lines = [`## ${label}
+`];
+  for (const note of notes) {
+    const date5 = new Date(note.modified).toLocaleDateString();
+    lines.push(`- **${note.title}** (modified: ${date5})`);
+    if (note.contentPreview) {
+      const preview = note.contentPreview.substring(0, 80);
+      lines.push(`  > ${preview}${note.contentPreview.length > 80 ? "..." : ""}`);
+    }
+    lines.push(`  ID: ${note.id}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+function createRecentCommand2() {
+  return new Command("recent").description(
+    "Show recently modified (hot) or long-idle (cold) notes. Defaults to hot mode (last 7 days)."
+  ).option("--hot", "Show recently modified notes (default if no mode flag)").option("--cold", "Show cold notes (not modified in --cold-days days)").option("--hot-days <n>", "Hot threshold in days (default: 7)", (v) => parseInt(v, 10), 7).option("--cold-days <n>", "Cold threshold in days (default: 30)", (v) => parseInt(v, 10), 30).option("--limit <n>", "Max results per mode (default: 20)", (v) => parseInt(v, 10), 20).option("--json", "Output raw JSON").action(async (options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const showHot = options.hot === true || !options.cold;
+    const showCold = options.cold === true;
+    try {
+      let hotNotes = [];
+      let coldNotes = [];
+      if (showHot) {
+        const result = await client.recentNotes({
+          days: options.hotDays,
+          limit: options.limit
+        });
+        hotNotes = result.notes;
+      }
+      if (showCold) {
+        const result = await client.recentNotes({
+          cold: true,
+          coldDays: options.coldDays,
+          limit: options.limit
+        });
+        coldNotes = result.notes;
+      }
+      if (options.json) {
+        if (showHot && showCold) {
+          console.log(JSON.stringify({ hot: hotNotes, cold: coldNotes }, null, 2));
+        } else {
+          console.log(JSON.stringify(showHot ? hotNotes : coldNotes, null, 2));
+        }
+        return;
+      }
+      const sections = [];
+      if (showHot) {
+        const label = `Recently Modified Notes (last ${options.hotDays} days)`;
+        const section = formatNotesList(hotNotes, label);
+        if (section) sections.push(section);
+      }
+      if (showCold) {
+        const label = `Cold Notes (not modified in ${options.coldDays} days)`;
+        const section = formatNotesList(coldNotes, label);
+        if (section) sections.push(section);
+      }
+      if (sections.length === 0) {
+        console.log(source_default.dim("No results."));
+        return;
+      }
+      console.log(sections.join("\n"));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to get recent notes:"), message);
+      process.exit(1);
+    }
+  });
+}
+var recentCommand2 = createRecentCommand2();
+
+// src/commands/note/similar.ts
+function formatSimilarResults2(results) {
+  results.forEach((result, index) => {
+    const rank = source_default.dim(`${index + 1}.`);
+    const score = source_default.dim(`(score: ${result.score.toFixed(3)})`);
+    const typeLabel = result.task ? source_default.green("[Task]") : source_default.blue("[Note]");
+    const titleLine = `${rank} ${typeLabel} ${source_default.bold(result.title)} ${score}`;
+    console.log(titleLine);
+    if (result.task) {
+      console.log(source_default.dim(`   Task: ${result.task.slug}`));
+    } else {
+      console.log(source_default.dim(`   ID: ${result.noteId.substring(0, 8)}`));
+    }
+    if (result.heading) {
+      console.log(source_default.dim(`   Section: ${result.heading}`));
+    }
+    console.log("");
+  });
+}
+function createNoteSimilarCommand() {
+  return new Command("similar").description("Find notes and tasks semantically similar to a given note").argument("[note-id]", "Note ID to find similar content for").option("--limit <n>", "Max results (default: 10)", (v) => parseInt(v, 10)).option("--json", "Output raw JSON").action(async (noteId, options) => {
+    if (!noteId) {
+      console.error("error: missing required argument 'note-id'");
+      process.exit(1);
+    }
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    try {
+      const response = await client.findSimilarNotes(noteId, options.limit);
+      const results = response.results;
+      if (options.json) {
+        console.log(JSON.stringify(results, null, 2));
+        return;
+      }
+      if (results.length === 0) {
+        console.log(source_default.dim("No similar notes or tasks found."));
+        return;
+      }
+      console.log(source_default.bold(`
+Similar to note ${noteId.substring(0, 8)}:
+`));
+      formatSimilarResults2(results);
+      console.log(source_default.dim(`Showing ${results.length} result(s)`));
+    } catch (error48) {
+      console.error(
+        source_default.red("Failed to find similar notes:"),
+        error48 instanceof Error ? error48.message : String(error48)
+      );
+      process.exit(1);
+    }
+  });
+}
+var noteSimilarCommand = createNoteSimilarCommand();
+
 // src/commands/note/index.ts
-var noteCommand = new Command("note").description("Note operations").addCommand(listCommand2).addCommand(showCommand2).addCommand(createCommand3).addCommand(editCommand).addCommand(deleteCommand2).addCommand(openCommand2).addCommand(editorCommand).addCommand(pinCommand).addCommand(unpinCommand).addCommand(noteCommentsCommand).addCommand(createNoteHistoryCommand()).addCommand(attachmentsCommand).addCommand(attachmentCommand).addCommand(headingsCommand);
+var noteCommand = new Command("note").description("Note operations").addCommand(listCommand2).addCommand(recentCommand2).addCommand(noteSimilarCommand).addCommand(showCommand2).addCommand(createCommand3).addCommand(editCommand).addCommand(deleteCommand2).addCommand(openCommand2).addCommand(editorCommand).addCommand(pinCommand).addCommand(unpinCommand).addCommand(noteCommentsCommand).addCommand(createNoteHistoryCommand()).addCommand(attachmentsCommand).addCommand(attachmentCommand).addCommand(headingsCommand);
 
 // src/commands/folder/list.ts
 function createListCommand2() {
@@ -51439,13 +51879,136 @@ var removeCommand = createRemoveCommand();
 var sdCommand = new Command("sd").description("Storage directory management commands").addCommand(listCommand5).addCommand(createCommand6).addCommand(renameCommand2).addCommand(removeCommand);
 
 // src/commands/search.ts
+function hasAdvancedFlags(options) {
+  return !!(options.semantic || options.createdAfter || options.createdBefore || options.modifiedAfter || options.modifiedBefore || options.tag && options.tag.length > 0 || options.excludeTag && options.excludeTag.length > 0 || options.combine || options.terminal || options.active || options.minPriority !== void 0 || options.maxPriority !== void 0 || options.project && options.project.length > 0 || options.state && options.state.length > 0 || options.taskType && options.taskType.length > 0 || options.hasParent || options.parent === false || options.hasChildren || options.children === false || options.hasBlockers || options.blockers === false || options.hasUncompletedBlockers || options.uncompletedBlockers === false || options.sort || options.includeSubfolders);
+}
+function parseDate(dateStr) {
+  return new Date(dateStr).getTime();
+}
+function buildFilterFromOptions(query, options) {
+  let itemTypes;
+  if (options.type === "notes") {
+    itemTypes = ["note"];
+  } else if (options.type === "tasks") {
+    itemTypes = ["task"];
+  } else {
+    itemTypes = ["note", "task"];
+  }
+  let tagFilter = null;
+  const includeTagNames = options.tag && options.tag.length > 0 ? options.tag : null;
+  const excludeTagNames = options.excludeTag && options.excludeTag.length > 0 ? options.excludeTag : null;
+  if (includeTagNames || excludeTagNames) {
+    tagFilter = {
+      includeTagIds: null,
+      excludeTagIds: null,
+      includeTagNames,
+      excludeTagNames
+    };
+  }
+  let task;
+  const hasTaskFilters = options.terminal !== void 0 || options.active !== void 0 || options.minPriority !== void 0 || options.maxPriority !== void 0 || options.project && options.project.length > 0 || options.state && options.state.length > 0 || options.taskType && options.taskType.length > 0 || options.hasParent || options.parent === false || options.hasChildren || options.children === false || options.hasBlockers || options.blockers === false || options.hasUncompletedBlockers || options.uncompletedBlockers === false;
+  if (hasTaskFilters) {
+    let isTerminal2 = null;
+    if (options.terminal) isTerminal2 = true;
+    else if (options.active) isTerminal2 = false;
+    let hasParent = null;
+    if (options.hasParent) hasParent = true;
+    else if (options.parent === false) hasParent = false;
+    let hasChildren = null;
+    if (options.hasChildren) hasChildren = true;
+    else if (options.children === false) hasChildren = false;
+    let hasBlockers = null;
+    if (options.hasBlockers) hasBlockers = true;
+    else if (options.blockers === false) hasBlockers = false;
+    let hasUncompletedBlockers = null;
+    if (options.hasUncompletedBlockers) hasUncompletedBlockers = true;
+    else if (options.uncompletedBlockers === false) hasUncompletedBlockers = false;
+    task = {
+      projectIds: null,
+      stateIds: null,
+      typeIds: null,
+      isTerminal: isTerminal2,
+      minPriority: options.minPriority ?? null,
+      maxPriority: options.maxPriority ?? null,
+      hasParent,
+      hasChildren,
+      hasBlockers,
+      hasUncompletedBlockers,
+      // Human-readable names for server-side resolution
+      ...options.state && options.state.length > 0 && { stateNames: options.state },
+      ...options.taskType && options.taskType.length > 0 && { typeNames: options.taskType }
+    };
+  }
+  return {
+    version: 1,
+    itemTypes,
+    folderIds: options.folder ? [options.folder] : null,
+    includeSubfolders: options.includeSubfolders ?? true,
+    tagFilter,
+    textSearch: options.semantic ? null : query,
+    semanticQuery: options.semantic ? query : null,
+    createdAfter: options.createdAfter ? parseDate(options.createdAfter) : null,
+    createdBefore: options.createdBefore ? parseDate(options.createdBefore) : null,
+    modifiedAfter: options.modifiedAfter ? parseDate(options.modifiedAfter) : null,
+    modifiedBefore: options.modifiedBefore ? parseDate(options.modifiedBefore) : null,
+    combineMode: options.combine ?? "and",
+    ...task && { task }
+  };
+}
+function buildSortFromOptions(options) {
+  return {
+    field: options.sort ?? "modified",
+    direction: options.sortDir ?? "desc"
+  };
+}
+function formatAdvancedResults(results, showScore) {
+  for (const result of results) {
+    const type2 = result.item_type;
+    const typeLabel = type2 === "task" ? source_default.green("[Task]") : source_default.blue("[Note]");
+    const id = typeof result.id === "string" ? result.id : "";
+    const shortId = id.substring(0, 8);
+    const title = typeof result.title === "string" ? result.title : "(untitled)";
+    let line = `${typeLabel} ${source_default.cyan(shortId)}  ${source_default.bold(title)}`;
+    if (showScore && result.score !== void 0) {
+      const score = Number(result.score);
+      line += source_default.dim(` (score: ${score.toFixed(3)})`);
+    }
+    console.log(line);
+    console.log("");
+  }
+}
 function createSearchCommand() {
   return new Command("search").description("Search notes and tasks (default limit: 50; use --limit / --offset to paginate)").argument("[query]", "Search query").option("--type <type>", "Type to search (all|notes|tasks)", "all").option("--folder <id>", "Filter by folder ID").option("--limit <n>", "Limit number of results", (val) => parseInt(val, 10), 50).option(
     "--offset <n>",
     "Number of records to skip (for pagination; e.g. --offset 50 --limit 50 gets records 51-100)",
     (val) => parseInt(val, 10),
     0
-  ).option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").action(async (query, options) => {
+  ).option("--json", "Output as JSON").option("--json-format", "Describe the --json output schema and exit").option("--semantic", "Use semantic (vector) search instead of full-text search").option("--created-after <date>", "Only items created after YYYY-MM-DD").option("--created-before <date>", "Only items created before YYYY-MM-DD").option("--modified-after <date>", "Only items modified after YYYY-MM-DD").option("--modified-before <date>", "Only items modified before YYYY-MM-DD").option(
+    "--tag <name>",
+    "Include items with this tag (repeatable)",
+    (v, acc) => [...acc, v],
+    []
+  ).option(
+    "--exclude-tag <name>",
+    "Exclude items with this tag (repeatable)",
+    (v, acc) => [...acc, v],
+    []
+  ).option("--combine <mode>", "How to combine filters: and|or (default: and)").option("--terminal", "Only completed/terminal tasks").option("--active", "Only active (non-terminal) tasks").option("--min-priority <n>", "Minimum task priority (1-5)", (v) => parseInt(v, 10)).option("--max-priority <n>", "Maximum task priority (1-5)", (v) => parseInt(v, 10)).option(
+    "--project <slug>",
+    "Filter by project slug (repeatable)",
+    (v, acc) => [...acc, v],
+    []
+  ).option(
+    "--state <name>",
+    "Filter by task state name (repeatable)",
+    (v, acc) => [...acc, v],
+    []
+  ).option(
+    "--task-type <name>",
+    "Filter by task type name (repeatable)",
+    (v, acc) => [...acc, v],
+    []
+  ).option("--has-parent", "Only tasks with a parent task").option("--no-parent", "Only tasks without a parent task").option("--has-children", "Only tasks with child tasks").option("--no-children", "Only tasks without child tasks").option("--has-blockers", "Only tasks with blockers").option("--no-blockers", "Only tasks without blockers").option("--has-uncompleted-blockers", "Only tasks with uncompleted blockers").option("--no-uncompleted-blockers", "Only tasks without uncompleted blockers").option("--sort <field>", "Sort field: modified|created|title|state|priority|type|project").option("--sort-dir <dir>", "Sort direction: asc|desc (default: desc)").option("--include-subfolders", "Include items in subfolders when --folder is set").action(async (query, options) => {
     if (options.jsonFormat) {
       console.log(SEARCH_FORMAT);
       return;
@@ -51457,46 +52020,81 @@ function createSearchCommand() {
     const { config: config3 } = getConfigOrFail();
     const client = await getClient(config3);
     try {
-      const results = await client.search(query, {
-        type: options.type,
-        folderId: options.folder,
-        limit: options.limit,
-        offset: options.offset
-      });
-      if (options.json) {
-        console.log(JSON.stringify(results, null, 2));
-        return;
-      }
-      if (results.length === 0) {
-        console.log(source_default.dim(`No results found for "${query}"`));
-        return;
-      }
-      console.log(source_default.bold(`
+      if (hasAdvancedFlags(options)) {
+        const filter = buildFilterFromOptions(query, options);
+        const sort = buildSortFromOptions(options);
+        const advancedOptions = {};
+        if (options.limit !== void 0) advancedOptions.limit = options.limit;
+        if (options.offset) advancedOptions.offset = options.offset;
+        if (options.project && options.project.length > 0) {
+          advancedOptions.projectSlugs = options.project;
+        }
+        const response = await client.searchAdvanced(filter, sort, advancedOptions);
+        const results = response.results;
+        if (options.json) {
+          console.log(JSON.stringify(results, null, 2));
+          return;
+        }
+        if (results.length === 0) {
+          console.log(source_default.dim(`No results found for "${query}"`));
+          return;
+        }
+        console.log(source_default.bold(`
 Search results for "${query}":
 `));
-      for (const result of results) {
-        const typeLabel = result.type === "note" ? source_default.blue("[Note]") : source_default.green("[Task]");
-        const shortId = result.id.substring(0, 8);
-        console.log(`${typeLabel} ${source_default.cyan(shortId)}  ${source_default.bold(result.title)}`);
-        if (result.snippet) {
-          const snippetLines = result.snippet.split("\n");
-          for (const line of snippetLines) {
-            if (line.trim()) {
-              console.log(source_default.dim(`  ${line.trim()}`));
+        formatAdvancedResults(results, !!options.semantic);
+        console.log(source_default.dim(`
+Showing ${results.length} result(s)`));
+        if (results.length >= (options.limit ?? 50)) {
+          const nextOffset = (options.offset ?? 0) + results.length;
+          console.log(
+            source_default.yellow(
+              `\u26A0  Showing ${results.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+            )
+          );
+        }
+      } else {
+        const results = await client.search(query, {
+          type: options.type,
+          folderId: options.folder,
+          limit: options.limit,
+          offset: options.offset
+        });
+        if (options.json) {
+          console.log(JSON.stringify(results, null, 2));
+          return;
+        }
+        if (results.length === 0) {
+          console.log(source_default.dim(`No results found for "${query}"`));
+          return;
+        }
+        console.log(source_default.bold(`
+Search results for "${query}":
+`));
+        for (const result of results) {
+          const typeLabel = result.type === "note" ? source_default.blue("[Note]") : source_default.green("[Task]");
+          const shortId = result.id.substring(0, 8);
+          console.log(`${typeLabel} ${source_default.cyan(shortId)}  ${source_default.bold(result.title)}`);
+          if (result.snippet) {
+            const snippetLines = result.snippet.split("\n");
+            for (const line of snippetLines) {
+              if (line.trim()) {
+                console.log(source_default.dim(`  ${line.trim()}`));
+              }
             }
           }
+          console.log("");
         }
-        console.log("");
-      }
-      console.log(source_default.dim(`
+        console.log(source_default.dim(`
 Showing ${results.length} result(s)`));
-      if (results.length >= (options.limit ?? 50)) {
-        const nextOffset = (options.offset ?? 0) + results.length;
-        console.log(
-          source_default.yellow(
-            `\u26A0  Showing ${results.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
-          )
-        );
+        if (results.length >= (options.limit ?? 50)) {
+          const nextOffset = (options.offset ?? 0) + results.length;
+          console.log(
+            source_default.yellow(
+              `\u26A0  Showing ${results.length} results (limit reached). Use --offset ${nextOffset} --limit ${options.limit ?? 50} to get the next page, or increase --limit.`
+            )
+          );
+        }
       }
     } catch (error48) {
       console.error(
@@ -75505,7 +76103,35 @@ Available top-level commands:
   sd       - list, create, rename, delete
   search   - full-text search across notes and tasks
   open     - open a note or task in the desktop app
+  events   - subscribe to the event stream or poll recent events
   profiles - list available profiles
+
+## Event stream
+
+The "events" command provides access to the Notecove event bus:
+
+  ["events", "recent", "--json"]
+    Returns recent buffered events as JSON (non-streaming, suitable for polling).
+    Each line is one JSON event with fields: id, seq, type, timestamp, source, item, payload.
+
+  ["events", "recent", "--since", "<seq>", "--json"]
+    Returns only events after the given sequence number (Last-Event-ID cursor).
+    Use the seq field from a previous response as the cursor.
+
+  ["events", "recent", "--types", "task.*", "--json"]
+    Filter by event type patterns (comma-separated).
+
+  ["events", "recent", "--limit", "20", "--json"]
+    Limit number of returned events.
+
+Typical polling pattern:
+  1. Call ["events", "recent", "--json"] to get current state
+  2. Record the highest seq value seen
+  3. Call ["events", "recent", "--since", "<last-seq>", "--json"] to get new events
+
+Event types include: task.created, task.modified, task.deleted, note.created, note.modified,
+note.deleted, folder.updated, project.created, project.modified, project.deleted,
+smart_folder.item_matched, smart_folder.item_unmatched, sync.completed
 
 ## Discovering output schemas
 
@@ -75605,7 +76231,7 @@ function createMcpServer() {
 // src/commands/mcp/port-server.ts
 var import_http3 = __toESM(require("http"), 1);
 
-// ../../node_modules/.pnpm/@hono+node-server@1.19.11_hono@4.12.8/node_modules/@hono/node-server/dist/index.mjs
+// ../../node_modules/.pnpm/@hono+node-server@1.19.13_hono@4.12.12/node_modules/@hono/node-server/dist/index.mjs
 var import_http2 = require("http");
 var import_http22 = require("http2");
 var import_http23 = require("http2");
@@ -75930,6 +76556,50 @@ if (typeof global.crypto === "undefined") {
   global.crypto = import_crypto2.default;
 }
 var outgoingEnded = /* @__PURE__ */ Symbol("outgoingEnded");
+var incomingDraining = /* @__PURE__ */ Symbol("incomingDraining");
+var DRAIN_TIMEOUT_MS = 500;
+var MAX_DRAIN_BYTES = 64 * 1024 * 1024;
+var drainIncoming = (incoming) => {
+  const incomingWithDrainState = incoming;
+  if (incoming.destroyed || incomingWithDrainState[incomingDraining]) {
+    return;
+  }
+  incomingWithDrainState[incomingDraining] = true;
+  if (incoming instanceof import_http22.Http2ServerRequest) {
+    try {
+      ;
+      incoming.stream?.close?.(import_http22.constants.NGHTTP2_NO_ERROR);
+    } catch {
+    }
+    return;
+  }
+  let bytesRead = 0;
+  const cleanup = () => {
+    clearTimeout(timer);
+    incoming.off("data", onData);
+    incoming.off("end", cleanup);
+    incoming.off("error", cleanup);
+  };
+  const forceClose = () => {
+    cleanup();
+    const socket = incoming.socket;
+    if (socket && !socket.destroyed) {
+      socket.destroySoon();
+    }
+  };
+  const timer = setTimeout(forceClose, DRAIN_TIMEOUT_MS);
+  timer.unref?.();
+  const onData = (chunk) => {
+    bytesRead += chunk.length;
+    if (bytesRead > MAX_DRAIN_BYTES) {
+      forceClose();
+    }
+  };
+  incoming.on("data", onData);
+  incoming.on("end", cleanup);
+  incoming.on("error", cleanup);
+  incoming.resume();
+};
 var handleRequestError = () => new Response(null, {
   status: 400
 });
@@ -76101,14 +76771,18 @@ var getRequestListener = (fetchCallback, options = {}) => {
               setTimeout(() => {
                 if (!incomingEnded) {
                   setTimeout(() => {
-                    incoming.destroy();
-                    outgoing.destroy();
+                    drainIncoming(incoming);
                   });
                 }
               });
             }
           };
         }
+        outgoing.on("finish", () => {
+          if (!incomingEnded) {
+            drainIncoming(incoming);
+          }
+        });
       }
       outgoing.on("close", () => {
         const abortController = req[abortControllerKey];
@@ -76123,7 +76797,7 @@ var getRequestListener = (fetchCallback, options = {}) => {
           setTimeout(() => {
             if (!incomingEnded) {
               setTimeout(() => {
-                incoming.destroy();
+                drainIncoming(incoming);
               });
             }
           });
@@ -78090,6 +78764,228 @@ var appleNotesCommand = createAppleNotesCommand();
 // src/commands/import/index.ts
 var importCommand = new Command("import").description("Import notes from external sources").addCommand(appleNotesCommand);
 
+// src/commands/recent.ts
+function formatNotes(notes, label) {
+  if (notes.length === 0) return "";
+  const lines = [`### Notes \u2014 ${label}
+`];
+  for (const note of notes) {
+    const date5 = new Date(note.modified).toLocaleDateString();
+    lines.push(`- **${note.title}** (modified: ${date5})`);
+    if (note.contentPreview) {
+      const preview = note.contentPreview.substring(0, 80);
+      lines.push(`  > ${preview}${note.contentPreview.length > 80 ? "..." : ""}`);
+    }
+    lines.push(`  ID: ${note.id}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+function formatTasks(tasks, label) {
+  if (tasks.length === 0) return "";
+  const lines = [`### Tasks \u2014 ${label}
+`];
+  for (const task of tasks) {
+    const date5 = new Date(task.modified).toLocaleDateString();
+    const slugStr = task.slug?.full ? `${task.slug.full} \u2014 ` : "";
+    const stateStr = task.stateName ? ` [${task.stateName}]` : "";
+    lines.push(`- ${slugStr}**${task.title}**${stateStr} (modified: ${date5})`);
+    lines.push(`  ID: ${task.id}`);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+function createRecentCommand3() {
+  return new Command("recent").description(
+    "Show recently modified (hot) or long-idle (cold) notes and tasks. Defaults to hot mode."
+  ).option("--hot", "Show recently modified items (default if no mode flag)").option("--cold", "Show cold items (not modified in --cold-days days)").option("--hot-days <n>", "Hot threshold in days (default: 7)", (v) => parseInt(v, 10), 7).option("--cold-days <n>", "Cold threshold in days (default: 30)", (v) => parseInt(v, 10), 30).option(
+    "--limit <n>",
+    "Max results per type per mode (default: 20)",
+    (v) => parseInt(v, 10),
+    20
+  ).option("--json", "Output raw JSON").action(async (options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const showHot = options.hot === true || !options.cold;
+    const showCold = options.cold === true;
+    try {
+      let hotNotes = [];
+      let hotTasks = [];
+      let coldNotes = [];
+      let coldTasks = [];
+      if (showHot) {
+        const result = await client.recent({
+          days: options.hotDays,
+          limit: options.limit
+        });
+        hotNotes = result.notes;
+        hotTasks = result.tasks;
+      }
+      if (showCold) {
+        const result = await client.recent({
+          cold: true,
+          coldDays: options.coldDays,
+          limit: options.limit
+        });
+        coldNotes = result.notes;
+        coldTasks = result.tasks;
+      }
+      if (options.json) {
+        if (showHot && showCold) {
+          console.log(
+            JSON.stringify(
+              {
+                hot: { notes: hotNotes, tasks: hotTasks },
+                cold: { notes: coldNotes, tasks: coldTasks }
+              },
+              null,
+              2
+            )
+          );
+        } else if (showHot) {
+          console.log(JSON.stringify({ notes: hotNotes, tasks: hotTasks }, null, 2));
+        } else {
+          console.log(JSON.stringify({ notes: coldNotes, tasks: coldTasks }, null, 2));
+        }
+        return;
+      }
+      const sections = [];
+      if (showHot) {
+        const label = `last ${options.hotDays} days`;
+        const noteSec = formatNotes(hotNotes, label);
+        const taskSec = formatTasks(hotTasks, label);
+        if (noteSec || taskSec) {
+          sections.push(`## Recently Modified
+`);
+          if (noteSec) sections.push(noteSec);
+          if (taskSec) sections.push(taskSec);
+        }
+      }
+      if (showCold) {
+        const label = `idle ${options.coldDays}+ days`;
+        const noteSec = formatNotes(coldNotes, label);
+        const taskSec = formatTasks(coldTasks, label);
+        if (noteSec || taskSec) {
+          sections.push(`## Cold Items
+`);
+          if (noteSec) sections.push(noteSec);
+          if (taskSec) sections.push(taskSec);
+        }
+      }
+      if (sections.length === 0) {
+        console.log(source_default.dim("No results."));
+        return;
+      }
+      console.log(sections.join("\n"));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red("Failed to get recent items:"), message);
+      process.exit(1);
+    }
+  });
+}
+var recentCommand3 = createRecentCommand3();
+
+// src/commands/events.ts
+function formatEvent(parsed, seqOverride) {
+  const rawSeq = parsed["seq"];
+  const seq2 = seqOverride ?? (typeof rawSeq === "number" || typeof rawSeq === "string" ? String(rawSeq) : void 0);
+  const type2 = typeof parsed["type"] === "string" ? parsed["type"] : "(unknown)";
+  const source = typeof parsed["source"] === "string" ? parsed["source"] : "";
+  const item = parsed["item"];
+  const ts = typeof parsed["timestamp"] === "string" ? parsed["timestamp"] : "";
+  const seqLabel = seq2 !== void 0 ? source_default.dim(`[${seq2}]`) : "";
+  const typeLabel = source_default.bold(type2);
+  const sourceLabel = source === "sync" ? source_default.yellow("sync") : source_default.green("local");
+  const itemLabel = item?.id ? source_default.dim(`${item.type}/${item.id}`) : "";
+  console.log(`${seqLabel} ${typeLabel} ${sourceLabel} ${itemLabel} ${source_default.dim(ts)}`);
+  const payload = parsed["payload"];
+  if (payload && typeof payload === "object" && Object.keys(payload).length > 0) {
+    console.log(source_default.dim("  " + JSON.stringify(payload)));
+  }
+}
+function createEventsRecentCommand() {
+  return new Command("recent").description(
+    "Show recent buffered events (non-streaming). Useful for polling and MCP tool use."
+  ).option("--since <seq>", "Only show events after this sequence number (default: all buffered)").option("--limit <n>", "Maximum number of events to return (default: 100)", parseInt).option("--types <patterns>", 'Comma-separated event type patterns to filter (e.g. "task.*")').option("--json", "Output raw JSON per line (default: pretty-print)").action(async (options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    try {
+      const result = await client.getRecentEvents({
+        since: options.since !== void 0 ? parseInt(options.since, 10) : void 0,
+        limit: options.limit,
+        types: options.types
+      });
+      for (const event of result.events) {
+        if (options.json) {
+          console.log(JSON.stringify(event));
+        } else {
+          formatEvent(event);
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red(`Error: ${msg}`));
+      process.exit(1);
+    }
+  });
+}
+function createEventsCommand() {
+  const cmd = new Command("events").description(
+    'Subscribe to the Notecove event stream (SSE). Prints events as they arrive. Press Ctrl+C to stop.\n\nUse "notecove events recent" for non-streaming (polling) access to recent events.'
+  ).option(
+    "--types <patterns>",
+    'Comma-separated event type patterns to filter (e.g. "task.*,note.created")'
+  ).option(
+    "--detail <level>",
+    'Event detail level: "minimal" (default) or "full" (includes current DB state)',
+    "minimal"
+  ).option(
+    "--last-event-id <seq>",
+    "Replay events since this sequence number (SSE Last-Event-ID cursor)"
+  ).option("--json", "Output raw JSON per line (default: pretty-print)").action(
+    async (options) => {
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      const controller = new AbortController();
+      process.once("SIGINT", () => {
+        controller.abort();
+      });
+      try {
+        await client.streamEvents(
+          {
+            types: options.types,
+            detail: options.detail,
+            lastEventId: options.lastEventId
+          },
+          (frame) => {
+            let parsed;
+            try {
+              parsed = JSON.parse(frame.data);
+            } catch {
+              console.log(frame.data);
+              return;
+            }
+            if (options.json) {
+              console.log(JSON.stringify(parsed));
+            } else {
+              formatEvent(parsed, frame.id);
+            }
+          },
+          controller.signal
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(source_default.red(`Error: ${msg}`));
+        process.exit(1);
+      }
+    }
+  );
+  cmd.addCommand(createEventsRecentCommand());
+  return cmd;
+}
+var eventsCommand = createEventsCommand();
+
 // src/index.ts
 var program2 = new Command();
 program2.name("notecove").description("Notecove CLI for task and note management").version(CLI_VERSION).option("-v, --verbose", "Enable verbose logging").option("--config <path>", "Path to .notecove config file (overrides auto-discovery)");
@@ -78108,6 +79004,8 @@ program2.addCommand(serveCommand);
 program2.addCommand(mcpCommand);
 program2.addCommand(agentInstructionsCommand);
 program2.addCommand(importCommand);
+program2.addCommand(recentCommand3);
+program2.addCommand(eventsCommand);
 program2.addHelpText("after", AGENT_HINT);
 program2.hook("preAction", () => {
   const opts = program2.opts();
