@@ -357,6 +357,19 @@ const mockElectronAPI = {
     openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
     openTaskInNewWindow: jest.fn().mockResolvedValue({ success: true }),
   },
+  reference: {
+    onUpdated: jest.fn(() => () => {}),
+    get: jest.fn().mockResolvedValue(null),
+    create: jest.fn().mockResolvedValue(null),
+    listBySD: jest.fn().mockResolvedValue([]),
+    getByCitekey: jest.fn().mockResolvedValue(null),
+  },
+  bibtex: {
+    getSettings: jest.fn().mockResolvedValue({ bibPath: null, citationStyle: 'apa' }),
+    setSettings: jest.fn().mockResolvedValue(undefined),
+    selectFile: jest.fn().mockResolvedValue(null),
+    reload: jest.fn().mockResolvedValue(undefined),
+  },
 };
 
 Object.defineProperty(window, 'electronAPI', {

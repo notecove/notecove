@@ -79,7 +79,9 @@ export class ReferenceRepository {
   }
 
   async getReference(id: string): Promise<ReferenceCache | null> {
-    const row = await this.adapter.get<ReferenceRow>(`SELECT * FROM reference_cache WHERE id = ?`, [id]);
+    const row = await this.adapter.get<ReferenceRow>(`SELECT * FROM reference_cache WHERE id = ?`, [
+      id,
+    ]);
     return row ? this.mapRow(row) : null;
   }
 

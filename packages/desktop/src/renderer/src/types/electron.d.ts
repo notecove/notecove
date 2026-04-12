@@ -11,6 +11,7 @@ import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/t
 import type { PollingGroupStoredSettings, PollingGroupStatus } from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 import type { UnifiedSearchResult } from '@notecove/shared';
+import type { CrossRefResult } from '../../../preload/types/bibtex-types';
 
 // Re-export from refactored type files
 export type {
@@ -690,9 +691,15 @@ declare global {
       };
 
       bibtex: {
-        getSettings: (sdId: string) => Promise<{ bibPath: string | null }>;
-        setSettings: (sdId: string, bibPath: string | null) => Promise<void>;
+        getSettings: (sdId: string) => Promise<{ bibPath: string | null; citationStyle: string }>;
+        setSettings: (
+          sdId: string,
+          bibPath: string | null,
+          citationStyle?: string
+        ) => Promise<void>;
         selectFile: (defaultPath?: string) => Promise<string | null>;
+        reload: (sdId: string) => Promise<void>;
+        lookupDOI: (doi: string) => Promise<CrossRefResult | null>;
       };
 
       export: {

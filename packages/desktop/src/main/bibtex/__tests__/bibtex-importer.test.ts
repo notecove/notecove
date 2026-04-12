@@ -215,6 +215,58 @@ describe('importBibEntries', () => {
     });
   });
 
+  describe('deduplication', () => {
+    it('deduplicates entries with the same citekey — last one wins', async () => {
+      const crdtManager = makeCRDTManager({});
+      const repo = makeReferenceRepo({});
+
+      const dupBib = `
+@article{smith2024, title = {First Version}, author = {Smith, John}, year = {2024}}
+@article{smith2024, title = {Second Version}, author = {Smith, John}, year = {2024}}
+`;
+      const result = await importBibEntries('sd-1', dupBib, crdtManager as never, repo as never);
+
+      // Only one entry should have been created, not two
+      expect(result.created).toBe(1);
+      expect(result.updated).toBe(0);
+
+      const doc = Object.values(crdtManager.loaded)[0]!;
+      expect(doc.initialize).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Second Version' })
+      );
+    });
+
+    it('counts a deduplicated duplicate as a single update when already exists', async () => {
+      const existingDoc = makeRefDoc({
+        isInitialized: true,
+        citekey: 'smith2024',
+        title: 'Old Title',
+        year: 2024,
+        authors: ['John Smith'],
+        abstract: '',
+        journal: '',
+        doi: '',
+        url: '',
+        type: 'article',
+      });
+      const crdtManager = makeCRDTManager({ 'existing-id': existingDoc });
+      const repo = makeReferenceRepo({ smith2024: { id: 'existing-id' } });
+
+      const dupBib = `
+@article{smith2024, title = {First Version}, author = {Smith, John}, year = {2024}}
+@article{smith2024, title = {Second Version}, author = {Smith, John}, year = {2024}}
+`;
+      const result = await importBibEntries('sd-1', dupBib, crdtManager as never, repo as never);
+
+      expect(result.updated).toBe(1);
+      expect(result.created).toBe(0);
+      expect(existingDoc.update).toHaveBeenCalledTimes(1);
+      expect(existingDoc.update).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Second Version' })
+      );
+    });
+  });
+
   describe('edge cases', () => {
     it('returns all zeros for empty bib input', async () => {
       const crdtManager = makeCRDTManager({});

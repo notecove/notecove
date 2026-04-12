@@ -338,6 +338,16 @@ export class SchemaRepository {
     if (fromVersion < 38) {
       await this.migrateToVersion38();
     }
+
+    // Migration v38 -> v39: Add bibtex_path column to storage_dirs
+    if (fromVersion < 39) {
+      await this.migrateToVersion39();
+    }
+
+    // Migration v39 -> v40: Add citation_style column to storage_dirs
+    if (fromVersion < 40) {
+      await this.migrateToVersion40();
+    }
   }
 
   /**
@@ -1180,6 +1190,24 @@ export class SchemaRepository {
 
     await this.recordVersion(38, 'Added references table for bibliographic reference records');
     console.log('[Database] Migration to v38 complete');
+  }
+
+  private async migrateToVersion39(): Promise<void> {
+    console.log('[Database] Migrating to v39: Adding bibtex_path column to storage_dirs');
+
+    await this.addColumnIfNotExists('storage_dirs', 'bibtex_path', 'TEXT');
+
+    await this.recordVersion(39, 'Added bibtex_path column to storage_dirs');
+    console.log('[Database] Migration to v39 complete');
+  }
+
+  private async migrateToVersion40(): Promise<void> {
+    console.log('[Database] Migrating to v40: Adding citation_style column to storage_dirs');
+
+    await this.addColumnIfNotExists('storage_dirs', 'citation_style', 'TEXT');
+
+    await this.recordVersion(40, 'Added citation_style column to storage_dirs');
+    console.log('[Database] Migration to v40 complete');
   }
 
   // ===========================================================================

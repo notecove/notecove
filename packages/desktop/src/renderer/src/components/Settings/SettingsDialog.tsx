@@ -71,6 +71,7 @@ interface SettingsDialogProps {
   themePreset: ThemePresetId;
   /** Optional tab label to open directly to (e.g. "Keyboard Shortcuts") */
   initialTab?: string;
+  onOpenReferenceLibrary?: () => void;
 }
 
 /**
@@ -92,6 +93,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onClose,
   themePreset,
   initialTab,
+  onOpenReferenceLibrary,
 }) => {
   const [tabValue, setTabValue] = useState(0);
   const inElectron = isElectron();
@@ -135,7 +137,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       {
         label: 'BibTeX',
         electronOnly: true,
-        component: <BibTeXSettings />,
+        component: <BibTeXSettings onOpenReferenceLibrary={onOpenReferenceLibrary} />,
       },
       {
         label: 'Advanced',

@@ -446,6 +446,22 @@ const mockElectronAPI = {
     reorder: jest.fn(),
     onReordered: jest.fn().mockReturnValue(noop),
   },
+  reference: {
+    onUpdated: jest.fn().mockReturnValue(noop),
+    get: jest.fn().mockResolvedValue(null),
+    create: jest.fn().mockResolvedValue(null),
+    listBySD: jest.fn().mockResolvedValue([]),
+    getByCitekey: jest.fn().mockResolvedValue(null),
+  },
+  bibtex: {
+    getSettings: jest.fn().mockResolvedValue({ bibPath: null, citationStyle: 'apa' }),
+    setSettings: jest.fn().mockResolvedValue(undefined),
+    selectFile: jest.fn().mockResolvedValue(null),
+    reload: jest.fn().mockResolvedValue(undefined),
+  },
+  shell: {
+    openExternal: jest.fn().mockResolvedValue(undefined),
+  },
   window: {
     onWindowConfigure: jest.fn(() => () => {}),
     openNoteInfo: jest.fn().mockResolvedValue({ success: true }),

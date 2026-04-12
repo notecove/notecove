@@ -20,6 +20,8 @@ import {
   generateFrontmatter,
   type FrontmatterMetadata,
   extractHeadingsFromProseMirrorDoc,
+  collectCitekeys,
+  formatBibliography,
 } from '@notecove/shared';
 
 // Types for folder structure
@@ -107,6 +109,34 @@ export async function exportNotes(
 
       // Convert to markdown (with image placeholders)
       let markdown = prosemirrorToMarkdown(note.content, noteTitleLookup, headingTextLookup);
+
+      // Append bibliography for any @citekeys found in the note
+      if (note.sdId) {
+        const citekeys = collectCitekeys(note.content);
+        if (citekeys.length > 0) {
+          const [allRefs, bibSettings] = await Promise.all([
+            window.electronAPI.reference.listBySD(note.sdId),
+            window.electronAPI.bibtex.getSettings(note.sdId),
+          ]);
+          const citationStyle = (bibSettings.citationStyle ?? 'apa') as Parameters<
+            typeof formatBibliography
+          >[1];
+          const cited = citekeys
+            .map((k) => allRefs.find((r) => r.citekey === k && !r.deleted))
+            .filter((r): r is NonNullable<typeof r> => r !== undefined)
+            .map((r) => ({
+              ...r,
+              authors: (() => {
+                try {
+                  return JSON.parse(r.authorsJson) as string[];
+                } catch {
+                  return [];
+                }
+              })(),
+            }));
+          markdown += formatBibliography(cited, citationStyle);
+        }
+      }
 
       // Extract image references
       const imageRefs = extractImageReferences(note.content);
@@ -332,6 +362,34 @@ export async function exportAllNotes(
 
       // Convert to markdown (with image placeholders)
       let markdown = prosemirrorToMarkdown(note.content, noteTitleLookup, headingTextLookup);
+
+      // Append bibliography for any @citekeys found in the note
+      if (note.sdId) {
+        const citekeys = collectCitekeys(note.content);
+        if (citekeys.length > 0) {
+          const [allRefs, bibSettings] = await Promise.all([
+            window.electronAPI.reference.listBySD(note.sdId),
+            window.electronAPI.bibtex.getSettings(note.sdId),
+          ]);
+          const citationStyle = (bibSettings.citationStyle ?? 'apa') as Parameters<
+            typeof formatBibliography
+          >[1];
+          const cited = citekeys
+            .map((k) => allRefs.find((r) => r.citekey === k && !r.deleted))
+            .filter((r): r is NonNullable<typeof r> => r !== undefined)
+            .map((r) => ({
+              ...r,
+              authors: (() => {
+                try {
+                  return JSON.parse(r.authorsJson) as string[];
+                } catch {
+                  return [];
+                }
+              })(),
+            }));
+          markdown += formatBibliography(cited, citationStyle);
+        }
+      }
 
       // Extract image references
       const imageRefs = extractImageReferences(note.content);

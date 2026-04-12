@@ -111,6 +111,7 @@ export interface StorageDirCache {
   created: number;
   isActive: boolean; // Only one SD can be active at a time
   bibtex_path?: string | null;
+  citation_style?: string | null;
 }
 
 /**
@@ -636,6 +637,7 @@ export interface OEmbedFetchCache {
  * - v31: Added cli_authorizations table (replaces shared JSON file)
  * - v38: Added references table for bibliographic reference records
  * - v39: Added bibtex_path column to storage_dirs
+ * - v40: Added citation_style column to storage_dirs
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -643,7 +645,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 39;
+export const SCHEMA_VERSION = 40;
 
 /**
  * SQL schema definitions
@@ -1574,4 +1576,9 @@ export const SCHEMA_SQL = {
    * v39 migration: Add bibtex_path column to storage_dirs
    */
   bibtexMigration: `ALTER TABLE storage_dirs ADD COLUMN bibtex_path TEXT;`,
+
+  /**
+   * v40 migration: Add citation_style column to storage_dirs
+   */
+  citationStyleMigration: `ALTER TABLE storage_dirs ADD COLUMN citation_style TEXT;`,
 };

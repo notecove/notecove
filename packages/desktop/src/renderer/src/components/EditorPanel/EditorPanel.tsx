@@ -6,7 +6,8 @@
  */
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { Alert, Box, useTheme } from '@mui/material';
+import { Alert, Box, Button, useTheme } from '@mui/material';
+import { invalidateCitekeyCache } from './extensions/CitekeyDecoration';
 import {
   Panel,
   PanelGroup,
@@ -55,6 +56,8 @@ interface EditorPanelProps {
   noteSdId?: string | null | undefined;
   /** Callback when a task link is clicked (to open the task) */
   onTaskClick?: ((taskId: string) => void) | undefined;
+  /** Called when the user clicks "Set up BibTeX file" in the DOI suggestion banner */
+  onOpenBibTeXSettings?: () => void;
 }
 
 export const EditorPanel: React.FC<EditorPanelProps> = ({
@@ -76,10 +79,17 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   noteFolderId,
   noteSdId,
   onTaskClick,
+  onOpenBibTeXSettings,
 }) => {
   const theme = useTheme();
   const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
+  // DOI suggestion: set when the user pastes or types a DOI into the editor
+  const [pendingDOI, setPendingDOI] = useState<string | null>(null);
+  // Whether the active SD has a bib file configured (null = not yet checked)
+  const [hasBibFile, setHasBibFile] = useState<boolean | null>(null);
+  // Name of the SD for the current note (shown in DOI banner)
+  const [noteSdName, setNoteSdName] = useState<string | null>(null);
   // Lifted search term state - retained across panel open/close, cleared on note switch
   const [searchTerm, setSearchTerm] = useState('');
   // Selected comment thread ID (for highlighting in editor and panel)
@@ -103,12 +113,51 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // Which panel is currently active in the side panel slot
   const sidePanelOpen = showCommentPanel || showBacklinksPanel;
 
-  // Clear search term, selected thread, and TOC headings when note changes
+  // Clear search term, selected thread, TOC headings, and pending DOI when note changes
   useEffect(() => {
     setSearchTerm('');
     setSelectedThreadId(null);
     setTocHeadings([]);
+    setPendingDOI(null);
   }, [selectedNoteId]);
+
+  // Invalidate citekey decoration cache when a reference is created/updated/deleted
+  useEffect(() => {
+    const unsubscribe = window.electronAPI.reference.onUpdated(({ referenceId }) => {
+      // referenceId may not directly map to a citekey — invalidate everything for simplicity
+      // (cache will be repopulated on next decoration scan)
+      void (async () => {
+        const ref = await window.electronAPI.reference.get(referenceId).catch(() => null);
+        if (ref) {
+          invalidateCitekeyCache(ref.citekey);
+        }
+      })();
+    });
+    return unsubscribe;
+  }, []);
+
+  // Check if the active SD has a bib file configured and load SD name whenever the SD changes
+  useEffect(() => {
+    if (!noteSdId) {
+      setHasBibFile(null);
+      setNoteSdName(null);
+      return;
+    }
+    void (async () => {
+      try {
+        const [settings, sds] = await Promise.all([
+          window.electronAPI.bibtex.getSettings(noteSdId),
+          window.electronAPI.sd.list(),
+        ]);
+        setHasBibFile(settings.bibPath !== null);
+        const sd = sds.find((s) => s.id === noteSdId);
+        setNoteSdName(sd?.name ?? null);
+      } catch {
+        setHasBibFile(null);
+        setNoteSdName(null);
+      }
+    })();
+  }, [noteSdId]);
 
   // Track container width via ResizeObserver to control TOC visibility
   useEffect(() => {
@@ -205,6 +254,40 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     tiptapEditorRef.current?.scrollToAndExpandHeading(headingId);
   }, []);
 
+  const handleCreateReferenceFromDOI = useCallback(async (doi: string) => {
+    setPendingDOI(null);
+    try {
+      const result = await window.electronAPI.bibtex.lookupDOI(doi);
+      if (!result) {
+        console.warn('[EditorPanel] DOI lookup returned null for:', doi);
+        return;
+      }
+      const sdId = await window.electronAPI.sd.getActive();
+      if (!sdId) {
+        console.warn('[EditorPanel] No active SD, cannot create reference');
+        return;
+      }
+      await window.electronAPI.reference.create(sdId, {
+        id: crypto.randomUUID(),
+        sdId,
+        citekey: result.suggestedCitekey,
+        title: result.title,
+        authors: result.authors,
+        year: result.year,
+        abstract: result.abstract,
+        journal: result.journal,
+        doi: result.doi,
+        url: result.url,
+        // CrossRefResult.type values are identical to ReferenceTypeValue
+        type: result.type as import('../../types/electron/reference-types').ReferenceTypeValue,
+        tags: [],
+        sourceFile: '',
+      });
+    } catch (err) {
+      console.error('[EditorPanel] Failed to create reference from DOI:', err);
+    }
+  }, []);
+
   return (
     <Box
       ref={containerRef}
@@ -254,6 +337,46 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   This note is in the trash. It is read-only.
                 </Alert>
               )}
+              {/* DOI suggestion banner */}
+              {pendingDOI && (
+                <Alert
+                  severity="info"
+                  sx={{ mx: 2, mt: 1, mb: 0, py: 0.5 }}
+                  action={
+                    <>
+                      {hasBibFile === false && onOpenBibTeXSettings && (
+                        <Button
+                          size="small"
+                          color="inherit"
+                          onClick={() => {
+                            setPendingDOI(null);
+                            onOpenBibTeXSettings();
+                          }}
+                        >
+                          Set up BibTeX file
+                        </Button>
+                      )}
+                      <Button
+                        size="small"
+                        color="inherit"
+                        onClick={() => void handleCreateReferenceFromDOI(pendingDOI)}
+                      >
+                        Create Reference
+                      </Button>
+                      <Button size="small" color="inherit" onClick={() => setPendingDOI(null)}>
+                        Dismiss
+                      </Button>
+                    </>
+                  }
+                >
+                  DOI detected: {pendingDOI}
+                  {noteSdName && (
+                    <Box component="span" display="block" sx={{ fontSize: '0.8em', opacity: 0.8 }}>
+                      Will be added to: {noteSdName}
+                    </Box>
+                  )}
+                </Alert>
+              )}
               {/* CRITICAL: Only render editor when we have a valid noteId to prevent
                 creating Y.Doc with guid: null which causes orphaned CRDT updates */}
               {selectedNoteId && (
@@ -289,6 +412,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     onCommentAdded?.();
                   }}
                   onTaskClick={onTaskClick}
+                  onDOIDetected={setPendingDOI}
                 />
               )}
             </Box>

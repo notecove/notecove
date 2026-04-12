@@ -198,6 +198,12 @@ describe('parseBibTeX', () => {
       expect(results[0]?.abstract).toBe('');
     });
 
+    it('strips JATS/XML tags from abstract', () => {
+      const bib = `@article{jats2024, title = {A}, abstract = {<jats:p>Some text here.</jats:p>}}`;
+      const results = parseBibTeX(bib);
+      expect(results[0]?.abstract).toBe('Some text here.');
+    });
+
     it('defaults missing doi to empty string', () => {
       const bib = `@article{noDOI, title = {A}, year = {2024}}`;
       const results = parseBibTeX(bib);

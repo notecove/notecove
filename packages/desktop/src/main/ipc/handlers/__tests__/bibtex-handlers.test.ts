@@ -109,13 +109,13 @@ describe('BibtexHandlers', () => {
 
   describe('bibtex:getSettings', () => {
     it('returns { bibPath: null } when no path is set', async () => {
-      const { ctx } = createMockContext([{ bibtex_path: null }]);
+      const { ctx } = createMockContext([{ bibtex_path: null, citation_style: null }]);
       registerBibtexHandlers(ctx);
 
       const handler = getRegisteredHandler('bibtex:getSettings');
       const result = await handler({} as unknown, 'sd-1');
 
-      expect(result).toEqual({ bibPath: null });
+      expect(result).toEqual({ bibPath: null, citationStyle: 'apa' });
     });
 
     it('returns { bibPath: null } when SD row not found', async () => {
@@ -125,28 +125,28 @@ describe('BibtexHandlers', () => {
       const handler = getRegisteredHandler('bibtex:getSettings');
       const result = await handler({} as unknown, 'sd-1');
 
-      expect(result).toEqual({ bibPath: null });
+      expect(result).toEqual({ bibPath: null, citationStyle: 'apa' });
     });
 
     it('returns the bib path when one is set', async () => {
-      const { ctx } = createMockContext([{ bibtex_path: '/path/to/refs.bib' }]);
+      const { ctx } = createMockContext([{ bibtex_path: '/path/to/refs.bib', citation_style: null }]);
       registerBibtexHandlers(ctx);
 
       const handler = getRegisteredHandler('bibtex:getSettings');
       const result = await handler({} as unknown, 'sd-1');
 
-      expect(result).toEqual({ bibPath: '/path/to/refs.bib' });
+      expect(result).toEqual({ bibPath: '/path/to/refs.bib', citationStyle: 'apa' });
     });
 
     it('queries with the correct SQL and sdId', async () => {
-      const { ctx, adapter } = createMockContext([{ bibtex_path: null }]);
+      const { ctx, adapter } = createMockContext([{ bibtex_path: null, citation_style: null }]);
       registerBibtexHandlers(ctx);
 
       const handler = getRegisteredHandler('bibtex:getSettings');
       await handler({} as unknown, 'sd-abc');
 
       expect(adapter.get).toHaveBeenCalledWith(
-        'SELECT bibtex_path FROM storage_dirs WHERE id = ?',
+        'SELECT bibtex_path, citation_style FROM storage_dirs WHERE id = ?',
         ['sd-abc']
       );
     });
@@ -165,8 +165,8 @@ describe('BibtexHandlers', () => {
       await handler({} as unknown, 'sd-1', '/some/path.bib');
 
       expect(adapter.exec).toHaveBeenCalledWith(
-        'UPDATE storage_dirs SET bibtex_path = ? WHERE id = ?',
-        ['/some/path.bib', 'sd-1']
+        'UPDATE storage_dirs SET bibtex_path = ?, citation_style = ? WHERE id = ?',
+        ['/some/path.bib', null, 'sd-1']
       );
     });
 
@@ -178,8 +178,8 @@ describe('BibtexHandlers', () => {
       await handler({} as unknown, 'sd-1', null);
 
       expect(adapter.exec).toHaveBeenCalledWith(
-        'UPDATE storage_dirs SET bibtex_path = ? WHERE id = ?',
-        [null, 'sd-1']
+        'UPDATE storage_dirs SET bibtex_path = ?, citation_style = ? WHERE id = ?',
+        [null, null, 'sd-1']
       );
     });
 

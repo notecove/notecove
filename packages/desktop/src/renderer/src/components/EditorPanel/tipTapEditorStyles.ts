@@ -442,6 +442,22 @@ export function getTipTapEditorStyles(
           theme.palette.mode === 'dark' ? 'rgba(244, 67, 54, 0.1)' : 'rgba(244, 67, 54, 0.05)',
         cursor: 'not-allowed',
       },
+      // @citekey decoration — styled inline citation widget
+      '& .citekey-decoration': {
+        color: theme.palette.info.dark,
+        fontStyle: 'italic',
+        cursor: 'default',
+        borderBottom: `1px dotted ${theme.palette.info.main}`,
+      },
+      // Hide the raw @citekey text when the decoration widget is shown
+      // Using font-size: 0 instead of display: none to keep cursor positions correct
+      '& .citekey-hidden': {
+        fontSize: 0,
+        letterSpacing: 0,
+        lineHeight: 0,
+        color: 'transparent',
+        caretColor: 'transparent',
+      },
       // Hide the original [[F:folderId|path]] text when displaying chip
       '& .folder-link-hidden': {
         fontSize: 0,

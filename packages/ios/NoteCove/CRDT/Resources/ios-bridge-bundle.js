@@ -14229,7 +14229,8 @@ ${err2.toString()}`);
     "project",
     "virtual-folder",
     "media-note",
-    "media-task"
+    "media-task",
+    "reference"
   ]);
   function compactActivityLogContent(content, maxEntries = DEFAULT_COMPACTION_MAX_ENTRIES) {
     const lines = content.split("\n").filter((l) => l.length > 0);

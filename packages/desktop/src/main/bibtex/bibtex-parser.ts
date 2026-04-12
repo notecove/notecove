@@ -99,6 +99,11 @@ function getField(entry: BibtexEntry, ...fieldNames: string[]): string {
   return '';
 }
 
+/** Strip XML/JATS tags from abstract text */
+function stripXmlTags(text: string): string {
+  return text.replace(/<[^>]+>/g, '').trim();
+}
+
 function extractYear(entry: BibtexEntry): number | undefined {
   const yearStr = getField(entry, 'YEAR');
   if (!yearStr) return undefined;
@@ -133,7 +138,7 @@ export function parseBibTeX(input: string): ParsedReference[] {
         title: getField(entry, 'TITLE'),
         authors: parseAuthors(getField(entry, 'AUTHOR') || undefined),
         year: extractYear(entry),
-        abstract: getField(entry, 'ABSTRACT'),
+        abstract: stripXmlTags(getField(entry, 'ABSTRACT')),
         journal: extractJournal(entry),
         doi: getField(entry, 'DOI'),
         url: getField(entry, 'URL'),

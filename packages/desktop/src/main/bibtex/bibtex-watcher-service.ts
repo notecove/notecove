@@ -62,6 +62,13 @@ export class BibTeXWatcherService {
     }
   }
 
+  /** Trigger an immediate import for an SD (called when user requests manual reload) */
+  async triggerImport(sdId: string): Promise<void> {
+    const entry = this.watchers.get(sdId);
+    if (!entry) return;
+    await this.doImport(sdId, entry.bibPath);
+  }
+
   /** Trigger an export for an SD (called when references change) */
   triggerExport(sdId: string): void {
     const entry = this.watchers.get(sdId);
@@ -81,7 +88,7 @@ export class BibTeXWatcherService {
   private startWatcher(sdId: string, bibPath: string): void {
     const watcher = chokidar.watch(bibPath, {
       persistent: false,
-      ignoreInitial: true,
+      ignoreInitial: false,
       awaitWriteFinish: { stabilityThreshold: 300, pollInterval: 100 },
     });
 

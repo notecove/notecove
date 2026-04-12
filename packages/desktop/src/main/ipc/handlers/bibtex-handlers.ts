@@ -8,6 +8,7 @@
 
 import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
+import { lookupDOI } from '../../bibtex/crossref-service';
 
 // =============================================================================
 // Registration
@@ -17,12 +18,16 @@ export function registerBibtexHandlers(ctx: HandlerContext): void {
   ipcMain.handle('bibtex:getSettings', handleGetSettings(ctx));
   ipcMain.handle('bibtex:setSettings', handleSetSettings(ctx));
   ipcMain.handle('bibtex:selectFile', handleSelectFile());
+  ipcMain.handle('bibtex:reload', handleReload(ctx));
+  ipcMain.handle('doi:lookup', handleLookupDOI());
 }
 
 export function unregisterBibtexHandlers(): void {
   ipcMain.removeHandler('bibtex:getSettings');
   ipcMain.removeHandler('bibtex:setSettings');
   ipcMain.removeHandler('bibtex:selectFile');
+  ipcMain.removeHandler('bibtex:reload');
+  ipcMain.removeHandler('doi:lookup');
 }
 
 // =============================================================================
@@ -30,13 +35,16 @@ export function unregisterBibtexHandlers(): void {
 // =============================================================================
 
 function handleGetSettings(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, sdId: string): Promise<{ bibPath: string | null }> => {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string
+  ): Promise<{ bibPath: string | null; citationStyle: string }> => {
     const adapter = ctx.database.getAdapter();
-    const row = await adapter.get<{ bibtex_path: string | null }>(
-      'SELECT bibtex_path FROM storage_dirs WHERE id = ?',
+    const row = await adapter.get<{ bibtex_path: string | null; citation_style: string | null }>(
+      'SELECT bibtex_path, citation_style FROM storage_dirs WHERE id = ?',
       [sdId]
     );
-    return { bibPath: row?.bibtex_path ?? null };
+    return { bibPath: row?.bibtex_path ?? null, citationStyle: row?.citation_style ?? 'apa' };
   };
 }
 
@@ -44,12 +52,27 @@ function handleSetSettings(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     sdId: string,
-    bibPath: string | null
+    bibPath: string | null,
+    citationStyle?: string
   ): Promise<void> => {
     const adapter = ctx.database.getAdapter();
-    await adapter.exec('UPDATE storage_dirs SET bibtex_path = ? WHERE id = ?', [bibPath, sdId]);
+    await adapter.exec('UPDATE storage_dirs SET bibtex_path = ?, citation_style = ? WHERE id = ?', [
+      bibPath,
+      citationStyle ?? null,
+      sdId,
+    ]);
     ctx.bibTeXWatcher.updateWatcher(sdId, bibPath);
   };
+}
+
+function handleReload(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: string): Promise<void> => {
+    await ctx.bibTeXWatcher.triggerImport(sdId);
+  };
+}
+
+function handleLookupDOI() {
+  return async (_event: IpcMainInvokeEvent, doi: string) => lookupDOI(doi);
 }
 
 function handleSelectFile() {

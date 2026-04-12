@@ -45,6 +45,7 @@ import { CutLine } from './extensions/CutLine';
 import { NotecoveCodeBlock } from './extensions/CodeBlockLowlight';
 import { CollapsibleHeading } from './extensions/CollapsibleHeading';
 import { CollapseDecorations } from './extensions/CollapseDecorations';
+import { CitekeyDecoration } from './extensions/CitekeyDecoration';
 
 /**
  * Callbacks interface for extension events.
@@ -176,6 +177,8 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     TaskLinkExtension,
     // Add FolderLinkExtension for [[F:folderId|Path]] folder link support
     FolderLinkExtension,
+    // Add CitekeyDecoration extension for @citekey styled inline citations
+    CitekeyDecoration,
     // Add SearchAndReplace extension for in-note search
     SearchAndReplace,
     // Add WebLink extension for http/https links

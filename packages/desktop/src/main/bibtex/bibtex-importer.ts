@@ -94,7 +94,15 @@ export async function importBibEntries(
   crdtManager: CRDTManagerLike,
   referenceRepo: ReferenceRepoLike
 ): Promise<ImportResult> {
-  const entries = parseBibTeX(bibContent);
+  const rawEntries = parseBibTeX(bibContent);
+
+  // Deduplicate by citekey — last occurrence wins (matches typical .bib editor behavior)
+  const seen = new Map<string, ParsedReference>();
+  for (const entry of rawEntries) {
+    seen.set(entry.citekey, entry);
+  }
+  const entries = [...seen.values()];
+
   const result: ImportResult = { created: 0, updated: 0, unchanged: 0 };
 
   for (const entry of entries) {

@@ -21,6 +21,7 @@ import {
 } from '@mui/material';
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
 import type { SuggestionProps } from '@tiptap/suggestion';
 import type { AtSuggestionItem } from './extensions/AtMention';
 
@@ -41,9 +42,10 @@ export const AtSuggestionList = forwardRef<AtSuggestionListRef, AtSuggestionList
     const dateItems = props.items.filter((item) => item.type === 'date');
     const userItems = props.items.filter((item) => item.type === 'user');
     const hintItems = props.items.filter((item) => item.type === 'hint');
+    const referenceItems = props.items.filter((item) => item.type === 'reference');
 
-    // Flatten for navigation (dates first, then users - hints are not selectable)
-    const selectableItems = [...dateItems, ...userItems];
+    // Flatten for navigation (dates first, then users, then references — hints are not selectable)
+    const selectableItems = [...dateItems, ...userItems, ...referenceItems];
 
     // Reset selected index when items change
     useEffect(() => {
@@ -202,6 +204,48 @@ export const AtSuggestionList = forwardRef<AtSuggestionListRef, AtSuggestionList
                       <ListItemText
                         primary={item.displayName}
                         secondary={item.handle}
+                        primaryTypographyProps={{ variant: 'body2' }}
+                        secondaryTypographyProps={{ variant: 'caption' }}
+                      />
+                    </ListItemButton>
+                  </ListItem>
+                );
+              })}
+            </>
+          )}
+
+          {/* References Section */}
+          {referenceItems.length > 0 && (
+            <>
+              <ListSubheader
+                sx={{
+                  lineHeight: '32px',
+                  bgcolor: 'background.paper',
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  References
+                </Typography>
+              </ListSubheader>
+              {referenceItems.map((item) => {
+                const index = currentIndex++;
+                return (
+                  <ListItem key={item.id} disablePadding>
+                    <ListItemButton
+                      selected={index === selectedIndex}
+                      onClick={() => {
+                        selectItem(index);
+                      }}
+                      sx={{ py: 0.5, px: 2 }}
+                    >
+                      <ListItemIcon sx={{ minWidth: 36 }}>
+                        <MenuBookIcon fontSize="small" color="info" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={item.displayText}
+                        secondary={`@${item.citekey}`}
                         primaryTypographyProps={{ variant: 'body2' }}
                         secondaryTypographyProps={{ variant: 'caption' }}
                       />

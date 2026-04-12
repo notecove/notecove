@@ -17,22 +17,39 @@ import {
   Paper,
   Stack,
   Tooltip,
+  MenuItem,
 } from '@mui/material';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import ClearIcon from '@mui/icons-material/Clear';
 import SaveIcon from '@mui/icons-material/Save';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { isElectron } from '../../utils/platform';
+
+const CITATION_STYLES = [
+  { value: 'apa', label: 'APA' },
+  { value: 'mla', label: 'MLA' },
+  { value: 'chicago', label: 'Chicago' },
+  { value: 'numeric', label: 'Numeric' },
+] as const;
 
 interface SDbibtexEntry {
   sdId: string;
   sdName: string;
   currentPath: string | null;
   draftPath: string;
+  citationStyle: string;
+  draftStyle: string;
   saving: boolean;
   saved: boolean;
+  reloading: boolean;
+  reloaded: boolean;
 }
 
-export const BibTeXSettings: React.FC = () => {
+interface BibTeXSettingsProps {
+  onOpenReferenceLibrary?: (() => void) | undefined;
+}
+
+export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceLibrary }) => {
   const [entries, setEntries] = useState<SDbibtexEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,14 +62,18 @@ export const BibTeXSettings: React.FC = () => {
         const sds = await window.electronAPI.sd.list();
         const settled = await Promise.all(
           sds.map(async (sd) => {
-            const { bibPath } = await window.electronAPI.bibtex.getSettings(sd.id);
+            const { bibPath, citationStyle } = await window.electronAPI.bibtex.getSettings(sd.id);
             return {
               sdId: sd.id,
               sdName: sd.name,
               currentPath: bibPath,
               draftPath: bibPath ?? '',
+              citationStyle: citationStyle ?? 'apa',
+              draftStyle: citationStyle ?? 'apa',
               saving: false,
               saved: false,
+              reloading: false,
+              reloaded: false,
             };
           })
         );
@@ -71,6 +92,12 @@ export const BibTeXSettings: React.FC = () => {
     );
   }, []);
 
+  const updateDraftStyle = useCallback((sdId: string, value: string) => {
+    setEntries((prev) =>
+      prev.map((e) => (e.sdId === sdId ? { ...e, draftStyle: value, saved: false } : e))
+    );
+  }, []);
+
   const handleBrowse = useCallback(async (sdId: string, currentDraft: string) => {
     const selected = await window.electronAPI.bibtex.selectFile(currentDraft || undefined);
     if (selected) {
@@ -80,14 +107,14 @@ export const BibTeXSettings: React.FC = () => {
     }
   }, []);
 
-  const handleSave = useCallback(async (sdId: string, draftPath: string) => {
+  const handleSave = useCallback(async (sdId: string, draftPath: string, draftStyle: string) => {
     const trimmed = draftPath.trim();
     setEntries((prev) =>
       prev.map((e) => (e.sdId === sdId ? { ...e, saving: true, saved: false } : e))
     );
     try {
       const pathToSave = trimmed === '' ? null : trimmed;
-      await window.electronAPI.bibtex.setSettings(sdId, pathToSave);
+      await window.electronAPI.bibtex.setSettings(sdId, pathToSave, draftStyle);
       setEntries((prev) =>
         prev.map((e) =>
           e.sdId === sdId
@@ -95,6 +122,8 @@ export const BibTeXSettings: React.FC = () => {
                 ...e,
                 currentPath: pathToSave,
                 draftPath: pathToSave ?? '',
+                citationStyle: draftStyle,
+                draftStyle,
                 saving: false,
                 saved: true,
               }
@@ -121,6 +150,20 @@ export const BibTeXSettings: React.FC = () => {
       );
     } catch {
       setEntries((prev) => prev.map((e) => (e.sdId === sdId ? { ...e, saving: false } : e)));
+    }
+  }, []);
+
+  const handleReload = useCallback(async (sdId: string) => {
+    setEntries((prev) =>
+      prev.map((e) => (e.sdId === sdId ? { ...e, reloading: true, reloaded: false } : e))
+    );
+    try {
+      await window.electronAPI.bibtex.reload(sdId);
+      setEntries((prev) =>
+        prev.map((e) => (e.sdId === sdId ? { ...e, reloading: false, reloaded: true } : e))
+      );
+    } catch {
+      setEntries((prev) => prev.map((e) => (e.sdId === sdId ? { ...e, reloading: false } : e)));
     }
   }, []);
 
@@ -154,7 +197,7 @@ export const BibTeXSettings: React.FC = () => {
             <Typography variant="subtitle2" mb={1.5}>
               {entry.sdName}
             </Typography>
-            <Box display="flex" gap={1} alignItems="flex-start">
+            <Box display="flex" gap={1} alignItems="flex-start" flexWrap="wrap">
               <TextField
                 fullWidth
                 size="small"
@@ -173,6 +216,20 @@ export const BibTeXSettings: React.FC = () => {
                   sx: { color: entry.saved ? 'success.main' : 'warning.main' },
                 }}
               />
+              <TextField
+                select
+                size="small"
+                label="Citation style"
+                value={entry.draftStyle}
+                onChange={(e) => updateDraftStyle(entry.sdId, e.target.value)}
+                sx={{ minWidth: 120 }}
+              >
+                {CITATION_STYLES.map((s) => (
+                  <MenuItem key={s.value} value={s.value}>
+                    {s.label}
+                  </MenuItem>
+                ))}
+              </TextField>
               <Tooltip title="Browse…">
                 <IconButton
                   size="small"
@@ -187,13 +244,37 @@ export const BibTeXSettings: React.FC = () => {
                   <IconButton
                     size="small"
                     color="primary"
-                    onClick={() => void handleSave(entry.sdId, entry.draftPath)}
-                    disabled={entry.saving || entry.draftPath === (entry.currentPath ?? '')}
+                    onClick={() => void handleSave(entry.sdId, entry.draftPath, entry.draftStyle)}
+                    disabled={
+                      entry.saving ||
+                      (entry.draftPath === (entry.currentPath ?? '') &&
+                        entry.draftStyle === entry.citationStyle)
+                    }
                   >
                     {entry.saving ? <CircularProgress size={16} /> : <SaveIcon fontSize="small" />}
                   </IconButton>
                 </span>
               </Tooltip>
+              {entry.currentPath !== null && (
+                <Tooltip title={entry.reloaded ? 'Reloaded' : 'Reload from file'}>
+                  <span>
+                    <IconButton
+                      size="small"
+                      onClick={() => void handleReload(entry.sdId)}
+                      disabled={entry.reloading}
+                    >
+                      {entry.reloading ? (
+                        <CircularProgress size={16} />
+                      ) : (
+                        <RefreshIcon
+                          fontSize="small"
+                          color={entry.reloaded ? 'success' : 'inherit'}
+                        />
+                      )}
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              )}
               {entry.currentPath !== null && (
                 <Tooltip title="Clear">
                   <IconButton
@@ -216,20 +297,29 @@ export const BibTeXSettings: React.FC = () => {
       </Stack>
 
       {entries.length > 0 && (
-        <Box mt={3}>
+        <Box mt={3} display="flex" gap={1.5} alignItems="center" flexWrap="wrap">
           <Button
             variant="contained"
             onClick={() => {
               entries.forEach((e) => {
-                if (e.draftPath !== (e.currentPath ?? '')) {
-                  void handleSave(e.sdId, e.draftPath);
+                if (e.draftPath !== (e.currentPath ?? '') || e.draftStyle !== e.citationStyle) {
+                  void handleSave(e.sdId, e.draftPath, e.draftStyle);
                 }
               });
             }}
-            disabled={entries.every((e) => e.draftPath === (e.currentPath ?? '') || e.saving)}
+            disabled={entries.every(
+              (e) =>
+                (e.draftPath === (e.currentPath ?? '') && e.draftStyle === e.citationStyle) ||
+                e.saving
+            )}
           >
             Save All
           </Button>
+          {onOpenReferenceLibrary && (
+            <Button variant="outlined" onClick={onOpenReferenceLibrary}>
+              View Reference Library
+            </Button>
+          )}
         </Box>
       )}
     </Box>

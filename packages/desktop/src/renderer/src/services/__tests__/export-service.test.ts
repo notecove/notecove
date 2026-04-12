@@ -24,6 +24,12 @@ const mockElectronAPI = {
     noteToDocx: jest.fn(),
     notesToDocx: jest.fn(),
   },
+  reference: {
+    listBySD: jest.fn().mockResolvedValue([]),
+  },
+  bibtex: {
+    getSettings: jest.fn().mockResolvedValue({ bibPath: null, citationStyle: 'apa' }),
+  },
 };
 
 // Set up global mock - set on existing window object, don't replace it
@@ -348,6 +354,87 @@ describe('exportNotes', () => {
       expect.stringMatching(/Note_With_Special_Chars\.md$/),
       expect.any(String)
     );
+  });
+
+  it('should append bibliography when note contains @citekeys', async () => {
+    const contentWithCitekey = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'See @smith2024 for details.' }],
+        },
+      ],
+    };
+    mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
+    mockElectronAPI.export.getNotesForExport.mockResolvedValue([
+      {
+        id: 'note-1',
+        title: 'Research Note',
+        content: contentWithCitekey,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
+    ]);
+    mockElectronAPI.reference.listBySD.mockResolvedValue([
+      {
+        id: 'ref-1',
+        sdId: 'sd-1',
+        citekey: 'smith2024',
+        title: 'A New Study',
+        authorsJson: JSON.stringify(['John Smith']),
+        year: 2024,
+        journal: 'Nature',
+        doi: '10.1038/test',
+        url: '',
+        abstract: '',
+        type: 'article',
+        tagsJson: '[]',
+        sourceFile: '',
+        created: 1000000,
+        modified: 1000000,
+        deleted: false,
+      },
+    ]);
+    mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });
+    mockElectronAPI.export.showCompletionMessage.mockResolvedValue(undefined);
+
+    await exportNotes(['note-1'], buildNoteTitleLookup([]), undefined);
+
+    const writtenContent = mockElectronAPI.export.writeFile.mock.calls[0]?.[1] as string;
+    expect(writtenContent).toContain('## References');
+    expect(writtenContent).toContain('**@smith2024**');
+    expect(writtenContent).toContain('Smith, J.');
+    expect(writtenContent).toContain('*A New Study*');
+  });
+
+  it('should not append bibliography when note has no @citekeys', async () => {
+    mockElectronAPI.export.selectDirectory.mockResolvedValue('/export/path');
+    mockElectronAPI.export.getNotesForExport.mockResolvedValue([
+      {
+        id: 'note-1',
+        title: 'Plain Note',
+        content: mockNoteContent,
+        folderId: null,
+        sdId: 'sd-1',
+        isEmpty: false,
+        pinned: false,
+        created: Date.now(),
+        modified: Date.now(),
+      },
+    ]);
+    mockElectronAPI.export.writeFile.mockResolvedValue({ success: true });
+    mockElectronAPI.export.showCompletionMessage.mockResolvedValue(undefined);
+
+    await exportNotes(['note-1'], buildNoteTitleLookup([]), undefined);
+
+    const writtenContent = mockElectronAPI.export.writeFile.mock.calls[0]?.[1] as string;
+    expect(writtenContent).not.toContain('## References');
+    expect(mockElectronAPI.reference.listBySD).not.toHaveBeenCalled();
   });
 });
 

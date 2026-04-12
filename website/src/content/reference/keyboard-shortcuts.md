@@ -82,6 +82,7 @@ order: 1
 | Toggle folder panel | `Cmd+Shift+1` | `Ctrl+Shift+1` |
 | Toggle notes list   | `Cmd+Shift+0` | `Ctrl+Shift+0` |
 | View history        | `Cmd+Alt+H`   | `Ctrl+Alt+H`   |
+| Reference Library   | `Cmd+Shift+R` | `Ctrl+Shift+R` |
 | Present             | `Cmd+Shift+P` | `Ctrl+Shift+P` |
 | Zoom in             | `Cmd++`       | `Ctrl++`       |
 | Zoom out            | `Cmd+-`       | `Ctrl+-`       |

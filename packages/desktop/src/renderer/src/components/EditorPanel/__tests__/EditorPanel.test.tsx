@@ -68,6 +68,13 @@ Object.defineProperty(window, 'electronAPI', {
         /* unsubscribe */
       }),
     },
+    reference: {
+      onUpdated: jest.fn(() => () => {}),
+      get: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue(null),
+      listBySD: jest.fn().mockResolvedValue([]),
+      getByCitekey: jest.fn().mockResolvedValue(null),
+    },
   },
 });
 

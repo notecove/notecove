@@ -76,6 +76,7 @@ import { useRecentlyOpened } from './hooks/useRecentlyOpened';
 import { QuickSearchDialog } from './components/QuickSearchDialog/QuickSearchDialog';
 import { AdvancedSearchDialog } from './components/AdvancedSearchDialog/AdvancedSearchDialog';
 import { SemanticIndexStatusDialog } from './components/SemanticIndexStatusDialog/SemanticIndexStatusDialog';
+import { ReferenceLibraryDialog } from './components/ReferenceLibrary/ReferenceLibraryDialog';
 
 const DIDJA_KNOW_DISABLED_KEY = 'didjaKnow:disabled';
 const DIDJA_KNOW_ORDER_KEY = 'didjaKnow:order';
@@ -197,6 +198,7 @@ function App(): React.ReactElement | null {
   const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
   const [advancedSearchEditId, setAdvancedSearchEditId] = useState<string | null>(null);
   const [semanticIndexStatusOpen, setSemanticIndexStatusOpen] = useState(false);
+  const [referenceLibraryOpen, setReferenceLibraryOpen] = useState(false);
   const { recentItems, addRecentItem } = useRecentlyOpened();
 
   // Progress dialogs
@@ -236,6 +238,7 @@ function App(): React.ReactElement | null {
     setAdvancedSearchOpen,
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
+    setReferenceLibraryOpen,
   });
 
   // Handle "Open With" from macOS Finder: pull any pending file on startup, and
@@ -783,6 +786,10 @@ function App(): React.ReactElement | null {
                             onNavigateToNote={handleNavigateToNote}
                             {...(pendingHeadingId && { pendingHeadingId })}
                             onTaskClick={handleTaskSelect}
+                            onOpenBibTeXSettings={() => {
+                              setSettingsInitialTab('BibTeX');
+                              setSettingsOpen(true);
+                            }}
                           />
                         )}
                       </Box>
@@ -973,6 +980,10 @@ function App(): React.ReactElement | null {
                                         onNavigateToNote={handleNavigateToNote}
                                         {...(pendingHeadingId && { pendingHeadingId })}
                                         onTaskClick={handleTaskSelect}
+                                        onOpenBibTeXSettings={() => {
+                                          setSettingsInitialTab('BibTeX');
+                                          setSettingsOpen(true);
+                                        }}
                                       />
                                     )
                                   }
@@ -1025,6 +1036,10 @@ function App(): React.ReactElement | null {
                                   setSettingsInitialTab(undefined);
                                 }}
                                 themePreset={themePreset.id}
+                                onOpenReferenceLibrary={() => {
+                                  setSettingsOpen(false);
+                                  setReferenceLibraryOpen(true);
+                                }}
                                 {...(settingsInitialTab !== undefined
                                   ? { initialTab: settingsInitialTab }
                                   : {})}
@@ -1073,6 +1088,11 @@ function App(): React.ReactElement | null {
                             <SemanticIndexStatusDialog
                               open={semanticIndexStatusOpen}
                               onClose={() => setSemanticIndexStatusOpen(false)}
+                            />
+                            <ReferenceLibraryDialog
+                              open={referenceLibraryOpen}
+                              onClose={() => setReferenceLibraryOpen(false)}
+                              sdId={activeSdId}
                             />
                             <ImportDialog
                               open={importDialogOpen}

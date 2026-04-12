@@ -90,6 +90,20 @@ import { SearchPanel } from './SearchPanel';
 const DEBUG_SELECTION = false;
 
 /**
+ * DOI pattern: bare DOI (10.XXXX/...) or doi.org URL or doi: prefix.
+ * Returns the normalized bare DOI if found in the text, or null.
+ */
+const DOI_PATTERN = /(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:)?(10\.\d{4,}\/\S+)/i;
+
+function extractDOIFromText(text: string): string | null {
+  const match = DOI_PATTERN.exec(text);
+  if (!match) return null;
+  // Strip trailing punctuation that may have been caught
+  const raw = match[1]!.replace(/[.,;:)\]}>'"]+$/, '');
+  return raw || null;
+}
+
+/**
  * Imperative handle for TipTapEditor — allows parent components to trigger
  * scroll-to-heading actions without prop drilling.
  */
@@ -149,6 +163,8 @@ interface TipTapEditorProps {
   stickyToolbar?: boolean;
   /** Called whenever the heading list changes (live, from editor state). Used by OutlineTocPanel. */
   onHeadingsChange?: (headings: TocHeading[]) => void;
+  /** Called when a DOI is detected in pasted text (bare or doi.org URL form) */
+  onDOIDetected?: (doi: string) => void;
 }
 
 export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(function TipTapEditor(
@@ -175,6 +191,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     skipWindowStateReport = false,
     stickyToolbar = false,
     onHeadingsChange,
+    onDOIDetected,
   },
   ref
 ) {
@@ -210,6 +227,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   // Track which note has been successfully loaded to skip redundant loads
   const loadedNoteIdRef = useRef<string | null>(null);
   const titleUpdateTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const doiCheckTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const doiSuppressedUntilRef = useRef<number>(0);
   const updateHandlerRef = useRef<((update: Uint8Array, origin: unknown) => void) | null>(null);
   // Track updates we've sent to main process so we can skip them when they bounce back
   const pendingUpdatesRef = useRef<Set<string>>(new Set());
@@ -494,6 +513,15 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           if (pastedText && applyLinkToSelectionFromView(view, pastedText)) {
             event.preventDefault();
             return true;
+          }
+        }
+
+        // Detect DOIs in pasted plain text (bare or doi.org URL form)
+        if (onDOIDetected) {
+          const pastedText = clipboardData.getData('text/plain').trim();
+          const doi = extractDOIFromText(pastedText);
+          if (doi) {
+            onDOIDetected(doi);
           }
         }
 
@@ -880,6 +908,20 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           onTitleChange?.(capturedNoteId, titleText || 'Untitled', text.trim());
         }, 300);
       }
+
+      // Detect DOIs typed into the editor (debounced 1 s after last keystroke).
+      // Scans the paragraph containing the cursor — avoids rescanning the whole doc
+      // on every keystroke while still catching DOIs typed anywhere in a block.
+      if (onDOIDetected) {
+        if (Date.now() < doiSuppressedUntilRef.current) return;
+        if (doiCheckTimerRef.current) clearTimeout(doiCheckTimerRef.current);
+        doiCheckTimerRef.current = setTimeout(() => {
+          const { $from } = editor.state.selection;
+          const blockText = $from.parent.textContent;
+          const doi = extractDOIFromText(blockText);
+          if (doi) onDOIDetected(doi);
+        }, 1000);
+      }
     },
     // Track selection changes for enabling comment button
     onSelectionUpdate: ({ editor }) => {
@@ -1193,6 +1235,16 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     }
   }, [noteId]);
 
+  // Suppress DOI detection for 2 seconds after a note loads to avoid false positives
+  // from Y.Doc sync applying existing content to the editor
+  useEffect(() => {
+    doiSuppressedUntilRef.current = Date.now() + 2000;
+    if (doiCheckTimerRef.current) {
+      clearTimeout(doiCheckTimerRef.current);
+      doiCheckTimerRef.current = null;
+    }
+  }, [noteId]);
+
   // Keep noteIdRef in sync with noteId prop and handle note deselection
   useEffect(() => {
     const previousNoteId = noteIdRef.current;
@@ -1215,6 +1267,10 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         if (titleUpdateTimerRef.current) {
           clearTimeout(titleUpdateTimerRef.current);
           titleUpdateTimerRef.current = null;
+        }
+        if (doiCheckTimerRef.current) {
+          clearTimeout(doiCheckTimerRef.current);
+          doiCheckTimerRef.current = null;
         }
 
         // Extract and save title immediately
@@ -1285,6 +1341,9 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
 
       if (titleUpdateTimerRef.current) {
         clearTimeout(titleUpdateTimerRef.current);
+      }
+      if (doiCheckTimerRef.current) {
+        clearTimeout(doiCheckTimerRef.current);
       }
 
       editor?.destroy();

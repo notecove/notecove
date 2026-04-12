@@ -31,6 +31,7 @@ interface MenuHandlerDeps {
   setAdvancedSearchOpen: Dispatch<SetStateAction<boolean>>;
   setAdvancedSearchEditId: Dispatch<SetStateAction<string | null>>;
   setSemanticIndexStatusOpen: Dispatch<SetStateAction<boolean>>;
+  setReferenceLibraryOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
@@ -57,6 +58,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setAdvancedSearchOpen,
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
+    setReferenceLibraryOpen,
   } = deps;
 
   // Refs so IPC listener effects don't re-run on every note switch.
@@ -115,6 +117,16 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       if (event.key.toLowerCase() === 'o' && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         setQuickSearchOpen(true);
+      }
+      // Check for Cmd+Shift+R (macOS) or Ctrl+Shift+R (Windows/Linux) to open Reference Library
+      if (
+        event.key.toLowerCase() === 'r' &&
+        event.shiftKey &&
+        !event.altKey &&
+        (event.metaKey || event.ctrlKey)
+      ) {
+        event.preventDefault();
+        setReferenceLibraryOpen((prev) => !prev);
       }
       // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-editor search
       if (

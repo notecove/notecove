@@ -4,6 +4,7 @@
  * Provides @-mention autocomplete for:
  * - Date keywords: @today, @yesterday, @tomorrow, @date
  * - User mentions: @username (from profile presence)
+ * - Reference citations: @citekey (from reference library)
  *
  * Uses TipTap's suggestion API for autocomplete functionality.
  */
@@ -35,7 +36,15 @@ export interface HintItem {
   message: string;
 }
 
-export type AtSuggestionItem = DateKeywordItem | UserItem | HintItem;
+export interface ReferenceItem {
+  id: string;
+  type: 'reference';
+  citekey: string;
+  title: string;
+  displayText: string; // e.g. "Smith (2024)"
+}
+
+export type AtSuggestionItem = DateKeywordItem | UserItem | HintItem | ReferenceItem;
 
 interface AtMentionOptions {
   HTMLAttributes: Record<string, unknown>;
@@ -89,6 +98,9 @@ export const AtMention = Extension.create<AtMentionOptions>({
                 displayName: item.displayName,
               })
               .run();
+          } else if (item.type === 'reference') {
+            // Insert @citekey as plain text (Pandoc-compatible citation syntax)
+            editor.chain().focus().deleteRange(range).insertContent(`@${item.citekey} `).run();
           }
         },
         items: async ({ query }): Promise<AtSuggestionItem[]> => {
@@ -146,6 +158,39 @@ export const AtMention = Extension.create<AtMentionOptions>({
             }
           } catch (error) {
             console.error('[AtMention] Failed to fetch users:', error);
+          }
+
+          // Fetch matching references from the active SD
+          try {
+            const sdId = await window.electronAPI.sd.getActive();
+            if (sdId) {
+              const refs = await window.electronAPI.reference.listBySD(sdId);
+              const q = query.toLowerCase();
+              const filtered = refs
+                .filter((r) => !r.deleted && (!q || r.citekey.toLowerCase().includes(q)))
+                .slice(0, 5);
+
+              for (const ref of filtered) {
+                const authors = JSON.parse(ref.authorsJson || '[]') as string[];
+                const first = authors[0];
+                let displayText = ref.title;
+                if (first) {
+                  const words = first.trim().split(/\s+/);
+                  const family = words[words.length - 1] ?? first;
+                  const suffix = authors.length > 1 ? ' et al.' : '';
+                  displayText = `${family}${suffix}${ref.year != null ? ` (${ref.year})` : ''}`;
+                }
+                items.push({
+                  id: `ref-${ref.id}`,
+                  type: 'reference',
+                  citekey: ref.citekey,
+                  title: ref.title,
+                  displayText,
+                });
+              }
+            }
+          } catch (error) {
+            console.error('[AtMention] Failed to fetch references:', error);
           }
 
           return items;
