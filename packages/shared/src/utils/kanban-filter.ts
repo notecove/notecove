@@ -22,6 +22,14 @@ export type TaskDepthFilter =
   | 'has-grandchildren'
   | 'has-great-grandchildren';
 
+/**
+ * Blocker status values for the blockerFilter field.
+ * - 'none': task has zero blocker relationships
+ * - 'all-completed': task has blockers but all are in a terminal state
+ * - 'has-uncompleted': task has at least one uncompleted blocker
+ */
+export type BlockerFilterValue = 'none' | 'all-completed' | 'has-uncompleted';
+
 export interface KanbanColumnFilter {
   /** Tasks must be in one of these states (OR) */
   stateIds?: string[];
@@ -29,8 +37,13 @@ export interface KanbanColumnFilter {
   typeIds?: string[];
   /** Tasks must have one of these priorities (OR) */
   priorities?: TaskPriority[];
-  /** Tasks must have uncompleted blockers (true) or no blockers (false) */
-  hasBlockers?: boolean;
+  /**
+   * Tasks must match one of these blocker states (OR).
+   * - 'none': no blockers at all
+   * - 'all-completed': has blockers but all are in a terminal state
+   * - 'has-uncompleted': has at least one uncompleted blocker
+   */
+  blockerFilter?: BlockerFilterValue[];
   /** Tasks must be terminal (true) or non-terminal (false) */
   isTerminal?: boolean;
   /** Tasks must match one of these depth filters (OR) */
@@ -45,6 +58,8 @@ export interface FilterableTask {
   typeId: string | null;
   priority: TaskPriority;
   hasUncompletedBlockers: boolean;
+  /** Total number of blocker relationships (including completed blockers) */
+  blockerCount: number;
   isTerminal: boolean;
   parentTaskId?: string | null;
   childCount?: number;
@@ -62,14 +77,21 @@ export function parseFilter(filterJson: string | undefined): KanbanColumnFilter 
   }
 
   try {
-    const parsed = JSON.parse(filterJson) as KanbanColumnFilter;
+    const parsed = JSON.parse(filterJson) as KanbanColumnFilter & { hasBlockers?: boolean };
+
+    // Backward compatibility: migrate old hasBlockers boolean to blockerFilter array
+    if (parsed.hasBlockers !== undefined) {
+      parsed.blockerFilter = parsed.hasBlockers ? ['has-uncompleted'] : ['none', 'all-completed'];
+      delete parsed.hasBlockers;
+    }
+
     // Validate it has at least one filter criterion
     if (
       !parsed.stateIds?.length &&
       !parsed.typeIds?.length &&
       !parsed.priorities?.length &&
       !parsed.depths?.length &&
-      parsed.hasBlockers === undefined &&
+      !parsed.blockerFilter?.length &&
       parsed.isTerminal === undefined
     ) {
       return null;
@@ -135,9 +157,21 @@ export function matchesFilter(
     }
   }
 
-  // Check hasBlockers
-  if (parsedFilter.hasBlockers !== undefined) {
-    if (task.hasUncompletedBlockers !== parsedFilter.hasBlockers) {
+  // Check blockerFilter (OR logic within array)
+  if (parsedFilter.blockerFilter && parsedFilter.blockerFilter.length > 0) {
+    const matchesAnyBlockerState = parsedFilter.blockerFilter.some((value) => {
+      switch (value) {
+        case 'none':
+          return task.blockerCount === 0;
+        case 'all-completed':
+          return task.blockerCount > 0 && !task.hasUncompletedBlockers;
+        case 'has-uncompleted':
+          return task.hasUncompletedBlockers;
+        default:
+          return false;
+      }
+    });
+    if (!matchesAnyBlockerState) {
       return false;
     }
   }
@@ -194,7 +228,7 @@ export function isFilterEmpty(filter: KanbanColumnFilter | null | undefined): bo
     (!filter.typeIds || filter.typeIds.length === 0) &&
     (!filter.priorities || filter.priorities.length === 0) &&
     (!filter.depths || filter.depths.length === 0) &&
-    filter.hasBlockers === undefined &&
+    (!filter.blockerFilter || filter.blockerFilter.length === 0) &&
     filter.isTerminal === undefined
   );
 }
@@ -237,7 +271,7 @@ export function countMatchingCriteria(
     count++;
   }
 
-  if (parsedFilter.hasBlockers !== undefined) {
+  if (parsedFilter.blockerFilter && parsedFilter.blockerFilter.length > 0) {
     count++;
   }
 

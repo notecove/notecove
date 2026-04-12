@@ -45,7 +45,8 @@ export interface TaskInfo extends NoteInfo {
   };
   // Relationship counts (computed from database/CRDT)
   childCount: number;
-  blockerCount: number;
+  blockerCount: number; // Uncompleted blocker count (will be recomputed from DB)
+  totalBlockerCount: number; // Total blocker count regardless of completion state
   discoveredFromCount: number;
 }
 

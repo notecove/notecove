@@ -376,8 +376,16 @@ struct BoardEditorView: View {
         if let priorities = filter.priorities, !priorities.isEmpty {
             parts.append("Priority: \(priorities.map(\.displayName).joined(separator: ", "))")
         }
-        if let hasBlockers = filter.hasBlockers {
-            parts.append(hasBlockers ? "Has blockers" : "No blockers")
+        if let blockerFilter = filter.blockerFilter, !blockerFilter.isEmpty {
+            let labels = blockerFilter.map { value -> String in
+                switch value {
+                case "none": return "No blockers"
+                case "all-completed": return "All blockers done"
+                case "has-uncompleted": return "Has blockers"
+                default: return value
+                }
+            }
+            parts.append("Blockers: \(labels.joined(separator: "/"))")
         }
         if let isTerminal = filter.isTerminal {
             parts.append(isTerminal ? "Terminal" : "Non-terminal")

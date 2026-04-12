@@ -9,6 +9,7 @@ import {
   KANBAN_NO_TYPE_SENTINEL,
   type FilterableTask,
   type KanbanColumnFilter,
+  type BlockerFilterValue,
 } from '../kanban-filter.js';
 
 describe('kanban-filter', () => {
@@ -18,6 +19,7 @@ describe('kanban-filter', () => {
     typeId: 'type-bug',
     priority: 3,
     hasUncompletedBlockers: false,
+    blockerCount: 0,
     isTerminal: false,
   };
 
@@ -49,6 +51,32 @@ describe('kanban-filter', () => {
 
     it('should return null for filter with empty arrays', () => {
       expect(parseFilter('{"stateIds": [], "typeIds": []}')).toBeNull();
+    });
+
+    describe('backward compatibility migration', () => {
+      it('should migrate hasBlockers: true → blockerFilter: [has-uncompleted]', () => {
+        const filter = parseFilter('{"hasBlockers": true}');
+        expect(filter).toEqual({ blockerFilter: ['has-uncompleted'] });
+      });
+
+      it('should migrate hasBlockers: false → blockerFilter: [none, all-completed]', () => {
+        const filter = parseFilter('{"hasBlockers": false}');
+        expect(filter).toEqual({ blockerFilter: ['none', 'all-completed'] });
+      });
+
+      it('should migrate hasBlockers alongside other criteria', () => {
+        const filter = parseFilter('{"stateIds": ["s1"], "hasBlockers": true}');
+        expect(filter).toEqual({ stateIds: ['s1'], blockerFilter: ['has-uncompleted'] });
+      });
+
+      it('should not modify modern blockerFilter filters', () => {
+        const filter = parseFilter('{"blockerFilter": ["none"]}');
+        expect(filter).toEqual({ blockerFilter: ['none'] });
+      });
+
+      it('should return null for filter with only empty blockerFilter array', () => {
+        expect(parseFilter('{"blockerFilter": []}')).toBeNull();
+      });
     });
   });
 
@@ -84,8 +112,12 @@ describe('kanban-filter', () => {
       expect(isFilterEmpty({ stateIds: ['s1'] })).toBe(false);
     });
 
-    it('should return false for filter with hasBlockers', () => {
-      expect(isFilterEmpty({ hasBlockers: true })).toBe(false);
+    it('should return false for filter with blockerFilter', () => {
+      expect(isFilterEmpty({ blockerFilter: ['none'] as BlockerFilterValue[] })).toBe(false);
+    });
+
+    it('should return true for filter with empty blockerFilter array', () => {
+      expect(isFilterEmpty({ blockerFilter: [] })).toBe(true);
     });
   });
 
@@ -173,16 +205,77 @@ describe('kanban-filter', () => {
       });
     });
 
-    describe('hasBlockers filter', () => {
-      it('should match when hasBlockers matches', () => {
-        expect(matchesFilter(sampleTask, { hasBlockers: false })).toBe(true);
-        expect(
-          matchesFilter({ ...sampleTask, hasUncompletedBlockers: true }, { hasBlockers: true })
-        ).toBe(true);
+    describe('blockerFilter', () => {
+      const noBlockersTask: FilterableTask = {
+        ...sampleTask,
+        blockerCount: 0,
+        hasUncompletedBlockers: false,
+      };
+      const allCompletedTask: FilterableTask = {
+        ...sampleTask,
+        blockerCount: 2,
+        hasUncompletedBlockers: false,
+      };
+      const hasUncompletedTask: FilterableTask = {
+        ...sampleTask,
+        blockerCount: 1,
+        hasUncompletedBlockers: true,
+      };
+
+      it('should match none: task with no blockers', () => {
+        const filter: KanbanColumnFilter = { blockerFilter: ['none' as BlockerFilterValue] };
+        expect(matchesFilter(noBlockersTask, filter)).toBe(true);
+        expect(matchesFilter(allCompletedTask, filter)).toBe(false);
+        expect(matchesFilter(hasUncompletedTask, filter)).toBe(false);
       });
 
-      it('should not match when hasBlockers does not match', () => {
-        expect(matchesFilter(sampleTask, { hasBlockers: true })).toBe(false);
+      it('should match all-completed: task with blockers all in terminal state', () => {
+        const filter: KanbanColumnFilter = {
+          blockerFilter: ['all-completed' as BlockerFilterValue],
+        };
+        expect(matchesFilter(noBlockersTask, filter)).toBe(false);
+        expect(matchesFilter(allCompletedTask, filter)).toBe(true);
+        expect(matchesFilter(hasUncompletedTask, filter)).toBe(false);
+      });
+
+      it('should match has-uncompleted: task with at least one uncompleted blocker', () => {
+        const filter: KanbanColumnFilter = {
+          blockerFilter: ['has-uncompleted' as BlockerFilterValue],
+        };
+        expect(matchesFilter(noBlockersTask, filter)).toBe(false);
+        expect(matchesFilter(allCompletedTask, filter)).toBe(false);
+        expect(matchesFilter(hasUncompletedTask, filter)).toBe(true);
+      });
+
+      it('should apply OR logic within blockerFilter array', () => {
+        const filter: KanbanColumnFilter = {
+          blockerFilter: ['none', 'all-completed'] as BlockerFilterValue[],
+        };
+        expect(matchesFilter(noBlockersTask, filter)).toBe(true);
+        expect(matchesFilter(allCompletedTask, filter)).toBe(true);
+        expect(matchesFilter(hasUncompletedTask, filter)).toBe(false);
+      });
+
+      it('all three values match any task', () => {
+        const filter: KanbanColumnFilter = {
+          blockerFilter: ['none', 'all-completed', 'has-uncompleted'] as BlockerFilterValue[],
+        };
+        expect(matchesFilter(noBlockersTask, filter)).toBe(true);
+        expect(matchesFilter(allCompletedTask, filter)).toBe(true);
+        expect(matchesFilter(hasUncompletedTask, filter)).toBe(true);
+      });
+
+      it('should not apply filter when blockerFilter is undefined', () => {
+        expect(matchesFilter(noBlockersTask, {})).toBe(true);
+        expect(matchesFilter(allCompletedTask, {})).toBe(true);
+        expect(matchesFilter(hasUncompletedTask, {})).toBe(true);
+      });
+
+      it('should not apply filter when blockerFilter is empty array', () => {
+        const filter: KanbanColumnFilter = { blockerFilter: [] };
+        expect(matchesFilter(noBlockersTask, filter)).toBe(true);
+        expect(matchesFilter(allCompletedTask, filter)).toBe(true);
+        expect(matchesFilter(hasUncompletedTask, filter)).toBe(true);
       });
     });
 
@@ -203,7 +296,7 @@ describe('kanban-filter', () => {
           stateIds: ['state-1'],
           typeIds: ['type-bug'],
           priorities: [3],
-          hasBlockers: false,
+          blockerFilter: ['none'] as BlockerFilterValue[],
         };
         expect(matchesFilter(sampleTask, filter)).toBe(true);
       });
@@ -262,7 +355,11 @@ describe('kanban-filter', () => {
         expect(countMatchingCriteria(sampleTask, { stateIds: ['state-1'] })).toBe(1);
         expect(countMatchingCriteria(sampleTask, { typeIds: ['type-bug'] })).toBe(1);
         expect(countMatchingCriteria(sampleTask, { priorities: [3] })).toBe(1);
-        expect(countMatchingCriteria(sampleTask, { hasBlockers: false })).toBe(1);
+        expect(
+          countMatchingCriteria(sampleTask, {
+            blockerFilter: ['none'] as BlockerFilterValue[],
+          })
+        ).toBe(1);
         expect(countMatchingCriteria(sampleTask, { isTerminal: false })).toBe(1);
       });
 
@@ -288,7 +385,7 @@ describe('kanban-filter', () => {
           stateIds: ['state-1'],
           typeIds: ['type-bug'],
           priorities: [3],
-          hasBlockers: false,
+          blockerFilter: ['none'] as BlockerFilterValue[],
           isTerminal: false,
         };
         expect(countMatchingCriteria(sampleTask, filter)).toBe(5);
@@ -303,11 +400,13 @@ describe('kanban-filter', () => {
     describe('most-specific-match use case', () => {
       // Simulate the "Ad Hoc" board scenario:
       // - "All" column: no filter (score 0)
-      // - "Has Blocker" column: hasBlockers: true (score 1)
+      // - "Has Uncompleted Blocker" column: blockerFilter: ['has-uncompleted'] (score 1)
       // - "Done" column: isTerminal: true (score 1)
 
       const allFilter: KanbanColumnFilter = {};
-      const hasBlockerFilter: KanbanColumnFilter = { hasBlockers: true };
+      const hasBlockerFilter: KanbanColumnFilter = {
+        blockerFilter: ['has-uncompleted'] as BlockerFilterValue[],
+      };
       const doneFilter: KanbanColumnFilter = { isTerminal: true };
 
       it('regular task should match All (0) but not others (-1)', () => {
@@ -316,6 +415,7 @@ describe('kanban-filter', () => {
           typeId: null,
           priority: 3,
           hasUncompletedBlockers: false,
+          blockerCount: 0,
           isTerminal: false,
         };
         expect(countMatchingCriteria(regularTask, allFilter)).toBe(0);
@@ -323,12 +423,13 @@ describe('kanban-filter', () => {
         expect(countMatchingCriteria(regularTask, doneFilter)).toBe(-1);
       });
 
-      it('blocked task should prefer Has Blocker (1) over All (0)', () => {
+      it('blocked task should prefer Has Uncompleted Blocker (1) over All (0)', () => {
         const blockedTask: FilterableTask = {
           stateId: 'todo',
           typeId: null,
           priority: 3,
           hasUncompletedBlockers: true,
+          blockerCount: 1,
           isTerminal: false,
         };
         expect(countMatchingCriteria(blockedTask, allFilter)).toBe(0);
@@ -342,6 +443,7 @@ describe('kanban-filter', () => {
           typeId: null,
           priority: 3,
           hasUncompletedBlockers: false,
+          blockerCount: 0,
           isTerminal: true,
         };
         expect(countMatchingCriteria(doneTask, allFilter)).toBe(0);
@@ -355,6 +457,7 @@ describe('kanban-filter', () => {
           typeId: null,
           priority: 3,
           hasUncompletedBlockers: true,
+          blockerCount: 1,
           isTerminal: true,
         };
         expect(countMatchingCriteria(doneBlockedTask, allFilter)).toBe(0);

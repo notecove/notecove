@@ -10,8 +10,8 @@ struct KanbanColumnFilter {
     var typeIds: [String]?
     /// Tasks must have one of these priorities (OR)
     var priorities: [TaskPriority]?
-    /// Tasks must have uncompleted blockers (true) or no blockers (false)
-    var hasBlockers: Bool?
+    /// Blocker status filter: "none" | "all-completed" | "has-uncompleted" (OR within array)
+    var blockerFilter: [String]?
     /// Tasks must be terminal (true) or non-terminal (false)
     var isTerminal: Bool?
 }
@@ -58,10 +58,13 @@ enum KanbanFilterMatcher {
             }
         }
 
-        // hasBlockers: boolean match
-        if let hasBlockers = filter.hasBlockers {
-            let taskHasBlockers = task.blockerCount > 0
-            if taskHasBlockers != hasBlockers {
+        // blockerFilter: OR within array
+        // "none"           = totalBlockerCount == 0
+        // "all-completed"  = totalBlockerCount > 0 && blockerCount == 0
+        // "has-uncompleted"= blockerCount > 0
+        if let blockerFilter = filter.blockerFilter, !blockerFilter.isEmpty {
+            let taskBlockerStatus = blockerStatus(task: task)
+            if !blockerFilter.contains(taskBlockerStatus) {
                 return false
             }
         }
@@ -93,13 +96,14 @@ enum KanbanFilterMatcher {
         if let stateIds = filter.stateIds, !stateIds.isEmpty { count += 1 }
         if let typeIds = filter.typeIds, !typeIds.isEmpty { count += 1 }
         if let priorities = filter.priorities, !priorities.isEmpty { count += 1 }
-        if filter.hasBlockers != nil { count += 1 }
+        if let blockerFilter = filter.blockerFilter, !blockerFilter.isEmpty { count += 1 }
         if filter.isTerminal != nil { count += 1 }
 
         return count
     }
 
-    /// Parse a JSON string into a KanbanColumnFilter
+    /// Parse a JSON string into a KanbanColumnFilter.
+    /// Handles backward-compatible migration from old `hasBlockers: Bool` format.
     static func parseFilter(json: String) -> KanbanColumnFilter? {
         guard let data = json.data(using: .utf8),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -114,7 +118,14 @@ enum KanbanFilterMatcher {
             filter.priorities = priorityInts.compactMap { TaskPriority(rawValue: $0) }
         }
 
-        filter.hasBlockers = dict["hasBlockers"] as? Bool
+        // New format: blockerFilter array
+        if let blockerFilter = dict["blockerFilter"] as? [String] {
+            filter.blockerFilter = blockerFilter
+        } else if let hasBlockers = dict["hasBlockers"] as? Bool {
+            // Backward-compat migration: old boolean → new enum array
+            filter.blockerFilter = hasBlockers ? ["has-uncompleted"] : ["none", "all-completed"]
+        }
+
         filter.isTerminal = dict["isTerminal"] as? Bool
 
         return filter
@@ -148,11 +159,22 @@ enum KanbanFilterMatcher {
 
     // MARK: - Private
 
+    /// Determine a task's blocker status string for filter matching.
+    private static func blockerStatus(task: NCTask) -> String {
+        if task.totalBlockerCount == 0 {
+            return "none"
+        } else if task.blockerCount == 0 {
+            return "all-completed"
+        } else {
+            return "has-uncompleted"
+        }
+    }
+
     private static func isFilterEmpty(_ filter: KanbanColumnFilter) -> Bool {
         let noStates = filter.stateIds == nil || filter.stateIds!.isEmpty
         let noTypes = filter.typeIds == nil || filter.typeIds!.isEmpty
         let noPriorities = filter.priorities == nil || filter.priorities!.isEmpty
-        let noBlockers = filter.hasBlockers == nil
+        let noBlockers = filter.blockerFilter == nil || filter.blockerFilter!.isEmpty
         let noTerminal = filter.isTerminal == nil
         return noStates && noTypes && noPriorities && noBlockers && noTerminal
     }

@@ -154,6 +154,24 @@ extension DatabaseManager {
             try self.backfillNoteTagsFromContent(in: db)
         }
 
+        // Migration 29: Add total_blocker_count to tasks for kanban blocker filter granularity.
+        // Distinguishes between "no blockers" (total=0) and "all completed" (total>0, uncompleted=0).
+        // The existing blocker_count column stores uncompleted blockers only.
+        migrator.registerMigration("v29_total_blocker_count") { db in
+            try db.execute(sql: """
+                ALTER TABLE tasks ADD COLUMN total_blocker_count INTEGER NOT NULL DEFAULT 0
+            """)
+            // Backfill: total_blocker_count = all blocker relationships regardless of terminal state
+            try db.execute(sql: """
+                UPDATE tasks
+                SET total_blocker_count = (
+                    SELECT COUNT(*) FROM task_relationships tr
+                    WHERE tr.task_id = tasks.note_id
+                      AND tr.relationship_type = 'blocks'
+                )
+            """)
+        }
+
         try migrator.migrate(pool)
     }
 

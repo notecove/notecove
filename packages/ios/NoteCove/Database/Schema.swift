@@ -500,7 +500,8 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var slugShort: String  // e.g., "TSK-abc" (iOS-specific cached field)
     var slugFull: String   // e.g., "TSK-abc:defghijk..." (iOS-specific cached field)
     var childCount: Int  // iOS-specific cached field
-    var blockerCount: Int  // iOS-specific cached field
+    var blockerCount: Int  // Uncompleted blocker count (iOS-specific cached field)
+    var totalBlockerCount: Int  // Total blocker count regardless of completion (iOS-specific cached field)
     var discoveredFromCount: Int  // iOS-specific cached field
     var created: Int64
     var modified: Int64
@@ -525,6 +526,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case slugFull = "slug_full"
         case childCount = "child_count"
         case blockerCount = "blocker_count"
+        case totalBlockerCount = "total_blocker_count"
         case discoveredFromCount = "discovered_from_count"
         case created, modified
         case hasDescription = "has_description"
@@ -538,6 +540,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case position, listPosition = "list_position"
         case slugShort = "slug_short", slugFull = "slug_full"
         case childCount = "child_count", blockerCount = "blocker_count"
+        case totalBlockerCount = "total_blocker_count"
         case discoveredFromCount = "discovered_from_count"
         case created, modified
         case hasDescription = "has_description"

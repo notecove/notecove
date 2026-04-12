@@ -232,6 +232,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         typeId: t.typeId ?? null,
         priority: t.priority,
         hasUncompletedBlockers: t.hasUncompletedBlockers ?? false,
+        blockerCount: t.blockerCount ?? 0,
         isTerminal: state?.isTerminal ?? false,
         parentTaskId: t.parentTaskId,
         childCount: t.childCount,

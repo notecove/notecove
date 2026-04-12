@@ -21,6 +21,7 @@ import type {
   KanbanColumnFilter,
   TaskPriority,
   TaskDepthFilter,
+  BlockerFilterValue,
   StateConfig,
   TypeConfig,
 } from '@notecove/shared';
@@ -103,14 +104,18 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
     [filterState, updateFilter]
   );
 
-  // Toggle hasBlockers filter
-  const handleToggleBlockers = useCallback(
-    (value: boolean | null) => {
+  // Toggle a blockerFilter value
+  const handleToggleBlockerFilter = useCallback(
+    (value: BlockerFilterValue) => {
+      const current = filterState.blockerFilter ?? [];
+      const newValues = current.includes(value)
+        ? current.filter((v) => v !== value)
+        : [...current, value];
       const updated: KanbanColumnFilter = { ...filterState };
-      if (value === null) {
-        delete updated.hasBlockers;
+      if (newValues.length > 0) {
+        updated.blockerFilter = newValues;
       } else {
-        updated.hasBlockers = value;
+        delete updated.blockerFilter;
       }
       updateFilter(updated);
     },
@@ -307,35 +312,28 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
         <FormLabel component="legend">
           <Typography variant="caption">Blocker Status</Typography>
         </FormLabel>
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={filterState.hasBlockers === true}
-                indeterminate={filterState.hasBlockers === undefined}
-                onChange={() => {
-                  if (filterState.hasBlockers === true) {
-                    handleToggleBlockers(false);
-                  } else if (filterState.hasBlockers === false) {
-                    handleToggleBlockers(null);
-                  } else {
-                    handleToggleBlockers(true);
-                  }
-                }}
-                size="small"
-              />
-            }
-            label={
-              <Typography variant="body2">
-                {filterState.hasBlockers === true
-                  ? 'Has blockers'
-                  : filterState.hasBlockers === false
-                    ? 'No blockers'
-                    : 'Any'}
-              </Typography>
-            }
-          />
-        </Box>
+        <FormGroup>
+          {(
+            [
+              { value: 'none', label: 'No blockers' },
+              { value: 'all-completed', label: 'All blockers completed' },
+              { value: 'has-uncompleted', label: 'Has uncompleted blockers' },
+            ] as Array<{ value: BlockerFilterValue; label: string }>
+          ).map((option) => (
+            <FormControlLabel
+              key={option.value}
+              control={
+                <Checkbox
+                  checked={filterState.blockerFilter?.includes(option.value) ?? false}
+                  onChange={() => handleToggleBlockerFilter(option.value)}
+                  size="small"
+                  inputProps={{ 'aria-label': option.label }}
+                />
+              }
+              label={<Typography variant="body2">{option.label}</Typography>}
+            />
+          ))}
+        </FormGroup>
       </FormControl>
 
       {/* Terminal State Filter */}

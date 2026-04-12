@@ -51,7 +51,8 @@ struct TaskInfo: Identifiable, Codable {
 
     // Relationship counts (computed from database)
     let childCount: Int
-    let blockerCount: Int
+    let blockerCount: Int       // Uncompleted blocker count
+    let totalBlockerCount: Int  // Total blocker count regardless of completion
     let discoveredFromCount: Int
 }
 
@@ -90,7 +91,10 @@ struct NCTask: Identifiable, Hashable, Equatable {
 
     // Relationship counts (denormalized for performance)
     var childCount: Int
+    /// Uncompleted blocker count (blockers not in a terminal state)
     var blockerCount: Int
+    /// Total blocker count regardless of completion state
+    var totalBlockerCount: Int
     var discoveredFromCount: Int
 
     // Timestamps
@@ -121,6 +125,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         slugFull: String,
         childCount: Int = 0,
         blockerCount: Int = 0,
+        totalBlockerCount: Int = 0,
         discoveredFromCount: Int = 0,
         createdAt: Date,
         modifiedAt: Date,
@@ -141,6 +146,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         self.slugFull = slugFull
         self.childCount = childCount
         self.blockerCount = blockerCount
+        self.totalBlockerCount = totalBlockerCount
         self.discoveredFromCount = discoveredFromCount
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
@@ -185,6 +191,7 @@ extension NCTask {
         self.slugFull = row["slug_full"] as? String ?? ""
         self.childCount = row["child_count"] as? Int ?? 0
         self.blockerCount = row["blocker_count"] as? Int ?? 0
+        self.totalBlockerCount = row["total_blocker_count"] as? Int ?? 0
         self.discoveredFromCount = row["discovered_from_count"] as? Int ?? 0
 
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(row["created"] as? Int64 ?? 0) / 1000)
@@ -225,6 +232,7 @@ extension NCTask {
         // Relationship counts
         self.childCount = taskInfo.childCount
         self.blockerCount = taskInfo.blockerCount
+        self.totalBlockerCount = taskInfo.totalBlockerCount
         self.discoveredFromCount = taskInfo.discoveredFromCount
 
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(taskInfo.created) / 1000)
@@ -263,6 +271,7 @@ extension NCTask {
         self.slugFull = record.slugFull
         self.childCount = record.childCount
         self.blockerCount = record.blockerCount
+        self.totalBlockerCount = record.totalBlockerCount
         self.discoveredFromCount = record.discoveredFromCount
         self.createdAt = Date(timeIntervalSince1970: TimeInterval(record.created) / 1000)
         self.modifiedAt = Date(timeIntervalSince1970: TimeInterval(record.modified) / 1000)

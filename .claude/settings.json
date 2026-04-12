@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/bash-canary.sh",
+            "command": "bash -c 'exec \"$(git rev-parse --show-toplevel)/.claude/hooks/bash-canary.sh\"'",
             "statusMessage": "Checking memory canaries..."
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/edit-canary.sh",
+            "command": "bash -c 'exec \"$(git rev-parse --show-toplevel)/.claude/hooks/edit-canary.sh\"'",
             "statusMessage": "Checking read-before-edit..."
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/edit-canary.sh",
+            "command": "bash -c 'exec \"$(git rev-parse --show-toplevel)/.claude/hooks/edit-canary.sh\"'",
             "statusMessage": "Checking read-before-write..."
           }
         ]
@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/post-bash.sh",
+            "command": "bash -c 'exec \"$(git rev-parse --show-toplevel)/.claude/hooks/post-bash.sh\"'",
             "statusMessage": "Logging command result..."
           }
         ]
@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/track-read.sh",
+            "command": "bash -c 'exec \"$(git rev-parse --show-toplevel)/.claude/hooks/track-read.sh\"'",
             "statusMessage": "Tracking file read..."
           }
         ]

@@ -127,6 +127,7 @@ final class TaskStorageTests: XCTestCase {
             slug: TaskSlug(prefix: "TST", number: 123, short: "TST-123", full: "task/TST/123"),
             childCount: 0,
             blockerCount: 0,
+            totalBlockerCount: 0,
             discoveredFromCount: 0
         )
 
@@ -161,6 +162,7 @@ final class TaskStorageTests: XCTestCase {
             slug: TaskSlug(prefix: "", number: 0, short: "", full: ""),
             childCount: 0,
             blockerCount: 0,
+            totalBlockerCount: 0,
             discoveredFromCount: 0
         )
 

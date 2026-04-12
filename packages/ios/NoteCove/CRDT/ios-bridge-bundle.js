@@ -13720,6 +13720,8 @@ ${err2.toString()}`);
       slug,
       childCount,
       blockerCount,
+      totalBlockerCount: blockerCount,
+      // CRDT supplies raw total; iOS DB recompute separates uncompleted
       discoveredFromCount
     };
   }

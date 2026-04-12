@@ -124,6 +124,7 @@ describe('Task Bridge Operations', () => {
       // Verify counts (should be 0 for new task)
       expect(taskInfo.childCount).toBe(0);
       expect(taskInfo.blockerCount).toBe(0);
+      expect(taskInfo.totalBlockerCount).toBe(0);
       expect(taskInfo.discoveredFromCount).toBe(0);
     });
 

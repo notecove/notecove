@@ -9,7 +9,8 @@ final class KanbanFilterTests: XCTestCase {
         stateId: String = "todo",
         typeId: String? = nil,
         priority: TaskPriority? = .medium,
-        blockerCount: Int = 0
+        blockerCount: Int = 0,
+        totalBlockerCount: Int = 0
     ) -> NCTask {
         NCTask(
             id: UUID().uuidString,
@@ -25,6 +26,7 @@ final class KanbanFilterTests: XCTestCase {
             slugFull: "task/TST/1",
             childCount: 0,
             blockerCount: blockerCount,
+            totalBlockerCount: totalBlockerCount,
             discoveredFromCount: 0,
             createdAt: Date(),
             modifiedAt: Date(),
@@ -112,19 +114,19 @@ final class KanbanFilterTests: XCTestCase {
         XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
     }
 
-    func testHasBlockersFilterTrue() {
-        let filter = KanbanColumnFilter(hasBlockers: true)
-        let taskWithBlockers = makeTask(blockerCount: 2)
-        let taskWithoutBlockers = makeTask(blockerCount: 0)
+    func testBlockerFilterHasUncompletedMatchesTask() {
+        let filter = KanbanColumnFilter(blockerFilter: ["has-uncompleted"])
+        let taskWithBlockers = makeTask(blockerCount: 2, totalBlockerCount: 2)
+        let taskWithoutBlockers = makeTask(blockerCount: 0, totalBlockerCount: 0)
 
         XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: taskWithBlockers, filter: filter, isTerminal: false))
         XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: taskWithoutBlockers, filter: filter, isTerminal: false))
     }
 
-    func testHasBlockersFilterFalse() {
-        let filter = KanbanColumnFilter(hasBlockers: false)
-        let taskWithBlockers = makeTask(blockerCount: 2)
-        let taskWithoutBlockers = makeTask(blockerCount: 0)
+    func testBlockerFilterNoneOrAllCompletedMatchesReadyTasks() {
+        let filter = KanbanColumnFilter(blockerFilter: ["none", "all-completed"])
+        let taskWithBlockers = makeTask(blockerCount: 2, totalBlockerCount: 2)
+        let taskWithoutBlockers = makeTask(blockerCount: 0, totalBlockerCount: 0)
 
         XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: taskWithBlockers, filter: filter, isTerminal: false))
         XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: taskWithoutBlockers, filter: filter, isTerminal: false))
@@ -199,10 +201,10 @@ final class KanbanFilterTests: XCTestCase {
             stateIds: ["todo"],
             typeIds: ["bug"],
             priorities: [.highest],
-            hasBlockers: true,
+            blockerFilter: ["has-uncompleted"],
             isTerminal: false
         )
-        let task = makeTask(stateId: "todo", typeId: "bug", priority: .highest, blockerCount: 1)
+        let task = makeTask(stateId: "todo", typeId: "bug", priority: .highest, blockerCount: 1, totalBlockerCount: 1)
 
         let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
         XCTAssertEqual(score, 5, "All five criteria matching should return 5")
@@ -212,14 +214,14 @@ final class KanbanFilterTests: XCTestCase {
 
     func testParseFilterFromJSON() {
         let json = """
-        {"stateIds":["todo","in-progress"],"priorities":[1,2],"hasBlockers":true}
+        {"stateIds":["todo","in-progress"],"priorities":[1,2],"blockerFilter":["has-uncompleted"]}
         """
 
         let filter = KanbanFilterMatcher.parseFilter(json: json)
         XCTAssertNotNil(filter)
         XCTAssertEqual(filter?.stateIds, ["todo", "in-progress"])
         XCTAssertEqual(filter?.priorities, [.highest, .high])
-        XCTAssertEqual(filter?.hasBlockers, true)
+        XCTAssertEqual(filter?.blockerFilter, ["has-uncompleted"])
         XCTAssertNil(filter?.typeIds)
         XCTAssertNil(filter?.isTerminal)
     }
@@ -269,6 +271,109 @@ final class KanbanFilterTests: XCTestCase {
         let doneTask = makeTask(stateId: "done")
         let bestCol3 = KanbanFilterMatcher.bestMatchingColumn(task: doneTask, columns: columns, states: states)
         XCTAssertEqual(bestCol3?.id, "col-3", "Done task should match the 'Done' column")
+    }
+
+    // MARK: - blockerFilter Tests (new enum array approach)
+
+    func testBlockerFilterNoneMatchesTaskWithNoBlockers() {
+        let filter = KanbanColumnFilter(blockerFilter: ["none"])
+        let noBlockers = makeTask(blockerCount: 0, totalBlockerCount: 0)
+        let allCompleted = makeTask(blockerCount: 0, totalBlockerCount: 2)
+        let hasUncompleted = makeTask(blockerCount: 1, totalBlockerCount: 1)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: noBlockers, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: allCompleted, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: hasUncompleted, filter: filter, isTerminal: false))
+    }
+
+    func testBlockerFilterAllCompletedMatchesTaskWithAllBlockersDone() {
+        let filter = KanbanColumnFilter(blockerFilter: ["all-completed"])
+        let noBlockers = makeTask(blockerCount: 0, totalBlockerCount: 0)
+        let allCompleted = makeTask(blockerCount: 0, totalBlockerCount: 2)
+        let hasUncompleted = makeTask(blockerCount: 1, totalBlockerCount: 1)
+
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: noBlockers, filter: filter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: allCompleted, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: hasUncompleted, filter: filter, isTerminal: false))
+    }
+
+    func testBlockerFilterHasUncompletedMatchesTaskWithUncompletedBlockers() {
+        let filter = KanbanColumnFilter(blockerFilter: ["has-uncompleted"])
+        let noBlockers = makeTask(blockerCount: 0, totalBlockerCount: 0)
+        let allCompleted = makeTask(blockerCount: 0, totalBlockerCount: 2)
+        let hasUncompleted = makeTask(blockerCount: 1, totalBlockerCount: 1)
+
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: noBlockers, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: allCompleted, filter: filter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: hasUncompleted, filter: filter, isTerminal: false))
+    }
+
+    func testBlockerFilterORLogicNoneAndAllCompleted() {
+        // The user's primary use case: "ready to work on" column
+        let filter = KanbanColumnFilter(blockerFilter: ["none", "all-completed"])
+        let noBlockers = makeTask(blockerCount: 0, totalBlockerCount: 0)
+        let allCompleted = makeTask(blockerCount: 0, totalBlockerCount: 2)
+        let hasUncompleted = makeTask(blockerCount: 1, totalBlockerCount: 1)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: noBlockers, filter: filter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: allCompleted, filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: hasUncompleted, filter: filter, isTerminal: false))
+    }
+
+    func testBlockerFilterEmptyArrayMatchesAll() {
+        let filter = KanbanColumnFilter(blockerFilter: [])
+        let noBlockers = makeTask(blockerCount: 0, totalBlockerCount: 0)
+        let hasUncompleted = makeTask(blockerCount: 1, totalBlockerCount: 1)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: noBlockers, filter: filter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: hasUncompleted, filter: filter, isTerminal: false))
+    }
+
+    func testBlockerFilterCountsAsOneCriterion() {
+        let filter = KanbanColumnFilter(blockerFilter: ["none"])
+        let task = makeTask(blockerCount: 0, totalBlockerCount: 0)
+
+        let score = KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: false)
+        XCTAssertEqual(score, 1)
+    }
+
+    // MARK: - Backward Compatibility Migration Tests
+
+    func testParseFilterMigratesHasBlockersTrueToHasUncompleted() {
+        let json = """
+        {"hasBlockers":true}
+        """
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertNotNil(filter)
+        XCTAssertEqual(filter?.blockerFilter, ["has-uncompleted"])
+    }
+
+    func testParseFilterMigratesHasBlockersFalseToNoneAndAllCompleted() {
+        let json = """
+        {"hasBlockers":false}
+        """
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertNotNil(filter)
+        XCTAssertEqual(filter?.blockerFilter, ["none", "all-completed"])
+    }
+
+    func testParseFilterMigratesHasBlockersAlongsideOtherCriteria() {
+        let json = """
+        {"stateIds":["todo"],"hasBlockers":true}
+        """
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertNotNil(filter)
+        XCTAssertEqual(filter?.stateIds, ["todo"])
+        XCTAssertEqual(filter?.blockerFilter, ["has-uncompleted"])
+    }
+
+    func testParseFilterPreservesModernBlockerFilter() {
+        let json = """
+        {"blockerFilter":["none","all-completed"]}
+        """
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertNotNil(filter)
+        XCTAssertEqual(filter?.blockerFilter, ["none", "all-completed"])
     }
 
     func testBestMatchingColumnReturnsNilWhenNoMatch() {

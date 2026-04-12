@@ -267,7 +267,7 @@ extension DatabaseManager {
                            t.project_id, t.state_id, t.type_id, t.priority,
                            t.parent_task_id, t.assignee_id, t.position, t.list_position,
                            t.slug_short, t.slug_full,
-                           t.child_count, t.blocker_count, t.discovered_from_count,
+                           t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                            t.created, t.modified,
                            CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                     FROM tasks t

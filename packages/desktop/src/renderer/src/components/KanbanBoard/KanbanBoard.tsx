@@ -214,6 +214,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           typeId: task.typeId ?? null,
           priority: task.priority,
           hasUncompletedBlockers: task.hasUncompletedBlockers ?? false,
+          blockerCount: task.blockerCount ?? 0,
           isTerminal: state?.isTerminal ?? false,
           parentTaskId: task.parentTaskId,
           childCount: task.childCount,

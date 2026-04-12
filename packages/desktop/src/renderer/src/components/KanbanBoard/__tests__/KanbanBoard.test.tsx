@@ -99,6 +99,7 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   typeName: null,
   color: null,
   hasUncompletedBlockers: false,
+  blockerCount: 0,
   childCount: 0,
   hasGrandchildren: false,
   hasGreatGrandchildren: false,
@@ -433,7 +434,7 @@ describe('KanbanBoard', () => {
       expect(screen.getByText('Normal Task')).toBeInTheDocument();
     });
 
-    it('filters tasks by hasBlockers', () => {
+    it('filters tasks by blockerFilter (has-uncompleted)', () => {
       const blockedTask = createMockTask({
         id: MOCK_UUIDS.task1,
         title: 'Blocked Task',

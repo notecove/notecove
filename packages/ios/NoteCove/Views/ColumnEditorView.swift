@@ -11,7 +11,7 @@ struct ColumnEditorView: View {
     @State private var selectedStateIds: Set<String> = []
     @State private var selectedTypeIds: Set<String> = []
     @State private var selectedPriorities: Set<TaskPriority> = []
-    @State private var hasBlockersFilter: Bool?
+    @State private var selectedBlockerFilter: Set<String> = []
     @State private var isTerminalFilter: Bool?
 
     var body: some View {
@@ -56,7 +56,7 @@ struct ColumnEditorView: View {
         .onChange(of: selectedStateIds) { _ in serializeFilter() }
         .onChange(of: selectedTypeIds) { _ in serializeFilter() }
         .onChange(of: selectedPriorities) { _ in serializeFilter() }
-        .onChange(of: hasBlockersFilter) { _ in serializeFilter() }
+        .onChange(of: selectedBlockerFilter) { _ in serializeFilter() }
         .onChange(of: isTerminalFilter) { _ in serializeFilter() }
     }
 
@@ -93,8 +93,7 @@ struct ColumnEditorView: View {
                         Toggle(isOn: Binding(
                             get: { selectedStateIds.contains(state.id) },
                             set: { isOn in
-                                if isOn { selectedStateIds.insert(state.id) }
-                                else { selectedStateIds.remove(state.id) }
+                                if isOn { selectedStateIds.insert(state.id) } else { selectedStateIds.remove(state.id) }
                             }
                         )) {
                             HStack(spacing: 6) {
@@ -115,8 +114,7 @@ struct ColumnEditorView: View {
                         Toggle(isOn: Binding(
                             get: { selectedTypeIds.contains(type.id) },
                             set: { isOn in
-                                if isOn { selectedTypeIds.insert(type.id) }
-                                else { selectedTypeIds.remove(type.id) }
+                                if isOn { selectedTypeIds.insert(type.id) } else { selectedTypeIds.remove(type.id) }
                             }
                         )) {
                             HStack(spacing: 4) {
@@ -136,8 +134,7 @@ struct ColumnEditorView: View {
                     Toggle(isOn: Binding(
                         get: { selectedPriorities.contains(priority) },
                         set: { isOn in
-                            if isOn { selectedPriorities.insert(priority) }
-                            else { selectedPriorities.remove(priority) }
+                            if isOn { selectedPriorities.insert(priority) } else { selectedPriorities.remove(priority) }
                         }
                     )) {
                         Text(priority.displayName)
@@ -145,17 +142,30 @@ struct ColumnEditorView: View {
                 }
             }
 
-            // Boolean filters
-            Section("Additional Filters") {
-                Picker("Has Blockers", selection: Binding(
-                    get: { hasBlockersFilter.map { $0 ? 1 : 0 } ?? -1 },
-                    set: { val in hasBlockersFilter = val == -1 ? nil : val == 1 }
-                )) {
-                    Text("Any").tag(-1)
-                    Text("Has Blockers").tag(1)
-                    Text("No Blockers").tag(0)
-                }
+            // Blocker Status filter
+            Section("Blocker Status") {
+                Toggle("No blockers", isOn: Binding(
+                    get: { selectedBlockerFilter.contains("none") },
+                    set: { isOn in
+                        if isOn { selectedBlockerFilter.insert("none") } else { selectedBlockerFilter.remove("none") }
+                    }
+                ))
+                Toggle("All blockers completed", isOn: Binding(
+                    get: { selectedBlockerFilter.contains("all-completed") },
+                    set: { isOn in
+                        if isOn { selectedBlockerFilter.insert("all-completed") } else { selectedBlockerFilter.remove("all-completed") }
+                    }
+                ))
+                Toggle("Has uncompleted blockers", isOn: Binding(
+                    get: { selectedBlockerFilter.contains("has-uncompleted") },
+                    set: { isOn in
+                        if isOn { selectedBlockerFilter.insert("has-uncompleted") } else { selectedBlockerFilter.remove("has-uncompleted") }
+                    }
+                ))
+            }
 
+            // Completion State filter
+            Section("Completion State") {
                 Picker("Terminal State", selection: Binding(
                     get: { isTerminalFilter.map { $0 ? 1 : 0 } ?? -1 },
                     set: { val in isTerminalFilter = val == -1 ? nil : val == 1 }
@@ -179,7 +189,7 @@ struct ColumnEditorView: View {
         if let ids = filter.stateIds { selectedStateIds = Set(ids) }
         if let ids = filter.typeIds { selectedTypeIds = Set(ids) }
         if let priorities = filter.priorities { selectedPriorities = Set(priorities) }
-        hasBlockersFilter = filter.hasBlockers
+        if let blockerFilter = filter.blockerFilter { selectedBlockerFilter = Set(blockerFilter) }
         isTerminalFilter = filter.isTerminal
     }
 
@@ -195,8 +205,8 @@ struct ColumnEditorView: View {
         if !selectedPriorities.isEmpty {
             dict["priorities"] = selectedPriorities.map(\.rawValue).sorted()
         }
-        if let hasBlockers = hasBlockersFilter {
-            dict["hasBlockers"] = hasBlockers
+        if !selectedBlockerFilter.isEmpty {
+            dict["blockerFilter"] = Array(selectedBlockerFilter).sorted()
         }
         if let isTerminal = isTerminalFilter {
             dict["isTerminal"] = isTerminal

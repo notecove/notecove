@@ -12,7 +12,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -31,7 +31,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -51,7 +51,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -71,7 +71,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -155,8 +155,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             try db.execute(sql: """
                 INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id,
                                    assignee_id, created, modified,
-                                   slug_short, slug_full, child_count, blocker_count, discovered_from_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   slug_short, slug_full, child_count, blocker_count, total_blocker_count,
+                                   discovered_from_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(note_id) DO UPDATE SET
                     project_id = excluded.project_id,
                     state_id = excluded.state_id,
@@ -169,6 +170,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     slug_full = excluded.slug_full,
                     child_count = excluded.child_count,
                     blocker_count = excluded.blocker_count,
+                    total_blocker_count = excluded.total_blocker_count,
                     discovered_from_count = excluded.discovered_from_count
                 WHERE excluded.modified >= tasks.modified
             """, arguments: [
@@ -185,6 +187,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 task.slugFull,
                 task.childCount,
                 task.blockerCount,
+                task.totalBlockerCount,
                 task.discoveredFromCount
             ])
         }
@@ -210,6 +213,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
             // Recompute uncompleted blocker_count for all tasks blocked by this task.
             // When a task transitions to a terminal state it no longer blocks others.
+            // total_blocker_count is unaffected by terminal state, but recompute for consistency.
             try db.execute(sql: """
                 UPDATE tasks
                 SET blocker_count = (
@@ -219,6 +223,11 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     WHERE tr.task_id = tasks.note_id
                       AND tr.relationship_type = 'blocks'
                       AND ps.is_terminal = 0
+                ),
+                total_blocker_count = (
+                    SELECT COUNT(*) FROM task_relationships tr
+                    WHERE tr.task_id = tasks.note_id
+                      AND tr.relationship_type = 'blocks'
                 )
                 WHERE note_id IN (
                     SELECT task_id FROM task_relationships
@@ -365,7 +374,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -385,7 +394,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -405,7 +414,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -428,7 +437,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -484,9 +493,9 @@ extension DatabaseManager {
                 """, arguments: [taskId, discoveredId, now])
             }
 
-            // Recompute blocker_count for this task now that relationships are up-to-date.
-            // The CRDT-supplied blockerCount is a raw total; we recompute from the DB so
-            // that already-completed blockers do not inflate the count.
+            // Recompute blocker_count (uncompleted only) and total_blocker_count for this task
+            // now that relationships are up-to-date. The CRDT-supplied blockerCount is a raw
+            // total; we recompute both counts from the DB for accuracy.
             try db.execute(sql: """
                 UPDATE tasks
                 SET blocker_count = (
@@ -496,9 +505,14 @@ extension DatabaseManager {
                     WHERE tr.task_id = ?
                       AND tr.relationship_type = 'blocks'
                       AND ps.is_terminal = 0
+                ),
+                total_blocker_count = (
+                    SELECT COUNT(*) FROM task_relationships tr
+                    WHERE tr.task_id = ?
+                      AND tr.relationship_type = 'blocks'
                 )
                 WHERE note_id = ?
-            """, arguments: [taskId, taskId])
+            """, arguments: [taskId, taskId, taskId])
         }
     }
 }
@@ -514,7 +528,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -533,7 +547,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -552,7 +566,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
@@ -571,7 +585,7 @@ extension DatabaseManager {
                        t.project_id, t.state_id, t.type_id, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
-                       t.child_count, t.blocker_count, t.discovered_from_count,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
                        t.created, t.modified,
                        CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
                 FROM tasks t
