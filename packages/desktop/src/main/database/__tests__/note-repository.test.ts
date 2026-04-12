@@ -912,4 +912,30 @@ describe('NoteRepository', () => {
       expect(Array.isArray(notes)).toBe(true);
     });
   });
+
+  describe('list query optimization: contentText excluded', () => {
+    it('getNotesByFolder should not return contentText (returns empty string)', async () => {
+      const notes = await repository.getNotesByFolder(null);
+      expect(notes.length).toBeGreaterThan(0);
+      // List queries must not load full content — contentText wastes I/O for the notes list
+      for (const note of notes) {
+        expect(note.contentText).toBe('');
+      }
+    });
+
+    it('getNotesBySd should not return contentText (returns empty string)', async () => {
+      const notes = await repository.getNotesBySd(testSdId);
+      expect(notes.length).toBeGreaterThan(0);
+      for (const note of notes) {
+        expect(note.contentText).toBe('');
+      }
+    });
+
+    it('getNote (single fetch) still returns full contentText', async () => {
+      // Confirm that the optimization only affects list queries, not single-note fetch
+      const note = await repository.getNote(testNote1Id);
+      expect(note).not.toBeNull();
+      expect(note!.contentText).toBe('This is the first note content');
+    });
+  });
 });

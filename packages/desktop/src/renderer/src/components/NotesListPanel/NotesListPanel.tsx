@@ -6,10 +6,10 @@
  */
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Box,
   Typography,
-  List,
   Button,
   Dialog,
   DialogTitle,
@@ -60,6 +60,7 @@ import {
   useNoteEvents,
   useTaskContextMenu,
   useNotesData,
+  useAutoScrollOnDrag,
 } from './hooks';
 import type { IntermixedEntry } from './hooks';
 import { useNoteTags } from '../../hooks/useNoteTags';
@@ -366,15 +367,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const displayedNotes = reorderedNotes ?? filteredNotes;
   const displayedTasks = reorderedTasks ?? filteredTasks;
 
-  // Collect all visible note+task IDs for bulk tag fetching
-  const allVisibleIds = useMemo(() => {
-    if (isSmartFolderView) {
-      return displayedSmartFolderItems.map((item) => item.id);
-    }
-    return [...displayedNotes.map((n) => n.id), ...displayedTasks.map((t) => t.id)];
-  }, [isSmartFolderView, displayedSmartFolderItems, displayedNotes, displayedTasks]);
-
-  const tagsMap = useNoteTags(allVisibleIds);
+  // tagsMap is computed after useVirtualizer so it only fetches tags for visible items.
 
   // Intermixed list: merge notes and tasks into a single sorted list
   // Each item is tagged with its type so we can render the right component
@@ -1016,6 +1009,299 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     return getFolderPathForNote(folderId, sdName, allFoldersFromContext);
   };
 
+  // ---------------------------------------------------------------------------
+  // Virtual list setup
+  // ---------------------------------------------------------------------------
+
+  // Scroll container ref — passed to useVirtualizer + useAutoScrollOnDrag
+  const listContainerRef = useRef<HTMLDivElement>(null);
+
+  // Unified item descriptor for the virtual list. Exactly one "view" is active
+  // at any time; this memo selects which items to show and tags them so the
+  // render loop can dispatch to the right component.
+  type VEntry =
+    | { k: 'note'; note: Note; idx: number }
+    | { k: 'task'; task: TaskCache; idx: number }
+    | { k: 'mixed-note'; note: Note; midx: number }
+    | { k: 'mixed-task'; task: TaskCache; midx: number }
+    | { k: 'smart-note'; item: SmartFolderItemData; sidx: number }
+    | { k: 'smart-task'; item: SmartFolderItemData; sidx: number };
+
+  const virtualEntries = useMemo((): VEntry[] => {
+    if (isSmartFolderView) {
+      if (smartFolderLoading || displayedSmartFolderItems.length === 0) return [];
+      return displayedSmartFolderItems.map((item, sidx) =>
+        item.itemType === 'note'
+          ? { k: 'smart-note' as const, item, sidx }
+          : { k: 'smart-task' as const, item, sidx }
+      );
+    }
+    // Non-smart: gated by loading/error at render time; return [] while loading
+    if ((loading || tasksLoading) && filteredNotes.length === 0 && filteredTasks.length === 0) {
+      return [];
+    }
+    if (error) return [];
+
+    if (viewFilter === 'all' && !isSpecial) {
+      return intermixedItems.map((entry, midx) =>
+        entry.type === 'note'
+          ? { k: 'mixed-note' as const, note: entry.item, midx }
+          : { k: 'mixed-task' as const, task: entry.item, midx }
+      );
+    }
+    if (viewFilter === 'notes') {
+      return displayedNotes.map((note, idx) => ({ k: 'note' as const, note, idx }));
+    }
+    if (viewFilter === 'tasks' && !isSpecial) {
+      return displayedTasks.map((task, idx) => ({ k: 'task' as const, task, idx }));
+    }
+    // Special folders (all-notes, recently-deleted): notes only
+    if (viewFilter === 'all' && isSpecial) {
+      return displayedNotes.map((note, idx) => ({ k: 'note' as const, note, idx }));
+    }
+    return [];
+  }, [
+    isSmartFolderView,
+    smartFolderLoading,
+    displayedSmartFolderItems,
+    loading,
+    tasksLoading,
+    filteredNotes,
+    filteredTasks,
+    error,
+    viewFilter,
+    isSpecial,
+    intermixedItems,
+    displayedNotes,
+    displayedTasks,
+  ]);
+
+  const virtualizer = useVirtualizer({
+    count: virtualEntries.length,
+    getScrollElement: () => listContainerRef.current,
+    estimateSize: () => 90,
+    overscan: 5,
+    // Provide a large initial rect so items render before the ResizeObserver
+    // fires — this ensures tests (JSDOM, 0px container) still see all items,
+    // and eliminates the flash-of-empty in production on first mount.
+    initialRect: { width: 800, height: 10000 },
+  });
+
+  // Auto-scroll the notes list when user drags an item near the top/bottom edge
+  useAutoScrollOnDrag(listContainerRef);
+
+  // Lazy tag loading: derive IDs from currently-rendered virtual items only.
+  // The IPC batch is proportional to the visible window (~15 items) rather than
+  // the full list (100+ items). useNoteTags serialises the ID list internally
+  // so it won't refetch unless the visible set actually changes.
+  const visibleItemIds = virtualizer.getVirtualItems().map((vItem) => {
+    const entry = virtualEntries[vItem.index];
+    if (!entry) return null;
+    switch (entry.k) {
+      case 'note':
+      case 'mixed-note':
+        return entry.note.id;
+      case 'task':
+      case 'mixed-task':
+        return entry.task.id;
+      case 'smart-note':
+      case 'smart-task':
+        return entry.item.id;
+      default:
+        return null;
+    }
+  });
+  const tagsMap = useNoteTags(visibleItemIds.filter((id): id is string => id !== null));
+
+  // Render a single virtual entry. Defined here (not in JSX) to keep the render
+  // loop readable; still captures component state/handlers via closure.
+  const renderEntry = (entry: VEntry): React.ReactNode => {
+    switch (entry.k) {
+      case 'smart-note': {
+        const { item, sidx } = entry;
+        return (
+          <DraggableNoteItem
+            note={{
+              id: item.id,
+              title: item.title,
+              sdId: item.sdId,
+              folderId: item.folderId,
+              created: item.created,
+              modified: item.modified,
+              deleted: item.deleted,
+              pinned: item.pinned,
+              contentPreview: item.contentPreview,
+              contentText: '',
+            }}
+            isMultiSelected={selectedNoteIds.has(item.id)}
+            isSingleSelected={selectedNoteId === item.id}
+            selectedNoteIds={selectedNoteIds}
+            onClick={(event) => {
+              handleIntermixedClick('note', item.id, sidx, event);
+            }}
+            onContextMenu={(e) => {
+              handleContextMenu(e, item.id);
+            }}
+            onDoubleClick={() => handleNoteDoubleClick(item.id)}
+            truncatePreview={truncatePreview}
+            formatDate={formatDate}
+            folderPath={getNoteFolderPath(item.folderId, item.sdId)}
+            {...(tagsMap[item.id] && { tags: tagsMap[item.id] })}
+          />
+        );
+      }
+      case 'smart-task': {
+        const { item, sidx } = entry;
+        return (
+          <Box sx={{ px: 1, py: 0.5 }}>
+            <DraggableTaskCard
+              task={{
+                id: item.id,
+                title: item.title,
+                sdId: item.sdId,
+                folderId: item.folderId,
+                projectSlugPrefix: item.projectSlugPrefix || '',
+                slug: formatTaskSlug(item.projectSlugPrefix || '', item.id, 3),
+                stateName: item.stateName || '',
+                stateColor: item.stateColor || '#999',
+                priority: item.priority || 3,
+                typeName: item.typeName ?? null,
+                hasUncompletedBlockers: item.hasUncompletedBlockers || false,
+                childCount: item.childCount || 0,
+                modified: item.modified,
+                isTerminal: item.isTerminal || false,
+                pinned: item.pinned,
+                hasDescription: (item.contentPreview || '').trim() !== '',
+                folderPath: getNoteFolderPath(item.folderId, item.sdId),
+                ...(tagsMap[item.id] && { tags: tagsMap[item.id] }),
+              }}
+              selected={selectedTaskId === item.id}
+              isMultiSelected={selectedTaskIds.has(item.id)}
+              selectedTaskIds={selectedTaskIds}
+              onClick={(event) => {
+                handleIntermixedClick('task', item.id, sidx, event);
+              }}
+              onContextMenu={(e) => {
+                handleTaskContextMenu(e, item.id);
+              }}
+              onDoubleClick={() => handleTaskDoubleClick(item.id)}
+            />
+          </Box>
+        );
+      }
+      case 'mixed-note': {
+        const { note, midx } = entry;
+        return (
+          <DraggableNoteItem
+            note={note}
+            isMultiSelected={selectedNoteIds.has(note.id)}
+            isSingleSelected={selectedNoteId === note.id}
+            selectedNoteIds={selectedNoteIds}
+            onClick={(event) => {
+              handleIntermixedClick('note', note.id, midx, event);
+            }}
+            onContextMenu={(e) => {
+              handleContextMenu(e, note.id);
+            }}
+            onDoubleClick={() => handleNoteDoubleClick(note.id)}
+            truncatePreview={truncatePreview}
+            formatDate={formatDate}
+            folderPath={getNoteFolderPath(note.folderId, note.sdId)}
+            {...(tagsMap[note.id] && { tags: tagsMap[note.id] })}
+            isManualSort={isFolderManualSort}
+            onReorder={handleNoteReorder}
+            onReorderEnd={handleNoteReorderEnd}
+          />
+        );
+      }
+      case 'mixed-task': {
+        const { task, midx: _midx } = entry;
+        return (
+          <Box sx={{ px: 1, py: 0.5 }}>
+            <DraggableTaskCard
+              task={{
+                ...task,
+                sdId: task.sdId,
+                folderId: task.folderId,
+                hasDescription: (task.contentPreview || '').trim() !== '',
+                folderPath: getNoteFolderPath(task.folderId, task.sdId),
+                ...(tagsMap[task.id] && { tags: tagsMap[task.id] }),
+              }}
+              selected={selectedTaskId === task.id}
+              isMultiSelected={selectedTaskIds.has(task.id)}
+              selectedTaskIds={selectedTaskIds}
+              onClick={(event) => {
+                handleIntermixedClick('task', task.id, _midx, event);
+              }}
+              onContextMenu={(e) => {
+                handleTaskContextMenu(e, task.id);
+              }}
+              onDoubleClick={() => handleTaskDoubleClick(task.id)}
+              isManualSort={isFolderManualSort}
+              onReorder={handleTaskReorder}
+              onReorderEnd={handleTaskReorderEnd}
+            />
+          </Box>
+        );
+      }
+      case 'note': {
+        const { note, idx } = entry;
+        return (
+          <DraggableNoteItem
+            note={note}
+            isMultiSelected={selectedNoteIds.has(note.id)}
+            isSingleSelected={selectedNoteId === note.id}
+            selectedNoteIds={selectedNoteIds}
+            onClick={(event) => {
+              handleNoteClick(note.id, idx, event);
+            }}
+            onContextMenu={(e) => {
+              handleContextMenu(e, note.id);
+            }}
+            onDoubleClick={() => handleNoteDoubleClick(note.id)}
+            truncatePreview={truncatePreview}
+            formatDate={formatDate}
+            folderPath={getNoteFolderPath(note.folderId, note.sdId)}
+            {...(tagsMap[note.id] && { tags: tagsMap[note.id] })}
+            isManualSort={isFolderManualSort}
+            onReorder={handleNoteReorder}
+            onReorderEnd={handleNoteReorderEnd}
+          />
+        );
+      }
+      case 'task': {
+        const { task, idx } = entry;
+        return (
+          <Box sx={{ px: 1, py: 0.5 }}>
+            <DraggableTaskCard
+              task={{
+                ...task,
+                sdId: task.sdId,
+                folderId: task.folderId,
+                hasDescription: (task.contentPreview || '').trim() !== '',
+                folderPath: getNoteFolderPath(task.folderId, task.sdId),
+                ...(tagsMap[task.id] && { tags: tagsMap[task.id] }),
+              }}
+              selected={selectedTaskId === task.id}
+              isMultiSelected={selectedTaskIds.has(task.id)}
+              selectedTaskIds={selectedTaskIds}
+              onClick={(event) => {
+                rawHandleTaskMultiClick(task.id, idx, event);
+              }}
+              onContextMenu={(e) => {
+                handleTaskContextMenu(e, task.id);
+              }}
+              onDoubleClick={() => handleTaskDoubleClick(task.id)}
+              isManualSort={isFolderManualSort}
+              onReorder={handleTaskReorder}
+              onReorderEnd={handleTaskReorderEnd}
+            />
+          </Box>
+        );
+      }
+    }
+  };
+
   return (
     <Box sx={{ height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
@@ -1139,322 +1425,66 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
       )}
 
       {/* Notes and Tasks List or Status */}
-      <Box sx={{ flexGrow: 1, overflow: 'auto' }} data-testid="notes-list">
-        {isSmartFolderView ? (
-          smartFolderLoading ? (
-            <Box sx={{ padding: 2 }}>
-              <Typography variant="body2" color="text.secondary">
-                Loading...
-              </Typography>
-            </Box>
-          ) : displayedSmartFolderItems.length === 0 ? (
-            <Box sx={{ padding: 2 }}>
-              <Typography variant="body2" color="text.secondary">
-                No items match this smart folder&apos;s filters
-              </Typography>
-            </Box>
-          ) : (
-            <>
-              {displayedSmartFolderItems.map((item, sfIdx) =>
-                item.itemType === 'note' ? (
-                  <List key={`note-${item.id}`} disablePadding data-testid="smart-folder-item">
-                    <DraggableNoteItem
-                      note={{
-                        id: item.id,
-                        title: item.title,
-                        sdId: item.sdId,
-                        folderId: item.folderId,
-                        created: item.created,
-                        modified: item.modified,
-                        deleted: item.deleted,
-                        pinned: item.pinned,
-                        contentPreview: item.contentPreview,
-                        contentText: '',
-                      }}
-                      isMultiSelected={selectedNoteIds.has(item.id)}
-                      isSingleSelected={selectedNoteId === item.id}
-                      selectedNoteIds={selectedNoteIds}
-                      onClick={(event) => {
-                        handleIntermixedClick('note', item.id, sfIdx, event);
-                      }}
-                      onContextMenu={(e) => {
-                        handleContextMenu(e, item.id);
-                      }}
-                      onDoubleClick={() => handleNoteDoubleClick(item.id)}
-                      truncatePreview={truncatePreview}
-                      formatDate={formatDate}
-                      folderPath={getNoteFolderPath(item.folderId, item.sdId)}
-                      {...(tagsMap[item.id] && { tags: tagsMap[item.id] })}
-                    />
-                  </List>
-                ) : (
-                  <Box
-                    key={`task-${item.id}`}
-                    sx={{ px: 1, py: 0.5 }}
-                    data-testid="smart-folder-item"
-                  >
-                    <DraggableTaskCard
-                      task={{
-                        id: item.id,
-                        title: item.title,
-                        sdId: item.sdId,
-                        folderId: item.folderId,
-                        projectSlugPrefix: item.projectSlugPrefix || '',
-                        slug: formatTaskSlug(item.projectSlugPrefix || '', item.id, 3),
-                        stateName: item.stateName || '',
-                        stateColor: item.stateColor || '#999',
-                        priority: item.priority || 3,
-                        typeName: item.typeName ?? null,
-                        hasUncompletedBlockers: item.hasUncompletedBlockers || false,
-                        childCount: item.childCount || 0,
-                        modified: item.modified,
-                        isTerminal: item.isTerminal || false,
-                        pinned: item.pinned,
-                        hasDescription: (item.contentPreview || '').trim() !== '',
-                        folderPath: getNoteFolderPath(item.folderId, item.sdId),
-                        ...(tagsMap[item.id] && { tags: tagsMap[item.id] }),
-                      }}
-                      selected={selectedTaskId === item.id}
-                      isMultiSelected={selectedTaskIds.has(item.id)}
-                      selectedTaskIds={selectedTaskIds}
-                      onClick={(event) => {
-                        handleIntermixedClick('task', item.id, sfIdx, event);
-                      }}
-                      onContextMenu={(e) => {
-                        handleTaskContextMenu(e, item.id);
-                      }}
-                      onDoubleClick={() => handleTaskDoubleClick(item.id)}
-                    />
-                  </Box>
-                )
-              )}
-            </>
-          )
-        ) : (loading || tasksLoading) &&
-          filteredNotes.length === 0 &&
-          filteredTasks.length === 0 ? (
+      <Box ref={listContainerRef} sx={{ flexGrow: 1, overflow: 'auto' }} data-testid="notes-list">
+        {virtualEntries.length === 0 ? (
+          // Empty / loading / error states
           <Box sx={{ padding: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              Loading...
-            </Typography>
-          </Box>
-        ) : error ? (
-          <Box sx={{ padding: 2 }}>
-            <Typography variant="body2" color="error">
-              Error: {error}
-            </Typography>
+            {error && !isSmartFolderView ? (
+              <Typography variant="body2" color="error">
+                Error: {error}
+              </Typography>
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                {isSmartFolderView
+                  ? smartFolderLoading
+                    ? 'Loading...'
+                    : 'No items match this smart folder\u2019s filters'
+                  : (loading || tasksLoading) &&
+                      filteredNotes.length === 0 &&
+                      filteredTasks.length === 0
+                    ? 'Loading...'
+                    : viewFilter === 'tasks' && !isSpecial
+                      ? dateFilter !== 'any'
+                        ? 'No tasks match the date filter'
+                        : 'No tasks in this folder'
+                      : viewFilter === 'notes'
+                        ? isSearching
+                          ? 'No results found'
+                          : dateFilter !== 'any'
+                            ? 'No notes match the date filter'
+                            : 'No notes in this folder'
+                        : isSearching
+                          ? 'No results found'
+                          : dateFilter !== 'any'
+                            ? 'No items match the date filter'
+                            : 'No items in this folder'}
+              </Typography>
+            )}
           </Box>
         ) : (
-          <>
-            {/* Intermixed view: notes and tasks sorted together */}
-            {viewFilter === 'all' && !isSpecial && (
-              <>
-                {intermixedItems.length === 0 ? (
-                  <Box sx={{ padding: 2 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {isSearching
-                        ? 'No results found'
-                        : dateFilter !== 'any'
-                          ? 'No items match the date filter'
-                          : 'No items in this folder'}
-                    </Typography>
-                  </Box>
-                ) : (
-                  intermixedItems.map((entry, mixedIdx) =>
-                    entry.type === 'note' ? (
-                      <List key={entry.item.id} disablePadding>
-                        <DraggableNoteItem
-                          note={entry.item}
-                          isMultiSelected={selectedNoteIds.has(entry.item.id)}
-                          isSingleSelected={selectedNoteId === entry.item.id}
-                          selectedNoteIds={selectedNoteIds}
-                          onClick={(event) => {
-                            handleIntermixedClick('note', entry.item.id, mixedIdx, event);
-                          }}
-                          onContextMenu={(e) => {
-                            handleContextMenu(e, entry.item.id);
-                          }}
-                          onDoubleClick={() => handleNoteDoubleClick(entry.item.id)}
-                          truncatePreview={truncatePreview}
-                          formatDate={formatDate}
-                          folderPath={getNoteFolderPath(entry.item.folderId, entry.item.sdId)}
-                          {...(tagsMap[entry.item.id] && { tags: tagsMap[entry.item.id] })}
-                          isManualSort={isFolderManualSort}
-                          onReorder={handleNoteReorder}
-                          onReorderEnd={handleNoteReorderEnd}
-                        />
-                      </List>
-                    ) : (
-                      <Box key={entry.item.id} sx={{ px: 1, py: 0.5 }}>
-                        <DraggableTaskCard
-                          task={{
-                            ...entry.item,
-                            sdId: entry.item.sdId,
-                            folderId: entry.item.folderId,
-                            hasDescription: (entry.item.contentPreview || '').trim() !== '',
-                            folderPath: getNoteFolderPath(entry.item.folderId, entry.item.sdId),
-                            ...(tagsMap[entry.item.id] && { tags: tagsMap[entry.item.id] }),
-                          }}
-                          selected={selectedTaskId === entry.item.id}
-                          isMultiSelected={selectedTaskIds.has(entry.item.id)}
-                          selectedTaskIds={selectedTaskIds}
-                          onClick={(event) => {
-                            handleIntermixedClick('task', entry.item.id, mixedIdx, event);
-                          }}
-                          onContextMenu={(e) => {
-                            handleTaskContextMenu(e, entry.item.id);
-                          }}
-                          onDoubleClick={() => handleTaskDoubleClick(entry.item.id)}
-                          isManualSort={isFolderManualSort}
-                          onReorder={handleTaskReorder}
-                          onReorderEnd={handleTaskReorderEnd}
-                        />
-                      </Box>
-                    )
-                  )
-                )}
-              </>
-            )}
-
-            {/* Notes-only view */}
-            {viewFilter === 'notes' && (
-              <>
-                {displayedNotes.length === 0 ? (
-                  <Box sx={{ padding: 2 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {isSearching
-                        ? 'No results found'
-                        : dateFilter !== 'any'
-                          ? 'No notes match the date filter'
-                          : 'No notes in this folder'}
-                    </Typography>
-                  </Box>
-                ) : (
-                  <List disablePadding>
-                    {displayedNotes.map((note, index) => {
-                      const isMultiSelected = selectedNoteIds.has(note.id);
-                      const isSingleSelected = selectedNoteId === note.id;
-                      return (
-                        <DraggableNoteItem
-                          key={note.id}
-                          note={note}
-                          isMultiSelected={isMultiSelected}
-                          isSingleSelected={isSingleSelected}
-                          selectedNoteIds={selectedNoteIds}
-                          onClick={(event) => {
-                            handleNoteClick(note.id, index, event);
-                          }}
-                          onContextMenu={(e) => {
-                            handleContextMenu(e, note.id);
-                          }}
-                          onDoubleClick={() => handleNoteDoubleClick(note.id)}
-                          truncatePreview={truncatePreview}
-                          formatDate={formatDate}
-                          folderPath={getNoteFolderPath(note.folderId, note.sdId)}
-                          {...(tagsMap[note.id] && { tags: tagsMap[note.id] })}
-                          isManualSort={isFolderManualSort}
-                          onReorder={handleNoteReorder}
-                          onReorderEnd={handleNoteReorderEnd}
-                        />
-                      );
-                    })}
-                  </List>
-                )}
-              </>
-            )}
-
-            {/* Tasks-only view - only for regular folders */}
-            {!isSpecial && viewFilter === 'tasks' && (
-              <>
-                {displayedTasks.length === 0 ? (
-                  <Box sx={{ padding: 2 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {dateFilter !== 'any'
-                        ? 'No tasks match the date filter'
-                        : 'No tasks in this folder'}
-                    </Typography>
-                  </Box>
-                ) : (
-                  <Box sx={{ px: 1, py: 0.5 }}>
-                    {displayedTasks.map((task, index) => (
-                      <Box key={task.id} sx={{ mb: 1 }}>
-                        <DraggableTaskCard
-                          task={{
-                            ...task,
-                            sdId: task.sdId,
-                            folderId: task.folderId,
-                            hasDescription: (task.contentPreview || '').trim() !== '',
-                            folderPath: getNoteFolderPath(task.folderId, task.sdId),
-                            ...(tagsMap[task.id] && { tags: tagsMap[task.id] }),
-                          }}
-                          selected={selectedTaskId === task.id}
-                          isMultiSelected={selectedTaskIds.has(task.id)}
-                          selectedTaskIds={selectedTaskIds}
-                          onClick={(event) => {
-                            rawHandleTaskMultiClick(task.id, index, event);
-                          }}
-                          onContextMenu={(e) => {
-                            handleTaskContextMenu(e, task.id);
-                          }}
-                          onDoubleClick={() => handleTaskDoubleClick(task.id)}
-                          isManualSort={isFolderManualSort}
-                          onReorder={handleTaskReorder}
-                          onReorderEnd={handleTaskReorderEnd}
-                        />
-                      </Box>
-                    ))}
-                  </Box>
-                )}
-              </>
-            )}
-
-            {/* Special folders (All Notes, Recently Deleted) - notes only */}
-            {viewFilter === 'all' && isSpecial && (
-              <>
-                {displayedNotes.length === 0 ? (
-                  <Box sx={{ padding: 2 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {isSearching
-                        ? 'No results found'
-                        : dateFilter !== 'any'
-                          ? 'No notes match the date filter'
-                          : 'No notes in this folder'}
-                    </Typography>
-                  </Box>
-                ) : (
-                  <List disablePadding>
-                    {displayedNotes.map((note, index) => {
-                      const isMultiSelected = selectedNoteIds.has(note.id);
-                      const isSingleSelected = selectedNoteId === note.id;
-                      return (
-                        <DraggableNoteItem
-                          key={note.id}
-                          note={note}
-                          isMultiSelected={isMultiSelected}
-                          isSingleSelected={isSingleSelected}
-                          selectedNoteIds={selectedNoteIds}
-                          onClick={(event) => {
-                            handleNoteClick(note.id, index, event);
-                          }}
-                          onContextMenu={(e) => {
-                            handleContextMenu(e, note.id);
-                          }}
-                          onDoubleClick={() => handleNoteDoubleClick(note.id)}
-                          truncatePreview={truncatePreview}
-                          formatDate={formatDate}
-                          folderPath={getNoteFolderPath(note.folderId, note.sdId)}
-                          {...(tagsMap[note.id] && { tags: tagsMap[note.id] })}
-                          isManualSort={isFolderManualSort}
-                          onReorder={handleNoteReorder}
-                          onReorderEnd={handleNoteReorderEnd}
-                        />
-                      );
-                    })}
-                  </List>
-                )}
-              </>
-            )}
-          </>
+          // Virtualized item list — one absolute-positioned row per virtual item
+          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
+            {virtualizer.getVirtualItems().map((vItem) => {
+              const entry = virtualEntries[vItem.index];
+              if (!entry) return null;
+              return (
+                <div
+                  key={vItem.key}
+                  data-index={vItem.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${vItem.start}px)`,
+                  }}
+                >
+                  {renderEntry(entry)}
+                </div>
+              );
+            })}
+          </div>
         )}
       </Box>
 

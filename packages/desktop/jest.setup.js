@@ -10,6 +10,32 @@ global.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
+// Mock @tanstack/react-virtual so all items are rendered in JSDOM tests.
+// JSDOM has no layout engine, so the virtualizer can't measure container heights
+// and produces 0 virtual items. This mock bypasses layout-based windowing and
+// simply renders every item — exactly what tests need.
+jest.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: (options) => {
+    const count = options.count || 0;
+    const estimateSize = options.estimateSize || (() => 50);
+    return {
+      getTotalSize: () => count * estimateSize(0),
+      getVirtualItems: () =>
+        Array.from({ length: count }, (_, i) => ({
+          key: i,
+          index: i,
+          start: i * estimateSize(i),
+          end: (i + 1) * estimateSize(i),
+          size: estimateSize(i),
+          lane: 0,
+        })),
+      measureElement: () => {},
+      scrollToOffset: () => {},
+      scrollToIndex: () => {},
+    };
+  },
+}));
+
 // Polyfill TextEncoder/TextDecoder for jsdom environment
 const { TextEncoder, TextDecoder } = require('util');
 global.TextEncoder = TextEncoder;

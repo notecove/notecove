@@ -163,6 +163,8 @@ export function useNoteEvents({
     });
 
     const unsubscribeTitleUpdated = window.electronAPI.note.onTitleUpdated((data) => {
+      // Guard: only apply when the payload actually carries title/modified fields.
+      if (data.title === undefined || data.modified === undefined) return;
       setNotes((prevNotes) => {
         const noteIndex = prevNotes.findIndex((note) => note.id === data.noteId);
         if (noteIndex !== -1) {
@@ -203,6 +205,10 @@ export function useNoteEvents({
     });
 
     const unsubscribePinned = window.electronAPI.note.onPinned((data) => {
+      // Guard: the 'note.modified' IPC channel is shared by multiple event
+      // types (title updates, moves, pin toggles). Only apply when the
+      // payload actually carries a boolean `pinned` field.
+      if (typeof data.pinned !== 'boolean') return;
       setNotes((prevNotes) => {
         const updated = prevNotes.map((note) =>
           note.id === data.noteId ? { ...note, pinned: data.pinned } : note
@@ -239,6 +245,9 @@ export function useNoteEvents({
     });
 
     const unsubscribeMoved = window.electronAPI.note.onMoved((data) => {
+      // Guard: the 'note.modified' IPC channel is shared by multiple event
+      // types. Only apply when the payload actually carries move fields.
+      if (data.newFolderId === undefined) return;
       // Remove the moved note from multi-select if it's selected
       setSelectedNoteIds((prev) => {
         if (prev.has(data.noteId)) {
