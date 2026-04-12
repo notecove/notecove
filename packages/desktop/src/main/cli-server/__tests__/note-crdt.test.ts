@@ -19,6 +19,15 @@ jest.mock('../../sync-note-indexes.js', () => ({
   syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
 }));
 
+// Mock SyncDirectoryStructure to avoid real filesystem operations in tests
+jest.mock('@notecove/shared', () => ({
+  ...jest.requireActual('@notecove/shared'),
+  SyncDirectoryStructure: jest.fn().mockImplementation(() => ({
+    initializeNote: jest.fn().mockResolvedValue(undefined),
+    initializeTask: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
+
 import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import {
@@ -379,6 +388,7 @@ describe('POST /cli/notes — tag index sync on create', () => {
     const database = {
       getAllStorageDirs: jest.fn().mockResolvedValue([{ id: 'sd-1', name: 'SD 1' }]),
       getActiveStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1' }),
+      getStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1', path: '/tmp/sd-1' }),
       getFolder: jest.fn().mockResolvedValue(null),
       getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     };

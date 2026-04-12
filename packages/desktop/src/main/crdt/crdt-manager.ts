@@ -1553,9 +1553,11 @@ export class CRDTManagerImpl implements CRDTManager {
       }
     }
 
-    // All retries failed, return empty snapshot
-    // CRITICAL: Pass noteId as GUID to ensure consistent client IDs
-    return DocumentSnapshot.createEmpty(noteId);
+    // All retries failed — throw so callers get an explicit error rather than
+    // silently loading empty content (which would corrupt the user's data if saved)
+    throw new Error(
+      `Failed to load ${itemType} ${noteId} from storage after ${delays.length + 1} attempts`
+    );
   }
 
   // MARK: - Snapshot Operations (delegated to SnapshotManager)

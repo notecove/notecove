@@ -20,6 +20,15 @@ jest.mock('../../sync-note-indexes.js', () => ({
   syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
 }));
 
+// Mock SyncDirectoryStructure to avoid real filesystem operations in tests
+jest.mock('@notecove/shared', () => ({
+  ...jest.requireActual('@notecove/shared'),
+  SyncDirectoryStructure: jest.fn().mockImplementation(() => ({
+    initializeNote: jest.fn().mockResolvedValue(undefined),
+    initializeTask: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
+
 import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import {
@@ -125,6 +134,7 @@ function buildMockContext(): {
       getTaskIdsForProject: jest.fn().mockResolvedValue([]),
       getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),
     }),
+    getStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1', path: '/tmp/sd-1' }),
     getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
   };
 
@@ -530,6 +540,7 @@ function buildCreateMockContext() {
   const database = {
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getProjectRepository: jest.fn().mockReturnValue(projectRepo),
+    getStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1', path: '/tmp/sd-1' }),
     getAdapter: jest.fn().mockReturnValue({ exec: execMock, all: jest.fn().mockResolvedValue([]) }),
   };
 

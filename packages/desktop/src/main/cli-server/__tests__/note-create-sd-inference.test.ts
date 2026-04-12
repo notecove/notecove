@@ -15,6 +15,15 @@ jest.mock('electron', () => ({
   app: { getVersion: () => '0.3.0' },
 }));
 
+// Mock SyncDirectoryStructure to avoid real filesystem operations in tests
+jest.mock('@notecove/shared', () => ({
+  ...jest.requireActual('@notecove/shared'),
+  SyncDirectoryStructure: jest.fn().mockImplementation(() => ({
+    initializeNote: jest.fn().mockResolvedValue(undefined),
+    initializeTask: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
+
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
@@ -89,6 +98,11 @@ function buildMockContext(opts: {
       .fn()
       .mockResolvedValue(allSds.find((sd) => sd.id === activeSdId) ?? null),
     getAllStorageDirs: jest.fn().mockResolvedValue(allSds),
+    getStorageDir: jest
+      .fn()
+      .mockImplementation((id: string) =>
+        Promise.resolve(allSds.find((sd) => sd.id === id) ?? null)
+      ),
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getFolder: jest.fn().mockImplementation((id: string) => {
       return Promise.resolve(folders.find((f) => f.id === id) ?? null);

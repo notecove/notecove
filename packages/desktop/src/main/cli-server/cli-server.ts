@@ -49,6 +49,7 @@ import {
   applySurgicalContentUpdate,
   generateBase32Id,
   extractTitleFromFragment,
+  SyncDirectoryStructure,
   type ProseMirrorNode,
   validateSlugPrefix,
 } from '@notecove/shared';
@@ -901,7 +902,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Phase 1: Validate input and resolve all defaults (no DB writes yet)
       const prepared = await taskRepo.prepareTaskCreation(input);
 
-      // Phase 2: Initialize CRDT before SQL (CRDT is source of truth for sync).
+      // Phase 2: Initialize task directory structure (logs/, snapshots/, attachments/),
+      // then initialize CRDT before SQL (CRDT is source of truth for sync).
+      const taskSd = await database.getStorageDir(prepared.sdId);
+      if (taskSd) {
+        const fsAdapter = new NodeFileSystemAdapter();
+        const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+          id: taskSd.id,
+          path: taskSd.path,
+          label: taskSd.name,
+        });
+        await sdStructure.initializeTask(prepared.id);
+      }
+
       // For rich content formats (markdown/json), we bypass initializeTaskCrdt's plain-text
       // path and write the content fragment directly after the metadata init.
       if (content && (contentFormat === 'markdown' || contentFormat === 'json')) {
@@ -4432,6 +4445,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         contentText: '',
       };
       await noteRepo.upsertNote(note);
+
+      // Initialize note directory structure (logs/, snapshots/, attachments/)
+      const noteSd = await db.getStorageDir(inferredSdId);
+      if (noteSd) {
+        const fsAdapter = new NodeFileSystemAdapter();
+        const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+          id: noteSd.id,
+          path: noteSd.path,
+          label: noteSd.name,
+        });
+        await sdStructure.initializeNote(noteId);
+      }
 
       // Initialize CRDT
       await crdtManager.loadNote(noteId, inferredSdId, false); // false = note, not task

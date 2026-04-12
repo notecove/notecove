@@ -233,6 +233,92 @@ describe('AppendLogManager', () => {
       expect(result.doc).toBeInstanceOf(Y.Doc);
       expect(String(result.doc.getText('content'))).toBe('');
     });
+
+    it('should fall through to disk when DB cache has empty metadata (corrupt snapshot)', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const noteId = 'note-corrupt';
+      await fs.mkdir(`/storage/sd-123/notes/n/o/${noteId}/logs`);
+      await fs.mkdir(`/storage/sd-123/notes/n/o/${noteId}/snapshots`);
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      // Write real content to the log file
+      const writeDoc = new Y.Doc();
+      writeDoc.getMap('metadata').set('id', noteId);
+      writeDoc.getText('content').insert(0, 'Real Content That Should Survive');
+      const update = Y.encodeStateAsUpdate(writeDoc);
+      const saveResult = await manager.writeNoteUpdate('sd-123', noteId, update);
+
+      // Inject a corrupt DB snapshot: empty Y.Doc state + vector clock that covers the log entry
+      // This simulates the bug where the cache was saved with empty content but an advanced VC
+      db.noteSyncStates.set(`sd-123:${noteId}`, {
+        noteId,
+        sdId: 'sd-123',
+        vectorClock: JSON.stringify({
+          [instanceId]: {
+            sequence: saveResult.sequence,
+            offset: saveResult.offset,
+            file: saveResult.file,
+          },
+        }),
+        documentState: Y.encodeStateAsUpdate(new Y.Doc()), // empty state — the corruption
+        updatedAt: Date.now(),
+      });
+
+      // Load should detect the corrupt cache and fall through to disk
+      const result = await manager.loadNote('sd-123', noteId);
+
+      expect(result.doc).toBeInstanceOf(Y.Doc);
+      expect(String(result.doc.getText('content'))).toBe('Real Content That Should Survive');
+    });
+
+    it('should use DB cache when it has valid metadata', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const noteId = 'note-cached';
+      await fs.mkdir(`/storage/sd-123/notes/n/o/${noteId}/logs`);
+      await fs.mkdir(`/storage/sd-123/notes/n/o/${noteId}/snapshots`);
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      // Write initial content to log
+      const writeDoc = new Y.Doc();
+      writeDoc.getMap('metadata').set('id', noteId);
+      writeDoc.getText('content').insert(0, 'Initial Content');
+      const update = Y.encodeStateAsUpdate(writeDoc);
+      const saveResult = await manager.writeNoteUpdate('sd-123', noteId, update);
+
+      // Inject a valid DB snapshot with different content (simulating a real cached state)
+      const cachedDoc = new Y.Doc();
+      cachedDoc.getMap('metadata').set('id', noteId);
+      cachedDoc.getText('content').insert(0, 'Cached Content');
+
+      db.noteSyncStates.set(`sd-123:${noteId}`, {
+        noteId,
+        sdId: 'sd-123',
+        vectorClock: JSON.stringify({
+          [instanceId]: {
+            sequence: saveResult.sequence,
+            offset: saveResult.offset,
+            file: saveResult.file,
+          },
+        }),
+        documentState: Y.encodeStateAsUpdate(cachedDoc),
+        updatedAt: Date.now(),
+      });
+
+      // Load should use the DB cache (not disk)
+      const result = await manager.loadNote('sd-123', noteId);
+
+      expect(result.doc).toBeInstanceOf(Y.Doc);
+      // Cache has metadata, so cache is used. The log records are skipped (VC is up to date)
+      expect(result.doc.getMap('metadata').get('id')).toBe(noteId);
+    });
   });
 
   describe('writeFolderUpdate', () => {

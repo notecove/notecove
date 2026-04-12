@@ -384,17 +384,30 @@ export class AppendLogManager {
     // Try cache first - it will automatically apply any new log records
     const cached = await manager.loadNoteFromCache(sdId, noteId, paths);
     if (cached) {
-      // DO NOT update noteVectorClocks here - it will be updated when we save a snapshot
-      // The cached.vectorClock represents what's in the loaded doc, but we should only
-      // persist it when we actually save a snapshot with that state
-      console.log(
-        `[AppendLogManager] Loaded note ${noteId} from DB cache + new logs (sharded), vector clock:`,
-        JSON.stringify(cached.vectorClock)
-      );
-      return cached;
+      // Validate that the cached doc has metadata (id field in the metadata Y.Map).
+      // If the DB snapshot was saved with empty content (corrupted state), the metadata
+      // map will be missing its 'id' entry. In that case, discard the cached result and
+      // fall through to a full disk load so the correct content is recovered.
+      if (!cached.doc.getMap('metadata').has('id')) {
+        console.warn(
+          `[AppendLogManager] DB snapshot for note ${noteId} has no metadata 'id' field — ` +
+            `snapshot may be corrupt; falling through to full disk load for recovery`
+        );
+        cached.doc.destroy();
+        // Fall through to disk load below
+      } else {
+        // DO NOT update noteVectorClocks here - it will be updated when we save a snapshot
+        // The cached.vectorClock represents what's in the loaded doc, but we should only
+        // persist it when we actually save a snapshot with that state
+        console.log(
+          `[AppendLogManager] Loaded note ${noteId} from DB cache + new logs (sharded), vector clock:`,
+          JSON.stringify(cached.vectorClock)
+        );
+        return cached;
+      }
     }
 
-    // Full load from files (no cache exists)
+    // Full load from files (no cache exists, or cache was corrupt)
     const result = await manager.loadNote(sdId, noteId, paths);
     // DO NOT update noteVectorClocks here either - same reason as above
     console.log(
