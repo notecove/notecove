@@ -60,7 +60,7 @@ interface DraggableNoteItemProps {
   onReorderEnd?: (itemId: string | null) => void;
 }
 
-export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
+const DraggableNoteItemBase: React.FC<DraggableNoteItemProps> = ({
   note,
   isMultiSelected,
   isSingleSelected,
@@ -86,14 +86,26 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
   const isManualSortRef = useRef(isManualSort);
   isManualSortRef.current = isManualSort;
 
+  // Callback refs — always call the latest version; enables memo to skip these props
+  const onClickRef = useRef(onClick);
+  onClickRef.current = onClick;
+  const onContextMenuRef = useRef(onContextMenu);
+  onContextMenuRef.current = onContextMenu;
+  const onDoubleClickRef = useRef(onDoubleClick);
+  onDoubleClickRef.current = onDoubleClick;
+
+  // selectedNoteIds ref — useDrag item factory reads current value without adding to deps
+  const selectedNoteIdsRef = useRef(selectedNoteIds);
+  selectedNoteIdsRef.current = selectedNoteIds;
+
   // Always type NOTE so folder drops work. Item is IMMUTABLE after creation.
   const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: ItemTypes.NOTE,
       item: () => {
         const ids =
-          selectedNoteIds.size > 0 && selectedNoteIds.has(note.id)
-            ? Array.from(selectedNoteIds)
+          selectedNoteIdsRef.current.size > 0 && selectedNoteIdsRef.current.has(note.id)
+            ? Array.from(selectedNoteIdsRef.current)
             : [note.id];
         return {
           id: note.id,
@@ -118,7 +130,7 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
         isDragging: monitor.isDragging(),
       }),
     }),
-    [note.id, note.sdId, note.title, selectedNoteIds]
+    [note.id, note.sdId, note.title]
   );
 
   // Reorder drop zone — accepts NOTE, moves drag item to this item's position
@@ -159,9 +171,9 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
     >
       <ListItemButton
         selected={isSingleSelected}
-        onClick={onClick}
-        onDoubleClick={onDoubleClick}
-        onContextMenu={onContextMenu}
+        onClick={(e) => onClickRef.current(e)}
+        onDoubleClick={onDoubleClick ? () => onDoubleClickRef.current?.() : undefined}
+        onContextMenu={(e) => onContextMenuRef.current(e)}
         data-testid="note-list-item"
         data-note-id={note.id}
         sx={{
@@ -282,3 +294,33 @@ export const DraggableNoteItem: React.FC<DraggableNoteItemProps> = ({
     </ListItem>
   );
 };
+
+function noteItemAreEqual(prev: DraggableNoteItemProps, next: DraggableNoteItemProps): boolean {
+  // Callbacks and selectedNoteIds are handled via refs — skip them in comparison.
+  // Only re-render when visible/rendering props change.
+  if (prev.note !== next.note) {
+    // Reference changed — check individual fields (handles inline-constructed objects
+    // in smart folder view where the item data is wrapped in a new object each render)
+    const p = prev.note;
+    const n = next.note;
+    if (
+      p.id !== n.id ||
+      p.title !== n.title ||
+      p.modified !== n.modified ||
+      p.pinned !== n.pinned ||
+      p.contentPreview !== n.contentPreview ||
+      p.deleted !== n.deleted
+    ) {
+      return false;
+    }
+  }
+  return (
+    prev.isMultiSelected === next.isMultiSelected &&
+    prev.isSingleSelected === next.isSingleSelected &&
+    prev.folderPath === next.folderPath &&
+    prev.isManualSort === next.isManualSort &&
+    prev.tags === next.tags
+  );
+}
+
+export const DraggableNoteItem = React.memo(DraggableNoteItemBase, noteItemAreEqual);

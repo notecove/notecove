@@ -23,6 +23,27 @@ import {
 import { transformForFts } from './adapter';
 import { buildTagFilterSQL } from './tag-filter-sql';
 
+/**
+ * Columns selected for list-scope queries (getNotesByFolder, getNotesBySd).
+ * Excludes content_text to avoid loading full note content for every item in the list —
+ * only content_preview is needed for rendering. Single-note queries (getNote, getNotes)
+ * still use SELECT * to retrieve full content.
+ */
+const NOTE_LIST_COLUMNS = `
+  notes.id,
+  notes.title,
+  notes.sd_id,
+  notes.folder_id,
+  notes.created,
+  notes.modified,
+  notes.deleted,
+  notes.pinned,
+  notes.content_preview,
+  notes.list_position,
+  notes.folder_list_position,
+  notes.headings_json
+`.trim();
+
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
 
@@ -282,13 +303,13 @@ export class NoteRepository {
 
     let sql: string;
     if (folderId === null) {
-      sql = `SELECT notes.* FROM notes
+      sql = `SELECT ${NOTE_LIST_COLUMNS} FROM notes
            LEFT JOIN tasks ON tasks.note_id = notes.id
            WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL${sdClause}
            ${tagSQL.clause}
            ORDER BY notes.modified DESC`;
     } else {
-      sql = `SELECT notes.* FROM notes
+      sql = `SELECT ${NOTE_LIST_COLUMNS} FROM notes
            LEFT JOIN tasks ON tasks.note_id = notes.id
            WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL${sdClause}
            ${tagSQL.clause}
@@ -308,12 +329,12 @@ export class NoteRepository {
       deleted: number;
       pinned: number;
       content_preview: string;
-      content_text: string;
       list_position: string | null;
       folder_list_position: string | null;
+      headings_json: string | null;
     }>(sql, params);
 
-    return rows.map((row) => this.mapNoteRow(row));
+    return rows.map((row) => this.mapNoteListRow(row));
   }
 
   async getNotesBySd(sdId: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
@@ -329,11 +350,11 @@ export class NoteRepository {
       deleted: number;
       pinned: number;
       content_preview: string;
-      content_text: string;
       list_position: string | null;
       folder_list_position: string | null;
+      headings_json: string | null;
     }>(
-      `SELECT notes.* FROM notes
+      `SELECT ${NOTE_LIST_COLUMNS} FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
        WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
        ${tagSQL.clause}
@@ -341,7 +362,7 @@ export class NoteRepository {
       [sdId, ...tagSQL.params]
     );
 
-    return rows.map((row) => this.mapNoteRow(row));
+    return rows.map((row) => this.mapNoteListRow(row));
   }
 
   async getActiveNotes(): Promise<NoteCache[]> {
@@ -1060,6 +1081,43 @@ export class NoteRepository {
       pinned: row.pinned === 1,
       contentPreview: row.content_preview,
       contentText: row.content_text,
+      listPosition: row.list_position ?? null,
+      folderListPosition: row.folder_list_position ?? null,
+      headingsJson: row.headings_json ?? null,
+    };
+  }
+
+  /**
+   * Maps a row from a list-scope query (getNotesByFolder, getNotesBySd).
+   * content_text is NOT selected in list queries — returns empty string to satisfy
+   * the NoteCache type while avoiding the I/O cost of loading full note content
+   * for every item in the list.
+   */
+  private mapNoteListRow(row: {
+    id: string;
+    title: string;
+    sd_id: string;
+    folder_id: string | null;
+    created: number;
+    modified: number;
+    deleted: number;
+    pinned: number;
+    content_preview: string;
+    list_position?: string | null;
+    folder_list_position?: string | null;
+    headings_json?: string | null;
+  }): NoteCache {
+    return {
+      id: row.id,
+      title: row.title,
+      sdId: row.sd_id,
+      folderId: row.folder_id,
+      created: row.created,
+      modified: row.modified,
+      deleted: row.deleted === 1,
+      pinned: row.pinned === 1,
+      contentPreview: row.content_preview,
+      contentText: '', // Not loaded for list view; use getNote() to load full content
       listPosition: row.list_position ?? null,
       folderListPosition: row.folder_list_position ?? null,
       headingsJson: row.headings_json ?? null,

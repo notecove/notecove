@@ -7,3 +7,4 @@ export { useNoteContextMenu } from './useNoteContextMenu';
 export { useNoteEvents } from './useNoteEvents';
 export { useTaskContextMenu } from './useTaskContextMenu';
 export { useNotesData } from './useNotesData';
+export { useAutoScrollOnDrag } from './useAutoScrollOnDrag';

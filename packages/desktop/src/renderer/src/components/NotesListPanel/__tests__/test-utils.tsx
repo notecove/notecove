@@ -49,6 +49,9 @@ export let noteMovedCallbacks: ((data: {
   newFolderId: string;
 }) => void)[] = [];
 
+// Store for note.onPinned callbacks so tests can trigger them
+export let notePinnedCallbacks: ((data: { noteId: string; pinned: boolean }) => void)[] = [];
+
 // ============================================================================
 // Reset Callbacks
 // ============================================================================
@@ -62,6 +65,7 @@ export function resetCallbacks(): void {
   noteRestoredCallbacks = [];
   noteExternalUpdateCallbacks = [];
   noteTitleUpdatedCallbacks = [];
+  notePinnedCallbacks = [];
 }
 
 // ============================================================================
@@ -381,6 +385,16 @@ export function setupMocks(): void {
       noteExternalUpdateCallbacks.push(callback);
       return () => {
         noteExternalUpdateCallbacks = noteExternalUpdateCallbacks.filter((cb) => cb !== callback);
+      };
+    }
+  );
+
+  // Set up note.onPinned to capture callbacks
+  mockElectronAPI.note.onPinned.mockImplementation(
+    (callback: (data: { noteId: string; pinned: boolean }) => void) => {
+      notePinnedCallbacks.push(callback);
+      return () => {
+        notePinnedCallbacks = notePinnedCallbacks.filter((cb) => cb !== callback);
       };
     }
   );

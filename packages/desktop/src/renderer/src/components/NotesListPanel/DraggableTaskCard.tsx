@@ -39,7 +39,7 @@ interface DraggableTaskCardProps {
   onReorderEnd?: (itemId: string | null) => void;
 }
 
-export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
+const DraggableTaskCardBase: React.FC<DraggableTaskCardProps> = ({
   task,
   selected,
   isMultiSelected,
@@ -61,14 +61,28 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   const isManualSortRef = useRef(isManualSort);
   isManualSortRef.current = isManualSort;
 
+  // Callback refs — always call the latest version; enables memo to skip these props
+  const onClickRef = useRef(onClick);
+  onClickRef.current = onClick;
+  const onContextMenuRef = useRef(onContextMenu);
+  onContextMenuRef.current = onContextMenu;
+  const onDoubleClickRef = useRef(onDoubleClick);
+  onDoubleClickRef.current = onDoubleClick;
+
+  // selectedTaskIds ref — useDrag item factory reads current value without adding to deps
+  const selectedTaskIdsRef = useRef(selectedTaskIds);
+  selectedTaskIdsRef.current = selectedTaskIds;
+
   // Always type TASK so folder drops work. Item is IMMUTABLE after creation.
   const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: ItemTypes.TASK,
       item: () => {
         const ids =
-          selectedTaskIds && selectedTaskIds.size > 0 && selectedTaskIds.has(task.id)
-            ? Array.from(selectedTaskIds)
+          selectedTaskIdsRef.current &&
+          selectedTaskIdsRef.current.size > 0 &&
+          selectedTaskIdsRef.current.has(task.id)
+            ? Array.from(selectedTaskIdsRef.current)
             : [task.id];
         return {
           id: task.id,
@@ -92,7 +106,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
         isDragging: monitor.isDragging(),
       }),
     }),
-    [task.id, task.sdId, task.title, selectedTaskIds]
+    [task.id, task.sdId, task.title]
   );
 
   // Reorder drop zone — accepts TASK, moves drag item to this item's position
@@ -156,11 +170,48 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
         <TaskCard
           task={task}
           selected={selected ?? false}
-          {...(onClick && { onClick })}
-          {...(onDoubleClick && { onDoubleClick })}
-          {...(onContextMenu && { onContextMenu })}
+          {...(onClick && { onClick: (e: React.MouseEvent) => onClickRef.current?.(e) })}
+          {...(onDoubleClick && { onDoubleClick: () => onDoubleClickRef.current?.() })}
+          {...(onContextMenu && {
+            onContextMenu: (e: React.MouseEvent) => onContextMenuRef.current?.(e),
+          })}
         />
       </Box>
     </Box>
   );
 };
+
+function taskCardAreEqual(prev: DraggableTaskCardProps, next: DraggableTaskCardProps): boolean {
+  // Callbacks and selectedTaskIds are handled via refs — skip them in comparison.
+  // task objects are always constructed inline at the call site, so reference
+  // equality always fails — compare the individual fields that affect rendering.
+  if (prev.task !== next.task) {
+    const p = prev.task;
+    const n = next.task;
+    if (
+      p.id !== n.id ||
+      p.title !== n.title ||
+      p.modified !== n.modified ||
+      p.pinned !== n.pinned ||
+      p.stateName !== n.stateName ||
+      p.stateColor !== n.stateColor ||
+      p.priority !== n.priority ||
+      p.isTerminal !== n.isTerminal ||
+      p.hasDescription !== n.hasDescription ||
+      p.folderPath !== n.folderPath ||
+      p.childCount !== n.childCount ||
+      p.hasUncompletedBlockers !== n.hasUncompletedBlockers ||
+      p.tags !== n.tags ||
+      p.typeName !== n.typeName
+    ) {
+      return false;
+    }
+  }
+  return (
+    prev.selected === next.selected &&
+    prev.isMultiSelected === next.isMultiSelected &&
+    prev.isManualSort === next.isManualSort
+  );
+}
+
+export const DraggableTaskCard = React.memo(DraggableTaskCardBase, taskCardAreEqual);
