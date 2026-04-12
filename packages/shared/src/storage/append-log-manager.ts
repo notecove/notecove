@@ -454,6 +454,20 @@ export class AppendLogManager {
       `[AppendLogManager] Loaded note ${noteId} from files (no cache, sharded), vector clock:`,
       JSON.stringify(result.vectorClock)
     );
+
+    // Save DB snapshot so the next cold load hits the cache path instead of replaying logs again.
+    // Fire-and-forget: don't block the caller, failures are non-fatal (next load just repeats work).
+    const encodedState = Y.encodeStateAsUpdate(result.doc);
+    void manager
+      .saveDbSnapshot(sdId, noteId, encodedState, result.vectorClock)
+      .then(() => console.log(`[AppendLogManager] Saved post-load DB snapshot for note ${noteId}`))
+      .catch((err: unknown) =>
+        console.error(
+          `[AppendLogManager] Failed to save post-load DB snapshot for note ${noteId}:`,
+          err
+        )
+      );
+
     return result;
   }
 
@@ -484,6 +498,20 @@ export class AppendLogManager {
     const result = await manager.loadTask(sdId, taskId, paths);
     // DO NOT update taskVectorClocks here either - same reason as above
     console.log(`[AppendLogManager] Loaded task ${taskId} from files (no cache, sharded)`);
+
+    // Save DB snapshot so the next cold load hits the cache path instead of replaying logs again.
+    // Fire-and-forget: don't block the caller, failures are non-fatal.
+    const encodedState = Y.encodeStateAsUpdate(result.doc);
+    void manager
+      .saveDbSnapshot(sdId, taskId, encodedState, result.vectorClock)
+      .then(() => console.log(`[AppendLogManager] Saved post-load DB snapshot for task ${taskId}`))
+      .catch((err: unknown) =>
+        console.error(
+          `[AppendLogManager] Failed to save post-load DB snapshot for task ${taskId}:`,
+          err
+        )
+      );
+
     return result;
   }
 

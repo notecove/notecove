@@ -232,28 +232,36 @@ export function useNoteSync(
 
       try {
         setLoadingState(true);
+        const t0 = performance.now();
         console.log(`[useNoteSync] Loading note ${noteId}`);
 
-        // Clear the title cache and prefetch fresh titles in parallel with note loading
-        // This prevents "Loading..." flicker when links are rendered
+        // Clear the title cache and prefetch fresh titles in parallel with note loading.
+        // This prevents "Loading..." flicker when links are rendered.
         clearNoteTitleCache();
         const prefetchPromise = prefetchNoteTitles();
 
-        // Tell main process to load this note (in parallel with title prefetch)
-        await window.electronAPI.note.load(noteId);
-
-        // Wait for prefetch to complete before rendering content
-        await prefetchPromise;
-
-        // Get the current state from main process
-        const state = await window.electronAPI.note.getState(noteId);
-        console.log(`[useNoteSync] Got state from main process, size: ${state.length} bytes`);
+        // Load note and get its CRDT state in a single IPC round trip.
+        // Running in parallel with title prefetch saves additional time.
+        const tLoadStart = performance.now();
+        const [state] = await Promise.all([
+          window.electronAPI.note.loadAndGetState(noteId),
+          prefetchPromise,
+        ]);
+        console.log(
+          `[useNoteSync] loadAndGetState() took ${(performance.now() - tLoadStart).toFixed(1)}ms, size: ${state.length} bytes`
+        );
 
         // Apply the state to our local Yjs document with 'load' origin
         // This must happen even if component became inactive, since Y.Doc is shared
         // and subsequent mounts need the data to be present
+        const tApplyStart = performance.now();
         Y.applyUpdate(yDoc, state, 'load');
-        console.log(`[useNoteSync] Applied state to Y.Doc for note ${noteId}`);
+        console.log(
+          `[useNoteSync] Y.applyUpdate() took ${(performance.now() - tApplyStart).toFixed(1)}ms`
+        );
+        console.log(
+          `[useNoteSync] total load time so far: ${(performance.now() - t0).toFixed(1)}ms (note ${noteId}`
+        );
 
         // Mark note as loaded AFTER state is applied (not before)
         // This ensures subsequent mounts can trust that the note data is available
