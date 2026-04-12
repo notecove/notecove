@@ -220,13 +220,14 @@ export class CRDTManagerImpl implements CRDTManager {
   }
 
   async loadNote(noteId: string, sdId?: string, isTask?: boolean): Promise<Y.Doc> {
+    const t0 = performance.now();
     const existing = this.documents.get(noteId);
 
     if (existing) {
       // Document already loaded, increment ref count
       existing.refCount++;
-      mainLogger.debug(
-        `[CRDT Manager] Note ${noteId} already loaded, refCount now: ${existing.refCount}`
+      console.log(
+        `[CRDT Manager] Note ${noteId} already loaded (cache hit), refCount now: ${existing.refCount} (${(performance.now() - t0).toFixed(1)}ms)`
       );
       return existing.snapshot.getDoc();
     }
@@ -234,13 +235,29 @@ export class CRDTManagerImpl implements CRDTManager {
     // Check if there's already a load in progress for this note
     const existingLoad = this.loadNoteQueues.get(noteId);
     if (existingLoad) {
-      mainLogger.debug(
+      console.log(
         `[CRDT Manager] Note ${noteId} is already being loaded, waiting for in-progress load...`
       );
-      return await existingLoad;
+      const doc = await existingLoad;
+      // Increment refCount: the queued load stored the document with refCount=1, but
+      // each concurrent waiter is an independent consumer and needs its own ref. Without
+      // this increment, StrictMode's unmount-and-remount drops refCount to 0 and unloads
+      // the document before the remaining waiters can call getState().
+      const entry = this.documents.get(noteId);
+      if (entry) {
+        entry.refCount++;
+        console.log(
+          `[CRDT Manager] Note ${noteId} queue wait done, refCount now: ${entry.refCount} (${(performance.now() - t0).toFixed(1)}ms)`
+        );
+      } else {
+        console.log(
+          `[CRDT Manager] Note ${noteId} queue wait done but document was unloaded (${(performance.now() - t0).toFixed(1)}ms)`
+        );
+      }
+      return doc;
     }
 
-    mainLogger.debug(`[CRDT Manager] Cold loading note ${noteId} from storage`);
+    console.log(`[CRDT Manager] Cold loading note ${noteId} from storage`);
 
     // Create a promise for the load operation and store it in the queue
     const loadPromise = (async (): Promise<Y.Doc> => {
@@ -255,7 +272,14 @@ export class CRDTManagerImpl implements CRDTManager {
 
         // Load from storage with retry logic for transient errors
         // (e.g., truncated files during cloud sync)
+        const tStorage = performance.now();
         const snapshot = await this.loadNoteWithRetry(noteSdId, noteId, itemIsTask);
+        console.log(
+          `[CRDT Manager] loadNoteWithRetry took ${(performance.now() - tStorage).toFixed(1)}ms (note ${noteId})`
+        );
+        console.log(
+          `[CRDT Manager] cold load total so far: ${(performance.now() - t0).toFixed(1)}ms (note ${noteId})`
+        );
 
         // Create NoteDoc wrapper using the snapshot's doc
         const noteDoc = new NoteDoc(noteId, snapshot.getDoc());

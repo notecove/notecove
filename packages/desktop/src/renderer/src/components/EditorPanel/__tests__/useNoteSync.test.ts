@@ -23,7 +23,8 @@ jest.mock('../extensions/InterNoteLink', () => ({
 const mockElectronAPI = {
   note: {
     load: jest.fn().mockResolvedValue(undefined),
-    getState: jest.fn(),
+    loadAndGetState: jest.fn(), // Combined load+getState used in fresh-load path
+    getState: jest.fn(), // Used in re-fetch path (note already loaded, Y.Doc empty)
     applyUpdate: jest.fn().mockResolvedValue(undefined),
     onUpdated: jest.fn(() => jest.fn()), // Returns cleanup function
     onExternalUpdate: jest.fn(() => jest.fn()), // Returns cleanup function
@@ -84,7 +85,7 @@ describe('useNoteSync', () => {
       content.insert(0, [paragraph]);
       const stateUpdate = Y.encodeStateAsUpdate(testDoc);
 
-      mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(stateUpdate);
 
       // Render and immediately unmount during async operation
       const { unmount } = renderHook(() => useNoteSync(noteId, editor, yDoc, refs, state, {}));
@@ -117,7 +118,7 @@ describe('useNoteSync', () => {
       // Create state update
       const testDoc = new Y.Doc();
       const stateUpdate = Y.encodeStateAsUpdate(testDoc);
-      mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(stateUpdate);
 
       // Render and unmount
       const { unmount } = renderHook(() => useNoteSync(noteId, editor, yDoc, refs, state, {}));
@@ -154,6 +155,10 @@ describe('useNoteSync', () => {
       content.insert(0, [paragraph]);
       const stateUpdate = Y.encodeStateAsUpdate(testDoc);
 
+      // loadAndGetState is used on the first (fresh) mount.
+      // getState is used on the second (re-fetch) mount because the note is already loaded
+      // in the main process — only the renderer-side Y.Doc is empty.
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(stateUpdate);
       mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
 
       // First mount - load the note
@@ -166,8 +171,7 @@ describe('useNoteSync', () => {
       });
 
       // Verify first load happened
-      expect(mockElectronAPI.note.load).toHaveBeenCalledWith(noteId);
-      expect(mockElectronAPI.note.getState).toHaveBeenCalledWith(noteId);
+      expect(mockElectronAPI.note.loadAndGetState).toHaveBeenCalledWith(noteId);
 
       // loadedNoteIdRef should be set
       expect(refs.loadedNoteIdRef.current).toBe(noteId);
@@ -218,7 +222,7 @@ describe('useNoteSync', () => {
         await flushPromises();
       });
 
-      expect(mockElectronAPI.note.load).not.toHaveBeenCalled();
+      expect(mockElectronAPI.note.loadAndGetState).not.toHaveBeenCalled();
       expect(mockElectronAPI.note.getState).not.toHaveBeenCalled();
     });
   });
@@ -235,7 +239,7 @@ describe('useNoteSync', () => {
       // Create state update
       const testDoc = new Y.Doc();
       const stateUpdate = Y.encodeStateAsUpdate(testDoc);
-      mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(stateUpdate);
 
       renderHook(() =>
         useNoteSync(noteId, editor, yDoc, refs, state, {
@@ -246,11 +250,7 @@ describe('useNoteSync', () => {
 
       // Wait for async operations
       await waitFor(() => {
-        expect(mockElectronAPI.note.load).toHaveBeenCalledWith(noteId);
-      });
-
-      await waitFor(() => {
-        expect(mockElectronAPI.note.getState).toHaveBeenCalledWith(noteId);
+        expect(mockElectronAPI.note.loadAndGetState).toHaveBeenCalledWith(noteId);
       });
 
       // Should set editor as editable
@@ -281,7 +281,7 @@ describe('useNoteSync', () => {
 
       const testDoc = new Y.Doc();
       const stateUpdate = Y.encodeStateAsUpdate(testDoc);
-      mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(stateUpdate);
 
       renderHook(() =>
         useNoteSync(noteId, editor, yDoc, refs, state, {
@@ -291,7 +291,7 @@ describe('useNoteSync', () => {
 
       // Wait for load
       await waitFor(() => {
-        expect(mockElectronAPI.note.getState).toHaveBeenCalled();
+        expect(mockElectronAPI.note.loadAndGetState).toHaveBeenCalled();
       });
 
       // Should set empty content and H1 heading for new notes
@@ -313,7 +313,7 @@ describe('useNoteSync', () => {
 
       const testDoc = new Y.Doc();
       const stateUpdate = Y.encodeStateAsUpdate(testDoc);
-      mockElectronAPI.note.getState.mockResolvedValue(stateUpdate);
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(stateUpdate);
 
       renderHook(() =>
         useNoteSync(noteId, editor, yDoc, refs, state, {
@@ -415,13 +415,13 @@ describe('useNoteSync', () => {
       const refs = createRefs();
       const state = { setIsLoading: jest.fn() };
 
-      mockElectronAPI.note.getState.mockResolvedValue(Y.encodeStateAsUpdate(new Y.Doc()));
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(Y.encodeStateAsUpdate(new Y.Doc()));
 
       const { unmount } = renderHook(() => useNoteSync(noteId, editor, yDoc, refs, state, {}));
 
       // Wait for load
       await waitFor(() => {
-        expect(mockElectronAPI.note.load).toHaveBeenCalled();
+        expect(mockElectronAPI.note.loadAndGetState).toHaveBeenCalled();
       });
 
       // Unmount

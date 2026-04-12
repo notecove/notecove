@@ -214,6 +214,8 @@ declare global {
 
       note: {
         load: (noteId: string) => Promise<void>;
+        /** Combined load + getState in one IPC round trip. Prefer this over calling load() then getState(). */
+        loadAndGetState: (noteId: string) => Promise<Uint8Array>;
         unload: (noteId: string) => Promise<void>;
         getState: (noteId: string, stateVector?: Uint8Array) => Promise<Uint8Array>;
         applyUpdate: (

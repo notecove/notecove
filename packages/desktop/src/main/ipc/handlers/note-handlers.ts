@@ -45,6 +45,7 @@ const EMBEDDING_DEBOUNCE_MS = 30_000;
  */
 export function registerNoteHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:load', handleLoadNote(ctx));
+  ipcMain.handle('note:loadAndGetState', handleLoadAndGetState(ctx));
   ipcMain.handle('note:unload', handleUnloadNote(ctx));
   ipcMain.handle('note:getState', handleGetState(ctx));
   ipcMain.handle('note:applyUpdate', handleApplyUpdate(ctx));
@@ -65,6 +66,7 @@ export function unregisterNoteHandlers(): void {
   }
   embeddingDebounceTimers.clear();
   ipcMain.removeHandler('note:load');
+  ipcMain.removeHandler('note:loadAndGetState');
   ipcMain.removeHandler('note:unload');
   ipcMain.removeHandler('note:getState');
   ipcMain.removeHandler('note:applyUpdate');
@@ -81,6 +83,7 @@ export function unregisterNoteHandlers(): void {
 
 function handleLoadNote(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, noteId: string): Promise<void> => {
+    const t0 = performance.now();
     console.log(`[IPC Handler] handleLoadNote called for note ${noteId}`);
     if (process.env['NODE_ENV'] === 'test') {
       appendFileSync(
@@ -94,13 +97,21 @@ function handleLoadNote(ctx: HandlerContext) {
     // Check tasks table FIRST. Tasks are also stored in the notes table (description storage),
     // so database.getNote(taskId) would return a row — but we must use isTask=true routing
     // so that description and metadata CRDT both land in tasks/ dir (not notes/ dir).
+    const tDbLookup = performance.now();
     const task = await (database as SqliteDatabase).getTaskRepository().getTask(noteId);
+    console.log(
+      `[IPC Handler] task DB lookup took ${(performance.now() - tDbLookup).toFixed(1)}ms`
+    );
     if (task) {
       console.log(
         `[IPC Handler] handleLoadNote: loading task CRDT for ${noteId}, sdId: ${task.sdId}`
       );
       // isTask=true routes CRDT log I/O to the tasks/ shard directory
+      const tCrdtLoad = performance.now();
       await crdtManager.loadNote(noteId, task.sdId, true);
+      console.log(
+        `[IPC Handler] crdtManager.loadNote (task) took ${(performance.now() - tCrdtLoad).toFixed(1)}ms`
+      );
 
       // Migration: if task description CRDT was previously stored under notes/ dir (legacy routing
       // where database.getNote returned the task row and isTask=false was used), migrate it now.
@@ -128,7 +139,11 @@ function handleLoadNote(ctx: HandlerContext) {
     }
 
     // Not a task — look up as a regular note
+    const tNoteLookup = performance.now();
     const note = await database.getNote(noteId);
+    console.log(
+      `[IPC Handler] note DB lookup took ${(performance.now() - tNoteLookup).toFixed(1)}ms`
+    );
     if (!note) {
       throw new Error(`Cannot load document: ${noteId} not found as note or task`);
     }
@@ -144,9 +159,14 @@ function handleLoadNote(ctx: HandlerContext) {
       );
     }
 
+    const tCrdtLoad = performance.now();
     await crdtManager.loadNote(noteId, sdId, false);
+    console.log(
+      `[IPC Handler] crdtManager.loadNote (note) took ${(performance.now() - tCrdtLoad).toFixed(1)}ms`
+    );
 
     // Sync CRDT metadata to SQLite cache
+    const tMetaSync = performance.now();
     const noteDoc = crdtManager.getNoteDoc(noteId);
     if (noteDoc) {
       const crdtMetadata = noteDoc.getMetadata();
@@ -167,6 +187,10 @@ function handleLoadNote(ctx: HandlerContext) {
         });
       }
     }
+    console.log(`[IPC Handler] metadata sync took ${(performance.now() - tMetaSync).toFixed(1)}ms`);
+    console.log(
+      `[IPC Handler] handleLoadNote total: ${(performance.now() - t0).toFixed(1)}ms (note ${noteId})`
+    );
   };
 }
 
@@ -187,11 +211,65 @@ function handleGetState(ctx: HandlerContext) {
       throw new Error(`Note ${noteId} not loaded`);
     }
 
-    if (stateVector) {
-      return Y.encodeStateAsUpdate(doc, stateVector);
+    const tEncode = performance.now();
+    const result = stateVector
+      ? Y.encodeStateAsUpdate(doc, stateVector)
+      : Y.encodeStateAsUpdate(doc);
+    console.log(
+      `[IPC Handler] Y.encodeStateAsUpdate took ${(performance.now() - tEncode).toFixed(1)}ms, size: ${result.length} bytes (note ${noteId})`
+    );
+    return result;
+  };
+}
+
+/**
+ * Combined load + getState in a single IPC round trip.
+ * Equivalent to calling note:load then note:getState, but saves the second
+ * IPC round trip (~120ms) by returning the encoded state directly.
+ */
+function handleLoadAndGetState(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, noteId: string): Promise<Uint8Array> => {
+    const t0 = performance.now();
+
+    // Re-use the load logic inline (same as handleLoadNote but returns state)
+    const { crdtManager, database } = ctx;
+
+    const task = await (database as SqliteDatabase).getTaskRepository().getTask(noteId);
+    if (task) {
+      await crdtManager.loadNote(noteId, task.sdId, true);
     } else {
-      return Y.encodeStateAsUpdate(doc);
+      const note = await database.getNote(noteId);
+      if (!note) {
+        throw new Error(`Cannot load document: ${noteId} not found as note or task`);
+      }
+      await crdtManager.loadNote(noteId, note.sdId, false);
+
+      // Sync CRDT metadata to SQLite cache (same as handleLoadNote)
+      const noteDoc = crdtManager.getNoteDoc(noteId);
+      if (noteDoc?.hasMetadata()) {
+        const crdtMetadata = noteDoc.getMetadata();
+        await database.upsertNote({
+          ...note,
+          folderId: crdtMetadata.folderId,
+          created: crdtMetadata.created,
+          modified: crdtMetadata.modified,
+          deleted: crdtMetadata.deleted,
+          pinned: crdtMetadata.pinned,
+        });
+      }
     }
+
+    const doc = crdtManager.getDocument(noteId);
+    if (!doc) {
+      throw new Error(`Note ${noteId} not loaded`);
+    }
+
+    const tEncode = performance.now();
+    const state = Y.encodeStateAsUpdate(doc);
+    console.log(
+      `[IPC Handler] loadAndGetState: load=${(tEncode - t0).toFixed(1)}ms encode=${(performance.now() - tEncode).toFixed(1)}ms size=${state.length} bytes (note ${noteId})`
+    );
+    return state;
   };
 }
 

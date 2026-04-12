@@ -8,6 +8,9 @@ import type { BacklinkItem, NoteCache, HeadingInfo, UnifiedSearchResult } from '
 
 export const noteApi = {
   load: (noteId: string): Promise<void> => ipcRenderer.invoke('note:load', noteId) as Promise<void>,
+  /** Combined load + getState in one IPC round trip. Prefer this over calling load() then getState(). */
+  loadAndGetState: (noteId: string): Promise<Uint8Array> =>
+    ipcRenderer.invoke('note:loadAndGetState', noteId) as Promise<Uint8Array>,
   unload: (noteId: string): Promise<void> =>
     ipcRenderer.invoke('note:unload', noteId) as Promise<void>,
   getState: (noteId: string, stateVector?: Uint8Array): Promise<Uint8Array> =>

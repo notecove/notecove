@@ -854,8 +854,14 @@ export const OEmbedUnfurl = Node.create<OEmbedUnfurlOptions>({
         destroy: () => {
           editor.off('selectionUpdate', handleSelection);
           if (reactRoot) {
-            reactRoot.unmount();
+            // Defer unmount to avoid "synchronously unmounting during render" React warning.
+            // ProseMirror's destroy() is called during React's commit phase when the editor
+            // unmounts, so we must not call reactRoot.unmount() synchronously here.
+            const rootToUnmount = reactRoot;
             reactRoot = null;
+            setTimeout(() => {
+              rootToUnmount.unmount();
+            }, 0);
           }
         },
       };

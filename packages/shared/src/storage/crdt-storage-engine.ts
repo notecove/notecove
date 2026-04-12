@@ -58,7 +58,9 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
     logTag,
     logger: log = consoleLogger,
   } = params;
+  const tStart = performance.now();
   const logFiles = await LogReader.listLogFiles(logsDir, fs);
+  let totalRecords = 0;
 
   for (const logFile of logFiles) {
     const existingEntry = vectorClock[logFile.instanceId];
@@ -93,6 +95,7 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
         }
 
         Y.applyUpdate(doc, record.data);
+        totalRecords++;
 
         if (record.sequence > maxSequence) {
           maxSequence = record.sequence;
@@ -122,6 +125,9 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
       };
     }
   }
+  log.info(
+    `[${logTag}] applyLogRecords: ${logFiles.length} log files, ${totalRecords} records applied in ${(performance.now() - tStart).toFixed(1)}ms`
+  );
 }
 
 /** Parameters for createLogWriter */
@@ -210,15 +216,25 @@ export async function loadFromDisk(params: {
   logger?: Logger;
 }): Promise<{ doc: Y.Doc; vectorClock: VectorClock }> {
   const { snapshotsDir, logsDir, fs, compressionOptions, logTag, logger } = params;
+  const log = logger ?? consoleLogger;
+  const tStart = performance.now();
   const doc = new Y.Doc();
   const vectorClock: VectorClock = {};
 
   const decompressOpt = compressionOptions?.decompress;
   const snapshotReadOpts = decompressOpt ? { decompress: decompressOpt } : undefined;
+  const tSnapshotFind = performance.now();
   const bestSnapshot = await SnapshotReader.findBestSnapshot(snapshotsDir, fs, snapshotReadOpts);
+  log.info(
+    `[${logTag}] loadFromDisk: findBestSnapshot took ${(performance.now() - tSnapshotFind).toFixed(1)}ms, found: ${bestSnapshot ? bestSnapshot.path : 'none'}`
+  );
 
   if (bestSnapshot) {
+    const tSnapshotRead = performance.now();
     const snapshot = await SnapshotReader.readSnapshot(bestSnapshot.path, fs, snapshotReadOpts);
+    log.info(
+      `[${logTag}] loadFromDisk: readSnapshot took ${(performance.now() - tSnapshotRead).toFixed(1)}ms, size: ${snapshot.documentState.length} bytes`
+    );
 
     Y.applyUpdate(doc, snapshot.documentState);
 
@@ -241,6 +257,7 @@ export async function loadFromDisk(params: {
     ...(logger ? { logger } : {}),
   });
 
+  log.info(`[${logTag}] loadFromDisk total: ${(performance.now() - tStart).toFixed(1)}ms`);
   return { doc, vectorClock };
 }
 
@@ -266,6 +283,7 @@ export async function loadFromCache(params: {
     logTag,
     logger: log = consoleLogger,
   } = params;
+  const tStart = performance.now();
   const doc = new Y.Doc();
   let vectorClock: VectorClock;
   try {
@@ -275,7 +293,11 @@ export async function loadFromCache(params: {
     vectorClock = {};
   }
 
+  const tApplyCache = performance.now();
   Y.applyUpdate(doc, cachedDocumentState);
+  log.info(
+    `[${logTag}] loadFromCache: Y.applyUpdate(cached) took ${(performance.now() - tApplyCache).toFixed(1)}ms, size: ${cachedDocumentState.length} bytes`
+  );
 
   await applyLogRecords({
     doc,
@@ -287,6 +309,7 @@ export async function loadFromCache(params: {
     logger: log,
   });
 
+  log.info(`[${logTag}] loadFromCache total: ${(performance.now() - tStart).toFixed(1)}ms`);
   return { doc, vectorClock };
 }
 

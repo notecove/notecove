@@ -28,6 +28,8 @@ export interface IPCCommandContract {
   // --- Note lifecycle (ref-counted) ---
   'note:load': { params: [noteId: string]; result: void };
   'note:unload': { params: [noteId: string]; result: void };
+  /** Combined load + getState in one IPC round trip — preferred over calling both separately */
+  'note:loadAndGetState': { params: [noteId: string]; result: Uint8Array };
 
   // --- Note CRDT operations (Uint8Array transfer) ---
   'note:getState': {

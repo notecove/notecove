@@ -208,6 +208,7 @@ const DraggableNoteItemBase: React.FC<DraggableNoteItemProps> = ({
           </Box>
         )}
         <ListItemText
+          secondaryTypographyProps={{ component: 'div' }}
           primary={
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
               {note.pinned && (
