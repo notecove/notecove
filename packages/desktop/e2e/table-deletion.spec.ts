@@ -44,7 +44,10 @@ async function insertTableViaSlashCommand(page: Page): Promise<boolean> {
 
   // Verify table was inserted
   const table = editor.locator('table').last();
-  return table.isVisible().catch(() => false);
+  return table
+    .waitFor({ state: 'visible', timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
 }
 
 test.describe('Table Deletion', () => {
@@ -119,8 +122,12 @@ test.describe('Table Deletion', () => {
     await createNewNote(page);
     const editor = page.locator('.ProseMirror');
 
-    // Type content before the table
+    // Navigate to a paragraph area before typing (avoids landing in a heading)
     await editor.click();
+    await page.keyboard.press('Meta+End');
+    await page.keyboard.press('Enter');
+
+    // Type content before the table
     await page.keyboard.type('BEFORE_TABLE');
     await page.keyboard.press('Enter');
 

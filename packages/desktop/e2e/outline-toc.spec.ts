@@ -16,7 +16,7 @@ import { waitForEditorReady } from './utils/e2e-wait-helpers';
 // Use 1800px to give ample headroom.
 const TOC_VISIBLE_VIEWPORT_WIDTH = 1800;
 // A viewport width below which the editor container (~50%) stays under 800px,
-// so the TOC stays hidden.
+// so the TOC auto-collapses on a wide→narrow transition.
 const TOC_HIDDEN_WIDTH = 600;
 
 async function createNoteWithHeadings(window: import('playwright').Page): Promise<void> {
@@ -46,19 +46,28 @@ async function createNoteWithHeadings(window: import('playwright').Page): Promis
 }
 
 test.describe('Outline TOC Panel', () => {
-  test('TOC is hidden when editor container is narrow', async ({ launchInstance, storageDir }) => {
+  test('TOC auto-collapses when editor container shrinks below threshold', async ({
+    launchInstance,
+    storageDir,
+  }) => {
     const { window } = await launchInstance({ storageDir });
     await window.waitForLoadState('domcontentloaded');
 
-    // Make the window narrow so the TOC should be hidden
-    await window.setViewportSize({ width: TOC_HIDDEN_WIDTH, height: 800 });
+    // Start wide so the TOC is visible
+    await window.setViewportSize({ width: TOC_VISIBLE_VIEWPORT_WIDTH, height: 800 });
 
     await waitForEditorReady(window);
     await createNoteWithHeadings(window);
 
-    // TOC panel should not be visible at this narrow width
+    // TOC should be visible at wide width
     const toc = window.locator('[data-testid="outline-toc"]');
-    await expect(toc).not.toBeVisible();
+    await expect(toc).toBeVisible({ timeout: 5000 });
+
+    // Resize to narrow — auto-collapse should fire on the wide→narrow transition
+    await window.setViewportSize({ width: TOC_HIDDEN_WIDTH, height: 800 });
+
+    // TOC should now be hidden
+    await expect(toc).not.toBeVisible({ timeout: 5000 });
   });
 
   test('TOC shows headings when editor container is wide enough', async ({

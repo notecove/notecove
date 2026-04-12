@@ -150,7 +150,7 @@ test.describe('Note count badges in folder tree', () => {
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
     await waitForDialog(window);
-    await window.locator('button:has-text("Delete")').click();
+    await window.locator('[role="dialog"] button:has-text("Delete")').click();
 
     // "Recently Deleted" should now show badge with "1" (retrying assertion handles delay)
     badge = recentlyDeletedNode.locator('.MuiChip-root').filter({ hasText: '1' });
@@ -169,7 +169,7 @@ test.describe('Note count badges in folder tree', () => {
     const menu2 = window.locator('[role="menu"]');
     await menu2.locator('text=Delete').click();
     await waitForDialog(window);
-    await window.locator('button:has-text("Delete")').click();
+    await window.locator('[role="dialog"] button:has-text("Delete")').click();
 
     // Badge should now show "2" (retrying assertion handles delay)
     const updatedBadge = recentlyDeletedNode.locator('.MuiChip-root').filter({ hasText: '2' });
@@ -255,7 +255,7 @@ test.describe('Note count badges in folder tree', () => {
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
     await waitForDialog(window);
-    await window.locator('button:has-text("Delete")').click();
+    await window.locator('[role="dialog"] button:has-text("Delete")').click();
 
     // Go to Recently Deleted
     const recentlyDeletedNode = window.locator(`[data-testid="${getRecentlyDeletedTestId(sdId)}"]`);

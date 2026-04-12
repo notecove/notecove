@@ -78,7 +78,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     const menu = window.locator('[role="menu"]');
     await menu.locator('text=Delete').click();
     await waitForDialog(window);
-    await window.locator('button:has-text("Delete")').click(); // Confirm delete
+    await window.locator('[role="dialog"] button:has-text("Delete")').click(); // Confirm delete
     await waitForDialogClosed(window);
 
     // Navigate to Recently Deleted
@@ -236,7 +236,7 @@ test.describe('Permanent Delete and Duplicate Note', () => {
     const menuDelete = window.locator('[role="menu"]');
     await menuDelete.locator('text=Delete').click();
     await waitForDialog(window);
-    await window.locator('button:has-text("Delete")').click();
+    await window.locator('[role="dialog"] button:has-text("Delete")').click();
     await waitForDialogClosed(window);
 
     // Navigate to Recently Deleted

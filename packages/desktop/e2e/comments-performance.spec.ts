@@ -8,7 +8,7 @@
  */
 
 import { test, expect, type Page } from './fixtures';
-import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
+import { KEYBOARD_SETTLE, waitForAppReady } from './utils/e2e-wait-helpers';
 
 // Longer timeout for performance tests
 test.setTimeout(120000);
@@ -27,6 +27,10 @@ async function typeInEditor(page: Page, text: string) {
  * This is slower but more realistic
  */
 async function createCommentViaUI(page: Page, commentText: string) {
+  // Ensure editor has focus before using keyboard shortcuts
+  const editor = page.locator('.ProseMirror').first();
+  await editor.click({ force: true });
+
   // Select all text
   await page.keyboard.press('Meta+a');
 
@@ -35,7 +39,7 @@ async function createCommentViaUI(page: Page, commentText: string) {
 
   // Type comment in contenteditable field (not a textarea)
   const commentInput = page.locator('div[contenteditable][data-placeholder]').first();
-  await commentInput.waitFor({ state: 'visible', timeout: 3000 });
+  await commentInput.waitFor({ state: 'visible', timeout: 10000 });
   await commentInput.click();
   await commentInput.pressSequentially(commentText, { delay: 2 });
 
@@ -45,6 +49,11 @@ async function createCommentViaUI(page: Page, commentText: string) {
 }
 
 test.describe('Comments Performance', () => {
+  test.beforeEach(async ({ page }) => {
+    // Wait for the app to be fully ready (editor loaded, note selected, IPC initialized)
+    await waitForAppReady(page);
+  });
+
   test('should handle 20 comments without lag', async ({ page }) => {
     // Create base text
     await typeInEditor(page, 'This is a test note with many comments. '.repeat(10));

@@ -183,7 +183,7 @@ test.describe('permanent delete sync', () => {
     await waitForDialog(inst1.window);
 
     // Confirm soft delete
-    await inst1.window.locator('button:has-text("Delete")').click();
+    await inst1.window.locator('[role="dialog"] button:has-text("Delete")').click();
     await waitForDialogClosed(inst1.window);
 
     // Navigate to Recently Deleted

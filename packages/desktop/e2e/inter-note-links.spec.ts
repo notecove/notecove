@@ -484,8 +484,10 @@ test.describe('Inter-Note Links - Persistence', () => {
     // Navigate to "All Notes"
     await newPage.getByRole('button', { name: /All Notes\/Tasks/ }).click();
 
-    // Click on the note with the link (match by title)
-    const persistentNote = newPage.getByRole('button', { name: /Note With Persistent Link/ });
+    // Click on the note with the link (match by title, scoped to notes list to avoid TOC item ambiguity)
+    const persistentNote = newPage
+      .getByTestId('notes-list')
+      .getByRole('button', { name: /Note With Persistent Link/ });
     await expect(persistentNote).toBeVisible({ timeout: 5000 });
     await persistentNote.click();
 

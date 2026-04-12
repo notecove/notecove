@@ -323,8 +323,11 @@ test.describe('Tags System - Persistence', () => {
     // Navigate to "All Notes" folder first
     await newPage.getByRole('button', { name: /All Notes\/Tasks/ }).click();
 
-    // Click on the note we created (by its title content)
-    await newPage.getByRole('button', { name: /Persistent tags:/ }).click();
+    // Click on the note we created (scoped to notes list to avoid TOC item ambiguity)
+    await newPage
+      .getByTestId('notes-list')
+      .getByRole('button', { name: /Persistent tags:/ })
+      .click();
     await waitForEditorReady(newPage);
 
     // Verify hashtags are still styled
@@ -1004,25 +1007,29 @@ test.describe('Tags System - Tag Panel', () => {
       await clearButton.click();
     }
 
+    const notesList = page.getByTestId('notes-list');
+
     // First click on one of the notes we created to ensure they're loaded
-    await page.getByRole('button', { name: /Note A: #multi1 #multi2/ }).click({ timeout: 10000 });
+    await notesList
+      .getByRole('button', { name: /Note A: #multi1 #multi2/ })
+      .click({ timeout: 10000 });
 
     // Now verify all notes are visible in the list by scrolling and looking for them
-    await expect(page.getByRole('button', { name: /Note A: #multi1 #multi2/ })).toBeVisible({
+    await expect(notesList.getByRole('button', { name: /Note A: #multi1 #multi2/ })).toBeVisible({
       timeout: 5000,
     });
 
     // Click to ensure Note B is visible
-    await page.getByRole('button', { name: /Note B: #multi2 only/ }).click({ timeout: 10000 });
+    await notesList.getByRole('button', { name: /Note B: #multi2 only/ }).click({ timeout: 10000 });
 
-    await expect(page.getByRole('button', { name: /Note B: #multi2 only/ })).toBeVisible({
+    await expect(notesList.getByRole('button', { name: /Note B: #multi2 only/ })).toBeVisible({
       timeout: 5000,
     });
 
     // Click to ensure Note C is visible
-    await page.getByRole('button', { name: /Note C: #multi3/ }).click({ timeout: 10000 });
+    await notesList.getByRole('button', { name: /Note C: #multi3/ }).click({ timeout: 10000 });
 
-    await expect(page.getByRole('button', { name: /Note C: #multi3/ })).toBeVisible({
+    await expect(notesList.getByRole('button', { name: /Note C: #multi3/ })).toBeVisible({
       timeout: 5000,
     });
 
@@ -1060,9 +1067,10 @@ test.describe('Tags System - Tag Panel', () => {
     await multi2TagChip.click();
 
     // Only Note A should be visible (has both #multi1 AND #multi2)
-    const noteA = page.getByRole('button', { name: /Note A: #multi1 #multi2/ });
-    const noteB = page.getByRole('button', { name: /Note B: #multi2 only/ });
-    const noteC = page.getByRole('button', { name: /Note C: #multi3/ });
+    // Scope to notes list to avoid matching TOC items with the same heading text
+    const noteA = notesList.getByRole('button', { name: /Note A: #multi1 #multi2/ });
+    const noteB = notesList.getByRole('button', { name: /Note B: #multi2 only/ });
+    const noteC = notesList.getByRole('button', { name: /Note C: #multi3/ });
 
     await expect(noteA).toBeVisible();
     await expect(noteB).not.toBeVisible();
@@ -1110,7 +1118,8 @@ test.describe('Tags System - Tag Panel', () => {
     await clearTag1Chip.click();
 
     // Verify filtering is active
-    const noteWithTag1 = page.getByRole('button', { name: /Clear test with #cleartag1/ });
+    const notesList = page.getByTestId('notes-list');
+    const noteWithTag1 = notesList.getByRole('button', { name: /Clear test with #cleartag1/ });
     await expect(noteWithTag1).toBeVisible();
 
     // Click the clear filters button in tag panel
@@ -1118,7 +1127,7 @@ test.describe('Tags System - Tag Panel', () => {
     await clearButton.click();
 
     // Both notes should now be visible
-    const noteWithTag2 = page.getByRole('button', { name: /Clear test with #cleartag2/ });
+    const noteWithTag2 = notesList.getByRole('button', { name: /Clear test with #cleartag2/ });
     await expect(noteWithTag1).toBeVisible();
     await expect(noteWithTag2).toBeVisible();
   });
@@ -1157,8 +1166,10 @@ test.describe('Tags System - Tag Panel', () => {
     await toggleTagChip.click();
 
     // Verify include filtering is active (only notes with #toggle1 visible)
-    const noteWithTag1 = page.getByRole('button', { name: /Deselect test with #toggle1/ });
-    const noteWithTag2 = page.getByRole('button', { name: /Deselect test with #toggle2/ });
+    // Scope to notes list to avoid matching TOC items with the same heading text
+    const notesList = page.getByTestId('notes-list');
+    const noteWithTag1 = notesList.getByRole('button', { name: /Deselect test with #toggle1/ });
+    const noteWithTag2 = notesList.getByRole('button', { name: /Deselect test with #toggle2/ });
     await expect(noteWithTag1).toBeVisible();
     await expect(noteWithTag2).not.toBeVisible();
 
