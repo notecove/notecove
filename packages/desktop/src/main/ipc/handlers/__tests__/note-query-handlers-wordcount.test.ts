@@ -82,14 +82,12 @@ describe('note.getFolderWordCount', () => {
       return Promise.resolve([]);
     });
 
-    noteRepo.getNoteContentTextsByFolder.mockImplementation(
-      (folderId: string) => {
-        if (folderId === 'folder1') return Promise.resolve(['one two']);
-        if (folderId === 'folder2') return Promise.resolve(['three four five']);
-        if (folderId === 'folder3') return Promise.resolve(['six']);
-        return Promise.resolve([]);
-      }
-    );
+    noteRepo.getNoteContentTextsByFolder.mockImplementation((folderId: string) => {
+      if (folderId === 'folder1') return Promise.resolve(['one two']);
+      if (folderId === 'folder2') return Promise.resolve(['three four five']);
+      if (folderId === 'folder3') return Promise.resolve(['six']);
+      return Promise.resolve([]);
+    });
 
     registerNoteQueryHandlers(ctx);
     const handler = getHandler('note:getFolderWordCount');
