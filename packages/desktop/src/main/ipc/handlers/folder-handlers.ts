@@ -156,7 +156,7 @@ function handleCreateFolder(ctx: HandlerContext) {
     }
 
     // Broadcast folder update to all windows
-    broadcastToAll('folder:updated', { sdId, operation: 'create', folderId });
+    broadcastToAll('folder.updated', { sdId, operation: 'create', folderId });
 
     return folderId;
   };
@@ -208,7 +208,7 @@ function handleRenameFolder(ctx: HandlerContext) {
     });
 
     // Broadcast folder update to all windows
-    broadcastToAll('folder:updated', { sdId, operation: 'rename', folderId });
+    broadcastToAll('folder.updated', { sdId, operation: 'rename', folderId });
   };
 }
 
@@ -376,7 +376,7 @@ function handleDeleteFolder(ctx: HandlerContext) {
     }
 
     // Broadcast folder update to all windows
-    broadcastToAll('folder:updated', { sdId, operation: 'delete', folderId });
+    broadcastToAll('folder.updated', { sdId, operation: 'delete', folderId });
   };
 }
 
@@ -435,7 +435,7 @@ function handleMoveFolder(ctx: HandlerContext) {
     });
 
     // Broadcast folder update to all windows
-    broadcastToAll('folder:updated', { sdId, operation: 'move', folderId });
+    broadcastToAll('folder.updated', { sdId, operation: 'move', folderId });
   };
 }
 
@@ -469,6 +469,6 @@ function handleReorderFolder(ctx: HandlerContext) {
     }
 
     // Broadcast folder update to all windows
-    broadcastToAll('folder:updated', { sdId, operation: 'reorder', folderId });
+    broadcastToAll('folder.updated', { sdId, operation: 'reorder', folderId });
   };
 }

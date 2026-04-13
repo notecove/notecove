@@ -260,7 +260,7 @@ function handleCreateTask(ctx: HandlerContext) {
     // Phase 4: Write SQL record — CRDT is already on disk at this point
     const task = await taskRepo.insertPreparedTask(prepared);
 
-    broadcastToAll('task:created', {
+    broadcastToAll('task.created', {
       task,
       projectId: task.projectId,
       folderId: task.folderId,
@@ -560,7 +560,7 @@ function handleDeleteTask(ctx: HandlerContext) {
     const deletionService = new TaskDeletionService(ctx.database, fs);
     await deletionService.markTaskAttachmentsDeleted(taskId, task.sdId);
 
-    broadcastToAll('task:deleted', {
+    broadcastToAll('task.deleted', {
       taskId,
       projectId: task.projectId,
       folderId: task.folderId,
@@ -1000,7 +1000,7 @@ async function handleMoveTaskToProjectCrossSD(args: {
   );
 
   // Notify UI: old task is deleted, new task arrived in target project
-  broadcastToAll('task:deleted', { taskId: existingTask.id });
+  broadcastToAll('task.deleted', { taskId: existingTask.id });
   broadcastToAll('task:movedToProject', {
     task: newTask,
     oldProjectId,

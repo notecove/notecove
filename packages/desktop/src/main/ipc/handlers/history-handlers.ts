@@ -584,7 +584,7 @@ function handleDuplicateAtPoint(ctx: HandlerContext) {
     }
     await seedWriter.finalize();
 
-    broadcastToAll('note:created', {
+    broadcastToAll('note.created', {
       sdId: note.sdId,
       noteId: newNoteId,
       folderId: note.folderId,

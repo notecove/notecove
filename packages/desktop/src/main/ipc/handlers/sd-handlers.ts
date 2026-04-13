@@ -130,12 +130,12 @@ function handleDeleteStorageDir(ctx: HandlerContext) {
     // Notify all renderers that each project in the SD is gone.
     // This causes useProjects() to remove them from the sidebar immediately.
     for (const project of projects) {
-      ctx.broadcastToAll('project:deleted', { projectId: project.id, sdId });
+      ctx.broadcastToAll('project.deleted', { projectId: project.id, sdId });
     }
 
     // Notify renderers about removed smart folders
     for (const sf of smartFolders) {
-      ctx.broadcastToAll('smart-folder:updated', {
+      ctx.broadcastToAll('smart_folder.updated', {
         sdId,
         operation: 'delete',
         smartFolderId: sf.id,

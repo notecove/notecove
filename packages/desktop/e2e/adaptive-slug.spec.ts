@@ -115,23 +115,20 @@ test.describe('Adaptive Slug Prefix', () => {
     expect(task3.slug.short).toBe('DEMO-def');
   });
 
-  test('task cards display correct adaptive slugs in kanban view', async ({ page }) => {
+  test('task cards display correct adaptive slugs in task list', async ({ page }) => {
     const ids = TASK_IDS.test2;
-    const { projectId, projectName } = await setupDemoProject(page, ' Kanban');
+    const { projectId } = await setupDemoProject(page, ' Kanban');
 
     await createTaskWithId(page, projectId, ids.id1, 'Task Alpha');
     await createTaskWithId(page, projectId, ids.id2, 'Task Beta');
     await createTaskWithId(page, projectId, ids.id3, 'Task Gamma');
 
-    // Navigate to kanban view for this project
-    // Open project in sidebar
-    const projectsSection = page.locator('[data-testid="projects-section"]');
-    const projectItem = projectsSection.locator('[role="button"]', {
-      hasText: projectName,
-    });
-    await expect(projectItem).toBeVisible({ timeout: 5000 });
-    await projectItem.click();
-    await page.waitForTimeout(KEYBOARD_SETTLE);
+    // Switch to tasks view to see task cards
+    const tasksButton = page.locator('button[value="tasks"]');
+    if (await tasksButton.isVisible()) {
+      await tasksButton.click();
+      await page.waitForTimeout(KEYBOARD_SETTLE);
+    }
 
     // Look for task cards with correct slugs
     const taskCard1 = page.locator(`[data-testid="task-card-${ids.id1}"]`);

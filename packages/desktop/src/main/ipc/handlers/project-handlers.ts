@@ -184,7 +184,7 @@ function handleCreateProject(ctx: HandlerContext) {
       });
     }
 
-    broadcastToAll('project:created', {
+    broadcastToAll('project.created', {
       project,
       sdId: project.sdId,
     });
@@ -261,7 +261,7 @@ function handleUpdateProject(ctx: HandlerContext) {
       projectWindowManager.updateProjectWindowTitle(projectId, updates.name);
     }
 
-    broadcastToAll('project:updated', {
+    broadcastToAll('project.modified', {
       project,
       sdId: project.sdId,
       updates,
@@ -299,7 +299,7 @@ function handleDeleteProject(ctx: HandlerContext) {
     projectsDoc.deleteProject(projectId);
     await crdtManager.syncProjectsToCache(project.sdId);
 
-    broadcastToAll('project:deleted', {
+    broadcastToAll('project.deleted', {
       projectId,
       sdId: project.sdId,
     });
