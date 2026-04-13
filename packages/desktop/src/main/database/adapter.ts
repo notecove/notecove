@@ -62,9 +62,15 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
     // Enable foreign keys
     this.db.pragma('foreign_keys = ON');
 
-    // Load sqlite-vec extension for vector similarity search
+    // Load sqlite-vec extension for vector similarity search.
+    // require.resolve() inside Electron's ASAR environment returns a virtual path
+    // like app.asar/node_modules/... — but db.loadExtension() calls dlopen(), a
+    // native syscall that bypasses Electron's ASAR interception. We remap the path
+    // to app.asar.unpacked/ where the actual file lives on disk.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-    sqliteVec.load(this.db);
+    const rawVecPath: string = sqliteVec.getLoadablePath() as string;
+    const vecPath = rawVecPath.replace(/\.asar([/\\])/, '.asar.unpacked$1');
+    this.db.loadExtension(vecPath);
 
     // Register custom function for FTS transformation (handles hashtags, slash commands, etc.)
     // Named 'transform_hashtags' for backward compatibility with existing triggers

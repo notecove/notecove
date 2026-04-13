@@ -107,7 +107,11 @@
     "sqlite-vec-darwin-arm64": "0.1.9",
     "sqlite-vec-darwin-x64": "0.1.9",
     "sqlite-vec-linux-x64": "0.1.9",
-    "sqlite-vec-linux-arm64": "0.1.9"
+    "sqlite-vec-linux-arm64": "0.1.9",
+    "@napi-rs/canvas-darwin-arm64": "0.1.92",
+    "@napi-rs/canvas-darwin-x64": "0.1.92",
+    "@napi-rs/canvas-linux-x64-gnu": "0.1.92",
+    "@napi-rs/canvas-linux-arm64-gnu": "0.1.92"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.3",
