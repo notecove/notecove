@@ -329,11 +329,11 @@ describe('SD Handlers', () => {
 
       await invokeHandler('sd:delete', mockEvent, 'test-sd');
 
-      expect(mockSend).toHaveBeenCalledWith('project:deleted', {
+      expect(mockSend).toHaveBeenCalledWith('project.deleted', {
         projectId: 'proj-1',
         sdId: 'test-sd',
       });
-      expect(mockSend).toHaveBeenCalledWith('project:deleted', {
+      expect(mockSend).toHaveBeenCalledWith('project.deleted', {
         projectId: 'proj-2',
         sdId: 'test-sd',
       });
@@ -407,12 +407,12 @@ describe('SD Handlers', () => {
 
       await invokeHandler('sd:delete', mockEvent, 'test-sd');
 
-      expect(mockSend).toHaveBeenCalledWith('smart-folder:updated', {
+      expect(mockSend).toHaveBeenCalledWith('smart_folder.updated', {
         sdId: 'test-sd',
         operation: 'delete',
         smartFolderId: 'sf-1',
       });
-      expect(mockSend).toHaveBeenCalledWith('smart-folder:updated', {
+      expect(mockSend).toHaveBeenCalledWith('smart_folder.updated', {
         sdId: 'test-sd',
         operation: 'delete',
         smartFolderId: 'sf-2',

@@ -21,10 +21,14 @@ function getHandler(channel: string): (...args: unknown[]) => Promise<unknown> {
 }
 
 function createMockContext() {
+  const noteRepo = {
+    getNoteContentTextsByFolder: jest.fn(),
+    findByIdPrefix: jest.fn(),
+  };
+
   const database = {
-    getNotesByFolder: jest.fn(),
-    getChildFolders: jest.fn(),
-    getFolderWordCount: jest.fn(),
+    getChildFolders: jest.fn().mockResolvedValue([]),
+    getNoteRepository: jest.fn().mockReturnValue(noteRepo),
   };
 
   const ctx = {
@@ -33,7 +37,7 @@ function createMockContext() {
     sdManager: {},
   } as unknown as HandlerContext;
 
-  return { ctx, database };
+  return { ctx, database, noteRepo };
 }
 
 describe('note.getFolderWordCount', () => {
@@ -54,10 +58,10 @@ describe('note.getFolderWordCount', () => {
   });
 
   it('should return total word count for notes in a folder (no subfolders)', async () => {
-    const { ctx, database } = createMockContext();
-    database.getNotesByFolder.mockResolvedValue([
-      { id: 'n1', contentText: 'hello world foo bar' },
-      { id: 'n2', contentText: 'one two three' },
+    const { ctx, noteRepo } = createMockContext();
+    noteRepo.getNoteContentTextsByFolder.mockResolvedValue([
+      'hello world foo bar',
+      'one two three',
     ]);
 
     registerNoteQueryHandlers(ctx);
@@ -65,11 +69,11 @@ describe('note.getFolderWordCount', () => {
 
     const result = await handler({} as Event, 'sd1', 'folder1', false);
     expect(result).toBe(7); // 4 + 3
-    expect(database.getNotesByFolder).toHaveBeenCalledWith('folder1', undefined, 'sd1');
+    expect(noteRepo.getNoteContentTextsByFolder).toHaveBeenCalledWith('folder1', 'sd1');
   });
 
   it('should include sub-folder notes when includeSubfolders is true', async () => {
-    const { ctx, database } = createMockContext();
+    const { ctx, database, noteRepo } = createMockContext();
 
     // folder1 has child folder2; folder2 has child folder3
     database.getChildFolders.mockImplementation((folderId: string) => {
@@ -78,11 +82,10 @@ describe('note.getFolderWordCount', () => {
       return Promise.resolve([]);
     });
 
-    database.getNotesByFolder.mockImplementation((folderId: string) => {
-      if (folderId === 'folder1') return Promise.resolve([{ id: 'n1', contentText: 'one two' }]);
-      if (folderId === 'folder2')
-        return Promise.resolve([{ id: 'n2', contentText: 'three four five' }]);
-      if (folderId === 'folder3') return Promise.resolve([{ id: 'n3', contentText: 'six' }]);
+    noteRepo.getNoteContentTextsByFolder.mockImplementation((folderId: string) => {
+      if (folderId === 'folder1') return Promise.resolve(['one two']);
+      if (folderId === 'folder2') return Promise.resolve(['three four five']);
+      if (folderId === 'folder3') return Promise.resolve(['six']);
       return Promise.resolve([]);
     });
 
@@ -94,8 +97,8 @@ describe('note.getFolderWordCount', () => {
   });
 
   it('should return 0 for empty folder', async () => {
-    const { ctx, database } = createMockContext();
-    database.getNotesByFolder.mockResolvedValue([]);
+    const { ctx, noteRepo } = createMockContext();
+    noteRepo.getNoteContentTextsByFolder.mockResolvedValue([]);
 
     registerNoteQueryHandlers(ctx);
     const handler = getHandler('note:getFolderWordCount');
@@ -105,12 +108,8 @@ describe('note.getFolderWordCount', () => {
   });
 
   it('should handle notes with empty content', async () => {
-    const { ctx, database } = createMockContext();
-    database.getNotesByFolder.mockResolvedValue([
-      { id: 'n1', contentText: '' },
-      { id: 'n2', contentText: '   ' },
-      { id: 'n3', contentText: 'hello' },
-    ]);
+    const { ctx, noteRepo } = createMockContext();
+    noteRepo.getNoteContentTextsByFolder.mockResolvedValue(['', '   ', 'hello']);
 
     registerNoteQueryHandlers(ctx);
     const handler = getHandler('note:getFolderWordCount');

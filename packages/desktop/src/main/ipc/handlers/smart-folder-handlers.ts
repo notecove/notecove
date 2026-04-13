@@ -394,7 +394,7 @@ function handleReorderSmartFolders(ctx: HandlerContext) {
     sfDoc.reorderSmartFolders(folderIds);
     await ctx.crdtManager.syncSmartFoldersToCache(sdId);
 
-    ctx.broadcastToAll('smart_folder.updated', {
+    ctx.broadcastToAll('smart_folder.reordered', {
       sdId,
       folderIds,
     });

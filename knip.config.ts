@@ -6,10 +6,6 @@ const config: KnipConfig = {
     '.': {
       entry: ['scripts/*.{js,cjs,mjs,ts,mts}'],
       project: ['scripts/**/*.{js,cjs,mjs,ts,mts}'],
-      // renovate is invoked via `pnpm renovate` (package.json script) for local dep audits.
-      // knip can't trace script-name → devDependency, so we ignore both.
-      ignoreBinaries: ['renovate'],
-      ignoreDependencies: ['renovate'],
     },
 
     // --- @notecove/shared ---------------------------------------------------
@@ -61,7 +57,7 @@ const config: KnipConfig = {
         // Debug / dev scripts dropped in the package root
         'debug-*.js',
         // Package-level scripts
-        'scripts/**/*.{js,ts}',
+        'scripts/**/*.{js,mjs,ts}',
         // Dev / diagnostic tools
         'tools/**/*.ts',
         // E2E + Jest tests

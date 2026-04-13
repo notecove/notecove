@@ -441,15 +441,20 @@ test.describe('Smart folder controls', () => {
     await expect(searchInput).toBeVisible({ timeout: 5000 });
   });
 
-  test('Cmd+Shift+F activates search in smart folder view', async ({ page }) => {
+  test('Cmd+Shift+F activates search in smart folder view', async ({ page, electronApp }) => {
     await page.waitForSelector('text=Folders', { timeout: 15000 });
     const sdId = await getFirstSdId(page);
 
     await createSmartFolder(page, sdId, 'Shortcut SF');
     await navigateToSmartFolder(page, 'Shortcut SF');
 
-    // Press Cmd+Shift+F
-    await page.keyboard.press('Meta+Shift+f');
+    // Simulate the native menu accelerator by sending the IPC event directly from
+    // the main process. Playwright keyboard events don't trigger native Electron menu
+    // accelerators in headless mode.
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win?.webContents.send('menu:find');
+    });
 
     // Verify search input is focused
     const searchInput = page.locator('input[placeholder*="Search"]');

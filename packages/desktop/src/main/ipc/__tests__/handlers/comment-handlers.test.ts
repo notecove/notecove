@@ -259,7 +259,7 @@ describe('Comment Handlers', () => {
       expect(mocks.database.upsertCommentThread).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'new-thread-id' })
       );
-      expect(broadcastCalls).toContainEqual(['comment:threadAdded', 'note-1', 'new-thread-id']);
+      expect(broadcastCalls).toContainEqual(['comment.thread_added', 'note-1', 'new-thread-id']);
     });
 
     it('returns error when note is not loaded', async () => {
@@ -320,7 +320,7 @@ describe('Comment Handlers', () => {
       expect(result.success).toBe(true);
       expect(mockNoteDoc.updateCommentThread).toHaveBeenCalledWith('thread-1', updates);
       expect(mocks.database.upsertCommentThread).toHaveBeenCalled();
-      expect(broadcastCalls).toContainEqual(['comment:threadUpdated', 'note-1', 'thread-1']);
+      expect(broadcastCalls).toContainEqual(['comment.thread_updated', 'note-1', 'thread-1']);
     });
   });
 
@@ -386,7 +386,7 @@ describe('Comment Handlers', () => {
         expect.objectContaining({ id: 'new-reply-id' })
       );
       expect(broadcastCalls).toContainEqual([
-        'comment:replyAdded',
+        'comment.reply_added',
         'note-1',
         'thread-1',
         'new-reply-id',

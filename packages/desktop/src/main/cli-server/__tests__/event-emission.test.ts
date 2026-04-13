@@ -18,6 +18,14 @@ jest.mock('electron', () => ({
   app: { getVersion: () => '0.3.0' },
 }));
 
+jest.mock('@notecove/shared', () => ({
+  ...jest.requireActual('@notecove/shared'),
+  SyncDirectoryStructure: jest.fn().mockImplementation(() => ({
+    initializeNote: jest.fn().mockResolvedValue(undefined),
+    initializeTask: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
+
 jest.mock('../../sync-note-indexes.js', () => ({
   syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
 }));
@@ -116,6 +124,7 @@ function buildMockContext() {
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getProjectRepository: jest.fn().mockReturnValue(projectRepo),
     getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
+    getStorageDir: jest.fn().mockResolvedValue({ id: SD_ID, name: 'SD 1', path: '/tmp/sd-1' }),
   };
 
   const emitMock = jest.fn();

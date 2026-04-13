@@ -91,12 +91,22 @@ else
 fi
 echo ""
 
-# Step 2: Build shared package (dependency of desktop)
+# Step 2: Download embedding model (if not already present)
+echo "Checking embedding model..."
+if [ ! -f "$REPO_ROOT/packages/desktop/resources/models/Xenova/all-MiniLM-L6-v2/onnx/model_quantized.onnx" ]; then
+  echo "  Downloading all-MiniLM-L6-v2..."
+  node "$REPO_ROOT/packages/desktop/scripts/download-model.mjs"
+else
+  echo "  Model already present, skipping download."
+fi
+echo ""
+
+# Step 3: Build shared package (dependency of desktop)
 echo "Building shared package..."
 pnpm --filter @notecove/shared build
 echo ""
 
-# Step 3: Build desktop app
+# Step 4: Build desktop app
 echo "Building desktop app..."
 cd packages/desktop
 
@@ -118,7 +128,7 @@ node packages/cli/dist-bundle/cli.cjs mcp --package
 cd packages/desktop
 echo ""
 
-# Step 4: Package for macOS
+# Step 5: Package for macOS
 echo "Packaging for macOS..."
 if [[ "$NIGHTLY" == true ]]; then
   pnpm exec electron-builder --mac --publish never \
@@ -128,7 +138,7 @@ else
 fi
 echo ""
 
-# Step 5: Linux build skipped — cross-compiled native modules (better-sqlite3 etc.)
+# Step 6: Linux build skipped — cross-compiled native modules (better-sqlite3 etc.)
 # are unlikely to work correctly when built on macOS for Linux.
 # Build Linux separately on a Linux host when needed.
 

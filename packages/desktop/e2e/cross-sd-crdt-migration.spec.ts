@@ -507,10 +507,11 @@ test.describe('cross-SD CRDT migration — wikilink rewriting', () => {
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Verify the link exists in L's contentText before migration
-    const notesBefore = await page.evaluate(async (sdId) => {
-      return window.electronAPI.note.list(sdId, 'all-notes');
-    }, sd1Id);
-    const linkingBefore = notesBefore.find((n) => n.id === linkingNoteId);
+    // Use findByIdPrefix (SELECT *) since note.list excludes content_text for performance
+    const linkingBefore = await page.evaluate(async (id) => {
+      const results = await window.electronAPI.note.findByIdPrefix(id);
+      return results[0];
+    }, linkingNoteId);
     expect(linkingBefore?.contentText).toContain(targetNoteId);
 
     // Migrate note X from SD1 → SD2 (creating Y with a new ID)
@@ -524,10 +525,11 @@ test.describe('cross-SD CRDT migration — wikilink rewriting', () => {
     expect(yNoteId).not.toBe(targetNoteId);
 
     // Check that L's contentText has been updated: X_id replaced with Y_id
-    const notesAfter = await page.evaluate(async (sdId) => {
-      return window.electronAPI.note.list(sdId, 'all-notes');
-    }, sd1Id);
-    const linkingAfter = notesAfter.find((n) => n.id === linkingNoteId);
+    // Use findByIdPrefix (SELECT *) since note.list excludes content_text for performance
+    const linkingAfter = await page.evaluate(async (id) => {
+      const results = await window.electronAPI.note.findByIdPrefix(id);
+      return results[0];
+    }, linkingNoteId);
     expect(linkingAfter).toBeDefined();
 
     // Old ID should no longer appear in the linking note's content

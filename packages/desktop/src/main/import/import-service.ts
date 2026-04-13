@@ -434,7 +434,7 @@ export class ImportService {
 
     // Broadcast folder creation
     if (this.broadcastCallback) {
-      this.broadcastCallback('folder:updated', { sdId, operation: 'create', folderId });
+      this.broadcastCallback('folder.updated', { sdId, operation: 'create', folderId });
     }
 
     console.log(`[Import] Created folder: ${uniqueName} (${folderId})`);
@@ -611,7 +611,7 @@ export class ImportService {
 
     // Broadcast note creation
     if (this.broadcastCallback) {
-      this.broadcastCallback('note:created', { sdId: options.sdId, noteId, folderId });
+      this.broadcastCallback('note.created', { sdId: options.sdId, noteId, folderId });
     }
 
     console.log(`[Import] Created note: ${title} (${noteId}) with ${imageMap.size} images`);

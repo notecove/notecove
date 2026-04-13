@@ -39,7 +39,7 @@ interface ReindexProgress {
   total: number;
 }
 
-export interface SemanticIndexStatusDialogProps {
+interface SemanticIndexStatusDialogProps {
   open: boolean;
   onClose: () => void;
 }

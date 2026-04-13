@@ -3,7 +3,7 @@
  * Handles context menu display, delete, duplicate, move, pin, restore, and export operations.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type { Note } from '../NotesListPanelUtils';
 
 interface FolderInfo {
@@ -53,6 +53,14 @@ export function useNoteContextMenu({
   // Context menu state
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
+  // Ref to always read the latest selectedNoteIds without recreating handleContextMenu.
+  // DraggableNoteItem is memoized and may skip re-renders (e.g. when only a different
+  // note's isMultiSelected changes), leaving onContextMenuRef.current pointing to a
+  // stale closure. By reading selectedNoteIds through a ref, handleContextMenu can be
+  // stable and the stale closure still sees the current selection state.
+  const selectedNoteIdsRef = useRef(selectedNoteIds);
+  selectedNoteIdsRef.current = selectedNoteIds;
+
   // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<string | null>(null);
@@ -89,8 +97,13 @@ export function useNoteContextMenu({
     (event: React.MouseEvent, noteId: string) => {
       event.preventDefault();
 
+      // Read selectedNoteIds via ref so this callback stays stable even when the
+      // selection changes (DraggableNoteItem may not re-render for unselected items,
+      // leaving onContextMenuRef pointing to a stale closure).
+      const currentSelectedNoteIds = selectedNoteIdsRef.current;
+
       // If right-clicking on a note that's not in the multi-select, add it
-      if (selectedNoteIds.size > 0 && !selectedNoteIds.has(noteId)) {
+      if (currentSelectedNoteIds.size > 0 && !currentSelectedNoteIds.has(noteId)) {
         setSelectedNoteIds((prev) => new Set([...prev, noteId]));
       }
 
@@ -106,7 +119,7 @@ export function useNoteContextMenu({
         noteId,
       });
     },
-    [selectedNoteIds, setSelectedNoteIds]
+    [setSelectedNoteIds]
   );
 
   // Handle context menu close

@@ -778,12 +778,13 @@ function handleGetFolderWordCount(ctx: HandlerContext) {
     const { database } = ctx;
 
     const folderIds = await collectFolderIds(database, folderId, includeSubfolders);
+    const noteRepo = (database as SqliteDatabase).getNoteRepository();
 
     let totalWordCount = 0;
     for (const id of folderIds) {
-      const notes = await database.getNotesByFolder(id, undefined, sdId);
-      for (const note of notes) {
-        totalWordCount += countWords(note.contentText);
+      const contentTexts = await noteRepo.getNoteContentTextsByFolder(id, sdId);
+      for (const text of contentTexts) {
+        totalWordCount += countWords(text);
       }
     }
 

@@ -1093,6 +1093,21 @@ export class NoteRepository {
    * the NoteCache type while avoiding the I/O cost of loading full note content
    * for every item in the list.
    */
+  /**
+   * Get content_text for all non-deleted notes in a folder (excluding tasks).
+   * Used for folder word count — avoids loading the full NoteCache for each note.
+   */
+  async getNoteContentTextsByFolder(folderId: string, sdId: string): Promise<string[]> {
+    const rows = await this.adapter.all<{ content_text: string }>(
+      `SELECT notes.content_text FROM notes
+       LEFT JOIN tasks ON tasks.note_id = notes.id
+       WHERE notes.folder_id = ? AND notes.deleted = 0 AND notes.sd_id = ? AND tasks.note_id IS NULL`,
+      [folderId, sdId]
+    );
+    return rows.map((r) => r.content_text ?? '');
+  }
+
+
   private mapNoteListRow(row: {
     id: string;
     title: string;

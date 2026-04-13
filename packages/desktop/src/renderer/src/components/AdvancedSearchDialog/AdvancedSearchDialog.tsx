@@ -55,7 +55,7 @@ interface ResultItem {
   [key: string]: unknown;
 }
 
-export interface AdvancedSearchDialogProps {
+interface AdvancedSearchDialogProps {
   open: boolean;
   onClose: () => void;
   /** Navigate to a note */

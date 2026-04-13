@@ -100,7 +100,7 @@ function handleAddCommentThread(ctx: HandlerContext) {
       }
 
       // Broadcast the update
-      broadcastToAll('comment:threadAdded', noteId, threadId);
+      broadcastToAll('comment.thread_added', noteId, threadId);
 
       return { success: true, threadId };
     } catch (error) {
@@ -155,7 +155,7 @@ function handleUpdateCommentThread(ctx: HandlerContext) {
       }
 
       // Broadcast the update
-      broadcastToAll('comment:threadUpdated', noteId, threadId);
+      broadcastToAll('comment.thread_updated', noteId, threadId);
 
       return { success: true };
     } catch (error) {
@@ -243,7 +243,7 @@ function handleAddCommentReply(ctx: HandlerContext) {
       }
 
       // Broadcast the update
-      broadcastToAll('comment:replyAdded', noteId, threadId, replyId);
+      broadcastToAll('comment.reply_added', noteId, threadId, replyId);
 
       return { success: true, replyId };
     } catch (error) {

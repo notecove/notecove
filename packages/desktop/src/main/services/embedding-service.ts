@@ -11,7 +11,7 @@ import { createHash } from 'crypto';
 // Types
 // ============================================================================
 
-export interface Section {
+interface Section {
   /** Heading text, null for pre-first-heading intro */
   heading: string | null;
   /** Kebab-case heading ID for deep-link anchors */
@@ -163,23 +163,4 @@ export async function embedText(text: string): Promise<Float32Array> {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
   const data: number[] = Array.from(output.data ?? output);
   return new Float32Array(data);
-}
-
-/**
- * Embed multiple texts in sequence.
- * Returns an array of Float32Arrays, one per input text.
- */
-export async function embedTexts(texts: string[]): Promise<Float32Array[]> {
-  const results: Float32Array[] = [];
-  for (const text of texts) {
-    results.push(await embedText(text));
-  }
-  return results;
-}
-
-/**
- * Reset the model pipeline (for testing or cleanup).
- */
-export function resetModel(): void {
-  extractorPipeline = null;
 }

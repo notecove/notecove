@@ -323,7 +323,7 @@ function handleApplyUpdate(ctx: HandlerContext) {
 
             if (deleted && !cachedNote.deleted) {
               console.log(`[IPC] Broadcasting note:deleted event for synced deletion of ${noteId}`);
-              broadcastToAll('note:deleted', noteId);
+              broadcastToAll('note.deleted', noteId);
             } else if (!deleted && cachedNote.deleted) {
               console.log(
                 `[IPC] Broadcasting note:restored event for synced restoration of ${noteId}`
@@ -449,7 +449,7 @@ function handleApplyUpdate(ctx: HandlerContext) {
     }
 
     // Broadcast update to all other windows
-    broadcastToAll('note:updated', noteId, update);
+    broadcastToAll('note.modified', noteId, update);
   };
 }
 
@@ -524,7 +524,7 @@ function handleCreateNote(ctx: HandlerContext) {
       contentText: '',
     });
 
-    broadcastToAll('note:created', { sdId, noteId, folderId });
+    broadcastToAll('note.created', { sdId, noteId, folderId });
     emitLocalEvent(ctx.eventBus, 'note.created', { type: 'note', id: noteId }, { sdId, folderId });
 
     return noteId;
@@ -591,7 +591,7 @@ function handleDeleteNote(ctx: HandlerContext) {
       });
     }
 
-    broadcastToAll('note:deleted', noteId);
+    broadcastToAll('note.deleted', noteId);
     emitLocalEvent(
       ctx.eventBus,
       'note.deleted',

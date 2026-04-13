@@ -73,29 +73,48 @@ function buildMockContext(eventBus?: EventBus) {
 }
 
 /**
- * Connect to SSE endpoint over Unix socket and collect events until either
- * the connection closes or `timeoutMs` elapses. Returns raw body chunks.
+ * Open an SSE connection and return:
+ *  - `body`: resolves with the full collected body after `timeoutMs`
+ *  - `ready`: resolves when the server sends the ': connected' sentinel,
+ *             indicating the event subscription is active and events won't be missed.
+ *
+ * Always `await ready` before emitting events in tests to avoid the race
+ * where the event fires before the handler has subscribed to the EventBus.
  */
-async function connectSSE(
+function openSSE(
   socketPath: string,
   path: string,
   authHeader: string,
   timeoutMs = 200
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
+): { body: Promise<string>; ready: Promise<void> } {
+  let readyResolve!: () => void;
+  const ready = new Promise<void>((res) => {
+    readyResolve = res;
+  });
+
+  const chunks: Buffer[] = [];
+  let accumulated = '';
+  let sentinelSeen = false;
+
+  const body = new Promise<string>((resolve, reject) => {
     const req = http.request(
       {
         socketPath,
         path,
         method: 'GET',
-        headers: {
-          authorization: authHeader,
-          accept: 'text/event-stream',
-        },
+        headers: { authorization: authHeader, accept: 'text/event-stream' },
       },
       (res) => {
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('data', (chunk: Buffer) => {
+          chunks.push(chunk);
+          if (!sentinelSeen) {
+            accumulated += chunk.toString();
+            if (accumulated.includes(': connected')) {
+              sentinelSeen = true;
+              readyResolve();
+            }
+          }
+        });
         res.on('end', () => resolve(Buffer.concat(chunks).toString()));
         res.on('error', reject);
       }
@@ -103,12 +122,13 @@ async function connectSSE(
     req.on('error', reject);
     req.end();
 
-    // Close the connection after timeoutMs to collect received events
     setTimeout(() => {
       req.destroy();
       resolve(Buffer.concat(chunks).toString());
     }, timeoutMs);
   });
+
+  return { body, ready };
 }
 
 /**
@@ -233,15 +253,15 @@ describe('GET /cli/events — SSE endpoint', () => {
       const { ctx } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events', EVENTS_AUTH_HEADER, 150);
+      const { body, ready } = openSSE(socketPath, '/cli/events', EVENTS_AUTH_HEADER, 150);
 
-      // Wait for connection to establish, then emit an event
-      await new Promise((r) => setTimeout(r, 30));
+      // Wait for ': connected' sentinel — guarantees subscription is active before emitting
+      await ready;
       eventBus.emit(makeEvent('task.created', { id: 'evt-task-1' }));
 
-      const body = await bodyPromise;
-      expect(body).toContain('data:');
-      expect(body).toContain('task.created');
+      const bodyStr = await body;
+      expect(bodyStr).toContain('data:');
+      expect(bodyStr).toContain('task.created');
     });
 
     it('only delivers events matching the ?types= filter', async () => {
@@ -249,23 +269,23 @@ describe('GET /cli/events — SSE endpoint', () => {
       const { ctx } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(
+      const { body, ready } = openSSE(
         socketPath,
         '/cli/events?types=note.created',
         EVENTS_AUTH_HEADER,
         150
       );
 
-      await new Promise((r) => setTimeout(r, 30));
+      await ready;
 
       // Emit a task event (should NOT appear when filtered to note.created)
       eventBus.emit(makeEvent('task.created', { id: 'evt-task-2' }));
       // Emit a note event (SHOULD appear)
       eventBus.emit(makeEvent('note.created', { id: 'evt-note-1' }));
 
-      const body = await bodyPromise;
-      expect(body).toContain('note.created');
-      expect(body).not.toContain('task.created');
+      const bodyStr = await body;
+      expect(bodyStr).toContain('note.created');
+      expect(bodyStr).not.toContain('task.created');
     });
 
     it('delivers wildcard-matched events when ?types=task.* is specified', async () => {
@@ -273,23 +293,23 @@ describe('GET /cli/events — SSE endpoint', () => {
       const { ctx } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(
+      const { body, ready } = openSSE(
         socketPath,
         '/cli/events?types=task.*',
         EVENTS_AUTH_HEADER,
         150
       );
 
-      await new Promise((r) => setTimeout(r, 30));
+      await ready;
 
       eventBus.emit(makeEvent('task.created', { id: 'evt-task-3' }));
       eventBus.emit(makeEvent('task.deleted', { id: 'evt-task-4' }));
       eventBus.emit(makeEvent('note.created', { id: 'evt-note-2' }));
 
-      const body = await bodyPromise;
-      expect(body).toContain('task.created');
-      expect(body).toContain('task.deleted');
-      expect(body).not.toContain('note.created');
+      const bodyStr = await body;
+      expect(bodyStr).toContain('task.created');
+      expect(bodyStr).toContain('task.deleted');
+      expect(bodyStr).not.toContain('note.created');
     });
   });
 });

@@ -393,9 +393,9 @@ export const projectApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('project.modified', listener);
+    ipcRenderer.on('project:boardAdded', listener);
     return () => {
-      ipcRenderer.removeListener('project.modified', listener);
+      ipcRenderer.removeListener('project:boardAdded', listener);
     };
   },
 
