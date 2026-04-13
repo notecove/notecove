@@ -434,7 +434,7 @@ export class ImportService {
 
     // Broadcast folder creation
     if (this.broadcastCallback) {
-      this.broadcastCallback('folder:updated', { sdId, operation: 'create', folderId });
+      this.broadcastCallback('folder.updated', { sdId, operation: 'create', folderId });
     }
 
     console.log(`[Import] Created folder: ${uniqueName} (${folderId})`);

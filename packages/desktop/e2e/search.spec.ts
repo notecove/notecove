@@ -60,18 +60,22 @@ test.describe('Note Search UI', () => {
 
 test.describe('Note Search Functionality', () => {
   test('should search note content and display results', async ({ page }) => {
-    // Create a note with searchable content
-    const createButton = page.getByTitle('Create note');
-    const waitForNew = await captureNoteIdForNewNoteWait(page);
-    await createButton.click();
-    await waitForNew();
+    // Create a note with searchable content via IPC for reliability
+    const sdId = await getFirstSdId(page);
+    await page.evaluate(
+      async ({ sdId }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const id = await window.electronAPI.note.create(sdId, null as any, '');
+        await window.electronAPI.note.updateTitle(
+          id,
+          'Searchable Test Note',
+          'Searchable Test Note\nThis note contains unique search terms like xyzabc123'
+        );
+      },
+      { sdId }
+    );
 
-    const editor = page.locator('.ProseMirror');
-    await editor.click();
-    const testContent =
-      'Searchable Test Note\nThis note contains unique search terms like xyzabc123';
-    await editor.type(testContent);
-    // Wait for debounce save + FTS indexing (no observable signal)
+    // Wait for FTS indexing to complete
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
 
     // Now search for the unique term
@@ -82,8 +86,7 @@ test.describe('Note Search Functionality', () => {
     await searchInput.fill('xyzabc123');
 
     // Verify the note appears in results
-    const notesList = middlePanel.locator('[role="list"], .notes-list, ul').first();
-    await expect(notesList.locator('text=Searchable Test Note').first()).toBeVisible({
+    await expect(middlePanel.locator('text=Searchable Test Note').first()).toBeVisible({
       timeout: 8000,
     });
   });

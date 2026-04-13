@@ -143,17 +143,14 @@ async function assertNoGreyedOutNotes(page: Page): Promise<void> {
  * Assert no smart folder items have reduced opacity.
  */
 async function assertNoGreyedOutSmartFolderItems(page: Page): Promise<void> {
-  const allItems = page.locator('[data-testid="smart-folder-item"]');
+  // Smart folder items render as DraggableNoteItem (data-testid="note-list-item")
+  // The DnD opacity is applied to the ancestor <li> element
+  const allItems = page.locator('[data-testid="note-list-item"]');
   const itemCount = await allItems.count();
   expect(itemCount).toBeGreaterThan(0);
   for (let i = 0; i < itemCount; i++) {
-    const opacity = await allItems.nth(i).evaluate((el) => {
-      // Note items: wrapper is <ul> containing <li> which has the DnD opacity
-      // Task items: wrapper is <div> with no <li> child
-      const li = el.querySelector('li');
-      const target = li ?? el;
-      return window.getComputedStyle(target).opacity;
-    });
+    const listItem = allItems.nth(i).locator('xpath=ancestor::li');
+    const opacity = await listItem.evaluate((el) => window.getComputedStyle(el).opacity);
     expect(opacity, `Smart folder item ${i} should not be greyed out`).toBe('1');
   }
 }
@@ -280,14 +277,15 @@ test.describe('Drag Reorder - Smart Folder (Manual Sort)', () => {
     const smartFolderButton = page.getByRole('button', { name: /Test Smart Folder/ });
     await smartFolderButton.click();
 
-    // Wait for items to appear
-    await expect(page.locator('[data-testid="smart-folder-item"]').first()).toBeVisible({
+    // Wait for items to appear (smart folder items render as DraggableNoteItem)
+    await expect(page.locator('[data-testid="note-list-item"]').first()).toBeVisible({
       timeout: 10000,
     });
   });
 
   test('smart folder items are NOT greyed out after drag-and-drop', async ({ page }) => {
-    const items = page.locator('[data-testid="smart-folder-item"]');
+    // Smart folder items render as DraggableNoteItem (data-testid="note-list-item")
+    const items = page.locator('[data-testid="note-list-item"]');
     const count = await items.count();
     expect(count).toBeGreaterThanOrEqual(3);
 
@@ -302,17 +300,17 @@ test.describe('Drag Reorder - Smart Folder (Manual Sort)', () => {
   });
 
   test('smart folder items are NOT greyed out after cancelled drag', async ({ page }) => {
-    const items = page.locator('[data-testid="smart-folder-item"]');
+    const items = page.locator('[data-testid="note-list-item"]');
     await expect(items.first()).toBeVisible({ timeout: 5000 });
 
     // Start and cancel a drag
-    await simulateDragCancel(page, '[data-testid="smart-folder-item"]');
+    await simulateDragCancel(page, '[data-testid="note-list-item"]');
 
     await assertNoGreyedOutSmartFolderItems(page);
   });
 
   test('smart folder items have context menu', async ({ page }) => {
-    const items = page.locator('[data-testid="smart-folder-item"]');
+    const items = page.locator('[data-testid="note-list-item"]');
     await expect(items.first()).toBeVisible({ timeout: 5000 });
 
     // Right-click on first item

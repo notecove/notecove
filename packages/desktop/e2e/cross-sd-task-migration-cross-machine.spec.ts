@@ -194,16 +194,14 @@ async function createNoteWithContent(
 /** Get contentText for a specific note from an SD's notes list. */
 async function getNoteContentText(
   page: Page,
-  sdId: string,
+  _sdId: string,
   noteId: string
 ): Promise<string | null> {
-  return page.evaluate(
-    async ({ sdId, noteId }) => {
-      const notes = await window.electronAPI.note.list(sdId, 'all-notes');
-      return notes.find((n) => n.id === noteId)?.contentText ?? null;
-    },
-    { sdId, noteId }
-  );
+  return page.evaluate(async (id) => {
+    // Use findByIdPrefix (SELECT *) since note.list excludes content_text for performance
+    const results = await window.electronAPI.note.findByIdPrefix(id);
+    return results[0]?.contentText ?? null;
+  }, noteId);
 }
 
 /**

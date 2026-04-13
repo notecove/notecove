@@ -105,9 +105,9 @@ export const smartFolderApi = {
     ) => {
       callback(data);
     };
-    ipcRenderer.on('smart_folder.updated', listener);
+    ipcRenderer.on('smart_folder.reordered', listener);
     return () => {
-      ipcRenderer.removeListener('smart_folder.updated', listener);
+      ipcRenderer.removeListener('smart_folder.reordered', listener);
     };
   },
 };
