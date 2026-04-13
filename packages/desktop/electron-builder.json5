@@ -64,7 +64,13 @@
     "node_modules/**/*.dll",
     // Sharp requires libvips binaries to be unpacked and findable
     "node_modules/sharp/**/*",
-    "node_modules/@img/**/*"
+    "node_modules/@img/**/*",
+    // sqlite-vec platform packages contain a .dylib/.so that must be outside the asar
+    // so that db.loadExtension() can load it at runtime
+    "node_modules/sqlite-vec-darwin-arm64/**/*",
+    "node_modules/sqlite-vec-darwin-x64/**/*",
+    "node_modules/sqlite-vec-linux-x64/**/*",
+    "node_modules/sqlite-vec-linux-arm64/**/*"
   ],
   "extraResources": [
     {
