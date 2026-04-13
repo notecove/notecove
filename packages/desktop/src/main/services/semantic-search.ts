@@ -10,7 +10,7 @@ import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH } from '@notecove/shared';
 import type { EmbedFunction } from './embedding-indexer';
 import { MODEL_NAME } from './embedding-service';
 
-export interface SemanticSearchResult {
+interface SemanticSearchResult {
   noteId: string;
   title: string;
   sdId: string;

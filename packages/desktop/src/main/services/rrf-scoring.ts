@@ -11,7 +11,7 @@ export interface RankedItem {
   rank: number;
 }
 
-export interface FusedResult {
+interface FusedResult {
   id: string;
   score: number;
 }

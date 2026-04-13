@@ -30,7 +30,7 @@ interface RingEntry {
   event: NotecoveEvent;
 }
 
-export interface EventBusOptions {
+interface EventBusOptions {
   ringBufferCapacity?: number;
 }
 

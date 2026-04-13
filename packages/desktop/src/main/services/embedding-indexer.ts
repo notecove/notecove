@@ -11,7 +11,7 @@ import { generateBase32Id } from '@notecove/shared';
 
 export type EmbedFunction = (text: string) => Float32Array | Promise<Float32Array>;
 
-export interface EmbeddingStats {
+interface EmbeddingStats {
   embeddedNoteCount: number;
   totalSectionCount: number;
   modelVersion: string;
