@@ -1900,6 +1900,10 @@ void app.whenReady().then(async () => {
       console.log('[Init] Running image orphan cleanup...');
       await ipcHandlers?.runImageCleanup(14);
 
+      // Run OCR backfill: enqueue any PDF attachments without sidecars for background extraction
+      console.log('[Init] Running OCR startup backfill...');
+      void ipcHandlers?.runOcrBackfill();
+
       // Broadcast that all initial syncs are complete
       safeBroadcast('sync:all-initial-syncs-complete');
 

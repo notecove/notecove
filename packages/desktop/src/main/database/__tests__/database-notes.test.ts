@@ -319,4 +319,35 @@ describe('SqliteDatabase - Notes', () => {
       expect(backlinks).toEqual([]);
     });
   });
+
+  describe('updateAttachmentText', () => {
+    it('updates attachment_text on the notes row', async () => {
+      const note = createTestNote({ id: 'note-ocr' as EntityId, attachmentText: '' });
+      await ctx.db.upsertNote(note);
+
+      await ctx.db.updateAttachmentText('note-ocr', 'quantum entanglement measurement');
+
+      const adapter = ctx.db.getAdapter();
+      const row = await adapter.get<{ attachment_text: string }>(
+        `SELECT attachment_text FROM notes WHERE id = 'note-ocr'`
+      );
+      expect(row?.attachment_text).toBe('quantum entanglement measurement');
+    });
+
+    it('makes the attachment text searchable via FTS', async () => {
+      const note = createTestNote({ id: 'note-fts' as EntityId, attachmentText: '' });
+      await ctx.db.upsertNote(note);
+
+      await ctx.db.updateAttachmentText('note-fts', 'superconductivity phase transition');
+
+      const results = await ctx.db.searchNotes('superconductivity');
+      expect(results.some((r) => r.noteId === 'note-fts')).toBe(true);
+    });
+
+    it('is a no-op when note does not exist', async () => {
+      await expect(
+        ctx.db.updateAttachmentText('nonexistent-note', 'some text')
+      ).resolves.not.toThrow();
+    });
+  });
 });

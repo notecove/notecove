@@ -69,26 +69,27 @@ interface NotecoveEvent {
 
 ## Event Types
 
-| Type                          | Source     | Description                                  |
-| ----------------------------- | ---------- | -------------------------------------------- |
-| `task.created`                | local      | Task created via CLI or UI                   |
-| `task.modified`               | local/sync | Task metadata or content changed             |
-| `task.deleted`                | local/sync | Task soft-deleted                            |
-| `note.created`                | local      | Note created                                 |
-| `note.modified`               | local      | Note metadata or content changed             |
-| `note.deleted`                | local/sync | Note soft-deleted                            |
-| `folder.updated`              | local      | Folder created, renamed, moved, or deleted   |
-| `project.created`             | local      | Project created                              |
-| `project.modified`            | local      | Project modified                             |
-| `project.deleted`             | local      | Project deleted                              |
-| `smart_folder.updated`        | local      | Smart folder created, modified, or deleted   |
-| `smart_folder.item_matched`   | local      | Item now matches a smart folder filter       |
-| `smart_folder.item_unmatched` | local      | Item no longer matches a smart folder filter |
-| `sync.completed`              | local      | Activity sync quiet period elapsed for an SD |
-| `storage_dir.updated`         | local      | Storage directory added, renamed, or deleted |
-| `comment.thread_added`        | local      | Comment thread added to task or note         |
-| `comment.reply_added`         | local      | Reply added to a comment thread              |
-| `comment.thread_updated`      | local      | Comment thread resolved/reopened             |
+| Type                          | Source     | Description                                    |
+| ----------------------------- | ---------- | ---------------------------------------------- |
+| `task.created`                | local      | Task created via CLI or UI                     |
+| `task.modified`               | local/sync | Task metadata or content changed               |
+| `task.deleted`                | local/sync | Task soft-deleted                              |
+| `note.created`                | local      | Note created                                   |
+| `note.modified`               | local      | Note metadata or content changed               |
+| `note.deleted`                | local/sync | Note soft-deleted                              |
+| `folder.updated`              | local      | Folder created, renamed, moved, or deleted     |
+| `project.created`             | local      | Project created                                |
+| `project.modified`            | local      | Project modified                               |
+| `project.deleted`             | local      | Project deleted                                |
+| `smart_folder.updated`        | local      | Smart folder created, modified, or deleted     |
+| `smart_folder.item_matched`   | local      | Item now matches a smart folder filter         |
+| `smart_folder.item_unmatched` | local      | Item no longer matches a smart folder filter   |
+| `sync.completed`              | local      | Activity sync quiet period elapsed for an SD   |
+| `storage_dir.updated`         | local      | Storage directory added, renamed, or deleted   |
+| `comment.thread_added`        | local      | Comment thread added to task or note           |
+| `comment.reply_added`         | local      | Reply added to a comment thread                |
+| `comment.thread_updated`      | local      | Comment thread resolved/reopened               |
+| `attachment.ocr_completed`    | local      | PDF text extraction finished for an attachment |
 
 ## SSE Endpoint
 
@@ -216,6 +217,31 @@ Events carry a `source` field to distinguish locally-initiated changes from sync
 - `source: 'sync'` — mutation arrived via activity-log sync from another instance
 
 This lets subscribers react differently to local vs. remote changes (e.g., skip UI update for local mutations that already updated the UI optimistically).
+
+## Attachment OCR Events
+
+`attachment.ocr_completed` is emitted by the `OcrQueue` in the main process after each PDF attachment finishes text extraction. It fires whether extraction succeeded or failed.
+
+**Payload** (`AttachmentOcrCompletedPayload`):
+
+```typescript
+{
+  noteId: string;       // The note that owns the attachment
+  sdId: string;         // Storage directory the attachment lives in
+  attachmentId: string; // The PDF attachment's ID
+  success: boolean;     // true if text was extracted (even if empty)
+  error?: string;       // Error message when success is false
+  dois?: string[];      // DOIs found in the extracted text (only when success and DOIs present)
+}
+```
+
+**`item`** in the event envelope: `{ type: 'note', id: noteId }`.
+
+**Typical uses**:
+
+- Trigger UI badge/notification when OCR completes for a note the user is viewing
+- Consume `dois` to offer one-click reference creation for newly discovered DOIs
+- Drive a progress indicator during startup backfill
 
 ## Smart Folder Membership Events
 

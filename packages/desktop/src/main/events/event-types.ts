@@ -40,3 +40,25 @@ export interface NotecoveEvent<T extends Record<string, unknown> = Record<string
   item: NotecoveEventItem;
   payload: T;
 }
+
+// ---------------------------------------------------------------------------
+// Attachment event payloads
+// ---------------------------------------------------------------------------
+
+export interface AttachmentCreatedPayload {
+  noteId: string;
+  sdId: string;
+  mimeType: string;
+}
+
+export interface AttachmentOcrCompletedPayload {
+  noteId: string;
+  sdId: string;
+  attachmentId: string;
+  /** True if text was extracted successfully (even if empty) */
+  success: boolean;
+  /** Error message if success is false */
+  error?: string;
+  /** DOIs extracted from the PDF text (only present when success is true and DOIs were found) */
+  dois?: string[];
+}

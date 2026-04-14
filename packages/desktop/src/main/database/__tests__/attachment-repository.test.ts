@@ -88,4 +88,25 @@ describe('AttachmentRepository', () => {
       );
     });
   });
+
+  describe('setExtractedText', () => {
+    it('updates extracted_text for an attachment', async () => {
+      (mockAdapter.exec as jest.Mock).mockResolvedValue(undefined);
+
+      await repo.setExtractedText('att-123', 'quantum entanglement results');
+
+      expect(mockAdapter.exec).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE attachments SET extracted_text = ?'),
+        ['quantum entanglement results', 'att-123']
+      );
+    });
+
+    it('can set extracted_text to empty string', async () => {
+      (mockAdapter.exec as jest.Mock).mockResolvedValue(undefined);
+
+      await repo.setExtractedText('att-456', '');
+
+      expect(mockAdapter.exec).toHaveBeenCalledWith(expect.any(String), ['', 'att-456']);
+    });
+  });
 });

@@ -616,6 +616,45 @@ export class NoteRepository {
   }
 
   /**
+   * Store aggregated OCR/extracted text for a note and update the FTS index.
+   *
+   * Called by the OCR queue after processing all PDF attachments for a note.
+   * Updates notes.attachment_text and refreshes notes_fts so the text is searchable.
+   */
+  async updateAttachmentText(noteId: EntityId, attachmentText: string): Promise<void> {
+    const row = await this.adapter.get<{ rowid: number; title: string; content_text: string }>(
+      'SELECT rowid, title, content_text FROM notes WHERE id = ?',
+      [noteId]
+    );
+    if (!row) return;
+
+    await this.adapter.exec('UPDATE notes SET attachment_text = ? WHERE id = ?', [
+      attachmentText,
+      noteId,
+    ]);
+
+    // The notes_au trigger updates notes_fts with raw values; follow up with the
+    // currently-stored FTS content so link resolution and FTS transforms are preserved.
+    // We read title/content from the FTS shadow to get whatever was indexed last.
+    const ftsRow = await this.adapter.get<{ title: string; content: string }>(
+      'SELECT title, content FROM notes_fts WHERE note_id = ?',
+      [noteId]
+    );
+    if (ftsRow) {
+      await this.adapter.exec(
+        'INSERT OR REPLACE INTO notes_fts(rowid, note_id, title, content, attachment_text) VALUES (?, ?, ?, ?, ?)',
+        [row.rowid, noteId, ftsRow.title, ftsRow.content, attachmentText]
+      );
+    } else {
+      // No FTS entry yet (note was inserted without FTS); create one now
+      await this.adapter.exec(
+        'INSERT OR REPLACE INTO notes_fts(rowid, note_id, title, content, attachment_text) VALUES (?, ?, ?, ?, ?)',
+        [row.rowid, noteId, row.title, row.content_text, attachmentText]
+      );
+    }
+  }
+
+  /**
    * Auto-cleanup: Find notes from Recently Deleted that are older than the threshold
    * @param thresholdDays Number of days after which deleted notes should be permanently deleted (default: 30)
    * @returns Array of note IDs that should be permanently deleted

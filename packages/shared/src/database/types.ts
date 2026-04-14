@@ -219,6 +219,12 @@ export interface NoteCacheOperations {
   getDeletedNoteCount(sdId: string): Promise<number>;
 
   /**
+   * Store aggregated OCR/extracted text for a note and update the FTS index.
+   * Called by the OCR queue after all PDF attachments for a note have been processed.
+   */
+  updateAttachmentText(noteId: EntityId, attachmentText: string): Promise<void>;
+
+  /**
    * Full-text search notes
    */
   searchNotes(query: string, limit?: number): Promise<SearchResult[]>;
@@ -768,6 +774,11 @@ export interface AttachmentCacheOperations {
    * Check if an attachment exists in the cache
    */
   attachmentExists(attachmentId: string): Promise<boolean>;
+
+  /**
+   * Store extracted (OCR/text-layer) text for an attachment.
+   */
+  setExtractedText(attachmentId: string, text: string): Promise<void>;
 
   /**
    * Get total size of all attachments in a sync directory

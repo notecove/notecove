@@ -25,6 +25,7 @@ import type { EventBus } from '../../events/event-bus';
 import type { OpenedEventDebouncer } from '../../events/opened-event-debouncer';
 import type { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
 import type { DesktopEntitlementService } from '../../entitlements/desktop-entitlement-service';
+import type { OcrQueue } from '../../services/ocr-queue';
 
 /**
  * Callback type for getting deletion logger by SD
@@ -176,4 +177,9 @@ export interface HandlerContext extends HandlerDependencies {
    * the 5-minute window.
    */
   openedEventDebouncer: OpenedEventDebouncer;
+
+  /**
+   * Background OCR queue for PDF text extraction (optional — may not be initialized yet)
+   */
+  ocrQueue?: OcrQueue;
 }

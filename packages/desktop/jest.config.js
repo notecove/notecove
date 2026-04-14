@@ -53,6 +53,9 @@ module.exports = {
     '.*changelogs\\.json$': '<rootDir>/src/__mocks__/changelogs.json',
     // Mock chokidar (its readdirp dep fails in Jest's jsdom environment)
     '^chokidar$': '<rootDir>/src/__mocks__/chokidar.ts',
+    // Mock pdfjs-dist legacy build (ESM module using import.meta, incompatible with Jest/CJS)
+    // Tests that need real PDF extraction behavior override this mock with jest.mock()
+    '^pdfjs-dist/legacy/build/pdf\\.mjs$': '<rootDir>/src/__mocks__/pdfjs-dist-legacy.ts',
   },
   transformIgnorePatterns: [
     '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid|diff))',

@@ -81,6 +81,7 @@ import {
   unregisterActivityLogHandlers,
 } from './activity-log-handlers';
 import { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
+import { OcrQueue } from '../../services/ocr-queue';
 import type { SqliteDatabase } from '../../database';
 
 /**
@@ -91,6 +92,7 @@ import type { SqliteDatabase } from '../../database';
  */
 export class IPCHandlers {
   private ctx: HandlerContext;
+  private ocrQueue: OcrQueue;
 
   constructor(deps: HandlerDependencies) {
     // Initialize services that need setup
@@ -124,6 +126,11 @@ export class IPCHandlers {
 
     const openedEventDebouncer = new OpenedEventDebouncer();
 
+    // Initialize OCR queue for background PDF text extraction.
+    // Pass eventBus so it can emit attachment.ocr_completed events.
+    // Pass entitlementService so DOI extraction is gated on the bibtex entitlement.
+    this.ocrQueue = new OcrQueue(deps.database, eventBus, deps.entitlementService);
+
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
     this.ctx = {
@@ -137,6 +144,7 @@ export class IPCHandlers {
       semanticSearchService,
       bibTeXWatcher,
       openedEventDebouncer,
+      ocrQueue: this.ocrQueue,
     } as HandlerContext;
 
     // Register all handlers
@@ -235,6 +243,30 @@ export class IPCHandlers {
    */
   async runAutoCleanup(thresholdDays = 30): Promise<void> {
     await runAutoCleanup(this.ctx, thresholdDays);
+  }
+
+  /**
+   * Backfill OCR for all PDF attachments across all registered storage directories.
+   * Should be called once on app startup after the database is initialized.
+   * Enqueues PDFs that don't yet have a sidecar file for background extraction.
+   */
+  async runOcrBackfill(): Promise<void> {
+    try {
+      const sds = await this.ctx.database.getAllStorageDirs();
+      let total = 0;
+      for (const sd of sds) {
+        const count = await this.ocrQueue.backfillFromSd(sd.path, sd.id);
+        if (count > 0) {
+          console.log(`[OcrQueue] Backfill enqueued ${count} PDFs from SD ${sd.id}`);
+        }
+        total += count;
+      }
+      if (total > 0) {
+        console.log(`[OcrQueue] Startup backfill: ${total} PDFs enqueued across ${sds.length} SDs`);
+      }
+    } catch (err) {
+      console.error('[OcrQueue] Startup backfill failed:', err);
+    }
   }
 
   /**

@@ -263,6 +263,17 @@ export class AttachmentRepository {
     return ids;
   }
 
+  /**
+   * Store the OCR/text-layer extracted text for an attachment.
+   * Used by the OCR queue after processing a PDF.
+   */
+  async setExtractedText(attachmentId: string, text: string): Promise<void> {
+    await this.adapter.exec('UPDATE attachments SET extracted_text = ? WHERE id = ?', [
+      text,
+      attachmentId,
+    ]);
+  }
+
   async attachmentExists(attachmentId: string): Promise<boolean> {
     const row = await this.adapter.get<{ count: number }>(
       'SELECT COUNT(*) as count FROM attachments WHERE id = ?',

@@ -26,6 +26,7 @@ import {
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { PDFStorageService, type StorePDFResult } from '../../services/pdf-storage';
+import type { OcrQueueItem } from '../../services/ocr-queue';
 import { VideoStorageService, type StoreVideoResult } from '../../services/video-storage';
 import {
   FileAttachmentStorage,
@@ -343,6 +344,30 @@ function handleAttachmentExists(ctx: HandlerContext) {
 // =============================================================================
 
 /**
+ * Build an OcrQueueItem for a freshly stored PDF attachment.
+ * Returns null if the SD is not found (should not happen in normal operation).
+ */
+async function buildOcrQueueItem(
+  database: HandlerContext['database'],
+  itemType: 'note' | 'task',
+  itemId: string,
+  sdId: string,
+  attachmentId: string
+): Promise<OcrQueueItem | null> {
+  const sd = await database.getStorageDir(sdId);
+  if (!sd) return null;
+  const fsAdapter = new NodeFileSystemAdapter();
+  const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+    id: sdId,
+    path: sd.path,
+    label: sd.name,
+  });
+  const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
+  const attachmentsDir = mediaStorage.getItemMediaPath(itemType, itemId);
+  return { attachmentId, sdId, noteId: itemId, itemType, attachmentsDir };
+}
+
+/**
  * Add a PDF attachment to a note or task
  */
 function handleAddPdf(
@@ -372,6 +397,18 @@ function handleAddPdf(
       attachmentId: result.attachmentId,
       pageCount: result.pageCount,
     });
+
+    // Enqueue OCR for note-attached PDFs (Wave 1: notes only)
+    if (itemType === 'note' && ctx.ocrQueue) {
+      const queueItem = await buildOcrQueueItem(
+        database,
+        itemType,
+        itemId,
+        sdId,
+        result.attachmentId
+      );
+      if (queueItem) ctx.ocrQueue.enqueue(queueItem);
+    }
 
     return result;
   };
@@ -429,6 +466,18 @@ function handlePickAndAddPdf(
       attachmentId: pdfResult.attachmentId,
       pageCount: pdfResult.pageCount,
     });
+
+    // Enqueue OCR for note-attached PDFs (Wave 1: notes only)
+    if (itemType === 'note' && ctx.ocrQueue) {
+      const queueItem = await buildOcrQueueItem(
+        database,
+        itemType,
+        itemId,
+        sdId,
+        pdfResult.attachmentId
+      );
+      if (queueItem) ctx.ocrQueue.enqueue(queueItem);
+    }
 
     return pdfResult;
   };

@@ -2,3 +2,5 @@ dist-browser/
 src/changelogs.json
 # Bundled ML model files (downloaded via scripts/download-model.mjs — not checked in)
 resources/models/
+# Compiled Swift binaries (built via scripts/build-ocr-binary.sh — not checked in)
+bin/ocr-macos

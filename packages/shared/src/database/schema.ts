@@ -21,6 +21,7 @@ export interface NoteCache {
   pinned: boolean; // Whether note is pinned to top of list
   contentPreview: string; // First ~200 chars of note content
   contentText: string; // Full plain text for FTS5 search
+  attachmentText?: string; // Aggregated OCR/extracted text from all attachments (for FTS)
   listPosition?: string | null; // Fractional index for manual ordering
   folderListPosition?: string | null; // Fractional index for unified folder manual sort
   headingsJson?: string | null; // JSON-serialized HeadingInfo[] for heading autocomplete
@@ -491,6 +492,7 @@ export interface AttachmentCache {
   pageCount: number | null; // Number of pages in PDF
   pdfTitle: string | null; // PDF title from metadata
   pdfAuthor: string | null; // PDF author from metadata
+  extractedText?: string | null; // OCR/text-layer extracted text (null if not yet processed)
 
   // Video-specific fields
   duration: number | null; // Video duration in seconds
@@ -641,6 +643,10 @@ export interface OEmbedFetchCache {
  * - v38: Added references table for bibliographic reference records
  * - v39: Added bibtex_path column to storage_dirs
  * - v40: Added citation_style column to storage_dirs
+ * - v41: Added pomodoro_sessions table for Pomodoro timer with word count tracking
+ * - v42: Added type_ids_json column to tasks table for multi-type support
+ * - v43: Added event_log table for the Activity Log feature
+ * - v44: Added attachment_text to notes table (FTS for PDF OCR), extracted_text to attachments table
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -648,7 +654,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 43;
+export const SCHEMA_VERSION = 44;
 
 /**
  * SQL schema definitions
@@ -669,6 +675,7 @@ export const SCHEMA_SQL = {
       pinned INTEGER NOT NULL DEFAULT 0,
       content_preview TEXT NOT NULL,
       content_text TEXT NOT NULL,
+      attachment_text TEXT NOT NULL DEFAULT '',
       list_position TEXT,
       folder_list_position TEXT,
       headings_json TEXT
@@ -689,14 +696,13 @@ export const SCHEMA_SQL = {
       note_id UNINDEXED,
       title,
       content,
-      content=notes,
-      content_rowid=rowid
+      attachment_text
     );
 
     -- Triggers to keep FTS index in sync
     CREATE TRIGGER IF NOT EXISTS notes_ai AFTER INSERT ON notes BEGIN
-      INSERT INTO notes_fts(rowid, note_id, title, content)
-      VALUES (new.rowid, new.id, new.title, new.content_text);
+      INSERT INTO notes_fts(rowid, note_id, title, content, attachment_text)
+      VALUES (new.rowid, new.id, new.title, new.content_text, new.attachment_text);
     END;
 
     CREATE TRIGGER IF NOT EXISTS notes_ad AFTER DELETE ON notes BEGIN
@@ -705,8 +711,8 @@ export const SCHEMA_SQL = {
 
     CREATE TRIGGER IF NOT EXISTS notes_au AFTER UPDATE ON notes BEGIN
       DELETE FROM notes_fts WHERE rowid = old.rowid;
-      INSERT INTO notes_fts(rowid, note_id, title, content)
-      VALUES (new.rowid, new.id, new.title, new.content_text);
+      INSERT INTO notes_fts(rowid, note_id, title, content, attachment_text)
+      VALUES (new.rowid, new.id, new.title, new.content_text, new.attachment_text);
     END;
   `,
 
@@ -1042,6 +1048,7 @@ export const SCHEMA_SQL = {
       page_count INTEGER,
       pdf_title TEXT,
       pdf_author TEXT,
+      extracted_text TEXT,
 
       -- Video fields
       duration REAL,

@@ -369,6 +369,11 @@ export class SchemaRepository {
     if (fromVersion < 43) {
       await this.migrateToVersion43();
     }
+
+    // Migration v43 -> v44: PDF OCR — extracted_text on attachments, attachment_text on notes, FTS rebuild
+    if (fromVersion < 44) {
+      await this.migrateToVersion44();
+    }
   }
 
   /**
@@ -1261,6 +1266,40 @@ export class SchemaRepository {
 
     await this.recordVersion(43, 'Added event_log table for the Activity Log feature');
     console.log('[Database] Migration to v43 complete');
+  }
+
+  private async migrateToVersion44(): Promise<void> {
+    console.log('[Database] Migrating to v44: PDF OCR support');
+
+    // 1. Add extracted_text to attachments (nullable — null means OCR not yet run)
+    await this.addColumnIfNotExists('attachments', 'extracted_text', 'TEXT');
+
+    // 2. Add attachment_text to notes (empty string default — aggregated OCR text for FTS)
+    await this.addColumnIfNotExists('notes', 'attachment_text', "TEXT NOT NULL DEFAULT ''");
+
+    // 3. Drop existing FTS5 triggers and virtual table (cannot ALTER VIRTUAL TABLE)
+    //    Split into individual statements since exec() in the adapter may not support semicolon-separated DDL
+    await this.adapter.exec('DROP TRIGGER IF EXISTS notes_au');
+    await this.adapter.exec('DROP TRIGGER IF EXISTS notes_ad');
+    await this.adapter.exec('DROP TRIGGER IF EXISTS notes_ai');
+    await this.adapter.exec('DROP TABLE IF EXISTS notes_fts');
+
+    // 4. Recreate notes_fts with attachment_text column + updated triggers
+    await this.adapter.exec(SCHEMA_SQL.notesFts);
+
+    // 5. Repopulate FTS from the notes table using explicit column mapping
+    //    (Cannot use the built-in 'rebuild' command because FTS column 'note_id'
+    //     does not match the notes table column 'id' by name.)
+    await this.adapter.exec(`
+      INSERT INTO notes_fts(rowid, note_id, title, content, attachment_text)
+      SELECT rowid, id, title, content_text, attachment_text FROM notes
+    `);
+
+    await this.recordVersion(
+      44,
+      'Added PDF OCR: extracted_text on attachments, attachment_text on notes, FTS rebuilt'
+    );
+    console.log('[Database] Migration to v44 complete');
   }
 
   // ===========================================================================

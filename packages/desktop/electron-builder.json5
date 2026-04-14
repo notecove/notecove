@@ -141,6 +141,11 @@
         // Swift helper for setting custom Finder folder icons
         "from": "bin/set-folder-icon",
         "to": "set-folder-icon"
+      },
+      {
+        // Swift OCR binary using Apple Vision framework (built via scripts/build-ocr-binary.sh)
+        "from": "bin/ocr-macos",
+        "to": "ocr-macos"
       }
     ],
     "target": [
