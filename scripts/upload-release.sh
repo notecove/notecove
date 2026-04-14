@@ -29,7 +29,8 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="${REPO_ROOT_OVERRIDE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+LAST_UPLOAD_DIR="${LAST_UPLOAD_DIR_OVERRIDE:-$REPO_ROOT/scripts/last-upload}"
 
 VERSION="${1:-}"
 DEST="${2:-}"
@@ -177,6 +178,48 @@ for f in "${FILES_TO_UPLOAD[@]}"; do
 done
 echo ""
 
+# --- Backup existing manifests from server before overwriting ---
+MANIFEST_FILES=(downloads.json latest-mac.yml latest-linux.yml)
+BACKUP_TIMESTAMP="$(date -u +"%Y%m%d-%H%M%S")"
+BACKUP_DIR="$RELEASE_DIR/pre-upload-backup/$BACKUP_TIMESTAMP"
+
+echo "Backing up existing server manifests (if any)..."
+BACKED_UP=false
+
+mkdir -p "$BACKUP_DIR"
+if [[ "$DEST" == s3://* ]]; then
+  for mf in "${MANIFEST_FILES[@]}"; do
+    if aws s3 cp "${DEST}${mf}" "$BACKUP_DIR/$mf" 2>/dev/null; then
+      BACKED_UP=true
+    fi
+  done
+elif [[ "$DEST" == *:* ]]; then
+  # SSH/rsync: extract user@host:/path components
+  REMOTE_HOST="${DEST%%:*}"
+  REMOTE_PATH="${DEST#*:}"
+  for mf in "${MANIFEST_FILES[@]}"; do
+    if rsync -q "${REMOTE_HOST}:${REMOTE_PATH}${mf}" "$BACKUP_DIR/$mf" 2>/dev/null; then
+      BACKED_UP=true
+    fi
+  done
+else
+  for mf in "${MANIFEST_FILES[@]}"; do
+    if [[ -f "${DEST}${mf}" ]]; then
+      cp "${DEST}${mf}" "$BACKUP_DIR/$mf"
+      BACKED_UP=true
+    fi
+  done
+fi
+
+if $BACKED_UP; then
+  echo "  Backed up to: $BACKUP_DIR"
+else
+  echo "  No existing manifests found on server (first upload or server is empty — skipping backup)"
+  rmdir "$BACKUP_DIR" 2>/dev/null || true
+  rmdir "$(dirname "$BACKUP_DIR")" 2>/dev/null || true
+fi
+echo ""
+
 # Upload based on destination type
 if [[ "$DEST" == s3://* ]]; then
   echo "Uploading to S3..."
@@ -192,6 +235,20 @@ else
   cp -v "${FILES_TO_UPLOAD[@]}" "$DEST"
 fi
 
+# --- Update scripts/last-upload/ with newly uploaded manifests ---
+echo ""
+echo "Updating scripts/last-upload/..."
+mkdir -p "$LAST_UPLOAD_DIR"
+for mf in "${MANIFEST_FILES[@]}"; do
+  if [[ -f "$RELEASE_DIR/$mf" ]]; then
+    cp "$RELEASE_DIR/$mf" "$LAST_UPLOAD_DIR/$mf"
+  fi
+done
+echo "  Updated: $LAST_UPLOAD_DIR"
+echo ""
+echo "  REMINDER: commit scripts/last-upload/ to record this release:"
+echo "    git add scripts/last-upload/ && git commit -m 'chore: update last-upload manifests for v$VERSION'"
+
 echo ""
 echo "=== Upload complete ==="
 echo ""
@@ -199,3 +256,6 @@ echo "Verify the update server:"
 echo "  curl -s ${DEST}latest-mac.yml | head -5"
 echo "  curl -s ${DEST}latest-linux.yml | head -5"
 echo "  curl -s ${DEST}downloads.json | python3 -m json.tool"
+echo ""
+echo "To roll back to a previous release:"
+echo "  ./scripts/rollback-release.sh <version> $DEST"

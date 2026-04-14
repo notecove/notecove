@@ -1107,7 +1107,6 @@ export class NoteRepository {
     return rows.map((r) => r.content_text ?? '');
   }
 
-
   private mapNoteListRow(row: {
     id: string;
     title: string;
