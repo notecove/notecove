@@ -35,6 +35,8 @@ export interface KanbanColumnFilter {
   stateIds?: string[];
   /** Tasks must be one of these types (OR) */
   typeIds?: string[];
+  /** Tasks must have ALL of these hashtags (AND logic — each tag must be present) */
+  tagIds?: string[];
   /** Tasks must have one of these priorities (OR) */
   priorities?: TaskPriority[];
   /**
@@ -56,6 +58,8 @@ export interface KanbanColumnFilter {
 export interface FilterableTask {
   stateId: string;
   typeId: string | null;
+  /** Multiple type IDs for multi-type tasks; takes precedence over typeId when present */
+  typeIds?: string[];
   priority: TaskPriority;
   hasUncompletedBlockers: boolean;
   /** Total number of blocker relationships (including completed blockers) */
@@ -65,6 +69,8 @@ export interface FilterableTask {
   childCount?: number;
   hasGrandchildren?: boolean;
   hasGreatGrandchildren?: boolean;
+  /** Hashtags extracted from task content (e.g. ['#urgent', '#ios']) */
+  hashtags?: string[];
 }
 
 /**
@@ -89,6 +95,7 @@ export function parseFilter(filterJson: string | undefined): KanbanColumnFilter 
     if (
       !parsed.stateIds?.length &&
       !parsed.typeIds?.length &&
+      !parsed.tagIds?.length &&
       !parsed.priorities?.length &&
       !parsed.depths?.length &&
       !parsed.blockerFilter?.length &&
@@ -138,15 +145,25 @@ export function matchesFilter(
   }
 
   // Check typeIds (OR logic) - supports __no_type__ sentinel for tasks with null typeId
+  // Uses task.typeIds array when present (multi-type), falls back to task.typeId
   if (parsedFilter.typeIds && parsedFilter.typeIds.length > 0) {
-    if (task.typeId) {
-      if (!parsedFilter.typeIds.includes(task.typeId)) {
+    const taskTypeIds = task.typeIds && task.typeIds.length > 0 ? task.typeIds : (task.typeId ? [task.typeId] : []);
+    if (taskTypeIds.length > 0) {
+      if (!taskTypeIds.some((id) => parsedFilter.typeIds!.includes(id))) {
         return false;
       }
     } else {
       if (!parsedFilter.typeIds.includes(KANBAN_NO_TYPE_SENTINEL)) {
         return false;
       }
+    }
+  }
+
+  // Check tagIds (AND logic — task must have ALL specified hashtags)
+  if (parsedFilter.tagIds && parsedFilter.tagIds.length > 0) {
+    const taskHashtags = task.hashtags ?? [];
+    if (!parsedFilter.tagIds.every((tag) => taskHashtags.includes(tag))) {
+      return false;
     }
   }
 
@@ -226,6 +243,7 @@ export function isFilterEmpty(filter: KanbanColumnFilter | null | undefined): bo
   return (
     (!filter.stateIds || filter.stateIds.length === 0) &&
     (!filter.typeIds || filter.typeIds.length === 0) &&
+    (!filter.tagIds || filter.tagIds.length === 0) &&
     (!filter.priorities || filter.priorities.length === 0) &&
     (!filter.depths || filter.depths.length === 0) &&
     (!filter.blockerFilter || filter.blockerFilter.length === 0) &&
@@ -264,6 +282,10 @@ export function countMatchingCriteria(
   }
 
   if (parsedFilter.typeIds && parsedFilter.typeIds.length > 0) {
+    count++;
+  }
+
+  if (parsedFilter.tagIds && parsedFilter.tagIds.length > 0) {
     count++;
   }
 

@@ -154,6 +154,41 @@ describe('TaskRepository', () => {
       expect(task.folderId).toBe(testFolderId);
     });
 
+    it('should create a task with multiple types (typeIds)', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({
+          title: 'Multi-type Task',
+          typeIds: [bugTypeId, featureTypeId],
+        })
+      );
+
+      expect(task.typeIds).toEqual([bugTypeId, featureTypeId]);
+      // typeName resolves to the first type for backwards compat
+      expect(task.typeName).toBe('Bug');
+    });
+
+    it('should store typeIds independently of typeId', async () => {
+      const taskSingle = await repository.createTask(
+        createTestTaskInput({ title: 'Single type', typeId: bugTypeId })
+      );
+      const taskMulti = await repository.createTask(
+        createTestTaskInput({ title: 'Multi type', typeIds: [bugTypeId, featureTypeId] })
+      );
+
+      expect(taskSingle.typeIds).toEqual([bugTypeId]);
+      expect(taskMulti.typeIds).toEqual([bugTypeId, featureTypeId]);
+    });
+
+    it('should throw error for non-existent type in typeIds', async () => {
+      await expect(
+        repository.createTask(
+          createTestTaskInput({
+            typeIds: [bugTypeId, 'non-existent-type'],
+          })
+        )
+      ).rejects.toThrow('Type not found');
+    });
+
     it('should throw error for non-existent project', async () => {
       await expect(
         repository.createTask(
@@ -447,6 +482,29 @@ describe('TaskRepository', () => {
       const tasks = await repository.listTasks({ typeId: bugTypeId });
       expect(tasks).toHaveLength(1);
       expect(tasks[0]!.title).toBe('Task 2');
+    });
+
+    it('should filter by multiple types (OR logic)', async () => {
+      const tasks = await repository.listTasks({ typeIds: [bugTypeId, featureTypeId] });
+      expect(tasks).toHaveLength(2);
+      const titles = tasks.map((t) => t.title).sort();
+      expect(titles).toEqual(['Task 2', 'Task 3']);
+    });
+
+    it('should filter to only tasks matching any of the given typeIds', async () => {
+      const tasks = await repository.listTasks({ typeIds: [featureTypeId] });
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]!.title).toBe('Task 3');
+    });
+
+    it('should return task.typeIds as array even for single-type tasks', async () => {
+      const tasks = await repository.listTasks({ typeId: bugTypeId });
+      expect(tasks[0]!.typeIds).toEqual([bugTypeId]);
+    });
+
+    it('should return task.typeIds as empty array for untyped tasks', async () => {
+      const tasks = await repository.listTasks({ stateId: triageStateId });
+      expect(tasks[0]!.typeIds).toEqual([]);
     });
 
     it('should filter by terminal state', async () => {

@@ -530,6 +530,45 @@ describe('NoteDoc', () => {
       noteDoc.destroy();
     });
 
+    it('should default typeIds to empty array', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.typeIds).toEqual([]);
+
+      noteDoc.destroy();
+    });
+
+    it('should update typeIds to an array of type IDs', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+
+      const typeIds = ['type-bug', 'type-quality'] as EntityId[];
+      noteDoc.updateMetadata({ typeIds, modified: Date.now() });
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.typeIds).toEqual(['type-bug', 'type-quality']);
+
+      noteDoc.destroy();
+    });
+
+    it('should persist typeIds across serialize/deserialize', () => {
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote(mockMetadata);
+      noteDoc.updateMetadata({ typeIds: ['type-desktop', 'type-feature'] as EntityId[], modified: Date.now() });
+
+      // Serialize and restore
+      const update = noteDoc.encodeStateAsUpdate();
+      const noteDoc2 = new NoteDoc(noteId);
+      noteDoc2.applyUpdate(update);
+
+      expect(noteDoc2.getMetadata().typeIds).toEqual(['type-desktop', 'type-feature']);
+
+      noteDoc.destroy();
+      noteDoc2.destroy();
+    });
+
     it('should update parentTaskId field', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);

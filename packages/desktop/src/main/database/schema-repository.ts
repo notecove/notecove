@@ -356,6 +356,11 @@ export class SchemaRepository {
     if (fromVersion < 41) {
       await this.migrateToVersion41();
     }
+
+    // Migration v41 -> v42: Add type_ids_json column to tasks table
+    if (fromVersion < 42) {
+      await this.migrateToVersion42();
+    }
   }
 
   /**
@@ -1225,6 +1230,15 @@ export class SchemaRepository {
 
     await this.recordVersion(41, 'Added pomodoro_sessions table for Pomodoro timer history');
     console.log('[Database] Migration to v41 complete');
+  }
+
+  private async migrateToVersion42(): Promise<void> {
+    console.log('[Database] Migrating to v42: Adding type_ids_json column to tasks table');
+
+    await this.addColumnIfNotExists('tasks', 'type_ids_json', 'TEXT');
+
+    await this.recordVersion(42, 'Added type_ids_json column to tasks for multi-type support');
+    console.log('[Database] Migration to v42 complete');
   }
 
   // ===========================================================================

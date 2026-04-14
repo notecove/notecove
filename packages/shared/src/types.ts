@@ -49,6 +49,8 @@ export interface NoteMetadata {
   priority: TaskPriority | null;
   /** Type ID from project's type configuration */
   typeId: string | null;
+  /** Multiple type IDs for multi-type tasks (platform + concern) */
+  typeIds: string[];
   /** Parent task ID for subtask hierarchy */
   parentTaskId: EntityId | null;
   /** Per-board position overrides for custom Kanban boards (boardId -> position) */

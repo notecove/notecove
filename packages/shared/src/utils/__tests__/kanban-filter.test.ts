@@ -191,6 +191,104 @@ describe('kanban-filter', () => {
         const filter: KanbanColumnFilter = { typeIds: [KANBAN_NO_TYPE_SENTINEL] };
         expect(matchesFilter(sampleTask, filter)).toBe(false);
       });
+
+      describe('multi-type task matching (task.typeIds array)', () => {
+        it('should match multi-type task when any of its typeIds are in the filter', () => {
+          const multiTypeTask: FilterableTask = {
+            ...sampleTask,
+            typeIds: ['type-bug', 'type-quality'],
+          };
+          const filter: KanbanColumnFilter = { typeIds: ['type-quality'] };
+          expect(matchesFilter(multiTypeTask, filter)).toBe(true);
+        });
+
+        it('should not match multi-type task when none of its typeIds are in the filter', () => {
+          const multiTypeTask: FilterableTask = {
+            ...sampleTask,
+            typeIds: ['type-bug', 'type-quality'],
+          };
+          const filter: KanbanColumnFilter = { typeIds: ['type-feature'] };
+          expect(matchesFilter(multiTypeTask, filter)).toBe(false);
+        });
+
+        it('should match multi-type task with __no_type__ sentinel when task has no types', () => {
+          const noTypeTask: FilterableTask = { ...sampleTask, typeId: null, typeIds: [] };
+          const filter: KanbanColumnFilter = { typeIds: [KANBAN_NO_TYPE_SENTINEL] };
+          expect(matchesFilter(noTypeTask, filter)).toBe(true);
+        });
+
+        it('should not match multi-type task with __no_type__ sentinel when task has types', () => {
+          const multiTypeTask: FilterableTask = {
+            ...sampleTask,
+            typeIds: ['type-bug'],
+          };
+          const filter: KanbanColumnFilter = { typeIds: [KANBAN_NO_TYPE_SENTINEL] };
+          expect(matchesFilter(multiTypeTask, filter)).toBe(false);
+        });
+      });
+    });
+
+    describe('tagIds filter (hashtag-based)', () => {
+      it('should match task containing all specified hashtags', () => {
+        const taggedTask: FilterableTask = {
+          ...sampleTask,
+          hashtags: ['#urgent', '#ios'],
+        };
+        const filter: KanbanColumnFilter = { tagIds: ['#urgent'] };
+        expect(matchesFilter(taggedTask, filter)).toBe(true);
+      });
+
+      it('should match task when all filter tags are present (AND across tags)', () => {
+        const taggedTask: FilterableTask = {
+          ...sampleTask,
+          hashtags: ['#urgent', '#ios', '#blocking'],
+        };
+        const filter: KanbanColumnFilter = { tagIds: ['#urgent', '#ios'] };
+        expect(matchesFilter(taggedTask, filter)).toBe(true);
+      });
+
+      it('should not match task missing any of the filter tags', () => {
+        const taggedTask: FilterableTask = {
+          ...sampleTask,
+          hashtags: ['#urgent'],
+        };
+        const filter: KanbanColumnFilter = { tagIds: ['#urgent', '#ios'] };
+        expect(matchesFilter(taggedTask, filter)).toBe(false);
+      });
+
+      it('should not match task with no hashtags when tagIds filter is set', () => {
+        const untaggedTask: FilterableTask = { ...sampleTask, hashtags: [] };
+        const filter: KanbanColumnFilter = { tagIds: ['#urgent'] };
+        expect(matchesFilter(untaggedTask, filter)).toBe(false);
+      });
+
+      it('should match when task has tags and no tagIds filter is set', () => {
+        const taggedTask: FilterableTask = { ...sampleTask, hashtags: ['#urgent'] };
+        expect(matchesFilter(taggedTask, {})).toBe(true);
+      });
+
+      it('tagIds filter combines with typeIds filter via AND', () => {
+        const task: FilterableTask = {
+          ...sampleTask,
+          typeIds: ['type-bug'],
+          hashtags: ['#urgent'],
+        };
+        // both criteria match → true
+        expect(matchesFilter(task, { typeIds: ['type-bug'], tagIds: ['#urgent'] })).toBe(true);
+        // type matches but tag doesn't → false
+        expect(matchesFilter(task, { typeIds: ['type-bug'], tagIds: ['#ios'] })).toBe(false);
+        // tag matches but type doesn't → false
+        expect(matchesFilter(task, { typeIds: ['type-feature'], tagIds: ['#urgent'] })).toBe(false);
+      });
+
+      it('parseFilter should parse tagIds field', () => {
+        const filter = parseFilter('{"tagIds": ["#urgent", "#ios"]}');
+        expect(filter).toEqual({ tagIds: ['#urgent', '#ios'] });
+      });
+
+      it('parseFilter should reject filter with only empty tagIds', () => {
+        expect(parseFilter('{"tagIds": []}')).toBeNull();
+      });
     });
 
     describe('priorities filter', () => {

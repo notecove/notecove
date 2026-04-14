@@ -112,6 +112,9 @@ export interface Task {
   /** Type ID from project config (optional) */
   typeId: string | null;
 
+  /** Multiple type IDs (platform + concern); empty array when untyped */
+  typeIds: string[];
+
   /** Parent task ID (optional) */
   parentTaskId: EntityId | null;
 
@@ -155,6 +158,9 @@ export interface CreateTaskInput {
 
   /** Type ID (optional) */
   typeId?: string;
+
+  /** Multiple type IDs — if provided, takes precedence over typeId */
+  typeIds?: string[];
 
   /** Parent task ID (optional) */
   parentTaskId?: EntityId;

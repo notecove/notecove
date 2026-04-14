@@ -645,7 +645,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 41;
+export const SCHEMA_VERSION = 42;
 
 /**
  * SQL schema definitions
@@ -1248,6 +1248,7 @@ export const SCHEMA_SQL = {
       state_id TEXT NOT NULL,
       priority INTEGER NOT NULL DEFAULT 3 CHECK (priority >= 1 AND priority <= 5),
       type_id TEXT,
+      type_ids_json TEXT,
       parent_task_id TEXT REFERENCES tasks(note_id) ON DELETE SET NULL,
       position TEXT,
       list_position TEXT,

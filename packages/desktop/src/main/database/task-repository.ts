@@ -113,6 +113,8 @@ export interface TaskFilter {
   minPriority?: TaskPriority;
   /** Filter by type (null = no type) */
   typeId?: string | null;
+  /** Filter by multiple types (OR logic) */
+  typeIds?: string[];
   /** Filter by terminal state */
   isTerminal?: boolean;
   /** Filter by has blockers */
@@ -156,6 +158,7 @@ interface TaskRow {
   state_id: string;
   priority: number;
   type_id: string | null;
+  type_ids_json: string | null;
   parent_task_id: string | null;
   position: string | null;
   list_position: string | null;
@@ -215,6 +218,7 @@ export interface PreparedTaskCreation {
   title: string;
   projectId: string;
   typeId: string | null;
+  typeIds: string[];
   parentTaskId: string | null;
   assigneeId: string | null;
   content: string | undefined;
@@ -282,7 +286,7 @@ export class TaskRepository {
       }
     }
 
-    // Validate type exists if provided
+    // Validate type exists if provided (single typeId)
     if (input.typeId) {
       const type = await this.adapter.get<{ id: string }>(
         'SELECT id FROM project_types WHERE project_id = ? AND id = ?',
@@ -290,6 +294,19 @@ export class TaskRepository {
       );
       if (!type) {
         throw new Error(`Type not found: ${input.typeId}`);
+      }
+    }
+
+    // Validate all types exist if typeIds provided
+    if (input.typeIds && input.typeIds.length > 0) {
+      for (const tid of input.typeIds) {
+        const type = await this.adapter.get<{ id: string }>(
+          'SELECT id FROM project_types WHERE project_id = ? AND id = ?',
+          [input.projectId, tid]
+        );
+        if (!type) {
+          throw new Error(`Type not found: ${tid}`);
+        }
       }
     }
 
@@ -319,6 +336,14 @@ export class TaskRepository {
     const contentText = input.content ?? '';
     const contentPreview = contentText ? extractSnippet(contentText, 200, false) : '';
 
+    // Resolve typeIds: explicit typeIds array takes precedence over typeId
+    const resolvedTypeIds = input.typeIds && input.typeIds.length > 0
+      ? input.typeIds
+      : input.typeId
+        ? [input.typeId]
+        : [];
+    const resolvedTypeId = resolvedTypeIds.length > 0 ? resolvedTypeIds[0]! : (input.typeId ?? null);
+
     return {
       id,
       sdId: project.sd_id,
@@ -327,7 +352,8 @@ export class TaskRepository {
       priority,
       title: input.title,
       projectId: input.projectId,
-      typeId: input.typeId ?? null,
+      typeId: resolvedTypeId,
+      typeIds: resolvedTypeIds,
       parentTaskId: input.parentTaskId ?? null,
       assigneeId: input.assigneeId ?? null,
       content: input.content,
@@ -363,15 +389,19 @@ export class TaskRepository {
     );
 
     // Insert task record (Kanban position is null until first added to board)
+    const typeIdsJson = prepared.typeIds.length > 1
+      ? JSON.stringify(prepared.typeIds)
+      : null;
     await this.adapter.exec(
-      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, parent_task_id, position, list_position, folder_list_position, assignee_id, created, modified)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, type_ids_json, parent_task_id, position, list_position, folder_list_position, assignee_id, created, modified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         prepared.id,
         prepared.projectId,
         prepared.stateId,
         prepared.priority,
         prepared.typeId,
+        typeIdsJson,
         prepared.parentTaskId,
         null,
         prepared.listPosition,
@@ -1209,6 +1239,12 @@ export class TaskRepository {
         conditions.push('t.type_id = ?');
         params.push(filter.typeId);
       }
+    }
+
+    if (filter.typeIds && filter.typeIds.length > 0) {
+      const placeholders = filter.typeIds.map(() => '?').join(', ');
+      conditions.push(`t.type_id IN (${placeholders})`);
+      params.push(...filter.typeIds);
     }
 
     if (filter.unassigned) {
@@ -2335,6 +2371,7 @@ export class TaskRepository {
         t.state_id,
         t.priority,
         t.type_id,
+        t.type_ids_json,
         t.parent_task_id,
         t.position,
         t.list_position,
@@ -2470,6 +2507,11 @@ export class TaskRepository {
       stateId: row.state_id,
       priority: row.priority as TaskPriority,
       typeId: row.type_id,
+      typeIds: row.type_ids_json
+        ? (JSON.parse(row.type_ids_json) as string[])
+        : row.type_id
+          ? [row.type_id]
+          : [],
       parentTaskId: row.parent_task_id,
       position: row.position !== null ? String(row.position) : null,
       listPosition: row.list_position !== null ? String(row.list_position) : null,
