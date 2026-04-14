@@ -240,6 +240,27 @@ describe('SettingsDialog', () => {
     });
   });
 
+  describe('Tab overflow', () => {
+    it('should use scrollable variant so Advanced and Keyboard Shortcuts tabs are not clipped', async () => {
+      const onClose = jest.fn();
+      render(
+        <TestWrapper>
+          <SettingsDialog open={true} onClose={onClose} themePreset="light" />
+        </TestWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('tablist')).toBeInTheDocument();
+      });
+
+      // The dialog has 9 tabs in Electron mode. Without variant="scrollable", MUI clips
+      // tabs that overflow the container width (Advanced and Keyboard Shortcuts go missing).
+      // MUI adds MuiTabs-scrollableX to the scroller div when variant="scrollable".
+      const scroller = screen.getByRole('tablist').parentElement;
+      expect(scroller).toHaveClass('MuiTabs-scrollableX');
+    });
+  });
+
   describe('Keyboard Shortcuts tab', () => {
     it('should include a Keyboard Shortcuts tab', async () => {
       const onClose = jest.fn();

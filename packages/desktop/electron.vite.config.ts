@@ -14,27 +14,53 @@ import type { Plugin } from 'vite';
  * That binding is set inside init_createTheme3/__esm, but the chunk never calls
  * init_createTheme3() before using it — so createTheme_default is undefined.
  *
- * Fix: detect the broken pattern on each request for each chunk, patch the
- * file ON DISK, then call next() so Vite serves it through its own pipeline.
- * This preserves Vite's version-hash URL transforms on all imports within the
- * chunk — critical for preventing duplicate React module instances.
+ * Two-layer fix:
+ *
+ * Layer 1 (disk patch): detect the broken pattern when the file exists on disk,
+ * patch it, then call next() so Vite serves the patched file through its own
+ * pipeline. This preserves Vite's ?v= version-hash URL transforms on all imports
+ * within the chunk — critical for preventing duplicate React module instances.
+ *
+ * Layer 2 (in-flight patch): intercept res.end() to patch the response body when
+ * Vite serves a freshly-optimized chunk directly from its in-memory optimizer
+ * result before writing to disk. This happens when the dep-optimizer cache is
+ * invalidated (e.g. after `pnpm install` adds a new package), and the renderer
+ * requests chunks while re-optimization is still running. The in-flight patch is
+ * safe because it only modifies module-level call order — never import specifiers —
+ * so Vite's ?v= hash transforms are already applied when our patch runs.
  *
  * Previous approach used res.end(patched) which bypassed Vite's pipeline, causing
  * the same chunk to be loaded twice (once without version hash via this middleware,
  * once with version hash via Vite's normal serving), producing two React copies.
+ * The in-flight layer avoids this: it fires AFTER Vite's pipeline has already
+ * applied ?v= transforms, so no duplicate-module issue arises.
  *
- * Note: We intentionally do NOT cache which chunks have been patched. If Vite
- * re-optimizes deps mid-session (e.g. on lazy dep discovery), chunks are
- * regenerated without the patch. The content-check below is idempotent —
- * already-patched chunks fail the `!content.includes('init_createTheme2')`
- * guard and are passed through unchanged.
+ * Idempotency: already-patched chunks (containing 'init_createTheme2') are passed
+ * through unchanged by both layers.
  */
 function fixMuiBoxInitOrderPlugin(): Plugin {
+  const BROKEN_IMPORT = 'createTheme_default2 as createTheme_default';
+  const PATCHED_MARKER = 'init_createTheme2';
+  const BROKEN_CALL = /^var defaultTheme = createTheme_default\(\);/m;
+
+  function tryPatch(content: string): string | null {
+    if (
+      content.includes(BROKEN_IMPORT) &&
+      !content.includes(PATCHED_MARKER) &&
+      BROKEN_CALL.test(content)
+    ) {
+      return content
+        .replace(/(\s+)(init_generateUtilityClasses,)/, '$1init_createTheme2,\n$1$2')
+        .replace(BROKEN_CALL, 'init_createTheme2();\nvar defaultTheme = createTheme_default();');
+    }
+    return null;
+  }
+
   return {
     name: 'fix-mui-box-init-order',
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
+      server.middlewares.use(function fixMuiBoxMiddleware(req, res, next) {
         const url = req.url;
         // Only handle .vite/deps/chunk-*.js requests
         if (!url?.match(/\/node_modules\/\.vite\/deps\/chunk-[^?.]+\.js/)) {
@@ -44,36 +70,59 @@ function fixMuiBoxInitOrderPlugin(): Plugin {
         const chunkName = url.replace(/\?.*$/, '').replace(/.*\//, '');
         const chunkPath = resolve(__dirname, 'node_modules', '.vite', 'deps', chunkName);
 
-        let content: string;
+        // Layer 1: patch disk file if it exists (fast path — covers the common case
+        // where optimization completed before this request arrived).
         try {
-          content = readFileSync(chunkPath, 'utf-8');
+          const disk = readFileSync(chunkPath, 'utf-8');
+          const patched = tryPatch(disk);
+          if (patched !== null) {
+            writeFileSync(chunkPath, patched, 'utf-8');
+            console.log(`[fix-mui-box-init-order] Patched ${chunkName} (disk)`);
+          }
         } catch {
-          return next();
+          // File not on disk yet — Layer 2 (in-flight) will handle it.
         }
 
-        // Detect the broken pattern:
-        //   - imports `createTheme_default2 as createTheme_default` (live binding)
-        //   - does NOT already have `init_createTheme2` called (idempotency guard)
-        //   - calls `createTheme_default()` at module level (not inside __esm)
-        if (
-          content.includes('createTheme_default2 as createTheme_default') &&
-          !content.includes('init_createTheme2') &&
-          /^var defaultTheme = createTheme_default\(\);/m.test(content)
-        ) {
-          const patched = content
-            // Add init_createTheme2 to the import block (before init_generateUtilityClasses)
-            .replace(/(\s+)(init_generateUtilityClasses,)/, '$1init_createTheme2,\n$1$2')
-            // Call it before the broken createTheme_default() usage
-            .replace(
-              /^var defaultTheme = createTheme_default\(\);/m,
-              'init_createTheme2();\nvar defaultTheme = createTheme_default();'
-            );
+        // Layer 2: intercept the response body so we can patch even when Vite
+        // serves the chunk directly from its in-memory optimizer result.
+        const origEnd = res.end.bind(res) as typeof res.end;
+        let fired = false;
 
-          // Write patch to disk so Vite serves the fixed content through its
-          // own pipeline (preserving version-hash transforms on imports).
-          writeFileSync(chunkPath, patched, 'utf-8');
-          console.log(`[fix-mui-box-init-order] Patched ${chunkName}`);
-        }
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (res as any).end = function (
+          data?: string | Buffer | Uint8Array,
+          encodingOrCb?: BufferEncoding | (() => void),
+          cb?: () => void
+        ): typeof res {
+          res.end = origEnd; // restore immediately to prevent re-entry
+          if (fired || !data) return origEnd(data as string, encodingOrCb as BufferEncoding, cb);
+          fired = true;
+
+          const str =
+            typeof data === 'string'
+              ? data
+              : Buffer.isBuffer(data)
+                ? data.toString('utf-8')
+                : Buffer.from(data as Uint8Array).toString('utf-8');
+
+          const patched = tryPatch(str);
+          if (patched !== null) {
+            console.log(`[fix-mui-box-init-order] Patched ${chunkName} (in-flight)`);
+            try {
+              writeFileSync(chunkPath, patched, 'utf-8');
+            } catch {
+              // Disk write failure is non-fatal; in-flight patch already applied.
+            }
+            const buf = Buffer.from(patched, 'utf-8');
+            if (res.getHeader('content-length')) {
+              res.setHeader('content-length', buf.byteLength);
+            }
+            const callback = typeof encodingOrCb === 'function' ? encodingOrCb : cb;
+            return origEnd(buf, callback as () => void);
+          }
+
+          return origEnd(data as string, encodingOrCb as BufferEncoding, cb);
+        };
 
         next();
       });

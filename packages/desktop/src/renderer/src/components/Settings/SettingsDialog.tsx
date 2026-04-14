@@ -215,7 +215,13 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       </DialogTitle>
       <DialogContent dividers>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <Tabs value={tabValue} onChange={handleTabChange} aria-label="settings tabs">
+          <Tabs
+            value={tabValue}
+            onChange={handleTabChange}
+            aria-label="settings tabs"
+            variant="scrollable"
+            scrollButtons="auto"
+          >
             {visibleTabs.map((tab, index) => (
               <Tab key={tab.label} label={tab.label} {...a11yProps(index)} />
             ))}
