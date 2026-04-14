@@ -105,6 +105,7 @@
     "@img/sharp-linux-x64": "0.34.5",
     "@img/sharp-win32-ia32": "0.34.5",
     "@img/sharp-win32-x64": "0.34.5",
+    "onnxruntime-node": "1.14.0",
     "sqlite-vec-darwin-arm64": "0.1.9",
     "sqlite-vec-darwin-x64": "0.1.9",
     "sqlite-vec-linux-x64": "0.1.9",

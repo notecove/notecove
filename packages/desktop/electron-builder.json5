@@ -65,6 +65,9 @@
     // Sharp requires libvips binaries to be unpacked and findable
     "node_modules/sharp/**/*",
     "node_modules/@img/**/*",
+    // onnxruntime-node bundles prebuilt binaries (.node + .dylib) that must be
+    // outside the asar so the OS loader and Electron's native-module resolver can find them
+    "node_modules/onnxruntime-node/**/*",
     // sqlite-vec platform packages contain a .dylib/.so that must be outside the asar
     // so that db.loadExtension() can load it at runtime
     "node_modules/sqlite-vec-darwin-arm64/**/*",
