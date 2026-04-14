@@ -399,6 +399,58 @@ describe('Note Edit Handlers', () => {
         })
       );
     });
+
+    it('broadcasts task:updated when note:updateTitle changes content for a task note', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'task-note-456';
+      const newTitle = 'Task Title';
+      const contentText = 'Task Title\nTask body content';
+      const mockNote = {
+        id: noteId,
+        title: 'Old Task Title',
+        sdId: 'test-sd',
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+      const mockTask = {
+        id: noteId,
+        title: newTitle,
+        sdId: 'test-sd',
+        folderId: null,
+        projectId: 'project-1',
+        projectSlugPrefix: 'TEST',
+        stateId: 'state-todo',
+        stateName: 'To Do',
+        priority: 3,
+        typeId: null,
+        typeName: null,
+        parentTaskId: null,
+        position: null,
+        listPosition: 'a0',
+        folderListPosition: null,
+        assigneeId: null,
+        deleted: false,
+        pinned: false,
+        created: 1000,
+        modified: 1000,
+        contentPreview: '',
+      };
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(mockTask),
+      });
+
+      await invokeHandler('note:updateTitle', mockEvent, noteId, newTitle, contentText);
+
+      const channels = mockSafeBroadcast.mock.calls.map((c) => c[0]);
+      expect(channels).toContain('task:updated');
+    });
   });
 
   describe('note:updateFolderListPosition', () => {

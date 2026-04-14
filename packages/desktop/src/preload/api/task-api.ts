@@ -368,4 +368,61 @@ export const taskApi = {
       ipcRenderer.removeListener('task:pinned', listener);
     };
   },
+
+  onMovedToProject: (
+    callback: (data: { task: TaskCache; oldProjectId: EntityId; newProjectId: EntityId }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { task: TaskCache; oldProjectId: EntityId; newProjectId: EntityId }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task:movedToProject', listener);
+    return () => {
+      ipcRenderer.removeListener('task:movedToProject', listener);
+    };
+  },
+
+  onBoardPositionChanged: (
+    callback: (data: {
+      taskId: EntityId;
+      projectId: EntityId;
+      boardId: string;
+      columnId: string;
+      position: number;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: {
+        taskId: EntityId;
+        projectId: EntityId;
+        boardId: string;
+        columnId: string;
+        position: number;
+      }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task:boardPositionChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('task:boardPositionChanged', listener);
+    };
+  },
+
+  onBoardPositionRemoved: (
+    callback: (data: { taskId: EntityId; boardId: string }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { taskId: EntityId; boardId: string }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task:boardPositionRemoved', listener);
+    return () => {
+      ipcRenderer.removeListener('task:boardPositionRemoved', listener);
+    };
+  },
 };

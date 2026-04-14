@@ -246,7 +246,7 @@ describe('POST /cli/tasks/:taskId/move-to-project', () => {
     expect(metadataArg).toHaveProperty('folderListPosition', null);
   });
 
-  it('broadcasts task:movedToProject and task:updated events', async () => {
+  it('broadcasts task:movedToProject and task:updated events (not task.modified)', async () => {
     const { ctx, mocks } = buildMockContext();
     setCLIServerContext(ctx);
 
@@ -259,8 +259,8 @@ describe('POST /cli/tasks/:taskId/move-to-project', () => {
 
     expect(res.statusCode).toBe(200);
     const broadcastCalls = mocks.broadcastToAll.mock.calls.map((c: unknown[]) => c[0]);
-    // task.modified replaces both task:movedToProject and task:updated in the new dot-syntax
-    expect(broadcastCalls).toContain('task.modified');
+    expect(broadcastCalls).toContain('task:updated');
+    expect(broadcastCalls).toContain('task:movedToProject');
   });
 
   it('returns 404 when task not found', async () => {

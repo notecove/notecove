@@ -1404,6 +1404,21 @@ declare global {
         getExposed: (sourceTaskId: string) => Promise<TaskCache[]>;
         togglePin: (taskId: string) => Promise<void>;
         onPinned: (callback: (data: { taskId: string; pinned: boolean }) => void) => () => void;
+        onMovedToProject: (
+          callback: (data: { task: TaskCache; oldProjectId: string; newProjectId: string }) => void
+        ) => () => void;
+        onBoardPositionChanged: (
+          callback: (data: {
+            taskId: string;
+            projectId: string;
+            boardId: string;
+            columnId: string;
+            position: number;
+          }) => void
+        ) => () => void;
+        onBoardPositionRemoved: (
+          callback: (data: { taskId: string; boardId: string }) => void
+        ) => () => void;
         setBoardPosition: (input: {
           taskId: string;
           projectId: string;

@@ -1329,7 +1329,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           folderId: updates.folderId,
         }
       );
-      broadcastToAll('task.modified', { task, projectId: task.projectId, updates });
+      // Broadcast to renderer via Electron IPC
+      broadcastToAll('task:updated', { task, projectId: task.projectId, updates });
+      if (updates.stateId !== undefined) {
+        broadcastToAll('task:stateChanged', {
+          task,
+          projectId: task.projectId,
+          newStateId: updates.stateId,
+        });
+      }
 
       // Emit smart folder membership delta events (best-effort)
       const ctx1314 = handlerContext;
@@ -1824,19 +1832,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           { type: 'task', id: newTask.id },
           { projectId: targetProject.id }
         );
-        broadcastToAll('task.modified', {
+        // Broadcast to renderer via Electron IPC
+        broadcastToAll('task:movedToProject', {
           task: newTask,
           oldProjectId,
           newProjectId: targetProject.id,
-          crossSD: true,
-          oldTaskId: existingTask.id,
         });
-        emitLocalEvent(
-          'task.modified',
-          { type: 'task', id: newTask.id },
-          { projectId: targetProject.id }
-        );
-        broadcastToAll('task.modified', { task: newTask });
+        broadcastToAll('task:updated', {
+          task: newTask,
+          projectId: newTask.projectId,
+          updates: {},
+        });
 
         return formatOneSingleTask(newTask);
       }
@@ -1874,17 +1880,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         { type: 'task', id: movedTask.id },
         { projectId: targetProject.id }
       );
-      broadcastToAll('task.modified', {
+      // Broadcast to renderer via Electron IPC
+      broadcastToAll('task:movedToProject', {
         task: movedTask,
         oldProjectId,
         newProjectId: targetProject.id,
       });
-      emitLocalEvent(
-        'task.modified',
-        { type: 'task', id: movedTask.id },
-        { projectId: movedTask.projectId }
-      );
-      broadcastToAll('task.modified', { task: movedTask });
+      broadcastToAll('task:updated', {
+        task: movedTask,
+        projectId: movedTask.projectId,
+        updates: {},
+      });
 
       // Broadcast to any affected children (none expected with preserveParent=true)
       if (affectedChildIds.length > 0) {
@@ -1895,7 +1901,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             { type: 'task', id: childTask.id },
             { projectId: childTask.projectId }
           );
-          broadcastToAll('task.modified', { task: childTask });
+          broadcastToAll('task:updated', { task: childTask, projectId: childTask.projectId });
         }
       }
 
@@ -2042,9 +2048,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           { type: 'task', id: updatedTask.id },
           { projectId: updatedTask.projectId }
         );
-        broadcastToAll('task.modified', {
+        // Broadcast to renderer via Electron IPC
+        broadcastToAll('task:updated', {
           task: updatedTask,
-          projectId: task.projectId,
+          projectId: updatedTask.projectId,
           updates: { content },
         });
       }
@@ -2692,11 +2699,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const warning = await taskRepo.addBlockingTask(taskId, blockingTaskId);
 
       emitLocalEvent('task.modified', { type: 'task', id: taskId }, { projectId: task.projectId });
-      broadcastToAll('task.modified', {
-        taskId,
-        relatedTaskId: blockingTaskId,
-        type: 'blocks',
-      });
+      // Broadcast to renderer via Electron IPC
+      const updatedTaskAfterBlocker = await taskRepo.getTask(taskId);
+      if (updatedTaskAfterBlocker) {
+        broadcastToAll('task:blockerAdded', {
+          taskId,
+          blockerTaskId: blockingTaskId,
+          task: updatedTaskAfterBlocker,
+        });
+        broadcastToAll('task:updated', {
+          task: updatedTaskAfterBlocker,
+          projectId: updatedTaskAfterBlocker.projectId,
+          updates: {},
+        });
+      }
 
       return { success: true, warning };
     } catch (error: unknown) {
@@ -2740,11 +2756,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await taskRepo.removeBlockingTask(taskId, blockerId);
 
       emitLocalEvent('task.modified', { type: 'task', id: taskId }, { projectId: task.projectId });
-      broadcastToAll('task.modified', {
-        taskId,
-        relatedTaskId: blockerId,
-        type: 'blocks',
-      });
+      // Broadcast to renderer via Electron IPC
+      const updatedTaskAfterBlockerRemove = await taskRepo.getTask(taskId);
+      if (updatedTaskAfterBlockerRemove) {
+        broadcastToAll('task:blockerRemoved', {
+          taskId,
+          blockerTaskId: blockerId,
+          task: updatedTaskAfterBlockerRemove,
+        });
+        broadcastToAll('task:updated', {
+          task: updatedTaskAfterBlockerRemove,
+          projectId: updatedTaskAfterBlockerRemove.projectId,
+          updates: {},
+        });
+      }
 
       return { success: true };
     } catch (error: unknown) {
@@ -2825,11 +2850,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       await taskRepo.addDiscoveredFrom(taskId, sourceTaskId);
 
       emitLocalEvent('task.modified', { type: 'task', id: taskId }, { projectId: task.projectId });
-      broadcastToAll('task.modified', {
-        taskId,
-        relatedTaskId: sourceTaskId,
-        type: 'discovered_from',
-      });
+      // Broadcast to renderer via Electron IPC
+      broadcastToAll('task:discoveredFromAdded', { taskId, sourceTaskId });
 
       return { success: true };
     } catch (error: unknown) {

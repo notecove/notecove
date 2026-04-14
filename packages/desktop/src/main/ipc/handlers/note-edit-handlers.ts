@@ -945,6 +945,8 @@ function handleUpdateTitle(ctx: HandlerContext) {
         const task = await taskRepo.getTask(noteId);
         if (task) {
           broadcastToAll('task.modified', { task });
+          // Also broadcast legacy colon-syntax channel so renderer hooks update live
+          broadcastToAll('task:updated', { task, projectId: task.projectId });
           emitLocalEvent(
             ctx.eventBus,
             'task.modified',

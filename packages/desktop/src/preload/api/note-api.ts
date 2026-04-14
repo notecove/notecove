@@ -333,9 +333,9 @@ export const noteApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('note.modified', listener);
+    ipcRenderer.on('note:moved', listener);
     return () => {
-      ipcRenderer.removeListener('note.modified', listener);
+      ipcRenderer.removeListener('note:moved', listener);
     };
   },
   onModifiedUpdated: (

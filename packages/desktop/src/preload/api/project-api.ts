@@ -212,9 +212,9 @@ export const projectApi = {
     ): void => {
       callback(data);
     };
-    ipcRenderer.on('project.modified', listener);
+    ipcRenderer.on('project:restored', listener);
     return () => {
-      ipcRenderer.removeListener('project.modified', listener);
+      ipcRenderer.removeListener('project:restored', listener);
     };
   },
 
