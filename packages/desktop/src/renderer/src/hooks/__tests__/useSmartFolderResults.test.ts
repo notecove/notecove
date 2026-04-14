@@ -20,9 +20,14 @@ const mockSmartFolderAPI = {
   onUpdated: jest.fn().mockReturnValue(noop),
 };
 
+const mockNoteAPI = {
+  onDeleted: jest.fn().mockReturnValue(noop),
+  onRestored: jest.fn().mockReturnValue(noop),
+};
+
 beforeAll(() => {
   Object.defineProperty(window, 'electronAPI', {
-    value: { smartFolder: mockSmartFolderAPI },
+    value: { smartFolder: mockSmartFolderAPI, note: mockNoteAPI },
     writable: true,
   });
 });
@@ -32,6 +37,8 @@ beforeEach(() => {
   mockSmartFolderAPI.get.mockResolvedValue(null);
   mockSmartFolderAPI.query.mockResolvedValue([]);
   mockSmartFolderAPI.onUpdated.mockReturnValue(noop);
+  mockNoteAPI.onDeleted.mockReturnValue(noop);
+  mockNoteAPI.onRestored.mockReturnValue(noop);
 });
 
 const mockSmartFolder = {
@@ -198,5 +205,77 @@ describe('useSmartFolderResults', () => {
 
     expect(result.current.items).toEqual([]);
     expect(result.current.smartFolder).toBeNull();
+  });
+
+  it('re-fetches when a note is deleted', async () => {
+    mockSmartFolderAPI.get.mockResolvedValue(mockSmartFolder);
+    mockSmartFolderAPI.query.mockResolvedValue(mockResults);
+
+    let capturedDeletedCallback: ((noteId: string) => void) | null = null;
+    mockNoteAPI.onDeleted.mockImplementation((cb: (noteId: string) => void) => {
+      capturedDeletedCallback = cb;
+      return noop;
+    });
+
+    renderHook(() => useSmartFolderResults('sf-1'));
+
+    await waitFor(() => {
+      expect(mockSmartFolderAPI.get).toHaveBeenCalledTimes(1);
+    });
+
+    // Simulate a note deletion
+    await act(async () => {
+      capturedDeletedCallback!('n-1');
+    });
+
+    await waitFor(() => {
+      expect(mockSmartFolderAPI.get).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('re-fetches when a note is restored', async () => {
+    mockSmartFolderAPI.get.mockResolvedValue(mockSmartFolder);
+    mockSmartFolderAPI.query.mockResolvedValue(mockResults);
+
+    let capturedRestoredCallback: ((noteId: string) => void) | null = null;
+    mockNoteAPI.onRestored.mockImplementation((cb: (noteId: string) => void) => {
+      capturedRestoredCallback = cb;
+      return noop;
+    });
+
+    renderHook(() => useSmartFolderResults('sf-1'));
+
+    await waitFor(() => {
+      expect(mockSmartFolderAPI.get).toHaveBeenCalledTimes(1);
+    });
+
+    // Simulate a note restore
+    await act(async () => {
+      capturedRestoredCallback!('n-1');
+    });
+
+    await waitFor(() => {
+      expect(mockSmartFolderAPI.get).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('cleans up note.onDeleted and note.onRestored subscriptions on unmount', async () => {
+    const unsubscribeDeleted = jest.fn();
+    const unsubscribeRestored = jest.fn();
+    mockNoteAPI.onDeleted.mockReturnValue(unsubscribeDeleted);
+    mockNoteAPI.onRestored.mockReturnValue(unsubscribeRestored);
+    mockSmartFolderAPI.get.mockResolvedValue(mockSmartFolder);
+    mockSmartFolderAPI.query.mockResolvedValue([]);
+
+    const { unmount } = renderHook(() => useSmartFolderResults('sf-1'));
+
+    await waitFor(() => {
+      expect(mockNoteAPI.onDeleted).toHaveBeenCalled();
+    });
+
+    unmount();
+
+    expect(unsubscribeDeleted).toHaveBeenCalled();
+    expect(unsubscribeRestored).toHaveBeenCalled();
   });
 });

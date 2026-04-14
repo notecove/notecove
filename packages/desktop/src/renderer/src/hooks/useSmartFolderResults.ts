@@ -57,7 +57,7 @@ export function useSmartFolderResults(smartFolderId: string | null) {
 
     void load();
 
-    const cleanup = window.electronAPI.smartFolder.onUpdated((data) => {
+    const cleanupSmartFolder = window.electronAPI.smartFolder.onUpdated((data) => {
       if (!isActive) return;
       if (data.smartFolderId !== undefined && data.smartFolderId !== smartFolderId) {
         // Update is for a different smart folder — ignore
@@ -72,9 +72,21 @@ export function useSmartFolderResults(smartFolderId: string | null) {
       void load();
     });
 
+    const cleanupNoteDeleted = window.electronAPI.note.onDeleted(() => {
+      if (!isActive) return;
+      void load();
+    });
+
+    const cleanupNoteRestored = window.electronAPI.note.onRestored(() => {
+      if (!isActive) return;
+      void load();
+    });
+
     return () => {
       isActive = false;
-      cleanup();
+      cleanupSmartFolder();
+      cleanupNoteDeleted();
+      cleanupNoteRestored();
     };
   }, [smartFolderId]);
 

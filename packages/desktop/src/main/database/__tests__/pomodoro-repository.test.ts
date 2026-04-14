@@ -46,7 +46,7 @@ describe('PomodoroRepository', () => {
 
       const sessions = await repository.getSessions(testSdId, 10);
       expect(sessions).toHaveLength(1);
-      expect(sessions[0]!).toEqual(session);
+      expect(sessions[0]).toEqual(session);
     });
 
     it('saves a short_break session', async () => {

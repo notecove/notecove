@@ -344,6 +344,56 @@ test.describe('Smart Folders', () => {
     await expect(page.getByText(/[1-9]\d* items?/)).toBeVisible({ timeout: 10000 });
   });
 
+  test('deleting a note while viewing a smart folder removes it from the list', async ({
+    page,
+  }) => {
+    await page.waitForSelector('text=Folders', { timeout: 15000 });
+
+    const sdId = await getFirstSdId(page);
+
+    // Create a note with a unique, identifiable title
+    const noteId = await page.evaluate(
+      async ({ sdId }) => {
+        const id = await window.electronAPI.note.create(sdId, null);
+        await window.electronAPI.note.updateTitle(
+          id,
+          'Smart Folder Delete Test Note',
+          'Content for smart folder delete test'
+        );
+        return id;
+      },
+      { sdId }
+    );
+
+    // Wait for the note title to be saved — no observable signal
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    // Create a smart folder that matches all items (will include the note)
+    const sfId = await createSmartFolderAndWait(page, sdId, 'Delete Test Folder');
+    void sfId;
+
+    // Navigate to the smart folder
+    await page.getByRole('button', { name: /Delete Test Folder/ }).click();
+
+    // Verify the note appears in the smart folder list
+    await expect(page.getByRole('button', { name: /Smart Folder Delete Test Note/ })).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Delete the note via the API (simulating deletion from any context)
+    await page.evaluate(
+      async ({ noteId }) => {
+        await window.electronAPI.note.delete(noteId);
+      },
+      { noteId }
+    );
+
+    // The note should be removed from the smart folder list without a manual refresh
+    await expect(
+      page.getByRole('button', { name: /Smart Folder Delete Test Note/ })
+    ).not.toBeVisible({ timeout: 10000 });
+  });
+
   test('duplicate a smart folder', async ({ page }) => {
     await page.waitForSelector('text=Folders', { timeout: 15000 });
 

@@ -35,11 +35,7 @@ function handleSaveSession(ctx: HandlerContext) {
 }
 
 function handleGetSessions(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    sdId: string,
-    limit?: number
-  ): Promise<PomodoroSession[]> => {
+  return (_event: IpcMainInvokeEvent, sdId: string, limit?: number): Promise<PomodoroSession[]> => {
     return ctx.database.getSessions(sdId, limit ?? 100);
   };
 }
