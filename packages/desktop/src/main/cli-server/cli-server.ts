@@ -820,6 +820,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       projectSlugPrefix: string;
       stateId?: string;
       typeId?: string;
+      typeIds?: string[];
       priority?: number;
       parentTaskId?: string;
       folderId?: string;
@@ -838,6 +839,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       projectSlugPrefix,
       stateId,
       typeId,
+      typeIds,
       priority,
       parentTaskId,
       folderId,
@@ -873,6 +875,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         projectId: string;
         stateId?: string;
         typeId?: string;
+        typeIds?: string[];
         priority?: TaskPriority;
         parentTaskId?: string;
         folderId?: string;
@@ -890,6 +893,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (typeId !== undefined) {
         const resolvedTypeId = await resolveTypeByNameOrId(project.id, typeId, projectRepo);
         input.typeId = resolvedTypeId !== undefined ? resolvedTypeId : typeId;
+      }
+      if (typeIds !== undefined && typeIds.length > 0) {
+        const resolvedTypeIds = await Promise.all(
+          typeIds.map(async (tid) => {
+            const resolved = await resolveTypeByNameOrId(project.id, tid, projectRepo);
+            return resolved !== undefined ? resolved : tid;
+          })
+        );
+        input.typeIds = resolvedTypeIds;
       }
       if (priority !== undefined && priority >= 1 && priority <= 5) {
         input.priority = priority as TaskPriority;
@@ -938,6 +950,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             stateId: prepared.stateId,
             priority: prepared.priority,
             typeId: prepared.typeId,
+            typeIds: prepared.typeIds,
             parentTaskId: prepared.parentTaskId,
             boardPositions: null,
             listPosition: prepared.listPosition,
@@ -4501,11 +4514,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           stateId: null,
           priority: null,
           typeId: null,
+          typeIds: [],
           parentTaskId: null,
           boardPositions: null,
           listPosition: null,
           folderListPosition: null,
-
           assigneeId: null,
         });
 

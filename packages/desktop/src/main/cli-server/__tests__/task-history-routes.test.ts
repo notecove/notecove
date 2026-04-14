@@ -151,6 +151,7 @@ describe('Task history CLI server routes', () => {
         stateId: task.stateId,
         priority: task.priority,
         typeId: null,
+        typeIds: [],
         parentTaskId: null,
         boardPositions: null,
         listPosition: task.listPosition,

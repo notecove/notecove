@@ -70,6 +70,7 @@ function makeTask(id: string, title: string, modified: number): TaskCache {
     isTerminal: false,
     typeName: null,
     typeId: null,
+    typeIds: [],
     priority: 3,
     parentTaskId: null,
     childCount: 0,

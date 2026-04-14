@@ -27,6 +27,7 @@ export interface TaskResponse {
   state?: TaskState;
   priority?: number;
   typeId?: string;
+  typeIds?: string[];
   typeName?: string;
   folderId?: string;
   folderPath?: string;
@@ -45,7 +46,7 @@ export interface TaskResponse {
 export interface CreateTaskOptions {
   project?: string;
   state?: string;
-  type?: string;
+  type?: string[];
   priority?: number;
   folder?: string;
   parent?: string;

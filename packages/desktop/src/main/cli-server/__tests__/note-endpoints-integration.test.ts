@@ -139,6 +139,7 @@ describe('Note Endpoints Integration (Phase 9.1.6)', () => {
         stateId: null,
         priority: null,
         typeId: null,
+        typeIds: [],
         parentTaskId: null,
         boardPositions: null,
         listPosition: null,

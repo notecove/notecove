@@ -162,6 +162,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
           stateId: null,
           priority: null,
           typeId: null,
+          typeIds: [],
           parentTaskId: null,
           boardPositions: null,
           listPosition: null,

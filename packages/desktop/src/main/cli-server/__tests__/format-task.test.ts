@@ -26,6 +26,7 @@ const mockTask: TaskCache = {
   stateId: 'doing',
   priority: 3,
   typeId: null,
+  typeIds: [],
   parentTaskId: null,
   position: null,
   listPosition: 'a0',

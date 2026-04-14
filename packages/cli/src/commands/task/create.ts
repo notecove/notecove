@@ -21,7 +21,7 @@ export function createCreateCommand() {
     .description('Create a new task')
     .argument('[title]', 'Task title')
     .option('--state <name>', 'State name')
-    .option('--type <type>', 'Task type ID')
+    .option('--type <type>', 'Task type ID (can be specified multiple times)', collect, [])
     .option('--priority <n>', 'Priority (1-5)', parseInt)
     .option('--folder <id>', 'Folder ID')
     .option('--parent <slug>', 'Parent task slug')
@@ -88,7 +88,7 @@ export function createCreateCommand() {
             title,
             projectSlugPrefix: projectSlug,
             stateId: options.state,
-            typeId: options.type,
+            typeIds: options.type && options.type.length > 0 ? options.type : undefined,
             priority: options.priority,
             folderId: options.folder,
             parentTaskId,

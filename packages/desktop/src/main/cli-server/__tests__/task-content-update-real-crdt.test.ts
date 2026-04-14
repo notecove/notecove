@@ -147,6 +147,7 @@ describe('PUT /cli/tasks/:taskId/content — real CRDT round-trip (disk persiste
         stateId: task.stateId,
         priority: task.priority,
         typeId: null,
+        typeIds: [],
         parentTaskId: null,
         boardPositions: null,
         listPosition: task.listPosition,

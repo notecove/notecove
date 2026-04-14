@@ -180,7 +180,7 @@ export class APIClient {
     title: string;
     projectSlugPrefix: string;
     stateId?: string;
-    typeId?: string;
+    typeIds?: string[];
     priority?: number;
     parentTaskId?: string;
     folderId?: string;
