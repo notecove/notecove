@@ -919,6 +919,39 @@ export enum MigrationResult {
 }
 
 /**
+ * A single Pomodoro session record
+ */
+export interface PomodoroSession {
+  /** Unique session ID */
+  id: string;
+  /** Storage directory this session belongs to */
+  sdId: string;
+  /** Unix timestamp (ms) when session started */
+  startTime: number;
+  /** Unix timestamp (ms) when session ended */
+  endTime: number;
+  /** Net words added across all notes during this session */
+  wordCount: number;
+  /** Type of session */
+  sessionType: 'work' | 'short_break' | 'long_break';
+}
+
+/**
+ * Pomodoro session operations
+ */
+export interface PomodoroOperations {
+  /**
+   * Save a completed Pomodoro session
+   */
+  saveSession(session: PomodoroSession): Promise<void>;
+
+  /**
+   * Get recent Pomodoro sessions for a storage directory, most recent first
+   */
+  getSessions(sdId: string, limit: number): Promise<PomodoroSession[]>;
+}
+
+/**
  * Complete database interface
  */
 export interface Database
@@ -937,7 +970,8 @@ export interface Database
     ProfilePresenceCacheOperations,
     ImageCacheOperations,
     AttachmentCacheOperations,
-    CommentCacheOperations {
+    CommentCacheOperations,
+    PomodoroOperations {
   /**
    * Get the underlying adapter
    */

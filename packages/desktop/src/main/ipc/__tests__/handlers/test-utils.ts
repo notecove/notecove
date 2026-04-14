@@ -164,6 +164,9 @@ export interface MockDatabase {
   getProjectRepository: jest.Mock;
   getBoardRepository: jest.Mock;
   getSmartFolderRepository: jest.Mock;
+  saveSession?: jest.Mock;
+  getSessions?: jest.Mock;
+  getTotalWordCount?: jest.Mock;
   getAdapter: jest.Mock;
   adapter: {
     exec: jest.Mock;
@@ -502,6 +505,8 @@ export function createMockDatabase(): MockDatabase {
     }),
     getAdapter: jest.fn().mockReturnValue(adapter),
     adapter,
+    saveSession: jest.fn().mockResolvedValue(undefined),
+    getSessions: jest.fn().mockResolvedValue([]),
   };
 }
 

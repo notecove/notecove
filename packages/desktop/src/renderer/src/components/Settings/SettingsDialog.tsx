@@ -31,6 +31,7 @@ import { CLIAuthSettings } from './CLIAuthSettings';
 import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
 import { AttachmentSettings } from './AttachmentSettings';
 import { BibTeXSettings } from './BibTeXSettings';
+import { PomodoroSettings } from './PomodoroSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
@@ -138,6 +139,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         label: 'BibTeX',
         electronOnly: true,
         component: <BibTeXSettings onOpenReferenceLibrary={onOpenReferenceLibrary} />,
+      },
+      {
+        label: 'Pomodoro',
+        electronOnly: false,
+        component: <PomodoroSettings />,
       },
       {
         label: 'Advanced',

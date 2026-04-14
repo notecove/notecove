@@ -14,11 +14,13 @@ export type { NumberFormat };
 
 export interface WordCountSettingsContextValue {
   showWordCount: boolean;
+  showFolderWordCount: boolean;
   includeSubfolders: boolean;
   showReadingTime: boolean;
   wpm: number;
   numberFormat: NumberFormat;
   setShowWordCount: (value: boolean) => Promise<void>;
+  setShowFolderWordCount: (value: boolean) => Promise<void>;
   setIncludeSubfolders: (value: boolean) => Promise<void>;
   setShowReadingTime: (value: boolean) => Promise<void>;
   setWpm: (value: number) => Promise<void>;
@@ -28,11 +30,13 @@ export interface WordCountSettingsContextValue {
 
 export const WordCountSettingsContext = createContext<WordCountSettingsContextValue>({
   showWordCount: false,
+  showFolderWordCount: true,
   includeSubfolders: false,
   showReadingTime: false,
   wpm: 200,
   numberFormat: 'system',
   setShowWordCount: async () => {},
+  setShowFolderWordCount: async () => {},
   setIncludeSubfolders: async () => {},
   setShowReadingTime: async () => {},
   setWpm: async () => {},
@@ -48,6 +52,7 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
   children,
 }) => {
   const [showWordCount, setShowWordCountState] = useState(false);
+  const [showFolderWordCount, setShowFolderWordCountState] = useState(true);
   const [includeSubfolders, setIncludeSubfoldersState] = useState(false);
   const [showReadingTime, setShowReadingTimeState] = useState(false);
   const [wpm, setWpmState] = useState(200);
@@ -61,9 +66,10 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
     }
 
     try {
-      const [enabledVal, subfoldersVal, readingTimeVal, wpmVal, numberFormatVal] =
+      const [enabledVal, folderVal, subfoldersVal, readingTimeVal, wpmVal, numberFormatVal] =
         await Promise.all([
           window.electronAPI.appState.get('wordCountEnabled'),
+          window.electronAPI.appState.get('wordCountShowFolderCount'),
           window.electronAPI.appState.get('wordCountIncludeSubfolders'),
           window.electronAPI.appState.get('wordCountShowReadingTime'),
           window.electronAPI.appState.get('wordCountWpm'),
@@ -71,6 +77,8 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
         ]);
 
       setShowWordCountState(enabledVal === 'true');
+      // Default folder count to true (null means not yet set)
+      setShowFolderWordCountState(folderVal !== 'false');
       setIncludeSubfoldersState(subfoldersVal === 'true');
       setShowReadingTimeState(readingTimeVal === 'true');
       setWpmState(wpmVal !== null ? parseInt(wpmVal, 10) || 200 : 200);
@@ -87,6 +95,18 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
+
+  const setShowFolderWordCount = useCallback(async (value: boolean): Promise<void> => {
+    setShowFolderWordCountState(value);
+
+    if (!isElectron()) return;
+
+    try {
+      await window.electronAPI.appState.set('wordCountShowFolderCount', value ? 'true' : 'false');
+    } catch (err) {
+      console.error('Failed to save word count show folder count setting:', err);
+    }
+  }, []);
 
   const setShowWordCount = useCallback(async (value: boolean): Promise<void> => {
     setShowWordCountState(value);
@@ -152,11 +172,13 @@ export const WordCountSettingsProvider: React.FC<WordCountSettingsProviderProps>
     <WordCountSettingsContext.Provider
       value={{
         showWordCount,
+        showFolderWordCount,
         includeSubfolders,
         showReadingTime,
         wpm,
         numberFormat,
         setShowWordCount,
+        setShowFolderWordCount,
         setIncludeSubfolders,
         setShowReadingTime,
         setWpm,

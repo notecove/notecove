@@ -70,6 +70,7 @@ import {
 } from './smart-folder-handlers';
 import { registerReferenceHandlers, unregisterReferenceHandlers } from './reference-handlers';
 import { registerBibtexHandlers, unregisterBibtexHandlers } from './bibtex-handlers';
+import { registerPomodoroHandlers, unregisterPomodoroHandlers } from './pomodoro-handlers';
 import { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
 import type { SqliteDatabase } from '../../database';
 
@@ -260,6 +261,7 @@ export class IPCHandlers {
     registerSmartFolderHandlers(this.ctx);
     registerReferenceHandlers(this.ctx);
     registerBibtexHandlers(this.ctx);
+    registerPomodoroHandlers(this.ctx);
   }
 
   /**
@@ -292,5 +294,6 @@ export class IPCHandlers {
     unregisterSmartFolderHandlers();
     unregisterReferenceHandlers();
     unregisterBibtexHandlers();
+    unregisterPomodoroHandlers();
   }
 }

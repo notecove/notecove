@@ -9,6 +9,7 @@ import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsCont
 import { WordCountSettingsProvider } from '../../../contexts/WordCountSettingsContext';
 import { SpellcheckSettingsProvider } from '../../../contexts/SpellcheckSettingsContext';
 import { OutlineTocSettingsProvider } from '../../../contexts/OutlineTocSettingsContext';
+import { PomodoroSettingsProvider } from '../../../contexts/PomodoroSettingsContext';
 import type { ThemePresetId } from '../../../themePresets';
 
 // Mock window.electronAPI
@@ -53,6 +54,10 @@ beforeEach(() => {
     if (key === 'wordCountNumberFormat') return Promise.resolve('system');
     if (key === 'spellcheckEnabled') return Promise.resolve('true');
     if (key === 'showOutlineToc') return Promise.resolve('true');
+    if (key === 'pomodoroEnabled') return Promise.resolve('true');
+    if (key === 'pomodoroWorkDuration') return Promise.resolve('25');
+    if (key === 'pomodoroShortBreakDuration') return Promise.resolve('5');
+    if (key === 'pomodoroLongBreakDuration') return Promise.resolve('15');
     return Promise.resolve(null);
   });
 });
@@ -63,9 +68,11 @@ function renderWithProvider(themePreset: ThemePresetId = 'light') {
     <SpellcheckSettingsProvider>
       <CheckboxSettingsProvider>
         <WordCountSettingsProvider>
-          <OutlineTocSettingsProvider>
-            <AppearanceSettings themePreset={themePreset} />
-          </OutlineTocSettingsProvider>
+          <PomodoroSettingsProvider>
+            <OutlineTocSettingsProvider>
+              <AppearanceSettings themePreset={themePreset} />
+            </OutlineTocSettingsProvider>
+          </PomodoroSettingsProvider>
         </WordCountSettingsProvider>
       </CheckboxSettingsProvider>
     </SpellcheckSettingsProvider>

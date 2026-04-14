@@ -15,12 +15,14 @@ const makeWordCountContext = (
   overrides: Partial<WordCountSettingsContextValue> = {}
 ): WordCountSettingsContextValue => ({
   showWordCount: false,
+  showFolderWordCount: true,
   includeSubfolders: false,
   showReadingTime: false,
   wpm: 200,
   numberFormat: 'system',
   isLoading: false,
   setShowWordCount: jest.fn(),
+  setShowFolderWordCount: jest.fn(),
   setIncludeSubfolders: jest.fn(),
   setShowReadingTime: jest.fn(),
   setWpm: jest.fn(),

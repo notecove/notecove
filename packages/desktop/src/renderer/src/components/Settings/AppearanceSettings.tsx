@@ -26,6 +26,7 @@ import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { useWordCountSettings, type NumberFormat } from '../../contexts/WordCountSettingsContext';
 import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
+import { usePomodoroSettings } from '../../contexts/PomodoroSettingsContext';
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
 
@@ -48,17 +49,21 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
 
   const {
     showWordCount,
+    showFolderWordCount,
     includeSubfolders,
     showReadingTime,
     wpm,
     numberFormat,
     setShowWordCount,
+    setShowFolderWordCount,
     setIncludeSubfolders,
     setShowReadingTime,
     setWpm,
     setNumberFormat,
     isLoading: wordCountLoading,
   } = useWordCountSettings();
+
+  const { pomodoroEnabled, setPomodoroEnabled, isLoading: pomodoroLoading } = usePomodoroSettings();
 
   const {
     spellcheckEnabled,
@@ -103,6 +108,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
 
   const handleShowWordCountToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     void setShowWordCount(event.target.checked);
+  };
+
+  const handleShowFolderWordCountToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void setShowFolderWordCount(event.target.checked);
+  };
+
+  const handlePomodoroEnabledToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    void setPomodoroEnabled(event.target.checked);
   };
 
   const handleIncludeSubfoldersToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -336,7 +349,22 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
         />
 
         <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
-          Display current note word count (and folder total in folder view) in the status bar
+          Display current note word count in the status bar
+        </Typography>
+
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showFolderWordCount}
+              onChange={handleShowFolderWordCountToggle}
+              disabled={wordCountLoading}
+            />
+          }
+          label="Show word count for current folder"
+        />
+
+        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+          Display total word count for the current folder in the status bar (in folder view)
         </Typography>
 
         <FormControlLabel
@@ -416,6 +444,30 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
             Thousands separator style for word counts and document statistics
           </Typography>
         </Box>
+      </Box>
+
+      <Divider sx={{ my: 2 }} />
+
+      {/* Pomodoro */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 2 }}>
+        <Typography variant="subtitle2" gutterBottom>
+          Pomodoro Timer
+        </Typography>
+
+        <FormControlLabel
+          control={
+            <Switch
+              checked={pomodoroEnabled}
+              onChange={handlePomodoroEnabledToggle}
+              disabled={pomodoroLoading}
+            />
+          }
+          label="Show Pomodoro timer"
+        />
+
+        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+          Display the Pomodoro timer widget in the status bar
+        </Typography>
       </Box>
 
       <Divider sx={{ my: 2 }} />

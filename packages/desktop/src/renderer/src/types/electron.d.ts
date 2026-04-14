@@ -8,7 +8,11 @@
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
-import type { PollingGroupStoredSettings, PollingGroupStatus } from '@notecove/shared';
+import type {
+  PollingGroupStoredSettings,
+  PollingGroupStatus,
+  PomodoroSession,
+} from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 import type { UnifiedSearchResult } from '@notecove/shared';
 import type { CrossRefResult } from '../../../preload/types/bibtex-types';
@@ -274,6 +278,7 @@ declare global {
           folderId: string,
           includeSubfolders: boolean
         ) => Promise<number>;
+        getTotalWordCount: (sdId: string) => Promise<number>;
         onUpdated: (callback: (noteId: string, update: Uint8Array) => void) => () => void;
         onMetadataUpdated: (
           callback: (note: {
@@ -1610,6 +1615,11 @@ declare global {
       fileSizeSettings: {
         get: () => Promise<{ warnMB: number; maxMB: number }>;
         set: (settings: { warnMB?: number; maxMB?: number }) => Promise<void>;
+      };
+
+      pomodoro: {
+        saveSession: (session: PomodoroSession) => Promise<void>;
+        getSessions: (sdId: string, limit?: number) => Promise<PomodoroSession[]>;
       };
     };
   }

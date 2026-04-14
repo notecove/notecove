@@ -37,15 +37,18 @@ const makeContextValue = (
     showReadingTime?: boolean;
     wpm?: number;
     numberFormat?: 'system' | 'commas' | 'periods';
+    showFolderWordCount?: boolean;
   } = {}
 ) => ({
   showWordCount,
+  showFolderWordCount: overrides.showFolderWordCount ?? true,
   includeSubfolders,
   showReadingTime: overrides.showReadingTime ?? false,
   wpm: overrides.wpm ?? 200,
   numberFormat: overrides.numberFormat ?? 'system',
   isLoading,
   setShowWordCount: jest.fn(),
+  setShowFolderWordCount: jest.fn(),
   setIncludeSubfolders: jest.fn(),
   setShowReadingTime: jest.fn(),
   setWpm: jest.fn(),

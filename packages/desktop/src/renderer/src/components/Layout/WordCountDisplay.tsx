@@ -30,8 +30,14 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
   folderId,
   isProjectView,
 }) => {
-  const { showWordCount, includeSubfolders, showReadingTime, wpm, numberFormat } =
-    useWordCountSettings();
+  const {
+    showWordCount,
+    showFolderWordCount,
+    includeSubfolders,
+    showReadingTime,
+    wpm,
+    numberFormat,
+  } = useWordCountSettings();
   const [noteWordCount, setNoteWordCount] = useState<number | null>(null);
   const [folderWordCount, setFolderWordCount] = useState<number | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,7 +92,7 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
 
       // Refresh folder word count for any note update — the changed note might
       // be in our folder (local edit or remote sync from another instance)
-      if (sdId && folderId && !isProjectView) {
+      if (showFolderWordCount && sdId && folderId && !isProjectView) {
         if (folderDebounceTimer.current !== null) {
           clearTimeout(folderDebounceTimer.current);
         }
@@ -113,11 +119,19 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
         folderDebounceTimer.current = null;
       }
     };
-  }, [showWordCount, noteId, sdId, folderId, isProjectView, includeSubfolders]);
+  }, [
+    showWordCount,
+    showFolderWordCount,
+    noteId,
+    sdId,
+    folderId,
+    isProjectView,
+    includeSubfolders,
+  ]);
 
   // Fetch folder word count when relevant
   useEffect(() => {
-    if (!showWordCount || !noteId || !sdId || !folderId || isProjectView) {
+    if (!showWordCount || !showFolderWordCount || !noteId || !sdId || !folderId || isProjectView) {
       setFolderWordCount(null);
       return;
     }
@@ -144,7 +158,15 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [showWordCount, noteId, sdId, folderId, isProjectView, includeSubfolders]);
+  }, [
+    showWordCount,
+    showFolderWordCount,
+    noteId,
+    sdId,
+    folderId,
+    isProjectView,
+    includeSubfolders,
+  ]);
 
   if (!showWordCount || !noteId || !sdId) return null;
 
@@ -155,7 +177,7 @@ export const WordCountDisplay: React.FC<WordCountDisplayProps> = ({
     noteText = `${formattedCount} words${readingTimePart}`;
   }
   const folderText =
-    !isProjectView && folderId && folderWordCount !== null
+    showFolderWordCount && !isProjectView && folderId && folderWordCount !== null
       ? ` | ${formatNumber(folderWordCount, numberFormat)} in folder`
       : '';
 

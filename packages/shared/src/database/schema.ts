@@ -645,7 +645,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 40;
+export const SCHEMA_VERSION = 41;
 
 /**
  * SQL schema definitions
@@ -1581,4 +1581,22 @@ export const SCHEMA_SQL = {
    * v40 migration: Add citation_style column to storage_dirs
    */
   citationStyleMigration: `ALTER TABLE storage_dirs ADD COLUMN citation_style TEXT;`,
+
+  /**
+   * Pomodoro sessions table (v41)
+   * Stores completed Pomodoro work/break sessions with word count data.
+   */
+  pomodoroSessions: `
+    CREATE TABLE IF NOT EXISTS pomodoro_sessions (
+      id TEXT PRIMARY KEY,
+      sd_id TEXT NOT NULL,
+      start_time INTEGER NOT NULL,
+      end_time INTEGER NOT NULL,
+      word_count INTEGER NOT NULL DEFAULT 0,
+      session_type TEXT NOT NULL CHECK(session_type IN ('work', 'short_break', 'long_break'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_pomodoro_sessions_sd_id ON pomodoro_sessions(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_pomodoro_sessions_start_time ON pomodoro_sessions(start_time DESC);
+  `,
 };

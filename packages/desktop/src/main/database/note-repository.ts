@@ -1107,6 +1107,16 @@ export class NoteRepository {
     return rows.map((r) => r.content_text ?? '');
   }
 
+  async getAllNoteContentTextsBySd(sdId: string): Promise<string[]> {
+    const rows = await this.adapter.all<{ content_text: string }>(
+      `SELECT notes.content_text FROM notes
+       LEFT JOIN tasks ON tasks.note_id = notes.id
+       WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL`,
+      [sdId]
+    );
+    return rows.map((r) => r.content_text ?? '');
+  }
+
   private mapNoteListRow(row: {
     id: string;
     title: string;

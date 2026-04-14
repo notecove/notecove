@@ -41,6 +41,7 @@ import { smartFolderApi } from './api/smart-folder-api';
 import { referenceApi } from './api/reference-api';
 import { bibtexApi } from './api/bibtex-api';
 import { updateApi } from './api/update-api';
+import { pomodoroApi } from './api/pomodoro-api';
 
 // Expose IPC API to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -181,6 +182,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Auto-update operations
   update: updateApi,
+
+  // Pomodoro timer operations
+  pomodoro: pomodoroApi,
 
   // File system utilities
   // getPathForFile: returns the native FS path for a dropped File object (Electron 32+)

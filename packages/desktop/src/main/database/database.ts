@@ -57,6 +57,7 @@ import { SmartFolderSyncStateRepository } from './smart-folder-sync-state-reposi
 import { SmartFolderRepository } from './smart-folder-repository';
 import { ReferenceRepository } from './reference-repository';
 import { ReferenceSyncStateRepository } from './reference-sync-state-repository';
+import { PomodoroRepository } from './pomodoro-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -84,6 +85,7 @@ export class SqliteDatabase implements Database {
   private readonly smartFolderRepo: SmartFolderRepository;
   private readonly referenceRepo: ReferenceRepository;
   private readonly referenceSyncStateRepo: ReferenceSyncStateRepository;
+  private readonly pomodoroRepo: PomodoroRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -111,6 +113,7 @@ export class SqliteDatabase implements Database {
     this.smartFolderRepo = new SmartFolderRepository(adapter);
     this.referenceRepo = new ReferenceRepository(adapter);
     this.referenceSyncStateRepo = new ReferenceSyncStateRepository(adapter);
+    this.pomodoroRepo = new PomodoroRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -892,5 +895,20 @@ export class SqliteDatabase implements Database {
    */
   getReferenceSyncStateRepository(): ReferenceSyncStateRepository {
     return this.referenceSyncStateRepo;
+  }
+
+  // ===========================================================================
+  // PomodoroOperations
+  // ===========================================================================
+
+  async saveSession(session: import('@notecove/shared').PomodoroSession): Promise<void> {
+    return this.pomodoroRepo.saveSession(session);
+  }
+
+  async getSessions(
+    sdId: string,
+    limit: number
+  ): Promise<import('@notecove/shared').PomodoroSession[]> {
+    return this.pomodoroRepo.getSessions(sdId, limit);
   }
 }

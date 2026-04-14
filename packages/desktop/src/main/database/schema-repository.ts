@@ -150,6 +150,9 @@ export class SchemaRepository {
     // References (v38)
     await this.adapter.exec(SCHEMA_SQL.referenceSyncState);
     await this.adapter.exec(SCHEMA_SQL.references);
+
+    // Pomodoro sessions (v41)
+    await this.adapter.exec(SCHEMA_SQL.pomodoroSessions);
   }
 
   /**
@@ -347,6 +350,11 @@ export class SchemaRepository {
     // Migration v39 -> v40: Add citation_style column to storage_dirs
     if (fromVersion < 40) {
       await this.migrateToVersion40();
+    }
+
+    // Migration v40 -> v41: Add pomodoro_sessions table
+    if (fromVersion < 41) {
+      await this.migrateToVersion41();
     }
   }
 
@@ -1208,6 +1216,15 @@ export class SchemaRepository {
 
     await this.recordVersion(40, 'Added citation_style column to storage_dirs');
     console.log('[Database] Migration to v40 complete');
+  }
+
+  private async migrateToVersion41(): Promise<void> {
+    console.log('[Database] Migrating to v41: Adding pomodoro_sessions table');
+
+    await this.adapter.exec(SCHEMA_SQL.pomodoroSessions);
+
+    await this.recordVersion(41, 'Added pomodoro_sessions table for Pomodoro timer history');
+    console.log('[Database] Migration to v41 complete');
   }
 
   // ===========================================================================

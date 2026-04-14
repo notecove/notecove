@@ -195,6 +195,9 @@ export const noteApi = {
       includeSubfolders
     ) as Promise<number>,
 
+  getTotalWordCount: (sdId: string): Promise<number> =>
+    ipcRenderer.invoke('note:getTotalWordCount', sdId) as Promise<number>,
+
   // Event listeners
   onUpdated: (callback: (noteId: string, update: Uint8Array) => void): (() => void) => {
     const listener = (
