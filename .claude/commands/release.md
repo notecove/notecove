@@ -10,6 +10,7 @@ allowed-tools:
   - Bash(nc_canary=1 ls *)
   - Bash(nc_canary=1 node -p *)
   - Bash(nc_canary=1 node -e *)
+  - Bash(nc_canary=1 open *)
 ---
 
 # NoteCove Release Skill
@@ -35,17 +36,17 @@ nc_canary=1 git branch --list 'release/*' --sort=-creatordate
 nc_canary=1 git describe --tags --abbrev=0 2>/dev/null || echo "(no tags)"
 
 # Check for existing release artifacts
-nc_canary=1 ls packages/desktop/release/ 2>/dev/null || echo "(no release dir)"
+nc_canary=1 ls desktop-release/ 2>/dev/null || echo "(no release dir)"
 ```
 
 Based on the output, classify state as one of:
 
-| State                           | Condition                                                                    |
-| ------------------------------- | ---------------------------------------------------------------------------- |
-| **A: No release in progress**   | No `release/*` branch                                                        |
-| **B: Branch cut, no artifacts** | `release/vX.Y.Z` branch exists, no artifacts dir for that version            |
-| **C: Built, not deployed**      | `release/vX.Y.Z` branch + artifacts in `packages/desktop/release/{version}/` |
-| **D: Ready to finalize**        | All of C, plus verify with user that deploy is complete                      |
+| State                           | Condition                                                           |
+| ------------------------------- | ------------------------------------------------------------------- |
+| **A: No release in progress**   | No `release/*` branch                                               |
+| **B: Branch cut, no artifacts** | `release/vX.Y.Z` branch exists, no artifacts dir for that version   |
+| **C: Built, not deployed**      | `release/vX.Y.Z` branch + artifacts in `desktop-release/{version}/` |
+| **D: Ready to finalize**        | All of C, plus verify with user that deploy is complete             |
 
 **If `$ARGUMENTS` is present** → assume state A (user wants to cut a new release), but warn if a release branch already exists.
 
@@ -255,6 +256,40 @@ If any of the bolded critical fuses (`EnableNodeOptionsEnvironmentVariable`, `En
 
 For reference, see `ADR/security/electron-hardening.md` for rationale on each fuse.
 
+### 1.7.6 Run the production binary and smoke-test
+
+After fuse verification passes, launch the built app and verify it works before committing.
+
+**Step 1: Launch the app**
+
+Reuse the `.app` path found in step 1.7.5:
+
+```bash
+nc_canary=1 open "/path/to/NoteCove.app"
+```
+
+Tell the user: **"The app is launching — wait for it to fully load before going through the checklist."** (`open` returns immediately; the app may still be starting.)
+
+**Step 2: Smoke-test checklist**
+
+Ask the user to verify each item:
+
+- [ ] App launches without crash
+- [ ] Profile loads / data appears
+- [ ] Can open or create a note
+- [ ] Sync indicator is visible
+- [ ] No error dialogs on startup
+
+**Step 3: Confirm**
+
+**Ask: "Does the app pass the smoke test? (yes/no)"**
+
+If **no**: abort the release. Do not proceed to step 1.8. Ask the user to investigate and re-run the build.
+
+If **yes**: continue.
+
+---
+
 ### 1.8 Commit version bump and changelog
 
 `release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now (this includes both the version bump and the changelog written in step 1.6):
@@ -279,7 +314,7 @@ If there are no done tickets to include, skip this step.
 Show:
 
 1. Changelog file created: `website/src/content/changelog/v{NEW_VERSION}.md`
-2. Artifact list: `ls -lh packages/desktop/release/{NEW_VERSION}/`
+2. Artifact list: `ls -lh desktop-release/{NEW_VERSION}/`
 3. Next step: run `/release` (no args) to deploy
 
 **Wait for user to review before finishing Mode 1.**
@@ -300,10 +335,10 @@ Extract version from branch name (e.g. `release/v0.4.0` → `0.4.0`).
 
 ### 2.2 Verify artifacts
 
-Check that all expected artifacts are present in `packages/desktop/release/{VERSION}/`:
+Check that all expected artifacts are present in `desktop-release/{VERSION}/`:
 
 ```bash
-nc_canary=1 ls -lh packages/desktop/release/{VERSION}/
+nc_canary=1 ls -lh desktop-release/{VERSION}/
 ```
 
 Required files (fail if any are missing):

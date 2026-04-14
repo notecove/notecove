@@ -1273,7 +1273,7 @@ async function setTaskBoardPosition(
 
 // ==================== Reference Helpers ====================
 
-export interface ReferenceCacheResult {
+interface ReferenceCacheResult {
   id: string;
   sdId: string;
   citekey: string;
@@ -1292,7 +1292,7 @@ export interface ReferenceCacheResult {
   deleted: boolean;
 }
 
-export interface CreateReferenceOptions {
+interface CreateReferenceOptions {
   sdId: string;
   citekey: string;
   title: string;

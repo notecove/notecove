@@ -74,14 +74,6 @@ export function invalidateCitekeyCache(citekey: string): void {
   citekeyCache.delete(citekey);
 }
 
-/**
- * Clear the entire citekey cache.
- * Call this when the active SD changes.
- */
-export function clearCitekeyCache(): void {
-  citekeyCache.clear();
-}
-
 // ─── Async lookup ─────────────────────────────────────────────────────────────
 
 async function fetchCitekeyData(citekey: string, view: EditorView | null): Promise<void> {
