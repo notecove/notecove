@@ -202,6 +202,7 @@ struct SyncProgress: Equatable {
 /// Background sync service that monitors iCloud files and populates the database
 /// This ensures the UI always reads from the fast database, never blocking on file I/O
 @MainActor
+// swiftlint:disable type_body_length
 final class BackgroundSyncService: ObservableObject {
     static let shared = BackgroundSyncService()
 
@@ -455,6 +456,9 @@ final class BackgroundSyncService: ObservableObject {
         // Start polling group and full repoll timers
         startPollingGroupTimer()
         startFullRepollTimer()
+
+        // Reconcile after timers start — catches items missed during fullSync (mirrors incrementalSync).
+        Task { await self.reconcile() }
 
         #if DEBUG
         let totalMs = (CFAbsoluteTimeGetCurrent() - tTotal) * 1000
@@ -2291,15 +2295,15 @@ final class BackgroundSyncService: ObservableObject {
         projectSlugPrefixes: inout [String: String],
         projectTaskIds: inout [String: [String]]
     ) async throws {
-        // Trigger iCloud downloads for any pending files in this task's logs dir
+        // Pending iCloud downloads → nil projectId from CRDT → FK violation in saveTask.
+        // Return early; polling group retries when downloads complete.
         let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
         let logsDir = taskDir.appendingPathComponent("logs")
-        if FileManager.default.fileExists(atPath: logsDir.path) {
-            let pending = iCloudFileHelper.pendingDownloadCount(in: logsDir)
-            if pending > 0 {
-                iCloudFileHelper.startDownloadingDirectory(logsDir)
-                // Still try to load what we have — polling will retry later
-            }
+        if FileManager.default.fileExists(atPath: logsDir.path),
+           iCloudFileHelper.pendingDownloadCount(in: logsDir) > 0 {
+            iCloudFileHelper.startDownloadingDirectory(logsDir)
+            addToPollingGroup(itemId: taskId, itemType: "task", sdId: sdId, reason: "iCloud downloads pending during fullSync")
+            return
         }
 
         // Extract task metadata from CRDT using explicit SD URL
@@ -2435,6 +2439,15 @@ final class BackgroundSyncService: ObservableObject {
 
             for (index, taskId) in missingTaskIds.enumerated() {
                 do {
+                    // Skip tasks with pending iCloud downloads (nil projectId → FK violation).
+                    let taskLogsDir = await crdtManager.getTaskLogsDirectory(taskId: taskId, sdURL: sdURL)
+                    if FileManager.default.fileExists(atPath: taskLogsDir.path),
+                       iCloudFileHelper.pendingDownloadCount(in: taskLogsDir) > 0 {
+                        iCloudFileHelper.startDownloadingDirectory(taskLogsDir)
+                        addToPollingGroup(itemId: taskId, itemType: "task", sdId: sdId, reason: "iCloud downloads pending during reconcile")
+                        continue
+                    }
+
                     let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL)
                     var task = NCTask(from: result.taskInfo, sdId: sdId)
 
@@ -2442,7 +2455,7 @@ final class BackgroundSyncService: ObservableObject {
                     // project_id is NOT NULL in schema; FK constraint would fail otherwise.
                     if let projectId = result.taskInfo.projectId {
                         guard projectSlugPrefixes[projectId] != nil else {
-                            NSLog("[Reconciliation] Skipping task %@ — project %@ not in DB yet", taskId, projectId)
+                            addToPollingGroup(itemId: taskId, itemType: "task", sdId: sdId, reason: "project not yet in DB during reconcile")
                             continue
                         }
                     } else {
@@ -2861,4 +2874,4 @@ extension BackgroundSyncService {
 
         NSLog("✅ [BackgroundSyncService] Synced %d/%d tasks for non-active SD %@", syncedCount, taskIds.count, sdId)
     }
-}
+} // swiftlint:enable type_body_length

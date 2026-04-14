@@ -12400,6 +12400,212 @@ ${err2.toString()}`);
     tempDoc.destroy();
     return title;
   }
+  function insertParagraph(noteId, text2) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.doc.transact(() => {
+      const paragraph = new YXmlElement("paragraph");
+      const textNode = new YXmlText();
+      textNode.insert(0, text2);
+      paragraph.insert(0, [textNode]);
+      noteDoc.content.insert(0, [paragraph]);
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return uint8ArrayToBase64(update);
+  }
+  function extractContentAsHTML(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const content = noteDoc.content;
+    const convertToHTML = (elem) => {
+      if (elem instanceof YXmlText) {
+        let text2 = String(elem.toString());
+        const attrs2 = elem.getAttributes();
+        if (attrs2.bold) text2 = `<strong>${text2}</strong>`;
+        if (attrs2.italic) text2 = `<em>${text2}</em>`;
+        if (attrs2.underline) text2 = `<u>${text2}</u>`;
+        if (attrs2.strike) text2 = `<s>${text2}</s>`;
+        if (attrs2.code) text2 = `<code>${text2}</code>`;
+        return text2;
+      }
+      const tagName = elem.nodeName;
+      const attrs = elem.getAttributes();
+      let html2 = "";
+      switch (tagName) {
+        case "paragraph":
+          html2 = "<p>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += "</p>";
+          break;
+        case "heading": {
+          const level = attrs.level || 1;
+          html2 = `<h${level}>`;
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += `</h${level}>`;
+          break;
+        }
+        case "bulletList":
+          html2 = "<ul>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlElement) html2 += convertToHTML(child);
+          });
+          html2 += "</ul>";
+          break;
+        case "orderedList":
+          html2 = "<ol>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlElement) html2 += convertToHTML(child);
+          });
+          html2 += "</ol>";
+          break;
+        case "listItem":
+          html2 = "<li>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += "</li>";
+          break;
+        case "taskList":
+          html2 = '<div class="task-list">';
+          elem.forEach((child) => {
+            if (child instanceof YXmlElement) html2 += convertToHTML(child);
+          });
+          html2 += "</div>";
+          break;
+        case "taskItem": {
+          const checked = attrs.checked;
+          let state = "unchecked";
+          if (checked === "checked" || checked === "true" || checked === true) {
+            state = "checked";
+          } else if (checked === "nope") {
+            state = "nope";
+          }
+          const isCompleted = state === "checked" || state === "nope";
+          html2 = `<div class="task-item" data-checked="${state}">`;
+          html2 += `<span class="task-checkbox task-checkbox-${state}"></span>`;
+          html2 += `<span class="${isCompleted ? "task-content completed" : "task-content"}">`;
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += "</span></div>";
+          break;
+        }
+        case "blockquote":
+          html2 = "<blockquote>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += "</blockquote>";
+          break;
+        case "codeBlock": {
+          const lang = attrs.language || "";
+          html2 = `<pre><code class="language-${lang}">`;
+          elem.forEach((child) => {
+            if (child instanceof YXmlText) {
+              html2 += String(child.toString()).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            }
+          });
+          html2 += "</code></pre>";
+          break;
+        }
+        case "horizontalRule":
+          html2 = "<hr>";
+          break;
+        case "image": {
+          const src = attrs.src || "";
+          const alt = attrs.alt || "";
+          const title = attrs.title || "";
+          html2 = `<img src="${src}" alt="${alt}" title="${title}" class="note-image">`;
+          break;
+        }
+        case "notecoveImage": {
+          const imageId = attrs.imageId || "";
+          const sdId = attrs.sdId || "";
+          const imgAlt = attrs.alt || "";
+          const caption = attrs.caption || "";
+          const width = attrs.width || "";
+          let imgHtml = `<figure class="notecove-image" data-image-id="${imageId}" data-sd-id="${sdId}">`;
+          imgHtml += `<img src="notecove://image/${sdId}/${imageId}" alt="${imgAlt}"`;
+          if (width) imgHtml += ` style="width: ${width}"`;
+          imgHtml += ` class="notecove-image-element">`;
+          if (caption) imgHtml += `<figcaption>${caption}</figcaption>`;
+          imgHtml += "</figure>";
+          html2 = imgHtml;
+          break;
+        }
+        case "table":
+          html2 = "<table>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlElement) html2 += convertToHTML(child);
+          });
+          html2 += "</table>";
+          break;
+        case "tableRow":
+          html2 = "<tr>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlElement) html2 += convertToHTML(child);
+          });
+          html2 += "</tr>";
+          break;
+        case "tableHeader":
+          html2 = "<th>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += "</th>";
+          break;
+        case "tableCell":
+          html2 = "<td>";
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += "</td>";
+          break;
+        case "hardBreak":
+          html2 = "<br>";
+          break;
+        default:
+          html2 = `<div class="${tagName}">`;
+          elem.forEach((child) => {
+            if (child instanceof YXmlText || child instanceof YXmlElement) {
+              html2 += convertToHTML(child);
+            }
+          });
+          html2 += "</div>";
+      }
+      return html2;
+    };
+    let html = "";
+    content.forEach((item) => {
+      if (item instanceof YXmlText || item instanceof YXmlElement) {
+        html += convertToHTML(item);
+      }
+    });
+    return html;
+  }
   function extractContent(stateBase64) {
     const stateBytes = base64ToUint8Array(stateBase64);
     const tempDoc = new Doc();
@@ -12426,7 +12632,7 @@ ${err2.toString()}`);
         created: now2,
         modified: now2,
         deleted: true,
-        pinned: false
+        pinned: metadata.get("pinned") ?? false
       };
     }
     const isTask = metadata.get("isTask") ?? false;
@@ -15987,6 +16193,8 @@ ${err2.toString()}`);
     getDocumentState,
     extractTitle,
     extractContent,
+    extractContentAsHTML,
+    insertParagraph,
     extractNoteMetadata,
     extractHeadings,
     extractImageReferences,

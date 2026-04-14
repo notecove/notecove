@@ -1368,6 +1368,7 @@
 		5895316E1A5FFD4D4FBE1C88 /* emoji_u1f474_1f3fd.svg in Resources */ = {isa = PBXBuildFile; fileRef = 17E769528BAF30E643547DAA /* emoji_u1f474_1f3fd.svg */; };
 		589C02EA3AFFCEB1F1469873 /* emoji_u1f9d5.svg in Resources */ = {isa = PBXBuildFile; fileRef = 533D9957803405AC6FA4E6A1 /* emoji_u1f9d5.svg */; };
 		58AFEE6E58D154A144DE5E4F /* TaskStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF9E5075BF6E1CD05CFE504 /* TaskStorageTests.swift */; };
+		B99E56BBEFFA4A90BF8C42DE /* TaskSyncFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10033545906B47D4B8590E40 /* TaskSyncFailureTests.swift */; };
 		58C15EE097677690580191B7 /* SharedUtilitiesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0B57504566AEF4FF6CC883 /* SharedUtilitiesBridge.swift */; };
 		58D059D17C467A448E2B938F /* emoji_u1f58a.svg in Resources */ = {isa = PBXBuildFile; fileRef = 6E1AC80DBA8C498D7D32BEAB /* emoji_u1f58a.svg */; };
 		58DF71259E7BC134A9F48A92 /* emoji_u1f51c.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3D740C3F1C157AD119E62007 /* emoji_u1f51c.svg */; };
@@ -5945,6 +5946,7 @@
 		8755EBE1357EB6D38971509C /* emoji_u1f48a.svg */ = {isa = PBXFileReference; path = emoji_u1f48a.svg; sourceTree = "<group>"; };
 		876C6CA0ABB3083FF7B6CDF1 /* emoji_u1f469_1f9b3_200d_1f680.svg */ = {isa = PBXFileReference; path = emoji_u1f469_1f9b3_200d_1f680.svg; sourceTree = "<group>"; };
 		877EFB82C7EF2A84A07B7431 /* TaskTrackingIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskTrackingIntegrationTests.swift; sourceTree = "<group>"; };
+		10033545906B47D4B8590E40 /* TaskSyncFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSyncFailureTests.swift; sourceTree = "<group>"; };
 		87846B0440D0E8C79AFC72A6 /* emoji_u0038_20e3.svg */ = {isa = PBXFileReference; path = emoji_u0038_20e3.svg; sourceTree = "<group>"; };
 		87B1E68F2B9947DCABDD7F7F /* emoji_u1f493.svg */ = {isa = PBXFileReference; path = emoji_u1f493.svg; sourceTree = "<group>"; };
 		87B276753C8E95908943AAB0 /* emoji_u1f486_1f3fe_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f486_1f3fe_200d_2640.svg; sourceTree = "<group>"; };
@@ -7912,6 +7914,7 @@
 				6AF9E5075BF6E1CD05CFE504 /* TaskStorageTests.swift */,
 				ED5343375C12226E6D54469A /* TaskTagIndexingTests.swift */,
 				877EFB82C7EF2A84A07B7431 /* TaskTrackingIntegrationTests.swift */,
+				10033545906B47D4B8590E40 /* TaskSyncFailureTests.swift */,
 				28F8C31A94971EEB57A1845D /* TypePickerProjectIsolationTests.swift */,
 				65A52BB09A02645BD05CC1BE /* WordCountTests.swift */,
 				8E41AB9D57CBB9EA0DA70D8B /* SyncTestHelpers */,
@@ -15873,6 +15876,7 @@
 				58AFEE6E58D154A144DE5E4F /* TaskStorageTests.swift in Sources */,
 				002D926338B0B08950C14D2E /* TaskTagIndexingTests.swift in Sources */,
 				46DADA9820A589FE6AAD99BF /* TaskTrackingIntegrationTests.swift in Sources */,
+				B99E56BBEFFA4A90BF8C42DE /* TaskSyncFailureTests.swift in Sources */,
 				EF0314C107FEB7533F2A2317 /* TasksByFolderTests.swift in Sources */,
 				A61062BBBF1A430229D833BB /* TestSDFactory.swift in Sources */,
 				3F764BC9F37078200D2FFC26 /* TypePickerProjectIsolationTests.swift in Sources */,

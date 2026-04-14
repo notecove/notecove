@@ -56,6 +56,8 @@ const bridge = {
   getDocumentState: noteOperations.getDocumentState,
   extractTitle: noteOperations.extractTitle,
   extractContent: noteOperations.extractContent,
+  extractContentAsHTML: noteOperations.extractContentAsHTML,
+  insertParagraph: noteOperations.insertParagraph,
   extractNoteMetadata: noteOperations.extractNoteMetadata,
   extractHeadings: noteOperations.extractHeadings,
   extractImageReferences: noteOperations.extractImageReferences,

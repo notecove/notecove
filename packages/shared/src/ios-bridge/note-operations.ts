@@ -245,6 +245,229 @@ export function extractTitle(stateBase64: string): string {
 }
 
 /**
+ * Insert a plain-text paragraph into an open note's content fragment.
+ * Used by tests to create notes with content for HTML extraction testing.
+ * Returns a base64-encoded Y.js update delta.
+ */
+export function insertParagraph(noteId: string, text: string): string {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  const sv = Y.encodeStateVector(noteDoc.doc);
+  noteDoc.doc.transact(() => {
+    const paragraph = new Y.XmlElement('paragraph');
+    const textNode = new Y.XmlText();
+    textNode.insert(0, text);
+    paragraph.insert(0, [textNode]);
+    noteDoc.content.insert(0, [paragraph]);
+  });
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
+  return uint8ArrayToBase64(update);
+}
+
+/**
+ * Extract content as HTML from an open note.
+ * Converts the Y.XmlFragment content to HTML string.
+ */
+export function extractContentAsHTML(noteId: string): string {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  const content = noteDoc.content;
+
+  const convertToHTML = (elem: Y.XmlText | Y.XmlElement): string => {
+    if (elem instanceof Y.XmlText) {
+      let text = String(elem.toString());
+      const attrs = elem.getAttributes();
+      if (attrs.bold) text = `<strong>${text}</strong>`;
+      if (attrs.italic) text = `<em>${text}</em>`;
+      if (attrs.underline) text = `<u>${text}</u>`;
+      if (attrs.strike) text = `<s>${text}</s>`;
+      if (attrs.code) text = `<code>${text}</code>`;
+      return text;
+    }
+
+    const tagName = elem.nodeName;
+    const attrs = elem.getAttributes();
+    let html = '';
+
+    switch (tagName) {
+      case 'paragraph':
+        html = '<p>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += '</p>';
+        break;
+      case 'heading': {
+        const level = attrs.level || 1;
+        html = `<h${level}>`;
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += `</h${level}>`;
+        break;
+      }
+      case 'bulletList':
+        html = '<ul>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlElement) html += convertToHTML(child);
+        });
+        html += '</ul>';
+        break;
+      case 'orderedList':
+        html = '<ol>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlElement) html += convertToHTML(child);
+        });
+        html += '</ol>';
+        break;
+      case 'listItem':
+        html = '<li>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += '</li>';
+        break;
+      case 'taskList':
+        html = '<div class="task-list">';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlElement) html += convertToHTML(child);
+        });
+        html += '</div>';
+        break;
+      case 'taskItem': {
+        const checked = attrs.checked;
+        let state = 'unchecked';
+        if (checked === 'checked' || checked === 'true' || checked === true) {
+          state = 'checked';
+        } else if (checked === 'nope') {
+          state = 'nope';
+        }
+        const isCompleted = state === 'checked' || state === 'nope';
+        html = `<div class="task-item" data-checked="${state}">`;
+        html += `<span class="task-checkbox task-checkbox-${state}"></span>`;
+        html += `<span class="${isCompleted ? 'task-content completed' : 'task-content'}">`;
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += '</span></div>';
+        break;
+      }
+      case 'blockquote':
+        html = '<blockquote>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += '</blockquote>';
+        break;
+      case 'codeBlock': {
+        const lang = attrs.language || '';
+        html = `<pre><code class="language-${lang}">`;
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText) {
+            html += String(child.toString()).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          }
+        });
+        html += '</code></pre>';
+        break;
+      }
+      case 'horizontalRule':
+        html = '<hr>';
+        break;
+      case 'image': {
+        const src = attrs.src || '';
+        const alt = attrs.alt || '';
+        const title = attrs.title || '';
+        html = `<img src="${src}" alt="${alt}" title="${title}" class="note-image">`;
+        break;
+      }
+      case 'notecoveImage': {
+        const imageId = attrs.imageId || '';
+        const sdId = attrs.sdId || '';
+        const imgAlt = attrs.alt || '';
+        const caption = attrs.caption || '';
+        const width = attrs.width || '';
+        let imgHtml = `<figure class="notecove-image" data-image-id="${imageId}" data-sd-id="${sdId}">`;
+        imgHtml += `<img src="notecove://image/${sdId}/${imageId}" alt="${imgAlt}"`;
+        if (width) imgHtml += ` style="width: ${width}"`;
+        imgHtml += ` class="notecove-image-element">`;
+        if (caption) imgHtml += `<figcaption>${caption}</figcaption>`;
+        imgHtml += '</figure>';
+        html = imgHtml;
+        break;
+      }
+      case 'table':
+        html = '<table>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlElement) html += convertToHTML(child);
+        });
+        html += '</table>';
+        break;
+      case 'tableRow':
+        html = '<tr>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlElement) html += convertToHTML(child);
+        });
+        html += '</tr>';
+        break;
+      case 'tableHeader':
+        html = '<th>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += '</th>';
+        break;
+      case 'tableCell':
+        html = '<td>';
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += '</td>';
+        break;
+      case 'hardBreak':
+        html = '<br>';
+        break;
+      default:
+        html = `<div class="${tagName}">`;
+        elem.forEach((child) => {
+          if (child instanceof Y.XmlText || child instanceof Y.XmlElement) {
+            html += convertToHTML(child);
+          }
+        });
+        html += '</div>';
+    }
+    return html;
+  };
+
+  let html = '';
+  content.forEach((item) => {
+    if (item instanceof Y.XmlText || item instanceof Y.XmlElement) {
+      html += convertToHTML(item);
+    }
+  });
+  return html;
+}
+
+/**
  * Extract content text from a state snapshot.
  */
 export function extractContent(stateBase64: string): string {
@@ -282,7 +505,7 @@ export function extractNoteMetadata(noteId: string): NoteInfo {
       created: now,
       modified: now,
       deleted: true,
-      pinned: false,
+      pinned: (metadata.get('pinned') as boolean | undefined) ?? false,
     };
   }
 

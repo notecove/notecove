@@ -102,9 +102,10 @@ struct DualBridgeSimulator {
         // Create note in remote bridge
         remoteBridge.invokeMethod("createNote", withArguments: [noteId])
 
-        // Note: content is set via CRDT updates, not a direct setContent method.
-        // For testing purposes, the empty note state is sufficient to verify
-        // cross-instance discovery. Content is optional.
+        // Insert paragraph content if provided
+        if let text = content, !text.isEmpty {
+            remoteBridge.invokeMethod("insertParagraph", withArguments: [noteId, text])
+        }
 
         // Get the document state as base64
         guard let stateResult = remoteBridge.invokeMethod("getDocumentState", withArguments: [noteId]),
