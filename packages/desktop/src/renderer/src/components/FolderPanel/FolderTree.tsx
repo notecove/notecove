@@ -83,6 +83,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
   const previousExpandedLength = useRef(0); // Track previous length to detect initial expansion
   const scrollContainerRef = useRef<HTMLDivElement>(null); // Ref to scroll container
   const savedScrollPosition = useRef<number>(0); // Save scroll position before remount
+  const [pendingScrollFolderId, setPendingScrollFolderId] = useState<string | null>(null); // Folder to scroll into view after next render
   const hasLoadedRef = useRef(false); // Track if initial load is done (skip loading spinner on refresh)
 
   // Multi-SD mode state
@@ -175,13 +176,37 @@ export const FolderTree: FC<FolderTreeProps> = ({
         }
       }
 
-      // Scroll the target folder into view after the tree re-renders
-      setTimeout(() => {
-        const el = document.querySelector(`[data-testid="folder-tree-node-${folderId}"]`);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 150);
+      // Queue a scroll-into-view for after the next render (avoids fragile setTimeout)
+      setPendingScrollFolderId(folderId);
     });
   }, []); // intentionally empty — uses refs for current values
+
+  // Scroll the pending folder into view.
+  // @minoru/react-dnd-treeview initialises its open-state via internal useState, so the
+  // target node may not be in the DOM on the first post-render tick.  Poll on each animation
+  // frame until the element appears (or we give up after ~500 ms).
+  useEffect(() => {
+    if (!pendingScrollFolderId) return;
+    const folderId = pendingScrollFolderId;
+    let rafId = 0;
+    let attempts = 0;
+    const MAX_ATTEMPTS = 30; // ~500 ms at 60 fps
+
+    const tryScroll = () => {
+      const el = document.querySelector(`[data-testid="folder-tree-node-${folderId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        setPendingScrollFolderId(null);
+      } else if (attempts++ < MAX_ATTEMPTS) {
+        rafId = requestAnimationFrame(tryScroll);
+      } else {
+        setPendingScrollFolderId(null); // give up
+      }
+    };
+
+    rafId = requestAnimationFrame(tryScroll);
+    return () => cancelAnimationFrame(rafId);
+  }, [pendingScrollFolderId]);
 
   // Compute filtered tree data when search is active
   const { filteredTreeData, searchExpandedIds } = useMemo(() => {

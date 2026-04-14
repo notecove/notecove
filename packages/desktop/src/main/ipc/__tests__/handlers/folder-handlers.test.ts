@@ -21,6 +21,7 @@ jest.mock('electron', () => ({
   ipcMain: require('./test-utils').createMockIpcMain(),
   BrowserWindow: {
     getAllWindows: jest.fn(() => []),
+    fromWebContents: jest.fn(),
   },
   app: {
     getPath: jest.fn((name: string) => {
@@ -1244,28 +1245,121 @@ describe('Folder Handlers', () => {
   });
 
   describe('folder:emitSelected', () => {
-    it('should send folder selection only to the sender window, not all windows', async () => {
-      const mockSend = jest.fn();
-      const mockEvent = { sender: { send: mockSend } } as any;
-      const folderId = 'folder-123';
+    const folderId = 'folder-123';
+    const mockFolder = {
+      id: folderId,
+      name: 'Test Folder',
+      parentId: null,
+      sdId: 'sd-1',
+      order: 0,
+      deleted: false,
+    };
 
-      // Set up a separate window to confirm broadcast does NOT occur
-      const { BrowserWindow } = await import('electron');
-      const otherWindow = {
-        webContents: {
-          send: jest.fn(),
-          isDestroyed: jest.fn().mockReturnValue(false),
-        },
+    function makeWindow() {
+      const webContents = {
+        id: Math.floor(Math.random() * 10000),
+        send: jest.fn(),
         isDestroyed: jest.fn().mockReturnValue(false),
       };
-      (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([otherWindow]);
+      return {
+        webContents,
+        isDestroyed: jest.fn().mockReturnValue(false),
+        show: jest.fn(),
+        focus: jest.fn(),
+      };
+    }
+
+    it('should be a no-op when the folder does not exist in DB (broken chip)', async () => {
+      mocks.database.getFolder.mockResolvedValue(null);
+      const callingWindow = makeWindow();
+      const mockEvent = { sender: callingWindow.webContents } as any;
+      const { BrowserWindow } = await import('electron');
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(callingWindow);
 
       await invokeHandler('folder:emitSelected', mockEvent, folderId);
 
-      // Must send to the originating window's sender
-      expect(mockSend).toHaveBeenCalledWith('folder:selected', folderId);
+      expect(callingWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('should send folder:selected to calling window when it is the main window', async () => {
+      mocks.database.getFolder.mockResolvedValue(mockFolder);
+      const callingWindow = makeWindow();
+      const otherWindow = makeWindow();
+      const mockEvent = { sender: callingWindow.webContents } as any;
+
+      const { BrowserWindow } = await import('electron');
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(callingWindow);
+      (BrowserWindow.getAllWindows as jest.Mock).mockReturnValue([otherWindow]);
+
+      // Simulate: calling window IS a main window
+      const mockGetTarget = jest.fn().mockReturnValue(callingWindow);
+
+      handlers.destroy();
+      clearHandlerRegistry();
+      const realMocks = castMocksToReal(mocks);
+      handlers = new IPCHandlers(
+        buildHandlerDeps(realMocks, { getTargetMainWindowForFolderNav: mockGetTarget })
+      );
+
+      await invokeHandler('folder:emitSelected', mockEvent, folderId);
+
+      expect(callingWindow.webContents.send).toHaveBeenCalledWith('folder:selected', folderId);
       // Must NOT broadcast to other windows
       expect(otherWindow.webContents.send).not.toHaveBeenCalledWith('folder:selected', folderId);
+    });
+
+    it('should route folder:selected to the main window when calling window is non-main', async () => {
+      mocks.database.getFolder.mockResolvedValue(mockFolder);
+      const callingWindow = makeWindow();
+      const mainWindow = makeWindow();
+      const mockEvent = { sender: callingWindow.webContents } as any;
+
+      const { BrowserWindow } = await import('electron');
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(callingWindow);
+
+      // Simulate: calling window is NOT main, main window exists
+      const mockGetTarget = jest.fn().mockReturnValue(mainWindow);
+
+      handlers.destroy();
+      clearHandlerRegistry();
+      const realMocks = castMocksToReal(mocks);
+      handlers = new IPCHandlers(
+        buildHandlerDeps(realMocks, { getTargetMainWindowForFolderNav: mockGetTarget })
+      );
+
+      await invokeHandler('folder:emitSelected', mockEvent, folderId);
+
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith('folder:selected', folderId);
+      expect(mainWindow.show).toHaveBeenCalled();
+      expect(mainWindow.focus).toHaveBeenCalled();
+      expect(callingWindow.webContents.send).not.toHaveBeenCalledWith('folder:selected', folderId);
+    });
+
+    it('should create a new main window with folderId when no main window exists', async () => {
+      mocks.database.getFolder.mockResolvedValue(mockFolder);
+      const callingWindow = makeWindow();
+      const mockEvent = { sender: callingWindow.webContents } as any;
+      const mockCreateWindow = jest.fn().mockReturnValue(makeWindow());
+
+      const { BrowserWindow } = await import('electron');
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(callingWindow);
+
+      // Simulate: no main window exists
+      const mockGetTarget = jest.fn().mockReturnValue(null);
+
+      handlers.destroy();
+      clearHandlerRegistry();
+      const realMocks = castMocksToReal(mocks);
+      handlers = new IPCHandlers(
+        buildHandlerDeps(realMocks, {
+          getTargetMainWindowForFolderNav: mockGetTarget,
+          createWindowFn: mockCreateWindow,
+        })
+      );
+
+      await invokeHandler('folder:emitSelected', mockEvent, folderId);
+
+      expect(mockCreateWindow).toHaveBeenCalledWith({ folderId });
     });
   });
 

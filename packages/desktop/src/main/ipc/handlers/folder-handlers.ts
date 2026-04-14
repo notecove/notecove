@@ -4,7 +4,7 @@
  * IPC handlers for folder operations: list, create, rename, delete, move, reorder.
  */
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { FolderData, NoteCache } from '@notecove/shared';
 import { generateBase32Id } from '@notecove/shared';
@@ -439,9 +439,25 @@ function handleMoveFolder(ctx: HandlerContext) {
   };
 }
 
-function handleEmitFolderSelected(_ctx: HandlerContext) {
-  return (event: IpcMainInvokeEvent, folderId: string): void => {
-    event.sender.send('folder:selected', folderId);
+function handleEmitFolderSelected(ctx: HandlerContext) {
+  return async (event: IpcMainInvokeEvent, folderId: string): Promise<void> => {
+    // If the folder doesn't exist, this is a broken chip — clicking it is a no-op.
+    const folder = await ctx.database.getFolder(folderId);
+    if (!folder) return;
+
+    const callingWindow = BrowserWindow.fromWebContents(event.sender);
+    const target = ctx.getTargetMainWindowForFolderNav?.(callingWindow ?? null);
+
+    if (target) {
+      if (!target.isDestroyed()) {
+        target.show();
+        target.focus();
+        target.webContents.send('folder:selected', folderId);
+      }
+    } else {
+      // No main window exists — open one and have it navigate to the folder on startup.
+      ctx.createWindow({ folderId });
+    }
   };
 }
 

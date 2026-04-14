@@ -111,6 +111,13 @@ export interface HandlerDependencies {
   semanticSearchService?: SemanticSearchService;
   /** Embedding indexer for computing note/task embeddings */
   embeddingIndexer?: EmbeddingIndexer;
+  /**
+   * Returns the best main-type window to receive a folder-navigation event.
+   * If callingWindow is already a main window, returns it (preserve same-window behavior).
+   * Otherwise returns the last-focused main window, or null if none exists
+   * (caller should create a new main window with folderId).
+   */
+  getTargetMainWindowForFolderNav?: (callingWindow: BrowserWindow | null) => BrowserWindow | null;
 }
 
 /**

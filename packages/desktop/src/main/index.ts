@@ -1317,6 +1317,17 @@ void app.whenReady().then(async () => {
       },
       projectWindowManager,
       onThemeChanged: handleThemeChanged,
+      getTargetMainWindowForFolderNav: (
+        callingWindow: BrowserWindow | null
+      ): BrowserWindow | null => {
+        // If the calling window is already a main window, return it (preserve same-window behavior)
+        if (callingWindow && windowStateManager?.isMainWindow(callingWindow)) {
+          return callingWindow;
+        }
+        // Otherwise find the best main window to route to
+        const isMain = (win: BrowserWindow) => windowStateManager?.isMainWindow(win) ?? false;
+        return getTargetMainWindow(lastFocusedMainWindow, isMain);
+      },
     });
 
     // Set CLI server context now that ipcHandlers is initialized

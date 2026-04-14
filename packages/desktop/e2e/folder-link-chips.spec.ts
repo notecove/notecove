@@ -81,6 +81,58 @@ test.describe('Folder Link Chips', () => {
     sdId = await getFirstSdId(window);
   });
 
+  test('clicking a folder link chip in a minimal window navigates the main window to that folder', async () => {
+    // Step 1: Create Outer → Inner folder structure
+    const { outerId, innerId } = await createNestedFolders(window, sdId);
+    const innerNode = window.getByTestId(`folder-tree-node-${innerId}`);
+    const outerNode = window.getByTestId(`folder-tree-node-${outerId}`);
+
+    // Step 2: Create a note with a [[F:id|path]] link to Inner
+    const waitForNew = await captureNoteIdForNewNoteWait(window);
+    await window.click('button[title="Create note"]');
+    await waitForNew();
+
+    await window.locator('.ProseMirror h1').click();
+    await window.keyboard.press('Enter');
+    await window.keyboard.type(`See: [[F:${innerId}|Outer / Inner]]`);
+
+    // Wait for the chip to render in main window (async data fetch)
+    const mainChip = window.locator(`.ProseMirror .folder-link[data-folder-id="${innerId}"]`);
+    await expect(mainChip).toBeVisible({ timeout: 10000 });
+
+    // Get the note ID so we can open it in a minimal window
+    const noteId = await window
+      .locator('[data-testid="note-list-item"].Mui-selected')
+      .getAttribute('data-note-id', { timeout: 5000 });
+    expect(noteId).toBeTruthy();
+
+    // Step 3: Open the note in a minimal window via API
+    const minimalWindowPromise = app.waitForEvent('window', { timeout: 15000 });
+    await window.evaluate(
+      (id) => window.electronAPI.window.openNoteInNewWindow(id),
+      noteId as string
+    );
+    const minimalWindow = await minimalWindowPromise;
+    await minimalWindow.waitForLoadState('domcontentloaded');
+
+    // Wait for the chip to appear in the minimal window
+    const minimalChip = minimalWindow.locator(
+      `.ProseMirror .folder-link[data-folder-id="${innerId}"]`
+    );
+    await expect(minimalChip).toBeVisible({ timeout: 15000 });
+
+    // Step 4: Collapse Outer in main window so Inner is hidden
+    const expandedChevron = outerNode.locator('[data-testid="ExpandMoreIcon"]').first();
+    await expandedChevron.click();
+    await expect(innerNode).not.toBeVisible({ timeout: 3000 });
+
+    // Step 5: Click the folder link chip in the MINIMAL window
+    await minimalChip.click();
+
+    // Step 6: The MAIN window should show Inner (main window's folder tree expanded)
+    await expect(innerNode).toBeVisible({ timeout: 5000 });
+  });
+
   test('clicking a folder link chip expands the folder tree to reveal a nested folder', async () => {
     // Step 1: Create Outer → Inner folder structure and expand the tree to show both
     const { outerId, innerId } = await createNestedFolders(window, sdId);
