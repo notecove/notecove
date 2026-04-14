@@ -84,7 +84,8 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
   onNextPhase,
   onReset,
 }) => {
-  const { workDuration, shortBreakDuration, longBreakDuration } = usePomodoroSettings();
+  const { pomodoroEnabled, workDuration, shortBreakDuration, longBreakDuration } =
+    usePomodoroSettings();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -111,6 +112,9 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
   const handleClose = useCallback(() => {
     setAnchorEl(null);
   }, []);
+
+  // All hooks must be called before any early return (Rules of Hooks)
+  if (!pomodoroEnabled) return null;
 
   const open = Boolean(anchorEl);
   const progress = totalSeconds > 0 ? ((totalSeconds - secondsRemaining) / totalSeconds) * 100 : 0;

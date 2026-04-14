@@ -38,7 +38,7 @@ import { CheckboxSettingsProvider, CheckboxSettingsSync } from './contexts/Check
 import { FontSettingsProvider } from './contexts/FontSettingsContext';
 import { SpellcheckSettingsProvider } from './contexts/SpellcheckSettingsContext';
 import { WordCountSettingsProvider } from './contexts/WordCountSettingsContext';
-import { PomodoroSettingsProvider, usePomodoroSettings } from './contexts/PomodoroSettingsContext';
+import { PomodoroSettingsProvider } from './contexts/PomodoroSettingsContext';
 import { OutlineTocSettingsProvider } from './contexts/OutlineTocSettingsContext';
 import { SemanticSearchSettingsProvider } from './contexts/SemanticSearchSettingsContext';
 import { ProfileModeProvider } from './contexts/ProfileModeContext';
@@ -210,8 +210,6 @@ function App(): React.ReactElement | null {
   const [pomodoroNotifOpen, setPomodoroNotifOpen] = useState(false);
   const [pomodoroCompletedPhase, setPomodoroCompletedPhase] = useState<PomodoroPhase>('work');
   const [pomodoroCompletedWords, setPomodoroCompletedWords] = useState(0);
-
-  const { pomodoroEnabled } = usePomodoroSettings();
 
   const pomodoroTimer = usePomodoroTimer({
     sdId: activeSdId ?? null,
@@ -1018,21 +1016,19 @@ function App(): React.ReactElement | null {
                                   />
                                 </Box>
                                 <BottomStatusbar>
-                                  {pomodoroEnabled && (
-                                    <PomodoroTimerDisplay
-                                      phase={pomodoroTimer.phase}
-                                      timerState={pomodoroTimer.timerState}
-                                      secondsRemaining={pomodoroTimer.secondsRemaining}
-                                      totalSeconds={pomodoroTimer.totalSeconds}
-                                      liveWordCount={pomodoroTimer.liveWordCount}
-                                      sdId={activeSdId ?? null}
-                                      onStart={pomodoroTimer.start}
-                                      onPause={pomodoroTimer.pause}
-                                      onResume={pomodoroTimer.resume}
-                                      onNextPhase={pomodoroTimer.nextPhase}
-                                      onReset={pomodoroTimer.reset}
-                                    />
-                                  )}
+                                  <PomodoroTimerDisplay
+                                    phase={pomodoroTimer.phase}
+                                    timerState={pomodoroTimer.timerState}
+                                    secondsRemaining={pomodoroTimer.secondsRemaining}
+                                    totalSeconds={pomodoroTimer.totalSeconds}
+                                    liveWordCount={pomodoroTimer.liveWordCount}
+                                    sdId={activeSdId ?? null}
+                                    onStart={pomodoroTimer.start}
+                                    onPause={pomodoroTimer.pause}
+                                    onResume={pomodoroTimer.resume}
+                                    onNextPhase={pomodoroTimer.nextPhase}
+                                    onReset={pomodoroTimer.reset}
+                                  />
                                   <WordCountDisplay
                                     noteId={selectedNoteId}
                                     sdId={selectedNoteSdId ?? null}
@@ -1040,14 +1036,12 @@ function App(): React.ReactElement | null {
                                     isProjectView={projectWindowMode}
                                   />
                                 </BottomStatusbar>
-                                {pomodoroEnabled && (
-                                  <PomodoroTimerNotification
-                                    open={pomodoroNotifOpen}
-                                    phase={pomodoroCompletedPhase}
-                                    wordsTyped={pomodoroCompletedWords}
-                                    onClose={() => setPomodoroNotifOpen(false)}
-                                  />
-                                )}
+                                <PomodoroTimerNotification
+                                  open={pomodoroNotifOpen}
+                                  phase={pomodoroCompletedPhase}
+                                  wordsTyped={pomodoroCompletedWords}
+                                  onClose={() => setPomodoroNotifOpen(false)}
+                                />
                                 <UpdateNotification />
                                 <WhatsNewDialog
                                   open={whatsNewOpen}

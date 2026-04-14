@@ -8,6 +8,7 @@
 import React from 'react';
 import { Snackbar, Alert, Typography } from '@mui/material';
 import type { PomodoroPhase } from '../../hooks/usePomodoroTimer';
+import { usePomodoroSettings } from '../../contexts/PomodoroSettingsContext';
 
 interface PomodoroTimerNotificationProps {
   open: boolean;
@@ -35,7 +36,11 @@ export const PomodoroTimerNotification: React.FC<PomodoroTimerNotificationProps>
   wordsTyped,
   onClose,
 }) => {
+  const { pomodoroEnabled } = usePomodoroSettings();
   const severity = phase === 'work' ? 'success' : 'info';
+
+  // All hooks must be called before early return (Rules of Hooks)
+  if (!pomodoroEnabled) return null;
 
   return (
     <Snackbar
