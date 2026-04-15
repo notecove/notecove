@@ -9,6 +9,8 @@
 import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import { lookupDOI } from '../../bibtex/crossref-service';
+import { Feature } from '@notecove/shared';
+import { EntitlementError } from '../../entitlements/entitlement-error';
 
 // =============================================================================
 // Registration
@@ -31,6 +33,16 @@ export function unregisterBibtexHandlers(): void {
 }
 
 // =============================================================================
+// Entitlement guard
+// =============================================================================
+
+function requireBibtex(ctx: HandlerContext): void {
+  if (!ctx.entitlementService?.isFeatureEntitled(Feature.BIBTEX)) {
+    throw new EntitlementError(Feature.BIBTEX);
+  }
+}
+
+// =============================================================================
 // Handler Factories
 // =============================================================================
 
@@ -39,6 +51,7 @@ function handleGetSettings(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     sdId: string
   ): Promise<{ bibPath: string | null; citationStyle: string }> => {
+    requireBibtex(ctx);
     const adapter = ctx.database.getAdapter();
     const row = await adapter.get<{ bibtex_path: string | null; citation_style: string | null }>(
       'SELECT bibtex_path, citation_style FROM storage_dirs WHERE id = ?',
@@ -55,6 +68,7 @@ function handleSetSettings(ctx: HandlerContext) {
     bibPath: string | null,
     citationStyle?: string
   ): Promise<void> => {
+    requireBibtex(ctx);
     const adapter = ctx.database.getAdapter();
     await adapter.exec('UPDATE storage_dirs SET bibtex_path = ?, citation_style = ? WHERE id = ?', [
       bibPath,
@@ -67,6 +81,7 @@ function handleSetSettings(ctx: HandlerContext) {
 
 function handleReload(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<void> => {
+    requireBibtex(ctx);
     await ctx.bibTeXWatcher.triggerImport(sdId);
   };
 }

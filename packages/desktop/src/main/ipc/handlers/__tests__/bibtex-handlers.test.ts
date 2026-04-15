@@ -21,13 +21,34 @@ import { registerBibtexHandlers, unregisterBibtexHandlers } from '../bibtex-hand
 // Context factory
 // ============================================================
 
-function createMockContext(rows: Record<string, unknown>[] = []): {
+interface MockContextOptions {
+  rows?: Record<string, unknown>[];
+  /**
+   * Mock entitlement service.
+   * - Omit → simulate no service configured (all bibtex handlers throw)
+   * - Pass `null` explicitly → same as omit
+   * - Pass object → use provided mock (default: entitled=true)
+   */
+  entitlementService?: { isFeatureEntitled: jest.Mock } | null;
+}
+
+/** Default entitled service — used by tests that don't care about gating */
+const ENTITLED_SERVICE = { isFeatureEntitled: jest.fn().mockReturnValue(true) };
+
+function createMockContext(rowsOrOpts: Record<string, unknown>[] | MockContextOptions = []): {
   ctx: HandlerContext;
   adapter: {
     get: jest.Mock;
     exec: jest.Mock;
   };
 } {
+  const opts: MockContextOptions = Array.isArray(rowsOrOpts) ? { rows: rowsOrOpts } : rowsOrOpts;
+  const rows = opts.rows ?? [];
+
+  // Default: entitled unless caller explicitly opts out by passing null
+  const entitlementService =
+    'entitlementService' in opts ? opts.entitlementService : ENTITLED_SERVICE;
+
   const adapter = {
     get: jest.fn().mockResolvedValue(rows[0] ?? null),
     exec: jest.fn().mockResolvedValue(undefined),
@@ -53,6 +74,7 @@ function createMockContext(rows: Record<string, unknown>[] = []): {
       startAll: jest.fn().mockResolvedValue(undefined),
       stopAll: jest.fn().mockReturnValue(undefined),
     },
+    ...(entitlementService ? { entitlementService } : {}),
   } as unknown as HandlerContext;
 
   return { ctx, adapter };
@@ -213,6 +235,52 @@ describe('BibtexHandlers', () => {
       await handler({} as unknown, 'sd-1', null);
 
       expect(ctx.bibTeXWatcher.updateWatcher).toHaveBeenCalledWith('sd-1', null);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Entitlement gating
+  // ----------------------------------------------------------
+
+  describe('entitlement gating', () => {
+    const BIBTEX_CHANNELS = ['bibtex:getSettings', 'bibtex:setSettings', 'bibtex:reload'];
+
+    it('throws when entitlementService is absent', async () => {
+      // Explicitly pass null to simulate no service configured
+      const { ctx } = createMockContext({ rows: [], entitlementService: null });
+      registerBibtexHandlers(ctx);
+
+      for (const channel of BIBTEX_CHANNELS) {
+        const handler = getRegisteredHandler(channel);
+        await expect(handler({} as unknown, 'sd-1')).rejects.toThrow();
+      }
+    });
+
+    it('throws when BIBTEX feature is not entitled', async () => {
+      const { ctx } = createMockContext({
+        rows: [{ bibtex_path: null, citation_style: null }],
+        entitlementService: { isFeatureEntitled: jest.fn().mockReturnValue(false) },
+      });
+      registerBibtexHandlers(ctx);
+
+      for (const channel of BIBTEX_CHANNELS) {
+        const handler = getRegisteredHandler(channel);
+        await expect(handler({} as unknown, 'sd-1')).rejects.toThrow();
+      }
+    });
+
+    it('succeeds when BIBTEX feature is entitled', async () => {
+      const { ctx } = createMockContext({
+        rows: [{ bibtex_path: null, citation_style: null }],
+        entitlementService: { isFeatureEntitled: jest.fn().mockReturnValue(true) },
+      });
+      registerBibtexHandlers(ctx);
+
+      const handler = getRegisteredHandler('bibtex:getSettings');
+      await expect(handler({} as unknown, 'sd-1')).resolves.toEqual({
+        bibPath: null,
+        citationStyle: 'apa',
+      });
     });
   });
 });

@@ -12,6 +12,7 @@ import {
   isValidImageId,
   ImageStorage,
   SyncDirectoryStructure,
+  Feature,
   type DiscoveredImage,
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
@@ -71,6 +72,7 @@ import {
 import { registerReferenceHandlers, unregisterReferenceHandlers } from './reference-handlers';
 import { registerBibtexHandlers, unregisterBibtexHandlers } from './bibtex-handlers';
 import { registerPomodoroHandlers, unregisterPomodoroHandlers } from './pomodoro-handlers';
+import { registerLicenseHandlers, unregisterLicenseHandlers } from './license-handlers';
 import { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
 import type { SqliteDatabase } from '../../database';
 
@@ -102,7 +104,10 @@ export class IPCHandlers {
       deps.database as SqliteDatabase,
       deps.crdtManager
     );
-    void bibTeXWatcher.startAll();
+    // Only start the watcher if bibtex is entitled
+    if (deps.entitlementService?.isFeatureEntitled(Feature.BIBTEX)) {
+      void bibTeXWatcher.startAll();
+    }
 
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
@@ -262,6 +267,7 @@ export class IPCHandlers {
     registerReferenceHandlers(this.ctx);
     registerBibtexHandlers(this.ctx);
     registerPomodoroHandlers(this.ctx);
+    registerLicenseHandlers(this.ctx);
   }
 
   /**
@@ -295,5 +301,6 @@ export class IPCHandlers {
     unregisterReferenceHandlers();
     unregisterBibtexHandlers();
     unregisterPomodoroHandlers();
+    unregisterLicenseHandlers();
   }
 }

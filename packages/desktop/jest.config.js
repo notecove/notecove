@@ -34,6 +34,9 @@ module.exports = {
       '<rootDir>/src/__mocks__/@tiptap/extension-code-block-lowlight.ts',
     '^@floating-ui/dom$': '<rootDir>/src/__mocks__/@floating-ui/dom.ts',
     '^fractional-indexing$': '<rootDir>/src/__mocks__/fractional-indexing.ts',
+    // jose v6 is ESM-only and cannot be required in CJS Jest mode.
+    // Desktop tests mock EntitlementValidator and never call real jose functions.
+    '^jose$': '<rootDir>/src/__mocks__/jose.ts',
     '^react-pdf$': '<rootDir>/src/__mocks__/react-pdf.tsx',
     // Mock CSS imports from react-pdf
     '^react-pdf/dist/Page/AnnotationLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',

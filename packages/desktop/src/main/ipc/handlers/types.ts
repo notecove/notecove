@@ -23,6 +23,7 @@ import type { EmbeddingIndexer } from '../../services/embedding-indexer';
 import type { CreateWindowOptions as WindowManagerCreateOptions } from '../../window-manager';
 import type { EventBus } from '../../events/event-bus';
 import type { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
+import type { DesktopEntitlementService } from '../../entitlements/desktop-entitlement-service';
 
 /**
  * Callback type for getting deletion logger by SD
@@ -111,6 +112,8 @@ export interface HandlerDependencies {
   semanticSearchService?: SemanticSearchService;
   /** Embedding indexer for computing note/task embeddings */
   embeddingIndexer?: EmbeddingIndexer;
+  /** Entitlement service for license management */
+  entitlementService?: DesktopEntitlementService;
   /**
    * Returns the best main-type window to receive a folder-navigation event.
    * If callingWindow is already a main window, returns it (preserve same-window behavior).

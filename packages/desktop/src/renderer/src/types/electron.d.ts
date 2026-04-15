@@ -1638,8 +1638,23 @@ declare global {
         saveSession: (session: PomodoroSession) => Promise<void>;
         getSessions: (sdId: string, limit?: number) => Promise<PomodoroSession[]>;
       };
+
+      license: {
+        getStatus: () => Promise<LicenseStatus>;
+        activate: (jwt: string) => Promise<{ success: boolean }>;
+        deactivate: () => Promise<{ success: boolean }>;
+        onChanged: (callback: (status: LicenseStatus) => void) => () => void;
+      };
     };
   }
+}
+
+interface LicenseStatus {
+  active: boolean;
+  email?: string;
+  features?: string[];
+  licenseType?: string;
+  expiresAt?: number | null;
 }
 
 export {};

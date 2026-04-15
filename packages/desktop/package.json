@@ -33,7 +33,8 @@
     "test:e2e:debug": "playwright test --debug",
     "rebuild": "npx @electron/rebuild",
     "rebuild:node": "cd ../../node_modules/.pnpm/better-sqlite3@12.5.0/node_modules/better-sqlite3 && npm run build-release",
-    "rebuild:electron": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp",
+    "rebuild:electron": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp && pnpm exec electron-rebuild -f -w keytar",
+    "dev:gen-license": "tsx tools/generate-dev-license.ts",
     "migrate:flag-byte": "tsx src/main/storage/migrate-flag-byte.ts",
     "test:sd": "tsx scripts/test-deletion-discovery.ts"
   },
@@ -75,6 +76,7 @@
     "fastify": "^5.8.1",
     "fractional-indexing": "^3.2.0",
     "i18next": "^23.7.0",
+    "keytar": "^7.9.0",
     "lowlight": "^3.3.0",
     "mime-types": "^3.0.2",
     "mp4box": "^2.3.0",
@@ -105,15 +107,15 @@
     "@img/sharp-linux-x64": "0.34.5",
     "@img/sharp-win32-ia32": "0.34.5",
     "@img/sharp-win32-x64": "0.34.5",
+    "@napi-rs/canvas-darwin-arm64": "0.1.92",
+    "@napi-rs/canvas-darwin-x64": "0.1.92",
+    "@napi-rs/canvas-linux-arm64-gnu": "0.1.92",
+    "@napi-rs/canvas-linux-x64-gnu": "0.1.92",
     "onnxruntime-node": "1.14.0",
     "sqlite-vec-darwin-arm64": "0.1.9",
     "sqlite-vec-darwin-x64": "0.1.9",
-    "sqlite-vec-linux-x64": "0.1.9",
     "sqlite-vec-linux-arm64": "0.1.9",
-    "@napi-rs/canvas-darwin-arm64": "0.1.92",
-    "@napi-rs/canvas-darwin-x64": "0.1.92",
-    "@napi-rs/canvas-linux-x64-gnu": "0.1.92",
-    "@napi-rs/canvas-linux-arm64-gnu": "0.1.92"
+    "sqlite-vec-linux-x64": "0.1.9"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.3",
