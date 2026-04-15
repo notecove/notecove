@@ -221,6 +221,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           childCount: task.childCount,
           hasGrandchildren: task.hasGrandchildren,
           hasGreatGrandchildren: task.hasGreatGrandchildren,
+          hashtags: (tagsMap?.[task.id] ?? []).map((t) => t.name),
         };
 
         // Check for explicit position first, but verify it still matches the column's filter

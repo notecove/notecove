@@ -670,6 +670,60 @@ describe('KanbanBoard', () => {
       const counts = screen.getAllByText(/^[0-2]$/);
       expect(counts.map((c) => c.textContent)).toEqual(['1', '0', '1']);
     });
+
+    it('filters tasks into column by tagIds (hashtag filter)', async () => {
+      const taggedBoard = createMockBoard({
+        boardType: 'custom',
+        columns: [
+          {
+            id: MOCK_UUIDS.col1,
+            name: 'Urgent',
+            filter: JSON.stringify({ blockerFilter: [], tagIds: ['#urgent'] }),
+            color: '#EF4444',
+            order: 0,
+          },
+          {
+            id: MOCK_UUIDS.col2,
+            name: 'All Others',
+            color: '#888888',
+            order: 1,
+          },
+        ],
+      });
+
+      const taggedTask = createMockTask({
+        id: MOCK_UUIDS.task1,
+        title: 'Urgent Task',
+        priority: 3,
+      });
+      const plainTask = createMockTask({
+        id: MOCK_UUIDS.task2,
+        title: 'Plain Task',
+        priority: 3,
+      });
+
+      // task1 has the #urgent tag; task2 has no tags
+      mockElectronAPI.tag.getForNotes.mockResolvedValue({
+        [MOCK_UUIDS.task1]: [{ id: 'tag-urgent', name: '#urgent' }],
+      });
+
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={taggedBoard}
+            tasks={[taggedTask, plainTask]}
+          />
+        </DndWrapper>
+      );
+
+      // Wait for async tag load
+      await screen.findByText('Urgent Task');
+
+      // Column counts: "Urgent" = 1, "All Others" = 1
+      const counts = screen.getAllByText(/^[0-2]$/);
+      expect(counts.map((c) => c.textContent)).toEqual(['1', '1']);
+    });
   });
 
   describe('state-based board reordering', () => {

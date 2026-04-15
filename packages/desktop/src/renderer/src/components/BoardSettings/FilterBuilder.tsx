@@ -60,9 +60,11 @@ interface FilterBuilderProps {
   states?: StateConfig[];
   /** Available project types for type filtering */
   types?: TypeConfig[];
+  /** Available hashtags for tag filtering (e.g. ['#urgent', '#review']) */
+  tags?: string[];
 }
 
-export function FilterBuilder({ filter, onChange, states, types }: FilterBuilderProps) {
+export function FilterBuilder({ filter, onChange, states, types, tags }: FilterBuilderProps) {
   // Parse the filter into state
   const [filterState, setFilterState] = useState<KanbanColumnFilter>(() => {
     return parseFilter(filter) ?? {};
@@ -166,6 +168,24 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
         updated.typeIds = newTypeIds;
       } else {
         delete updated.typeIds;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Toggle a hashtag in filter
+  const handleToggleTag = useCallback(
+    (tag: string) => {
+      const current = filterState.tagIds ?? [];
+      const newTagIds = current.includes(tag)
+        ? current.filter((t) => t !== tag)
+        : [...current, tag];
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (newTagIds.length > 0) {
+        updated.tagIds = newTagIds;
+      } else {
+        delete updated.tagIds;
       }
       updateFilter(updated);
     },
@@ -281,6 +301,30 @@ export function FilterBuilder({ filter, onChange, states, types }: FilterBuilder
                 </Typography>
               }
             />
+          </FormGroup>
+        </FormControl>
+      )}
+
+      {/* Tags Filter */}
+      {tags && tags.length > 0 && (
+        <FormControl component="fieldset" variant="standard">
+          <FormLabel component="legend">
+            <Typography variant="caption">Tags</Typography>
+          </FormLabel>
+          <FormGroup>
+            {tags.map((tag) => (
+              <FormControlLabel
+                key={tag}
+                control={
+                  <Checkbox
+                    checked={filterState.tagIds?.includes(tag) ?? false}
+                    onChange={() => handleToggleTag(tag)}
+                    size="small"
+                  />
+                }
+                label={<Typography variant="body2">{tag}</Typography>}
+              />
+            ))}
           </FormGroup>
         </FormControl>
       )}
