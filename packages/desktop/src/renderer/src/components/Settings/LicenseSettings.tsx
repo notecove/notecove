@@ -25,6 +25,7 @@ export const LicenseSettings: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [activating, setActivating] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
+  const [restartRequired, setRestartRequired] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -53,6 +54,7 @@ export const LicenseSettings: React.FC = () => {
       const s = await window.electronAPI.license.getStatus();
       setStatus(s);
       setJwtInput('');
+      setRestartRequired(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Activation failed');
     } finally {
@@ -66,6 +68,7 @@ export const LicenseSettings: React.FC = () => {
       await window.electronAPI.license.deactivate();
       const s = await window.electronAPI.license.getStatus();
       setStatus(s);
+      setRestartRequired(true);
     } catch (err) {
       console.error('[LicenseSettings] Deactivate failed:', err);
     } finally {
@@ -86,6 +89,12 @@ export const LicenseSettings: React.FC = () => {
       <Typography variant="subtitle1" mb={2}>
         License
       </Typography>
+
+      {restartRequired && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Restart required for changes to take effect.
+        </Alert>
+      )}
 
       {status?.active ? (
         // ----------------------------------------------------------------

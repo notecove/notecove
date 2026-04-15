@@ -187,6 +187,46 @@ describe('LicenseSettings', () => {
         expect(screen.getByRole('textbox', { name: /license key/i })).toBeInTheDocument()
       );
     });
+
+    it('shows restart notice after deactivation', async () => {
+      mockLicenseApi.deactivate.mockResolvedValue({ success: true });
+      mockLicenseApi.getStatus
+        .mockResolvedValueOnce(ACTIVE_STATUS)
+        .mockResolvedValueOnce(INACTIVE_STATUS);
+
+      render(<LicenseSettings />);
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /deactivate/i })).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /deactivate/i }));
+
+      await waitFor(() => expect(screen.getByText(/restart.*take effect/i)).toBeInTheDocument());
+    });
+  });
+
+  // =========================================================================
+  // Restart notice
+  // =========================================================================
+
+  describe('restart notice', () => {
+    it('shows restart notice after successful activation', async () => {
+      mockLicenseApi.getStatus.mockResolvedValue(INACTIVE_STATUS);
+      mockLicenseApi.activate.mockResolvedValue({ success: true });
+      mockLicenseApi.getStatus
+        .mockResolvedValueOnce(INACTIVE_STATUS)
+        .mockResolvedValueOnce(ACTIVE_STATUS);
+
+      render(<LicenseSettings />);
+      await waitFor(() => expect(mockLicenseApi.getStatus).toHaveBeenCalled());
+
+      fireEvent.change(screen.getByRole('textbox', { name: /license key/i }), {
+        target: { value: 'my-jwt-token' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /activate/i }));
+
+      await waitFor(() => expect(screen.getByText(/restart.*take effect/i)).toBeInTheDocument());
+    });
   });
 
   // =========================================================================

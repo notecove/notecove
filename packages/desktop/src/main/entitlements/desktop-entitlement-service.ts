@@ -50,6 +50,20 @@ export class DesktopEntitlementService {
   }
 
   async activate(jwt: string): Promise<void> {
+    if (this.devMode) {
+      // In dev mode skip signature verification — just decode the claims so the
+      // UI can display them. All features are granted regardless of payload.
+      try {
+        const parts = jwt.split('.');
+        if (parts.length !== 3) throw new Error('Expected 3 JWT parts');
+        const payloadJson = Buffer.from(parts[1]!, 'base64url').toString('utf-8');
+        this.cachedPayload = JSON.parse(payloadJson) as LicensePayload;
+      } catch {
+        throw new Error('Malformed JWT');
+      }
+      return;
+    }
+
     const result = await EntitlementValidator.validateLicense(jwt, this.publicKeyJwk, {});
     if (!result.valid) {
       throw new Error(result.reason);
