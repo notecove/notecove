@@ -23,6 +23,7 @@ import { isProfileLocked } from '../profile-launcher';
 import { initializeProfileDatabase } from '../profile-database-init';
 import { setSDFolderIcon } from '../sd-folder-icon';
 import { checkIsExistingSd } from '../sd-id-migration';
+import { getCloudStoragePaths } from './cloud-storage-paths';
 
 /**
  * Check if app.getAppPath() returns dist-electron/main (vs package root or asar).
@@ -96,47 +97,6 @@ interface ProfilePickerOptions {
 let pickerWindow: BrowserWindow | null = null;
 let profileStorage: ProfileStorage | null = null;
 let resolveSelection: ((result: ProfilePickerResult) => void) | null = null;
-
-/**
- * Get detected cloud storage paths
- * Returns only paths that actually exist on the system
- */
-async function getCloudStoragePaths(): Promise<Record<string, string>> {
-  const homeDir = os.homedir();
-  const platform = os.platform();
-  const candidatePaths: Record<string, string> = {};
-
-  if (platform === 'darwin') {
-    candidatePaths['iCloud Drive'] = join(homeDir, 'Library/Mobile Documents/com~apple~CloudDocs');
-    candidatePaths['Dropbox'] = join(homeDir, 'Dropbox');
-    candidatePaths['Google Drive'] = join(homeDir, 'Google Drive');
-    candidatePaths['OneDrive'] = join(homeDir, 'OneDrive');
-  } else if (platform === 'win32') {
-    candidatePaths['iCloud Drive'] = join(homeDir, 'iCloudDrive');
-    candidatePaths['Dropbox'] = join(homeDir, 'Dropbox');
-    candidatePaths['Google Drive'] = join(homeDir, 'Google Drive');
-    candidatePaths['OneDrive'] = join(homeDir, 'OneDrive');
-  } else {
-    // Linux
-    candidatePaths['Dropbox'] = join(homeDir, 'Dropbox');
-    candidatePaths['Google Drive'] = join(homeDir, 'Google Drive');
-  }
-
-  // Check which paths actually exist
-  const existingPaths: Record<string, string> = {};
-  for (const [name, dirPath] of Object.entries(candidatePaths)) {
-    try {
-      const stats = await fs.stat(dirPath);
-      if (stats.isDirectory()) {
-        existingPaths[name] = dirPath;
-      }
-    } catch {
-      // Directory doesn't exist, skip it
-    }
-  }
-
-  return existingPaths;
-}
 
 /**
  * Initialize profile storage
