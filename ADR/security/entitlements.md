@@ -61,7 +61,7 @@ The shared validator has no platform-specific dependencies and is tested indepen
 
 **JWT storage:** macOS Keychain via `keytar` (service=`notecove`, account=`license`). Falls back to checking `NOTECOVE_LICENSE_KEY` env var (useful for CI or headless environments).
 
-**Dev bypass:** When `!app.isPackaged` (i.e., running from source with `pnpm dev`), a `DesktopEntitlementService` is created in `devMode: true`. In dev mode, `isFeatureEntitled()` always returns `true` regardless of any stored JWT.
+**Dev bypass:** When running from source (`!app.isPackaged`) AND `ENTITLEMENT_PUBLIC_KEY` is not set, the service is created in `devMode: true` and all features are granted automatically. If `ENTITLEMENT_PUBLIC_KEY` IS set (even in dev), real signature verification is used — useful for testing the license flow end-to-end without a packaged build.
 
 **IPC channels:**
 

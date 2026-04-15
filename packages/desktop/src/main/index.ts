@@ -1219,24 +1219,26 @@ void app.whenReady().then(async () => {
     sdWatcherManager.setProjectWindowManager(projectWindowManager);
     console.log('[Init] ProjectWindowManager initialized');
 
-    // Initialize entitlement service
+    // Initialize entitlement service.
+    // Priority: explicit ENTITLEMENT_PUBLIC_KEY > dev-mode bypass (unpackaged only).
     let entitlementService: DesktopEntitlementService | undefined;
-    const isDevBuildForEntitlements = !app.isPackaged;
-    if (isDevBuildForEntitlements) {
+    const publicKeyJson = process.env['ENTITLEMENT_PUBLIC_KEY'];
+    if (publicKeyJson) {
+      try {
+        const publicKeyJwk = JSON.parse(publicKeyJson) as JsonWebKey;
+        entitlementService = new DesktopEntitlementService(publicKeyJwk);
+        await entitlementService.initialize();
+        console.log('[Entitlements] Initialized with public key');
+      } catch (err) {
+        console.error('[Entitlements] Failed to initialize entitlement service:', err);
+      }
+    } else if (!app.isPackaged) {
+      console.log(
+        '[Entitlements] Dev mode: ENTITLEMENT_PUBLIC_KEY not set — granting all features'
+      );
       entitlementService = new DesktopEntitlementService({} as JsonWebKey, { devMode: true });
     } else {
-      const publicKeyJson = process.env['ENTITLEMENT_PUBLIC_KEY'];
-      if (publicKeyJson) {
-        try {
-          const publicKeyJwk = JSON.parse(publicKeyJson) as JsonWebKey;
-          entitlementService = new DesktopEntitlementService(publicKeyJwk);
-          await entitlementService.initialize();
-        } catch (err) {
-          console.error('[Entitlements] Failed to initialize entitlement service:', err);
-        }
-      } else {
-        console.warn('[Entitlements] ENTITLEMENT_PUBLIC_KEY not set; entitlements disabled');
-      }
+      console.warn('[Entitlements] ENTITLEMENT_PUBLIC_KEY not set; entitlements disabled');
     }
 
     // Initialize IPC handlers (pass createWindow for testing support and SD callback)

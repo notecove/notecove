@@ -75,18 +75,37 @@ ENTITLEMENT_PUBLIC_KEY=$(cat /path/to/notecove-license-public.jwk.json) /Applica
 
 ## Development Mode
 
-When running from source (`pnpm dev`), the app is unpackaged (`!app.isPackaged`) and uses **dev bypass mode**: all features are granted automatically without a key. No `ENTITLEMENT_PUBLIC_KEY` is needed.
+When running from source (`pnpm dev`), the behavior depends on whether `ENTITLEMENT_PUBLIC_KEY` is set:
 
-To test real license validation locally, use `dev:gen-license` from the desktop package — it generates both a key pair and a JWT in one step:
+| `ENTITLEMENT_PUBLIC_KEY` set? | Behavior                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| No (default)                  | **Dev bypass**: all features granted automatically, no key needed             |
+| Yes                           | **Real validation**: license JWT must be signed with the matching private key |
+
+Setting the env var in dev is useful for testing the full activate/deactivate flow without needing a packaged build:
 
 ```bash
-pnpm --filter @notecove/desktop dev:gen-license \
-  --email drew@notecove.app \
-  --features bibtex \
-  --key-file ~/notecove-dev-key.json
+export ENTITLEMENT_PUBLIC_KEY=$(cat ~/notecove-keys/notecove-license-public.jwk.json)
+pnpm dev
 ```
 
-The JWT is printed to stdout (paste it into Settings → License → Activate). The public key JWK goes to stderr — set it as `ENTITLEMENT_PUBLIC_KEY` and restart with a packaged build to test end-to-end validation.
+Then generate a JWT and paste it into Settings → License → Activate:
+
+```bash
+pnpm license:gen-license \
+  --private-key ~/notecove-keys/notecove-license-private.jwk.json \
+  --email drew@notecove.app \
+  --features bibtex
+```
+
+## Release Builds
+
+The release build scripts (`build:mac`, `build:win`, `build:linux`, `build:all`) will **abort** if `ENTITLEMENT_PUBLIC_KEY` is not set. Export it before running any release build:
+
+```bash
+export ENTITLEMENT_PUBLIC_KEY=$(cat ~/notecove-keys/notecove-license-public.jwk.json)
+pnpm build:mac
+```
 
 ## Feature Identifiers
 
