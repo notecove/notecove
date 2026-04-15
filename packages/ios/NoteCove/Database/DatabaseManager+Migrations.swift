@@ -172,6 +172,13 @@ extension DatabaseManager {
             """)
         }
 
+        // Migration 30: Add type_ids_json column to tasks for multi-type support
+        migrator.registerMigration("v30_task_type_ids_json") { db in
+            try db.execute(sql: """
+                ALTER TABLE tasks ADD COLUMN type_ids_json TEXT
+            """)
+        }
+
         try migrator.migrate(pool)
     }
 

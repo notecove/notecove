@@ -230,6 +230,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       const filterableTask = {
         stateId: t.stateId,
         typeId: t.typeId ?? null,
+        typeIds: t.typeIds ?? (t.typeId ? [t.typeId] : []),
         priority: t.priority,
         hasUncompletedBlockers: t.hasUncompletedBlockers ?? false,
         blockerCount: t.blockerCount ?? 0,

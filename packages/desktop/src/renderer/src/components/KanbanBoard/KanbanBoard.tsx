@@ -212,6 +212,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         const filterableTask = {
           stateId: task.stateId,
           typeId: task.typeId ?? null,
+          typeIds: task.typeIds ?? (task.typeId ? [task.typeId] : []),
           priority: task.priority,
           hasUncompletedBlockers: task.hasUncompletedBlockers ?? false,
           blockerCount: task.blockerCount ?? 0,

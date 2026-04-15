@@ -16,6 +16,7 @@ export interface TaskCache {
   stateId: string;
   priority: 1 | 2 | 3 | 4 | 5;
   typeId: string | null;
+  typeIds: string[];
   parentTaskId: string | null;
   position: string | null;
   listPosition: string | null;
@@ -89,6 +90,7 @@ export interface TaskAPI {
       stateId?: string;
       priority?: 1 | 2 | 3 | 4 | 5;
       typeId?: string | null;
+      typeIds?: string[];
       projectId?: string;
       parentTaskId?: string | null;
       position?: string | null;

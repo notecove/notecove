@@ -42,6 +42,7 @@ struct TaskInfo: Identifiable, Codable {
     let projectId: String?
     let stateId: String?
     let typeId: String?
+    let typeIds: [String]  // Multi-type support; derived from typeId if not set by bridge
     let priority: Int?  // 1-5
     let parentTaskId: String?
     let assigneeId: String?  // e.g. "@drew", "claude"
@@ -54,6 +55,66 @@ struct TaskInfo: Identifiable, Codable {
     let blockerCount: Int       // Uncompleted blocker count
     let totalBlockerCount: Int  // Total blocker count regardless of completion
     let discoveredFromCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, preview, folderId, created, modified, deleted, pinned
+        case isTask, projectId, stateId, typeId, typeIds, priority
+        case parentTaskId, assigneeId, slug
+        case childCount, blockerCount, totalBlockerCount, discoveredFromCount
+    }
+
+    /// Custom decoder: typeIds may be absent in older bridge responses — derive from typeId.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        preview = try c.decode(String.self, forKey: .preview)
+        folderId = try c.decodeIfPresent(String.self, forKey: .folderId)
+        created = try c.decode(Int64.self, forKey: .created)
+        modified = try c.decode(Int64.self, forKey: .modified)
+        deleted = try c.decode(Bool.self, forKey: .deleted)
+        pinned = try c.decode(Bool.self, forKey: .pinned)
+        isTask = try c.decode(Bool.self, forKey: .isTask)
+        projectId = try c.decodeIfPresent(String.self, forKey: .projectId)
+        stateId = try c.decodeIfPresent(String.self, forKey: .stateId)
+        typeId = try c.decodeIfPresent(String.self, forKey: .typeId)
+        let decoded = try c.decodeIfPresent([String].self, forKey: .typeIds)
+        if let decoded, !decoded.isEmpty {
+            typeIds = decoded
+        } else if let t = typeId {
+            typeIds = [t]
+        } else {
+            typeIds = []
+        }
+        priority = try c.decodeIfPresent(Int.self, forKey: .priority)
+        parentTaskId = try c.decodeIfPresent(String.self, forKey: .parentTaskId)
+        assigneeId = try c.decodeIfPresent(String.self, forKey: .assigneeId)
+        slug = try c.decode(TaskSlug.self, forKey: .slug)
+        childCount = try c.decode(Int.self, forKey: .childCount)
+        blockerCount = try c.decode(Int.self, forKey: .blockerCount)
+        totalBlockerCount = try c.decode(Int.self, forKey: .totalBlockerCount)
+        discoveredFromCount = try c.decode(Int.self, forKey: .discoveredFromCount)
+    }
+}
+
+extension TaskInfo {
+    /// Memberwise init for test use (not decoded from JSON).
+    init(id: String, title: String, preview: String, folderId: String?, created: Int64,
+         modified: Int64, deleted: Bool, pinned: Bool, isTask: Bool, projectId: String?,
+         stateId: String?, typeId: String?, typeIds: [String] = [], priority: Int?,
+         parentTaskId: String?, assigneeId: String?, slug: TaskSlug, childCount: Int,
+         blockerCount: Int, totalBlockerCount: Int, discoveredFromCount: Int) {
+        self.id = id; self.title = title; self.preview = preview; self.folderId = folderId
+        self.created = created; self.modified = modified; self.deleted = deleted
+        self.pinned = pinned; self.isTask = isTask; self.projectId = projectId
+        self.stateId = stateId; self.typeId = typeId
+        if !typeIds.isEmpty { self.typeIds = typeIds }
+        else if let t = typeId { self.typeIds = [t] }
+        else { self.typeIds = [] }
+        self.priority = priority; self.parentTaskId = parentTaskId; self.assigneeId = assigneeId
+        self.slug = slug; self.childCount = childCount; self.blockerCount = blockerCount
+        self.totalBlockerCount = totalBlockerCount; self.discoveredFromCount = discoveredFromCount
+    }
 }
 
 /// Task slug structure
@@ -79,6 +140,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
     var projectId: String
     var stateId: String
     var typeId: String?
+    var typeIds: [String]  // Multi-type support (always non-nil)
     var priority: TaskPriority?
     var parentTaskId: String?
 
@@ -118,6 +180,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         projectId: String,
         stateId: String,
         typeId: String? = nil,
+        typeIds: [String] = [],
         priority: TaskPriority? = nil,
         parentTaskId: String? = nil,
         assigneeId: String? = nil,
@@ -139,6 +202,7 @@ struct NCTask: Identifiable, Hashable, Equatable {
         self.projectId = projectId
         self.stateId = stateId
         self.typeId = typeId
+        self.typeIds = typeIds
         self.priority = priority
         self.parentTaskId = parentTaskId
         self.assigneeId = assigneeId
@@ -178,6 +242,15 @@ extension NCTask {
         self.projectId = row["project_id"] as? String ?? ""
         self.stateId = row["state_id"] as? String ?? ""
         self.typeId = row["type_id"] as? String
+        if let typeIdsJson = row["type_ids_json"] as? String,
+           let data = typeIdsJson.data(using: .utf8),
+           let parsed = try? JSONDecoder().decode([String].self, from: data) {
+            self.typeIds = parsed
+        } else if let typeId = row["type_id"] as? String {
+            self.typeIds = [typeId]
+        } else {
+            self.typeIds = []
+        }
 
         if let priorityValue = row["priority"] as? Int {
             self.priority = TaskPriority(rawValue: priorityValue)
@@ -215,6 +288,7 @@ extension NCTask {
         self.projectId = taskInfo.projectId ?? ""
         self.stateId = taskInfo.stateId ?? ""
         self.typeId = taskInfo.typeId
+        self.typeIds = taskInfo.typeIds
 
         if let priorityValue = taskInfo.priority {
             self.priority = TaskPriority(rawValue: priorityValue)
@@ -258,6 +332,15 @@ extension NCTask {
         self.projectId = record.projectId
         self.stateId = record.stateId
         self.typeId = record.typeId
+        if let typeIdsJson = record.typeIdsJson,
+           let data = typeIdsJson.data(using: .utf8),
+           let parsed = try? JSONDecoder().decode([String].self, from: data) {
+            self.typeIds = parsed
+        } else if let typeId = record.typeId {
+            self.typeIds = [typeId]
+        } else {
+            self.typeIds = []
+        }
 
         if let priorityValue = record.priority {
             self.priority = TaskPriority(rawValue: priorityValue)
@@ -297,11 +380,12 @@ struct TaskBoardPosition: Codable, Hashable {
 /// CRDT→ActivityLog→SQL invariant in object-creation-lifecycle.md).
 struct TaskPendingChange {
     var stateId: String?
-    var priority: Int??   // .some(nil) = pending clear; .none = no pending change
-    var typeId: String??  // same sentinel pattern
+    var priority: Int??      // .some(nil) = pending clear; .none = no pending change
+    var typeId: String??     // Legacy single-type sentinel (kept for backward compat)
+    var typeIds: [String]??  // Multi-type sentinel; .some(nil) = pending clear; .none = no pending change
 
     var isEmpty: Bool {
-        stateId == nil && priority == nil && typeId == nil
+        stateId == nil && priority == nil && typeId == nil && typeIds == nil
     }
 }
 
@@ -309,7 +393,7 @@ extension Notification.Name {
     /// Posted by TaskDetailView immediately before dispatching the async CRDT Task,
     /// carrying the new field values so list views can apply them optimistically.
     /// userInfo keys: "taskId" (String), plus any of "stateId" (String),
-    /// "priority" (Int?), "typeId" (String?).
+    /// "priority" (Int?), "typeIds" ([String]).
     static let taskPendingFieldChange = Notification.Name("NoteCove.taskPendingFieldChange")
 }
 

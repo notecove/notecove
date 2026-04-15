@@ -126,6 +126,7 @@ const bridge = {
   updateTaskState: taskOperations.updateTaskState,
   updateTaskPriority: taskOperations.updateTaskPriority,
   updateTaskType: taskOperations.updateTaskType,
+  updateTaskTypes: taskOperations.updateTaskTypes,
   setTaskParent: taskOperations.setTaskParent,
   addBlockingTask: taskOperations.addBlockingTask,
   removeBlockingTask: taskOperations.removeBlockingTask,

@@ -8927,6 +8927,7 @@ ${err2.toString()}`);
     { key: "stateId", defaultKind: "value", defaultValue: null },
     { key: "priority", defaultKind: "value", defaultValue: null },
     { key: "typeId", defaultKind: "value", defaultValue: null },
+    { key: "typeIds", defaultKind: "value", defaultValue: [] },
     { key: "parentTaskId", defaultKind: "value", defaultValue: null },
     { key: "boardPositions", defaultKind: "value", defaultValue: null },
     { key: "listPosition", defaultKind: "value", defaultValue: null },
@@ -13874,6 +13875,8 @@ ${err2.toString()}`);
     const projectId = metadata.get("projectId");
     const stateId = metadata.get("stateId");
     const typeId = metadata.get("typeId");
+    const typeIdsRaw = metadata.get("typeIds");
+    const typeIds = typeIdsRaw && typeIdsRaw.length > 0 ? typeIdsRaw : typeId ? [typeId] : [];
     const priority = metadata.get("priority");
     const parentTaskId = metadata.get("parentTaskId");
     const assigneeId = metadata.get("assigneeId") ?? null;
@@ -13920,6 +13923,7 @@ ${err2.toString()}`);
       projectId,
       stateId,
       typeId,
+      typeIds,
       priority,
       parentTaskId,
       assigneeId,
@@ -13984,6 +13988,21 @@ ${err2.toString()}`);
     const sv = encodeStateVector(noteDoc.doc);
     noteDoc.doc.transact(() => {
       noteDoc.metadata.set("typeId", typeId);
+      noteDoc.metadata.set("modified", Date.now());
+    }, "user");
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    const updateBase64 = uint8ArrayToBase64(update);
+    return { updateBase64 };
+  }
+  function updateTaskTypes(noteId, typeIds) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.doc.transact(() => {
+      noteDoc.metadata.set("typeIds", typeIds);
+      noteDoc.metadata.set("typeId", typeIds.length > 0 ? typeIds[0] ?? null : null);
       noteDoc.metadata.set("modified", Date.now());
     }, "user");
     const update = encodeStateAsUpdate(noteDoc.doc, sv);
@@ -16260,6 +16279,7 @@ ${err2.toString()}`);
     updateTaskState,
     updateTaskPriority,
     updateTaskType,
+    updateTaskTypes,
     setTaskParent,
     addBlockingTask,
     removeBlockingTask,

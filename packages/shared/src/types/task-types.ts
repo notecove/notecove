@@ -191,6 +191,9 @@ export interface UpdateTaskInput {
   /** New type ID (use null to clear) */
   typeId?: string | null;
 
+  /** New type IDs array (replaces typeId when provided) */
+  typeIds?: string[];
+
   /** New parent task ID (use null to clear) */
   parentTaskId?: EntityId | null;
 

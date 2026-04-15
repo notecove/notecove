@@ -447,6 +447,9 @@ function handleUpdateTask(ctx: HandlerContext) {
     if (updates.typeId !== undefined) {
       crdtUpdates.typeId = updates.typeId;
     }
+    if (updates.typeIds !== undefined) {
+      crdtUpdates.typeIds = updates.typeIds;
+    }
     if (updates.parentTaskId !== undefined) {
       crdtUpdates.parentTaskId = updates.parentTaskId;
     }

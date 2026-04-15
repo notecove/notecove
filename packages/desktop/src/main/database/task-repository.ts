@@ -554,6 +554,31 @@ export class TaskRepository {
       hasSignificantUpdates = true;
     }
 
+    if (input.typeIds !== undefined) {
+      // Validate all types exist
+      for (const tid of input.typeIds) {
+        const type = await this.adapter.get<{ id: string }>(
+          'SELECT id FROM project_types WHERE project_id = ? AND id = ?',
+          [task.projectId, tid]
+        );
+        if (!type) {
+          throw new Error(`Type not found: ${tid}`);
+        }
+      }
+      const typeIdsJson = input.typeIds.length > 1 ? JSON.stringify(input.typeIds) : null;
+      updates.push('type_ids_json = ?');
+      params.push(typeIdsJson);
+      // Also update type_id to the first type for backwards compat
+      if (input.typeIds.length > 0) {
+        updates.push('type_id = ?');
+        params.push(input.typeIds[0]);
+      } else {
+        updates.push('type_id = ?');
+        params.push(null);
+      }
+      hasSignificantUpdates = true;
+    }
+
     if (input.parentTaskId !== undefined) {
       if (input.parentTaskId !== null) {
         // Validate parent task exists and is in same project

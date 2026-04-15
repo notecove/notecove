@@ -9,7 +9,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         try pool.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -28,7 +28,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         try pool.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -48,7 +48,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         try pool.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -68,7 +68,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         try pool.read { db in
             try TaskRecord.fetchOne(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -152,16 +152,22 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             // Upsert task record — only update if our data is at least as new as the DB.
             // The WHERE clause on DO UPDATE prevents stale fullSync writes from clobbering
             // fresher data written by syncTask or performTaskUpdate cache updates.
+            // Compute type_ids_json: only store for multi-type tasks; nil for single-type (uses type_id)
+            let typeIdsJson: String? = task.typeIds.count > 1
+                ? (try? String(data: JSONEncoder().encode(task.typeIds), encoding: .utf8)) ?? nil
+                : nil
+
             try db.execute(sql: """
-                INSERT INTO tasks (note_id, project_id, state_id, type_id, priority, parent_task_id,
+                INSERT INTO tasks (note_id, project_id, state_id, type_id, type_ids_json, priority, parent_task_id,
                                    assignee_id, created, modified,
                                    slug_short, slug_full, child_count, blocker_count, total_blocker_count,
                                    discovered_from_count)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(note_id) DO UPDATE SET
                     project_id = excluded.project_id,
                     state_id = excluded.state_id,
                     type_id = excluded.type_id,
+                    type_ids_json = excluded.type_ids_json,
                     priority = excluded.priority,
                     parent_task_id = excluded.parent_task_id,
                     assignee_id = excluded.assignee_id,
@@ -178,6 +184,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 task.projectId,
                 task.stateId,
                 task.typeId,
+                typeIdsJson,
                 task.priority?.rawValue,
                 task.parentTaskId,
                 task.assigneeId,
@@ -264,6 +271,28 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 SET type_id = ?, modified = ?
                 WHERE note_id = ?
             """, arguments: [typeId, now, id])
+
+            try db.execute(sql: """
+                UPDATE notes
+                SET modified = ?
+                WHERE id = ?
+            """, arguments: [now, id])
+        }
+    }
+
+    /// Update a task's types in the database cache (multi-type support)
+    func updateTaskTypes(id: String, typeIds: [String]) throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let primaryTypeId = typeIds.first
+        let typeIdsJson: String? = typeIds.count > 1
+            ? (try? String(data: JSONEncoder().encode(typeIds), encoding: .utf8)) ?? nil
+            : nil
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE tasks
+                SET type_id = ?, type_ids_json = ?, modified = ?
+                WHERE note_id = ?
+            """, arguments: [primaryTypeId, typeIdsJson, now, id])
 
             try db.execute(sql: """
                 UPDATE notes
@@ -371,7 +400,7 @@ extension DatabaseManager {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -391,7 +420,7 @@ extension DatabaseManager {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -411,7 +440,7 @@ extension DatabaseManager {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -434,7 +463,7 @@ extension DatabaseManager {
         try pool.read { db in
             return try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -525,7 +554,7 @@ extension DatabaseManager {
         try pool.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -544,7 +573,7 @@ extension DatabaseManager {
         try pool.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -563,7 +592,7 @@ extension DatabaseManager {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
@@ -582,7 +611,7 @@ extension DatabaseManager {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
-                       t.project_id, t.state_id, t.type_id, t.priority,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
                        t.parent_task_id, t.assignee_id, t.position, t.list_position,
                        t.slug_short, t.slug_full,
                        t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,

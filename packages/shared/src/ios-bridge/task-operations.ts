@@ -143,6 +143,8 @@ export function extractTaskInfo(noteId: string): TaskInfo {
   const projectId = metadata.get('projectId') as string | null;
   const stateId = metadata.get('stateId') as string | null;
   const typeId = metadata.get('typeId') as string | null;
+  const typeIdsRaw = metadata.get('typeIds') as string[] | null;
+  const typeIds = typeIdsRaw && typeIdsRaw.length > 0 ? typeIdsRaw : typeId ? [typeId] : [];
   const priority = metadata.get('priority') as number | null;
   const parentTaskId = metadata.get('parentTaskId') as string | null;
   const assigneeId = (metadata.get('assigneeId') as string | null) ?? null;
@@ -203,6 +205,7 @@ export function extractTaskInfo(noteId: string): TaskInfo {
     projectId,
     stateId,
     typeId,
+    typeIds,
     priority,
     parentTaskId,
     assigneeId,
@@ -321,6 +324,38 @@ export function updateTaskType(noteId: string, typeId: string | null): { updateB
 
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('typeId', typeId);
+    noteDoc.metadata.set('modified', Date.now());
+  }, 'user');
+
+  const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
+  const updateBase64 = uint8ArrayToBase64(update);
+
+  return { updateBase64 };
+}
+
+/**
+ * Update a task's types (multi-type support) and return the update.
+ *
+ * Sets both typeIds (array) and typeId (first element, for backward compat).
+ * Pass an empty array to clear all types.
+ *
+ * @param noteId - The task/note ID
+ * @param typeIds - Array of type IDs (empty = no type)
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function updateTaskTypes(noteId: string, typeIds: string[]): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  const sv = Y.encodeStateVector(noteDoc.doc);
+
+  noteDoc.doc.transact(() => {
+    noteDoc.metadata.set('typeIds', typeIds);
+    // Keep typeId as first element for backward compat with older clients
+    noteDoc.metadata.set('typeId', typeIds.length > 0 ? typeIds[0] ?? null : null);
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 

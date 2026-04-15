@@ -844,6 +844,18 @@ extension CRDTManager {
         print("[CRDTManager] Updated task \(taskId) type to: \(typeId ?? "nil")")
     }
 
+    /// Update a task's types (multi-type support)
+    /// - Parameters:
+    ///   - taskId: The task ID
+    ///   - typeIds: Array of type IDs (empty = no type)
+    /// - Throws: CRDTError if update fails
+    func updateTaskTypes(taskId: String, sdId: String, typeIds: [String]) async throws {
+        try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskTypes", arguments: [taskId, typeIds]) {
+            try DatabaseManager.shared.updateTaskTypes(id: taskId, typeIds: typeIds)
+        }
+        print("[CRDTManager] Updated task \(taskId) types to: \(typeIds)")
+    }
+
     /// Set a task's parent (for subtask hierarchy)
     /// - Parameters:
     ///   - taskId: The task ID

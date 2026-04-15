@@ -38,6 +38,7 @@ interface TaskDetailMetadataProps {
     stateId?: string;
     priority?: 1 | 2 | 3 | 4 | 5;
     typeId?: string | null;
+    typeIds?: string[];
     color?: string | null;
     projectId?: string;
     parentTaskId?: string | null;
@@ -69,8 +70,8 @@ export function TaskDetailMetadata({
     void onUpdate({ priority });
   };
 
-  const handleTypeChange = (typeId: string | null) => {
-    void onUpdate({ typeId });
+  const handleTypeChange = (typeIds: string[]) => {
+    void onUpdate({ typeIds });
   };
 
   const handleAssigneeChange = (assigneeId: string | null) => {
@@ -129,15 +130,21 @@ export function TaskDetailMetadata({
             <Select
               labelId="task-type-label"
               id="task-type"
-              value={task.typeId ?? ''}
+              multiple
+              value={task.typeIds ?? (task.typeId ? [task.typeId] : [])}
               label="Type"
               onChange={(e) => {
-                handleTypeChange(e.target.value || null);
+                const val = e.target.value as string[];
+                handleTypeChange(val);
+              }}
+              renderValue={(selected) => {
+                if ((selected as string[]).length === 0) return <Typography color="text.secondary">None</Typography>;
+                return (selected as string[]).map((id) => {
+                  const type = types.find((t) => t.id === id);
+                  return type ? type.name : id;
+                }).join(', ');
               }}
             >
-              <MenuItem value="">
-                <Typography color="text.secondary">None</Typography>
-              </MenuItem>
               {types.map((type) => (
                 <MenuItem key={type.id} value={type.id}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

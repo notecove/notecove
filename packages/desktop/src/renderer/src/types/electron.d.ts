@@ -1296,6 +1296,7 @@ declare global {
           folderId?: string | null;
           priority?: 1 | 2 | 3 | 4 | 5;
           typeId?: string | null;
+          typeIds?: string[];
           color?: string | null;
           parentTaskId?: string | null;
         }) => Promise<TaskCache>;
@@ -1313,6 +1314,7 @@ declare global {
             stateId?: string;
             priority?: 1 | 2 | 3 | 4 | 5;
             typeId?: string | null;
+            typeIds?: string[];
             color?: string | null;
             projectId?: string;
             parentTaskId?: string | null;

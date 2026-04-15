@@ -33,6 +33,7 @@ export interface TaskInfo extends NoteInfo {
   projectId: string | null;
   stateId: string | null;
   typeId: string | null;
+  typeIds: string[]; // Multi-type support (always present; derived from typeId when typeIds not set)
   priority: number | null; // 1-5 (1=highest, 5=lowest)
   parentTaskId: string | null;
   assigneeId: string | null;

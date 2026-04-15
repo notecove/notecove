@@ -492,6 +492,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
     var projectId: String
     var stateId: String
     var typeId: String?
+    var typeIdsJson: String?  // JSON array of type IDs for multi-type support
     var priority: Int?  // 1-5
     var parentTaskId: String?
     var assigneeId: String?
@@ -517,6 +518,7 @@ struct TaskRecord: Codable, FetchableRecord, PersistableRecord, Identifiable {
         case projectId = "project_id"
         case stateId = "state_id"
         case typeId = "type_id"
+        case typeIdsJson = "type_ids_json"
         case priority
         case parentTaskId = "parent_task_id"
         case assigneeId = "assignee_id"

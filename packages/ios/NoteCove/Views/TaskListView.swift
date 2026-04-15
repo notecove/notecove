@@ -189,8 +189,11 @@ struct TaskListView: View {
                 change.priority = userInfo["priority"] as? Int
             }
             if let rawTypeId = userInfo["typeId"] {
-                // NSNull means the user cleared the type (set to nil)
+                // NSNull means the user cleared the type (set to nil) — legacy single-type path
                 change.typeId = rawTypeId is NSNull ? Optional<String>.none : (rawTypeId as? String)
+            }
+            if let newTypeIds = userInfo["typeIds"] as? [String] {
+                change.typeIds = newTypeIds
             }
             pendingTaskChanges[taskId] = change
         }
@@ -365,6 +368,15 @@ struct TaskListView: View {
                                 pending.typeId = nil
                             } else {
                                 updatedTasks[idx].typeId = typeIdOverride
+                            }
+                        }
+                        if let typeIdsOverride = pending.typeIds {
+                            let newTypeIds = typeIdsOverride ?? []
+                            if updatedTasks[idx].typeIds == newTypeIds {
+                                pending.typeIds = nil
+                            } else {
+                                updatedTasks[idx].typeIds = newTypeIds
+                                updatedTasks[idx].typeId = newTypeIds.first
                             }
                         }
                         if pending.isEmpty {

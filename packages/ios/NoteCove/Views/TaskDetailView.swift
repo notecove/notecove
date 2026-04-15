@@ -37,7 +37,8 @@ struct TaskDetailView: View {
     @State private var editableTitle: String
     @State private var editableStateId: String
     @State private var editablePriority: TaskPriority?
-    @State private var editableTypeId: String?
+    @State private var editableTypeIds: [String]
+    @State private var showingTypePicker = false
     @State private var errorMessage: String?
     @State private var isUpdating = false
 
@@ -88,7 +89,7 @@ struct TaskDetailView: View {
         _editableTitle = State(initialValue: task.title)
         _editableStateId = State(initialValue: task.stateId)
         _editablePriority = State(initialValue: task.priority)
-        _editableTypeId = State(initialValue: task.typeId)
+        _editableTypeIds = State(initialValue: task.typeIds)
     }
 
     var state: StateConfig? {
@@ -96,7 +97,7 @@ struct TaskDetailView: View {
     }
 
     var type: TypeConfig? {
-        guard let typeId = task.typeId else { return nil }
+        guard let typeId = task.typeIds.first else { return nil }
         return project.types.first { $0.id == typeId }
     }
 
@@ -377,31 +378,44 @@ struct TaskDetailView: View {
                     }
                 }
 
-                // Type (editable)
+                // Type (editable, multi-select)
                 if !project.types.isEmpty {
-                    HStack {
-                        Text("Type")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    Button {
+                        showingTypePicker = true
+                    } label: {
+                        HStack {
+                            Text("Type")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
 
-                        Spacer()
+                            Spacer()
 
-                        Picker("", selection: $editableTypeId) {
-                            Text("None").tag(nil as String?)
-                            ForEach(project.types) { type in
-                                Label(type.name, systemImage: iconIdToSFSymbol(type.icon))
-                                    .tag(type.id as String?)
+                            let selectedNames = editableTypeIds.compactMap { id in
+                                project.types.first { $0.id == id }?.name
                             }
+                            Text(selectedNames.isEmpty ? "None" : selectedNames.joined(separator: ", "))
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .pickerStyle(.menu)
-                        .disabled(isUpdating)
-                        .accessibilityIdentifier("TypePicker")
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .onChange(of: editableTypeId) { oldValue, newValue in
-                        if oldValue != newValue {
-                            updateTaskType(newValue)
+                    .disabled(isUpdating)
+                    .accessibilityIdentifier("TypePicker")
+                    .buttonStyle(.plain)
+                    .sheet(isPresented: $showingTypePicker) {
+                        TypeMultiSelectSheet(
+                            types: project.types,
+                            selectedTypeIds: editableTypeIds
+                        ) { newTypeIds in
+                            if newTypeIds != editableTypeIds {
+                                editableTypeIds = newTypeIds
+                                updateTaskTypes(newTypeIds)
+                            }
                         }
                     }
                 }
@@ -1195,16 +1209,15 @@ struct TaskDetailView: View {
         }
     }
 
-    private func updateTaskType(_ typeId: String?) {
+    private func updateTaskTypes(_ typeIds: [String]) {
         errorMessage = nil
         isUpdating = true
 
-        // Notify list views immediately (see updateTaskState comment).
-        // Use NSNull() as a storable sentinel for nil (NSDictionary can't hold Swift nil).
+        // Notify list views immediately so they can apply optimistic updates.
         NotificationCenter.default.post(
             name: .taskPendingFieldChange,
             object: nil,
-            userInfo: ["taskId": task.id, "typeId": (typeId as AnyObject?) ?? NSNull()]
+            userInfo: ["taskId": task.id, "typeIds": typeIds]
         )
 
         Task { @MainActor in
@@ -1215,19 +1228,19 @@ struct TaskDetailView: View {
                     try await bridge.initialize()
                 }
 
-                try await bridge.updateTaskType(taskId: task.id, sdId: task.sdId, typeId: typeId)
-                NSLog("[TaskDetailView] Updated task type to: \(typeId ?? "nil")")
+                try await bridge.updateTaskTypes(taskId: task.id, sdId: task.sdId, typeIds: typeIds)
+                NSLog("[TaskDetailView] Updated task types to: \(typeIds)")
 
                 // Trigger database refresh and sync
                 notifyAndSync()
 
                 isUpdating = false
             } catch {
-                NSLog("[TaskDetailView] Error updating task type: \(error)")
+                NSLog("[TaskDetailView] Error updating task types: \(error)")
                 errorMessage = "Failed to update type"
                 isUpdating = false
                 // Revert the picker
-                editableTypeId = task.typeId
+                editableTypeIds = task.typeIds
             }
         }
     }

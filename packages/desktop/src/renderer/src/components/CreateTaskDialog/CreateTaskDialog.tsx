@@ -68,7 +68,7 @@ export function CreateTaskDialog({
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState<string>('');
   const [folderId, setFolderId] = useState<string | null>(defaultFolderId ?? null);
-  const [typeId, setTypeId] = useState<string | null>(null);
+  const [typeIds, setTypeIds] = useState<string[]>([]);
   const [stateId, setStateId] = useState<string | null>(null);
   const [priority, setPriority] = useState<TaskPriority>(3); // Default to Medium
   const [creating, setCreating] = useState(false);
@@ -124,7 +124,7 @@ export function CreateTaskDialog({
       setTitle('');
       setProjectId(defaultProjectId ?? '');
       setFolderId(defaultFolderId ?? null);
-      setTypeId(null);
+      setTypeIds([]);
       setStateId(null); // will be re-set by the stateId effect once states load
       setPriority(3);
       setError(null);
@@ -142,7 +142,7 @@ export function CreateTaskDialog({
         title: title.trim(),
         projectId,
         folderId: folderId ?? null,
-        ...(typeId && { typeId }),
+        ...(typeIds.length > 0 && { typeIds }),
         priority,
         ...(stateId && { stateId }),
         ...(defaultParentTaskId && { parentTaskId: defaultParentTaskId }),
@@ -160,7 +160,7 @@ export function CreateTaskDialog({
     title,
     projectId,
     folderId,
-    typeId,
+    typeIds,
     stateId,
     priority,
     defaultParentTaskId,
@@ -215,7 +215,7 @@ export function CreateTaskDialog({
               onChange={(e: SelectChangeEvent) => {
                 setProjectId(e.target.value);
                 // Reset type when project changes
-                setTypeId(null);
+                setTypeIds([]);
               }}
             >
               {projectsLoading ? (
@@ -258,15 +258,20 @@ export function CreateTaskDialog({
                 <InputLabel id="type-select-label">Type</InputLabel>
                 <Select
                   labelId="type-select-label"
-                  value={typeId ?? ''}
+                  multiple
+                  value={typeIds}
                   label="Type"
-                  onChange={(e: SelectChangeEvent) => {
-                    setTypeId(e.target.value || null);
+                  onChange={(e) => {
+                    setTypeIds(e.target.value as string[]);
+                  }}
+                  renderValue={(selected) => {
+                    if ((selected as string[]).length === 0) return <em>None</em>;
+                    return (selected as string[]).map((id) => {
+                      const type = types.find((t: TypeConfig) => t.id === id);
+                      return type ? type.name : id;
+                    }).join(', ');
                   }}
                 >
-                  <MenuItem value="">
-                    <em>None</em>
-                  </MenuItem>
                   {types.map((type: TypeConfig) => (
                     <MenuItem key={type.id} value={type.id}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
