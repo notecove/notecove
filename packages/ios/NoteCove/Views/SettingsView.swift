@@ -149,6 +149,7 @@ struct SettingsView: View {
     @AppStorage("spellcheckEnabled") private var spellcheckEnabled: Bool = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
+    @ObservedObject private var entitlementService = EntitlementService.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @State private var showingAddStorage = false
     @State private var showingRenameAlert = false
@@ -437,6 +438,9 @@ struct SettingsView: View {
                     Text("Debug utilities for testing shared utilities and inspecting app state. Only available in DEBUG builds.")
                 }
                 #endif
+
+                // License section
+                LicenseSettingsView(entitlementService: entitlementService)
 
                 // Legal section
                 Section {
