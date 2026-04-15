@@ -75,6 +75,7 @@ ADR/
 | Document                                                  | Description                                                                                                                             | Status | Tags                                      |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
 | [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active | security, electron, fuses, hardening, cli |
+| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system: key format, platform storage, feature gating patterns, dev bypass, key management workflow                   | Active | security, entitlements, licensing, jwt, ed25519, desktop, ios |
 
 ### Debugging
 
@@ -113,6 +114,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | UI-only changes                                         | None required (unless they affect IPC calls)                                                               |
 | Simple isolated bug fixes                               | None required                                                                                              |
 | Electron security configuration or fuse hardening       | `security/electron-hardening.md`                                                                           |
+| License/entitlement system or feature gating            | `security/entitlements.md`                                                                                 |
 
 ### For Human Developers
 
@@ -160,6 +162,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-04-15: Added `security/entitlements.md` (Ed25519 JWT license system, platform gating patterns, key management)
 - 2026-04-14: Added `integration/event-naming-convention.md` (colon-syntax vs dot-syntax naming rules for broadcastToAll vs emitLocalEvent)
 - 2026-04-10: Added `integration/temporal-insight-engine.md` (TIE Phase 1+2 — hot/cold SQL analytics)
 - 2026-04-08: Added `security/electron-hardening.md`; created `security/` category
