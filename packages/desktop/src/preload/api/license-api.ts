@@ -8,7 +8,7 @@
 
 import { ipcRenderer } from 'electron';
 
-export interface LicenseStatus {
+interface LicenseStatus {
   active: boolean;
   email?: string;
   features?: string[];
