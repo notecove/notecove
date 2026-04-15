@@ -107,6 +107,12 @@ beforeAll(() => {
     removeEventListener: jest.fn(),
     dispatchEvent: jest.fn(),
   }));
+  // JSDOM does not implement ResizeObserver; provide a no-op mock for all tests.
+  (global as any).ResizeObserver = jest.fn().mockImplementation(() => ({
+    observe: jest.fn(),
+    unobserve: jest.fn(),
+    disconnect: jest.fn(),
+  }));
 });
 
 describe('SettingsDialog', () => {
@@ -262,20 +268,6 @@ describe('SettingsDialog', () => {
   });
 
   describe('Tab scroll indicator', () => {
-    beforeEach(() => {
-      // JSDOM does not implement ResizeObserver; provide a no-op mock so the component
-      // can register its observer without throwing.
-      (global as any).ResizeObserver = jest.fn().mockImplementation(() => ({
-        observe: jest.fn(),
-        unobserve: jest.fn(),
-        disconnect: jest.fn(),
-      }));
-    });
-
-    afterEach(() => {
-      delete (global as any).ResizeObserver;
-    });
-
     /** Simulate a scroll position on the MUI scroller element and fire a scroll event. */
     function simulateScrollState(
       scrollLeft: number,

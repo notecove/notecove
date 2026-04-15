@@ -10,6 +10,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
 import nodePath, { join } from 'path';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
+import { getLoadedSDs } from './sd-loading';
 import {
   AppendLogManager,
   SyncDirectoryStructure,
@@ -1008,6 +1009,7 @@ void app.whenReady().then(async () => {
 
     // Register ALL storage directories from database
     // All SDs are treated uniformly - no special "default" handling
+    const skippedSdIds = new Set<string>();
     for (const sd of allStorageDirs) {
       // Check SD marker for safety (skip in test mode)
       if (!process.env['TEST_STORAGE_DIR']) {
@@ -1022,6 +1024,7 @@ void app.whenReady().then(async () => {
             message: `"${sd.name}" was created by a development build and cannot be opened in a production build.`,
             detail: `Path: ${sd.path}\n\nTo use this storage directory, remove the .notecove marker file inside it and relaunch, or open it with a development build instead.\n\nYour data is safe — nothing has been modified or deleted.`,
           });
+          skippedSdIds.add(sd.id);
           continue;
         }
 
@@ -1043,13 +1046,17 @@ void app.whenReady().then(async () => {
       console.log(`[Init] Registered SD: ${sd.name} (${sd.id}) at ${sd.path}`);
     }
 
+    // Exclude any dev SDs that were skipped above from all subsequent processing.
+    // Without this filter, downstream loops would operate on unregistered SDs and panic.
+    const loadedSDs = getLoadedSDs(allStorageDirs, skippedSdIds);
+
     // Initialize CRDT manager with database reference
     // Type assertion needed due to TypeScript module resolution quirk between dist and src
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     crdtManager = new CRDTManagerImpl(storageManager as any, database);
 
     // Eagerly load folder trees for all SDs and auto-repair CRDT↔SQL divergence
-    for (const sd of allStorageDirs) {
+    for (const sd of loadedSDs) {
       try {
         const folderTree = await crdtManager.loadFolderTree(sd.id);
         const sqlFolders = await database.getFoldersBySd(sd.id);
@@ -1088,7 +1095,7 @@ void app.whenReady().then(async () => {
     // Load projects for all SDs on startup (Phase 4-bis)
     // This enables cross-instance project discovery without needing to access projects UI first
     console.log('[Init] Loading projects for all SDs...');
-    for (const sd of allStorageDirs) {
+    for (const sd of loadedSDs) {
       try {
         await crdtManager.loadProjectsDoc(sd.id);
         console.log(`[Init] Loaded projects for SD: ${sd.id}`);
@@ -1101,7 +1108,7 @@ void app.whenReady().then(async () => {
 
     // Load smart folders for all SDs on startup
     console.log('[Init] Loading smart folders for all SDs...');
-    for (const sd of allStorageDirs) {
+    for (const sd of loadedSDs) {
       try {
         const sfDoc = await crdtManager.loadSmartFolderDoc(sd.id);
         console.log(`[Init] Loaded smart folders for SD: ${sd.id}`);
@@ -1129,7 +1136,7 @@ void app.whenReady().then(async () => {
     // Apply custom folder icon to all registered SDs (idempotent, fire-and-forget)
     void (async () => {
       const { setSDFolderIcon } = await import('./sd-folder-icon');
-      for (const sd of allStorageDirs) {
+      for (const sd of loadedSDs) {
         try {
           await setSDFolderIcon(sd.path);
         } catch (err) {
@@ -1420,7 +1427,7 @@ void app.whenReady().then(async () => {
 
     // Set up watchers for all registered SDs (only if fully initialized)
     // Don't run initial sync yet - will run in background after window creation
-    for (const sd of allStorageDirs) {
+    for (const sd of loadedSDs) {
       // Check if SD has basic structure (notes directory)
       const notesPath = join(sd.path, 'notes');
       const isInitialized = await fsAdapter.exists(notesPath);
@@ -1454,7 +1461,7 @@ void app.whenReady().then(async () => {
 
     // Write profile presence to all SDs on startup
     // This enables other devices to see who is using each SD
-    const allSDPaths = allStorageDirs.map((sd) => sd.path);
+    const allSDPaths = loadedSDs.map((sd) => sd.path);
     await profilePresenceManager.writePresenceToAllSDs(allSDPaths);
 
     // Activity log compaction is now triggered automatically when lineCount
@@ -1758,7 +1765,7 @@ void app.whenReady().then(async () => {
     const discoveryPromise = (async () => {
       console.log('[Init] Background: discovering items in all SDs...');
       startupTracker.advance('loading');
-      const count = await discoverAllSDs(allStorageDirs, database, crdtManager);
+      const count = await discoverAllSDs(loadedSDs, database, crdtManager);
       if (count > 0) {
         console.log(`[Init] Background: discovered ${count} new item(s) across all SDs`);
         startupTracker.updateDetail('loading', `${count} found`);
@@ -1807,7 +1814,7 @@ void app.whenReady().then(async () => {
       // sync in parallel and may finish after discoverAllSDs). This pass is idempotent:
       // items already in the DB are skipped.
       const postSyncDiscovered =
-        database && crdtManager ? await discoverAllSDs(allStorageDirs, database, crdtManager) : 0;
+        database && crdtManager ? await discoverAllSDs(loadedSDs, database, crdtManager) : 0;
       if (postSyncDiscovered > 0) {
         console.log(`[Init] Post-sync discovery found ${postSyncDiscovered} additional item(s)`);
       }
@@ -1840,7 +1847,7 @@ void app.whenReady().then(async () => {
       // Run after the renderer is ready so sd:cloud-sync-warning broadcasts are received.
       // Fire-and-forget; errors are non-fatal.
       if (configManager) {
-        for (const sd of allStorageDirs) {
+        for (const sd of loadedSDs) {
           checkCloudSyncAndWarn(sd.id, sd.path, configManager).catch((err) => {
             console.error(`[Init] Cloud sync check failed for existing SD ${sd.id}:`, err);
           });
