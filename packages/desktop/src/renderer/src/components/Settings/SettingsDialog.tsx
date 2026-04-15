@@ -9,7 +9,7 @@
  * In browser mode, some tabs are hidden as they require Electron features.
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -22,6 +22,8 @@ import {
   IconButton,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { StorageDirectorySettings } from './StorageDirectorySettings';
 import { UserSettings } from './UserSettings';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -97,9 +99,85 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onOpenReferenceLibrary,
 }) => {
   const [tabValue, setTabValue] = useState(0);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const tabsContainerRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLElement | null>(null);
+  const cleanupListenersRef = useRef<() => void>(() => {});
   const inElectron = isElectron();
   const { isEnabled } = useFeatureFlags();
   const { mode: profileMode } = useProfileMode();
+
+  const updateScrollState = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 0);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  }, []);
+
+  // Attach listeners directly on the MUI scroller element. Called both from
+  // useEffect (for JSDOM/tests and fast mounts) and from TransitionProps.onEntered
+  // (for real Electron, after the dialog animation completes and layout is stable).
+  const attachScrollListeners = useCallback(() => {
+    const container = tabsContainerRef.current;
+    if (!container) return;
+
+    const scroller = container.querySelector<HTMLElement>('.MuiTabs-scroller');
+    if (!scroller) return;
+
+    // If already attached to this exact element, just re-measure.
+    if (scrollerRef.current === scroller) {
+      updateScrollState();
+      return;
+    }
+
+    // Clean up any previous listeners before re-attaching.
+    cleanupListenersRef.current();
+
+    scrollerRef.current = scroller;
+    scroller.addEventListener('scroll', updateScrollState);
+
+    const ro = new ResizeObserver(updateScrollState);
+    ro.observe(scroller);
+
+    const handleWheel = (event: WheelEvent) => {
+      if (event.deltaX === 0) return;
+      event.preventDefault();
+      scroller.scrollLeft += event.deltaX;
+    };
+    scroller.addEventListener('wheel', handleWheel, { passive: false });
+
+    updateScrollState();
+
+    cleanupListenersRef.current = () => {
+      scroller.removeEventListener('scroll', updateScrollState);
+      scroller.removeEventListener('wheel', handleWheel);
+      ro.disconnect();
+      scrollerRef.current = null;
+    };
+  }, [updateScrollState]);
+
+  useEffect(() => {
+    if (!open) {
+      cleanupListenersRef.current();
+      cleanupListenersRef.current = () => {};
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    // Try immediately — works in JSDOM and when dialog is already mounted.
+    // TransitionProps.onEntered handles the real-browser case where the dialog
+    // hasn't finished animating when this effect first runs.
+    attachScrollListeners();
+  }, [open, attachScrollListeners]);
+
+  const handleScrollLeft = useCallback(() => {
+    scrollerRef.current?.scrollBy({ left: -200, behavior: 'smooth' });
+  }, []);
+
+  const handleScrollRight = useCallback(() => {
+    scrollerRef.current?.scrollBy({ left: 200, behavior: 'smooth' });
+  }, []);
 
   // Define all tabs with their Electron-only status
   const allTabs: TabConfig[] = useMemo(
@@ -203,6 +281,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       PaperProps={{
         sx: { height: '600px' },
       }}
+      TransitionProps={{
+        // Attach/re-measure after the dialog's enter animation completes so that
+        // layout is stable and the scroller has its real clientWidth in Electron.
+        onEntered: attachScrollListeners,
+      }}
     >
       <DialogTitle id="settings-dialog-title">
         Settings
@@ -220,18 +303,59 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+        <Box
+          ref={tabsContainerRef}
+          sx={{ borderBottom: 1, borderColor: 'divider', position: 'relative' }}
+        >
           <Tabs
             value={tabValue}
             onChange={handleTabChange}
             aria-label="settings tabs"
             variant="scrollable"
-            scrollButtons="auto"
+            scrollButtons={false}
           >
             {visibleTabs.map((tab, index) => (
               <Tab key={tab.label} label={tab.label} {...a11yProps(index)} />
             ))}
           </Tabs>
+          {canScrollLeft && (
+            <IconButton
+              aria-label="Scroll tabs left"
+              size="small"
+              onClick={handleScrollLeft}
+              sx={{
+                position: 'absolute',
+                left: 0,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                zIndex: 1,
+                bgcolor: 'background.paper',
+                boxShadow: 1,
+                '&:hover': { bgcolor: 'action.hover' },
+              }}
+            >
+              <ChevronLeftIcon fontSize="small" />
+            </IconButton>
+          )}
+          {canScrollRight && (
+            <IconButton
+              aria-label="Scroll tabs right"
+              size="small"
+              onClick={handleScrollRight}
+              sx={{
+                position: 'absolute',
+                right: 0,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                zIndex: 1,
+                bgcolor: 'background.paper',
+                boxShadow: 1,
+                '&:hover': { bgcolor: 'action.hover' },
+              }}
+            >
+              <ChevronRightIcon fontSize="small" />
+            </IconButton>
+          )}
         </Box>
         {visibleTabs.map((tab, index) => (
           <TabPanel key={tab.label} value={tabValue} index={index}>

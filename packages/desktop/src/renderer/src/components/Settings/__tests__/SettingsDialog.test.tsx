@@ -3,7 +3,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { SettingsDialog } from '../SettingsDialog';
 import { FeatureFlagsProvider } from '../../../contexts/FeatureFlagsContext';
@@ -253,11 +253,109 @@ describe('SettingsDialog', () => {
         expect(screen.getByRole('tablist')).toBeInTheDocument();
       });
 
-      // The dialog has 9 tabs in Electron mode. Without variant="scrollable", MUI clips
+      // The dialog has 10 tabs in Electron mode. Without variant="scrollable", MUI clips
       // tabs that overflow the container width (Advanced and Keyboard Shortcuts go missing).
       // MUI adds MuiTabs-scrollableX to the scroller div when variant="scrollable".
       const scroller = screen.getByRole('tablist').parentElement;
       expect(scroller).toHaveClass('MuiTabs-scrollableX');
+    });
+  });
+
+  describe('Tab scroll indicator', () => {
+    beforeEach(() => {
+      // JSDOM does not implement ResizeObserver; provide a no-op mock so the component
+      // can register its observer without throwing.
+      (global as any).ResizeObserver = jest.fn().mockImplementation(() => ({
+        observe: jest.fn(),
+        unobserve: jest.fn(),
+        disconnect: jest.fn(),
+      }));
+    });
+
+    afterEach(() => {
+      delete (global as any).ResizeObserver;
+    });
+
+    /** Simulate a scroll position on the MUI scroller element and fire a scroll event. */
+    function simulateScrollState(
+      scrollLeft: number,
+      clientWidth: number,
+      scrollWidth: number
+    ): void {
+      const scroller = screen.getByRole('tablist').parentElement!;
+      Object.defineProperty(scroller, 'scrollLeft', {
+        value: scrollLeft,
+        writable: true,
+        configurable: true,
+      });
+      Object.defineProperty(scroller, 'clientWidth', { value: clientWidth, configurable: true });
+      Object.defineProperty(scroller, 'scrollWidth', { value: scrollWidth, configurable: true });
+      fireEvent.scroll(scroller);
+    }
+
+    it('should show right-scroll arrow when tabs overflow to the right', async () => {
+      render(
+        <TestWrapper>
+          <SettingsDialog open={true} onClose={jest.fn()} themePreset="light" />
+        </TestWrapper>
+      );
+      await waitFor(() => expect(screen.getByRole('tablist')).toBeInTheDocument());
+
+      act(() => simulateScrollState(0, 400, 1000));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /scroll tabs right/i })).toBeInTheDocument();
+      });
+      expect(screen.queryByRole('button', { name: /scroll tabs left/i })).not.toBeInTheDocument();
+    });
+
+    it('should show both arrows when scrolled into the middle', async () => {
+      render(
+        <TestWrapper>
+          <SettingsDialog open={true} onClose={jest.fn()} themePreset="light" />
+        </TestWrapper>
+      );
+      await waitFor(() => expect(screen.getByRole('tablist')).toBeInTheDocument());
+
+      act(() => simulateScrollState(200, 400, 1000));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /scroll tabs left/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /scroll tabs right/i })).toBeInTheDocument();
+      });
+    });
+
+    it('should hide right-scroll arrow when scrolled to the end', async () => {
+      render(
+        <TestWrapper>
+          <SettingsDialog open={true} onClose={jest.fn()} themePreset="light" />
+        </TestWrapper>
+      );
+      await waitFor(() => expect(screen.getByRole('tablist')).toBeInTheDocument());
+
+      // scrollLeft (600) + clientWidth (400) = 1000 >= scrollWidth (1000) - 1
+      act(() => simulateScrollState(600, 400, 1000));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /scroll tabs left/i })).toBeInTheDocument();
+      });
+      expect(screen.queryByRole('button', { name: /scroll tabs right/i })).not.toBeInTheDocument();
+    });
+
+    it('should hide both arrows when no overflow', async () => {
+      render(
+        <TestWrapper>
+          <SettingsDialog open={true} onClose={jest.fn()} themePreset="light" />
+        </TestWrapper>
+      );
+      await waitFor(() => expect(screen.getByRole('tablist')).toBeInTheDocument());
+
+      act(() => simulateScrollState(0, 400, 400));
+
+      // Allow effects to settle
+      await act(async () => {});
+      expect(screen.queryByRole('button', { name: /scroll tabs right/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /scroll tabs left/i })).not.toBeInTheDocument();
     });
   });
 
