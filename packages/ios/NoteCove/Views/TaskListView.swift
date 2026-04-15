@@ -14,10 +14,24 @@ struct TaskListView: View {
     private let projectId: String
     @Binding var isProjectMaximized: Bool
 
-    init(project: Project, isProjectMaximized: Binding<Bool> = .constant(false)) {
+    // Link navigation callbacks forwarded to TaskDetailView via navigationDestination
+    let onNoteLinkClicked: ((String, String?) -> Void)?
+    let onTaskLinkClicked: ((String) -> Void)?
+    let onFolderLinkClicked: ((String) -> Void)?
+
+    init(
+        project: Project,
+        isProjectMaximized: Binding<Bool> = .constant(false),
+        onNoteLinkClicked: ((String, String?) -> Void)? = nil,
+        onTaskLinkClicked: ((String) -> Void)? = nil,
+        onFolderLinkClicked: ((String) -> Void)? = nil
+    ) {
         self._project = State(initialValue: project)
         self.projectId = project.id
         self._isProjectMaximized = isProjectMaximized
+        self.onNoteLinkClicked = onNoteLinkClicked
+        self.onTaskLinkClicked = onTaskLinkClicked
+        self.onFolderLinkClicked = onFolderLinkClicked
     }
 
     @State private var tasks: [NCTask] = []
@@ -107,7 +121,13 @@ struct TaskListView: View {
         // navigationDestination placed on the VStack so it covers both list and kanban paths
         .navigationDestination(for: String.self) { taskId in
             if let task = tasks.first(where: { $0.id == taskId }) {
-                TaskDetailView(task: task, project: project)
+                TaskDetailView(
+                    task: task,
+                    project: project,
+                    onNoteLinkClicked: onNoteLinkClicked,
+                    onTaskLinkClicked: onTaskLinkClicked,
+                    onFolderLinkClicked: onFolderLinkClicked
+                )
             }
         }
         .navigationTitle(project.name)

@@ -241,8 +241,24 @@ struct ContentView: View {
                         // .id(project.id) forces SwiftUI to destroy and recreate TaskListView
                         // whenever the selected project changes, keeping @State project and
                         // projectId in sync so refreshProject() always fetches the right data.
-                        TaskListView(project: project, isProjectMaximized: $isProjectMaximized)
-                            .id(project.id)
+                        TaskListView(
+                            project: project,
+                            isProjectMaximized: $isProjectMaximized,
+                            onNoteLinkClicked: { noteId, headingId in
+                                taskDetailPath = NavigationPath()
+                                navState.exitProjects()
+                                navigateToNote(id: noteId, headingId: headingId)
+                            },
+                            onTaskLinkClicked: { taskId in
+                                navigateToTask(id: taskId)
+                            },
+                            onFolderLinkClicked: { folderId in
+                                taskDetailPath = NavigationPath()
+                                navState.exitProjects()
+                                navigateToFolder(id: folderId)
+                            }
+                        )
+                        .id(project.id)
                     } else {
                         noProjectSelectedView
                     }
