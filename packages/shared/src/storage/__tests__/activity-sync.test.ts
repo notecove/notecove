@@ -986,6 +986,37 @@ describe('ActivitySync', () => {
       // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(mockCallbacks.reloadNote).toHaveBeenCalledWith('note-999', 'test-sd');
     });
+
+    it('should sync reference items via reloadItem callback using CRDT polling', async () => {
+      const reloadItem = jest.fn().mockResolvedValue(undefined);
+      const checkCRDTLogExists = jest.fn().mockResolvedValue(true);
+      const syncWithReloadItem = new ActivitySync(mockFs, instanceId, activityDir, 'test-sd', {
+        ...mockCallbacks,
+        reloadItem,
+        checkCRDTLogExists,
+      });
+
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('reference|ref-abc123|5\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      await syncWithReloadItem.syncFromOtherInstances();
+      await sleep(50);
+
+      expect(reloadItem).toHaveBeenCalledWith('reference', 'ref-abc123', 'test-sd');
+    });
+
+    it('should not trigger reload for reference items when reloadItem is not provided', async () => {
+      // Without reloadItem callback, references should be silently skipped (no crash)
+      mockFs.listFiles.mockResolvedValue(['other-instance.log']);
+      mockFs.readFile.mockResolvedValue(new TextEncoder().encode('reference|ref-xyz456|3\n'));
+      mockFs.exists.mockResolvedValue(true);
+
+      // Should not throw even without reloadItem callback
+      await expect(sync.syncFromOtherInstances()).resolves.not.toThrow();
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockCallbacks.reloadNote).not.toHaveBeenCalled();
+    });
   });
 
   describe('forInitialSync: skip missing items immediately', () => {

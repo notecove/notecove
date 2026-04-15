@@ -460,7 +460,7 @@ function handleMoveNote(ctx: HandlerContext) {
       modified: Date.now(),
     });
 
-    broadcastToAll('note.modified', { noteId, oldFolderId: note.folderId, newFolderId });
+    broadcastToAll('note:moved', { noteId, oldFolderId: note.folderId, newFolderId });
     emitLocalEvent(
       ctx.eventBus,
       'note.modified',

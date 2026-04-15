@@ -17,7 +17,7 @@ import { isElectron } from '../utils/platform';
 export type PomodoroPhase = 'work' | 'short_break' | 'long_break';
 export type PomodoroTimerState = 'idle' | 'running' | 'paused' | 'completed';
 
-export interface PomodoroTimerStatus {
+interface PomodoroTimerStatus {
   /** Current phase of the timer */
   phase: PomodoroPhase;
   /** Current timer state */

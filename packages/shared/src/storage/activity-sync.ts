@@ -564,6 +564,21 @@ export class ActivitySync {
               if (!this.pendingSyncs.has(itemId)) {
                 this.startSyncChain(itemId, itemType, forInitialSync);
               }
+            } else if (itemType === 'reference') {
+              // References use per-item sharded CRDTs — sync using CRDT polling like notes/tasks
+              const existing = this.highestPendingSequence.get(itemId);
+              if (!existing || sequence > existing.sequence) {
+                this.highestPendingSequence.set(itemId, {
+                  profileSeq,
+                  sequence,
+                  sourceInstanceId: otherInstanceId,
+                });
+              }
+
+              // If there's no pending sync, start one
+              if (!this.pendingSyncs.has(itemId)) {
+                this.startSyncChain(itemId, itemType, forInitialSync);
+              }
             } else if (itemType === 'media-note' || itemType === 'media-task') {
               // Media items signal file availability - call reloadItem to notify
               if (this.callbacks.reloadItem) {
