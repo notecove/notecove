@@ -34,34 +34,34 @@ void (async () => {
   const privateJwk = await exportJWK(privateKey);
   const publicJwk = await exportJWK(publicKey);
 
-const kid = 'notecove-license-v1';
-privateJwk.kid = kid;
-publicJwk.kid = kid;
+  const kid = 'notecove-license-v1';
+  privateJwk.kid = kid;
+  publicJwk.kid = kid;
 
-if (outDir) {
-  if (!existsSync(outDir)) {
-    mkdirSync(outDir, { recursive: true });
+  if (outDir) {
+    if (!existsSync(outDir)) {
+      mkdirSync(outDir, { recursive: true });
+    }
+    const privateFile = join(outDir, 'notecove-license-private.jwk.json');
+    const publicFile = join(outDir, 'notecove-license-public.jwk.json');
+
+    writeFileSync(privateFile, JSON.stringify(privateJwk, null, 2) + '\n', { mode: 0o600 });
+    writeFileSync(publicFile, JSON.stringify(publicJwk, null, 2) + '\n');
+
+    process.stdout.write(`Key pair written to ${outDir}/\n\n`);
+    process.stdout.write(`  Private key (KEEP SECRET): ${privateFile}\n`);
+    process.stdout.write(`  Public key (embed in app): ${publicFile}\n\n`);
+    process.stdout.write(
+      `Set ENTITLEMENT_PUBLIC_KEY=$(cat ${publicFile}) when launching the packaged app.\n`
+    );
+    process.stdout.write(
+      `Sign licenses with: pnpm license:gen-license --private-key ${privateFile} --email <email>\n`
+    );
+  } else {
+    process.stdout.write('=== PRIVATE KEY (keep secret — sign licenses with this) ===\n');
+    process.stdout.write(JSON.stringify(privateJwk, null, 2) + '\n\n');
+    process.stdout.write('=== PUBLIC KEY (embed in app as ENTITLEMENT_PUBLIC_KEY) ===\n');
+    process.stdout.write(JSON.stringify(publicJwk, null, 2) + '\n\n');
+    process.stdout.write('Tip: use --out <dir> to write files (private key will be chmod 600).\n');
   }
-  const privateFile = join(outDir, 'notecove-license-private.jwk.json');
-  const publicFile = join(outDir, 'notecove-license-public.jwk.json');
-
-  writeFileSync(privateFile, JSON.stringify(privateJwk, null, 2) + '\n', { mode: 0o600 });
-  writeFileSync(publicFile, JSON.stringify(publicJwk, null, 2) + '\n');
-
-  process.stdout.write(`Key pair written to ${outDir}/\n\n`);
-  process.stdout.write(`  Private key (KEEP SECRET): ${privateFile}\n`);
-  process.stdout.write(`  Public key (embed in app): ${publicFile}\n\n`);
-  process.stdout.write(
-    `Set ENTITLEMENT_PUBLIC_KEY=$(cat ${publicFile}) when launching the packaged app.\n`
-  );
-  process.stdout.write(
-    `Sign licenses with: pnpm license:gen-license --private-key ${privateFile} --email <email>\n`
-  );
-} else {
-  process.stdout.write('=== PRIVATE KEY (keep secret — sign licenses with this) ===\n');
-  process.stdout.write(JSON.stringify(privateJwk, null, 2) + '\n\n');
-  process.stdout.write('=== PUBLIC KEY (embed in app as ENTITLEMENT_PUBLIC_KEY) ===\n');
-  process.stdout.write(JSON.stringify(publicJwk, null, 2) + '\n\n');
-  process.stdout.write('Tip: use --out <dir> to write files (private key will be chmod 600).\n');
-}
 })();

@@ -37,7 +37,7 @@
       "better-sqlite3",
       "electron",
       "esbuild",
-      "protobufjs"
+      "keytar"
     ],
     "supportedArchitectures": {
       "os": [
