@@ -72,10 +72,10 @@ ADR/
 
 ### Security
 
-| Document                                                  | Description                                                                                                                             | Status | Tags                                      |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
-| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active | security, electron, fuses, hardening, cli |
-| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system: key format, platform storage, feature gating patterns, dev bypass, key management workflow                   | Active | security, entitlements, licensing, jwt, ed25519, desktop, ios |
+| Document                                                  | Description                                                                                                                             | Status | Tags                                                          |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------- |
+| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active | security, electron, fuses, hardening, cli                     |
+| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system: key format, platform storage, feature gating patterns, dev bypass, key management workflow                  | Active | security, entitlements, licensing, jwt, ed25519, desktop, ios |
 
 ### Debugging
 

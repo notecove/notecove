@@ -18,30 +18,32 @@ License keys are JWTs signed with an Ed25519 key pair (EdDSA algorithm, `kid: no
 
 **Payload fields:**
 
-| Field         | Type              | Description                                         |
-| ------------- | ----------------- | --------------------------------------------------- |
-| `sub`         | string            | Unique subject identifier                           |
-| `email`       | string            | Licensee email (display only)                       |
-| `features`    | string[]          | Feature IDs granted by this license                 |
-| `licenseType` | string            | `one_time` or `subscription`                        |
-| `issuedAt`    | number (epoch s)  | When the license was issued                         |
-| `expiresAt`   | number or null    | Expiry epoch seconds; `null` = perpetual            |
-| `exp`         | number (optional) | Standard JWT expiry (also checked if present)       |
+| Field         | Type              | Description                                   |
+| ------------- | ----------------- | --------------------------------------------- |
+| `sub`         | string            | Unique subject identifier                     |
+| `email`       | string            | Licensee email (display only)                 |
+| `features`    | string[]          | Feature IDs granted by this license           |
+| `licenseType` | string            | `one_time` or `subscription`                  |
+| `issuedAt`    | number (epoch s)  | When the license was issued                   |
+| `expiresAt`   | number or null    | Expiry epoch seconds; `null` = perpetual      |
+| `exp`         | number (optional) | Standard JWT expiry (also checked if present) |
 
 **Feature IDs:**
 
-| ID       | Feature              |
-| -------- | -------------------- |
-| `bibtex` | BibTeX sync support  |
+| ID       | Feature             |
+| -------- | ------------------- |
+| `bibtex` | BibTeX sync support |
 
 ### Key Management
 
-Keys are generated with the `notecove-admin gen-keypair` command (see `LICENSE_TOOLS.md`):
+Keys are generated with `pnpm license:gen-keypair` (see `LICENSE_TOOLS.md`):
 
 - **Private key** (`notecove-license-private.jwk.json`) — used to sign licenses; kept secret on the signing machine
 - **Public key** (`notecove-license-public.jwk.json`) — embedded in each platform to verify licenses
 
-Signing a license: `notecove-admin gen-license --private-key <path> --email <email> --features bibtex`
+Signing a license: `pnpm license:gen-license --private-key <path> --email <email> --features bibtex`
+
+> These are internal developer scripts in `packages/desktop/tools/` run via `tsx`. They are not bundled into the app.
 
 ### Validator (shared)
 
@@ -63,12 +65,12 @@ The shared validator has no platform-specific dependencies and is tested indepen
 
 **IPC channels:**
 
-| Channel              | Direction       | Description                                      |
-| -------------------- | --------------- | ------------------------------------------------ |
-| `license:getStatus`  | renderer → main | Returns current `LicenseStatus`                  |
-| `license:activate`   | renderer → main | Validates JWT and stores in Keychain             |
-| `license:deactivate` | renderer → main | Removes JWT from Keychain                        |
-| `license:changed`    | main → renderer | Broadcast after activate/deactivate              |
+| Channel              | Direction       | Description                          |
+| -------------------- | --------------- | ------------------------------------ |
+| `license:getStatus`  | renderer → main | Returns current `LicenseStatus`      |
+| `license:activate`   | renderer → main | Validates JWT and stores in Keychain |
+| `license:deactivate` | renderer → main | Removes JWT from Keychain            |
+| `license:changed`    | main → renderer | Broadcast after activate/deactivate  |
 
 **Renderer context:** `EntitlementsProvider` / `useEntitlements()` in `contexts/EntitlementsContext.tsx` — loads status on mount, subscribes to `license:changed`, exposes `isEntitled(feature)`.
 
@@ -139,25 +141,25 @@ A server-side license check would require internet connectivity and a server to 
 - Key rotation requires an app update (new `LicensePublicKey.json` / new `ENTITLEMENT_PUBLIC_KEY`)
 - Leaked private keys allow forging licenses; keep `notecove-license-private.jwk.json` out of source control
 - Dev mode is compile-time (`!app.isPackaged` on desktop, `#if DEBUG` on iOS) — it cannot be enabled in production builds without recompiling
-- The jose mock in `jest.config.js` for desktop/admin-cli/cli is required because `jose` v6 is ESM-only and Jest runs in CJS mode; the mock prevents test-suite failures in packages that load `@notecove/shared` source
+- The jose mock in `jest.config.js` for desktop/cli is required because `jose` v6 is ESM-only and Jest runs in CJS mode; the mock prevents test-suite failures in packages that load `@notecove/shared` source
 
 ## Files
 
-| File | Purpose |
-|------|---------|
-| `packages/shared/src/entitlements/validator.ts` | Shared Ed25519 JWT validator |
-| `packages/shared/src/entitlements/types.ts` | `LicensePayload`, `ValidationResult`, `Feature` enum |
-| `packages/desktop/src/main/entitlements/desktop-entitlement-service.ts` | Desktop platform service |
-| `packages/desktop/src/main/entitlements/entitlement-error.ts` | `EntitlementError` class |
-| `packages/desktop/src/main/ipc/handlers/license-handlers.ts` | Desktop IPC handlers |
-| `packages/desktop/src/preload/api/license-api.ts` | Preload bridge |
-| `packages/desktop/src/renderer/src/contexts/EntitlementsContext.tsx` | Renderer context/hook |
-| `packages/desktop/src/renderer/src/components/Settings/LicenseSettings.tsx` | Desktop license UI |
-| `packages/desktop/src/__mocks__/jose.ts` | jest mock for jose (ESM-only compat) |
-| `packages/ios/NoteCove/Services/KeychainService.swift` | iOS Keychain access |
-| `packages/ios/NoteCove/Services/EntitlementService.swift` | iOS JWT validation + feature checks |
-| `packages/ios/NoteCove/Views/LicenseSettingsView.swift` | iOS license UI |
-| `packages/ios/NoteCove/Resources/LicensePublicKey.json` | iOS public key bundle resource |
-| `packages/admin-cli/src/commands/gen-keypair.ts` | Key pair generation tool |
-| `packages/admin-cli/src/commands/gen-license.ts` | License signing tool |
-| `LICENSE_TOOLS.md` | Key generation and signing workflow |
+| File                                                                        | Purpose                                               |
+| --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `packages/shared/src/entitlements/validator.ts`                             | Shared Ed25519 JWT validator                          |
+| `packages/shared/src/entitlements/types.ts`                                 | `LicensePayload`, `ValidationResult`, `Feature` enum  |
+| `packages/desktop/src/main/entitlements/desktop-entitlement-service.ts`     | Desktop platform service                              |
+| `packages/desktop/src/main/entitlements/entitlement-error.ts`               | `EntitlementError` class                              |
+| `packages/desktop/src/main/ipc/handlers/license-handlers.ts`                | Desktop IPC handlers                                  |
+| `packages/desktop/src/preload/api/license-api.ts`                           | Preload bridge                                        |
+| `packages/desktop/src/renderer/src/contexts/EntitlementsContext.tsx`        | Renderer context/hook                                 |
+| `packages/desktop/src/renderer/src/components/Settings/LicenseSettings.tsx` | Desktop license UI                                    |
+| `packages/desktop/src/__mocks__/jose.ts`                                    | jest mock for jose (ESM-only compat)                  |
+| `packages/ios/NoteCove/Services/KeychainService.swift`                      | iOS Keychain access                                   |
+| `packages/ios/NoteCove/Services/EntitlementService.swift`                   | iOS JWT validation + feature checks                   |
+| `packages/ios/NoteCove/Views/LicenseSettingsView.swift`                     | iOS license UI                                        |
+| `packages/ios/NoteCove/Resources/LicensePublicKey.json`                     | iOS public key bundle resource                        |
+| `packages/desktop/tools/gen-keypair.ts`                                     | Key pair generation tool (`pnpm license:gen-keypair`) |
+| `packages/desktop/tools/gen-license.ts`                                     | License signing tool (`pnpm license:gen-license`)     |
+| `LICENSE_TOOLS.md`                                                          | Key generation and signing workflow                   |

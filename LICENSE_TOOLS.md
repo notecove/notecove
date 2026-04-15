@@ -4,10 +4,14 @@ Tools for generating and managing NoteCove license keys and JWTs.
 
 ## Key Pair Generation
 
-Generate an Ed25519 key pair (do this once per environment):
+Generate an Ed25519 key pair (do this once per environment).
+
+From the `packages/desktop` directory (or use the filter flag from the repo root):
 
 ```bash
-notecove-admin gen-keypair --out ~/notecove-keys/
+pnpm license:gen-keypair --out ~/notecove-keys/
+# or from repo root:
+pnpm --filter @notecove/desktop license:gen-keypair --out ~/notecove-keys/
 ```
 
 This writes two files:
@@ -18,15 +22,24 @@ This writes two files:
 To print keys to stdout instead of writing files (useful for piping):
 
 ```bash
-notecove-admin gen-keypair
+pnpm license:gen-keypair
 ```
 
 The private key file is written with `chmod 600`.
 
+> **Note:** These tools live in `packages/desktop/tools/` and are run via `tsx`. They are
+> internal developer scripts and are **not** bundled into the app.
+
 ## Signing a License
 
 ```bash
-notecove-admin gen-license \
+pnpm license:gen-license \
+  --private-key ~/notecove-keys/notecove-license-private.jwk.json \
+  --email user@example.com \
+  --features bibtex \
+  --type one_time
+# or from repo root:
+pnpm --filter @notecove/desktop license:gen-license \
   --private-key ~/notecove-keys/notecove-license-private.jwk.json \
   --email user@example.com \
   --features bibtex \
@@ -37,13 +50,13 @@ The signed JWT is printed to stdout; license details go to stderr.
 
 Options:
 
-| Flag              | Default           | Description                                      |
-| ----------------- | ----------------- | ------------------------------------------------ |
-| `--private-key`   | *(required)*      | Path to the private key JWK JSON file            |
-| `--email`         | `user@example.com`| Licensee email (displayed in the UI)             |
-| `--features`      | `bibtex`          | Comma-separated feature list                     |
-| `--type`          | `one_time`        | `one_time` or `subscription`                     |
-| `--expires-days`  | *(none = never)*  | Days until expiry; omit for a perpetual license  |
+| Flag             | Default            | Description                                     |
+| ---------------- | ------------------ | ----------------------------------------------- |
+| `--private-key`  | _(required)_       | Path to the private key JWK JSON file           |
+| `--email`        | `user@example.com` | Licensee email (displayed in the UI)            |
+| `--features`     | `bibtex`           | Comma-separated feature list                    |
+| `--type`         | `one_time`         | `one_time` or `subscription`                    |
+| `--expires-days` | _(none = never)_   | Days until expiry; omit for a perpetual license |
 
 ## Wiring the Public Key into the App
 
@@ -77,6 +90,6 @@ The JWT is printed to stdout (paste it into Settings → License → Activate). 
 
 ## Feature Identifiers
 
-| Feature ID | Description          |
-| ---------- | -------------------- |
-| `bibtex`   | BibTeX sync support  |
+| Feature ID | Description         |
+| ---------- | ------------------- |
+| `bibtex`   | BibTeX sync support |

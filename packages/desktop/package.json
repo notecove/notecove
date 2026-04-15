@@ -35,6 +35,8 @@
     "rebuild:node": "cd ../../node_modules/.pnpm/better-sqlite3@12.5.0/node_modules/better-sqlite3 && npm run build-release",
     "rebuild:electron": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp && pnpm exec electron-rebuild -f -w keytar",
     "dev:gen-license": "tsx tools/generate-dev-license.ts",
+    "license:gen-keypair": "tsx tools/gen-keypair.ts",
+    "license:gen-license": "tsx tools/gen-license.ts",
     "migrate:flag-byte": "tsx src/main/storage/migrate-flag-byte.ts",
     "test:sd": "tsx scripts/test-deletion-discovery.ts"
   },
