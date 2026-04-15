@@ -31,7 +31,11 @@ import type { ProjectWindowManager } from './project-window-manager';
 import { mainLogger } from './logger';
 import type { NoteDoc } from '@shared/crdt';
 import type { EventBus } from './events/event-bus';
+import type { EmbeddingIndexer } from './services/embedding-indexer';
 import { randomUUID } from 'crypto';
+
+/** Default debounce for remote-change embedding indexing (shorter than local edit debounce) */
+const REMOTE_EMBEDDING_DEBOUNCE_MS = 10_000;
 
 /**
  * Sync comment threads from a CRDT NoteDoc to the SQLite comment_threads cache.
@@ -107,6 +111,10 @@ export interface ActivityCallbackContext {
   projectWindowManager?: ProjectWindowManager;
   /** Optional EventBus for emitting source=sync events to SSE subscribers */
   eventBus?: EventBus;
+  /** Optional embedding indexer for indexing note content after remote sync */
+  embeddingIndexer?: EmbeddingIndexer;
+  /** Debounce delay for remote-change embedding indexing (default 10s) */
+  remoteEmbeddingDebounceMs?: number;
 }
 
 export interface DeletionCallbackContext {
@@ -132,7 +140,39 @@ export function createActivitySyncCallbacks(
     fastPathMaxDelayMs,
     projectWindowManager,
     eventBus,
+    embeddingIndexer,
+    remoteEmbeddingDebounceMs = REMOTE_EMBEDDING_DEBOUNCE_MS,
   } = context;
+
+  // Per-note debounce timers for remote-change embedding indexing
+  const remoteEmbeddingDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * Schedule debounced embedding indexing for a note after a remote sync.
+   * Resets the timer on each call, so rapid syncs coalesce into one index operation.
+   */
+  function scheduleRemoteEmbeddingIndex(
+    noteId: string,
+    noteSdId: string,
+    contentText: string
+  ): void {
+    if (!embeddingIndexer) return;
+    const existing = remoteEmbeddingDebounceTimers.get(noteId);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => {
+      remoteEmbeddingDebounceTimers.delete(noteId);
+      void (async () => {
+        try {
+          const enabled = await database.getState('semanticSearchEnabled');
+          if (enabled !== 'true') return;
+          await embeddingIndexer.indexNote(noteId, noteSdId, contentText);
+        } catch (err) {
+          console.error(`[ActivitySync] Failed to index embeddings for ${noteId}:`, err);
+        }
+      })();
+    }, remoteEmbeddingDebounceMs);
+    remoteEmbeddingDebounceTimers.set(noteId, timer);
+  }
 
   /** Emit a source=sync event to SSE subscribers (best-effort, never throws) */
   function emitSyncEvent(
@@ -305,6 +345,9 @@ export function createActivitySyncCallbacks(
         } catch (err) {
           console.error(`[ActivitySync] Failed to sync indexes for new note ${noteId}:`, err);
         }
+
+        // Schedule debounced embedding indexing for the newly synced note
+        scheduleRemoteEmbeddingIndex(noteId, sdIdFromSync, contentText);
 
         // Broadcast to all windows
         safeBroadcast('note.created', { sdId: sdIdFromSync, noteId, folderId });
@@ -504,6 +547,9 @@ export function createActivitySyncCallbacks(
           } catch (err) {
             console.error(`[ActivitySync] Failed to sync indexes for note ${noteId}:`, err);
           }
+
+          // Schedule debounced embedding indexing for the remotely updated note
+          scheduleRemoteEmbeddingIndex(noteId, existingNote.sdId, contentText);
 
           // Sync comment threads from CRDT to SQL cache so comment:getThreads reads
           // fresh data when the renderer handles the upcoming comment:threadAdded broadcast.

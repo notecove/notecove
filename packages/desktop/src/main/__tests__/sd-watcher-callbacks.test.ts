@@ -1080,3 +1080,169 @@ describe('createActivitySyncCallbacks - source: sync events', () => {
     });
   });
 });
+
+describe('createActivitySyncCallbacks - embedding indexing on remote changes', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  function createMockNoteDoc(overrides: Record<string, unknown> = {}) {
+    return {
+      getMetadata: jest.fn().mockReturnValue({
+        isTask: false,
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        title: null,
+        ...overrides,
+      }),
+      hasMetadata: jest.fn().mockReturnValue(true),
+      getRelationships: jest.fn().mockReturnValue({ blockers: [], discoveredFrom: [] }),
+      getCommentThreads: jest.fn().mockReturnValue([]),
+    };
+  }
+
+  function createRealYDoc() {
+    // Use a real Y.Doc so Y.encodeStateAsUpdate works in the existing-note path
+    return new Y.Doc();
+  }
+
+  function createContextWithEmbeddingIndexer(
+    semanticEnabled: string = 'true',
+    overrides: Partial<ActivityCallbackContext> = {}
+  ) {
+    const mockEmbeddingIndexer = {
+      indexNote: jest.fn().mockResolvedValue(undefined),
+      deleteEmbeddings: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const realYDoc = createRealYDoc();
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(createMockNoteDoc()),
+      getDocument: jest.fn().mockReturnValue(realYDoc),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null), // null = new note
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+        upsertTaskFromSync: jest.fn().mockResolvedValue({ id: 'test-task' }),
+        syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+      }),
+      getState: jest.fn().mockImplementation((key: string) => {
+        if (key === 'semanticSearchEnabled') return Promise.resolve(semanticEnabled);
+        return Promise.resolve(null);
+      }),
+    };
+
+    const context: ActivityCallbackContext = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd/path',
+      crdtManager: crdtManager as any,
+      database: database as any,
+      embeddingIndexer: mockEmbeddingIndexer as any,
+      ...overrides,
+    };
+
+    return { context, mockEmbeddingIndexer, crdtManager, database };
+  }
+
+  it('triggers debounced indexing after a new note is synced from remote', async () => {
+    const { context, mockEmbeddingIndexer } = createContextWithEmbeddingIndexer('true');
+    const callbacks = createActivitySyncCallbacks(context);
+
+    await callbacks.reloadNote('note-1', 'test-sd');
+
+    // indexNote should NOT be called yet (debounce pending)
+    expect(mockEmbeddingIndexer.indexNote).not.toHaveBeenCalled();
+
+    // Advance time past the 10s debounce
+    await jest.runAllTimersAsync();
+
+    expect(mockEmbeddingIndexer.indexNote).toHaveBeenCalledWith(
+      'note-1',
+      expect.any(String),
+      expect.any(String)
+    );
+  });
+
+  it('triggers debounced indexing after an existing note is updated from remote', async () => {
+    const { context, mockEmbeddingIndexer, database } = createContextWithEmbeddingIndexer('true');
+
+    // Make getNote return an existing note (update path)
+    database.getNote.mockResolvedValue({
+      id: 'note-2',
+      sdId: 'test-sd',
+      title: 'Existing',
+      folderId: 'folder-1',
+      created: 1000,
+      modified: 2000,
+      deleted: false,
+      pinned: false,
+      contentText: 'old content',
+    });
+
+    const callbacks = createActivitySyncCallbacks(context);
+    await callbacks.reloadNote('note-2', 'test-sd');
+
+    expect(mockEmbeddingIndexer.indexNote).not.toHaveBeenCalled();
+
+    await jest.runAllTimersAsync();
+
+    expect(mockEmbeddingIndexer.indexNote).toHaveBeenCalledWith(
+      'note-2',
+      expect.any(String),
+      expect.any(String)
+    );
+  });
+
+  it('debounce resets — multiple rapid reloads result in a single indexNote call', async () => {
+    const { context, mockEmbeddingIndexer } = createContextWithEmbeddingIndexer('true');
+    const callbacks = createActivitySyncCallbacks(context);
+
+    await callbacks.reloadNote('note-3', 'test-sd');
+    await callbacks.reloadNote('note-3', 'test-sd');
+    await callbacks.reloadNote('note-3', 'test-sd');
+
+    await jest.runAllTimersAsync();
+
+    expect(mockEmbeddingIndexer.indexNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips indexing when SemanticSearchEnabled is false', async () => {
+    const { context, mockEmbeddingIndexer } = createContextWithEmbeddingIndexer('false');
+    const callbacks = createActivitySyncCallbacks(context);
+
+    await callbacks.reloadNote('note-4', 'test-sd');
+
+    await jest.runAllTimersAsync();
+
+    expect(mockEmbeddingIndexer.indexNote).not.toHaveBeenCalled();
+  });
+
+  it('skips indexing when no embeddingIndexer is provided', async () => {
+    const { context } = createContextWithEmbeddingIndexer('true');
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { embeddingIndexer: _removed, ...contextWithoutIndexer } = context;
+    const callbacks = createActivitySyncCallbacks(contextWithoutIndexer as ActivityCallbackContext);
+
+    await callbacks.reloadNote('note-5', 'test-sd');
+
+    await jest.runAllTimersAsync();
+    // No error, no indexing — test passes if no throw occurs
+  });
+});

@@ -43,6 +43,7 @@ import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from './sd-w
 import type { SqliteDatabase } from './database';
 import type { ProjectWindowManager } from './project-window-manager';
 import type { EventBus } from './events/event-bus';
+import type { EmbeddingIndexer } from './services/embedding-indexer';
 import { randomUUID } from 'crypto';
 
 /**
@@ -112,6 +113,9 @@ export class SDWatcherManager {
   private eventBus: EventBus | null = null;
   private currentInstanceId = 'unknown';
 
+  // Embedding indexer for indexing note content after remote sync
+  private embeddingIndexer: EmbeddingIndexer | null = null;
+
   constructor(profilePresenceReader: ProfilePresenceReader | null = null) {
     this.profilePresenceReader = profilePresenceReader;
   }
@@ -119,6 +123,11 @@ export class SDWatcherManager {
   /** Wire in the EventBus (called after HandlerContext is created) */
   setEventBus(eventBus: EventBus): void {
     this.eventBus = eventBus;
+  }
+
+  /** Wire in the EmbeddingIndexer (called after HandlerContext is created) */
+  setEmbeddingIndexer(indexer: EmbeddingIndexer): void {
+    this.embeddingIndexer = indexer;
   }
 
   /** Set the instance ID for use in sync.completed payloads */
@@ -942,6 +951,7 @@ export class SDWatcherManager {
       ...(pollingGroupMaxDelay !== undefined && { fastPathMaxDelayMs: pollingGroupMaxDelay }),
       ...(this.projectWindowManager ? { projectWindowManager: this.projectWindowManager } : {}),
       ...(this.eventBus ? { eventBus: this.eventBus } : {}),
+      ...(this.embeddingIndexer ? { embeddingIndexer: this.embeddingIndexer } : {}),
     });
 
     const activitySync = new ActivitySync(

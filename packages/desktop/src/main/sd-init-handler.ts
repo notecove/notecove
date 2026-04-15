@@ -50,6 +50,11 @@ interface SDInitDeps {
   sdMarker: SDMarker | null;
   profilePresenceManager: ProfilePresenceManager | null;
   configManager: ConfigManager;
+  /**
+   * Called after note discovery completes for the new SD.
+   * Use this to trigger background embedding indexing.
+   */
+  onPostDiscovery?: (sdId: string) => Promise<void>;
 }
 
 /**
@@ -72,6 +77,7 @@ export function createSDInitHandler(
       sdMarker,
       profilePresenceManager,
       configManager,
+      onPostDiscovery,
     } = deps;
 
     // Helper to broadcast progress to all windows
@@ -176,6 +182,12 @@ export function createSDInitHandler(
           }
         } catch (err) {
           console.error(`[Init] Post-sync discovery failed for SD: ${sdId}:`, err);
+        }
+        // Background: index embeddings for all notes in the newly added SD
+        if (onPostDiscovery) {
+          void onPostDiscovery(sdId).catch((err) => {
+            console.error(`[Init] Post-discovery embedding indexing failed for SD: ${sdId}:`, err);
+          });
         }
       });
       console.log(`[Init] Step 5: Watchers set up, initial sync running in background`);

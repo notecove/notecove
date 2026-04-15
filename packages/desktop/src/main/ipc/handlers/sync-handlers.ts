@@ -16,6 +16,8 @@ import {
   type PollingGroupStoredSettings,
   type PollingGroupStatus,
 } from '@notecove/shared';
+import { indexNotesWithMissingEmbeddings } from '../../sd-embedding-utils';
+import type { SqliteDatabase } from '../../database/database';
 
 /**
  * Register all sync-related IPC handlers
@@ -75,7 +77,10 @@ const CHECKBOX_SETTING_KEYS = [
 
 function handleSetAppState(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, key: string, value: string): Promise<void> => {
-    const { database, onUserSettingsChanged, broadcastToAll, profileId } = ctx;
+    const { database, onUserSettingsChanged, broadcastToAll, profileId, embeddingIndexer } = ctx;
+
+    // Read previous value before writing, so we can detect transitions
+    const previousValue = key === 'semanticSearchEnabled' ? await database.getState(key) : null;
 
     await database.setState(key, value);
 
@@ -108,6 +113,25 @@ function handleSetAppState(ctx: HandlerContext) {
         win.webContents.session.setSpellCheckerEnabled(enabled);
       }
       broadcastToAll('spellcheckSettings:changed');
+    }
+
+    // When semantic search is newly enabled, kick off a background pass to index any
+    // notes that don't have embeddings yet (e.g. pre-existing notes, or notes from
+    // SDs added before the feature was on).
+    if (
+      key === 'semanticSearchEnabled' &&
+      value === 'true' &&
+      previousValue !== 'true' &&
+      embeddingIndexer
+    ) {
+      void indexNotesWithMissingEmbeddings(database as SqliteDatabase, embeddingIndexer).catch(
+        (err) => {
+          console.error(
+            '[AppState] Semantic search enable: missing-embeddings indexing failed:',
+            err
+          );
+        }
+      );
     }
   };
 }

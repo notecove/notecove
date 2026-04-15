@@ -91,6 +91,7 @@ import {
   type AppManagers,
 } from './app-lifecycle';
 import { createSDInitHandler, checkCloudSyncAndWarn } from './sd-init-handler';
+import { indexAllNotesForSD, indexNotesWithMissingEmbeddings } from './sd-embedding-utils';
 import { AutoUpdateService } from './auto-update-service';
 import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
 import { StartupStageTracker } from './startup-stage-tracker';
@@ -1194,6 +1195,10 @@ void app.whenReady().then(async () => {
     // Wire deletion logger into CRDTManager for cross-instance purge discovery
     crdtManager.setDeletionLoggerCallback((sdId) => sdWatcherManager?.getDeletionLogger(sdId));
 
+    // Lazy ref: populated after ipcHandlers is created so onPostDiscovery can reach embeddingIndexer
+    // (handleNewStorageDir must be created before ipcHandlers due to chicken-and-egg ordering)
+    let embeddingIndexerRef: import('./services/embedding-indexer').EmbeddingIndexer | null = null;
+
     // Handler for when new SD is created (for IPC and BackupManager)
     const handleNewStorageDir = createSDInitHandler({
       database,
@@ -1207,6 +1212,11 @@ void app.whenReady().then(async () => {
       sdMarker,
       profilePresenceManager,
       configManager,
+      onPostDiscovery: async (sdId: string) => {
+        if (embeddingIndexerRef && database) {
+          await indexAllNotesForSD(sdId, database, embeddingIndexerRef);
+        }
+      },
     });
 
     // Initialize DiagnosticsManager for advanced recovery diagnostics
@@ -1372,10 +1382,16 @@ void app.whenReady().then(async () => {
       console.log('[CLI Server] Context configured');
     }
 
-    // Wire EventBus into SDWatcherManager so sync-induced changes emit source=sync events
+    // Wire EventBus and EmbeddingIndexer into SDWatcherManager
     if (sdWatcherManager && ipcHandlers) {
       sdWatcherManager.setEventBus(ipcHandlers.getContext().eventBus);
       sdWatcherManager.setInstanceId(instanceId);
+      const embeddingIndexer = ipcHandlers.getContext().embeddingIndexer;
+      if (embeddingIndexer) {
+        sdWatcherManager.setEmbeddingIndexer(embeddingIndexer);
+        // Populate the lazy ref so onPostDiscovery (in handleNewStorageDir) can use it
+        embeddingIndexerRef = embeddingIndexer;
+      }
     }
 
     // Set up broadcast callback for CRDT manager to send updates to renderer
@@ -1841,6 +1857,15 @@ void app.whenReady().then(async () => {
         database && crdtManager ? await discoverAllSDs(loadedSDs, database, crdtManager) : 0;
       if (postSyncDiscovered > 0) {
         console.log(`[Init] Post-sync discovery found ${postSyncDiscovered} additional item(s)`);
+      }
+
+      // Background: index any notes that are missing embeddings (e.g. notes from before
+      // semantic search was enabled, or notes in SDs added by a different profile).
+      // Fire-and-forget — errors are non-fatal.
+      if (embeddingIndexerRef && database) {
+        void indexNotesWithMissingEmbeddings(database, embeddingIndexerRef).catch((err) => {
+          console.error('[Init] Startup missing-embeddings indexing failed:', err);
+        });
       }
 
       // Run cleanup and recovery AFTER syncs complete
