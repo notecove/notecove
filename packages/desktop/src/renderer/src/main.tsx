@@ -5,6 +5,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { EntitlementsProvider } from './contexts/EntitlementsContext';
 import {
   getEmojiRegistry,
   loadUnicodeEmojisFromUrl,
@@ -93,7 +94,9 @@ async function bootstrap() {
 
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
-      <App />
+      <EntitlementsProvider>
+        <App />
+      </EntitlementsProvider>
     </React.StrictMode>
   );
 }
