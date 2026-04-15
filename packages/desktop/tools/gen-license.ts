@@ -53,51 +53,53 @@ const expiresDays = expiresDaysArg != null ? parseInt(expiresDaysArg, 10) : null
 // Load private key
 // ---------------------------------------------------------------------------
 
-const keyPath = resolve(privateKeyPath);
-const privateJwk = JSON.parse(readFileSync(keyPath, 'utf8')) as {
-  kid?: string;
-  [key: string]: unknown;
-};
-const privateKey = await importJWK(privateJwk as Parameters<typeof importJWK>[0], 'EdDSA');
+void (async () => {
+  const keyPath = resolve(privateKeyPath);
+  const privateJwk = JSON.parse(readFileSync(keyPath, 'utf8')) as {
+    kid?: string;
+    [key: string]: unknown;
+  };
+  const privateKey = await importJWK(privateJwk as Parameters<typeof importJWK>[0], 'EdDSA');
 
-// ---------------------------------------------------------------------------
-// Build and sign JWT
-// ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // Build and sign JWT
+  // ---------------------------------------------------------------------------
 
-const nowSecs = Math.floor(Date.now() / 1000);
-const expiresAt = expiresDays != null ? nowSecs + expiresDays * 24 * 60 * 60 : null;
-const kid = privateJwk.kid ?? 'notecove-license-v1';
+  const nowSecs = Math.floor(Date.now() / 1000);
+  const expiresAt = expiresDays != null ? nowSecs + expiresDays * 24 * 60 * 60 : null;
+  const kid = privateJwk.kid ?? 'notecove-license-v1';
 
-const claims: Record<string, unknown> = {
-  sub: `${email}-${Date.now()}`,
-  email,
-  features,
-  licenseType,
-  issuedAt: nowSecs,
-  expiresAt,
-};
+  const claims: Record<string, unknown> = {
+    sub: `${email}-${Date.now()}`,
+    email,
+    features,
+    licenseType,
+    issuedAt: nowSecs,
+    expiresAt,
+  };
 
-let builder = new SignJWT(claims)
-  .setProtectedHeader({ alg: 'EdDSA', kid })
-  .setIssuedAt(nowSecs)
-  .setSubject(claims.sub as string);
+  let builder = new SignJWT(claims)
+    .setProtectedHeader({ alg: 'EdDSA', kid })
+    .setIssuedAt(nowSecs)
+    .setSubject(claims.sub as string);
 
-if (expiresAt != null) {
-  builder = builder.setExpirationTime(new Date(expiresAt * 1000));
-}
+  if (expiresAt != null) {
+    builder = builder.setExpirationTime(new Date(expiresAt * 1000));
+  }
 
-const jwt = await builder.sign(privateKey);
+  const jwt = await builder.sign(privateKey);
 
-// ---------------------------------------------------------------------------
-// Output
-// ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // Output
+  // ---------------------------------------------------------------------------
 
-process.stdout.write(jwt + '\n');
+  process.stdout.write(jwt + '\n');
 
-process.stderr.write('\nLicense details:\n');
-process.stderr.write(`  Email:    ${email}\n`);
-process.stderr.write(`  Features: ${features.join(', ')}\n`);
-process.stderr.write(`  Type:     ${licenseType}\n`);
-process.stderr.write(
-  `  Expires:  ${expiresAt != null ? new Date(expiresAt * 1000).toISOString() : 'never'}\n`
-);
+  process.stderr.write('\nLicense details:\n');
+  process.stderr.write(`  Email:    ${email}\n`);
+  process.stderr.write(`  Features: ${features.join(', ')}\n`);
+  process.stderr.write(`  Type:     ${licenseType}\n`);
+  process.stderr.write(
+    `  Expires:  ${expiresAt != null ? new Date(expiresAt * 1000).toISOString() : 'never'}\n`
+  );
+})();

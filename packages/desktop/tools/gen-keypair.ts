@@ -25,13 +25,14 @@ const args = process.argv.slice(2);
 const outIdx = args.indexOf('--out');
 const outDir = outIdx !== -1 ? resolve(args[outIdx + 1]!) : null;
 
-const { privateKey, publicKey } = await generateKeyPair('EdDSA', {
-  crv: 'Ed25519',
-  extractable: true,
-});
+void (async () => {
+  const { privateKey, publicKey } = await generateKeyPair('EdDSA', {
+    crv: 'Ed25519',
+    extractable: true,
+  });
 
-const privateJwk = await exportJWK(privateKey);
-const publicJwk = await exportJWK(publicKey);
+  const privateJwk = await exportJWK(privateKey);
+  const publicJwk = await exportJWK(publicKey);
 
 const kid = 'notecove-license-v1';
 privateJwk.kid = kid;
@@ -63,3 +64,4 @@ if (outDir) {
   process.stdout.write(JSON.stringify(publicJwk, null, 2) + '\n\n');
   process.stdout.write('Tip: use --out <dir> to write files (private key will be chmod 600).\n');
 }
+})();
