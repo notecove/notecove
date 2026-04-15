@@ -113,6 +113,10 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
     const tasksButton = page.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
+      // Wait for the filter to take effect before interacting with the list —
+      // task cards are already visible in "all" view, so without this wait the
+      // Cmd+Click can race against the mid-transition re-render and lose.
+      await expect(tasksButton).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
     }
 
     const middlePanel = page.locator('#middle-panel [data-testid="notes-list"]');
@@ -200,6 +204,8 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
     const tasksButton = page.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
+      // Wait for the filter to take effect before interacting with the list
+      await expect(tasksButton).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
     }
 
     const middlePanel = page.locator('#middle-panel [data-testid="notes-list"]');

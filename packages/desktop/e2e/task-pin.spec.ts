@@ -189,6 +189,8 @@ test.describe('Task Pin - Context Menu', () => {
     const tasksButton = page.locator('button[value="tasks"]');
     if (await tasksButton.isVisible()) {
       await tasksButton.click();
+      // Wait for the filter to take effect before interacting with the list
+      await expect(tasksButton).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
     }
 
     // Wait for both task cards to be visible
@@ -214,9 +216,10 @@ test.describe('Task Pin - Context Menu', () => {
       ).electronAPI.task.togglePin(taskId);
     }, taskToPinId);
 
-    // After pinning: the pinned task should now be first
-    const firstCardAfterPin = await allCards.first().getAttribute('data-testid');
-    expect(firstCardAfterPin).toBe(`task-card-${taskToPinId}`);
+    // After pinning: the pinned task should now be first (wait for list to re-sort)
+    await expect(allCards.first()).toHaveAttribute('data-testid', `task-card-${taskToPinId}`, {
+      timeout: 5000,
+    });
 
     // Pin icon should be visible on pinned task
     const pinnedCard = middlePanel.locator(`[data-testid="task-card-${taskToPinId}"]`);

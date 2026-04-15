@@ -39322,6 +39322,7 @@ var NOTE_METADATA_FIELDS = [
   { key: "stateId", defaultKind: "value", defaultValue: null },
   { key: "priority", defaultKind: "value", defaultValue: null },
   { key: "typeId", defaultKind: "value", defaultValue: null },
+  { key: "typeIds", defaultKind: "value", defaultValue: [] },
   { key: "parentTaskId", defaultKind: "value", defaultValue: null },
   { key: "boardPositions", defaultKind: "value", defaultValue: null },
   { key: "listPosition", defaultKind: "value", defaultValue: null },
@@ -48563,7 +48564,7 @@ function collect(value, previous) {
   return previous.concat([value]);
 }
 function createCreateCommand() {
-  return new Command("create").description("Create a new task").argument("[title]", "Task title").option("--state <name>", "State name").option("--type <type>", "Task type ID").option("--priority <n>", "Priority (1-5)", parseInt).option("--folder <id>", "Folder ID").option("--parent <slug>", "Parent task slug").option("--block <slug>", "Add blocking task (can use multiple times)", collect, []).option("--project <slug>", "Project slug prefix").option("--discovered-from <slug>", "Add discovered-from relationship").option("--content <text>", "Task content/description").option("--content-file <path>", "Read content from file").option("--assignee <id>", 'Assignee identifier (e.g. "@drew", "claude")').option(
+  return new Command("create").description("Create a new task").argument("[title]", "Task title").option("--state <name>", "State name").option("--type <type>", "Task type ID (can be specified multiple times)", collect, []).option("--priority <n>", "Priority (1-5)", parseInt).option("--folder <id>", "Folder ID").option("--parent <slug>", "Parent task slug").option("--block <slug>", "Add blocking task (can use multiple times)", collect, []).option("--project <slug>", "Project slug prefix").option("--discovered-from <slug>", "Add discovered-from relationship").option("--content <text>", "Task content/description").option("--content-file <path>", "Read content from file").option("--assignee <id>", 'Assignee identifier (e.g. "@drew", "claude")').option(
     "--content-format <format>",
     "Content format: text (plain), markdown (with formatting), json (ProseMirror structure)",
     "text"
@@ -48609,7 +48610,7 @@ function createCreateCommand() {
           title,
           projectSlugPrefix: projectSlug,
           stateId: options.state,
-          typeId: options.type,
+          typeIds: options.type && options.type.length > 0 ? options.type : void 0,
           priority: options.priority,
           folderId: options.folder,
           parentTaskId,
