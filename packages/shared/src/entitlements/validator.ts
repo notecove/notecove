@@ -54,7 +54,9 @@ export class EntitlementValidator {
     let payload: LicensePayload;
 
     try {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
       const key = await importJWK(publicKeyJwk, 'EdDSA');
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
       const { payload: raw } = await jwtVerify(jwt, key, {
         // Disable jose's built-in expiry check — we apply our own with grace period
         clockTolerance: Infinity,
