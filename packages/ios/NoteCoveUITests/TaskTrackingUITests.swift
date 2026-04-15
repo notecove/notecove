@@ -1533,6 +1533,70 @@ final class TaskTrackingUITests: XCTestCase {
         }
     }
 
+    /// Regression test: state indicator at top of task detail must update immediately when
+    /// the user changes state via the pull-down picker (NOTE-akt).
+    ///
+    /// Before the fix, the `state` computed property read from `task.stateId` (the immutable
+    /// `let` parameter), so it never reacted to `editableStateId` changes made by the picker.
+    func testStateIndicatorUpdatesAfterPickerChange() throws {
+        let app = launchAppWithTestData()
+
+        guard navigateToFirstTask(app: app) else {
+            throw XCTSkip("Could not navigate to task")
+        }
+
+        sleep(2)
+
+        // Find the state indicator at the top of the task detail view
+        let stateIndicator = app.staticTexts.matching(identifier: "StateIndicator").firstMatch
+        guard stateIndicator.waitForExistence(timeout: 3) else {
+            throw XCTSkip("StateIndicator not found — task may have no state configured")
+        }
+
+        let initialStateName = stateIndicator.label
+        NSLog("[testStateIndicatorUpdates] Initial state indicator: '\(initialStateName)'")
+
+        // Find the state picker in the metadata section
+        let statePicker = app.buttons.matching(identifier: "StatePicker").firstMatch
+        guard statePicker.waitForExistence(timeout: 3) else {
+            throw XCTSkip("StatePicker not found — state picker may not be accessible")
+        }
+
+        // Tap the picker to open the state menu
+        statePicker.tap()
+        sleep(1)
+
+        // Select a state that differs from the current one
+        let menuItems = app.buttons.allElementsBoundByIndex
+        var selectedNewState: String?
+        for item in menuItems {
+            if item.label != initialStateName && item.label != statePicker.label &&
+               !item.label.isEmpty && item.label != "Cancel" && item.label != "Done" {
+                NSLog("[testStateIndicatorUpdates] Selecting: '\(item.label)'")
+                item.tap()
+                selectedNewState = item.label
+                break
+            }
+        }
+
+        guard let newState = selectedNewState else {
+            throw XCTSkip("No alternative state available to select")
+        }
+
+        sleep(2)
+
+        // The state indicator at the top must now show the newly selected state name.
+        // Before the fix this assertion would fail — the indicator stays stale.
+        let updatedStateName = stateIndicator.label
+        NSLog("[testStateIndicatorUpdates] Updated state indicator: '\(updatedStateName)'")
+
+        XCTAssertEqual(
+            updatedStateName, newState,
+            "State indicator at top of task detail must update immediately after changing state via picker. " +
+            "Expected '\(newState)', got '\(updatedStateName)'"
+        )
+    }
+
     /// Test changing task priority via the priority picker
     func testChangeTaskPriority() throws {
         let app = launchAppWithTestData()

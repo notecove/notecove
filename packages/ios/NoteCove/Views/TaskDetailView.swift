@@ -93,7 +93,7 @@ struct TaskDetailView: View {
     }
 
     var state: StateConfig? {
-        project.resolveState(stateId: task.stateId)
+        project.resolveState(stateId: editableStateId)
     }
 
     var type: TypeConfig? {
@@ -289,6 +289,7 @@ struct TaskDetailView: View {
                             .frame(width: 10, height: 10)
                         Text(state.name)
                             .font(.subheadline)
+                            .accessibilityIdentifier("StateIndicator")
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
