@@ -26,7 +26,6 @@ export interface KanbanColumnConfig {
 export interface KanbanTask extends TaskCardData {
   taskId: string;
   projectId: string;
-  stateId: string | null;
 }
 
 interface KanbanColumnProps {

@@ -1162,6 +1162,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                 folderId: item.folderId,
                 projectSlugPrefix: item.projectSlugPrefix || '',
                 slug: formatTaskSlug(item.projectSlugPrefix || '', item.id, 3),
+                stateId: item.stateId || '',
                 stateName: item.stateName || '',
                 stateColor: item.stateColor || '#999',
                 priority: item.priority || 3,

@@ -87,6 +87,7 @@ function mapTaskToKanbanTask(
     title: task.title || 'Untitled Task',
     projectSlugPrefix,
     slug: task.slug,
+    stateId: task.stateId,
     stateName: state?.name ?? 'Unknown',
     stateColor: state?.color ?? '#888888',
     priority: task.priority,
@@ -103,7 +104,6 @@ function mapTaskToKanbanTask(
     // Additional fields for drag
     taskId: task.id,
     projectId,
-    stateId: task.stateId,
   };
 
   console.log(

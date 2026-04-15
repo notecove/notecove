@@ -25,9 +25,13 @@ const mockNoteAPI = {
   onRestored: jest.fn().mockReturnValue(noop),
 };
 
+const mockTaskAPI = {
+  onUpdated: jest.fn().mockReturnValue(noop),
+};
+
 beforeAll(() => {
   Object.defineProperty(window, 'electronAPI', {
-    value: { smartFolder: mockSmartFolderAPI, note: mockNoteAPI },
+    value: { smartFolder: mockSmartFolderAPI, note: mockNoteAPI, task: mockTaskAPI },
     writable: true,
   });
 });
@@ -39,6 +43,7 @@ beforeEach(() => {
   mockSmartFolderAPI.onUpdated.mockReturnValue(noop);
   mockNoteAPI.onDeleted.mockReturnValue(noop);
   mockNoteAPI.onRestored.mockReturnValue(noop);
+  mockTaskAPI.onUpdated.mockReturnValue(noop);
 });
 
 const mockSmartFolder = {
@@ -277,5 +282,48 @@ describe('useSmartFolderResults', () => {
 
     expect(unsubscribeDeleted).toHaveBeenCalled();
     expect(unsubscribeRestored).toHaveBeenCalled();
+  });
+
+  it('re-fetches when a task is updated', async () => {
+    mockSmartFolderAPI.get.mockResolvedValue(mockSmartFolder);
+    mockSmartFolderAPI.query.mockResolvedValue(mockResults);
+
+    let capturedTaskUpdatedCallback: (() => void) | null = null;
+    mockTaskAPI.onUpdated.mockImplementation((cb: () => void) => {
+      capturedTaskUpdatedCallback = cb;
+      return noop;
+    });
+
+    renderHook(() => useSmartFolderResults('sf-1'));
+
+    await waitFor(() => {
+      expect(mockSmartFolderAPI.get).toHaveBeenCalledTimes(1);
+    });
+
+    // Simulate a task update
+    await act(async () => {
+      capturedTaskUpdatedCallback!();
+    });
+
+    await waitFor(() => {
+      expect(mockSmartFolderAPI.get).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('cleans up task.onUpdated subscription on unmount', async () => {
+    const unsubscribeTaskUpdated = jest.fn();
+    mockTaskAPI.onUpdated.mockReturnValue(unsubscribeTaskUpdated);
+    mockSmartFolderAPI.get.mockResolvedValue(mockSmartFolder);
+    mockSmartFolderAPI.query.mockResolvedValue([]);
+
+    const { unmount } = renderHook(() => useSmartFolderResults('sf-1'));
+
+    await waitFor(() => {
+      expect(mockTaskAPI.onUpdated).toHaveBeenCalled();
+    });
+
+    unmount();
+
+    expect(unsubscribeTaskUpdated).toHaveBeenCalled();
   });
 });

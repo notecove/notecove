@@ -82,11 +82,17 @@ export function useSmartFolderResults(smartFolderId: string | null) {
       void load();
     });
 
+    const cleanupTaskUpdated = window.electronAPI.task.onUpdated(() => {
+      if (!isActive) return;
+      void load();
+    });
+
     return () => {
       isActive = false;
       cleanupSmartFolder();
       cleanupNoteDeleted();
       cleanupNoteRestored();
+      cleanupTaskUpdated();
     };
   }, [smartFolderId]);
 

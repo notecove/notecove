@@ -265,11 +265,13 @@ export function CreateTaskDialog({
                     setTypeIds(e.target.value as string[]);
                   }}
                   renderValue={(selected) => {
-                    if ((selected as string[]).length === 0) return <em>None</em>;
-                    return (selected as string[]).map((id) => {
-                      const type = types.find((t: TypeConfig) => t.id === id);
-                      return type ? type.name : id;
-                    }).join(', ');
+                    if (selected.length === 0) return <em>None</em>;
+                    return selected
+                      .map((id) => {
+                        const type = types.find((t: TypeConfig) => t.id === id);
+                        return type ? type.name : id;
+                      })
+                      .join(', ');
                   }}
                 >
                   {types.map((type: TypeConfig) => (

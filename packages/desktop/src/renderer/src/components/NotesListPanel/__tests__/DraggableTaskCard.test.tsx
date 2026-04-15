@@ -26,6 +26,7 @@ const baseTask = {
   pinned: false,
   priority: 3 as const,
   color: null,
+  stateId: 'state-open',
   stateName: 'Open',
   stateColor: '#666',
   isTerminal: false,

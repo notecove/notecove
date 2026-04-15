@@ -709,11 +709,7 @@ describe('KanbanBoard', () => {
 
       render(
         <DndWrapper>
-          <KanbanBoard
-            {...defaultProps}
-            board={taggedBoard}
-            tasks={[taggedTask, plainTask]}
-          />
+          <KanbanBoard {...defaultProps} board={taggedBoard} tasks={[taggedTask, plainTask]} />
         </DndWrapper>
       );
 

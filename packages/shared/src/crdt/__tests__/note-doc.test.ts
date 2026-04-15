@@ -556,7 +556,10 @@ describe('NoteDoc', () => {
     it('should persist typeIds across serialize/deserialize', () => {
       const noteDoc = new NoteDoc(noteId);
       noteDoc.initializeNote(mockMetadata);
-      noteDoc.updateMetadata({ typeIds: ['type-desktop', 'type-feature'] as EntityId[], modified: Date.now() });
+      noteDoc.updateMetadata({
+        typeIds: ['type-desktop', 'type-feature'] as EntityId[],
+        modified: Date.now(),
+      });
 
       // Serialize and restore
       const update = noteDoc.encodeStateAsUpdate();

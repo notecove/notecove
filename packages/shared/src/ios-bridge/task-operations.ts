@@ -355,7 +355,7 @@ export function updateTaskTypes(noteId: string, typeIds: string[]): { updateBase
   noteDoc.doc.transact(() => {
     noteDoc.metadata.set('typeIds', typeIds);
     // Keep typeId as first element for backward compat with older clients
-    noteDoc.metadata.set('typeId', typeIds.length > 0 ? typeIds[0] ?? null : null);
+    noteDoc.metadata.set('typeId', typeIds.length > 0 ? (typeIds[0] ?? null) : null);
     noteDoc.metadata.set('modified', Date.now());
   }, 'user');
 

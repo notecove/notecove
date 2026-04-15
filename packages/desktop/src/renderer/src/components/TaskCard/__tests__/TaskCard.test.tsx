@@ -32,6 +32,7 @@ const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => 
     uniquePrefix: '550',
     rest: 'e8400-e29b-41d4-a716-446655440000',
   },
+  stateId: 'state-in-progress',
   stateName: 'In Progress',
   stateColor: '#3B82F6',
   priority: 3,

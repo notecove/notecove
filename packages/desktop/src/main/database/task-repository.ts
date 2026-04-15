@@ -337,12 +337,14 @@ export class TaskRepository {
     const contentPreview = contentText ? extractSnippet(contentText, 200, false) : '';
 
     // Resolve typeIds: explicit typeIds array takes precedence over typeId
-    const resolvedTypeIds = input.typeIds && input.typeIds.length > 0
-      ? input.typeIds
-      : input.typeId
-        ? [input.typeId]
-        : [];
-    const resolvedTypeId = resolvedTypeIds.length > 0 ? resolvedTypeIds[0]! : (input.typeId ?? null);
+    const resolvedTypeIds =
+      input.typeIds && input.typeIds.length > 0
+        ? input.typeIds
+        : input.typeId
+          ? [input.typeId]
+          : [];
+    const resolvedTypeId =
+      resolvedTypeIds.length > 0 ? resolvedTypeIds[0]! : (input.typeId ?? null);
 
     return {
       id,
@@ -389,9 +391,7 @@ export class TaskRepository {
     );
 
     // Insert task record (Kanban position is null until first added to board)
-    const typeIdsJson = prepared.typeIds.length > 1
-      ? JSON.stringify(prepared.typeIds)
-      : null;
+    const typeIdsJson = prepared.typeIds.length > 1 ? JSON.stringify(prepared.typeIds) : null;
     await this.adapter.exec(
       `INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, type_ids_json, parent_task_id, position, list_position, folder_list_position, assignee_id, created, modified)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

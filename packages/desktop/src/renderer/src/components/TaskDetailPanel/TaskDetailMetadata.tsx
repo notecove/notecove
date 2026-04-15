@@ -138,11 +138,14 @@ export function TaskDetailMetadata({
                 handleTypeChange(val);
               }}
               renderValue={(selected) => {
-                if ((selected as string[]).length === 0) return <Typography color="text.secondary">None</Typography>;
-                return (selected as string[]).map((id) => {
-                  const type = types.find((t) => t.id === id);
-                  return type ? type.name : id;
-                }).join(', ');
+                if ((selected as string[]).length === 0)
+                  return <Typography color="text.secondary">None</Typography>;
+                return (selected as string[])
+                  .map((id) => {
+                    const type = types.find((t) => t.id === id);
+                    return type ? type.name : id;
+                  })
+                  .join(', ');
               }}
             >
               {types.map((type) => (

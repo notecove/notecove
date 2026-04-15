@@ -147,7 +147,8 @@ export function matchesFilter(
   // Check typeIds (OR logic) - supports __no_type__ sentinel for tasks with null typeId
   // Uses task.typeIds array when present (multi-type), falls back to task.typeId
   if (parsedFilter.typeIds && parsedFilter.typeIds.length > 0) {
-    const taskTypeIds = task.typeIds && task.typeIds.length > 0 ? task.typeIds : (task.typeId ? [task.typeId] : []);
+    const taskTypeIds =
+      task.typeIds && task.typeIds.length > 0 ? task.typeIds : task.typeId ? [task.typeId] : [];
     if (taskTypeIds.length > 0) {
       if (!taskTypeIds.some((id) => parsedFilter.typeIds!.includes(id))) {
         return false;

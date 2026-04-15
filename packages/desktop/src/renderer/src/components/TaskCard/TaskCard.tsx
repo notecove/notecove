@@ -29,6 +29,7 @@ export interface TaskCardData {
   title: string;
   projectSlugPrefix: string;
   slug: FormattedSlug;
+  stateId: string;
   stateName: string;
   stateColor: string;
   priority: TaskPriority;
@@ -135,6 +136,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         {/* State indicator dot */}
         <Tooltip title={task.stateName}>
           <Box
+            data-testid="task-state-dot"
+            data-state-id={task.stateId}
             sx={{
               width: 8,
               height: 8,
