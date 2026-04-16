@@ -28,6 +28,14 @@ struct NoteEditorView: View {
     @State private var commentInputText = ""
     @State private var showingDeleteConfirmation = false
     @State private var breadcrumbPath: String = ""  // Breadcrumb path for navigation
+
+    // Move to folder state
+    @State private var currentFolderId: String?   // Tracks folderId post-move (note.folderId is immutable)
+    @State private var showingMoveSheet = false
+    @State private var availableFolders: [Folder] = []
+    @State private var showingMoveSuccessToast = false
+    @State private var moveSuccessDestination = ""
+
     @State private var displayIsPinned: Bool  // Reactive pin state for optimistic UI
     @State private var isNewNoteMode: Bool  // Tracks if this was a newly created note (persists across re-renders)
     @State private var showingDatePicker = false
@@ -74,6 +82,7 @@ struct NoteEditorView: View {
         self._displayTitle = State(initialValue: note.title)
         self._displayIsPinned = State(initialValue: note.isPinned)
         self._isNewNoteMode = State(initialValue: startInEditMode)
+        self._currentFolderId = State(initialValue: note.folderId)
     }
 
     var body: some View {
@@ -211,7 +220,10 @@ struct NoteEditorView: View {
                         )
                     }
                     Divider()
-                    Button(action: {}) {
+                    Button(action: {
+                        availableFolders = FolderStore.shared.foldersForSD(note.sdId)
+                        showingMoveSheet = true
+                    }) {
                         Label("Move to Folder", systemImage: "folder")
                     }
                     Button(action: {}) {
@@ -253,6 +265,7 @@ struct NoteEditorView: View {
             isEditorReady = false
             isEditing = false
             displayTitle = note.title  // Update display title for new note
+            currentFolderId = note.folderId  // Reset move-tracking state for new note
             loadNote(flushFirst: needsFlush, previousNoteId: oldNoteId, previousSdId: oldSdId)
         }
         .onDisappear {
@@ -333,6 +346,46 @@ struct NoteEditorView: View {
         .sheet(isPresented: $showingEmojiPicker) {
             EmojiPickerSheet { emoji in
                 insertEmoji(emoji)
+            }
+        }
+        .sheet(isPresented: $showingMoveSheet) {
+            NavigationStack {
+                FolderPickerView(
+                    folders: availableFolders,
+                    currentFolderId: currentFolderId,
+                    onSelect: { targetFolderId in
+                        moveNote(toFolder: targetFolderId)
+                        showingMoveSheet = false
+                    }
+                )
+                .navigationTitle("Move to Folder")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            showingMoveSheet = false
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .overlay(alignment: .bottom) {
+            if showingMoveSuccessToast {
+                HStack {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text("Moved to \(moveSuccessDestination)")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                }
+                .padding()
+                .background(.thinMaterial)
+                .cornerRadius(10)
+                .shadow(radius: 10)
+                .padding()
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(1)
             }
         }
         .confirmationDialog(
@@ -911,6 +964,59 @@ struct NoteEditorView: View {
         }
     }
 
+    // MARK: - Move to Folder
+
+    private func moveNote(toFolder targetFolderId: String?) {
+        Task { @MainActor in
+            do {
+                if !NoteDataBridge.shared.isInitialized {
+                    try await NoteDataBridge.shared.initialize()
+                }
+
+                try await NoteDataBridge.shared.moveNoteToFolder(
+                    noteId: note.id,
+                    sdId: note.sdId,
+                    folderId: targetFolderId
+                )
+
+                // Update local folder tracking so breadcrumb rebuilds correctly
+                currentFolderId = targetFolderId
+
+                // Determine destination name for toast
+                let destinationName: String
+                if let folderId = targetFolderId,
+                   let folder = availableFolders.first(where: { $0.id == folderId }) {
+                    destinationName = folder.name
+                } else {
+                    destinationName = "All Notes"
+                }
+
+                // Rebuild breadcrumb with new folder
+                buildBreadcrumbPath()
+
+                // Notify other views
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+
+                // Show success toast
+                moveSuccessDestination = destinationName
+                withAnimation {
+                    showingMoveSuccessToast = true
+                }
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    withAnimation {
+                        showingMoveSuccessToast = false
+                    }
+                }
+
+                print("[NoteEditorView] Moved note \(note.id) to folder: \(targetFolderId ?? "All Notes")")
+            } catch {
+                print("[NoteEditorView] Error moving note: \(error)")
+                errorMessage = "Could not move note"
+            }
+        }
+    }
+
     /// Build breadcrumb path showing SD name and folder hierarchy
     private func buildBreadcrumbPath() {
         Task { @MainActor in
@@ -925,8 +1031,10 @@ struct NoteEditorView: View {
             // Add SD name (icon will be added in UI)
             components.append(sd.name)
 
-            // Add folder path if note is in a folder
-            if let folderId = note.folderId {
+            // Add folder path if note is in a folder.
+            // Use currentFolderId (updated after moves) rather than note.folderId
+            // (which is immutable on the let note: Note).
+            if let folderId = currentFolderId {
                 let dbManager = DatabaseManager.shared
                 guard dbManager.isInitialized else {
                     breadcrumbPath = components.joined(separator: " › ")

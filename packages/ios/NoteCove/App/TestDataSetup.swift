@@ -77,8 +77,13 @@ class TestDataSetup {
 
         // Create test folders for folder move UI tests
         log("About to call createTestFolders with sdId: \(storageDir.id)")
-        try await createTestFolders(sdId: storageDir.id)
+        let workFolderId = try await createTestFolders(sdId: storageDir.id)
         log("createTestFolders completed successfully")
+
+        // Create test notes in Work folder for note-move UI tests
+        log("About to call createTestNotes with sdId: \(storageDir.id)")
+        try await createTestNotes(sdId: storageDir.id, workFolderId: workFolderId)
+        log("createTestNotes completed successfully")
 
         // Write completion marker so the desktop E2E test can verify setup finished.
         // Marker path: <SD>/.e2e/test-data-complete.json
@@ -258,7 +263,9 @@ class TestDataSetup {
 
     /// Create test folders for folder move UI tests.
     /// Creates a "Work" root folder and a "Reports" child folder under it.
-    private static func createTestFolders(sdId: String) async throws {
+    /// Returns the ID of the "Work" folder.
+    @discardableResult
+    private static func createTestFolders(sdId: String) async throws -> String {
         let logFile = URL(fileURLWithPath: "/tmp/notecove-test-data.log")
         func log(_ message: String) {
             let timestamped = "\(Date()): \(message)\n"
@@ -279,9 +286,10 @@ class TestDataSetup {
             throw error
         }
 
+        var workId: String
         do {
             // Create "Work" root folder
-            let workId = try await folderBridge.createFolder(sdId: sdId, parentId: nil, name: "Work")
+            workId = try await folderBridge.createFolder(sdId: sdId, parentId: nil, name: "Work")
             log("  ✅ Created folder 'Work' (\(workId))")
 
             // Create "Reports" as child of "Work"
@@ -299,6 +307,35 @@ class TestDataSetup {
         NotificationCenter.default.post(name: .foldersDidChange, object: nil)
 
         log("✅ Test folders created")
+        return workId
+    }
+
+    /// Create test notes for note-move UI tests.
+    /// Creates a note titled "Move Me" in the Work folder.
+    private static func createTestNotes(sdId: String, workFolderId: String) async throws {
+        let logFile = URL(fileURLWithPath: "/tmp/notecove-test-data.log")
+        func log(_ message: String) {
+            let timestamped = "\(Date()): \(message)\n"
+            try? timestamped.appendToFile(at: logFile)
+            NSLog("[TestDataSetup] \(message)")
+        }
+
+        log("📝 Creating test notes...")
+
+        let noteBridge = NoteDataBridge.shared
+        if !noteBridge.isInitialized {
+            try await noteBridge.initialize()
+        }
+
+        do {
+            let noteId = try await noteBridge.createNewNote(folderId: workFolderId)
+            log("  ✅ Created note in Work folder (\(noteId))")
+        } catch {
+            log("  ❌ Failed to create test note: \(error)")
+            throw error
+        }
+
+        log("✅ Test notes created")
     }
 
     /// Set up test storage on physical iOS device

@@ -758,6 +758,10 @@ struct FolderTreeView: View {
 
             folders = allFolders
             isLoading = false
+
+            // Keep FolderStore in sync so NoteListView / NoteEditorView can read
+            // the already-loaded list without an extra DB round-trip.
+            FolderStore.shared.update(folders: allFolders)
         }
     }
 

@@ -128,12 +128,18 @@ describe('GET /cli/events/recent', () => {
       const ctx = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const req = http.request({ socketPath, path: '/cli/events/recent', method: 'GET' }, (res) => {
-        res.resume();
-        expect(res.statusCode).toBe(401);
+      const { statusCode } = await new Promise<{ statusCode: number }>((resolve, reject) => {
+        const req = http.request(
+          { socketPath, path: '/cli/events/recent', method: 'GET' },
+          (res) => {
+            res.resume();
+            resolve({ statusCode: res.statusCode ?? 0 });
+          }
+        );
+        req.on('error', reject);
+        req.end();
       });
-      req.end();
-      await new Promise((r) => setTimeout(r, 50));
+      expect(statusCode).toBe(401);
     });
 
     it('returns 403 when token lacks events:subscribe permission', async () => {

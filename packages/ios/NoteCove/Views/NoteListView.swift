@@ -265,7 +265,7 @@ struct NoteListView: View {
 
                                     Button {
                                         noteToMove = note
-                                        loadAvailableFolders()
+                                        loadAvailableFolders(for: note)
                                         showingMoveSheet = true
                                     } label: {
                                         Label("Move to Folder", systemImage: "folder")
@@ -1069,17 +1069,18 @@ struct NoteListView: View {
 
     // MARK: - Move to Folder
 
-    private func loadAvailableFolders() {
-        // Load folders from database (populated by BackgroundSyncService)
-        // Per Storage Tenets #8: "The UI should only read from the database"
-        guard let activeDir = storageManager.activeDirectory else {
-            availableFolders = []
+    /// Populate availableFolders for the move picker.
+    /// Uses FolderStore (already loaded by FolderTreeView) for instant access.
+    /// Falls back to a direct DB query if the store is empty (cold-start).
+    private func loadAvailableFolders(for note: Note) {
+        let cached = FolderStore.shared.foldersForSD(note.sdId)
+        if !cached.isEmpty {
+            availableFolders = cached
             return
         }
 
-        let sdId = activeDir.id
+        // Cold-start fallback: FolderStore not yet populated, load from DB.
         let dbManager = DatabaseManager.shared
-
         guard dbManager.isInitialized else {
             print("[NoteListView] Database not initialized")
             availableFolders = []
@@ -1087,9 +1088,9 @@ struct NoteListView: View {
         }
 
         do {
-            let folderRecords = try dbManager.fetchFolders(sdId: sdId)
+            let folderRecords = try dbManager.fetchFolders(sdId: note.sdId)
             availableFolders = folderRecords.map { Folder(from: $0) }
-            print("[NoteListView] Loaded \(availableFolders.count) folders for move picker")
+            print("[NoteListView] Cold-start folder load: \(availableFolders.count) folders")
         } catch {
             print("[NoteListView] Error loading folders: \(error)")
             availableFolders = []
