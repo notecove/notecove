@@ -220,6 +220,9 @@ export enum AppStateKey {
 
   // Semantic search
   SemanticSearchEnabled = 'semanticSearchEnabled', // Enable semantic search (default: true — unset = enabled, set to 'false' to opt out)
+
+  // Activity log (Temporal Insight Engine)
+  ActivityLogRetentionDays = 'activityLogRetentionDays', // 'off' | 'infinite' | number of days (default: 90)
 }
 
 /**

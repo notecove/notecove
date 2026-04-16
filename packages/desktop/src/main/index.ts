@@ -93,6 +93,8 @@ import {
 import { createSDInitHandler, checkCloudSyncAndWarn } from './sd-init-handler';
 import { indexAllNotesForSD, indexNotesWithMissingEmbeddings } from './sd-embedding-utils';
 import { AutoUpdateService } from './auto-update-service';
+import { EventLogRepository } from './database/event-log-repository';
+import { EventLogPurger } from './events/event-log-purger';
 import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
 import { StartupStageTracker } from './startup-stage-tracker';
 import { SplashWindow } from './splash-window';
@@ -224,6 +226,9 @@ let cachedFeatureFlags: FeatureFlagConfig | null = null;
 
 // Auto-update service
 let autoUpdateService: AutoUpdateService | null = null;
+
+// Activity log purger (daily background job)
+let eventLogPurger: EventLogPurger | null = null;
 
 /** Resolved theme background color — set before first window is created */
 let cachedWindowBackgroundColor: string | undefined;
@@ -1382,6 +1387,12 @@ void app.whenReady().then(async () => {
       console.log('[CLI Server] Context configured');
     }
 
+    // Start the activity-log purger (daily sweep, honors retention setting)
+    eventLogPurger = new EventLogPurger(new EventLogRepository(database.getAdapter()), database, {
+      logger: mainLogger,
+    });
+    eventLogPurger.start(24 * 60 * 60 * 1000);
+
     // Wire EventBus and EmbeddingIndexer into SDWatcherManager
     if (sdWatcherManager && ipcHandlers) {
       sdWatcherManager.setEventBus(ipcHandlers.getContext().eventBus);
@@ -1924,6 +1935,7 @@ void app.whenReady().then(async () => {
         autoUpdateService.dispose();
         unregisterUpdateHandlers();
       }
+      eventLogPurger?.stop();
       windowPool?.destroy();
     });
 

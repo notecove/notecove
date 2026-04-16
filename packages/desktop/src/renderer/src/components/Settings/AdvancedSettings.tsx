@@ -19,6 +19,9 @@ import {
   CircularProgress,
   FormControlLabel,
   Switch,
+  Radio,
+  RadioGroup,
+  TextField,
 } from '@mui/material';
 import { isElectron } from '../../utils/platform';
 import type { PollingGroupStoredSettings } from '@notecove/shared';
@@ -80,11 +83,33 @@ const SettingSlider: React.FC<SettingSliderProps> = ({
   );
 };
 
+type RetentionMode = 'off' | 'days' | 'infinite';
+const DEFAULT_RETENTION_DAYS = 90;
+
+function parseStoredRetention(raw: string | null): { mode: RetentionMode; days: number } {
+  if (raw === 'off') return { mode: 'off', days: DEFAULT_RETENTION_DAYS };
+  if (raw === 'infinite') return { mode: 'infinite', days: DEFAULT_RETENTION_DAYS };
+  if (raw) {
+    const n = Number(raw);
+    if (Number.isInteger(n) && n > 0) return { mode: 'days', days: n };
+  }
+  return { mode: 'days', days: DEFAULT_RETENTION_DAYS };
+}
+
+function serializeRetention(mode: RetentionMode, days: number): string {
+  if (mode === 'off') return 'off';
+  if (mode === 'infinite') return 'infinite';
+  return String(days);
+}
+
 export const AdvancedSettings: React.FC = () => {
   const [settings, setSettings] = useState<PollingGroupStoredSettings>(DEFAULTS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [fullRepollEnabled, setFullRepollEnabled] = useState(true);
+  const [retentionMode, setRetentionMode] = useState<RetentionMode>('days');
+  const [retentionDays, setRetentionDays] = useState<number>(DEFAULT_RETENTION_DAYS);
+  const [retentionLoaded, setRetentionLoaded] = useState(false);
 
   // Load settings on mount
   useEffect(() => {
@@ -136,6 +161,46 @@ export const AdvancedSettings: React.FC = () => {
     };
   }, [settings, loading]);
 
+  // Load activity-log retention setting on mount
+  useEffect(() => {
+    const loadRetention = async (): Promise<void> => {
+      if (!isElectron()) return;
+      try {
+        const raw = await window.electronAPI.appState.get('activityLogRetentionDays');
+        const parsed = parseStoredRetention(raw);
+        setRetentionMode(parsed.mode);
+        setRetentionDays(parsed.days);
+      } catch (error) {
+        console.error('[AdvancedSettings] Error loading activity log retention:', error);
+      } finally {
+        setRetentionLoaded(true);
+      }
+    };
+    void loadRetention();
+  }, []);
+
+  // Save retention setting when it changes (debounced)
+  useEffect(() => {
+    if (!retentionLoaded) return;
+    const saveTimeout = setTimeout(() => {
+      const save = async (): Promise<void> => {
+        if (!isElectron()) return;
+        try {
+          await window.electronAPI.appState.set(
+            'activityLogRetentionDays',
+            serializeRetention(retentionMode, retentionDays)
+          );
+        } catch (error) {
+          console.error('[AdvancedSettings] Error saving activity log retention:', error);
+        }
+      };
+      void save();
+    }, 500);
+    return () => {
+      clearTimeout(saveTimeout);
+    };
+  }, [retentionMode, retentionDays, retentionLoaded]);
+
   const updateSetting = (key: keyof PollingGroupStoredSettings, value: number): void => {
     setSettings((prev) => ({ ...prev, [key]: value }));
   };
@@ -174,6 +239,41 @@ export const AdvancedSettings: React.FC = () => {
   return (
     <Box>
       <Stack spacing={3}>
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Typography variant="h6" gutterBottom>
+            Activity Log Retention
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Controls how long NoteCove keeps its per-device activity log (the Tools → Activity Log
+            modal). This data never leaves your device.
+          </Typography>
+          <RadioGroup
+            value={retentionMode}
+            onChange={(e) => {
+              setRetentionMode(e.target.value as RetentionMode);
+            }}
+          >
+            <FormControlLabel value="off" control={<Radio />} label="Off (disable activity log)" />
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <FormControlLabel value="days" control={<Radio />} label="Keep for" />
+              <TextField
+                type="number"
+                size="small"
+                disabled={retentionMode !== 'days'}
+                value={retentionDays}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  if (Number.isInteger(n) && n > 0) setRetentionDays(n);
+                }}
+                sx={{ width: 80 }}
+                inputProps={{ min: 1, max: 3650 }}
+              />
+              <Typography>days</Typography>
+            </Box>
+            <FormControlLabel value="infinite" control={<Radio />} label="Keep forever" />
+          </RadioGroup>
+        </Paper>
+
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Typography variant="h6" gutterBottom>
             Semantic Search
