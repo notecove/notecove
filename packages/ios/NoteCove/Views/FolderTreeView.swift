@@ -577,6 +577,11 @@ struct FolderTreeView: View {
         guard let folder = folderToDelete else { return }
         let sdId = folder.sdId
 
+        // Optimistic UI update: remove the folder immediately so the tree reflects the deletion
+        // without waiting for async CRDT/DB work to complete. Descendants become unreachable from
+        // roots in visibleFolders(for:) and thus disappear too.
+        folders.removeAll { $0.id == folder.id }
+
         Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
@@ -612,6 +617,8 @@ struct FolderTreeView: View {
                 NotificationCenter.default.post(name: .foldersDidChange, object: nil)
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
             } catch {
+                // Restore correct state — folder was optimistically removed before the Task
+                loadAllFolders()
                 print("[FolderTreeView] Error deleting folder: \(error)")
                 errorMessage = "Failed to delete folder"
             }
