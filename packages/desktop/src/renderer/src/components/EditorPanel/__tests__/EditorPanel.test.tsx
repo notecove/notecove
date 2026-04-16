@@ -6,6 +6,12 @@ import { render, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { EditorPanel } from '../EditorPanel';
 
+// Default: not entitled to BibTeX
+let mockIsEntitled = (_feature: string): boolean => false;
+jest.mock('../../../contexts/EntitlementsContext', () => ({
+  useEntitlements: () => ({ isEntitled: (f: string) => mockIsEntitled(f), loading: false }),
+}));
+
 // Mock electronAPI
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -84,6 +90,7 @@ let capturedEditorCallbacks: {
   onCommentClick?: ((threadId: string) => void) | undefined;
   onAddComment?: ((params: { threadId: string }) => void) | undefined;
   onViewComments?: (() => void) | undefined;
+  onDOIDetected?: ((doi: string) => void) | undefined;
 } = {};
 
 // Mock TipTap editor
@@ -99,6 +106,7 @@ jest.mock('../TipTapEditor', () => {
         onCommentClick,
         onAddComment,
         onViewComments,
+        onDOIDetected,
       }: {
         noteId: string | null;
         onTitleChange?: (title: string) => void;
@@ -106,6 +114,7 @@ jest.mock('../TipTapEditor', () => {
         onCommentClick?: (threadId: string) => void;
         onAddComment?: (params: { threadId: string }) => void;
         onViewComments?: () => void;
+        onDOIDetected?: (doi: string) => void;
       },
       _ref: React.Ref<unknown>
     ) => {
@@ -115,6 +124,7 @@ jest.mock('../TipTapEditor', () => {
         onCommentClick,
         onAddComment,
         onViewComments,
+        onDOIDetected,
       };
       // Simulate title change on mount
       if (onTitleChange) {
@@ -279,6 +289,34 @@ describe('EditorPanel', () => {
       expect(onCommentPanelClose).not.toHaveBeenCalled();
 
       jest.useRealTimers();
+    });
+  });
+
+  describe('DOI detection gating by BibTeX entitlement', () => {
+    beforeEach(() => {
+      capturedEditorCallbacks = {};
+    });
+
+    it('does NOT pass onDOIDetected to TipTapEditor when BibTeX is not entitled', async () => {
+      mockIsEntitled = () => false;
+
+      render(<EditorPanel selectedNoteId="note-1" />);
+
+      await waitFor(() => {
+        expect(capturedEditorCallbacks).toBeDefined();
+      });
+
+      expect(capturedEditorCallbacks.onDOIDetected).toBeUndefined();
+    });
+
+    it('passes onDOIDetected to TipTapEditor when BibTeX is entitled', async () => {
+      mockIsEntitled = (feature: string) => feature === 'bibtex';
+
+      render(<EditorPanel selectedNoteId="note-1" />);
+
+      await waitFor(() => {
+        expect(capturedEditorCallbacks.onDOIDetected).toBeDefined();
+      });
     });
   });
 });

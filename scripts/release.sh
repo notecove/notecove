@@ -71,6 +71,18 @@ if [[ "$NIGHTLY" == false ]]; then
   echo ""
 fi
 
+# Load entitlement public key for license validation in production builds
+ENTITLEMENT_KEY_FILE="$HOME/notecove-keys/notecove-license-public.jwk.json"
+if [[ -f "$ENTITLEMENT_KEY_FILE" ]]; then
+  export ENTITLEMENT_PUBLIC_KEY
+  ENTITLEMENT_PUBLIC_KEY="$(cat "$ENTITLEMENT_KEY_FILE")"
+  echo "Entitlement public key: loaded from $ENTITLEMENT_KEY_FILE"
+else
+  echo "Warning: $ENTITLEMENT_KEY_FILE not found — ENTITLEMENT_PUBLIC_KEY will not be set."
+  echo "         License validation will use dev mode in this build."
+fi
+echo ""
+
 # Step 1: Version
 if [[ "$NIGHTLY" == true ]]; then
   BASE_VERSION=$(node -p "require('./package.json').version")

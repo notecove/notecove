@@ -48013,6 +48013,14 @@ var FONT_FAMILIES = [
 ];
 var VALID_FONT_FAMILIES = FONT_FAMILIES.map((f) => f.id);
 
+// ../shared/dist/esm/entitlements/types.js
+var Feature;
+(function(Feature2) {
+  Feature2["BIBTEX"] = "bibtex";
+})(Feature || (Feature = {}));
+var GRACE_PERIOD_NORMAL_MS = 30 * 24 * 60 * 60 * 1e3;
+var GRACE_PERIOD_PARANOID_MS = 180 * 24 * 60 * 60 * 1e3;
+
 // src/utils/index.ts
 var import_os4 = __toESM(require("os"), 1);
 
@@ -52186,7 +52194,7 @@ var REMOTE_WRAPPER = `${REMOTE_LIB_DIR}/notecove`;
 var REMOTE_BUNDLE = `${REMOTE_LIB_DIR}/cli.cjs`;
 
 // src/version.ts
-var CLI_VERSION = "1.0.0";
+var CLI_VERSION = "1.0.1";
 
 // src/commands/serve.ts
 function getRemotePaths(platform, instanceId, homeDir = "~") {

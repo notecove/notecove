@@ -1,6 +1,6 @@
 {
   "name": "@notecove/desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "NoteCove Desktop App (Electron)",
   "main": "dist-electron/main/index.js",
   "author": {
