@@ -150,7 +150,7 @@ describe('TaskRepository', () => {
       expect(task.stateName).toBe('In Progress');
       expect(task.priority).toBe(5);
       expect(task.typeId).toBe(bugTypeId);
-      expect(task.typeName).toBe('Bug');
+      expect(task.typeNames).toEqual(['Bug']);
       expect(task.folderId).toBe(testFolderId);
     });
 
@@ -163,8 +163,8 @@ describe('TaskRepository', () => {
       );
 
       expect(task.typeIds).toEqual([bugTypeId, featureTypeId]);
-      // typeName resolves to the first type for backwards compat
-      expect(task.typeName).toBe('Bug');
+      // typeNames resolves all type names
+      expect(task.typeNames).toEqual(['Bug', 'Feature']);
     });
 
     it('should store typeIds independently of typeId', async () => {
@@ -330,7 +330,7 @@ describe('TaskRepository', () => {
       const updated = await repository.updateTask(task.id, { typeId: bugTypeId });
 
       expect(updated.typeId).toBe(bugTypeId);
-      expect(updated.typeName).toBe('Bug');
+      expect(updated.typeNames).toEqual(['Bug']);
     });
 
     it('should clear task type', async () => {
@@ -338,7 +338,7 @@ describe('TaskRepository', () => {
       const updated = await repository.updateTask(task.id, { typeId: null });
 
       expect(updated.typeId).toBeNull();
-      expect(updated.typeName).toBeNull();
+      expect(updated.typeNames).toEqual([]);
     });
 
     it('should update task folder', async () => {
@@ -912,7 +912,7 @@ describe('TaskRepository', () => {
       expect(result.projectId).toBe(targetProjectId);
       // "Bug" exists in both projects
       expect(result.typeId).toBe(targetBugTypeId);
-      expect(result.typeName).toBe('Bug');
+      expect(result.typeNames).toEqual(['Bug']);
     });
 
     it('should clear type when no name match found', async () => {

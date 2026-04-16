@@ -202,7 +202,7 @@ function taskCardAreEqual(prev: DraggableTaskCardProps, next: DraggableTaskCardP
       p.childCount !== n.childCount ||
       p.hasUncompletedBlockers !== n.hasUncompletedBlockers ||
       p.tags !== n.tags ||
-      p.typeName !== n.typeName
+      p.typeNames.join(',') !== n.typeNames.join(',')
     ) {
       return false;
     }

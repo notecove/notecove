@@ -32,7 +32,7 @@ describe('NotesListPanel - Task Move to Folder Dialog', () => {
     stateName: 'To Do',
     stateColor: '#6B7280',
     isTerminal: false,
-    typeName: null,
+    typeNames: [],
     childCount: 0,
     hasGrandchildren: false,
     hasGreatGrandchildren: false,

@@ -40,7 +40,7 @@ describe('NotesListPanel - Task Integration', () => {
     stateName: 'In Progress',
     stateColor: '#0000ff',
     isTerminal: false,
-    typeName: 'Bug',
+    typeNames: ['Bug'],
     childCount: 0,
     hasGrandchildren: false,
     hasGreatGrandchildren: false,

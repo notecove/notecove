@@ -37,7 +37,7 @@ const mockTask: TaskCache = {
   stateName: 'Doing',
   stateColor: '#3B82F6',
   isTerminal: false,
-  typeName: null,
+  typeNames: [],
   childCount: 0,
   hasGrandchildren: false,
   hasGreatGrandchildren: false,

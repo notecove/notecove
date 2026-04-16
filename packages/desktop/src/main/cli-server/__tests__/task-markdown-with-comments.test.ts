@@ -44,7 +44,7 @@ function makeTask(overrides = {}) {
     isTerminal: false,
     priority: 3,
     typeId: null,
-    typeName: null,
+    typeNames: [],
     parentTaskId: null,
     created: 1000,
     modified: 1000,

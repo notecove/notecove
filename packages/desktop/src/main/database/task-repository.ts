@@ -69,8 +69,8 @@ export interface TaskCache extends Task {
   stateColor: string;
   /** Whether state is terminal */
   isTerminal: boolean;
-  /** Type display name (if set) */
-  typeName: string | null;
+  /** Type display names (resolved from typeIds) */
+  typeNames: string[];
   /** Number of child tasks */
   childCount: number;
   /** Whether any child tasks themselves have children */
@@ -169,7 +169,7 @@ interface TaskRow {
   state_name: string;
   state_color: string;
   is_terminal: number;
-  type_name: string | null;
+  type_names_json: string | null;
   child_count: number;
   has_grandchildren: number;
   has_great_grandchildren: number;
@@ -705,8 +705,8 @@ export class TaskRepository {
     let newTypeId: string | null;
     if (overrides?.typeId !== undefined) {
       newTypeId = overrides.typeId;
-    } else if (task.typeId && task.typeName) {
-      const matchedType = targetTypes.find((t) => t.name === task.typeName);
+    } else if (task.typeId && task.typeNames.length > 0) {
+      const matchedType = targetTypes.find((t) => t.name === task.typeNames[0]);
       newTypeId = matchedType?.id ?? null;
     } else {
       newTypeId = null;
@@ -834,8 +834,8 @@ export class TaskRepository {
     let newTypeId: string | null;
     if (overrides?.typeId !== undefined) {
       newTypeId = overrides.typeId;
-    } else if (task.typeId && task.typeName) {
-      const matchedType = targetTypes.find((t) => t.name === task.typeName);
+    } else if (task.typeId && task.typeNames.length > 0) {
+      const matchedType = targetTypes.find((t) => t.name === task.typeNames[0]);
       newTypeId = matchedType?.id ?? null;
     } else {
       newTypeId = null;
@@ -1425,7 +1425,7 @@ export class TaskRepository {
         ps.name as state_name,
         ps.color as state_color,
         ps.is_terminal,
-        pt.name as type_name,
+        (SELECT json_group_array(pt2.name) FROM json_each(COALESCE(t.type_ids_json, CASE WHEN t.type_id IS NOT NULL THEN json_array(t.type_id) ELSE '[]' END)) je JOIN project_types pt2 ON pt2.id = je.value AND pt2.project_id = t.project_id) as type_names_json,
         (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
         EXISTS(SELECT 1 FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id)) as has_grandchildren,
         EXISTS(SELECT 1 FROM tasks ggc WHERE ggc.parent_task_id IN (SELECT gc.note_id FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id))) as has_great_grandchildren,
@@ -1448,7 +1448,6 @@ export class TaskRepository {
       INNER JOIN notes n ON t.note_id = n.id
       INNER JOIN projects p ON t.project_id = p.id
       INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
-      LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id
       ${whereClause}
       ORDER BY n.modified DESC
     `;
@@ -1537,7 +1536,7 @@ export class TaskRepository {
         ps.name as state_name,
         ps.color as state_color,
         ps.is_terminal,
-        pt.name as type_name,
+        (SELECT json_group_array(pt2.name) FROM json_each(COALESCE(t.type_ids_json, CASE WHEN t.type_id IS NOT NULL THEN json_array(t.type_id) ELSE '[]' END)) je JOIN project_types pt2 ON pt2.id = je.value AND pt2.project_id = t.project_id) as type_names_json,
         (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
         EXISTS(SELECT 1 FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id)) as has_grandchildren,
         EXISTS(SELECT 1 FROM tasks ggc WHERE ggc.parent_task_id IN (SELECT gc.note_id FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id))) as has_great_grandchildren,
@@ -1553,7 +1552,6 @@ export class TaskRepository {
       INNER JOIN notes n ON t.note_id = n.id
       INNER JOIN projects p ON t.project_id = p.id
       INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
-      LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id
       ${whereClause}
       GROUP BY t.note_id
       ORDER BY MIN(tasks_fts.rank)
@@ -2407,7 +2405,7 @@ export class TaskRepository {
         ps.name as state_name,
         ps.color as state_color,
         ps.is_terminal,
-        pt.name as type_name,
+        (SELECT json_group_array(pt2.name) FROM json_each(COALESCE(t.type_ids_json, CASE WHEN t.type_id IS NOT NULL THEN json_array(t.type_id) ELSE '[]' END)) je JOIN project_types pt2 ON pt2.id = je.value AND pt2.project_id = t.project_id) as type_names_json,
         (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) as child_count,
         EXISTS(SELECT 1 FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id)) as has_grandchildren,
         EXISTS(SELECT 1 FROM tasks ggc WHERE ggc.parent_task_id IN (SELECT gc.note_id FROM tasks gc WHERE gc.parent_task_id IN (SELECT c.note_id FROM tasks c WHERE c.parent_task_id = t.note_id))) as has_great_grandchildren,
@@ -2430,7 +2428,6 @@ export class TaskRepository {
       INNER JOIN notes n ON t.note_id = n.id
       INNER JOIN projects p ON t.project_id = p.id
       INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id
-      LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id
       ${whereClause}
     `;
   }
@@ -2546,7 +2543,7 @@ export class TaskRepository {
       stateName: row.state_name,
       stateColor: row.state_color,
       isTerminal: row.is_terminal === 1,
-      typeName: row.type_name,
+      typeNames: row.type_names_json ? (JSON.parse(row.type_names_json) as string[]) : [],
       childCount: row.child_count,
       hasGrandchildren: row.has_grandchildren === 1,
       hasGreatGrandchildren: row.has_great_grandchildren === 1,

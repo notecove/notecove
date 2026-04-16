@@ -37,7 +37,7 @@ const baseTask = {
     uniquePrefix: '000',
     rest: '00000-0000-0000-0000-000000000001',
   },
-  typeName: null,
+  typeNames: [],
   hasUncompletedBlockers: false,
   childCount: 0,
   hasDescription: false,

@@ -96,7 +96,7 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   folderId: null,
   stateId: MOCK_UUIDS.state1,
   priority: 3,
-  typeName: null,
+  typeNames: [],
   color: null,
   hasUncompletedBlockers: false,
   blockerCount: 0,

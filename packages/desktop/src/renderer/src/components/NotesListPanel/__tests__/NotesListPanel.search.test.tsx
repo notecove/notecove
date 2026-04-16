@@ -378,6 +378,7 @@ describe('NotesListPanel - Search', () => {
           created: Date.now(),
           modified: Date.now(),
           sdId: 'default',
+          typeNames: [],
         },
       ];
 

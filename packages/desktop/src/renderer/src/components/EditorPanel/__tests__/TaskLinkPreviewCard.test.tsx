@@ -47,7 +47,7 @@ const mockTask = {
   stateName: 'In Progress',
   stateColor: '#3B82F6',
   isTerminal: false,
-  typeName: 'Feature',
+  typeNames: ['Feature'],
   childCount: 3,
   hasGrandchildren: false,
   hasGreatGrandchildren: false,
@@ -112,7 +112,7 @@ describe('TaskLinkPreviewCard', () => {
     });
 
     it('should not render type name when null', () => {
-      const taskWithoutType = { ...mockTask, typeName: null };
+      const taskWithoutType = { ...mockTask, typeNames: [] as string[] };
       render(<TaskLinkPreviewCard {...defaultProps} task={taskWithoutType} />);
       expect(screen.queryByText('Feature')).not.toBeInTheDocument();
     });

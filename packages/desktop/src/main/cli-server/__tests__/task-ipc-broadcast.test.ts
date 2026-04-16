@@ -59,7 +59,7 @@ const makeTask = (overrides: Record<string, unknown> = {}) => ({
   stateName: 'To Do',
   priority: 3,
   typeId: null,
-  typeName: null,
+  typeNames: [],
   parentTaskId: null,
   position: null,
   listPosition: 'a0',

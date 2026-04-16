@@ -33,7 +33,7 @@ export interface TaskCardData {
   stateName: string;
   stateColor: string;
   priority: TaskPriority;
-  typeName: string | null;
+  typeNames: string[];
   hasUncompletedBlockers: boolean;
   childCount: number;
   modified: number;
@@ -180,18 +180,20 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           </Typography>
         )}
 
-        {/* Type badge */}
-        {fieldVisibility.typeBadge && task.typeName && (
-          <Chip
-            label={task.typeName}
-            size="small"
-            sx={{
-              height: 18,
-              fontSize: '0.65rem',
-              backgroundColor: 'action.disabledBackground',
-            }}
-          />
-        )}
+        {/* Type badges */}
+        {fieldVisibility.typeBadge &&
+          task.typeNames.map((name) => (
+            <Chip
+              key={name}
+              label={name}
+              size="small"
+              sx={{
+                height: 18,
+                fontSize: '0.65rem',
+                backgroundColor: 'action.disabledBackground',
+              }}
+            />
+          ))}
 
         {/* Assignee chip */}
         {fieldVisibility.assignee && task.assigneeId && (

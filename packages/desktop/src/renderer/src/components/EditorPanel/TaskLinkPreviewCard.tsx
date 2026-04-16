@@ -129,14 +129,15 @@ export function TaskLinkPreviewCard({
 
             {/* Metadata row */}
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-              {task.typeName && (
+              {task.typeNames.map((name: string) => (
                 <Chip
-                  label={task.typeName}
+                  key={name}
+                  label={name}
                   size="small"
                   variant="outlined"
                   sx={{ height: 22, fontSize: '0.75rem' }}
                 />
-              )}
+              ))}
               {getPriorityLabel(task.priority) && (
                 <Chip
                   label={getPriorityLabel(task.priority)}
