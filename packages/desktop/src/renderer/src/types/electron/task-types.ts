@@ -25,7 +25,7 @@ export interface TaskCache {
   stateName: string;
   stateColor: string;
   isTerminal: boolean;
-  typeName: string | null;
+  typeNames: string[];
   childCount: number;
   hasGrandchildren: boolean;
   hasGreatGrandchildren: boolean;

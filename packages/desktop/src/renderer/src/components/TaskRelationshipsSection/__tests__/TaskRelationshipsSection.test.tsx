@@ -95,7 +95,7 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   stateName: 'Todo',
   stateColor: '#3b82f6',
   isTerminal: false,
-  typeName: null,
+  typeNames: [],
   childCount: 0,
   hasGrandchildren: false,
   hasGreatGrandchildren: false,

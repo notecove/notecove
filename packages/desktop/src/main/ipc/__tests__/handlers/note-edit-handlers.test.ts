@@ -428,7 +428,7 @@ describe('Note Edit Handlers', () => {
         stateName: 'To Do',
         priority: 3,
         typeId: null,
-        typeName: null,
+        typeNames: [],
         parentTaskId: null,
         position: null,
         listPosition: 'a0',

@@ -104,7 +104,7 @@ const mockCreatedTask = {
   stateName: 'Open',
   stateColor: '#0000ff',
   isTerminal: false,
-  typeName: null,
+  typeNames: [],
   childCount: 0,
   hasGrandchildren: false,
   hasGreatGrandchildren: false,

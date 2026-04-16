@@ -182,7 +182,7 @@ function createMockTask(overrides: Partial<TaskCache> = {}): TaskCache {
     stateName: 'Todo',
     stateColor: '#cccccc',
     isTerminal: false,
-    typeName: null,
+    typeNames: [],
     childCount: 0,
     hasGrandchildren: false,
     hasGreatGrandchildren: false,
@@ -914,14 +914,14 @@ describe('useFolderTasks - project event reactivity', () => {
   });
 
   it('re-fetches tasks when onTypeRemoved fires', async () => {
-    const initial = [createMockTask({ id: 'task-1', typeName: 'Bug' })];
-    const updated = [createMockTask({ id: 'task-1', typeName: null })];
+    const initial = [createMockTask({ id: 'task-1', typeNames: ['Bug'] })];
+    const updated = [createMockTask({ id: 'task-1', typeNames: [] })];
     mockTaskList.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
 
     const { result } = renderHook(() => useFolderTasks('folder-1'));
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+      expect(result.current.tasks[0]!.typeNames).toEqual(['Bug']);
     });
 
     act(() => {
@@ -931,7 +931,7 @@ describe('useFolderTasks - project event reactivity', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBeNull();
+      expect(result.current.tasks[0]!.typeNames).toEqual([]);
     });
 
     expect(mockTaskList).toHaveBeenCalledTimes(2);
@@ -971,14 +971,14 @@ describe('useAllTasks - project event reactivity', () => {
   });
 
   it('re-fetches tasks when onTypeRemoved fires', async () => {
-    const initial = [createMockTask({ id: 'task-1', typeName: 'Bug' })];
-    const updated = [createMockTask({ id: 'task-1', typeName: null })];
+    const initial = [createMockTask({ id: 'task-1', typeNames: ['Bug'] })];
+    const updated = [createMockTask({ id: 'task-1', typeNames: [] })];
     mockTaskList.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
 
     const { result } = renderHook(() => useAllTasks('sd-1'));
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+      expect(result.current.tasks[0]!.typeNames).toEqual(['Bug']);
     });
 
     act(() => {
@@ -988,7 +988,7 @@ describe('useAllTasks - project event reactivity', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBeNull();
+      expect(result.current.tasks[0]!.typeNames).toEqual([]);
     });
 
     expect(mockTaskList).toHaveBeenCalledTimes(2);
@@ -1048,14 +1048,14 @@ describe('useProjectTasks - project event reactivity', () => {
   });
 
   it('re-fetches tasks when onTypeRemoved fires for same project', async () => {
-    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', typeName: 'Bug' })];
-    const updated = [createMockTask({ id: 'task-1', projectId: 'project-1', typeName: null })];
+    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', typeNames: ['Bug'] })];
+    const updated = [createMockTask({ id: 'task-1', projectId: 'project-1', typeNames: [] })];
     mockTaskListByProject.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
 
     const { result } = renderHook(() => useProjectTasks('project-1'));
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+      expect(result.current.tasks[0]!.typeNames).toEqual(['Bug']);
     });
 
     act(() => {
@@ -1065,14 +1065,14 @@ describe('useProjectTasks - project event reactivity', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBeNull();
+      expect(result.current.tasks[0]!.typeNames).toEqual([]);
     });
 
     expect(mockTaskListByProject).toHaveBeenCalledTimes(2);
   });
 
   it('does not re-fetch when onTypeRemoved fires for a different project', async () => {
-    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', typeName: 'Bug' })];
+    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', typeNames: ['Bug'] })];
     mockTaskListByProject.mockResolvedValue(initial);
 
     renderHook(() => useProjectTasks('project-1'));
@@ -1134,8 +1134,8 @@ describe('useSearchTasks - project event reactivity', () => {
   });
 
   it('re-executes search when onTypeRemoved fires', async () => {
-    const initial = [createMockTask({ id: 'task-1', typeName: 'Bug' })];
-    const updated = [createMockTask({ id: 'task-1', typeName: null })];
+    const initial = [createMockTask({ id: 'task-1', typeNames: ['Bug'] })];
+    const updated = [createMockTask({ id: 'task-1', typeNames: [] })];
     mockTaskSearch.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
 
     const { result } = renderHook(() => useSearchTasks('matching'));
@@ -1145,7 +1145,7 @@ describe('useSearchTasks - project event reactivity', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBe('Bug');
+      expect(result.current.tasks[0]!.typeNames).toEqual(['Bug']);
     });
 
     act(() => {
@@ -1156,7 +1156,7 @@ describe('useSearchTasks - project event reactivity', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.tasks[0]!.typeName).toBeNull();
+      expect(result.current.tasks[0]!.typeNames).toEqual([]);
     });
 
     expect(mockTaskSearch).toHaveBeenCalledTimes(2);

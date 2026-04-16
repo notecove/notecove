@@ -135,7 +135,7 @@ export function useNotesData({
               stateName: result.stateName,
               stateColor: result.stateColor,
               isTerminal: false,
-              typeName: null,
+              typeNames: (result as { typeNames?: string[] }).typeNames ?? [],
               childCount: 0,
               hasUncompletedBlockers: false,
               projectSlugPrefix: result.projectSlugPrefix,

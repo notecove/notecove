@@ -68,7 +68,7 @@ function makeTask(id: string, title: string, modified: number): TaskCache {
     stateName: 'Todo',
     stateColor: '#aaa',
     isTerminal: false,
-    typeName: null,
+    typeNames: [],
     typeId: null,
     typeIds: [],
     priority: 3,

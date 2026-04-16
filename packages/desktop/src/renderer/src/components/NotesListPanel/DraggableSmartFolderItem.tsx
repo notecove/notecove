@@ -41,7 +41,7 @@ export interface SmartFolderItemData {
   stateColor?: string;
   isTerminal?: boolean;
   priority?: 1 | 2 | 3 | 4 | 5;
-  typeName?: string | null;
+  typeNames?: string[];
   color?: string | null;
   childCount?: number;
   hasUncompletedBlockers?: boolean;

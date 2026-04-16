@@ -46,7 +46,7 @@ const TEST_TASK = {
   stateName: 'Open',
   stateColor: '#22C55E',
   isTerminal: false,
-  typeName: null,
+  typeNames: [],
   childCount: 0,
   hasGrandchildren: false,
   hasGreatGrandchildren: false,

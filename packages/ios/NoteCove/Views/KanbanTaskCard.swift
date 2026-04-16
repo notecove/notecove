@@ -12,9 +12,10 @@ struct KanbanTaskCard: View {
         project.resolveState(stateId: task.stateId)
     }
 
-    var type: TypeConfig? {
-        guard let typeId = task.typeId else { return nil }
-        return project.types.first { $0.id == typeId }
+    var types: [TypeConfig] {
+        task.typeIds.compactMap { typeId in
+            project.types.first { $0.id == typeId }
+        }
     }
 
     var body: some View {
@@ -52,9 +53,9 @@ struct KanbanTaskCard: View {
                         }
                     }
 
-                    // Bottom row: type + badges
+                    // Bottom row: types + badges
                     HStack(spacing: 8) {
-                        if let type = type {
+                        ForEach(types) { type in
                             HStack(spacing: 2) {
                                 Image(systemName: iconIdToSFSymbol(type.icon))
                                     .font(.caption2)

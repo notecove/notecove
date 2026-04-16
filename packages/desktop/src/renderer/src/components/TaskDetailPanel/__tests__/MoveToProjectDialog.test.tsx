@@ -40,7 +40,7 @@ const mockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   stateName: 'To Do',
   stateColor: '#888',
   isTerminal: false,
-  typeName: null,
+  typeNames: [],
   childCount: 0,
   hasGrandchildren: false,
   hasGreatGrandchildren: false,
@@ -131,7 +131,7 @@ const defaultProps = {
 
 describe('MoveToProjectDialog — type override blocking', () => {
   it('Move button is disabled when type needs override and user has not selected', async () => {
-    const task = mockTask({ typeId: 'type-a1', typeName: 'Bug' });
+    const task = mockTask({ typeId: 'type-a1', typeNames: ['Bug'] });
     // Target project has no 'Bug' type → typeNeedsOverride=true
     mockGetTypes.mockResolvedValue(mockTargetTypes);
     // State matches so that state doesn't block
@@ -155,7 +155,7 @@ describe('MoveToProjectDialog — type override blocking', () => {
   });
 
   it('Move button is enabled after user selects a type from the dropdown', async () => {
-    const task = mockTask({ typeId: 'type-a1', typeName: 'Bug' });
+    const task = mockTask({ typeId: 'type-a1', typeNames: ['Bug'] });
     mockGetTypes.mockResolvedValue(mockTargetTypes);
     mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
 
@@ -187,7 +187,7 @@ describe('MoveToProjectDialog — type override blocking', () => {
   });
 
   it('Move button is enabled when task has no type (no override needed)', async () => {
-    const task = mockTask({ typeId: null, typeName: null });
+    const task = mockTask({ typeId: null, typeNames: [] });
     mockGetTypes.mockResolvedValue(mockTargetTypes);
     mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
 
@@ -209,7 +209,7 @@ describe('MoveToProjectDialog — type override blocking', () => {
 
 describe('MoveToProjectDialog — type None option removed when target has types', () => {
   it('does not show "None" option in type dropdown when target project has types', async () => {
-    const task = mockTask({ typeId: 'type-a1', typeName: 'Bug' });
+    const task = mockTask({ typeId: 'type-a1', typeNames: ['Bug'] });
     // Target has types but no 'Bug' → typeNeedsOverride=true
     mockGetTypes.mockResolvedValue(mockTargetTypes);
     mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
@@ -234,7 +234,7 @@ describe('MoveToProjectDialog — type None option removed when target has types
   });
 
   it('auto-clears type when target project has no types', async () => {
-    const task = mockTask({ typeId: 'type-a1', typeName: 'Bug' });
+    const task = mockTask({ typeId: 'type-a1', typeNames: ['Bug'] });
     // Target has NO types
     mockGetTypes.mockResolvedValue([]);
     mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
@@ -261,7 +261,7 @@ describe('MoveToProjectDialog — type None option removed when target has types
 
 describe('MoveToProjectDialog — type preservation message', () => {
   it('shows "Type will be preserved" when type auto-maps successfully', async () => {
-    const task = mockTask({ typeId: 'type-a-bug', typeName: 'Bug' });
+    const task = mockTask({ typeId: 'type-a-bug', typeNames: ['Bug'] });
     // Target project has 'Bug' → type auto-maps
     mockGetTypes.mockResolvedValue(mockTargetTypesWithBug);
     mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
@@ -281,7 +281,7 @@ describe('MoveToProjectDialog — type preservation message', () => {
   });
 
   it('does not show preservation message when task has no type', async () => {
-    const task = mockTask({ typeId: null, typeName: null });
+    const task = mockTask({ typeId: null, typeNames: [] });
     mockGetTypes.mockResolvedValue(mockTargetTypesWithBug);
     mockGetStates.mockResolvedValue(mockTargetStatesWithMatch);
 

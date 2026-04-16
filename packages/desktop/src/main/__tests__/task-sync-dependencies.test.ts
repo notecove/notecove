@@ -255,7 +255,7 @@ describe('Task Sync with Missing Dependencies', () => {
 
     expect(result).not.toBeNull();
     expect(result?.typeId).toBeNull();
-    expect(result?.typeName).toBeNull();
+    expect(result?.typeNames).toEqual([]);
   });
 
   it('should throw error when updating to missing state', async () => {

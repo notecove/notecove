@@ -152,18 +152,20 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
             </Typography>
           )}
 
-          {/* Type badge */}
-          {fieldVisibility.typeBadge && task.typeName && (
-            <Chip
-              label={task.typeName}
-              size="small"
-              sx={{
-                height: 18,
-                fontSize: '0.65rem',
-                backgroundColor: 'action.disabledBackground',
-              }}
-            />
-          )}
+          {/* Type badges */}
+          {fieldVisibility.typeBadge &&
+            task.typeNames.map((name: string) => (
+              <Chip
+                key={name}
+                label={name}
+                size="small"
+                sx={{
+                  height: 18,
+                  fontSize: '0.65rem',
+                  backgroundColor: 'action.disabledBackground',
+                }}
+              />
+            ))}
 
           {/* Pin indicator */}
           {task.pinned && (

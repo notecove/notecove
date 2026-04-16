@@ -150,7 +150,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         base.stateColor = (item['state_color'] as string) || '#999';
         base.isTerminal = !!(item['is_terminal'] as boolean | number);
         base.priority = ((item['priority'] as number) || 3) as 1 | 2 | 3 | 4 | 5;
-        base.typeName = (item['type_name'] as string) || null;
+        base.typeNames = item['type_names_json']
+          ? (JSON.parse(item['type_names_json'] as string) as string[])
+          : [];
         base.color = (item['color'] as string) || null;
         base.childCount = (item['child_count'] as number) || 0;
         base.hasUncompletedBlockers = !!((item['uncompleted_blocker_count'] as number) || 0);
@@ -1166,7 +1168,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                 stateName: item.stateName || '',
                 stateColor: item.stateColor || '#999',
                 priority: item.priority || 3,
-                typeName: item.typeName ?? null,
+                typeNames: item.typeNames ?? [],
                 hasUncompletedBlockers: item.hasUncompletedBlockers || false,
                 childCount: item.childCount || 0,
                 modified: item.modified,

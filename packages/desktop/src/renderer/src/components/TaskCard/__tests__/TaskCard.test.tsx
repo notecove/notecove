@@ -36,7 +36,7 @@ const createMockTask = (overrides: Partial<TaskCardData> = {}): TaskCardData => 
   stateName: 'In Progress',
   stateColor: '#3B82F6',
   priority: 3,
-  typeName: 'Bug',
+  typeNames: ['Bug'],
   hasUncompletedBlockers: false,
   childCount: 0,
   modified: Date.now() - 3600000, // 1 hour ago
@@ -80,18 +80,27 @@ describe('TaskCard', () => {
   });
 
   it('renders type badge when type is set', () => {
-    const task = createMockTask({ typeName: 'Feature' });
+    const task = createMockTask({ typeNames: ['Feature'] });
     render(<TaskCard task={task} />);
 
     expect(screen.getByText('Feature')).toBeInTheDocument();
   });
 
-  it('does not render type badge when type is null', () => {
-    const task = createMockTask({ typeName: null });
+  it('does not render type badge when typeNames is empty', () => {
+    const task = createMockTask({ typeNames: [] });
     render(<TaskCard task={task} />);
 
     expect(screen.queryByText('Bug')).not.toBeInTheDocument();
     expect(screen.queryByText('Feature')).not.toBeInTheDocument();
+  });
+
+  it('renders multiple type badges when task has multiple types', () => {
+    const task = createMockTask({ typeNames: ['Bug', 'Feature', 'Enhancement'] });
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByText('Bug')).toBeInTheDocument();
+    expect(screen.getByText('Feature')).toBeInTheDocument();
+    expect(screen.getByText('Enhancement')).toBeInTheDocument();
   });
 
   it('renders blocking indicator when task has uncompleted blockers', () => {
@@ -336,7 +345,7 @@ describe('TaskCard', () => {
     it('hides type badge when fieldVisibility.typeBadge is false', () => {
       render(
         <TaskCard
-          task={createMockTask({ typeName: 'Bug' })}
+          task={createMockTask({ typeNames: ['Bug'] })}
           fieldVisibility={{ ...allOff, typeBadge: false }}
         />
       );
@@ -346,7 +355,7 @@ describe('TaskCard', () => {
     it('shows type badge when fieldVisibility.typeBadge is true', () => {
       render(
         <TaskCard
-          task={createMockTask({ typeName: 'Bug' })}
+          task={createMockTask({ typeNames: ['Bug'] })}
           fieldVisibility={{ ...allOff, typeBadge: true }}
         />
       );
@@ -453,7 +462,7 @@ describe('TaskCard', () => {
 
     it('renders all fields when no fieldVisibility prop is passed', () => {
       const task = createMockTask({
-        typeName: 'Bug',
+        typeNames: ['Bug'],
         hasUncompletedBlockers: true,
         childCount: 2,
         modified: Date.now() - 3600000,

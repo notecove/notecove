@@ -127,9 +127,10 @@ export function MoveToProjectDialog({
           setStateOverride(firstNonTerminal?.id ?? states[0]?.id ?? '');
         }
 
-        // Auto-map type by name
-        if (task.typeName) {
-          const matchedType = types.find((t) => t.name === task.typeName);
+        // Auto-map type by name (use first type name for matching)
+        const primaryTypeName = task.typeNames.length > 0 ? task.typeNames[0] : null;
+        if (primaryTypeName) {
+          const matchedType = types.find((t) => t.name === primaryTypeName);
           if (matchedType) {
             setTypeNeedsOverride(false);
             setTypeOverride('');
@@ -153,7 +154,7 @@ export function MoveToProjectDialog({
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Failed to load project details');
       });
-  }, [selectedProjectId, projects, task.stateName, task.typeName]);
+  }, [selectedProjectId, projects, task.stateName, task.typeNames]);
 
   const handleMove = useCallback(async () => {
     if (!selectedProjectId) return;
@@ -305,9 +306,9 @@ export function MoveToProjectDialog({
             )}
 
             {/* Type auto-mapped confirmation */}
-            {targetData && !typeNeedsOverride && task.typeName && (
+            {targetData && !typeNeedsOverride && task.typeNames.length > 0 && (
               <Typography variant="body2" color="text.secondary">
-                Type &quot;{task.typeName}&quot; will be preserved.
+                Type &quot;{task.typeNames[0]}&quot; will be preserved.
               </Typography>
             )}
 
@@ -315,7 +316,7 @@ export function MoveToProjectDialog({
             {targetData && typeNeedsOverride && targetData.types.length > 0 && (
               <Box>
                 <Alert severity="info" sx={{ mb: 1 }}>
-                  No matching type &quot;{task.typeName}&quot; found in target project.
+                  No matching type &quot;{task.typeNames[0] ?? ''}&quot; found in target project.
                 </Alert>
                 <FormControl fullWidth size="small">
                   <InputLabel id="move-type-label">Map to Type</InputLabel>

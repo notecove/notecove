@@ -43,7 +43,7 @@ function mockTask(id: string, overrides: Partial<TaskCache> = {}): TaskCache {
     stateName: 'To Do',
     stateColor: '#ccc',
     priority: 3,
-    typeName: null,
+    typeNames: [],
     typeId: null,
     color: null,
     hasUncompletedBlockers: false,

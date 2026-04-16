@@ -538,9 +538,10 @@ struct TaskRowView: View {
         project.resolveState(stateId: task.stateId)
     }
 
-    var type: TypeConfig? {
-        guard let typeId = task.typeId else { return nil }
-        return project.types.first { $0.id == typeId }
+    var types: [TypeConfig] {
+        task.typeIds.compactMap { typeId in
+            project.types.first { $0.id == typeId }
+        }
     }
 
     var body: some View {
@@ -589,7 +590,7 @@ struct TaskRowView: View {
 
                 // Type and relationships
                 HStack(spacing: 12) {
-                    if let type = type {
+                    ForEach(types) { type in
                         Label {
                             Text(type.name)
                                 .font(.caption)

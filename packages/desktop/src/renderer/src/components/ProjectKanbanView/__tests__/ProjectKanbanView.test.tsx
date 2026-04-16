@@ -178,7 +178,7 @@ describe('ProjectKanbanView', () => {
         stateName: 'State',
         stateColor: '#888',
         isTerminal: false,
-        typeName: null,
+        typeNames: [],
         childCount: 0,
         hasGrandchildren: false,
         hasGreatGrandchildren: false,

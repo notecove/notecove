@@ -47,7 +47,7 @@ const NOTE_COLUMNS = [
   'NULL AS state_name',
   'NULL AS state_color',
   '0 AS is_terminal',
-  'NULL AS type_name',
+  'NULL AS type_names_json',
   '0 AS child_count',
   '0 AS uncompleted_blocker_count',
   'NULL AS project_slug_prefix',
@@ -76,7 +76,7 @@ const TASK_COLUMNS = [
   'ps.name AS state_name',
   'ps.color AS state_color',
   'ps.is_terminal',
-  'pt.name AS type_name',
+  `(SELECT json_group_array(pt2.name) FROM json_each(COALESCE(t.type_ids_json, CASE WHEN t.type_id IS NOT NULL THEN json_array(t.type_id) ELSE '[]' END)) je JOIN project_types pt2 ON pt2.id = je.value AND pt2.project_id = t.project_id) AS type_names_json`,
   '(SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) AS child_count',
   `(SELECT COUNT(*) FROM task_relationships tr
     JOIN tasks bt ON tr.related_task_id = bt.note_id
@@ -94,7 +94,6 @@ const TASK_COLUMNS = [
 const TASK_DENORM_JOINS = [
   'INNER JOIN projects p ON t.project_id = p.id',
   'INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id',
-  'LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id',
 ].join(' ');
 
 /**
