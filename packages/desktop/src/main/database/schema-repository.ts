@@ -153,6 +153,9 @@ export class SchemaRepository {
 
     // Pomodoro sessions (v41)
     await this.adapter.exec(SCHEMA_SQL.pomodoroSessions);
+
+    // Event log (v43)
+    await this.adapter.exec(SCHEMA_SQL.eventLog);
   }
 
   /**
@@ -360,6 +363,11 @@ export class SchemaRepository {
     // Migration v41 -> v42: Add type_ids_json column to tasks table
     if (fromVersion < 42) {
       await this.migrateToVersion42();
+    }
+
+    // Migration v42 -> v43: Add event_log table for the Activity Log
+    if (fromVersion < 43) {
+      await this.migrateToVersion43();
     }
   }
 
@@ -1239,6 +1247,20 @@ export class SchemaRepository {
 
     await this.recordVersion(42, 'Added type_ids_json column to tasks for multi-type support');
     console.log('[Database] Migration to v42 complete');
+  }
+
+  /**
+   * Migration v42 -> v43:
+   * - Add event_log table for the Activity Log feature (persistent per-device
+   *   record of mutations and debounced open events).
+   */
+  private async migrateToVersion43(): Promise<void> {
+    console.log('[Database] Migrating to v43: Adding event_log table');
+
+    await this.adapter.exec(SCHEMA_SQL.eventLog);
+
+    await this.recordVersion(43, 'Added event_log table for the Activity Log feature');
+    console.log('[Database] Migration to v43 complete');
   }
 
   // ===========================================================================

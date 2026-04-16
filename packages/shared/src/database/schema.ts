@@ -645,7 +645,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 42;
+export const SCHEMA_VERSION = 43;
 
 /**
  * SQL schema definitions
@@ -1599,5 +1599,32 @@ export const SCHEMA_SQL = {
 
     CREATE INDEX IF NOT EXISTS idx_pomodoro_sessions_sd_id ON pomodoro_sessions(sd_id);
     CREATE INDEX IF NOT EXISTS idx_pomodoro_sessions_start_time ON pomodoro_sessions(start_time DESC);
+  `,
+
+  /**
+   * Event log table (v43) — persistent per-device record of mutations and
+   * debounced "opened" events. Populated by EventLogSink which subscribes
+   * to the in-process EventBus. Not synced across devices.
+   *
+   * Naming: internal code uses `event_log` / `EventLogRepository` to avoid
+   * collision with the sync-coordination `activity-logger.ts` in shared.
+   * User-facing name is "Activity Log".
+   */
+  eventLog: `
+    CREATE TABLE IF NOT EXISTS event_log (
+      id TEXT PRIMARY KEY,
+      seq INTEGER,
+      type TEXT NOT NULL,
+      item_type TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      item_slug TEXT,
+      timestamp_ms INTEGER NOT NULL,
+      source TEXT NOT NULL CHECK(source IN ('local', 'sync')),
+      payload_json TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_event_log_timestamp ON event_log(timestamp_ms DESC);
+    CREATE INDEX IF NOT EXISTS idx_event_log_item ON event_log(item_type, item_id, timestamp_ms DESC);
+    CREATE INDEX IF NOT EXISTS idx_event_log_type ON event_log(type, timestamp_ms DESC);
   `,
 };
