@@ -21,6 +21,7 @@ import { CommentPanel } from '../CommentPanel';
 import { BacklinksPanel } from '../BacklinksPanel';
 import { NoteBreadcrumb } from './NoteBreadcrumb';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
+import { useEntitlements } from '../../contexts/EntitlementsContext';
 import type { TocHeading } from './extensions/headingUtils';
 
 /** Minimum total container width (px) before the TOC panel is shown */
@@ -82,6 +83,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onOpenBibTeXSettings,
 }) => {
   const theme = useTheme();
+  const { isEntitled } = useEntitlements();
+  const bibtexEntitled = isEntitled('bibtex');
   const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
   // DOI suggestion: set when the user pastes or types a DOI into the editor
@@ -412,7 +415,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     onCommentAdded?.();
                   }}
                   onTaskClick={onTaskClick}
-                  onDOIDetected={setPendingDOI}
+                  {...(bibtexEntitled && { onDOIDetected: setPendingDOI })}
+                  showCitekeyDecoration={bibtexEntitled}
                 />
               )}
             </Box>

@@ -32,6 +32,7 @@ interface MenuHandlerDeps {
   setAdvancedSearchEditId: Dispatch<SetStateAction<string | null>>;
   setSemanticIndexStatusOpen: Dispatch<SetStateAction<boolean>>;
   setReferenceLibraryOpen: Dispatch<SetStateAction<boolean>>;
+  bibtexEntitled: boolean;
 }
 
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
@@ -59,13 +60,18 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
     setReferenceLibraryOpen,
+    bibtexEntitled,
   } = deps;
 
   // Refs so IPC listener effects don't re-run on every note switch.
   // The handlers read from refs at call time, so they always see the latest values.
+  const bibtexEntitledRef = useRef(bibtexEntitled);
   const selectedNoteIdRef = useRef(selectedNoteId);
   const selectedNoteSdIdRef = useRef(selectedNoteSdId);
   const selectedTaskIdRef = useRef(selectedTaskId);
+  useEffect(() => {
+    bibtexEntitledRef.current = bibtexEntitled;
+  }, [bibtexEntitled]);
   useEffect(() => {
     selectedNoteIdRef.current = selectedNoteId;
   }, [selectedNoteId]);
@@ -126,7 +132,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
         (event.metaKey || event.ctrlKey)
       ) {
         event.preventDefault();
-        setReferenceLibraryOpen((prev) => !prev);
+        if (bibtexEntitledRef.current) {
+          setReferenceLibraryOpen((prev) => !prev);
+        }
       }
       // Check for Cmd+F (macOS) or Ctrl+F (Windows/Linux) to open in-editor search
       if (

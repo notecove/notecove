@@ -105,7 +105,11 @@ export interface EditorExtensionCallbacks {
  * @param callbacks - Event callbacks for extension interactions
  * @returns Array of configured TipTap extensions
  */
-export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallbacks) {
+export function getEditorExtensions(
+  yDoc: Y.Doc,
+  callbacks: EditorExtensionCallbacks,
+  options?: { showCitekeyDecoration?: boolean }
+) {
   return [
     // Use StarterKit but exclude UndoRedo and built-in lists
     // (we'll add custom list extensions that support taskItem)
@@ -177,8 +181,8 @@ export function getEditorExtensions(yDoc: Y.Doc, callbacks: EditorExtensionCallb
     TaskLinkExtension,
     // Add FolderLinkExtension for [[F:folderId|Path]] folder link support
     FolderLinkExtension,
-    // Add CitekeyDecoration extension for @citekey styled inline citations
-    CitekeyDecoration,
+    // Add CitekeyDecoration extension for @citekey styled inline citations (BibTeX entitlement only)
+    ...(options?.showCitekeyDecoration ? [CitekeyDecoration] : []),
     // Add SearchAndReplace extension for in-note search
     SearchAndReplace,
     // Add WebLink extension for http/https links

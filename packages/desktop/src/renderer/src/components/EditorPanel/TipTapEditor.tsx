@@ -165,6 +165,8 @@ interface TipTapEditorProps {
   onHeadingsChange?: (headings: TocHeading[]) => void;
   /** Called when a DOI is detected in pasted text (bare or doi.org URL form) */
   onDOIDetected?: (doi: string) => void;
+  /** When true, enables the CitekeyDecoration extension (BibTeX entitlement required) */
+  showCitekeyDecoration?: boolean;
 }
 
 export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(function TipTapEditor(
@@ -192,6 +194,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     stickyToolbar = false,
     onHeadingsChange,
     onDOIDetected,
+    showCitekeyDecoration = false,
   },
   ref
 ) {
@@ -484,8 +487,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
 
   // Get configured extensions using the callbacks
   const extensions = useMemo(
-    () => getEditorExtensions(yDoc, extensionCallbacks),
-    [yDoc, extensionCallbacks]
+    () => getEditorExtensions(yDoc, extensionCallbacks, { showCitekeyDecoration }),
+    [yDoc, extensionCallbacks, showCitekeyDecoration]
   );
 
   const editor = useEditor({

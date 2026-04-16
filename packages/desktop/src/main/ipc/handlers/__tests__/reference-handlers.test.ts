@@ -19,6 +19,16 @@ jest.mock('electron', () => ({
   },
 }));
 
+// Mock EntitlementError
+jest.mock('../../../entitlements/entitlement-error', () => ({
+  EntitlementError: class EntitlementError extends Error {
+    constructor(feature: string) {
+      super(`Not entitled to feature: ${feature}`);
+      this.name = 'EntitlementError';
+    }
+  },
+}));
+
 // Create a mock ReferenceDoc instance
 const mockReferenceDocInstance = {
   initialize: jest.fn(),
@@ -91,7 +101,19 @@ function createMockCreateInput(): CreateReferenceInput & { id: string } {
 // Context factory
 // ============================================================
 
-function createMockContext(): {
+interface MockContextOptions {
+  /**
+   * Entitlement service override.
+   * - Omit → default entitled (all existing tests pass through)
+   * - null → simulate no service (requireBibtex throws)
+   * - object → use provided mock
+   */
+  entitlementService?: { isFeatureEntitled: jest.Mock } | null;
+}
+
+const ENTITLED_SERVICE = { isFeatureEntitled: jest.fn().mockReturnValue(true) };
+
+function createMockContext(opts: MockContextOptions = {}): {
   ctx: HandlerContext;
   referenceRepo: {
     getReference: jest.Mock;
@@ -118,6 +140,10 @@ function createMockContext(): {
     getReferenceDoc: jest.fn().mockReturnValue(undefined),
   };
 
+  // Default: entitled unless caller explicitly passes null
+  const entitlementService =
+    'entitlementService' in opts ? opts.entitlementService : ENTITLED_SERVICE;
+
   const ctx = {
     database,
     crdtManager,
@@ -135,6 +161,7 @@ function createMockContext(): {
       startAll: jest.fn().mockResolvedValue(undefined),
       stopAll: jest.fn().mockReturnValue(undefined),
     },
+    ...(entitlementService ? { entitlementService } : {}),
   } as unknown as HandlerContext;
 
   return { ctx, referenceRepo };
@@ -414,6 +441,54 @@ describe('ReferenceHandlers', () => {
       const result = await handler({} as unknown, 'sd-1', 'smith2024');
 
       expect(result).toEqual(cached);
+    });
+  });
+
+  // ----------------------------------------------------------
+  // Entitlement gating
+  // ----------------------------------------------------------
+
+  describe('entitlement gating', () => {
+    const ALL_REFERENCE_CHANNELS = [
+      'reference:create',
+      'reference:update',
+      'reference:delete',
+      'reference:get',
+      'reference:listBySD',
+      'reference:getByCitekey',
+    ] as const;
+
+    it('throws when entitlementService is absent', async () => {
+      const { ctx } = createMockContext({ entitlementService: null });
+      registerReferenceHandlers(ctx);
+
+      for (const channel of ALL_REFERENCE_CHANNELS) {
+        const handler = getRegisteredHandler(channel);
+        await expect(handler({} as unknown, 'sd-1')).rejects.toThrow();
+      }
+    });
+
+    it('throws when BIBTEX feature is not entitled', async () => {
+      const { ctx } = createMockContext({
+        entitlementService: { isFeatureEntitled: jest.fn().mockReturnValue(false) },
+      });
+      registerReferenceHandlers(ctx);
+
+      for (const channel of ALL_REFERENCE_CHANNELS) {
+        const handler = getRegisteredHandler(channel);
+        await expect(handler({} as unknown, 'sd-1')).rejects.toThrow();
+      }
+    });
+
+    it('succeeds when BIBTEX feature is entitled (listBySD returns array)', async () => {
+      const { ctx, referenceRepo } = createMockContext({
+        entitlementService: { isFeatureEntitled: jest.fn().mockReturnValue(true) },
+      });
+      registerReferenceHandlers(ctx);
+      referenceRepo.getReferencesForSD.mockResolvedValue([]);
+
+      const handler = getRegisteredHandler('reference:listBySD');
+      await expect(handler({} as unknown, 'sd-1')).resolves.toEqual([]);
     });
   });
 });

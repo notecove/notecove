@@ -82,11 +82,16 @@ import { QuickSearchDialog } from './components/QuickSearchDialog/QuickSearchDia
 import { AdvancedSearchDialog } from './components/AdvancedSearchDialog/AdvancedSearchDialog';
 import { SemanticIndexStatusDialog } from './components/SemanticIndexStatusDialog/SemanticIndexStatusDialog';
 import { ReferenceLibraryDialog } from './components/ReferenceLibrary/ReferenceLibraryDialog';
+import { useEntitlements } from './contexts/EntitlementsContext';
 
 const DIDJA_KNOW_DISABLED_KEY = 'didjaKnow:disabled';
 const DIDJA_KNOW_ORDER_KEY = 'didjaKnow:order';
 
 function App(): React.ReactElement | null {
+  // License entitlements
+  const { isEntitled } = useEntitlements();
+  const bibtexEntitled = isEntitled('bibtex');
+
   // Get windowId for per-window panel state
   const { windowId, reportCurrentTask } = useWindowState();
 
@@ -258,6 +263,7 @@ function App(): React.ReactElement | null {
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
     setReferenceLibraryOpen,
+    bibtexEntitled,
   });
 
   // Handle "Open With" from macOS Finder: pull any pending file on startup, and
