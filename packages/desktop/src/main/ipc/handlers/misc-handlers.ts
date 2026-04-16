@@ -211,7 +211,7 @@ function handleGetSimilarNotes(ctx: HandlerContext) {
   ): Promise<SimilarNoteResult[]> => {
     if (!ctx.semanticSearchService) return [];
     const enabled = await ctx.database.getState(AppStateKey.SemanticSearchEnabled);
-    if (enabled !== 'true') return [];
+    if (enabled === 'false') return [];
     return ctx.semanticSearchService.findSimilarNotes(noteId, limit);
   };
 }
@@ -578,7 +578,7 @@ function handleReindexEmbeddings(ctx: HandlerContext) {
 
     try {
       const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
-      if (enabled !== 'true') {
+      if (enabled === 'false') {
         return {
           success: false,
           indexed: 0,

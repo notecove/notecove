@@ -74,6 +74,17 @@ describe('indexAllNotesForSD', () => {
     expect(embeddingIndexer.indexNote).not.toHaveBeenCalled();
   });
 
+  it('indexes when SemanticSearchEnabled flag is unset (default = enabled)', async () => {
+    const rows = [{ id: 'note-1', sd_id: 'sd-1', content_text: 'Hello world' }];
+    const database = createMockDatabase(rows, null as unknown as string);
+    const embeddingIndexer = createMockEmbeddingIndexer();
+
+    await indexAllNotesForSD('sd-1', database as any, embeddingIndexer as any);
+
+    expect(embeddingIndexer.indexNote).toHaveBeenCalledTimes(1);
+    expect(embeddingIndexer.indexNote).toHaveBeenCalledWith('note-1', 'sd-1', 'Hello world');
+  });
+
   it('queries only notes for the specified SD', async () => {
     const rows: { id: string; sd_id: string; content_text: string | null }[] = [];
     const database = createMockDatabase(rows);
@@ -145,6 +156,17 @@ describe('indexNotesWithMissingEmbeddings', () => {
     await indexNotesWithMissingEmbeddings(database as any, embeddingIndexer as any);
 
     expect(embeddingIndexer.indexNote).not.toHaveBeenCalled();
+  });
+
+  it('indexes when SemanticSearchEnabled flag is unset (default = enabled)', async () => {
+    const rows = [{ id: 'note-1', sd_id: 'sd-1', content_text: 'Needs indexing' }];
+    const database = createMockDatabase(rows, null as unknown as string);
+    const embeddingIndexer = createMockEmbeddingIndexer();
+
+    await indexNotesWithMissingEmbeddings(database as any, embeddingIndexer as any);
+
+    expect(embeddingIndexer.indexNote).toHaveBeenCalledTimes(1);
+    expect(embeddingIndexer.indexNote).toHaveBeenCalledWith('note-1', 'sd-1', 'Needs indexing');
   });
 
   it('uses LEFT JOIN query to find notes missing embeddings', async () => {

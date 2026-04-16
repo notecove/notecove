@@ -219,7 +219,7 @@ export enum AppStateKey {
   ShowOutlineToc = 'showOutlineToc', // Show outline table of contents panel (default: true)
 
   // Semantic search
-  SemanticSearchEnabled = 'semanticSearchEnabled', // Enable semantic search (default: false)
+  SemanticSearchEnabled = 'semanticSearchEnabled', // Enable semantic search (default: true — unset = enabled, set to 'false' to opt out)
 }
 
 /**

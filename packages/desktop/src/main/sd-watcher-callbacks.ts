@@ -164,7 +164,7 @@ export function createActivitySyncCallbacks(
       void (async () => {
         try {
           const enabled = await database.getState('semanticSearchEnabled');
-          if (enabled !== 'true') return;
+          if (enabled === 'false') return;
           await embeddingIndexer.indexNote(noteId, noteSdId, contentText);
         } catch (err) {
           console.error(`[ActivitySync] Failed to index embeddings for ${noteId}:`, err);

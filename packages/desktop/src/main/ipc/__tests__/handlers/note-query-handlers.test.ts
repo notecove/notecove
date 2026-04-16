@@ -79,12 +79,20 @@ import * as fs from 'fs/promises';
 describe('Note Query Handlers', () => {
   let handlers: IPCHandlers;
   let mocks: AllMocks;
+  let semanticSearchService: {
+    searchSemantic: jest.Mock;
+    findSimilarNotes: jest.Mock;
+  };
 
   beforeEach(async () => {
     resetUuidCounter();
     mocks = createAllMocks();
+    semanticSearchService = {
+      searchSemantic: jest.fn().mockResolvedValue([]),
+      findSimilarNotes: jest.fn().mockResolvedValue([]),
+    };
     const realMocks = castMocksToReal(mocks);
-    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
+    handlers = new IPCHandlers(buildHandlerDeps(realMocks, { semanticSearchService }));
   });
 
   afterEach(() => {
@@ -114,6 +122,61 @@ describe('Note Query Handlers', () => {
       mocks.database.searchNotes.mockResolvedValue(results);
       const result = await invokeHandler('note:search', mockEvent, query);
       expect(result).toEqual(results);
+    });
+  });
+
+  describe('note:searchUnified', () => {
+    it('must not invoke semantic search even when SemanticSearchEnabled flag is "true"', async () => {
+      const mockEvent = {} as any;
+      const query = 'hello';
+      const ftsResults = [
+        {
+          type: 'note' as const,
+          noteId: 'note-1',
+          title: 'Hello World',
+          snippet: 'hello',
+          rank: 0.5,
+          folderId: null,
+          created: Date.now(),
+          modified: Date.now(),
+          sdId: 'sd-1',
+        },
+      ];
+      (mocks.database as unknown as { searchUnified: jest.Mock }).searchUnified = jest
+        .fn()
+        .mockResolvedValue(ftsResults);
+      mocks.database.getState.mockResolvedValue('true');
+
+      const result = await invokeHandler('note:searchUnified', mockEvent, query, 50);
+
+      expect(result).toEqual(ftsResults);
+      expect(semanticSearchService.searchSemantic).not.toHaveBeenCalled();
+    });
+
+    it('returns FTS results when flag is unset (regression guard on default behavior)', async () => {
+      const mockEvent = {} as any;
+      const ftsResults = [
+        {
+          type: 'note' as const,
+          noteId: 'note-2',
+          title: 'Unset flag',
+          snippet: 'x',
+          rank: 0.1,
+          folderId: null,
+          created: Date.now(),
+          modified: Date.now(),
+          sdId: 'sd-1',
+        },
+      ];
+      (mocks.database as unknown as { searchUnified: jest.Mock }).searchUnified = jest
+        .fn()
+        .mockResolvedValue(ftsResults);
+      mocks.database.getState.mockResolvedValue(undefined);
+
+      const result = await invokeHandler('note:searchUnified', mockEvent, 'anything', 50);
+
+      expect(result).toEqual(ftsResults);
+      expect(semanticSearchService.searchSemantic).not.toHaveBeenCalled();
     });
   });
 

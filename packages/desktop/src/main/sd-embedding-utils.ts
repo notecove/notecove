@@ -24,7 +24,7 @@ export async function indexAllNotesForSD(
   embeddingIndexer: EmbeddingIndexer
 ): Promise<void> {
   const enabled = await database.getState('semanticSearchEnabled');
-  if (enabled !== 'true') return;
+  if (enabled === 'false') return;
 
   const adapter = database.getAdapter();
   const rows = await adapter.all<{ id: string; sd_id: string; content_text: string | null }>(
@@ -55,7 +55,7 @@ export async function indexNotesWithMissingEmbeddings(
   embeddingIndexer: EmbeddingIndexer
 ): Promise<void> {
   const enabled = await database.getState('semanticSearchEnabled');
-  if (enabled !== 'true') return;
+  if (enabled === 'false') return;
 
   const adapter = database.getAdapter();
   const rows = await adapter.all<{ id: string; sd_id: string; content_text: string | null }>(

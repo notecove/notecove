@@ -6993,7 +6993,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // If semanticQuery is set, verify semantic search is enabled
       if (filter.semanticQuery) {
         const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
-        if (enabled !== 'true' || !handlerContext.semanticSearchService) {
+        if (enabled === 'false' || !handlerContext.semanticSearchService) {
           reply.code(422).send({
             error: 'semantic_search_disabled',
             message:
@@ -7143,7 +7143,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Verify semantic search is enabled
       const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
-      if (enabled !== 'true' || !handlerContext.semanticSearchService) {
+      if (enabled === 'false' || !handlerContext.semanticSearchService) {
         reply.code(422).send({
           error: 'semantic_search_disabled',
           message:
@@ -7196,7 +7196,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Verify semantic search is enabled
       const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
-      if (enabled !== 'true' || !handlerContext.semanticSearchService) {
+      if (enabled === 'false' || !handlerContext.semanticSearchService) {
         reply.code(422).send({
           error: 'semantic_search_disabled',
           message:

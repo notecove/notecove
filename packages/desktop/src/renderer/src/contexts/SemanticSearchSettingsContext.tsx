@@ -2,7 +2,8 @@
  * Semantic Search Settings Context
  *
  * Provides global access to the semantic search enabled/disabled setting.
- * Default: disabled (false). When enabled, the embedding model is loaded
+ * Default: enabled (unset flag is treated as enabled). Users opt OUT by
+ * setting the flag to 'false'. When enabled, the embedding model is loaded
  * lazily on first use and background indexing begins.
  */
 
@@ -16,7 +17,7 @@ interface SemanticSearchSettingsContextValue {
 }
 
 const SemanticSearchSettingsContext = createContext<SemanticSearchSettingsContextValue>({
-  semanticSearchEnabled: false,
+  semanticSearchEnabled: true,
   setSemanticSearchEnabled: async () => {},
   isLoading: true,
 });
@@ -28,7 +29,7 @@ interface SemanticSearchSettingsProviderProps {
 export const SemanticSearchSettingsProvider: React.FC<SemanticSearchSettingsProviderProps> = ({
   children,
 }) => {
-  const [semanticSearchEnabled, setEnabledState] = useState(false);
+  const [semanticSearchEnabled, setEnabledState] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadSettings = useCallback(async (): Promise<void> => {
@@ -39,7 +40,7 @@ export const SemanticSearchSettingsProvider: React.FC<SemanticSearchSettingsProv
 
     try {
       const stored = await window.electronAPI.appState.get('semanticSearchEnabled');
-      setEnabledState(stored === 'true');
+      setEnabledState(stored !== 'false');
     } catch (err) {
       console.error('Failed to load semantic search setting:', err);
     } finally {

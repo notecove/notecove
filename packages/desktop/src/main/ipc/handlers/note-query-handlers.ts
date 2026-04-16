@@ -13,9 +13,8 @@ import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { NoteMetadata } from '../types';
 import type { NoteCache, Database, UnifiedSearchResult } from '@notecove/shared';
-import { getShardedPath, AppStateKey } from '@notecove/shared';
+import { getShardedPath } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
-import { fuseResults } from '../../services/rrf-scoring';
 
 /**
  * Register all note query IPC handlers
@@ -135,64 +134,7 @@ function handleSearchUnified(ctx: HandlerContext) {
     tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] }
   ): Promise<UnifiedSearchResult[]> => {
     const effectiveLimit = limit ?? 50;
-
-    // Check if semantic search is available and enabled
-    const semanticService = ctx.semanticSearchService;
-    if (!semanticService) {
-      return await ctx.database.searchUnified(query, effectiveLimit, tagFilter);
-    }
-
-    const enabled = await ctx.database.getState(AppStateKey.SemanticSearchEnabled);
-    if (enabled !== 'true') {
-      return await ctx.database.searchUnified(query, effectiveLimit, tagFilter);
-    }
-
-    // Run FTS and semantic search in parallel
-    const fetchLimit = effectiveLimit * 2;
-    const [ftsResults, semanticResults] = await Promise.all([
-      ctx.database.searchUnified(query, fetchLimit, tagFilter),
-      semanticService.searchSemantic(query, fetchLimit),
-    ]);
-
-    if (semanticResults.length === 0) {
-      return ftsResults.slice(0, effectiveLimit);
-    }
-
-    // Build ranked lists for RRF (1-indexed ranks based on position)
-    const ftsRanked = ftsResults.map((r, i) => ({
-      id: r.type === 'task' ? r.noteId : r.noteId,
-      rank: i + 1,
-    }));
-    const semRanked = semanticResults.map((r, i) => ({ id: r.noteId, rank: i + 1 }));
-
-    const fused = fuseResults(ftsRanked, semRanked, effectiveLimit);
-
-    // Map fused IDs back to UnifiedSearchResult objects
-    const resultById = new Map<string, UnifiedSearchResult>();
-    for (const r of ftsResults) {
-      resultById.set(r.noteId, r);
-    }
-
-    // For semantic-only results, construct a basic UnifiedSearchResult
-    for (const sr of semanticResults) {
-      if (!resultById.has(sr.noteId)) {
-        resultById.set(sr.noteId, {
-          type: 'note',
-          noteId: sr.noteId,
-          title: sr.title,
-          snippet: sr.heading ? `§ ${sr.heading}` : '',
-          rank: sr.distance,
-          folderId: sr.folderId,
-          created: sr.created,
-          modified: sr.modified,
-          sdId: sr.sdId,
-        });
-      }
-    }
-
-    return fused
-      .map((f) => resultById.get(f.id))
-      .filter((r): r is UnifiedSearchResult => r !== undefined);
+    return await ctx.database.searchUnified(query, effectiveLimit, tagFilter);
   };
 }
 

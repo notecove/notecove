@@ -432,7 +432,7 @@ function handleApplyUpdate(ctx: HandlerContext) {
         void (async () => {
           try {
             const enabled = await database.getState(AppStateKey.SemanticSearchEnabled);
-            if (enabled !== 'true') return;
+            if (enabled === 'false') return;
             const note = await database.getNote(noteId);
             if (!note || note.deleted) return;
             await ctx.embeddingIndexer!.indexNote(noteId, note.sdId, note.contentText ?? '');

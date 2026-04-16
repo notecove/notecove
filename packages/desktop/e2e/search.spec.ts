@@ -157,6 +157,44 @@ test.describe('Note Search Functionality', () => {
     });
   });
 
+  test('should return FTS results even when SemanticSearchEnabled flag is on (regression)', async ({
+    page,
+  }) => {
+    // Regression guard: the sidebar search must be FTS-only. If semantic search is ever
+    // re-wired into handleSearchUnified, this test fails because the flag being on would
+    // silently take a different path (or throw if embeddings unavailable).
+    const sdId = await getFirstSdId(page);
+
+    await page.evaluate(async () => {
+      await window.electronAPI.appState.set('semanticSearchEnabled', 'true');
+    });
+
+    await page.evaluate(
+      async ({ sdId }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const id = await window.electronAPI.note.create(sdId, null as any, '');
+        await window.electronAPI.note.updateTitle(
+          id,
+          'Semantic Flag On Note',
+          'Semantic Flag On Note\nThis note has a unique term qqq-semflag-777'
+        );
+      },
+      { sdId }
+    );
+
+    await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    const middlePanel = page.locator('#middle-panel');
+    const searchInput = middlePanel.locator('input[type="text"]').first();
+
+    await searchInput.click();
+    await searchInput.fill('qqq-semflag-777');
+
+    await expect(middlePanel.locator('text=Semantic Flag On Note').first()).toBeVisible({
+      timeout: 8000,
+    });
+  });
+
   test('should show empty state when no search results', async ({ page }) => {
     // Search for something that doesn't exist
     const middlePanel = page.locator('#middle-panel');
