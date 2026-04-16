@@ -20,6 +20,7 @@ import { generateBase32Id } from '@notecove/shared';
 import type { ProjectCache } from '../../database/project-repository';
 import type { SqliteDatabase } from '../../database';
 import { permanentlyDeleteTask } from './task-handlers';
+import { emitLocalEvent } from '../../events/emit-local-event';
 
 // Helper to get project repository from database
 function getProjectRepo(ctx: HandlerContext) {
@@ -188,6 +189,12 @@ function handleCreateProject(ctx: HandlerContext) {
       project,
       sdId: project.sdId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.created',
+      { type: 'project', id: project.id, slug: project.slugPrefix },
+      { sdId: project.sdId, name: project.name }
+    );
 
     // Return cached data from SQLite (CRDT auto-syncs to cache)
     const cachedProject = await projectRepo.getProject(project.id);
@@ -266,6 +273,12 @@ function handleUpdateProject(ctx: HandlerContext) {
       sdId: project.sdId,
       updates,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.modified',
+      { type: 'project', id: project.id, slug: project.slugPrefix },
+      { sdId: project.sdId, updates }
+    );
 
     return project;
   };
@@ -303,6 +316,12 @@ function handleDeleteProject(ctx: HandlerContext) {
       projectId,
       sdId: project.sdId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.deleted',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId }
+    );
   };
 }
 
@@ -334,6 +353,12 @@ function handleRestoreProject(ctx: HandlerContext) {
       project,
       sdId: project.sdId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.restored',
+      { type: 'project', id: project.id, slug: project.slugPrefix },
+      { sdId: project.sdId }
+    );
 
     return project;
   };
@@ -509,6 +534,12 @@ function handleAddState(ctx: HandlerContext) {
       projectId,
       state: newState,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.state_added',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, stateId: newState.id, name: newState.name }
+    );
 
     return newState;
   };
@@ -549,6 +580,12 @@ function handleUpdateState(ctx: HandlerContext) {
       state,
       updates,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.state_updated',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, stateId, updates }
+    );
 
     return state;
   };
@@ -581,6 +618,12 @@ function handleRemoveState(ctx: HandlerContext) {
       projectId,
       stateId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.state_removed',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, stateId }
+    );
   };
 }
 
@@ -667,6 +710,12 @@ function handleAddType(ctx: HandlerContext) {
       projectId,
       type: newType,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.type_added',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, typeId: newType.id, name: newType.name }
+    );
 
     return newType;
   };
@@ -707,6 +756,12 @@ function handleUpdateType(ctx: HandlerContext) {
       type,
       updates,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.type_updated',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, typeId, updates }
+    );
 
     return type;
   };
@@ -734,6 +789,12 @@ function handleRemoveType(ctx: HandlerContext) {
       projectId,
       typeId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.type_removed',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, typeId }
+    );
   };
 }
 
@@ -822,6 +883,12 @@ function handleAddBoard(ctx: HandlerContext) {
       projectId,
       board,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.board_added',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, boardId: board.id, name: board.name }
+    );
   };
 }
 
@@ -892,6 +959,12 @@ function handleUpdateBoard(ctx: HandlerContext) {
       board: updatedBoard,
       updates,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.board_updated',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, boardId, updates }
+    );
 
     return updatedBoard;
   };
@@ -923,6 +996,12 @@ function handleDeleteBoard(ctx: HandlerContext) {
       projectId,
       boardId,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'project.board_deleted',
+      { type: 'project', id: projectId, slug: project.slugPrefix },
+      { sdId: project.sdId, boardId }
+    );
   };
 }
 

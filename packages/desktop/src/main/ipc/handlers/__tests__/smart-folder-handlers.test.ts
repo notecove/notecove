@@ -48,6 +48,8 @@ import {
   registerSmartFolderHandlers,
   unregisterSmartFolderHandlers,
 } from '../smart-folder-handlers';
+import { EventBus } from '../../../events/event-bus';
+import type { NotecoveEvent } from '../../../events/event-types';
 
 function createMockFilterConfig(): FilterConfig {
   return {
@@ -117,6 +119,7 @@ function createMockContext(): {
     getItemPositions: jest.Mock;
     syncFromCRDT: jest.Mock;
   };
+  eventBus: EventBus;
 } {
   const smartFolderRepo = {
     getSmartFolder: jest.fn().mockResolvedValue(null),
@@ -142,6 +145,8 @@ function createMockContext(): {
     syncSmartFoldersToCache: jest.fn().mockResolvedValue(undefined),
   };
 
+  const eventBus = new EventBus();
+
   const ctx = {
     database,
     crdtManager,
@@ -153,9 +158,10 @@ function createMockContext(): {
     profileId: 'test-profile',
     createWindow: jest.fn(),
     discoverImageAcrossSDs: jest.fn(),
+    eventBus,
   } as unknown as HandlerContext;
 
-  return { ctx, smartFolderRepo };
+  return { ctx, smartFolderRepo, eventBus };
 }
 
 function getRegisteredHandler(channel: string): (...args: unknown[]) => Promise<unknown> {
@@ -509,6 +515,70 @@ describe('SmartFolderHandlers', () => {
         expect.any(Array)
       );
       expect(result).toBe(42);
+    });
+  });
+
+  describe('EventBus emit coverage', () => {
+    function captureEmits(eventBus: EventBus): NotecoveEvent[] {
+      const events: NotecoveEvent[] = [];
+      eventBus.on('*', (evt) => events.push(evt));
+      return events;
+    }
+
+    it('emits smart_folder.created on create', async () => {
+      const { ctx, eventBus } = createMockContext();
+      const events = captureEmits(eventBus);
+
+      registerSmartFolderHandlers(ctx);
+      const handler = getRegisteredHandler('smart-folder:create');
+      await handler(
+        {},
+        'sd-1',
+        'My Folder',
+        'star',
+        createMockFilterConfig(),
+        createMockSortConfig()
+      );
+
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        type: 'smart_folder.created',
+        source: 'local',
+        item: { type: 'smart_folder', id: 'sf-new' },
+        payload: expect.objectContaining({ sdId: 'sd-1' }),
+      });
+    });
+
+    it('emits smart_folder.modified on update', async () => {
+      const { ctx, eventBus } = createMockContext();
+      const events = captureEmits(eventBus);
+
+      registerSmartFolderHandlers(ctx);
+      const handler = getRegisteredHandler('smart-folder:update');
+      await handler({}, 'sf-1', 'sd-1', { name: 'Renamed' });
+
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        type: 'smart_folder.modified',
+        source: 'local',
+        item: { type: 'smart_folder', id: 'sf-1' },
+      });
+    });
+
+    it('emits smart_folder.deleted on delete', async () => {
+      const { ctx, eventBus } = createMockContext();
+      const events = captureEmits(eventBus);
+
+      registerSmartFolderHandlers(ctx);
+      const handler = getRegisteredHandler('smart-folder:delete');
+      await handler({}, 'sf-1', 'sd-1');
+
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        type: 'smart_folder.deleted',
+        source: 'local',
+        item: { type: 'smart_folder', id: 'sf-1' },
+      });
     });
   });
 });

@@ -882,6 +882,11 @@ export function createActivitySyncCallbacks(
             operation: 'sync',
             folderId: '0',
           });
+          emitSyncEvent(
+            'folder.modified',
+            { type: 'folder', id: '0' },
+            { sdId: sdIdFromSync, operation: 'sync' }
+          );
         } catch (error) {
           console.error(`[ActivitySync] Error reloading folder tree:`, error);
           throw error;
@@ -911,6 +916,11 @@ export function createActivitySyncCallbacks(
 
           // Broadcast project updated event
           safeBroadcast('project.modified', { sdId: sdIdFromSync });
+          emitSyncEvent(
+            'project.modified',
+            { type: 'project', id: '0' },
+            { sdId: sdIdFromSync, operation: 'sync' }
+          );
         } catch (error) {
           console.error(`[ActivitySync] Error reloading projects:`, error);
           // Rethrow so pollAndReload can detect the failure and retry.
@@ -929,6 +939,11 @@ export function createActivitySyncCallbacks(
             operation: 'sync',
             smartFolderId: '0',
           });
+          emitSyncEvent(
+            'smart_folder.modified',
+            { type: 'smart_folder', id: '0' },
+            { sdId: sdIdFromSync, operation: 'sync' }
+          );
         } catch (error) {
           console.error(`[ActivitySync] Error reloading smart folders:`, error);
           // Don't rethrow - log and continue

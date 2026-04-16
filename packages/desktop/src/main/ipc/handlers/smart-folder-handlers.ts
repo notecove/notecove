@@ -16,6 +16,7 @@ import type { FilterConfig, SortConfig, SmartFolder } from '@notecove/shared';
 import { buildSmartFolderQuery } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import type { SmartFolderCache } from '../../database/smart-folder-repository';
+import { emitLocalEvent } from '../../events/emit-local-event';
 
 // =============================================================================
 // Registration
@@ -169,6 +170,12 @@ function handleCreateSmartFolder(ctx: HandlerContext) {
       operation: 'create',
       smartFolderId: folder.id,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'smart_folder.created',
+      { type: 'smart_folder', id: folder.id },
+      { sdId, name: folder.name }
+    );
 
     return folder;
   };
@@ -209,6 +216,12 @@ function handleUpdateSmartFolder(ctx: HandlerContext) {
       operation: 'update',
       smartFolderId: id,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'smart_folder.modified',
+      { type: 'smart_folder', id },
+      { sdId, updates }
+    );
   };
 }
 
@@ -230,6 +243,7 @@ function handleDeleteSmartFolder(ctx: HandlerContext) {
       operation: 'delete',
       smartFolderId: id,
     });
+    emitLocalEvent(ctx.eventBus, 'smart_folder.deleted', { type: 'smart_folder', id }, { sdId });
   };
 }
 
@@ -327,6 +341,12 @@ function handleDuplicateSmartFolder(ctx: HandlerContext) {
       operation: 'create',
       smartFolderId: duplicate.id,
     });
+    emitLocalEvent(
+      ctx.eventBus,
+      'smart_folder.created',
+      { type: 'smart_folder', id: duplicate.id },
+      { sdId, name: duplicate.name, duplicatedFrom: id }
+    );
 
     return duplicate;
   };
@@ -398,5 +418,13 @@ function handleReorderSmartFolders(ctx: HandlerContext) {
       sdId,
       folderIds,
     });
+    for (const id of folderIds) {
+      emitLocalEvent(
+        ctx.eventBus,
+        'smart_folder.reordered',
+        { type: 'smart_folder', id },
+        { sdId }
+      );
+    }
   };
 }

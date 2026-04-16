@@ -9,6 +9,7 @@ import type { HandlerContext } from './types';
 import type { FolderData, NoteCache } from '@notecove/shared';
 import { generateBase32Id } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
+import { emitLocalEvent } from '../../events/emit-local-event';
 
 /**
  * Register all folder-related IPC handlers
@@ -157,6 +158,12 @@ function handleCreateFolder(ctx: HandlerContext) {
 
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'create', folderId });
+    emitLocalEvent(
+      ctx.eventBus,
+      'folder.created',
+      { type: 'folder', id: folderId },
+      { sdId, parentId, name: trimmedName }
+    );
 
     return folderId;
   };
@@ -209,6 +216,12 @@ function handleRenameFolder(ctx: HandlerContext) {
 
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'rename', folderId });
+    emitLocalEvent(
+      ctx.eventBus,
+      'folder.renamed',
+      { type: 'folder', id: folderId },
+      { sdId, name: trimmedName }
+    );
   };
 }
 
@@ -377,6 +390,12 @@ function handleDeleteFolder(ctx: HandlerContext) {
 
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'delete', folderId });
+    emitLocalEvent(
+      ctx.eventBus,
+      'folder.deleted',
+      { type: 'folder', id: folderId },
+      { sdId, mode }
+    );
   };
 }
 
@@ -436,6 +455,12 @@ function handleMoveFolder(ctx: HandlerContext) {
 
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'move', folderId });
+    emitLocalEvent(
+      ctx.eventBus,
+      'folder.moved',
+      { type: 'folder', id: folderId },
+      { sdId, parentId: newParentId }
+    );
   };
 }
 
@@ -486,5 +511,11 @@ function handleReorderFolder(ctx: HandlerContext) {
 
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'reorder', folderId });
+    emitLocalEvent(
+      ctx.eventBus,
+      'folder.reordered',
+      { type: 'folder', id: folderId },
+      { sdId, order: newIndex }
+    );
   };
 }
