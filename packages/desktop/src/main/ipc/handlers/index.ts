@@ -8,6 +8,8 @@
 import { safeBroadcast } from '../../safe-broadcast';
 import type { HandlerContext, HandlerDependencies } from './types';
 import { EventBus } from '../../events/event-bus';
+import { EventLogSink } from '../../events/event-log-sink';
+import { EventLogRepository } from '../../database/event-log-repository';
 import {
   isValidImageId,
   ImageStorage,
@@ -109,6 +111,12 @@ export class IPCHandlers {
       void bibTeXWatcher.startAll();
     }
 
+    // Create the EventBus and attach the persistent sink BEFORE any handler
+    // emits events, so the first mutation is captured in event_log.
+    const eventBus = new EventBus();
+    const eventLogRepo = new EventLogRepository(deps.database.getAdapter());
+    new EventLogSink(eventLogRepo).subscribe(eventBus);
+
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
     this.ctx = {
@@ -117,7 +125,7 @@ export class IPCHandlers {
       broadcastToAll: this.broadcastToAll.bind(this),
       discoverImageAcrossSDs: this.discoverImageAcrossSDs.bind(this),
       oembedService,
-      eventBus: new EventBus(),
+      eventBus,
       embeddingIndexer,
       semanticSearchService,
       bibTeXWatcher,
