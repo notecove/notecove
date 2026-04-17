@@ -85,6 +85,24 @@ async function waitForStartupComplete(
   return JSON.parse(jsonPart) as StartupTimings;
 }
 
+/**
+ * Wait for at least one [activity-sync-stats] line to appear.
+ * Used by INV-6 as a readiness signal — does not require [startup-timing],
+ * which requires Phase 1 instrumentation wired into main/index.ts.
+ */
+async function waitForActivitySyncStats(
+  lines: string[],
+  timeoutMs = 120_000
+): Promise<ActivitySyncStats[]> {
+  await expect
+    .poll(() => lines.find((l) => l.includes(ACTIVITY_SYNC_STATS_PREFIX)) ?? null, {
+      timeout: timeoutMs,
+      intervals: [250, 500, 1000],
+    })
+    .not.toBeNull();
+  return parseActivitySyncStats(lines);
+}
+
 function makeEnv(): Record<string, string> {
   return {
     ...process.env,
@@ -165,8 +183,7 @@ test.describe.serial('startup timing warm-launch regression (INV-6)', () => {
     });
     const lines1 = collectStdout(app1);
     await app1.firstWindow();
-    await waitForStartupComplete(lines1);
-    const stats1 = parseActivitySyncStats(lines1);
+    const stats1 = await waitForActivitySyncStats(lines1);
     console.log('[inv6-launch-1]', JSON.stringify(stats1));
     await app1.close().catch(() => undefined);
     clearMacOSSavedState();
@@ -180,8 +197,7 @@ test.describe.serial('startup timing warm-launch regression (INV-6)', () => {
     });
     const lines2 = collectStdout(app2);
     await app2.firstWindow();
-    await waitForStartupComplete(lines2);
-    const stats2 = parseActivitySyncStats(lines2);
+    const stats2 = await waitForActivitySyncStats(lines2);
     console.log('[inv6-launch-2]', JSON.stringify(stats2));
     await app2.close().catch(() => undefined);
     clearMacOSSavedState();
@@ -200,8 +216,7 @@ test.describe.serial('startup timing warm-launch regression (INV-6)', () => {
     });
     const lines3 = collectStdout(app3);
     await app3.firstWindow();
-    await waitForStartupComplete(lines3);
-    const stats3 = parseActivitySyncStats(lines3);
+    const stats3 = await waitForActivitySyncStats(lines3);
     console.log('[inv6-launch-3]', JSON.stringify(stats3));
     await app3.close().catch(() => undefined);
     clearMacOSSavedState();
