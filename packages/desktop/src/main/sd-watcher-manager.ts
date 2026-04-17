@@ -973,6 +973,9 @@ export class SDWatcherManager {
       activitySyncPersistence
     );
     activitySync.setProfileId(profileId);
+    if (process.env['NC_SYNC_INVARIANT_CHECK'] === '1') {
+      activitySync.enableInvariantCheck();
+    }
 
     // Clean up orphaned activity logs on startup
     await activitySync.cleanupOrphanedLogs();

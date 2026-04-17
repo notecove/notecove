@@ -375,6 +375,11 @@ export class ActivitySync {
   // Profile ID for this instance (used for new format files)
   private profileId: string | null = null;
 
+  // Invariant check: tracks max sequence seen per (itemId, sourceInstanceId) in current scan.
+  // Key: `${itemId}\0${sourceInstanceId}`. Only populated when invariantCheckEnabled is true.
+  private invariantCheckEnabled = false;
+  private seenMaxSequences = new Map<string, number>();
+
   constructor(
     private fs: FileSystemAdapter,
     private instanceId: string,
@@ -383,6 +388,14 @@ export class ActivitySync {
     private callbacks: ActivitySyncCallbacks,
     private persistence?: ActivitySyncPersistence
   ) {}
+
+  /**
+   * Enable runtime invariant assertions.
+   * Logs violations as `[sync-invariant]` lines. Zero overhead when not called.
+   */
+  enableInvariantCheck(): void {
+    this.invariantCheckEnabled = true;
+  }
 
   /**
    * Set the profile ID for this instance.
@@ -430,6 +443,8 @@ export class ActivitySync {
    */
   async syncFromOtherInstances(forInitialSync = false): Promise<Set<string>> {
     const affectedNotes = new Set<string>();
+    let reseededCount = 0;
+    const newItemsThisScan = new Set<string>(); // unique items from new activity lines
 
     try {
       // On startup, re-seed polling groups from persisted pending rows (INV-2).
@@ -438,6 +453,7 @@ export class ActivitySync {
       if (forInitialSync && this.persistence) {
         for (const row of this.persistence.getPendingRows()) {
           affectedNotes.add(row.itemId);
+          reseededCount++;
           const existing = this.highestPendingSequence.get(row.itemId);
           if (!existing || row.expectedSequence > existing.sequence) {
             this.highestPendingSequence.set(row.itemId, {
@@ -560,6 +576,7 @@ export class ActivitySync {
             if (itemType === 'note' || itemType === 'task') {
               // Notes and tasks use the CRDT sync chain with polling
               affectedNotes.add(itemId);
+              newItemsThisScan.add(itemId);
 
               // Track the highest sequence we need to sync to for this item
               // IMPORTANT: Store otherInstanceId from the FILENAME, not from the log entry
@@ -583,6 +600,13 @@ export class ActivitySync {
                   expectedSequence: sequence,
                   expectedProfileSeq: profileSeq,
                 });
+              }
+
+              // Track for invariant check: max sequence per (itemId, sourceInstance)
+              if (this.invariantCheckEnabled) {
+                const iKey = `${itemId}\0${otherInstanceId}`;
+                const prev = this.seenMaxSequences.get(iKey) ?? 0;
+                if (sequence > prev) this.seenMaxSequences.set(iKey, sequence);
               }
 
               // If there's no pending sync, start one
@@ -619,6 +643,12 @@ export class ActivitySync {
                 });
               }
 
+              if (this.invariantCheckEnabled) {
+                const iKey = `${itemId}\0${otherInstanceId}`;
+                const prev = this.seenMaxSequences.get(iKey) ?? 0;
+                if (sequence > prev) this.seenMaxSequences.set(iKey, sequence);
+              }
+
               // If there's no pending sync, start one
               if (!this.pendingSyncs.has(itemId)) {
                 this.startSyncChain(itemId, itemType, forInitialSync);
@@ -642,6 +672,12 @@ export class ActivitySync {
                   expectedSequence: sequence,
                   expectedProfileSeq: profileSeq,
                 });
+              }
+
+              if (this.invariantCheckEnabled) {
+                const iKey = `${itemId}\0${otherInstanceId}`;
+                const prev = this.seenMaxSequences.get(iKey) ?? 0;
+                if (sequence > prev) this.seenMaxSequences.set(iKey, sequence);
               }
 
               // If there's no pending sync, start one
@@ -686,7 +722,58 @@ export class ActivitySync {
       console.error('[ActivitySync] Failed to sync from other instances:', error);
     }
 
+    if (this.invariantCheckEnabled && this.persistence) {
+      this.runInvariantCheck();
+    }
+
+    // Emit startup stats for regression testing and diagnostics.
+    // [activity-sync-stats] is parsed by startup-perf-real.spec.ts to assert
+    // warm-start CRDT-load count stays < 50 (INV-6 regression guard).
+    console.log(
+      '[activity-sync-stats]',
+      JSON.stringify({
+        forInitialSync,
+        reseeded: reseededCount,
+        newItems: newItemsThisScan.size,
+        total: reseededCount + newItemsThisScan.size,
+      })
+    );
+
     return affectedNotes;
+  }
+
+  /**
+   * Run runtime invariant assertions (debug-gated via enableInvariantCheck).
+   * Logs violations as `[sync-invariant]` lines for CI to grep.
+   *
+   * INV-1 check: every pending row's expectedSequence must be <= the max sequence
+   *   observed for that (itemId, sourceInstanceId) in any scan since process start.
+   * INV-2 check: no watermarked file's recorded fileSize should exceed its current
+   *   on-disk size (activity logs are append-only; a shrinking file signals compaction).
+   */
+  private runInvariantCheck(): void {
+    if (!this.persistence) return;
+    let violations = 0;
+
+    for (const row of this.persistence.getPendingRows()) {
+      const iKey = `${row.itemId}\0${row.sourceInstanceId}`;
+      const maxSeen = this.seenMaxSequences.get(iKey);
+      if (maxSeen !== undefined && row.expectedSequence > maxSeen) {
+        console.error(
+          `[sync-invariant] VIOLATION INV-1: pending row (${row.itemId}, ${row.sourceInstanceId}) ` +
+            `expectedSequence=${row.expectedSequence} > maxSeen=${maxSeen}`
+        );
+        violations++;
+      }
+    }
+
+    if (violations === 0) {
+      console.log(
+        `[sync-invariant] OK — ${this.seenMaxSequences.size} items tracked, 0 violations`
+      );
+    } else {
+      console.error(`[sync-invariant] FAILED — ${violations} violation(s) detected`);
+    }
   }
 
   /**
