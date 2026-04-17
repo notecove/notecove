@@ -33,6 +33,7 @@ import {
 } from './cloud-sync-warning-state';
 import { pinSDOffline } from './cloud-sync-pinner';
 import { discoverNewItems } from './note-discovery';
+import { mainLogger } from './logger';
 
 /** URL for the "Learn More" button on cloud sync warnings */
 const CLOUD_SYNC_LEARN_MORE_URL = 'https://notecove.app/docs/guide/cloud-sync-offline';
@@ -92,69 +93,77 @@ export function createSDInitHandler(
     };
 
     try {
-      console.log(`[Init] ===== Initializing new SD: ${sdId} at ${sdPath} =====`);
+      mainLogger.info(`[Init] ===== Initializing new SD: ${sdId} at ${sdPath} =====`);
 
       // 1. Create SD config and initialize structure
       sendProgress(1, 5, 'Creating storage directory structure...');
-      console.log(`[Init] Step 1: Creating SD structure`);
+      mainLogger.info(`[Init] Step 1: Creating SD structure`);
       const sdConfig = { id: sdId, path: sdPath, label: '' };
       const newSdStructure = new SyncDirectoryStructure(fsAdapter, sdConfig);
       await newSdStructure.initialize();
-      console.log(`[Init] Step 1: SD structure created successfully`);
+      mainLogger.info(`[Init] Step 1: SD structure created successfully`);
 
       // Write SD marker file for dev/prod safety (skip in test mode)
       if (!process.env['TEST_STORAGE_DIR'] && sdMarker) {
         await sdMarker.writeSDMarker(sdPath, currentSDType);
-        console.log(`[Init] Step 1.5: SD marker written (${currentSDType})`);
+        mainLogger.info(`[Init] Step 1.5: SD marker written (${currentSDType})`);
       }
 
       // 2. Ensure activity directory exists (required for watchers)
       sendProgress(2, 5, 'Setting up activity tracking...');
       const activityDir = join(sdPath, 'activity');
-      console.log(`[Init] Step 2: Creating activity directory at ${activityDir}`);
+      mainLogger.info(`[Init] Step 2: Creating activity directory at ${activityDir}`);
       await fsAdapter.mkdir(activityDir);
-      console.log(`[Init] Step 2: Activity directory created successfully`);
+      mainLogger.info(`[Init] Step 2: Activity directory created successfully`);
 
       // 3. Register with StorageManager
       sendProgress(3, 5, 'Registering storage directory...');
-      console.log(`[Init] Step 3: Registering with StorageManager`);
+      mainLogger.info(`[Init] Step 3: Registering with StorageManager`);
       storageManager.registerSD(sdId, sdPath);
-      console.log(`[Init] Step 3: Registered with StorageManager`);
+      mainLogger.info(`[Init] Step 3: Registered with StorageManager`);
 
       // 4. Load folder tree for this SD and populate DB cache
       sendProgress(4, 5, 'Loading folder structure...');
-      console.log(`[Init] Step 4: Loading folder tree`);
+      mainLogger.info(`[Init] Step 4: Loading folder tree`);
       const folderTree = await crdtManager.loadFolderTree(sdId);
       // Populate DB cache from CRDT (DB-first: renderer reads from DB, not CRDT)
       const allFolders = folderTree.getAllFolders();
       for (const folder of allFolders) {
         await database.upsertFolder(folder);
       }
-      console.log(`[Init] Step 4: Folder tree loaded, ${allFolders.length} folders synced to DB`);
+      mainLogger.info(
+        `[Init] Step 4: Folder tree loaded, ${allFolders.length} folders synced to DB`
+      );
 
       // 4.5. Load projects for this SD (Phase 4-bis)
       // This ensures projects are immediately available after SD registration
-      console.log(`[Init] Step 4.5: Loading projects`);
+      mainLogger.info(`[Init] Step 4.5: Loading projects`);
       try {
         await crdtManager.loadProjectsDoc(sdId);
-        console.log(`[Init] Step 4.5: Projects loaded`);
+        mainLogger.info(`[Init] Step 4.5: Projects loaded`);
       } catch (error: unknown) {
-        console.error(`[Init] Step 4.5: Failed to load projects:`, error);
+        mainLogger.error(
+          `[Init] Step 4.5: Failed to load projects`,
+          error instanceof Error ? error : new Error(String(error))
+        );
         // Don't fail the entire SD registration if projects fail to load
       }
 
       // 4.6. Load smart folders for this SD
-      console.log(`[Init] Step 4.6: Loading smart folders`);
+      mainLogger.info(`[Init] Step 4.6: Loading smart folders`);
       try {
         await crdtManager.loadSmartFolderDoc(sdId);
-        console.log(`[Init] Step 4.6: Smart folders loaded`);
+        mainLogger.info(`[Init] Step 4.6: Smart folders loaded`);
       } catch (error: unknown) {
-        console.error(`[Init] Step 4.6: Failed to load smart folders:`, error);
+        mainLogger.error(
+          `[Init] Step 4.6: Failed to load smart folders`,
+          error instanceof Error ? error : new Error(String(error))
+        );
       }
 
       // 5. Set up watchers for this SD
       sendProgress(5, 5, 'Setting up file watchers...');
-      console.log(`[Init] Step 5: Setting up watchers`);
+      mainLogger.info(`[Init] Step 5: Setting up watchers`);
       const sdWatcherResult = await sdWatcherManager.setupSDWatchers(
         sdId,
         sdPath,
@@ -170,47 +179,59 @@ export function createSDInitHandler(
       // remaining on-disk items are caught by discoverNewItems.  Both run after
       // the IPC response returns so the UI becomes responsive immediately.
       void sdWatcherResult.runInitialSync().then(async () => {
-        console.log(`[Init] Step 5: Initial sync complete for SD: ${sdId}`);
+        mainLogger.info(`[Init] Step 5: Initial sync complete for SD: ${sdId}`);
         // Second pass: pick up any items that exist on disk but were not in the
         // activity log (e.g. pre-activity-log notes) or whose project hadn't synced yet.
         try {
           const discovered = await discoverNewItems(sdId, sdPath, database, crdtManager);
           if (discovered.size > 0) {
-            console.log(
+            mainLogger.info(
               `[Init] Post-sync discovery found ${discovered.size} item(s) for SD: ${sdId}`
             );
           }
         } catch (err) {
-          console.error(`[Init] Post-sync discovery failed for SD: ${sdId}:`, err);
+          mainLogger.error(
+            `[Init] Post-sync discovery failed for SD: ${sdId}`,
+            err instanceof Error ? err : new Error(String(err))
+          );
         }
         // Background: index embeddings for all notes in the newly added SD
         if (onPostDiscovery) {
           void onPostDiscovery(sdId).catch((err) => {
-            console.error(`[Init] Post-discovery embedding indexing failed for SD: ${sdId}:`, err);
+            mainLogger.error(
+              `[Init] Post-discovery embedding indexing failed for SD: ${sdId}`,
+              err instanceof Error ? err : new Error(String(err))
+            );
           });
         }
       });
-      console.log(`[Init] Step 5: Watchers set up, initial sync running in background`);
+      mainLogger.info(`[Init] Step 5: Watchers set up, initial sync running in background`);
 
       // 5.5 Write profile presence to the new SD
       if (profilePresenceManager) {
         await profilePresenceManager.writePresence(sdPath);
-        console.log(`[Init] Step 5.5: Profile presence written`);
+        mainLogger.info(`[Init] Step 5.5: Profile presence written`);
       }
 
       // Send completion — note/task discovery runs in background (above), so the
       // IPC response and progress dialog close quickly without blocking on disk I/O.
       safeBroadcast('sd:init-complete', { sdId });
 
-      console.log(`[Init] ===== Successfully initialized new SD: ${sdId} =====`);
+      mainLogger.info(`[Init] ===== Successfully initialized new SD: ${sdId} =====`);
 
       // Check if the SD lives in a cloud sync folder and warn the user if needed.
       // Run after init-complete so the main window is ready to receive the broadcast.
       checkCloudSyncAndWarn(sdId, sdPath, configManager).catch((err) => {
-        console.error(`[Init] Cloud sync check failed for ${sdId}:`, err);
+        mainLogger.error(
+          `[Init] Cloud sync check failed for ${sdId}`,
+          err instanceof Error ? err : new Error(String(err))
+        );
       });
     } catch (error) {
-      console.error(`[Init] ERROR initializing new SD ${sdId}:`, error);
+      mainLogger.error(
+        `[Init] ERROR initializing new SD ${sdId}`,
+        error instanceof Error ? error : new Error(String(error))
+      );
 
       // Send error
       safeBroadcast('sd:init-error', {

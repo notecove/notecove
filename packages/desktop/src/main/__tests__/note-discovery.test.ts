@@ -22,6 +22,16 @@ jest.mock('../safe-broadcast', () => ({
   safeBroadcast: jest.fn(),
 }));
 
+// Mock mainLogger so we can assert on debug/error calls without console noise
+jest.mock('../logger', () => ({
+  mainLogger: {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  },
+}));
+
 // Mock fs/promises
 jest.mock('fs/promises');
 const mockFs = fs as jest.Mocked<typeof fs>;
@@ -457,8 +467,7 @@ describe('discoverNewItems', () => {
       return [] as any;
     });
 
-    const consoleErrorSpy = jest.spyOn(console, 'error');
-    const consoleLogSpy = jest.spyOn(console, 'log');
+    const { mainLogger } = await import('../logger.js');
 
     const discovered = await discoverNewItems(
       'test-sd',
@@ -470,18 +479,15 @@ describe('discoverNewItems', () => {
     // Task is NOT discovered in this pass (project not ready)
     expect(discovered.has('fkdefer-task-1')).toBe(false);
 
-    // Should log a deferred message (not an error)
-    expect(consoleLogSpy).toHaveBeenCalledWith(
+    // Should log a deferred debug message (not an error)
+    expect(mainLogger.debug).toHaveBeenCalledWith(
       expect.stringContaining('deferred to post-sync pass')
     );
     // Should NOT log an error for FK failures — that would be confusing/misleading
-    expect(consoleErrorSpy).not.toHaveBeenCalledWith(
+    expect(mainLogger.error).not.toHaveBeenCalledWith(
       expect.stringContaining('Failed to import'),
       expect.anything()
     );
-
-    consoleErrorSpy.mockRestore();
-    consoleLogSpy.mockRestore();
 
     // Simulate the post-sync pass: project is now available, task imports successfully
     mockTaskRepo.upsertTaskFromSync.mockResolvedValue({ id: 'fkdefer-task-1' });

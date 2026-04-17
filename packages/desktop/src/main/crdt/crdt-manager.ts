@@ -231,7 +231,7 @@ export class CRDTManagerImpl implements CRDTManager {
     if (existing) {
       // Document already loaded, increment ref count
       existing.refCount++;
-      console.log(
+      mainLogger.debug(
         `[CRDT Manager] Note ${noteId} already loaded (cache hit), refCount now: ${existing.refCount} (${(performance.now() - t0).toFixed(1)}ms)`
       );
       return existing.snapshot.getDoc();
@@ -240,7 +240,7 @@ export class CRDTManagerImpl implements CRDTManager {
     // Check if there's already a load in progress for this note
     const existingLoad = this.loadNoteQueues.get(noteId);
     if (existingLoad) {
-      console.log(
+      mainLogger.debug(
         `[CRDT Manager] Note ${noteId} is already being loaded, waiting for in-progress load...`
       );
       const doc = await existingLoad;
@@ -251,18 +251,18 @@ export class CRDTManagerImpl implements CRDTManager {
       const entry = this.documents.get(noteId);
       if (entry) {
         entry.refCount++;
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] Note ${noteId} queue wait done, refCount now: ${entry.refCount} (${(performance.now() - t0).toFixed(1)}ms)`
         );
       } else {
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] Note ${noteId} queue wait done but document was unloaded (${(performance.now() - t0).toFixed(1)}ms)`
         );
       }
       return doc;
     }
 
-    console.log(`[CRDT Manager] Cold loading note ${noteId} from storage`);
+    mainLogger.debug(`[CRDT Manager] Cold loading note ${noteId} from storage`);
 
     // Create a promise for the load operation and store it in the queue
     const loadPromise = (async (): Promise<Y.Doc> => {
@@ -279,10 +279,10 @@ export class CRDTManagerImpl implements CRDTManager {
         // (e.g., truncated files during cloud sync)
         const tStorage = performance.now();
         const snapshot = await this.loadNoteWithRetry(noteSdId, noteId, itemIsTask);
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] loadNoteWithRetry took ${(performance.now() - tStorage).toFixed(1)}ms (note ${noteId})`
         );
-        console.log(
+        mainLogger.debug(
           `[CRDT Manager] cold load total so far: ${(performance.now() - t0).toFixed(1)}ms (note ${noteId})`
         );
 

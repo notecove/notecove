@@ -9,6 +9,7 @@ import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import { migrateAndGetSdId } from './sd-id-migration';
 import { SyncDirectoryStructure } from '@notecove/shared';
 import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import { mainLogger } from './logger';
 
 interface ProfileDatabaseInitResult {
   sdId: string;
@@ -44,14 +45,14 @@ export async function initializeProfileDatabase(
 
     // Create the SD record in database
     await db.createStorageDir(sdId, sdName, storagePath);
-    console.log(`[ProfileInit] Created SD "${sdName}" with id ${sdId} at ${storagePath}`);
+    mainLogger.info(`[ProfileInit] Created SD "${sdName}" with id ${sdId} at ${storagePath}`);
 
     // Initialize SD directory structure
     const fsAdapter = new NodeFileSystemAdapter();
     const sdConfig = { id: sdId, path: storagePath, label: sdName };
     const sdStructure = new SyncDirectoryStructure(fsAdapter, sdConfig);
     await sdStructure.initialize();
-    console.log(`[ProfileInit] Initialized SD directory structure at ${storagePath}`);
+    mainLogger.info(`[ProfileInit] Initialized SD directory structure at ${storagePath}`);
 
     return { sdId, sdUuid };
   } finally {

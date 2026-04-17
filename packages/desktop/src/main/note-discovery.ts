@@ -13,6 +13,7 @@ import { safeBroadcast } from './safe-broadcast';
 import { syncNoteIndexes } from './sync-note-indexes.js';
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
+import { mainLogger } from './logger';
 
 /** An item found on disk with its type and ID */
 interface DiscoveredDiskItem {
@@ -108,7 +109,9 @@ export async function buildDeletedItemSet(sdPath: string): Promise<Set<string>> 
             }
           }
         } catch (error: unknown) {
-          console.log(`[discoverNewItems] Failed to read deletion log ${file}:`, error);
+          mainLogger.debug(
+            `[discoverNewItems] Failed to read deletion log ${file}: ${error instanceof Error ? error.message : String(error)}`
+          );
         }
       }
     } catch {
@@ -133,7 +136,7 @@ async function importNote(
 ): Promise<boolean> {
   const content = doc.getXmlFragment('content');
   if (content.length === 0) {
-    console.log(`[discoverNewItems] Note ${noteId} has no content, will retry later`);
+    mainLogger.debug(`[discoverNewItems] Note ${noteId} has no content, will retry later`);
     return false;
   }
 
@@ -178,7 +181,7 @@ async function importNote(
     safeBroadcast('note.deleted', noteId);
   }
 
-  console.log(`[discoverNewItems] Successfully imported note ${noteId}: "${resolvedTitle}"`);
+  mainLogger.info(`[discoverNewItems] Successfully imported note ${noteId}: "${resolvedTitle}"`);
   return true;
 }
 
@@ -198,7 +201,7 @@ async function importTask(
   const crdtMetadata = noteDoc.getMetadata();
 
   if (!crdtMetadata.isTask || !crdtMetadata.projectId) {
-    console.error(
+    mainLogger.error(
       `[discoverNewItems] Task ${taskId} missing required metadata (isTask or projectId)`
     );
     return false;
@@ -223,7 +226,7 @@ async function importTask(
   // then upsertTaskFromSync will detect the existing note and create the task record.
   const existingNote = await database.getNote(taskId);
   if (existingNote) {
-    console.log(
+    mainLogger.info(
       `[discoverNewItems] Upgrading orphan note ${taskId} to task (was incorrectly imported as note)`
     );
     // Update the existing note record with correct metadata from CRDT.
@@ -295,7 +298,7 @@ async function importTask(
     });
   }
 
-  console.log(`[discoverNewItems] Successfully imported task ${taskId}: "${resolvedTitle}"`);
+  mainLogger.info(`[discoverNewItems] Successfully imported task ${taskId}: "${resolvedTitle}"`);
   return true;
 }
 
@@ -332,20 +335,20 @@ export async function discoverNewItems(
       ...taskIds.map((id) => ({ itemId: id, itemType: 'task' as const })),
     ];
 
-    console.log(
+    mainLogger.debug(
       `[discoverNewItems] Found ${noteIds.length} note + ${taskIds.length} task directories in SD ${sdId}`
     );
 
     // Build set of deleted item IDs from deletion logs
     const deletedIds = await buildDeletedItemSet(sdPath);
-    console.log(`[discoverNewItems] Found ${deletedIds.size} deleted items in logs`);
+    mainLogger.debug(`[discoverNewItems] Found ${deletedIds.size} deleted items in logs`);
 
     // Check each item against the database
     let importCount = 0;
     for (const { itemId, itemType } of diskItems) {
       // Skip if we know it was deleted
       if (deletedIds.has(itemId)) {
-        console.log(`[discoverNewItems] Skipping deleted ${itemType} ${itemId}`);
+        mainLogger.debug(`[discoverNewItems] Skipping deleted ${itemType} ${itemId}`);
         continue;
       }
 
@@ -362,7 +365,7 @@ export async function discoverNewItems(
         if (existingNote) continue;
       }
 
-      console.log(
+      mainLogger.debug(
         `[discoverNewItems] Discovered new ${itemType} ${itemId}, attempting to import...`
       );
 
@@ -418,18 +421,21 @@ export async function discoverNewItems(
           // Task's parent project hasn't been imported yet. Projects sync in parallel with
           // discovery — by the time all initial syncs complete, the project will be available.
           // index.ts runs a second discoverAllSDs pass after syncs complete to pick these up.
-          console.log(
+          mainLogger.debug(
             `[discoverNewItems] FK constraint for task ${itemId} (project not yet imported), deferred to post-sync pass [${errorName}: ${errorMessage}]`
           );
         } else {
-          console.error(`[discoverNewItems] Failed to import ${itemType} ${itemId}:`, error);
+          mainLogger.error(
+            `[discoverNewItems] Failed to import ${itemType} ${itemId}`,
+            error instanceof Error ? error : new Error(String(error))
+          );
         }
       }
     }
 
     // If we discovered any items, reload the folder tree to ensure folders are synced
     if (discoveredItems.size > 0) {
-      console.log(`[discoverNewItems] Reloading folder tree for SD ${sdId}`);
+      mainLogger.debug(`[discoverNewItems] Reloading folder tree for SD ${sdId}`);
       try {
         const folderTree = await crdtManager.loadFolderTree(sdId);
         const folders = folderTree.getActiveFolders();
@@ -442,13 +448,19 @@ export async function discoverNewItems(
 
         safeBroadcast('folder.updated', { sdId });
       } catch (error) {
-        console.error(`[discoverNewItems] Failed to reload folder tree for SD ${sdId}:`, error);
+        mainLogger.error(
+          `[discoverNewItems] Failed to reload folder tree for SD ${sdId}`,
+          error instanceof Error ? error : new Error(String(error))
+        );
       }
     }
 
     return discoveredItems;
   } catch (error) {
-    console.error(`[discoverNewItems] Error discovering items for SD ${sdId}:`, error);
+    mainLogger.error(
+      `[discoverNewItems] Error discovering items for SD ${sdId}`,
+      error instanceof Error ? error : new Error(String(error))
+    );
     return discoveredItems;
   }
 }
@@ -472,11 +484,14 @@ export async function discoverAllSDs(
     try {
       const discovered = await discoverNewItems(sd.id, sd.path, database, crdtManager);
       if (discovered.size > 0) {
-        console.log(`[discoverAllSDs] Discovered ${discovered.size} items in SD ${sd.id}`);
+        mainLogger.info(`[discoverAllSDs] Discovered ${discovered.size} items in SD ${sd.id}`);
         total += discovered.size;
       }
     } catch (error: unknown) {
-      console.error(`[discoverAllSDs] Failed to discover items in SD ${sd.id}:`, error);
+      mainLogger.error(
+        `[discoverAllSDs] Failed to discover items in SD ${sd.id}`,
+        error instanceof Error ? error : new Error(String(error))
+      );
     }
   }
   return total;
