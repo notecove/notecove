@@ -1099,39 +1099,25 @@ export class TaskRepository {
         }
       }
 
-      // Update note record — only if incoming is strictly newer (modified-timestamp guard).
-      // This prevents sdId rollback: if a stale SD-A activity log entry arrives after
-      // the item has already been migrated to SD-B, the guard keeps sdId=SD-B.
-      // See ADR/architecture/cross-sd-migration-protocol.md — NoSdIdRollback invariant.
-      if (input.modified > existingTask.modified) {
-        await this.adapter.exec(
-          `UPDATE notes SET title = ?, sd_id = ?, folder_id = ?, modified = ?, deleted = ?, pinned = ?, content_preview = ?, content_text = ?
-           WHERE id = ?`,
-          [
-            input.title,
-            input.sdId,
-            input.folderId,
-            input.modified,
-            resolvedDeleted ? 1 : 0,
-            input.pinned ? 1 : 0,
-            input.contentPreview,
-            input.contentText,
-            input.id,
-          ]
-        );
-      }
-
-      // Deletion is a monotonic state transition — propagate regardless of timestamp ordering.
-      // In concurrent field-update + delete scenarios (e.g. A updated title at T2, B deleted
-      // at T1 ≤ T2), the timestamp guard above blocks the general notes update, but the
-      // deletion must still propagate. We intentionally do NOT advance notes.modified here:
-      // the prior content-update timestamp correctly represents the last meaningful change,
-      // and the CRDT metadata.modified (authoritative) already reflects the merged state.
-      if (resolvedDeleted && !existingTask.deleted) {
-        await this.adapter.exec(`UPDATE notes SET deleted = 1 WHERE id = ? AND deleted = 0`, [
+      // upsertTaskFromSync is a sync-only path: all callers have already merged all CRDT
+      // log files and pass the authoritative result. Wall-clock timestamps are not comparable
+      // across devices; ordering is the CRDT layer's responsibility. Write unconditionally.
+      await this.adapter.exec(
+        `UPDATE notes SET title = ?, sd_id = ?, folder_id = ?, modified = ?, deleted = ?, pinned = ?,
+         content_preview = ?, content_text = ?
+         WHERE id = ?`,
+        [
+          input.title,
+          input.sdId,
+          input.folderId,
+          input.modified,
+          resolvedDeleted ? 1 : 0,
+          input.pinned ? 1 : 0,
+          input.contentPreview,
+          input.contentText,
           input.id,
-        ]);
-      }
+        ]
+      );
 
       // Update task record (only fields that can be synced)
       const taskUpdates: string[] = ['modified = ?'];

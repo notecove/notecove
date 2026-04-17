@@ -1280,7 +1280,7 @@ describe('TaskRepository', () => {
     });
   });
 
-  describe('upsertTaskFromSync sdId update and rollback guard', () => {
+  describe('upsertTaskFromSync sdId update behavior', () => {
     const sdIdA = 'sd-aaa-001' as EntityId;
     const sdIdB = 'sd-bbb-002' as EntityId;
     const syncTaskId = 'sync-task-guard-001' as EntityId;
@@ -1337,25 +1337,24 @@ describe('TaskRepository', () => {
       expect(task?.sdId).toBe(sdIdB);
     });
 
-    it('does NOT update sdId when syncing EXISTING task with stale modified (rollback guard)', async () => {
+    it('always updates sdId — no timestamp guard (last sync wins; CRDT layer owns ordering)', async () => {
       // Task is known in SD-B with modified=2000
       await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdB, modified: 2000 }));
 
-      // Stale SD-A sync arrives with older modified
+      // Older sync arrives — upsertTaskFromSync writes unconditionally
       await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdA, modified: 999 }));
 
       const task = await repository.getTask(syncTaskId);
-      expect(task?.sdId).toBe(sdIdB);
+      expect(task?.sdId).toBe(sdIdA);
     });
 
-    it('does NOT update sdId when incoming modified equals existing modified', async () => {
+    it('always updates sdId when modified is equal — no timestamp guard', async () => {
       await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdB, modified: 2000 }));
 
-      // Same timestamp — guard blocks the update
       await repository.upsertTaskFromSync(makeSyncInput({ sdId: sdIdA, modified: 2000 }));
 
       const task = await repository.getTask(syncTaskId);
-      expect(task?.sdId).toBe(sdIdB);
+      expect(task?.sdId).toBe(sdIdA);
     });
   });
 
@@ -1673,14 +1672,14 @@ describe('TaskRepository', () => {
       expect(task?.deleted).toBe(true);
     });
 
-    it('propagates deleted=true when input.modified is older than existingTask.modified (concurrent update+delete)', async () => {
-      // Instance A updated title at T2
+    it('propagates deleted=true from a merged CRDT state — no timestamp guard', async () => {
+      // Instance A updated title at T2; Instance B deleted at T1.
+      // After CRDT merge, Yjs LWW on `modified` picks T2 (higher value), title is 'Updated Title'.
+      // The fully-merged CRDT state is: deleted=true, title='Updated Title', modified=2000.
+      // upsertTaskFromSync is called once with the merged result — no guard needed.
       await repository.upsertTaskFromSync(
-        makeDeletionSyncInput({ modified: 2000, deleted: false, title: 'Updated Title' })
+        makeDeletionSyncInput({ modified: 2000, deleted: true, title: 'Updated Title' })
       );
-
-      // Instance B's concurrent delete arrives with modified=T1 (older — A's timestamp won Yjs LWW on `modified`)
-      await repository.upsertTaskFromSync(makeDeletionSyncInput({ modified: 1000, deleted: true }));
 
       const task = await repository.getTask(taskId);
       expect(task?.deleted).toBe(true);

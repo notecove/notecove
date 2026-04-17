@@ -222,6 +222,16 @@ export const taskApi = {
     };
   },
 
+  onSynced: (callback: (data: { task: TaskCache }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { task: TaskCache }): void => {
+      callback(data);
+    };
+    ipcRenderer.on('task.modified', listener);
+    return () => {
+      ipcRenderer.removeListener('task.modified', listener);
+    };
+  },
+
   onDeleted: (
     callback: (data: { taskId: EntityId; projectId: EntityId; folderId: EntityId | null }) => void
   ): (() => void) => {

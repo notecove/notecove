@@ -30,6 +30,7 @@ Object.defineProperty(window, 'electronAPI', {
       listByProject: mockTaskListByProject,
       onCreated: jest.fn().mockReturnValue(noop),
       onUpdated: jest.fn().mockReturnValue(noop),
+      onSynced: jest.fn().mockReturnValue(noop),
       onDeleted: jest.fn().mockReturnValue(noop),
       onPermanentDeleted: mockOnPermanentDeleted,
       onPinned: jest.fn().mockReturnValue(noop),

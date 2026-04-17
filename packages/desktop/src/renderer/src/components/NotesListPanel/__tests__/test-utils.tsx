@@ -175,6 +175,7 @@ export const mockElectronAPI = {
     togglePin: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
+    onSynced: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),
     onPinned: jest.fn().mockReturnValue(noop),
@@ -302,6 +303,7 @@ export function setupMocks(): void {
   mockElectronAPI.task.update.mockResolvedValue({});
   mockElectronAPI.task.onCreated.mockReturnValue(noop);
   mockElectronAPI.task.onUpdated.mockReturnValue(noop);
+  mockElectronAPI.task.onSynced.mockReturnValue(noop);
   mockElectronAPI.task.onDeleted.mockReturnValue(noop);
   mockElectronAPI.project.list.mockResolvedValue([]);
   mockElectronAPI.project.getStates.mockResolvedValue([]);

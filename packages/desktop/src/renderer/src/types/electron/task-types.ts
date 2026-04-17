@@ -133,6 +133,7 @@ export interface TaskAPI {
   onCreated: (
     callback: (data: { task: TaskCache; projectId: string; folderId: string | null }) => void
   ) => () => void;
+  onSynced: (callback: (data: { task: TaskCache }) => void) => () => void;
   onUpdated: (
     callback: (data: {
       task: TaskCache;

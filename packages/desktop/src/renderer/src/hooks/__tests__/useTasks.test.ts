@@ -19,6 +19,7 @@ import type { TaskCache } from '../../types/electron';
 
 // Capture event callbacks for simulating IPC events
 let onUpdatedCallbacks: Array<(data: { task: TaskCache }) => void> = [];
+let onSyncedCallbacks: Array<(data: { task: TaskCache }) => void> = [];
 let onCreatedCallbacks: Array<(data: { projectId: string; task: TaskCache }) => void> = [];
 let onDeletedCallbacks: Array<(data: { taskId: string }) => void> = [];
 let onPinnedCallbacks: Array<(data: { taskId: string; pinned: boolean }) => void> = [];
@@ -48,6 +49,12 @@ const mockOnUpdated = jest.fn().mockImplementation((cb) => {
   onUpdatedCallbacks.push(cb);
   return () => {
     onUpdatedCallbacks = onUpdatedCallbacks.filter((c) => c !== cb);
+  };
+});
+const mockOnSynced = jest.fn().mockImplementation((cb) => {
+  onSyncedCallbacks.push(cb);
+  return () => {
+    onSyncedCallbacks = onSyncedCallbacks.filter((c) => c !== cb);
   };
 });
 const mockOnDeleted = jest.fn().mockImplementation((cb) => {
@@ -134,6 +141,7 @@ Object.defineProperty(window, 'electronAPI', {
       search: mockTaskSearch,
       onCreated: mockOnCreated,
       onUpdated: mockOnUpdated,
+      onSynced: mockOnSynced,
       onDeleted: mockOnDeleted,
       onPinned: mockOnPinned,
       onPermanentDeleted: mockOnPermanentDeleted,
@@ -194,6 +202,7 @@ function createMockTask(overrides: Partial<TaskCache> = {}): TaskCache {
 
 function resetCallbacks() {
   onUpdatedCallbacks = [];
+  onSyncedCallbacks = [];
   onCreatedCallbacks = [];
   onDeletedCallbacks = [];
   onPinnedCallbacks = [];

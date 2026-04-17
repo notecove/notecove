@@ -108,53 +108,24 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     contentText
                 ])
             } else {
-                // Update note record only if our data is at least as new as the DB.
-                // This prevents a stale BackgroundSyncService.fullSync (which may have read
-                // the task CRDT before updateTaskTitle wrote seq=2) from overwriting a correct
-                // title that was already written by syncTask or updateTaskTitle's cache update.
-                if contentText.isEmpty {
-                    try db.execute(sql: """
-                        UPDATE notes
-                        SET title = ?, folder_id = ?, modified = ?, deleted = ?
-                        WHERE id = ? AND modified <= ?
-                    """, arguments: [
-                        task.title,
-                        task.folderId,
-                        modified,
-                        task.deleted ? 1 : 0,
-                        task.id,
-                        modified
-                    ])
-                } else {
-                    // Metadata update respects the modified guard to prevent stale syncs
-                    // from clobbering a fresher title or folder assignment.
-                    try db.execute(sql: """
-                        UPDATE notes
-                        SET title = ?, folder_id = ?, modified = ?, deleted = ?
-                        WHERE id = ? AND modified <= ?
-                    """, arguments: [
-                        task.title,
-                        task.folderId,
-                        modified,
-                        task.deleted ? 1 : 0,
-                        task.id,
-                        modified
-                    ])
-                    // Content update has no modified guard: CRDT content is a full state snapshot
-                    // (all log files applied), so it is always authoritative. The guard is intentionally
-                    // omitted here to fix a T_JS < T_Swift race: iOS cacheUpdate() writes notes.modified
-                    // via Swift Date() a few ms after the JS bridge sets CRDT metadata.modified via
-                    // Date.now(), causing the guard to silently drop synced content.
-                    try db.execute(sql: """
-                        UPDATE notes
-                        SET content_text = ?, content_preview = ?
-                        WHERE id = ?
-                    """, arguments: [
-                        contentText,
-                        preview,
-                        task.id
-                    ])
-                }
+                // saveTask is only called from sync paths where all CRDT log files have already
+                // been merged. The result is the authoritative CRDT state — no timestamp guard.
+                // Wall-clock timestamps are not comparable across devices; ordering must use
+                // vector clocks, which the CRDT merge layer has already applied.
+                try db.execute(sql: """
+                    UPDATE notes
+                    SET title = ?, folder_id = ?, modified = ?, deleted = ?,
+                        content_text = ?, content_preview = ?
+                    WHERE id = ?
+                """, arguments: [
+                    task.title,
+                    task.folderId,
+                    modified,
+                    task.deleted ? 1 : 0,
+                    contentText,
+                    preview,
+                    task.id
+                ])
             }
 
             // Sync note tags from content
@@ -192,7 +163,6 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                     blocker_count = excluded.blocker_count,
                     total_blocker_count = excluded.total_blocker_count,
                     discovered_from_count = excluded.discovered_from_count
-                WHERE excluded.modified >= tasks.modified
             """, arguments: [
                 task.id,
                 task.projectId,

@@ -1406,6 +1406,7 @@ declare global {
         onDiscoveredFromRemoved: (
           callback: (data: { taskId: string; sourceTaskId: string }) => void
         ) => () => void;
+        onSynced: (callback: (data: { task: TaskCache }) => void) => () => void;
         getExposed: (sourceTaskId: string) => Promise<TaskCache[]>;
         togglePin: (taskId: string) => Promise<void>;
         onPinned: (callback: (data: { taskId: string; pinned: boolean }) => void) => () => void;

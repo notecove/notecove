@@ -148,6 +148,7 @@ const mockElectronAPI = {
     togglePin: jest.fn(),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
+    onSynced: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),
     onPinned: jest.fn().mockReturnValue(noop),

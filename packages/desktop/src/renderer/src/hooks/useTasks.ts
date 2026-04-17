@@ -70,6 +70,13 @@ export function useTask(taskId: string | null) {
       }
     });
 
+    // Subscribe to sync updates (task modified by remote device)
+    const cleanupSynced = window.electronAPI.task.onSynced((data) => {
+      if (data.task.id === taskId && isActive) {
+        setTask(data.task);
+      }
+    });
+
     // Subscribe to task deletions
     const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
       if (data.taskId === taskId && isActive) {
@@ -89,6 +96,7 @@ export function useTask(taskId: string | null) {
     return () => {
       isActive = false;
       cleanupUpdated();
+      cleanupSynced();
       cleanupDeleted();
       cleanupPinned();
     };
@@ -197,6 +205,25 @@ export function useFolderTasks(
       });
     });
 
+    const cleanupSynced = window.electronAPI.task.onSynced((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t && t.id === data.task.id);
+        if (index >= 0) {
+          if (data.task.folderId === folderId) {
+            const newTasks = [...prev];
+            newTasks[index] = data.task;
+            return newTasks;
+          } else {
+            return prev.filter((t) => t && t.id !== data.task.id);
+          }
+        } else if (data.task.folderId === folderId) {
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
     const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
       if (isActive) {
         setTasks((prev) => prev.filter((t) => t.id !== data.taskId));
@@ -234,6 +261,7 @@ export function useFolderTasks(
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
+      cleanupSynced();
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
@@ -322,6 +350,21 @@ export function useAllTasks(
       });
     });
 
+    const cleanupSynced = window.electronAPI.task.onSynced((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t && t.id === data.task.id);
+        if (index >= 0) {
+          const newTasks = [...prev];
+          newTasks[index] = data.task;
+          return newTasks;
+        } else if (data.task.sdId === sdId) {
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
     const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
       if (isActive) {
         setTasks((prev) => prev.filter((t) => t.id !== data.taskId));
@@ -358,6 +401,7 @@ export function useAllTasks(
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
+      cleanupSynced();
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
@@ -459,6 +503,25 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
       });
     });
 
+    const cleanupSynced = window.electronAPI.task.onSynced((data) => {
+      if (!isActive) return;
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t && t.id === data.task.id);
+        if (index >= 0) {
+          if (data.task.projectId === projectId) {
+            const newTasks = [...prev];
+            newTasks[index] = data.task;
+            return newTasks;
+          } else {
+            return prev.filter((t) => t && t.id !== data.task.id);
+          }
+        } else if (data.task.projectId === projectId) {
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
     const cleanupDeleted = window.electronAPI.task.onDeleted((data) => {
       if (isActive) {
         setTasks((prev) => prev.filter((t) => t.id !== data.taskId));
@@ -490,6 +553,7 @@ export function useProjectTasks(projectId: string | null, filter?: Partial<TaskF
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
+      cleanupSynced();
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
@@ -564,6 +628,7 @@ export function useSearchTasks(query: string, filter?: Partial<TaskFilter>) {
 
     const cleanupCreated = window.electronAPI.task.onCreated(debouncedRefresh);
     const cleanupUpdated = window.electronAPI.task.onUpdated(debouncedRefresh);
+    const cleanupSynced = window.electronAPI.task.onSynced(debouncedRefresh);
     const cleanupDeleted = window.electronAPI.task.onDeleted(debouncedRefresh);
     const cleanupPermanentDeleted = window.electronAPI.task.onPermanentDeleted(debouncedRefresh);
     const cleanupPinned = window.electronAPI.task.onPinned(debouncedRefresh);
@@ -578,6 +643,7 @@ export function useSearchTasks(query: string, filter?: Partial<TaskFilter>) {
       }
       cleanupCreated();
       cleanupUpdated();
+      cleanupSynced();
       cleanupDeleted();
       cleanupPermanentDeleted();
       cleanupPinned();
@@ -661,6 +727,25 @@ export function useChildTasks(parentTaskId: string | null) {
       });
     });
 
+    const cleanupSynced = window.electronAPI.task.onSynced((data) => {
+      if (!isActive) return;
+      setChildren((prev) => {
+        const index = prev.findIndex((t) => t.id === data.task.id);
+        if (index >= 0) {
+          if (data.task.parentTaskId === parentTaskId) {
+            const newChildren = [...prev];
+            newChildren[index] = data.task;
+            return newChildren;
+          } else {
+            return prev.filter((t) => t.id !== data.task.id);
+          }
+        } else if (data.task.parentTaskId === parentTaskId) {
+          return [...prev, data.task];
+        }
+        return prev;
+      });
+    });
+
     const cleanupStateChanged = window.electronAPI.task.onStateChanged((data) => {
       if (!isActive) return;
       setChildren((prev) => {
@@ -684,6 +769,7 @@ export function useChildTasks(parentTaskId: string | null) {
       isActive = false;
       cleanupCreated();
       cleanupUpdated();
+      cleanupSynced();
       cleanupStateChanged();
       cleanupDeleted();
     };

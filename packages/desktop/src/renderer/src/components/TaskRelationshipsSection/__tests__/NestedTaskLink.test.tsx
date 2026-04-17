@@ -111,6 +111,7 @@ describe('NestedTaskLink', () => {
           getChildren: mockGetChildren,
           onCreated: mockOnCreated,
           onUpdated: mockOnUpdated,
+          onSynced: jest.fn().mockReturnValue(jest.fn()),
           onStateChanged: mockOnStateChanged,
           onDeleted: mockOnDeleted,
         },
