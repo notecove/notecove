@@ -265,6 +265,7 @@ struct ContentView: View {
                 }
                 .onChange(of: navState.selectedProject?.id) { _, _ in
                     taskDetailPath = NavigationPath()
+                    isProjectMaximized = false
                 }
             } else {
                 // Notes mode: show note editor
@@ -312,6 +313,9 @@ struct ContentView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .onChange(of: selectedNote?.id) { _, _ in
+            isEditorMaximized = false
+        }
         .onChange(of: appState.pendingDeepLink) { _, destination in
             guard let destination else { return }
             appState.pendingDeepLink = nil

@@ -310,8 +310,8 @@ class TestDataSetup {
         return workId
     }
 
-    /// Create test notes for note-move UI tests.
-    /// Creates a note titled "Move Me" in the Work folder.
+    /// Create test notes for note-move and maximize-state UI tests.
+    /// Creates two notes in the Work folder so maximize-state tests can navigate between them.
     private static func createTestNotes(sdId: String, workFolderId: String) async throws {
         let logFile = URL(fileURLWithPath: "/tmp/notecove-test-data.log")
         func log(_ message: String) {
@@ -328,10 +328,13 @@ class TestDataSetup {
         }
 
         do {
-            let noteId = try await noteBridge.createNewNote(folderId: workFolderId)
-            log("  ✅ Created note in Work folder (\(noteId))")
+            let noteId1 = try await noteBridge.createNewNote(folderId: workFolderId)
+            log("  ✅ Created note 1 in Work folder (\(noteId1))")
+
+            let noteId2 = try await noteBridge.createNewNote(folderId: workFolderId)
+            log("  ✅ Created note 2 in Work folder (\(noteId2))")
         } catch {
-            log("  ❌ Failed to create test note: \(error)")
+            log("  ❌ Failed to create test notes: \(error)")
             throw error
         }
 
