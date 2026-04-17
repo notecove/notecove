@@ -23,6 +23,7 @@ struct NoteEditorView: View {
     @State private var displayTitle: String  // Reactive title that updates from database
     @State private var showCommentPanel = false
     @State private var selectedCommentThreadId: String?
+    @State private var pendingAnchorThreadId: String?
     @State private var showCommentInput = false
     @State private var pendingCommentSelection: (from: Int, to: Int, text: String)?
     @State private var commentInputText = ""
@@ -307,8 +308,26 @@ struct NoteEditorView: View {
                 webView.evaluateJavaScript("NoteCoveEditor.setSpellcheck(\(enabled ? "true" : "false"))") { _, _ in }
             }
         }
-        .sheet(isPresented: $showCommentPanel) {
-            CommentPanelView(noteId: note.id, sdId: note.sdId, itemType: "note")
+        .sheet(isPresented: $showCommentPanel, onDismiss: {
+            // Clear filter state so next open (without anchor tap) shows all comments
+            selectedCommentThreadId = nil
+            // If "Go to anchor" was tapped, scroll the editor to the comment mark
+            if let threadId = pendingAnchorThreadId, let webView = editorWebView {
+                let js = "NoteCoveEditor.scrollToCommentAnchor('\(threadId)')"
+                webView.evaluateJavaScript(js) { _, _ in }
+                pendingAnchorThreadId = nil
+            }
+        }) {
+            CommentPanelView(
+                noteId: note.id,
+                sdId: note.sdId,
+                itemType: "note",
+                filteredThreadId: selectedCommentThreadId,
+                onGoToAnchor: { threadId in
+                    pendingAnchorThreadId = threadId
+                    showCommentPanel = false
+                }
+            )
         }
         .sheet(isPresented: $showCommentInput) {
             CommentInputSheet(

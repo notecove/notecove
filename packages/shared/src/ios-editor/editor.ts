@@ -8,6 +8,7 @@
 
 import { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { TextSelection } from '@tiptap/pm/state';
 import { StarterKit } from '@tiptap/starter-kit';
 import { Underline } from '@tiptap/extension-underline';
 import { Table } from '@tiptap/extension-table';
@@ -988,6 +989,21 @@ export const NoteCoveEditor = {
     if (!editor) return false;
 
     editor.chain().focus().setTextSelection({ from, to }).setCommentMark(threadId).run();
+    return true;
+  },
+
+  scrollToCommentAnchor(threadId: string): boolean {
+    if (!editor) return false;
+
+    // Find the comment mark span by thread ID — much more reliable than
+    // trying to decode Yjs RelativePositions back to character offsets.
+    const el = editor.view.dom.querySelector(`span[data-thread-id="${threadId}"]`);
+    if (!el) {
+      console.log(`[scrollToCommentAnchor] no element found for threadId=${threadId}`);
+      return false;
+    }
+
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return true;
   },
 
