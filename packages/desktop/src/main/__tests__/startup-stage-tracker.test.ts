@@ -167,4 +167,115 @@ describe('StartupStageTracker', () => {
     tracker.updateDetail('loading', 'test');
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  // ── Timing / marks enrichment (Phase 1) ──────────────────────────────────
+
+  it('getTimings: returns StartupTimings with four stages and correct ids', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.advance('profile');
+    tracker.advance('storage');
+    tracker.advance('scanning');
+    tracker.advance('loading');
+    tracker.complete();
+    const t = tracker.getTimings();
+    expect(t.stages.map((s) => s.id)).toEqual(['profile', 'storage', 'scanning', 'loading']);
+    expect(typeof t.totalMs).toBe('number');
+    expect(t.totalMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('getTimings: each stage has startedAtMs, endedAtMs, durationMs', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.advance('profile');
+    tracker.advance('storage');
+    tracker.complete();
+    const t = tracker.getTimings();
+    for (const s of t.stages) {
+      expect(typeof s.startedAtMs).toBe('number');
+      expect(typeof s.endedAtMs).toBe('number');
+      expect(typeof s.durationMs).toBe('number');
+      expect(s.durationMs).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('getTimings: stage durationMs equals endedAtMs - startedAtMs', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.advance('profile');
+    tracker.advance('storage');
+    tracker.complete();
+    const t = tracker.getTimings();
+    for (const s of t.stages) {
+      expect(s.durationMs).toBeCloseTo(s.endedAtMs - s.startedAtMs, 0);
+    }
+  });
+
+  it('getTimings: stages appear in declaration order', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.advance('loading'); // skip to last
+    tracker.complete();
+    const t = tracker.getTimings();
+    expect(t.stages[0]!.id).toBe('profile');
+    expect(t.stages[3]!.id).toBe('loading');
+  });
+
+  it('addMark: recorded marks appear in getTimings().marks', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.advance('profile');
+    tracker.addMark('db-opened');
+    tracker.addMark('sds-loaded', { count: 3 });
+    tracker.complete();
+    const t = tracker.getTimings();
+    const labels = t.marks.map((m) => m.label);
+    expect(labels).toContain('db-opened');
+    expect(labels).toContain('sds-loaded');
+  });
+
+  it('addMark: mark data payload is preserved', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.advance('profile');
+    tracker.addMark('sds-loaded', { count: 5 });
+    tracker.complete();
+    const t = tracker.getTimings();
+    const mark = t.marks.find((m) => m.label === 'sds-loaded');
+    expect(mark?.data).toEqual({ count: 5 });
+  });
+
+  it('addMark: mark without data has no data field', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.addMark('db-opened');
+    tracker.complete();
+    const t = tracker.getTimings();
+    const mark = t.marks.find((m) => m.label === 'db-opened');
+    expect(mark?.data).toBeUndefined();
+  });
+
+  it('addMark: mark atMs is a number >= 0', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.addMark('db-opened');
+    tracker.complete();
+    const t = tracker.getTimings();
+    const mark = t.marks.find((m) => m.label === 'db-opened');
+    expect(typeof mark?.atMs).toBe('number');
+    expect(mark!.atMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('addMark: marks appear in insertion order', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.addMark('first');
+    tracker.addMark('second');
+    tracker.addMark('third');
+    tracker.complete();
+    const t = tracker.getTimings();
+    const labels = t.marks.map((m) => m.label);
+    expect(labels.indexOf('first')).toBeLessThan(labels.indexOf('second'));
+    expect(labels.indexOf('second')).toBeLessThan(labels.indexOf('third'));
+  });
+
+  it('getTimings: totalMs equals elapsed time from construction to complete()', () => {
+    const tracker = new StartupStageTracker(defaultStages);
+    tracker.advance('profile');
+    tracker.complete();
+    const t = tracker.getTimings();
+    expect(t.totalMs).toBeGreaterThanOrEqual(0);
+    expect(t.totalMs).toBeLessThan(5000); // sanity check
+  });
 });

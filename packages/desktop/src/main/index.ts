@@ -97,6 +97,7 @@ import { EventLogRepository } from './database/event-log-repository';
 import { EventLogPurger } from './events/event-log-purger';
 import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
 import { StartupStageTracker } from './startup-stage-tracker';
+import { emitStartupTimings } from './startup-timing-emitter';
 import { SplashWindow } from './splash-window';
 import { createOpenFileHandler } from './open-file-handler';
 import { tryRouteFileToRunningInstance } from './open-with-router';
@@ -771,6 +772,7 @@ void app.whenReady().then(async () => {
 
     // Initialize database (with profile ID if selected)
     database = await initializeDatabase(selectedProfileId ?? undefined);
+    startupTracker.addMark('db-opened');
 
     startupTracker.advance('profile');
 
@@ -1056,11 +1058,13 @@ void app.whenReady().then(async () => {
     // Exclude any dev SDs that were skipped above from all subsequent processing.
     // Without this filter, downstream loops would operate on unregistered SDs and panic.
     const loadedSDs = getLoadedSDs(allStorageDirs, skippedSdIds);
+    startupTracker.addMark('sds-loaded', { count: loadedSDs.length });
 
     // Initialize CRDT manager with database reference
     // Type assertion needed due to TypeScript module resolution quirk between dist and src
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     crdtManager = new CRDTManagerImpl(storageManager as any, database);
+    startupTracker.addMark('crdt-manager-created');
 
     // Eagerly load folder trees for all SDs and auto-repair CRDT↔SQL divergence
     for (const sd of loadedSDs) {
@@ -1112,6 +1116,8 @@ void app.whenReady().then(async () => {
       }
     }
     console.log('[Init] Projects loading complete');
+    startupTracker.addMark('folder-trees-loaded');
+    startupTracker.addMark('projects-loaded');
 
     // Load smart folders for all SDs on startup
     console.log('[Init] Loading smart folders for all SDs...');
@@ -1133,6 +1139,7 @@ void app.whenReady().then(async () => {
       }
     }
     console.log('[Init] Smart folders loading complete');
+    startupTracker.addMark('smart-folders-loaded');
 
     startupTracker.advance('storage');
 
@@ -1776,6 +1783,7 @@ void app.whenReady().then(async () => {
       // No saved state or fresh start, create default window
       createWindow();
     }
+    startupTracker.addMark('first-window-created');
 
     // Clear startup transition flag - main window is now ready
     // This re-enables normal window-all-closed behavior (quit on Linux/Windows)
@@ -1808,6 +1816,7 @@ void app.whenReady().then(async () => {
     // Windows appear immediately from the DB cache while this runs.
     // Item discovery handles the case where a new profile points to an existing SD with notes/tasks.
     startupTracker.advance('scanning');
+    startupTracker.addMark('discovery:start');
 
     console.log(`[Init] Starting background sync for ${initialSyncFunctions.length} SD(s)...`);
 
@@ -1851,7 +1860,9 @@ void app.whenReady().then(async () => {
       }
 
       // Close splash — user-visible startup is done
+      startupTracker.addMark('discovery:end');
       startupTracker.complete();
+      emitStartupTimings(startupTracker.getTimings());
       splashWindow.close();
     })();
 

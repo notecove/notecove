@@ -54,6 +54,13 @@ export class StartupStageTracker {
   private readonly onChange: ((state: StartupState) => void) | null;
   private readonly appVersion: string | undefined;
 
+  // Per-stage timing: keyed by stage id
+  private readonly stageStartMs = new Map<string, number>();
+  private readonly stageEndMs = new Map<string, number>();
+
+  // Point-in-time marks
+  private readonly marks: StartupTimingMark[] = [];
+
   constructor(stages: StartupStage[], options?: StartupStageTrackerOptions) {
     // Deep copy to avoid mutation of input
     this.stages = stages.map((s) => ({ ...s, status: 'pending' as const }));
@@ -79,15 +86,32 @@ export class StartupStageTracker {
     // Don't regress
     if (currentActiveIndex >= targetIndex) return;
 
-    // Mark all stages before target as done
-    for (let i = 0; i < targetIndex; i++) {
-      const stage = this.stages[i];
-      if (stage) stage.status = 'done';
+    const now = Date.now();
+
+    // End the currently active stage
+    if (currentActiveIndex !== -1) {
+      const activeStage = this.stages[currentActiveIndex];
+      if (activeStage && !this.stageEndMs.has(activeStage.id)) {
+        this.stageEndMs.set(activeStage.id, now);
+      }
     }
 
-    // Mark target as active
+    // Mark all stages before target as done (skipped stages get zero-duration timing)
+    for (let i = 0; i < targetIndex; i++) {
+      const stage = this.stages[i];
+      if (stage) {
+        stage.status = 'done';
+        if (!this.stageStartMs.has(stage.id)) this.stageStartMs.set(stage.id, now);
+        if (!this.stageEndMs.has(stage.id)) this.stageEndMs.set(stage.id, now);
+      }
+    }
+
+    // Mark target as active and record start time
     const target = this.stages[targetIndex];
-    if (target) target.status = 'active';
+    if (target) {
+      target.status = 'active';
+      if (!this.stageStartMs.has(target.id)) this.stageStartMs.set(target.id, now);
+    }
 
     this.emitChange();
   }
@@ -111,11 +135,48 @@ export class StartupStageTracker {
   complete(): void {
     if (this.isComplete) return;
 
+    const now = Date.now();
     for (const stage of this.stages) {
       stage.status = 'done';
+      if (!this.stageStartMs.has(stage.id)) this.stageStartMs.set(stage.id, now);
+      if (!this.stageEndMs.has(stage.id)) this.stageEndMs.set(stage.id, now);
     }
     this.isComplete = true;
     this.emitChange();
+  }
+
+  /**
+   * Record a point-in-time event mark (e.g. 'db-opened', 'sds-loaded').
+   * Marks are included in getTimings() and emitted with the startup timing line.
+   */
+  addMark(label: string, data?: Record<string, unknown>): void {
+    const mark: StartupTimingMark = { label, atMs: Date.now() - this.startTime };
+    if (data !== undefined) mark.data = data;
+    this.marks.push(mark);
+  }
+
+  /**
+   * Return structured timing data suitable for emitStartupTimings().
+   * Calling this before complete() returns partial data.
+   */
+  getTimings(): StartupTimings {
+    const now = Date.now();
+    const timingStages: StartupTimingStage[] = this.stages.map((s) => {
+      const startedAtMs = (this.stageStartMs.get(s.id) ?? now) - this.startTime;
+      const endedAtMs = (this.stageEndMs.get(s.id) ?? now) - this.startTime;
+      return {
+        id: s.id,
+        label: s.label,
+        startedAtMs,
+        endedAtMs,
+        durationMs: endedAtMs - startedAtMs,
+      };
+    });
+    return {
+      stages: timingStages,
+      marks: [...this.marks],
+      totalMs: now - this.startTime,
+    };
   }
 
   /**
