@@ -649,6 +649,7 @@ export interface OEmbedFetchCache {
  * - v43: Added event_log table for the Activity Log feature
  * - v44: Added attachment_text to notes table (FTS for PDF OCR), extracted_text to attachments table
  * - v45: Added dois column to attachments table for DOI detection results
+ * - v46: Added activity_sync_watermark and pending_item_sync tables for durable startup watermarks
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -656,7 +657,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 45;
+export const SCHEMA_VERSION = 46;
 
 /**
  * SQL schema definitions
@@ -1639,5 +1640,49 @@ export const SCHEMA_SQL = {
     CREATE INDEX IF NOT EXISTS idx_event_log_timestamp ON event_log(timestamp_ms DESC);
     CREATE INDEX IF NOT EXISTS idx_event_log_item ON event_log(item_type, item_id, timestamp_ms DESC);
     CREATE INDEX IF NOT EXISTS idx_event_log_type ON event_log(type, timestamp_ms DESC);
+  `,
+
+  /**
+   * Activity-sync watermark table (v45).
+   * Tracks how many lines of each other instance's activity log we have
+   * processed. Keyed by (sd_id, file) so file-name changes (log rollover)
+   * are handled naturally. On SD detach, cascade-delete by sd_id.
+   */
+  activitySyncWatermark: `
+    CREATE TABLE IF NOT EXISTS activity_sync_watermark (
+      sd_id      TEXT NOT NULL,
+      file       TEXT NOT NULL,
+      line_count INTEGER NOT NULL,
+      file_size  INTEGER NOT NULL,
+      updated_ts INTEGER NOT NULL,
+      PRIMARY KEY (sd_id, file)
+    );
+  `,
+
+  /**
+   * Pending item sync table (v45).
+   * One row per (sd_id, item_id, source_instance_id) that has been seen in an
+   * activity log but whose CRDT content has not yet reached the expected
+   * sequence on disk. Rows are removed only when the on-disk vector clock
+   * for that source instance is >= expected_sequence (INV-5). On SD detach,
+   * cascade-delete by sd_id.
+   */
+  pendingItemSync: `
+    CREATE TABLE IF NOT EXISTS pending_item_sync (
+      sd_id               TEXT NOT NULL,
+      item_id             TEXT NOT NULL,
+      item_type           TEXT NOT NULL
+                            CHECK (item_type IN
+                              ('note','task','folder','project','virtual-folder','reference')),
+      source_instance_id  TEXT NOT NULL,
+      expected_sequence   INTEGER NOT NULL,
+      expected_profile_seq TEXT NOT NULL DEFAULT '',
+      first_seen_ts       INTEGER NOT NULL,
+      last_attempt_ts     INTEGER,
+      attempt_count       INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (sd_id, item_id, source_instance_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_pending_item_sync_sd ON pending_item_sync(sd_id);
   `,
 };

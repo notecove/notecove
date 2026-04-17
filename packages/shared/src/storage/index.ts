@@ -17,6 +17,13 @@ export {
   type StartupVerificationProvider,
   type StaleItem,
 } from './activity-sync.js';
+export {
+  InMemoryActivitySyncPersistence,
+  type ActivitySyncPersistence,
+  type ActivitySyncWatermark,
+  type PendingItemSyncRow,
+  type PendingRowUpsert,
+} from './activity-sync-persistence.js';
 export { DeletionLogger, type ItemType as DeletionItemType } from './deletion-logger.js';
 export { DeletionSync, type DeletionSyncCallbacks } from './deletion-sync.js';
 export { SdUuidManager, type SdIdFile, type SdUuidInitResult } from './sd-uuid.js';

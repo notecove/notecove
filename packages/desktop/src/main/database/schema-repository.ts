@@ -156,6 +156,10 @@ export class SchemaRepository {
 
     // Event log (v43)
     await this.adapter.exec(SCHEMA_SQL.eventLog);
+
+    // Activity sync watermark + pending catchup (v46)
+    await this.adapter.exec(SCHEMA_SQL.activitySyncWatermark);
+    await this.adapter.exec(SCHEMA_SQL.pendingItemSync);
   }
 
   /**
@@ -378,6 +382,11 @@ export class SchemaRepository {
     // Migration v44 -> v45: DOI detection — dois column on attachments
     if (fromVersion < 45) {
       await this.migrateToVersion45();
+    }
+
+    // Migration v45 -> v46: Add activity_sync_watermark and pending_item_sync tables
+    if (fromVersion < 46) {
+      await this.migrateToVersion46();
     }
   }
 
@@ -1316,6 +1325,27 @@ export class SchemaRepository {
     await this.addColumnIfNotExists('attachments', 'dois', 'TEXT');
     await this.recordVersion(45, 'Added dois column to attachments for DOI detection');
     console.log('[Database] Migration to v45 complete');
+  }
+
+  /**
+   * Migration v45 -> v46:
+   * - Add activity_sync_watermark table (per-file read cursor, durable across restarts)
+   * - Add pending_item_sync table (items seen in activity logs but not yet caught up on disk)
+   *
+   * Together these replace the in-memory `lastSeenLineCount` / `highestPendingSequence` Maps
+   * in ActivitySync, eliminating the full activity-log re-read that costs ~30s on startup.
+   */
+  private async migrateToVersion46(): Promise<void> {
+    console.log('[Database] Migrating to v46: Adding activity sync watermark tables');
+
+    await this.adapter.exec(SCHEMA_SQL.activitySyncWatermark);
+    console.log('[Database] Created/verified activity_sync_watermark table');
+
+    await this.adapter.exec(SCHEMA_SQL.pendingItemSync);
+    console.log('[Database] Created/verified pending_item_sync table');
+
+    await this.recordVersion(46, 'Added activity_sync_watermark and pending_item_sync tables');
+    console.log('[Database] Migration to v46 complete');
   }
 
   // ===========================================================================

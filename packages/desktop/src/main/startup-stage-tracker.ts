@@ -22,6 +22,26 @@ export interface StartupState {
   appVersion?: string;
 }
 
+export interface StartupTimingStage {
+  id: string;
+  label: string;
+  startedAtMs: number;
+  endedAtMs: number;
+  durationMs: number;
+}
+
+export interface StartupTimingMark {
+  label: string;
+  atMs: number;
+  data?: Record<string, unknown>;
+}
+
+export interface StartupTimings {
+  stages: StartupTimingStage[];
+  marks: StartupTimingMark[];
+  totalMs: number;
+}
+
 interface StartupStageTrackerOptions {
   appVersion?: string;
   onChange?: (state: StartupState) => void;

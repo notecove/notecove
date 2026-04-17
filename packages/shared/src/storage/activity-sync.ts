@@ -7,6 +7,7 @@
 
 import type { FileSystemAdapter } from './types.js';
 import type { Logger } from '../logging/types.js';
+import type { ActivitySyncPersistence, PendingRowUpsert } from './activity-sync-persistence.js';
 
 /**
  * Default threshold for detecting stale entries.
@@ -379,7 +380,8 @@ export class ActivitySync {
     private instanceId: string,
     private activityDir: string,
     private sdId: string,
-    private callbacks: ActivitySyncCallbacks
+    private callbacks: ActivitySyncCallbacks,
+    private persistence?: ActivitySyncPersistence
   ) {}
 
   /**
@@ -430,6 +432,26 @@ export class ActivitySync {
     const affectedNotes = new Set<string>();
 
     try {
+      // On startup, re-seed polling groups from persisted pending rows (INV-2).
+      // Items whose CRDT content hadn't arrived before the previous process exit
+      // are retried immediately rather than being silently dropped.
+      if (forInitialSync && this.persistence) {
+        for (const row of this.persistence.getPendingRows()) {
+          affectedNotes.add(row.itemId);
+          const existing = this.highestPendingSequence.get(row.itemId);
+          if (!existing || row.expectedSequence > existing.sequence) {
+            this.highestPendingSequence.set(row.itemId, {
+              profileSeq: row.expectedProfileSeq,
+              sequence: row.expectedSequence,
+              sourceInstanceId: row.sourceInstanceId,
+            });
+          }
+          if (!this.pendingSyncs.has(row.itemId)) {
+            this.startSyncChain(row.itemId, row.itemType, forInitialSync);
+          }
+        }
+      }
+
       const files = await this.fs.listFiles(this.activityDir);
 
       for (const file of files) {
@@ -453,11 +475,15 @@ export class ActivitySync {
         const filePath = this.fs.joinPath(this.activityDir, file);
 
         try {
+          // Resolve per-file watermark: prefer persisted state (survives process
+          // exit, INV-2); fall back to in-memory when no persistence attached.
+          const persistedWatermark = this.persistence?.getWatermark(file);
+          const cachedSize = persistedWatermark?.fileSize ?? this.lastSeenFileSize.get(file);
+
           // Optimization: stat the file first and skip reading if size hasn't changed.
           // Activity logs are append-only, so unchanged size means no new data.
           if (this.fs.stat) {
             const stats = await this.fs.stat(filePath);
-            const cachedSize = this.lastSeenFileSize.get(file);
             if (cachedSize !== undefined && stats.size === cachedSize) {
               continue; // No new data — skip the read entirely
             }
@@ -466,7 +492,7 @@ export class ActivitySync {
           const data = await this.fs.readFile(filePath);
           const content = new TextDecoder().decode(data);
 
-          // Cache the file size for next iteration
+          // Cache the file size for next iteration (in-memory fallback path).
           this.lastSeenFileSize.set(file, data.byteLength);
           // Split by newlines and filter empty lines
           // IMPORTANT: If the content doesn't end with \n, the last "line" is incomplete
@@ -479,7 +505,8 @@ export class ActivitySync {
 
           if (lines.length === 0) continue;
 
-          const lastSeenCount = this.lastSeenLineCount.get(file) ?? 0;
+          const lastSeenCount =
+            persistedWatermark?.lineCount ?? this.lastSeenLineCount.get(file) ?? 0;
 
           if (this.callbacks.logger) {
             this.callbacks.logger.debug('[ActivitySync] Reading activity log', {
@@ -494,24 +521,33 @@ export class ActivitySync {
             );
           }
 
-          // Gap detection: if file has fewer lines than we've seen, it was compacted/truncated
-          // This means we may have missed entries, so do a full scan
+          // Gap detection: file has fewer lines than we've seen ⇒ compaction/truncation.
+          // With persistence: pending rows from the old file already captured the items
+          // we need to catch up on, so just reset the watermark to 0 and re-process
+          // all lines as "new" (any surviving pending rows persist; any new lines add
+          // new pending rows).
+          // Without persistence: fall back to fullScanAllNotes (historical behaviour).
+          let effectiveLastSeenCount = lastSeenCount;
           if (lines.length < lastSeenCount && lastSeenCount > 0) {
             console.warn(
-              `[ActivitySync] File compaction detected for ${file} (current: ${lines.length} lines, last seen: ${lastSeenCount}), performing full scan`
+              `[ActivitySync] File compaction detected for ${file} (current: ${lines.length} lines, last seen: ${lastSeenCount})`
             );
-            const reloadedNotes = await this.fullScanAllNotes();
-            for (const noteId of reloadedNotes) {
-              affectedNotes.add(noteId);
+            if (this.persistence) {
+              effectiveLastSeenCount = 0;
+            } else {
+              const reloadedNotes = await this.fullScanAllNotes();
+              for (const noteId of reloadedNotes) {
+                affectedNotes.add(noteId);
+              }
+              this.lastSeenLineCount.set(file, lines.length);
+              continue;
             }
-            // Reset line count to current file size
-            this.lastSeenLineCount.set(file, lines.length);
-            continue;
           }
 
           // Process only NEW lines (those beyond what we've already seen)
           // This correctly handles interleaved entries from different notes
-          const newLines = lines.slice(lastSeenCount);
+          const newLines = lines.slice(effectiveLastSeenCount);
+          const pendingRowUpserts: PendingRowUpsert[] = [];
 
           for (const line of newLines) {
             const parsed = parseActivityLine(line);
@@ -533,6 +569,19 @@ export class ActivitySync {
                   profileSeq,
                   sequence,
                   sourceInstanceId: otherInstanceId, // From filename parsing, NOT log entry
+                });
+              }
+
+              // Persist: record that we need to catch up this item (INV-1).
+              // The upsert uses MAX(expected_sequence, ...) so a second pass for
+              // the same item only bumps the sequence upward, never downward.
+              if (this.persistence) {
+                pendingRowUpserts.push({
+                  itemId,
+                  itemType,
+                  sourceInstanceId: otherInstanceId,
+                  expectedSequence: sequence,
+                  expectedProfileSeq: profileSeq,
                 });
               }
 
@@ -560,6 +609,16 @@ export class ActivitySync {
                 });
               }
 
+              if (this.persistence) {
+                pendingRowUpserts.push({
+                  itemId,
+                  itemType,
+                  sourceInstanceId: otherInstanceId,
+                  expectedSequence: sequence,
+                  expectedProfileSeq: profileSeq,
+                });
+              }
+
               // If there's no pending sync, start one
               if (!this.pendingSyncs.has(itemId)) {
                 this.startSyncChain(itemId, itemType, forInitialSync);
@@ -572,6 +631,16 @@ export class ActivitySync {
                   profileSeq,
                   sequence,
                   sourceInstanceId: otherInstanceId,
+                });
+              }
+
+              if (this.persistence) {
+                pendingRowUpserts.push({
+                  itemId,
+                  itemType,
+                  sourceInstanceId: otherInstanceId,
+                  expectedSequence: sequence,
+                  expectedProfileSeq: profileSeq,
                 });
               }
 
@@ -592,11 +661,20 @@ export class ActivitySync {
             }
           }
 
-          // Update line count watermark after processing
-          // Note: We update this immediately because line count tracking is independent
-          // of whether the CRDT files have synced yet. The pollAndReload will handle
-          // waiting for CRDT files to arrive.
-          if (lines.length > lastSeenCount) {
+          // Update watermark after processing all new lines.
+          // When persistence is active: atomic — watermark + pending upserts commit
+          // together so a crash between them is impossible (INV-3).
+          // When not active: fall back to in-memory map (existing behaviour).
+          if (this.persistence) {
+            if (lines.length > effectiveLastSeenCount || pendingRowUpserts.length > 0) {
+              this.persistence.advanceWatermark(
+                file,
+                lines.length,
+                data.byteLength,
+                pendingRowUpserts
+              );
+            }
+          } else if (lines.length > lastSeenCount) {
             this.lastSeenLineCount.set(file, lines.length);
           }
         } catch (error) {

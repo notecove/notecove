@@ -148,6 +148,16 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
     this.db!.exec('ROLLBACK');
   }
 
+  /**
+   * Returns the raw better-sqlite3 Database instance for callers that need
+   * synchronous prepared-statement access (e.g. SqliteActivitySyncPersistence).
+   * Use sparingly — prefer the async adapter methods for all other operations.
+   */
+  getDb(): BetterSqlite3Type.Database {
+    this.ensureInitialized();
+    return this.db!;
+  }
+
   private ensureInitialized(): void {
     if (!this.db) {
       throw new Error('Database not initialized. Call initialize() first.');

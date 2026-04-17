@@ -41,6 +41,8 @@ import { ProfilePresenceReader } from './profile-presence-reader';
 import { reindexTagsForNotes } from './sd-watcher-helpers';
 import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from './sd-watcher-callbacks';
 import type { SqliteDatabase } from './database';
+import { BetterSqliteAdapter } from './database';
+import { SqliteActivitySyncPersistence } from './database/activity-sync-persistence-repository';
 import type { ProjectWindowManager } from './project-window-manager';
 import type { EventBus } from './events/event-bus';
 import type { EmbeddingIndexer } from './services/embedding-indexer';
@@ -954,12 +956,21 @@ export class SDWatcherManager {
       ...(this.embeddingIndexer ? { embeddingIndexer: this.embeddingIndexer } : {}),
     });
 
+    // Build the durable watermark persistence if the database adapter supports
+    // synchronous access (always true in production; may be absent in tests).
+    const rawAdapter = db.getAdapter();
+    const activitySyncPersistence =
+      rawAdapter instanceof BetterSqliteAdapter
+        ? new SqliteActivitySyncPersistence(rawAdapter.getDb(), sdId)
+        : undefined;
+
     const activitySync = new ActivitySync(
       fsAdapter,
       instanceId,
       activityDir,
       sdId,
-      activitySyncCallbacks
+      activitySyncCallbacks,
+      activitySyncPersistence
     );
     activitySync.setProfileId(profileId);
 
