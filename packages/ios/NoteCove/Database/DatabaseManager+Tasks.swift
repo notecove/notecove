@@ -126,19 +126,33 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                         modified
                     ])
                 } else {
+                    // Metadata update respects the modified guard to prevent stale syncs
+                    // from clobbering a fresher title or folder assignment.
                     try db.execute(sql: """
                         UPDATE notes
-                        SET title = ?, folder_id = ?, modified = ?, deleted = ?, content_text = ?, content_preview = ?
+                        SET title = ?, folder_id = ?, modified = ?, deleted = ?
                         WHERE id = ? AND modified <= ?
                     """, arguments: [
                         task.title,
                         task.folderId,
                         modified,
                         task.deleted ? 1 : 0,
-                        contentText,
-                        preview,
                         task.id,
                         modified
+                    ])
+                    // Content update has no modified guard: CRDT content is a full state snapshot
+                    // (all log files applied), so it is always authoritative. The guard is intentionally
+                    // omitted here to fix a T_JS < T_Swift race: iOS cacheUpdate() writes notes.modified
+                    // via Swift Date() a few ms after the JS bridge sets CRDT metadata.modified via
+                    // Date.now(), causing the guard to silently drop synced content.
+                    try db.execute(sql: """
+                        UPDATE notes
+                        SET content_text = ?, content_preview = ?
+                        WHERE id = ?
+                    """, arguments: [
+                        contentText,
+                        preview,
+                        task.id
                     ])
                 }
             }

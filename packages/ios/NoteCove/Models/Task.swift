@@ -225,7 +225,20 @@ struct NCTask: Identifiable, Hashable, Equatable {
     }
 
     static func == (lhs: NCTask, rhs: NCTask) -> Bool {
-        lhs.id == rhs.id
+        lhs.id == rhs.id &&
+        lhs.title == rhs.title &&
+        lhs.slugShort == rhs.slugShort &&
+        lhs.folderId == rhs.folderId &&
+        lhs.stateId == rhs.stateId &&
+        lhs.typeId == rhs.typeId &&
+        lhs.typeIds == rhs.typeIds &&
+        lhs.priority == rhs.priority &&
+        lhs.parentTaskId == rhs.parentTaskId &&
+        lhs.assigneeId == rhs.assigneeId &&
+        lhs.childCount == rhs.childCount &&
+        lhs.blockerCount == rhs.blockerCount &&
+        lhs.hasDescription == rhs.hasDescription &&
+        lhs.deleted == rhs.deleted
     }
 }
 
