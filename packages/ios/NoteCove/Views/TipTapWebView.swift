@@ -544,6 +544,7 @@ struct TipTapWebView: UIViewRepresentable {
                         imageData,
                         itemType: itemType,
                         itemId: noteId,
+                        sdId: parent.sdId,
                         originalFilename: "pasted.\(ext)",
                         mimeType: mimeType
                     )
@@ -581,6 +582,7 @@ struct TipTapWebView: UIViewRepresentable {
                         imageData,
                         itemType: itemType,
                         itemId: noteId,
+                        sdId: parent.sdId,
                         originalFilename: filename,
                         mimeType: mimeType
                     )

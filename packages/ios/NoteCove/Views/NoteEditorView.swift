@@ -477,7 +477,7 @@ struct NoteEditorView: View {
         isEditorReady = true
         editorWebView?.evaluateJavaScript("NoteCoveEditor.setEditable(\(isEditing))") { _, _ in }
         if let webView = editorWebView {
-            NoteEditorBridge.shared.registerEditor(webView: webView, noteId: note.id)
+            NoteEditorBridge.shared.registerEditor(webView: webView, noteId: note.id, sdId: note.sdId)
         }
 
         // Load emoji data from bundled files and pass to JavaScript
@@ -661,6 +661,7 @@ struct NoteEditorView: View {
                     uiImage,
                     itemType: "note",
                     itemId: note.id,
+                    sdId: note.sdId,
                     originalFilename: "photo.jpg",
                     mimeType: mimeType
                 )

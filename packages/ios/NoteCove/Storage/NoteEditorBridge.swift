@@ -24,6 +24,9 @@ class NoteEditorBridge: ObservableObject {
     /// The ID of the note currently being edited
     private(set) var currentNoteId: String?
 
+    /// The SD ID of the note currently being edited
+    private(set) var currentSdId: String?
+
     /// Notification observers for task updates
     private var taskSyncObserver: NSObjectProtocol?
     private var taskUpdateObserver: NSObjectProtocol?
@@ -36,15 +39,15 @@ class NoteEditorBridge: ObservableObject {
     /// - Parameters:
     ///   - webView: The WKWebView displaying the editor
     ///   - noteId: The ID of the note being edited
-    func registerEditor(webView: WKWebView, noteId: String) {
+    ///   - sdId: The storage directory ID the note belongs to
+    func registerEditor(webView: WKWebView, noteId: String, sdId: String) {
         currentWebView = webView
         currentNoteId = noteId
-        print("[NoteEditorBridge] Registered editor for note \(noteId)")
+        currentSdId = sdId
+        print("[NoteEditorBridge] Registered editor for note \(noteId) in SD \(sdId)")
 
         // Update polling group priority — open note gets high priority
-        if let sdId = StorageDirectoryManager.shared.activeDirectory?.id {
-            BackgroundSyncService.shared.updateOpenNote(noteId: noteId, sdId: sdId)
-        }
+        BackgroundSyncService.shared.updateOpenNote(noteId: noteId, sdId: sdId)
     }
 
     /// Called by NoteEditorView when editor closes
@@ -52,12 +55,13 @@ class NoteEditorBridge: ObservableObject {
         print("[NoteEditorBridge] Unregistered editor for note \(currentNoteId ?? "nil")")
 
         // Clear open note priority before nilling out the state
-        if let sdId = StorageDirectoryManager.shared.activeDirectory?.id {
+        if let sdId = currentSdId {
             BackgroundSyncService.shared.updateOpenNote(noteId: nil, sdId: sdId)
         }
 
         currentWebView = nil
         currentNoteId = nil
+        currentSdId = nil
     }
 
     // MARK: - Flush Coordination

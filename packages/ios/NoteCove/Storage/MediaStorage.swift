@@ -210,12 +210,11 @@ final class MediaStorage: Sendable {
     ///   - attachmentId: Optional attachment ID (generates base32 if not provided)
     /// - Returns: Tuple of (attachmentId, sdId) on success
     /// - Throws: MediaStorageError if storage fails
-    func saveMedia(_ image: UIImage, itemType: String, itemId: String, originalFilename: String, mimeType: String = "image/jpeg", attachmentId: String? = nil) throws -> (attachmentId: String, sdId: String) {
-        guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-              let sdURL = activeDir.url else {
+    func saveMedia(_ image: UIImage, itemType: String, itemId: String, sdId: String, originalFilename: String, mimeType: String = "image/jpeg", attachmentId: String? = nil) throws -> (attachmentId: String, sdId: String) {
+        guard let (sdURL, resolvedSdId) = resolveSDInfo(sdId: sdId) else {
             throw MediaStorageError.noStorageDirectory
         }
-        let sdId = activeDir.id
+        let sdId = resolvedSdId
 
         // Normalize image orientation to .up before encoding
         let normalizedImage = normalizeImageOrientation(image)
@@ -298,12 +297,11 @@ final class MediaStorage: Sendable {
     ///   - attachmentId: Optional attachment ID (generates base32 if not provided)
     /// - Returns: Tuple of (attachmentId, sdId) on success
     /// - Throws: MediaStorageError if storage fails
-    func saveMediaData(_ data: Data, itemType: String, itemId: String, originalFilename: String, mimeType: String, attachmentId: String? = nil) async throws -> (attachmentId: String, sdId: String) {
-        guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-              let sdURL = activeDir.url else {
+    func saveMediaData(_ data: Data, itemType: String, itemId: String, sdId: String, originalFilename: String, mimeType: String, attachmentId: String? = nil) async throws -> (attachmentId: String, sdId: String) {
+        guard let (sdURL, resolvedSdId) = resolveSDInfo(sdId: sdId) else {
             throw MediaStorageError.noStorageDirectory
         }
-        let sdId = activeDir.id
+        let sdId = resolvedSdId
 
         // Determine file extension from MIME type
         let fileExtension: String
@@ -406,9 +404,8 @@ final class MediaStorage: Sendable {
     ///   - itemId: The note or task ID
     ///   - attachmentId: The attachment ID (base32 or ordinal string)
     /// - Returns: URL to the media file, or nil if not found
-    func getMediaURL(itemType: String, itemId: String, attachmentId: String) -> URL? {
-        guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-              let sdURL = activeDir.url else {
+    func getMediaURL(itemType: String, itemId: String, sdId: String, attachmentId: String) -> URL? {
+        guard let (sdURL, _) = resolveSDInfo(sdId: sdId) else {
             return nil
         }
 
@@ -441,9 +438,8 @@ final class MediaStorage: Sendable {
     ///   - itemId: The note or task ID
     ///   - attachmentId: The attachment ID (base32 or ordinal string)
     /// - Returns: MediaMetadata or nil if not found
-    func readMediaMetadata(itemType: String, itemId: String, attachmentId: String) -> MediaMetadata? {
-        guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-              let sdURL = activeDir.url else {
+    func readMediaMetadata(itemType: String, itemId: String, sdId: String, attachmentId: String) -> MediaMetadata? {
+        guard let (sdURL, _) = resolveSDInfo(sdId: sdId) else {
             return nil
         }
 
@@ -477,9 +473,8 @@ final class MediaStorage: Sendable {
     ///   - itemType: "note" or "task"
     ///   - itemId: The note or task ID
     /// - Returns: Array of MediaInfo objects
-    func listMedia(itemType: String, itemId: String) -> [MediaInfo] {
-        guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-              let sdURL = activeDir.url else {
+    func listMedia(itemType: String, itemId: String, sdId: String) -> [MediaInfo] {
+        guard let (sdURL, _) = resolveSDInfo(sdId: sdId) else {
             return []
         }
 
@@ -523,7 +518,7 @@ final class MediaStorage: Sendable {
             seenAttachmentIds.insert(attachmentId)
 
             // Read metadata
-            guard let metadata = readMediaMetadata(itemType: itemType, itemId: itemId, attachmentId: attachmentId) else {
+            guard let metadata = readMediaMetadata(itemType: itemType, itemId: itemId, sdId: sdId, attachmentId: attachmentId) else {
                 continue
             }
 
@@ -553,12 +548,11 @@ final class MediaStorage: Sendable {
     ///   - mimeType: The MIME type (defaults to JPEG)
     /// - Returns: Tuple of (imageId, sdId) on success
     /// - Throws: MediaStorageError if storage fails
-    func saveLegacyMedia(_ image: UIImage, mimeType: String = "image/jpeg") throws -> (imageId: String, sdId: String) {
-        guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-              let sdURL = activeDir.url else {
+    func saveLegacyMedia(_ image: UIImage, sdId: String, mimeType: String = "image/jpeg") throws -> (imageId: String, sdId: String) {
+        guard let (sdURL, resolvedSdId) = resolveSDInfo(sdId: sdId) else {
             throw MediaStorageError.noStorageDirectory
         }
-        let sdId = activeDir.id
+        let sdId = resolvedSdId
 
         // Normalize image orientation to .up before encoding
         let normalizedImage = normalizeImageOrientation(image)
@@ -611,9 +605,8 @@ final class MediaStorage: Sendable {
     }
 
     /// Get the URL for legacy hash-based media
-    func getLegacyMediaURL(imageId: String) -> URL? {
-        guard let activeDir = StorageDirectoryManager.shared.activeDirectory,
-              let sdURL = activeDir.url else {
+    func getLegacyMediaURL(imageId: String, sdId: String) -> URL? {
+        guard let (sdURL, _) = resolveSDInfo(sdId: sdId) else {
             return nil
         }
 
@@ -631,6 +624,20 @@ final class MediaStorage: Sendable {
     }
 
     // MARK: - Helper Methods
+
+    /// Resolve the storage directory URL and ID for a given sdId.
+    /// Looks up by sdId first (correct for multi-SD); falls back to activeDirectory.
+    private func resolveSDInfo(sdId: String) -> (url: URL, id: String)? {
+        if let dir = StorageDirectoryManager.shared.getConcurrentDirectory(id: sdId),
+           let url = dir.url {
+            return (url, dir.id)
+        }
+        if let activeDir = StorageDirectoryManager.shared.activeDirectory,
+           let url = activeDir.url {
+            return (url, activeDir.id)
+        }
+        return nil
+    }
 
     /// Save metadata file for a media attachment (Phase 8)
     private func saveMetadata(_ metadata: MediaMetadata, attachmentId: String, in directory: URL) throws {

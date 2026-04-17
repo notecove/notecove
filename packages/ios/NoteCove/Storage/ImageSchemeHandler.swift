@@ -24,10 +24,10 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
     /// The URL scheme this handler responds to
     static let scheme = "notecove"
 
-    /// Thread-safe cache of the active SD URL.
+    /// Thread-safe cache of the active SD URL (used as fallback when sdId not in snapshot).
     /// Updated on the main thread; read from WKURLSchemeHandler background threads.
     private let sdURLLock = NSLock()
-    private var _cachedSDURL: URL?
+    private var _cachedActiveSDURL: URL?
     private var sdURLCancellable: AnyCancellable?
 
     private override init() {
@@ -35,21 +35,19 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
     }
 
     /// Subscribe to StorageDirectoryManager active directory changes so we can cache
-    /// the URL without blocking background threads on a DispatchQueue.main.sync call.
+    /// the active-SD URL without blocking background threads on DispatchQueue.main.sync.
     /// Must be called from the main actor (e.g., app startup).
     @MainActor
     func setupSDURLCache() {
-        // Seed with current value
         sdURLLock.lock()
-        _cachedSDURL = StorageDirectoryManager.shared.activeDirectory?.url
+        _cachedActiveSDURL = StorageDirectoryManager.shared.activeDirectory?.url
         sdURLLock.unlock()
 
-        // Keep in sync with future changes
         sdURLCancellable = StorageDirectoryManager.shared.$activeDirectory
             .sink { [weak self] activeDir in
                 guard let self else { return }
                 self.sdURLLock.lock()
-                self._cachedSDURL = activeDir?.url
+                self._cachedActiveSDURL = activeDir?.url
                 self.sdURLLock.unlock()
             }
     }
@@ -104,9 +102,9 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
 
         NSLog("[MediaSchemeHandler] Loading attachment-based media: itemType=\(itemType), sdId=\(sdId), itemId=\(itemId), attachmentId=\(attachmentId)")
 
-        // Get the storage directory URL
-        guard let storageURL = getStorageDirectoryURL() else {
-            NSLog("[MediaSchemeHandler] No active storage directory")
+        // Resolve SD URL by sdId; fall back to active SD if not found
+        guard let storageURL = getStorageDirectoryURL(sdId: sdId) else {
+            NSLog("[MediaSchemeHandler] No storage directory for sdId=\(sdId)")
             urlSchemeTask.didFailWithError(ImageSchemeError.noStorageDirectory)
             return
         }
@@ -194,9 +192,9 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
 
         NSLog("[MediaSchemeHandler] Loading legacy image: sdId=\(sdId), imageId=\(imageId)")
 
-        // Get the storage directory URL
-        guard let storageURL = getStorageDirectoryURL() else {
-            NSLog("[MediaSchemeHandler] No active storage directory")
+        // Resolve SD URL by sdId; fall back to active SD if not found
+        guard let storageURL = getStorageDirectoryURL(sdId: sdId) else {
+            NSLog("[MediaSchemeHandler] No storage directory for sdId=\(sdId)")
             urlSchemeTask.didFailWithError(ImageSchemeError.noStorageDirectory)
             return
         }
@@ -299,12 +297,17 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
 
     // MARK: - Helper Methods
 
-    /// Get the storage directory URL (thread-safe, non-blocking).
-    /// Returns the cached URL updated via setupSDURLCache().
-    private func getStorageDirectoryURL() -> URL? {
+    /// Resolve the storage directory URL for the given sdId (thread-safe, non-blocking).
+    /// Looks up the sdId in the concurrent snapshot first; falls back to the cached
+    /// active-SD URL when the sdId is not in the snapshot (e.g. stale URL, single-SD setup).
+    private func getStorageDirectoryURL(sdId: String) -> URL? {
+        if let dir = StorageDirectoryManager.shared.getConcurrentDirectory(id: sdId) {
+            return dir.url
+        }
+        // Fallback: active SD URL cached from setupSDURLCache()
         sdURLLock.lock()
         defer { sdURLLock.unlock() }
-        return _cachedSDURL
+        return _cachedActiveSDURL
     }
 
     /// Find the legacy hash-based image file in the media directory

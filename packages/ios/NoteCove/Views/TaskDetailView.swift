@@ -1024,7 +1024,7 @@ struct TaskDetailView: View {
         isEditorReady = true
         editorWebView?.evaluateJavaScript("NoteCoveEditor.setEditable(\(isEditing))") { _, _ in }
         if let webView = editorWebView {
-            NoteEditorBridge.shared.registerEditor(webView: webView, noteId: task.id)
+            NoteEditorBridge.shared.registerEditor(webView: webView, noteId: task.id, sdId: task.sdId)
         }
     }
 
@@ -1097,6 +1097,7 @@ struct TaskDetailView: View {
                     uiImage,
                     itemType: "task",
                     itemId: task.id,
+                    sdId: task.sdId,
                     originalFilename: "photo.jpg",
                     mimeType: mimeType
                 )

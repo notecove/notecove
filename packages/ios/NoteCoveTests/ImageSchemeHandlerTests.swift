@@ -124,6 +124,107 @@ final class ImageSchemeHandlerTests: XCTestCase {
         XCTAssertEqual(className, "loaded", "Image should have 'loaded' class, not '\(className)'")
     }
 
+    // MARK: - Multi-SD Image Loading Tests
+
+    /// Verifies that ImageSchemeHandler serves media from the correct storage directory
+    /// when the sdId in the notecove:// URL does not match the currently-active SD.
+    ///
+    /// Before fix: handler ignores sdId and always uses activeDirectory → image not found.
+    /// After fix: handler looks up SD by sdId → image served correctly.
+    @MainActor
+    func testImageSchemeHandlerLoadsFromNonActiveSD() async throws {
+        let fm = FileManager.default
+        let primarySDDir = fm.temporaryDirectory
+            .appendingPathComponent("PrimarySD-\(UUID().uuidString)")
+        let secondarySDDir = fm.temporaryDirectory
+            .appendingPathComponent("SecondarySD-\(UUID().uuidString)")
+
+        defer {
+            try? fm.removeItem(at: primarySDDir)
+            try? fm.removeItem(at: secondarySDDir)
+        }
+
+        let primarySDId = "primary-sd-\(UUID().uuidString)"
+        let secondarySDId = "secondary-sd-\(UUID().uuidString)"
+
+        // Build the attachment directory under the secondary SD only
+        let noteId = "testnoteabcdef1234567890"
+        let shard1 = String(noteId.prefix(1))
+        let shard2 = String(noteId.dropFirst().prefix(1))
+        let attachmentId = "attachmentIdABC0123456"
+
+        let attachmentDir = secondarySDDir
+            .appendingPathComponent("notes")
+            .appendingPathComponent(shard1)
+            .appendingPathComponent(shard2)
+            .appendingPathComponent(noteId)
+            .appendingPathComponent("attachments")
+
+        try fm.createDirectory(at: attachmentDir, withIntermediateDirectories: true)
+        try createTestJPEGData().write(to: attachmentDir.appendingPathComponent("\(attachmentId).jpg"))
+
+        // Register secondary first, then primary last (registerTestDirectory sets last one active)
+        StorageDirectoryManager.shared.registerTestDirectory(
+            at: secondarySDDir, id: secondarySDId, name: "Secondary SD")
+        StorageDirectoryManager.shared.registerTestDirectory(
+            at: primarySDDir, id: primarySDId, name: "Primary SD")
+
+        defer {
+            StorageDirectoryManager.shared.unregisterDirectory(id: primarySDId)
+            StorageDirectoryManager.shared.unregisterDirectory(id: secondarySDId)
+        }
+
+        // Seed the active-SD cache (seeds primary SD URL — not secondary)
+        ImageSchemeHandler.shared.setupSDURLCache()
+
+        // Set up WKWebView with scheme handler
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(
+            ImageSchemeHandler.shared, forURLScheme: ImageSchemeHandler.scheme)
+        let webView = WKWebView(
+            frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: configuration)
+
+        let urlStr = "notecove://media/note/\(secondarySDId)/\(noteId)/\(attachmentId)"
+        let html = """
+        <!DOCTYPE html><html><body>
+        <img id="img" src="\(urlStr)">
+        <script>
+        var img = document.getElementById('img');
+        img.dataset.status = 'pending';
+        img.onload = function() { img.dataset.status = 'loaded'; };
+        img.onerror = function() { img.dataset.status = 'error'; };
+        </script>
+        </body></html>
+        """
+
+        let navDelegate = NavigationDelegate()
+        webView.navigationDelegate = navDelegate
+        webView.loadHTMLString(html, baseURL: nil)
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            navDelegate.onFinish = { continuation.resume() }
+            navDelegate.onError = { error in continuation.resume(throwing: error) }
+        }
+
+        var imageLoaded = false
+        for _ in 0..<50 {
+            try await Task.sleep(nanoseconds: 100_000_000)
+            let status = try await webView.evaluateJavaScript("""
+                document.getElementById('img')?.dataset?.status ?? 'pending'
+            """) as? String
+            if status == "loaded" {
+                imageLoaded = true
+                break
+            } else if status == "error" {
+                break
+            }
+        }
+
+        XCTAssertTrue(
+            imageLoaded,
+            "Image in non-active SD (sdId=\(secondarySDId)) should load when handler resolves SD by sdId")
+    }
+
     // MARK: - Bundle Asset Tests
 
     /// Test that bundle assets can be loaded via notecove://bundle/... URLs

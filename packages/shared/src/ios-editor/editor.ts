@@ -74,6 +74,7 @@ import { resolveSwiftRequest } from './swift-bridge.js';
 
 // Nodes
 import { NotecoveImage } from './nodes/image.js';
+import { NotecovePDF } from './nodes/pdf.js';
 import { NotecoveBulletList } from './nodes/bullet-list.js';
 import { TriStateTaskItem } from './nodes/task-item.js';
 
@@ -262,6 +263,7 @@ export const NoteCoveEditor = {
         TableHeader,
         iOSWebLink,
         NotecoveImage,
+        NotecovePDF,
         Placeholder.configure({
           placeholder: 'Start writing...',
         }),
@@ -427,8 +429,7 @@ export const NoteCoveEditor = {
       Y.applyUpdate(ydoc, bytes, 'load');
       originalStateVector = Y.encodeStateVector(ydoc);
 
-      const isEmpty = editor.isEmpty;
-      if (isNewNote || isEmpty) {
+      if (isNewNote) {
         isLoadingNote = false;
         const initialContent =
           itemType === 'task'
