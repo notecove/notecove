@@ -192,6 +192,11 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:setBoardPosition', handleSetBoardPosition(ctx));
   ipcMain.handle('task:removeBoardPosition', handleRemoveBoardPosition(ctx));
   ipcMain.handle('task:getBoardPositions', handleGetBoardPositions(ctx));
+
+  ipcMain.on('task:opened', (_event, taskId: string) => {
+    if (!taskId || !ctx.openedEventDebouncer.shouldEmit('task', taskId)) return;
+    emitLocalEvent(ctx.eventBus, 'task.opened', { type: 'task', id: taskId }, { openSource: 'ui' });
+  });
 }
 
 /**
@@ -229,6 +234,7 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:setBoardPosition');
   ipcMain.removeHandler('task:removeBoardPosition');
   ipcMain.removeHandler('task:getBoardPositions');
+  ipcMain.removeAllListeners('task:opened');
 }
 
 // =============================================================================

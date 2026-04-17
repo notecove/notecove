@@ -6006,6 +6006,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return { success: true };
       }
 
+      const { openedEventDebouncer } = handlerContext;
+
       if (taskId) {
         // Explicit task open: verify the task exists and open in task detail view
         const task = await db.getTaskRepository().getTask(taskId);
@@ -6019,6 +6021,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
         if (createWindowFn) {
           createWindowFn({ minimal: true, taskId });
+        }
+        if (openedEventDebouncer.shouldEmit('task', taskId)) {
+          emitLocalEvent('task.opened', { type: 'task', id: taskId }, { openSource: 'cli' });
         }
         return { success: true };
       }
@@ -6050,6 +6055,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         if (createWindowFn) {
           createWindowFn({ minimal: true, taskId: noteId! });
         }
+        if (openedEventDebouncer.shouldEmit('task', noteId!)) {
+          emitLocalEvent('task.opened', { type: 'task', id: noteId! }, { openSource: 'cli' });
+        }
       } else {
         if (!isNoteAuthorized(request, note)) {
           reply.code(403).send({ error: 'Not authorized for this note' });
@@ -6062,6 +6070,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             ...(headingId && { headingId }),
             minimal: true,
           });
+        }
+        if (openedEventDebouncer.shouldEmit('note', noteId!)) {
+          emitLocalEvent('note.opened', { type: 'note', id: noteId! }, { openSource: 'cli' });
         }
       }
 

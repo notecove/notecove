@@ -44,6 +44,7 @@ function makeCtx(
     discoverImageAcrossSDs: jest.fn() as any,
     eventBus: { emit: jest.fn() } as any,
     bibTeXWatcher: { startAll: jest.fn(), stopAll: jest.fn() } as any,
+    openedEventDebouncer: { shouldEmit: jest.fn().mockReturnValue(true), clear: jest.fn() } as any,
     entitlementService: entitlementService as any,
   } as HandlerContext & { broadcastToAll: jest.Mock };
 }

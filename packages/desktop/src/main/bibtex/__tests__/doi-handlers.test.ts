@@ -52,6 +52,7 @@ function createMockContext(): HandlerContext {
       startAll: jest.fn().mockResolvedValue(undefined),
       stopAll: jest.fn().mockReturnValue(undefined),
     },
+    openedEventDebouncer: { shouldEmit: jest.fn().mockReturnValue(true), clear: jest.fn() },
     eventBus: { on: jest.fn(), emit: jest.fn() } as never,
   } as unknown as HandlerContext;
 }

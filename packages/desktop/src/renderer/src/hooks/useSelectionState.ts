@@ -455,6 +455,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setSelectedNoteId(noteId);
     if (noteId) {
       setSelectedTaskId(null);
+      window.electronAPI.note.signalOpened(noteId);
     }
   }, []);
 
@@ -462,6 +463,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setSelectedTaskId(taskId);
     if (taskId) {
       setSelectedNoteId(null);
+      window.electronAPI.task.signalOpened(taskId);
     }
   }, []);
 

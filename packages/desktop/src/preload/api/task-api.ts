@@ -425,4 +425,9 @@ export const taskApi = {
       ipcRenderer.removeListener('task:boardPositionRemoved', listener);
     };
   },
+
+  /** Fire-and-forget signal that a task was opened in the UI. Drives task.opened event. */
+  signalOpened: (taskId: string): void => {
+    ipcRenderer.send('task:opened', taskId);
+  },
 };

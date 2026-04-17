@@ -318,6 +318,8 @@ declare global {
           callback: (data: { noteId: string; modified: number }) => void
         ) => () => void;
         onSyncEvent: (callback: (event: NoteSyncEvent) => void) => () => void;
+        /** Fire-and-forget signal that a note was opened in the UI. */
+        signalOpened: (noteId: string) => void;
       };
 
       history: {
@@ -1433,6 +1435,8 @@ declare global {
           projectId: string,
           boardId: string
         ) => Promise<Array<{ taskId: string; columnId: string | null; position: number }>>;
+        /** Fire-and-forget signal that a task was opened in the UI. */
+        signalOpened: (taskId: string) => void;
       };
 
       project: {

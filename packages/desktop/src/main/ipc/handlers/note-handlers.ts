@@ -54,6 +54,11 @@ export function registerNoteHandlers(ctx: HandlerContext): void {
   ipcMain.handle('note:restore', handleRestoreNote(ctx));
   ipcMain.handle('note:permanentDelete', handlePermanentDeleteNote(ctx));
   ipcMain.handle('note:emptyTrash', handleEmptyTrash(ctx));
+
+  ipcMain.on('note:opened', (_event, noteId: string) => {
+    if (!noteId || !ctx.openedEventDebouncer.shouldEmit('note', noteId)) return;
+    emitLocalEvent(ctx.eventBus, 'note.opened', { type: 'note', id: noteId }, { openSource: 'ui' });
+  });
 }
 
 /**
@@ -65,6 +70,7 @@ export function unregisterNoteHandlers(): void {
     clearTimeout(timer);
   }
   embeddingDebounceTimers.clear();
+  ipcMain.removeAllListeners('note:opened');
   ipcMain.removeHandler('note:load');
   ipcMain.removeHandler('note:loadAndGetState');
   ipcMain.removeHandler('note:unload');

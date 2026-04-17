@@ -782,6 +782,8 @@ export function getRegisteredChannels(): string[] {
 export function createMockIpcMain(): {
   handle: jest.Mock;
   removeHandler: jest.Mock;
+  on: jest.Mock;
+  removeAllListeners: jest.Mock;
 } {
   return {
     handle: jest.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
@@ -790,6 +792,8 @@ export function createMockIpcMain(): {
     removeHandler: jest.fn((channel: string) => {
       handlerRegistry.delete(channel);
     }),
+    on: jest.fn(),
+    removeAllListeners: jest.fn(),
   };
 }
 

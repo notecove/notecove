@@ -72,6 +72,10 @@ describe('Feature Flag Handlers', () => {
         startAll: jest.fn().mockResolvedValue(undefined),
         stopAll: jest.fn().mockReturnValue(undefined),
       } as any,
+      openedEventDebouncer: {
+        shouldEmit: jest.fn().mockReturnValue(true),
+        clear: jest.fn(),
+      } as any,
     };
 
     // Capture registered handlers

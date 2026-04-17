@@ -22,6 +22,7 @@ import type { SemanticSearchService } from '../../services/semantic-search';
 import type { EmbeddingIndexer } from '../../services/embedding-indexer';
 import type { CreateWindowOptions as WindowManagerCreateOptions } from '../../window-manager';
 import type { EventBus } from '../../events/event-bus';
+import type { OpenedEventDebouncer } from '../../events/opened-event-debouncer';
 import type { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
 import type { DesktopEntitlementService } from '../../entitlements/desktop-entitlement-service';
 
@@ -168,4 +169,11 @@ export interface HandlerContext extends HandlerDependencies {
    * BibTeX watcher service — watches .bib files and triggers import/export
    */
   bibTeXWatcher: BibTeXWatcherService;
+
+  /**
+   * Debouncer for note.opened / task.opened events — shared between the IPC
+   * handler (UI opens) and the CLI /cli/open endpoint so both paths respect
+   * the 5-minute window.
+   */
+  openedEventDebouncer: OpenedEventDebouncer;
 }

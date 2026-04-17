@@ -74,6 +74,7 @@ function createMockContext(rowsOrOpts: Record<string, unknown>[] | MockContextOp
       startAll: jest.fn().mockResolvedValue(undefined),
       stopAll: jest.fn().mockReturnValue(undefined),
     },
+    openedEventDebouncer: { shouldEmit: jest.fn().mockReturnValue(true), clear: jest.fn() },
     ...(entitlementService ? { entitlementService } : {}),
   } as unknown as HandlerContext;
 

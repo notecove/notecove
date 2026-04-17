@@ -10,6 +10,7 @@ import type { HandlerContext, HandlerDependencies } from './types';
 import { EventBus } from '../../events/event-bus';
 import { EventLogSink } from '../../events/event-log-sink';
 import { EventLogRepository } from '../../database/event-log-repository';
+import { OpenedEventDebouncer } from '../../events/opened-event-debouncer';
 import {
   isValidImageId,
   ImageStorage,
@@ -117,6 +118,8 @@ export class IPCHandlers {
     const eventLogRepo = new EventLogRepository(deps.database.getAdapter());
     new EventLogSink(eventLogRepo).subscribe(eventBus);
 
+    const openedEventDebouncer = new OpenedEventDebouncer();
+
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
     this.ctx = {
@@ -129,6 +132,7 @@ export class IPCHandlers {
       embeddingIndexer,
       semanticSearchService,
       bibTeXWatcher,
+      openedEventDebouncer,
     } as HandlerContext;
 
     // Register all handlers

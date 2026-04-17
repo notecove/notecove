@@ -103,6 +103,8 @@ function buildMockContext(
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
     createWindowFn,
+    openedEventDebouncer: { shouldEmit: jest.fn().mockReturnValue(true), clear: jest.fn() },
+    eventBus: { emit: jest.fn(), on: jest.fn() },
   } as unknown as HandlerContext;
 
   return { ctx, createWindowFn, taskRepo, noteRepo };
