@@ -215,6 +215,9 @@ const mockElectronAPI = {
     onSemanticIndexStatus: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onViewActivityLog: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onPrint: jest.fn(() => () => {
       /* unsubscribe */
     }),

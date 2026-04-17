@@ -778,6 +778,17 @@ export function createMenu(deps: MenuDependencies): void {
                 }
               },
             },
+            {
+              label: 'Activity Log...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:viewActivityLog');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:viewActivityLog');
+                }
+              },
+            },
           ],
         },
         { type: 'separator' as const },

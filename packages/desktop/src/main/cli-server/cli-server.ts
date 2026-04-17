@@ -81,6 +81,7 @@ import {
   buildCommentBlock,
   type ResolvedThread,
 } from './comment-position.js';
+import { EventLogRepository, type EventLogFilter } from '../database/event-log-repository.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -7231,6 +7232,71 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
   });
+
+  // ── Activity Log endpoints ───────────────────────────────────────────────
+
+  fastify.get<{
+    Querystring: {
+      limit?: string;
+      type?: string;
+      typePattern?: string;
+      itemType?: string;
+      itemId?: string;
+      since?: string;
+      until?: string;
+      source?: string;
+    };
+  }>('/cli/activity-log/search', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const db = handlerContext.database as SqliteDatabase;
+    const repo = new EventLogRepository(db.getAdapter());
+    const q = request.query;
+    const filter: EventLogFilter = {
+      limit: q.limit !== undefined ? parseInt(q.limit, 10) : 100,
+    };
+    if (q.type) filter.type = q.type;
+    if (q.typePattern) filter.typePattern = q.typePattern;
+    if (q.itemType) filter.itemType = q.itemType;
+    if (q.itemId) filter.itemId = q.itemId;
+    if (q.source === 'local' || q.source === 'sync') filter.source = q.source;
+    if (q.since !== undefined) filter.since = parseInt(q.since, 10);
+    if (q.until !== undefined) filter.until = parseInt(q.until, 10);
+    const events = await repo.query(filter);
+    return { events };
+  });
+
+  fastify.get('/cli/activity-log/stats', async (_request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const db = handlerContext.database as SqliteDatabase;
+    const repo = new EventLogRepository(db.getAdapter());
+    const stats = await repo.getStats();
+    return stats;
+  });
+
+  fastify.post<{ Body: { before?: unknown } }>(
+    '/cli/activity-log/purge',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+      const { before } = request.body ?? {};
+      if (before === undefined || typeof before !== 'number') {
+        reply.code(400).send({ error: '"before" must be a number (timestamp in ms)' });
+        return;
+      }
+      const db = handlerContext.database as SqliteDatabase;
+      const repo = new EventLogRepository(db.getAdapter());
+      const result = await repo.purgeBefore(before);
+      return result;
+    }
+  );
 
   // Start server on Unix socket or named pipe
   // Ensure socket directory exists on Unix systems

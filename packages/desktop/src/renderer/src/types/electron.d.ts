@@ -586,6 +586,7 @@ declare global {
         onCliUninstall: (callback: () => void) => () => void;
         onCliStatus: (callback: () => void) => () => void;
         onKeyboardShortcuts: (callback: () => void) => () => void;
+        onViewActivityLog: (callback: () => void) => () => void;
         /** Enable or disable a named menu item by its id in the menu template. */
         setEnabled: (id: string, enabled: boolean) => void;
         /** Notify main process of selected item type to update "View History" label. */
@@ -1649,6 +1650,11 @@ declare global {
         deactivate: () => Promise<{ success: boolean }>;
         onChanged: (callback: (status: LicenseStatus) => void) => () => void;
       };
+
+      activityLog: {
+        query: (filter: ActivityLogFilter) => Promise<{ events: ActivityLogEvent[] }>;
+        getStats: () => Promise<ActivityLogStats>;
+      };
     };
   }
 }
@@ -1659,6 +1665,33 @@ interface LicenseStatus {
   features?: string[];
   licenseType?: string;
   expiresAt?: number | null;
+}
+
+interface ActivityLogFilter {
+  type?: string;
+  typePattern?: string;
+  itemType?: string;
+  itemId?: string;
+  source?: 'local' | 'sync';
+  since?: number;
+  until?: number;
+  limit?: number;
+  offset?: number;
+}
+
+interface ActivityLogEvent {
+  type: string;
+  source: 'local' | 'sync';
+  timestamp: string;
+  item: { type: string; id: string; slug?: string };
+  payload?: Record<string, unknown>;
+}
+
+interface ActivityLogStats {
+  totalCount: number;
+  byType: Record<string, number>;
+  oldestTimestampMs: number | null;
+  newestTimestampMs: number | null;
 }
 
 export {};

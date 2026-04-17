@@ -17,6 +17,7 @@ import { agentInstructionsCommand, AGENT_HINT } from './commands/agent-instructi
 import { importCommand } from './commands/import/index.js';
 import { recentCommand } from './commands/recent.js';
 import { eventsCommand } from './commands/events.js';
+import { activityCommand } from './commands/activity.js';
 import { setVerbose } from './utils/logger.js';
 import { setExplicitConfigPath } from './config/notecove-file.js';
 import { CLI_VERSION } from './version.js';
@@ -50,6 +51,7 @@ program.addCommand(agentInstructionsCommand);
 program.addCommand(importCommand);
 program.addCommand(recentCommand);
 program.addCommand(eventsCommand);
+program.addCommand(activityCommand);
 program.addHelpText('after', AGENT_HINT);
 
 // Set explicit config path before any command runs, so all commands use the right .notecove file.

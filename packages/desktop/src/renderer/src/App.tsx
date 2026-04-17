@@ -81,6 +81,7 @@ import { useRecentlyOpened } from './hooks/useRecentlyOpened';
 import { QuickSearchDialog } from './components/QuickSearchDialog/QuickSearchDialog';
 import { AdvancedSearchDialog } from './components/AdvancedSearchDialog/AdvancedSearchDialog';
 import { SemanticIndexStatusDialog } from './components/SemanticIndexStatusDialog/SemanticIndexStatusDialog';
+import { ActivityLogModal } from './components/ActivityLogModal/ActivityLogModal';
 import { ReferenceLibraryDialog } from './components/ReferenceLibrary/ReferenceLibraryDialog';
 import { useEntitlements } from './contexts/EntitlementsContext';
 
@@ -209,6 +210,7 @@ function App(): React.ReactElement | null {
   const [advancedSearchEditId, setAdvancedSearchEditId] = useState<string | null>(null);
   const [semanticIndexStatusOpen, setSemanticIndexStatusOpen] = useState(false);
   const [referenceLibraryOpen, setReferenceLibraryOpen] = useState(false);
+  const [activityLogOpen, setActivityLogOpen] = useState(false);
   const { recentItems, addRecentItem } = useRecentlyOpened();
 
   // Pomodoro timer notification state
@@ -263,6 +265,7 @@ function App(): React.ReactElement | null {
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
     setReferenceLibraryOpen,
+    setActivityLogOpen,
     bibtexEntitled,
   });
 
@@ -1135,6 +1138,10 @@ function App(): React.ReactElement | null {
                               <SemanticIndexStatusDialog
                                 open={semanticIndexStatusOpen}
                                 onClose={() => setSemanticIndexStatusOpen(false)}
+                              />
+                              <ActivityLogModal
+                                open={activityLogOpen}
+                                onClose={() => setActivityLogOpen(false)}
                               />
                               <ReferenceLibraryDialog
                                 open={referenceLibraryOpen}

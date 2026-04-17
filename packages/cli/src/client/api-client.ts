@@ -1160,4 +1160,45 @@ export class APIClient {
   async removeTaskHistoryTag(taskId: string, tagId: string): Promise<{ success: boolean }> {
     return this.request('DELETE', `/cli/tasks/${taskId}/history/tags/${tagId}`);
   }
+
+  async searchActivityLog(
+    opts: {
+      limit?: number;
+      type?: string;
+      typePattern?: string;
+      itemType?: string;
+      itemId?: string;
+      since?: number;
+      until?: number;
+      source?: 'local' | 'sync';
+    } = {}
+  ): Promise<{ events: Array<Record<string, unknown>> }> {
+    const params = new URLSearchParams();
+    if (opts.limit !== undefined) params.set('limit', String(opts.limit));
+    if (opts.type) params.set('type', opts.type);
+    if (opts.typePattern) params.set('typePattern', opts.typePattern);
+    if (opts.itemType) params.set('itemType', opts.itemType);
+    if (opts.itemId) params.set('itemId', opts.itemId);
+    if (opts.since !== undefined) params.set('since', String(opts.since));
+    if (opts.until !== undefined) params.set('until', String(opts.until));
+    if (opts.source) params.set('source', opts.source);
+    const query = params.toString();
+    return this.request(
+      'GET',
+      query ? `/cli/activity-log/search?${query}` : '/cli/activity-log/search'
+    );
+  }
+
+  async getActivityLogStats(): Promise<{
+    totalCount: number;
+    byType: Record<string, number>;
+    oldestTimestampMs: number | null;
+    newestTimestampMs: number | null;
+  }> {
+    return this.request('GET', '/cli/activity-log/stats');
+  }
+
+  async purgeActivityLog(before: number): Promise<{ deleted: number }> {
+    return this.request('POST', '/cli/activity-log/purge', { before });
+  }
 }

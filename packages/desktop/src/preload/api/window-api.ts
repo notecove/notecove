@@ -542,6 +542,15 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:keyboardShortcuts', listener);
     };
   },
+  onViewActivityLog: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:viewActivityLog', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:viewActivityLog', listener);
+    };
+  },
   /** Enable or disable a named menu item (by its `id` in the menu template). */
   setEnabled: (id: string, enabled: boolean): void => {
     ipcRenderer.send('menu:setEnabled', id, enabled);

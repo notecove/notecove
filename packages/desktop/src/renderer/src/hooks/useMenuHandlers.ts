@@ -32,6 +32,7 @@ interface MenuHandlerDeps {
   setAdvancedSearchEditId: Dispatch<SetStateAction<string | null>>;
   setSemanticIndexStatusOpen: Dispatch<SetStateAction<boolean>>;
   setReferenceLibraryOpen: Dispatch<SetStateAction<boolean>>;
+  setActivityLogOpen: Dispatch<SetStateAction<boolean>>;
   bibtexEntitled: boolean;
 }
 
@@ -60,6 +61,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
     setReferenceLibraryOpen,
+    setActivityLogOpen,
     bibtexEntitled,
   } = deps;
 
@@ -404,6 +406,11 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setSemanticIndexStatusOpen(true);
     });
 
+    // Activity Log
+    const cleanupActivityLog = window.electronAPI.menu.onViewActivityLog(() => {
+      setActivityLogOpen(true);
+    });
+
     // CLI Integration
     const cleanupCliInstall = window.electronAPI.menu.onCliInstall(() => {
       setCliDialogMode('install');
@@ -474,6 +481,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupPresent();
       cleanupAdvancedSearch();
       cleanupSemanticIndexStatus();
+      cleanupActivityLog();
     };
   }, [
     setSearchPanelOpen,
@@ -491,5 +499,6 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setAdvancedSearchOpen,
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
+    setActivityLogOpen,
   ]);
 }
