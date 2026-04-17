@@ -1,14 +1,32 @@
 import SwiftUI
 
+/// Returns the threads to display given the current filter state.
+/// Extracted as a pure function for testability (no SwiftUI dependency).
+func filterCommentThreads(_ threads: [CommentThread], filteredId: String?, showAll: Bool) -> [CommentThread] {
+    guard let filteredId, !showAll else { return threads }
+    return threads.filter { $0.id == filteredId }
+}
+
 /// A panel view for displaying and managing comments on a note or task
 struct CommentPanelView: View {
     let noteId: String
     let sdId: String
     let itemType: String  // "note" or "task" — determines load and save routing
+    /// When set, the panel opens filtered to show only this thread's comment.
+    /// User can tap "Show all comments" to clear the filter.
+    var filteredThreadId: String? = nil
+    /// Optional callback for "Go to anchor" — only provided when itemType == "note".
+    /// Passes the thread ID so the editor can find the comment mark span by data-thread-id.
+    var onGoToAnchor: ((String) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var threads: [CommentThread] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var showAllOverride = false
+
+    private var displayedThreads: [CommentThread] {
+        filterCommentThreads(threads, filteredId: filteredThreadId, showAll: showAllOverride)
+    }
 
     var body: some View {
         NavigationStack {
@@ -22,21 +40,22 @@ struct CommentPanelView: View {
                     } description: {
                         Text(error)
                     }
-                } else if threads.isEmpty {
+                } else if displayedThreads.isEmpty && threads.isEmpty {
                     ContentUnavailableView {
                         Label("No Comments", systemImage: "bubble.left.and.text.bubble.right")
                     } description: {
                         Text("Select text in the editor and tap the comment button to add a comment.")
                     }
                 } else {
-                    List(threads) { thread in
+                    List(displayedThreads) { thread in
                         CommentThreadRow(
                             thread: thread,
                             noteId: noteId,
                             sdId: sdId,
                             itemType: itemType,
                             onResolveToggle: { Task { await resolveThread(thread) } },
-                            onDelete: { Task { await deleteThread(thread) } }
+                            onDelete: { Task { await deleteThread(thread) } },
+                            onGoToAnchor: onGoToAnchor
                         )
                     }
                     .listStyle(.insetGrouped)
@@ -45,6 +64,14 @@ struct CommentPanelView: View {
             .navigationTitle("Comments")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if filteredThreadId != nil && !showAllOverride {
+                    ToolbarItem(placement: .principal) {
+                        Button("Show all comments") {
+                            showAllOverride = true
+                        }
+                        .font(.subheadline)
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") {
                         dismiss()
@@ -154,6 +181,8 @@ struct CommentThreadRow: View {
     let itemType: String  // "note" or "task" — determines save routing for replies
     let onResolveToggle: () -> Void
     let onDelete: () -> Void
+    /// When provided (notes only), shows a "Go to anchor" button that calls back with the thread ID.
+    var onGoToAnchor: ((String) -> Void)? = nil
 
     @State private var replies: [CommentReply] = []
     @State private var showReplies = false
@@ -192,7 +221,7 @@ struct CommentThreadRow: View {
 
             // Original text quote
             if !thread.originalText.isEmpty {
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     Rectangle()
                         .fill(Color.accentColor)
                         .frame(width: 3)
@@ -200,7 +229,7 @@ struct CommentThreadRow: View {
                     Text(thread.originalText)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 4)
             }
@@ -209,10 +238,11 @@ struct CommentThreadRow: View {
             if !thread.content.isEmpty {
                 Text(thread.content)
                     .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Actions
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 Button {
                     withAnimation {
                         showReplies.toggle()
@@ -222,28 +252,38 @@ struct CommentThreadRow: View {
                     }
                 } label: {
                     Label(
-                        replies.isEmpty ? "Reply" : "\(replies.count) \(replies.count == 1 ? "Reply" : "Replies")",
+                        replies.isEmpty ? "Reply" : "\(replies.count)",
                         systemImage: "bubble.left"
                     )
                     .font(.caption)
                 }
-                .buttonStyle(.bordered)
-                .tint(.secondary)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
                 .accessibilityLabel(replies.isEmpty ? "Reply to comment" : "\(replies.count) \(replies.count == 1 ? "reply" : "replies"), double tap to \(showReplies ? "hide" : "show")")
 
                 Button {
                     onResolveToggle()
                 } label: {
-                    Label(
-                        thread.resolved ? "Reopen" : "Resolve",
-                        systemImage: thread.resolved ? "arrow.uturn.backward" : "checkmark"
-                    )
-                    .font(.caption)
+                    Image(systemName: thread.resolved ? "arrow.uturn.backward" : "checkmark.circle")
+                        .font(.body)
                 }
-                .buttonStyle(.bordered)
-                .tint(thread.resolved ? .orange : .green)
+                .buttonStyle(.borderless)
+                .foregroundStyle(thread.resolved ? .orange : .green)
                 .accessibilityLabel(thread.resolved ? "Reopen comment" : "Resolve comment")
                 .accessibilityHint(thread.resolved ? "Double tap to reopen this comment thread" : "Double tap to mark this comment thread as resolved")
+
+                if let onGoToAnchor {
+                    Button {
+                        onGoToAnchor(thread.id)
+                    } label: {
+                        Image(systemName: "scope")
+                            .font(.body)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.blue)
+                    .accessibilityLabel("Go to anchor")
+                    .accessibilityHint("Double tap to scroll the editor to where this comment is anchored")
+                }
 
                 Spacer()
 
@@ -256,6 +296,7 @@ struct CommentThreadRow: View {
                     .accessibilityLabel("Delete comment")
                 } label: {
                     Image(systemName: "ellipsis")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityLabel("Comment options")
