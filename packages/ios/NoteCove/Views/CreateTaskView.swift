@@ -248,6 +248,7 @@ struct CreateTaskView: View {
                 } else if let firstState = project.states.first(where: { !$0.isTerminal }) {
                     try await taskBridge.updateTaskState(taskId: taskId, sdId: activeSD.id, stateId: firstState.id)
                 }
+                NotificationCenter.default.post(name: .taskDidUpdate, object: nil, userInfo: ["taskId": taskId])
 
                 // Close the task
                 await taskBridge.closeTask(taskId: taskId)

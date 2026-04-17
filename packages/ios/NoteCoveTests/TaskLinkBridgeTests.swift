@@ -1,5 +1,21 @@
 import XCTest
+import WebKit
 @testable import NoteCove
+
+// MARK: - WKWebViewSpy
+
+/// Captures evaluateJavaScript calls for test assertions.
+@MainActor
+final class WKWebViewSpy: WKWebView {
+    var capturedJavaScript: [String] = []
+
+    override func evaluateJavaScript(_ javaScriptString: String, completionHandler: ((Any?, Error?) -> Void)?) {
+        capturedJavaScript.append(javaScriptString)
+        completionHandler?(nil, nil)
+    }
+}
+
+// MARK: - TaskLinkBridgeTests
 
 /// Tests for task link bridge data resolution.
 /// Verifies that getTask + getProjectStates produce the data needed for
@@ -189,6 +205,49 @@ final class TaskLinkBridgeTests: XCTestCase {
         XCTAssertNotNil(resolvedState,
             "With states loaded, resolveState must return a non-nil StateConfig so the badge is shown")
         XCTAssertEqual(resolvedState?.name, "To Do")
+    }
+
+    /// Regression test for NOTE-9sm: task chip state doesn't live-update in notes.
+    ///
+    /// When .taskDidUpdate is posted (e.g. after KanbanBoardView changes state),
+    /// NoteEditorBridge must fetch fresh state from DB and push updateTaskLinkState JS.
+    func testTaskDidUpdateNotification_pushesJSWithNewState() async throws {
+        let states = [
+            StateConfig(id: "state-todo", name: "To Do", color: "#3B82F6", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "state-done", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 1)
+        ]
+        try createProjectWithStates(id: "proj-live", slugPrefix: "LIV", states: states)
+        try createTask(
+            id: "task-live",
+            title: "Live update task",
+            projectId: "proj-live",
+            stateId: "state-todo",
+            slugShort: "LIV-001",
+            slugFull: "LIV-001:aaa"
+        )
+
+        let spy = WKWebViewSpy()
+        NoteEditorBridge.shared.registerEditor(webView: spy, noteId: "note-test")
+        defer { NoteEditorBridge.shared.unregisterEditor() }
+
+        // Simulate state change written to DB (e.g. by KanbanBoardView or TaskDetailView)
+        try DatabaseManager.shared.updateTaskState(id: "task-live", stateId: "state-done")
+
+        // Post the notification that KanbanBoardView (after fix) will post
+        NotificationCenter.default.post(
+            name: .taskDidUpdate,
+            object: nil,
+            userInfo: ["taskId": "task-live"]
+        )
+
+        // Allow async bridge handling to run
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        let jsCall = spy.capturedJavaScript.first(where: { $0.contains("updateTaskLinkState") })
+        XCTAssertNotNil(jsCall, "Bridge must call updateTaskLinkState after .taskDidUpdate notification")
+        XCTAssertTrue(jsCall?.contains("#10B981") == true, "JS must contain the new state color")
+        XCTAssertTrue(jsCall?.contains("Done") == true, "JS must contain the new state name")
+        XCTAssertTrue(jsCall?.contains("task-live") == true, "JS must include the task ID")
     }
 
     func testGetTaskLinkData_multipleTasksInProject() throws {

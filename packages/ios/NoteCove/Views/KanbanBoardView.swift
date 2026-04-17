@@ -460,6 +460,7 @@ struct KanbanBoardView: View {
                     try await taskBridge.initialize()
                 }
                 try await taskBridge.updateTaskState(taskId: taskId, sdId: project.sdId, stateId: toStateId)
+                NotificationCenter.default.post(name: .taskDidUpdate, object: nil, userInfo: ["taskId": taskId])
             } catch {
                 NSLog("[KanbanBoardView] Error updating task state: \(error)")
             }
