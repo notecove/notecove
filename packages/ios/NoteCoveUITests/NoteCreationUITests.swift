@@ -30,7 +30,7 @@ final class NoteCreationUITests: XCTestCase {
         navigateToSidebar(app: app)
 
         // Ensure "All Notes" is selected (tap it if visible)
-        let allNotesItem = app.staticTexts["All Notes"]
+        let allNotesItem = app.staticTexts["All Notes and Tasks"]
         if allNotesItem.waitForExistence(timeout: 3) {
             allNotesItem.tap()
         }
@@ -137,7 +137,7 @@ final class NoteCreationUITests: XCTestCase {
         try completeOnboarding(app: app)
         navigateToSidebar(app: app)
 
-        let allNotesItem = app.staticTexts["All Notes"]
+        let allNotesItem = app.staticTexts["All Notes and Tasks"]
         if allNotesItem.waitForExistence(timeout: 3) {
             allNotesItem.tap()
         }

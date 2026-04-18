@@ -63,11 +63,11 @@ final class NoteMoveUITests: XCTestCase {
         )
         moveButton.tap()
 
-        // The picker sheet should appear with the "All Notes" root option pre-populated
-        let allNotesOption = app.buttons["All Notes"]
+        // The picker sheet should appear with the "All Notes and Tasks" root option pre-populated
+        let allNotesOption = app.buttons["All Notes and Tasks"]
         XCTAssertTrue(
             allNotesOption.waitForExistence(timeout: 3),
-            "Picker must show 'All Notes' option immediately (pre-populated from FolderStore)"
+            "Picker must show 'All Notes and Tasks' option immediately (pre-populated from FolderStore)"
         )
 
         // Dismiss
@@ -130,13 +130,13 @@ final class NoteMoveUITests: XCTestCase {
         moveButton.tap()
 
         // Bug #1 fix: the picker sheet must now appear (previously nothing happened)
-        let allNotesOption = app.buttons["All Notes"]
+        let allNotesOption = app.buttons["All Notes and Tasks"]
         XCTAssertTrue(
             allNotesOption.waitForExistence(timeout: 5),
             "Move-to-folder picker must open from note editor (Bug #1 fix)"
         )
 
-        // Select "All Notes" (move note to root)
+        // Select "All Notes and Tasks" (move note to root)
         allNotesOption.tap()
 
         // Verify the note is still visible (not deleted) and breadcrumb has changed
@@ -150,7 +150,7 @@ final class NoteMoveUITests: XCTestCase {
     // MARK: - Helpers
 
     private func navigateToFolderSidebar(app: XCUIApplication) {
-        let allNotesNavBar = app.navigationBars["All Notes"]
+        let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
         if allNotesNavBar.waitForExistence(timeout: 3) {
             let backButton = allNotesNavBar.buttons.firstMatch
             if backButton.exists {

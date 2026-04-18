@@ -37,8 +37,8 @@ final class TaskTrackingUITests: XCTestCase {
             throw XCTSkip("Test requires a configured storage directory")
         }
 
-        // Wait for sidebar to appear (check for "All Notes" or "Folders" text)
-        let sidebar = app.staticTexts["All Notes"]
+        // Wait for sidebar to appear (check for "All Notes and Tasks" or "Folders" text)
+        let sidebar = app.staticTexts["All Notes and Tasks"]
         if !sidebar.waitForExistence(timeout: 5) {
             // Try checking for Folders navigation title
             let foldersNav = app.navigationBars["Folders"]
@@ -2345,8 +2345,8 @@ final class TaskTrackingUITests: XCTestCase {
             sleep(1)
         }
 
-        // Wait for sidebar to appear (All Notes is always visible in the sidebar)
-        guard app.staticTexts["All Notes"].waitForExistence(timeout: 5) else {
+        // Wait for sidebar to appear ("All Notes and Tasks" is always visible in the sidebar)
+        guard app.staticTexts["All Notes and Tasks"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Sidebar did not appear")
         }
 
@@ -2389,7 +2389,7 @@ final class TaskTrackingUITests: XCTestCase {
             sleep(1)
         }
 
-        guard app.staticTexts["All Notes"].waitForExistence(timeout: 5) else {
+        guard app.staticTexts["All Notes and Tasks"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Sidebar did not appear")
         }
 
@@ -2577,5 +2577,121 @@ final class TaskTrackingUITests: XCTestCase {
             taskText.waitForExistence(timeout: 5),
             "Newly created task '\(taskTitle)' should appear on the board without navigating away"
         )
+    }
+
+    // MARK: - Note List Rename + New Task Button Tests
+
+    /// Verify the sidebar shows "All Notes and Tasks" (not "All Notes").
+    func testSidebarShowsAllNotesAndTasks() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Test requires a configured storage directory")
+        }
+
+        let backButton = app.buttons["BackButton"]
+        if backButton.waitForExistence(timeout: 3) {
+            backButton.tap()
+            sleep(1)
+        }
+
+        XCTAssertTrue(
+            app.staticTexts["All Notes and Tasks"].waitForExistence(timeout: 5),
+            "Sidebar should show 'All Notes and Tasks' instead of 'All Notes'"
+        )
+    }
+
+    /// Verify the "New Task" button is visible in the note list toolbar (normal view).
+    func testNewTaskButtonExistsInNoteListToolbar() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Test requires a configured storage directory")
+        }
+
+        let backButton = app.buttons["BackButton"]
+        if backButton.waitForExistence(timeout: 3) {
+            backButton.tap()
+            sleep(1)
+        }
+
+        guard app.staticTexts["All Notes and Tasks"].waitForExistence(timeout: 5) else {
+            throw XCTSkip("Sidebar did not appear")
+        }
+
+        app.staticTexts["All Notes and Tasks"].tap()
+        sleep(1)
+
+        XCTAssertTrue(
+            app.buttons["New Task"].waitForExistence(timeout: 5),
+            "New Task button should appear in the note list toolbar"
+        )
+    }
+
+    /// Verify the "New Task" button is absent in the "Recently Deleted" view.
+    func testNewTaskButtonAbsentInRecentlyDeleted() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Test requires a configured storage directory")
+        }
+
+        let backButton = app.buttons["BackButton"]
+        if backButton.waitForExistence(timeout: 3) {
+            backButton.tap()
+            sleep(1)
+        }
+
+        guard app.staticTexts["Recently Deleted"].waitForExistence(timeout: 5) else {
+            throw XCTSkip("Recently Deleted not found in sidebar")
+        }
+
+        app.staticTexts["Recently Deleted"].tap()
+        sleep(1)
+
+        XCTAssertFalse(
+            app.buttons["New Task"].exists,
+            "New Task button should not appear in the Recently Deleted view"
+        )
+    }
+
+    /// Verify tapping "New Task" in the note list toolbar opens a sheet.
+    func testNewTaskButtonOpensSheet() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Test requires a configured storage directory")
+        }
+
+        let backButton = app.buttons["BackButton"]
+        if backButton.waitForExistence(timeout: 3) {
+            backButton.tap()
+            sleep(1)
+        }
+
+        guard app.staticTexts["All Notes and Tasks"].waitForExistence(timeout: 5) else {
+            throw XCTSkip("Sidebar did not appear")
+        }
+
+        app.staticTexts["All Notes and Tasks"].tap()
+        sleep(1)
+
+        guard app.buttons["New Task"].waitForExistence(timeout: 5) else {
+            throw XCTSkip("New Task button not found")
+        }
+
+        app.buttons["New Task"].tap()
+        sleep(1)
+
+        // Either a project picker dialog or CreateTaskView sheet should appear.
+        // We look for any sheet-like element: a "Cancel" button or the task title field.
+        let cancelButton = app.buttons["Cancel"]
+        let titleField = app.textFields.firstMatch
+        let sheetAppeared = cancelButton.waitForExistence(timeout: 3) || titleField.waitForExistence(timeout: 3)
+        XCTAssertTrue(sheetAppeared, "Tapping New Task should open a sheet (project picker or task creation)")
     }
 }

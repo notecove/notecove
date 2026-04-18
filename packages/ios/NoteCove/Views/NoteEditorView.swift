@@ -1008,7 +1008,7 @@ struct NoteEditorView: View {
                    let folder = availableFolders.first(where: { $0.id == folderId }) {
                     destinationName = folder.name
                 } else {
-                    destinationName = "All Notes"
+                    destinationName = "All Notes and Tasks"
                 }
 
                 // Rebuild breadcrumb with new folder

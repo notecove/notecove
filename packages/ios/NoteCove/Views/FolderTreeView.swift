@@ -86,7 +86,7 @@ struct FolderTreeView: View {
     var body: some View {
         List(selection: $selection) {
             // All Notes option
-            Label("All Notes", systemImage: "tray.full")
+            Label("All Notes and Tasks", systemImage: "tray.full")
                 .tag(FolderSelection.allNotes)
 
             // Global Projects link (all SDs)

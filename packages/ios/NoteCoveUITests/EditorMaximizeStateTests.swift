@@ -25,7 +25,7 @@ final class EditorMaximizeStateTests: XCTestCase {
     }
 
     private func navigateToFolderSidebar(app: XCUIApplication) {
-        let allNotesNavBar = app.navigationBars["All Notes"]
+        let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
         if allNotesNavBar.waitForExistence(timeout: 3) {
             let backButton = allNotesNavBar.buttons.firstMatch
             if backButton.exists && backButton.isHittable {

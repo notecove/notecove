@@ -50,7 +50,7 @@ final class TypePickerUITests: XCTestCase {
     /// Navigate to the sidebar (needed on iPhone where the sidebar starts collapsed).
     private func navigateToSidebar(app: XCUIApplication) {
         // On iPhone the app opens in detail view. Tap back to get to the folder sidebar.
-        let allNotesNavBar = app.navigationBars["All Notes"]
+        let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
         if allNotesNavBar.waitForExistence(timeout: 3) {
             let backButton = allNotesNavBar.buttons.firstMatch
             if backButton.exists {

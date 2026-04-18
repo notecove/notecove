@@ -99,8 +99,8 @@ final class FolderMoveUITests: XCTestCase {
     /// On iPhone, the app starts in the note list (detail) view.
     /// Tap the "Folders" back button to navigate to the sidebar.
     private func navigateToFolderSidebar(app: XCUIApplication) {
-        // If "All Notes" nav bar is showing, we're in the detail view — go back
-        let allNotesNavBar = app.navigationBars["All Notes"]
+        // If "All Notes and Tasks" nav bar is showing, we're in the detail view — go back
+        let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
         if allNotesNavBar.waitForExistence(timeout: 3) {
             let backButton = allNotesNavBar.buttons.firstMatch
             if backButton.exists {

@@ -104,7 +104,7 @@ struct CreateTaskView: View {
                 if !folders.isEmpty {
                     Section {
                         Picker("Folder", selection: $selectedFolderId) {
-                            Text("All Notes").tag(nil as String?)
+                            Text("All Notes and Tasks").tag(nil as String?)
                             ForEach(folders, id: \.id) { folder in
                                 Text(folder.name).tag(folder.id as String?)
                             }

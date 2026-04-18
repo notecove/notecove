@@ -388,8 +388,8 @@ struct ContentView: View {
             print("[ContentView] No folder, using SD: \(sd.name)")
             return sd.name
         } else {
-            print("[ContentView] No folder and no SD, using 'All Notes'")
-            return "All Notes"
+            print("[ContentView] No folder and no SD, using 'All Notes and Tasks'")
+            return "All Notes and Tasks"
         }
     }
 

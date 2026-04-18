@@ -27,7 +27,7 @@ final class FindInNoteUITests: XCTestCase {
         try completeOnboarding(app: app)
         navigateToSidebar(app: app)
 
-        let allNotesItem = app.staticTexts["All Notes"]
+        let allNotesItem = app.staticTexts["All Notes and Tasks"]
         if allNotesItem.waitForExistence(timeout: 3) {
             allNotesItem.tap()
         }

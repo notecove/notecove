@@ -75,8 +75,8 @@ func completeOnboarding(app: XCUIApplication) throws {
 /// On iPad the sidebar is already visible; on iPhone it may be hidden behind
 /// the "All Notes" or "Folders" detail column.
 func navigateToSidebar(app: XCUIApplication) {
-    // If the "All Notes" nav bar is showing with a back button, go back to Folders
-    let allNotesNavBar = app.navigationBars["All Notes"]
+    // If the "All Notes and Tasks" nav bar is showing with a back button, go back to Folders
+    let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
     if allNotesNavBar.waitForExistence(timeout: 2) {
         let backButton = allNotesNavBar.buttons.firstMatch
         if backButton.exists && backButton.isHittable {

@@ -48,6 +48,13 @@ struct NoteListView: View {
     @State private var folderTasks: [NCTask] = []
     @State private var folderTasksCancellable: AnyDatabaseCancellable?
 
+    // New Task from note list
+    @State private var showingCreateTask = false
+    @State private var selectedProjectForTask: Project?
+    @State private var projectsForPicker: [Project] = []
+    @State private var showingProjectPicker = false
+    @State private var showingNoProjectsAlert = false
+
     // Tags filtering
     @State private var showingTagsSheet = false
 
@@ -439,6 +446,24 @@ struct NoteListView: View {
             refreshNotesFromDatabase()
             refreshSelectedNote()
         }
+        .sheet(item: $selectedProjectForTask) { project in
+            CreateTaskView(project: project) { _ in
+                selectedProjectForTask = nil
+            }
+        }
+        .confirmationDialog("Choose Project", isPresented: $showingProjectPicker, titleVisibility: .visible) {
+            ForEach(projectsForPicker) { project in
+                Button(project.name) {
+                    selectedProjectForTask = project
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("No Projects", isPresented: $showingNoProjectsAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Create a project first to add tasks.")
+        }
         .toolbar {
             // Hidden button for Cmd+F keyboard shortcut
             ToolbarItem(placement: .keyboard) {
@@ -485,8 +510,12 @@ struct NoteListView: View {
                         .disabled(displayedDeletedItems.isEmpty)
                     }
 
-                    // New Note button (hidden in Recently Deleted and Smart Folders)
+                    // New Note and New Task buttons (hidden in Recently Deleted and Smart Folders)
                     if !isViewingRecentlyDeleted && !isViewingSmartFolder {
+                        Button(action: handleNewTask) {
+                            Label("New Task", systemImage: "checklist")
+                        }
+
                         Button(action: createNewNote) {
                             Label("New Note", systemImage: "square.and.pencil")
                         }
@@ -991,6 +1020,37 @@ struct NoteListView: View {
         }
     }
 
+    private func handleNewTask() {
+        Task { @MainActor in
+            do {
+                let dbManager = DatabaseManager.shared
+                let records = try dbManager.pool.read { db in
+                    try ProjectRecord
+                        .filter(ProjectRecord.Columns.deleted == false)
+                        .filter(ProjectRecord.Columns.purged == false)
+                        .order(ProjectRecord.Columns.sortOrder.asc, ProjectRecord.Columns.modified.desc)
+                        .fetchAll(db)
+                }
+
+                if records.isEmpty {
+                    showingNoProjectsAlert = true
+                    return
+                }
+
+                let projects: [Project] = records.compactMap { try? dbManager.getFullProject(id: $0.id) }
+
+                if projects.count == 1 {
+                    selectedProjectForTask = projects[0]
+                } else {
+                    projectsForPicker = projects
+                    showingProjectPicker = true
+                }
+            } catch {
+                print("[NoteListView] Error loading projects for new task: \(error)")
+            }
+        }
+    }
+
     private func refreshNotes() async {
         // Trigger sync monitor to check for changes
         // Database observation will automatically update UI when changes are detected
@@ -1335,7 +1395,7 @@ struct FolderPickerView: View {
                 onSelect(nil)
             } label: {
                 HStack {
-                    Label("All Notes", systemImage: "tray.full")
+                    Label("All Notes and Tasks", systemImage: "tray.full")
                         .foregroundStyle(currentFolderId == nil ? .secondary : .primary)
                     Spacer()
                     if currentFolderId == nil {
