@@ -171,19 +171,15 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
   /* ------------------------------------------------------------------ */
   /* P2.1 — INV-1: every (item, source, seq) covered by pending or VC   */
   /* ------------------------------------------------------------------ */
-  it('P2.1 (INV-1, sequential): after sync, every activity entry is covered by a pending row or VC', async () => {
+  it('P2.1 (INV-1, sequential): after sync, every activity entry is covered by a pending row or successful reload', async () => {
     await fc.assert(
       fc.asyncProperty(arbMultiInstanceLogSet, async (logFiles) => {
         const persistence = new InMemoryActivitySyncPersistence();
         const mockFs = buildMockFs(logFiles);
-        const sync = new ActivitySync(
-          mockFs,
-          INSTANCE_SELF,
-          '/act',
-          SD_ID,
-          makeCallbacks(),
-          persistence
-        );
+        // Use fastPathMaxDelayMs=0 so pollAndReload times out before touching the row.
+        // This keeps rows in persistence so we can verify INV-1 purely via pending rows.
+        const callbacks = { ...makeCallbacks(), fastPathMaxDelayMs: 0 };
+        const sync = new ActivitySync(mockFs, INSTANCE_SELF, '/act', SD_ID, callbacks, persistence);
         sync.setProfileId(PROFILE_SELF);
 
         await runSync(sync);
@@ -194,12 +190,10 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
         );
 
         const tuples = allExpectedTuples(logFiles);
-        // INV-1: every tuple must appear in pending OR be "caught up" (no VC
-        // simulation here, so ALL must be in pending after first pass).
+        // INV-1: every tuple must appear in pending (reload was deferred to polling group).
         for (const t of tuples) {
           const key = `${t.itemId}\0${t.sourceInstanceId}`;
           const pendingSeq = pendingIndex.get(key);
-          // Pending row must exist with expected_sequence >= maxSeq seen in log
           if (pendingSeq === undefined || pendingSeq < t.maxSeq) {
             return false;
           }
@@ -222,13 +216,15 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
           // Shared persistence survives across "restarts" (simulates durable SQL).
           const persistence = new InMemoryActivitySyncPersistence();
           const mockFs = buildMockFs(logFiles);
+          // Use fastPathMaxDelayMs=0 so rows stay in pending across crash cycles.
+          // This lets us verify INV-2 purely via pending row presence.
           const makeSync = () => {
             const s = new ActivitySync(
               mockFs,
               INSTANCE_SELF,
               '/act',
               SD_ID,
-              makeCallbacks(),
+              { ...makeCallbacks(), fastPathMaxDelayMs: 0 },
               persistence
             );
             s.setProfileId(PROFILE_SELF);
@@ -370,46 +366,41 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
         async ({ logFiles, delivery }) => {
           const persistence = new InMemoryActivitySyncPersistence();
           const mockFs = buildMockFs(logFiles);
+
+          // Determine which noteIds are "not delivered" (any instance not delivered).
+          // reloadItem failing for a note means pollAndReload returns false → row stays.
+          const undeliveredNoteIds = new Set(
+            delivery.filter((d) => !d.delivered).map((d) => d.itemId)
+          );
+          const callbacks = {
+            ...makeCallbacks(),
+            reloadItem: jest.fn().mockImplementation(async (_type: string, noteId: string) => {
+              if (undeliveredNoteIds.has(noteId)) throw new Error('CRDT not ready');
+            }),
+          };
+
           const sync = new ActivitySync(
             mockFs,
             INSTANCE_SELF,
             '/act',
             SD_ID,
-            makeCallbacks(),
+            callbacks,
             persistence
           );
           sync.setProfileId(PROFILE_SELF);
           await runSync(sync);
 
-          // Simulate CRDT delivery for items marked as delivered.
-          // For delivered items: remove pending row (VC caught up to maxSeq).
-          // For undelivered items: do nothing (or attempt but VC still behind).
-          for (const d of delivery) {
-            if (d.delivered) {
-              persistence.removePendingRowIfCaughtUp(d.itemId, d.sourceInstanceId, d.maxSeq);
-            }
-          }
-
           const remaining = persistence.getPendingRows();
 
-          // Determine which (item, source) are fully delivered:
-          // all must be delivered (i.e. the max-sequence entry is delivered).
-          const deliveredKeys = new Set(
-            delivery.filter((d) => d.delivered).map((d) => `${d.itemId}\0${d.sourceInstanceId}`)
-          );
+          // All notes successfully reloaded iff undeliveredNoteIds is empty.
           const allTuples = allExpectedTuples(logFiles);
-          const allDelivered = allTuples.every((t) =>
-            deliveredKeys.has(`${t.itemId}\0${t.sourceInstanceId}`)
-          );
+          const allDelivered = allTuples.every((t) => !undeliveredNoteIds.has(t.itemId));
 
           if (allDelivered) {
-            // All sequences delivered — pending table must be empty.
+            // All reloads succeeded — pending table must be empty.
             if (remaining.length > 0) return false;
           } else {
-            // At least one undelivered — pending table must be non-empty.
-            // (It may have more rows than just the undelivered ones because
-            //  partial delivery of lower sequences doesn't satisfy a higher
-            //  expected_sequence. Only the max sequence gate matters.)
+            // At least one reload failed — pending table must be non-empty.
             if (remaining.length === 0) return false;
           }
 

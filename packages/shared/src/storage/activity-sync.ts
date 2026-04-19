@@ -1051,6 +1051,7 @@ export class ActivitySync {
 
         // Clear pending sequence tracking for this instance (sync succeeded)
         this.clearPendingSequence(noteId, sourceInstanceId);
+        this.persistence?.removePendingRowIfCaughtUp(noteId, sourceInstanceId, expectedSequence);
 
         return true; // Success!
       } catch (error) {

@@ -131,7 +131,7 @@ function makeCallbacks(): jest.Mocked<ActivitySyncCallbacks> {
 function makeSync(
   activityDir: string,
   db: BetterSqlite3.Database,
-  callbacks: jest.Mocked<ActivitySyncCallbacks>
+  callbacks: ActivitySyncCallbacks
 ): ActivitySync {
   const persistence = new SqliteActivitySyncPersistence(db, SD_ID);
   const fs = makeFs(activityDir);
@@ -176,8 +176,7 @@ describe('Scenario A: staggered delivery — 100 notes across restart cycles', (
     // Chunk 1 (33 notes) — first delivery
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, allNotes.slice(0, 33));
 
-    const callbacks = makeCallbacks();
-    const sync1 = makeSync(dir.path, db, callbacks);
+    const sync1 = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync1.syncFromOtherInstances();
     await sleep(10);
 
@@ -188,7 +187,7 @@ describe('Scenario A: staggered delivery — 100 notes across restart cycles', (
 
     // Chunk 2 (33 more) — file grows, simulate restart
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, allNotes.slice(0, 66));
-    const sync2 = makeSync(dir.path, db, makeCallbacks());
+    const sync2 = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync2.syncFromOtherInstances();
     await sleep(10);
 
@@ -199,7 +198,7 @@ describe('Scenario A: staggered delivery — 100 notes across restart cycles', (
 
     // Chunk 3 (remaining 34) — final delivery, second restart
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, allNotes);
-    const sync3 = makeSync(dir.path, db, makeCallbacks());
+    const sync3 = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync3.syncFromOtherInstances();
     await sleep(10);
 
@@ -217,7 +216,7 @@ describe('Scenario A: staggered delivery — 100 notes across restart cycles', (
     }));
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, allNotes);
 
-    const sync = makeSync(dir.path, db, makeCallbacks());
+    const sync = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync.syncFromOtherInstances();
     await sleep(10);
 
@@ -319,8 +318,8 @@ describe('Scenario B: hole that never fills — 1 of 10 items never arrives', ()
     }));
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, items);
 
-    // Initial sync
-    const sync1 = makeSync(dir.path, db, makeCallbacks());
+    // Initial sync — fastPathMaxDelayMs: 0 prevents pollAndReload from clearing rows
+    const sync1 = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync1.syncFromOtherInstances();
     await sleep(10);
 
@@ -348,9 +347,9 @@ describe('Scenario B: hole that never fills — 1 of 10 items never arrives', ()
       ).n
     ).toBe(1);
 
-    // 5 restart cycles — pending row must persist each time
+    // 5 restart cycles — pending row must persist each time (fastPathMaxDelayMs: 0 keeps it)
     for (let cycle = 0; cycle < 5; cycle++) {
-      const sync = makeSync(dir.path, db, makeCallbacks());
+      const sync = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
       await sync.syncFromOtherInstances(cycle === 0);
       await sleep(10);
 
@@ -377,17 +376,22 @@ describe('Scenario B: hole that never fills — 1 of 10 items never arrives', ()
     }));
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, items);
 
+    const missingIdx = 3;
     const callbacks = makeCallbacks();
+    // reloadItem throws for items[missingIdx] — pollAndReload returns false, row stays in DB
+    (callbacks.reloadItem as jest.Mock).mockImplementation(async (_type: string, id: string) => {
+      if (id === items[missingIdx]!.id) throw new Error('CRDT not ready');
+    });
     const sync = makeSync(dir.path, db, callbacks);
     await sync.syncFromOtherInstances();
     await sleep(20);
 
-    // All 10 were enqueued for reload
+    // All 10 were enqueued for reload (9 succeeded and cleared their rows; 1 failed and row persists)
     expect(callbacks.reloadItem).toHaveBeenCalledTimes(10);
 
-    // Deliver 9
+    // Rows for the 9 delivered items were already cleared by pollAndReload on success;
+    // these removePendingRowIfCaughtUp calls are no-ops (idempotent).
     const persistence = new SqliteActivitySyncPersistence(db, SD_ID);
-    const missingIdx = 3;
     for (let i = 0; i < 10; i++) {
       if (i !== missingIdx) {
         persistence.removePendingRowIfCaughtUp(items[i]!.id, INSTANCE_A, items[i]!.seq);
@@ -413,7 +417,7 @@ describe('Scenario B: hole that never fills — 1 of 10 items never arrives', ()
     }));
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, items);
 
-    const sync = makeSync(dir.path, db, makeCallbacks());
+    const sync = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync.syncFromOtherInstances();
     await sleep(10);
 
@@ -490,8 +494,11 @@ describe('Scenario C: upgrade boundary — no persistence → persistence mid-se
       ).n
     ).toBe(0);
 
-    // "Upgrade": new launch with persistence — full rescan from watermark=0
+    // "Upgrade": new launch with persistence — full rescan from watermark=0.
+    // reloadItem throws so pollAndReload returns false → rows stay in pending_item_sync,
+    // while still recording that reloadItem was called for each item.
     const callbacksNew = makeCallbacks();
+    (callbacksNew.reloadItem as jest.Mock).mockRejectedValue(new Error('CRDT not ready'));
     const syncNew = makeSync(dir.path, db, callbacksNew);
     await syncNew.syncFromOtherInstances();
     await sleep(10);
@@ -576,7 +583,7 @@ describe('Scenario D: task sync chain — partial task CRDT delivery', () => {
     }));
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, tasks);
 
-    const sync = makeSync(dir.path, db, makeCallbacks());
+    const sync = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync.syncFromOtherInstances();
     await sleep(10);
 
@@ -602,7 +609,7 @@ describe('Scenario D: task sync chain — partial task CRDT delivery', () => {
     ];
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, entries);
 
-    const sync = makeSync(dir.path, db, makeCallbacks());
+    const sync = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync.syncFromOtherInstances();
     await sleep(10);
 
@@ -630,7 +637,7 @@ describe('Scenario D: task sync chain — partial task CRDT delivery', () => {
     // Deliver in 2 chunks across restarts
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, tasks.slice(0, 25));
 
-    const sync1 = makeSync(dir.path, db, makeCallbacks());
+    const sync1 = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync1.syncFromOtherInstances();
     await sleep(10);
     expect(
@@ -643,7 +650,7 @@ describe('Scenario D: task sync chain — partial task CRDT delivery', () => {
 
     // Grow file, restart
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, tasks);
-    const sync2 = makeSync(dir.path, db, makeCallbacks());
+    const sync2 = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync2.syncFromOtherInstances();
     await sleep(10);
     expect(
@@ -684,7 +691,7 @@ describe('Scenario D: task sync chain — partial task CRDT delivery', () => {
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_A, tasksA);
     writeActivityLog(dir.path, PROFILE_A, INSTANCE_B, tasksB);
 
-    const sync = makeSync(dir.path, db, makeCallbacks());
+    const sync = makeSync(dir.path, db, { ...makeCallbacks(), fastPathMaxDelayMs: 0 });
     await sync.syncFromOtherInstances();
     await sleep(10);
 

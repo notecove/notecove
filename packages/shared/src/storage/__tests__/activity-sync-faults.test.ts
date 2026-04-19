@@ -109,8 +109,8 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     await sync2.syncFromOtherInstances();
     await sleep(10);
 
-    // Full catch-up after restart
-    expect(persistence2.getPendingRows()).toHaveLength(2);
+    // Rows cleared after successful reload; watermark advances
+    expect(persistence2.getPendingRows()).toHaveLength(0);
     expect(persistence2.getWatermark(LOG_A)?.lineCount).toBe(2);
   });
 
@@ -149,7 +149,8 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     await sync2.syncFromOtherInstances();
     await sleep(10);
 
-    expect(recording.getPendingRows()).toHaveLength(1);
+    // Row cleared after successful reload; watermark advances
+    expect(recording.getPendingRows()).toHaveLength(0);
     expect(recording.getWatermark(LOG_A)?.lineCount).toBe(1);
   });
 
@@ -165,15 +166,16 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     const logFiles = new Map([[LOG_A, body]]);
     const fs = makeFs(logFiles);
 
-    // Persistence commits successfully (no crash in SQL layer)
+    // Use fastPathMaxDelayMs=0 so pollAndReload times out (no reload attempt),
+    // leaving rows in persistence to simulate "crash before CRDT reload".
     const persistence = new InMemoryActivitySyncPersistence();
-    const sync = makeSync(fs, persistence);
+    const crashCallbacks = { ...makeCallbacks(), fastPathMaxDelayMs: 0 };
+    const sync = new ActivitySync(fs, INSTANCE_SELF, '/act', SD_ID, crashCallbacks, persistence);
+    sync.setProfileId(PROFILE_SELF);
     await sync.syncFromOtherInstances();
     await sleep(10);
 
-    // Simulate: process exits after SQL committed but before further in-memory
-    // state was used (the "polling enqueue" happens in startSyncChain which is
-    // async; we model the crash by simply not awaiting it further).
+    // SQL committed (rows + watermark present), but CRDT reload timed out.
     expect(persistence.getPendingRows()).toHaveLength(2);
     expect(persistence.getWatermark(LOG_A)?.lineCount).toBe(2);
 
@@ -189,8 +191,8 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-1', SD_ID);
     expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-2', SD_ID);
 
-    // Pending rows still present (CRDT hasn't caught up yet — no removePendingRowIfCaughtUp called)
-    expect(persistence.getPendingRows()).toHaveLength(2);
+    // Rows cleared after sync2's successful reload
+    expect(persistence.getPendingRows()).toHaveLength(0);
   });
 
   /* ------------------------------------------------------------------ */
@@ -202,14 +204,18 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     const logFiles = new Map([[LOG_A, body]]);
     const fs = makeFs(logFiles);
 
+    // Make reloadItem throw to simulate crash during CRDT load.
+    // pollAndReload returns false → row stays in persistence (no removePendingRowIfCaughtUp).
     const persistence = new InMemoryActivitySyncPersistence();
-    const sync = makeSync(fs, persistence);
+    const crashCallbacks = { ...makeCallbacks() };
+    crashCallbacks.reloadItem = jest.fn().mockRejectedValue(new Error('crash during CRDT load'));
+    const sync = new ActivitySync(fs, INSTANCE_SELF, '/act', SD_ID, crashCallbacks, persistence);
+    sync.setProfileId(PROFILE_SELF);
     await sync.syncFromOtherInstances();
     await sleep(10);
 
-    // Pending row exists
+    // Pending row persists (CRDT load failed, removePendingRowIfCaughtUp not called)
     expect(persistence.getPendingRows()).toHaveLength(1);
-    // Do NOT call removePendingRowIfCaughtUp (crash before CRDT write)
 
     // Restart — row is still present, re-seeds on startup
     const callbacks2 = makeCallbacks();
@@ -218,10 +224,9 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     await sync2.syncFromOtherInstances(true);
     await sleep(50);
 
-    // Row still pending (CRDT still not caught up)
-    expect(persistence.getPendingRows()).toHaveLength(1);
-    // Reload was retried via reloadItem
+    // Reload was retried via reloadItem; row cleared after success
     expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-1', SD_ID);
+    expect(persistence.getPendingRows()).toHaveLength(0);
   });
 
   /* ------------------------------------------------------------------ */
@@ -238,15 +243,13 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     await sync.syncFromOtherInstances();
     await sleep(10);
 
-    expect(persistence.getPendingRows()).toHaveLength(1);
+    // Row auto-cleared by pollAndReload on success (removePendingRowIfCaughtUp called internally)
+    expect(persistence.getPendingRows()).toHaveLength(0);
 
-    // Simulate: CRDT write succeeded but process exited before DELETE.
-    // On restart, the pending row is still there.
-    // The restart attempt calls removePendingRowIfCaughtUp — succeeds idempotently.
+    // removePendingRowIfCaughtUp is idempotent — calling it again is a no-op
     persistence.removePendingRowIfCaughtUp('note-1', INSTANCE_A, 1);
     expect(persistence.getPendingRows()).toHaveLength(0);
 
-    // Calling it again (as restart would) is a no-op
     persistence.removePendingRowIfCaughtUp('note-1', INSTANCE_A, 1);
     expect(persistence.getPendingRows()).toHaveLength(0);
 
