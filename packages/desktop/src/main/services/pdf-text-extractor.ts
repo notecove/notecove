@@ -24,14 +24,14 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
  */
 export const TEXT_LAYER_CHARS_PER_PAGE_THRESHOLD = 50;
 
-export interface PdfTextResult {
+interface PdfTextResult {
   /** Extracted text (may be empty string when nothing could be extracted) */
   text: string;
   /** Which extraction path was used */
   method: 'text-layer' | 'ocr' | 'none';
 }
 
-export interface ExtractPdfTextOptions {
+interface ExtractPdfTextOptions {
   /** Override process.platform for testing */
   platform?: NodeJS.Platform | string;
   /**

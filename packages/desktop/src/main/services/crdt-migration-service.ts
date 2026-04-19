@@ -186,7 +186,11 @@ export class CrdtMigrationService {
         // Use MIGRATION_CLIENT_ID so this write wins over any stale ops from X's original metadata.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (sourceDoc.doc as any).clientID = MIGRATION_CLIENT_ID;
-        sourceDoc.updateMetadata({ title: `[Moved] ${title}` });
+        // Set deleted:true so the activity log itself marks N1 as soft-deleted.
+        // Without this, if the tombstone (step 4) reaches another instance before
+        // the activity log, that instance marks N1 deleted; then the activity log
+        // arrives with deleted:false and resurrects it as active (race condition).
+        sourceDoc.updateMetadata({ title: `[Moved] ${title}`, deleted: true });
       }
       // Flush: writes activity log for X in the source SD so observers pick it up.
       await this.crdtManager.unloadNote(itemId);

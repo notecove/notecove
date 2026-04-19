@@ -38,6 +38,8 @@ export interface UseNoteSyncRefs {
   pendingUpdatesRef: MutableRefObject<Set<string>>;
   /** Timer ref for sync indicator */
   syncIndicatorTimerRef: MutableRefObject<NodeJS.Timeout | null>;
+  /** Ref to track if a remote CRDT update is being applied (prevents spurious "Untitled" title saves) */
+  isApplyingRemoteUpdateRef: MutableRefObject<boolean>;
 }
 
 /**
@@ -343,8 +345,12 @@ export function useNoteSync(
       }
 
       // Apply update from other window to our local Y.Doc with 'remote' origin
-      // This will automatically update the editor via the Collaboration extension
+      // This will automatically update the editor via the Collaboration extension.
+      // Guard isApplyingRemoteUpdateRef so TipTap's onUpdate skips title extraction
+      // while the Y.Doc state is being patched (editor.state may be transiently empty).
+      refs.isApplyingRemoteUpdateRef.current = true;
       Y.applyUpdate(yDoc, update, 'remote');
+      refs.isApplyingRemoteUpdateRef.current = false;
     };
 
     const cleanupNoteUpdate = window.electronAPI.note.onUpdated(handleNoteUpdate);

@@ -55,7 +55,7 @@ function getOcrMacosBinaryPath(): string {
  *
  * @throws if the subprocess exits with non-zero status or the binary is missing.
  */
-export async function ocrWithAppleVision(pdfPath: string): Promise<string> {
+async function ocrWithAppleVision(pdfPath: string): Promise<string> {
   const binaryPath = getOcrMacosBinaryPath();
   const { stdout } = await execFile(binaryPath, [pdfPath], {
     timeout: 120_000, // 2 minutes max
@@ -73,7 +73,7 @@ export async function ocrWithAppleVision(pdfPath: string): Promise<string> {
  * NOTE: tesseract.js is not bundled by default — install it if you need
  * Windows/Linux OCR support:  pnpm add tesseract.js
  */
-export async function ocrWithTesseract(pdfPath: string): Promise<string> {
+async function ocrWithTesseract(pdfPath: string): Promise<string> {
   // Dynamic require to avoid TypeScript module resolution errors for an optional dep
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let tesseractModule: any;

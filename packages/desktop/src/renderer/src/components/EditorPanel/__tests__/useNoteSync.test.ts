@@ -63,6 +63,7 @@ function createRefs() {
     updateHandlerRef: { current: null },
     pendingUpdatesRef: { current: new Set<string>() },
     syncIndicatorTimerRef: { current: null as NodeJS.Timeout | null },
+    isApplyingRemoteUpdateRef: { current: false },
   };
 }
 

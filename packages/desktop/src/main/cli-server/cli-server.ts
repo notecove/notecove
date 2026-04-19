@@ -4739,6 +4739,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Update content if provided
+      // Track extracted title/preview for broadcast after content update
+      let updatedContentTitle: string | undefined;
+      let updatedContentPreview: string | undefined;
       if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
         await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
         const doc = crdtManager.getDocument(noteId);
@@ -4851,13 +4854,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             }
           }
 
-          // Update content_text and content_preview
+          // Update content_text, content_preview, and title from new content
           const fullText = extractTextFromFragment(contentFragment);
           const preview = fullText.substring(0, 200);
+          const extractedContentTitle = extractTitleFromFragment(contentFragment) || 'Untitled';
 
           note.contentText = fullText;
           note.contentPreview = preview;
+          note.title = extractedContentTitle;
           note.modified = now;
+          updatedContentTitle = extractedContentTitle;
+          updatedContentPreview = preview;
           await noteRepo.upsertNote(note);
 
           await crdtManager.unloadNote(noteId);
@@ -4893,7 +4900,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
         emitLocalEvent('note.modified', { type: 'note', id: noteId }, {});
-        broadcastToAll('note.modified', { noteId });
+        console.log(
+          `[CLI PATCH] Broadcasting content update: noteId=${noteId}, updatedContentTitle=${updatedContentTitle}, now=${now}`
+        );
+        // Include title/preview so the renderer note list updates immediately.
+        // The file watcher skips own-instance activity logs, so without this broadcast
+        // the note list title would never reflect the content-derived title update.
+        broadcastToAll('note.modified', {
+          noteId,
+          ...(updatedContentTitle !== undefined && {
+            title: updatedContentTitle,
+            modified: now,
+            contentPreview: updatedContentPreview,
+          }),
+        });
+        console.log(`[CLI PATCH] Broadcast sent with title=${updatedContentTitle}`);
       }
 
       // Return updated note

@@ -50,6 +50,7 @@ final class MediaSyncHarnessTests: XCTestCase {
             image,
             itemType: "note",
             itemId: noteId,
+            sdId: testSD.sdId,
             originalFilename: "test.png"
         )
 
@@ -74,6 +75,7 @@ final class MediaSyncHarnessTests: XCTestCase {
             image,
             itemType: "note",
             itemId: noteId,
+            sdId: testSD.sdId,
             originalFilename: "test.png"
         )
 
@@ -139,6 +141,7 @@ final class MediaSyncHarnessTests: XCTestCase {
             image,
             itemType: "task",
             itemId: taskId,
+            sdId: testSD.sdId,
             originalFilename: "task-image.png"
         )
 
@@ -162,12 +165,14 @@ final class MediaSyncHarnessTests: XCTestCase {
             image,
             itemType: "note",
             itemId: noteId,
+            sdId: testSD.sdId,
             originalFilename: "test-image.png"
         )
 
         let metadata = MediaStorage.shared.readMediaMetadata(
             itemType: "note",
             itemId: noteId,
+            sdId: testSD.sdId,
             attachmentId: result.attachmentId
         )
 
@@ -188,6 +193,7 @@ final class MediaSyncHarnessTests: XCTestCase {
             image,
             itemType: "note",
             itemId: noteId,
+            sdId: testSD.sdId,
             originalFilename: "dimensioned.png"
         )
 

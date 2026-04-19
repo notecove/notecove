@@ -1,6 +1,9 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
+  ignoreDependencies: [
+    'tesseract.js', // optional dep for Windows/Linux OCR — not installed by default
+  ],
   workspaces: {
     // --- root (tools / scripts) ---------------------------------------------
     '.': {

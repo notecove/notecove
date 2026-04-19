@@ -460,6 +460,58 @@ describe('createActivitySyncCallbacks', () => {
         })
       );
     });
+
+    it('should use CRDT [Moved] title over stale DB title when tombstone arrived first', async () => {
+      // Regression: if tombstone arrives before activity log, processRemoteDeletion
+      // soft-deletes with DB title "[Moved] Untitled" (stale). Activity log then
+      // arrives with CRDT title "[Moved] Correct Title". The CRDT title must win.
+      const { context, crdtManager, database } = createMockContext();
+      const noteId = 'note-migration-race-01';
+      const sdId = 'test-sd';
+
+      // Tombstone arrived first: note is deleted with stale "[Moved] Untitled" title
+      const existingNote = {
+        id: noteId,
+        sdId,
+        title: '[Moved] Untitled',
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      };
+      database.getNote.mockResolvedValue(existingNote);
+
+      // Activity log arrives: CRDT has the correct [Moved] title (migration step 2.5)
+      const metadata = {
+        isTask: false,
+        title: '[Moved] My Real Title',
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: true,
+        pinned: false,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const realDoc = new Y.Doc();
+
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(realDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadNote(noteId, sdId);
+
+      // CRDT's "[Moved]" title must override the stale "[Moved] Untitled" DB title
+      expect(database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: noteId,
+          title: '[Moved] My Real Title',
+          deleted: true,
+        })
+      );
+    });
   });
 
   describe('reloadNote - ghost note resurrection prevention', () => {

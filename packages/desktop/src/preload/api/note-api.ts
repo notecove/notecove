@@ -384,6 +384,11 @@ export const noteApi = {
       ipcRenderer.removeListener('note:syncEvent', listener);
     };
   },
+
+  /** Fire-and-forget signal that a note was opened in the UI. Drives note.opened event. */
+  signalOpened: (noteId: string): void => {
+    ipcRenderer.send('note:opened', noteId);
+  },
 };
 
 export const historyApi = {
@@ -540,9 +545,4 @@ export const linkApi = {
     allActiveNotesCount: number;
     searchResults: Array<{ id: string; title: string }>;
   }> => ipcRenderer.invoke('link:debugNoteResolution', noteId),
-
-  /** Fire-and-forget signal that a note was opened in the UI. Drives note.opened event. */
-  signalOpened: (noteId: string): void => {
-    ipcRenderer.send('note:opened', noteId);
-  },
 };

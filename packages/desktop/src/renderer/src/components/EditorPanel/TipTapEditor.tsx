@@ -235,6 +235,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   const updateHandlerRef = useRef<((update: Uint8Array, origin: unknown) => void) | null>(null);
   // Track updates we've sent to main process so we can skip them when they bounce back
   const pendingUpdatesRef = useRef<Set<string>>(new Set());
+  // Prevents onUpdate from saving "Untitled" while a remote Y.Doc patch is being applied
+  const isApplyingRemoteUpdateRef = useRef(false);
   // Cache the active SD for synchronous access in transformPasted
   const activeSdIdRef = useRef<string | null>(null);
 
@@ -851,9 +853,11 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     },
     // Track content changes for title extraction and heading updates
     onUpdate: ({ editor }) => {
-      // Don't extract while loading a note
-      if (isLoadingRef.current) {
-        console.log('[TipTapEditor] onUpdate fired but loading flag is set, skipping');
+      // Don't extract while loading a note or applying a remote Y.Doc patch —
+      // the editor state may be transiently empty during patch application,
+      // which would produce a spurious "Untitled" title save.
+      if (isLoadingRef.current || isApplyingRemoteUpdateRef.current) {
+        console.log('[TipTapEditor] onUpdate fired but loading/remote flag is set, skipping');
         return;
       }
 
@@ -947,6 +951,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       updateHandlerRef,
       pendingUpdatesRef,
       syncIndicatorTimerRef,
+      isApplyingRemoteUpdateRef,
     }),
     [] // Refs are stable, so empty deps is fine
   );

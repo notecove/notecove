@@ -175,7 +175,7 @@ async function getTask(
   typeId: string | null;
   parentTaskId: string | null;
   stateName: string;
-  typeName: string | null;
+  typeNames: string[];
 } | null> {
   return page.evaluate(async (id: string) => {
     return (
@@ -190,7 +190,7 @@ async function getTask(
               typeId: string | null;
               parentTaskId: string | null;
               stateName: string;
-              typeName: string | null;
+              typeNames: string[];
             } | null>;
           };
         };
@@ -428,7 +428,7 @@ test.describe('Move Task to Project', () => {
 
     const taskAfter = await getTask(page, task.id);
     expect(taskAfter!.projectId).toBe(projectB.id);
-    expect(taskAfter!.typeName).toBe('Bug');
+    expect(taskAfter!.typeNames).toContain('Bug');
   });
 
   test('clears type when target has no matching type', async ({ page }) => {

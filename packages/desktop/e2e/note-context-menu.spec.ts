@@ -324,11 +324,9 @@ test.describe('Note Deletion', () => {
     await deletedNote.click({ button: 'right' });
     await waitForContextMenu(page);
     await page.locator('[role="menuitem"]:has-text("Restore")').click();
-    await waitForDialogClosed(page);
 
-    // Recently Deleted should now be empty
-    const afterRestoreCount = await deletedNotesList.locator('li').count();
-    expect(afterRestoreCount).toBe(0);
+    // Recently Deleted should now be empty (wait for UI update after restore)
+    await expect(deletedNotesList.locator('li')).toHaveCount(0, { timeout: 10000 });
 
     // Navigate back to All Notes
     const allNotes = page.locator('text=All Notes/Tasks').first();

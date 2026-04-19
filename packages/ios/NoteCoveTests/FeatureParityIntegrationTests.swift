@@ -677,7 +677,7 @@ final class FeatureParityIntegrationTests: XCTestCase {
 
         // Simulate that this note is open in editor (create a dummy WKWebView)
         let dummyWebView = WKWebView()
-        NoteEditorBridge.shared.registerEditor(webView: dummyWebView, noteId: testNoteId)
+        NoteEditorBridge.shared.registerEditor(webView: dummyWebView, noteId: testNoteId, sdId: testSdId)
 
         // Call loadNoteInfo with saveSnapshot: true but note is open in editor
         // The implementation should skip saving the snapshot

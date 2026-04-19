@@ -247,7 +247,7 @@ function createActivityPurgeCommand(): Command {
     });
 }
 
-export function createActivityCommand(): Command {
+function createActivityCommand(): Command {
   const cmd = new Command('activity').description(
     'Query, stream, and manage the persisted activity log.'
   );

@@ -468,11 +468,16 @@ export function createActivitySyncCallbacks(
           const deletedState = crdtMetadata?.deleted ?? existingNote.deleted;
 
           // When a note is soft-deleted AND staying deleted, preserve its DB title
-          // (processRemoteDeletion may have set a "[Moved] <title>" prefix).
-          // But if the note is being restored (deletedState changed to false),
-          // use the CRDT title.
+          // (processRemoteDeletion may have set a "[Moved] <title>" prefix from the
+          // tombstone, which may be more accurate than an older CRDT title).
+          // Exception: if the CRDT-derived title already has the "[Moved]" prefix
+          // (migration service wrote it in step 2.5), use the CRDT title — it
+          // contains the correct original title whereas the DB title may have been
+          // built from a stale local copy (e.g. "[Moved] Untitled").
           const titleToSave =
-            existingNote.deleted && deletedState ? existingNote.title : resolvedTitle;
+            existingNote.deleted && deletedState && !resolvedTitle.startsWith('[Moved] ')
+              ? existingNote.title
+              : resolvedTitle;
 
           // Extract headings from CRDT for DB cache (data-flow ADR compliance)
           const headings = extractHeadingsFromFragment(content);

@@ -21,11 +21,6 @@ export interface NotecoveEventItem {
  * `source` distinguishes mutations performed locally (CLI/UI) from mutations
  * that arrived via cross-instance activity-sync.
  */
-/** Payload for note.opened / task.opened events */
-export interface OpenedEventPayload {
-  openSource: 'ui' | 'cli' | 'link';
-}
-
 export interface NotecoveEvent<T extends Record<string, unknown> = Record<string, unknown>> {
   /** UUID — idempotency key */
   id: string;
@@ -44,12 +39,6 @@ export interface NotecoveEvent<T extends Record<string, unknown> = Record<string
 // ---------------------------------------------------------------------------
 // Attachment event payloads
 // ---------------------------------------------------------------------------
-
-export interface AttachmentCreatedPayload {
-  noteId: string;
-  sdId: string;
-  mimeType: string;
-}
 
 export interface AttachmentOcrCompletedPayload {
   noteId: string;

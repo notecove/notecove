@@ -227,7 +227,7 @@ final class TaskLinkBridgeTests: XCTestCase {
         )
 
         let spy = WKWebViewSpy()
-        NoteEditorBridge.shared.registerEditor(webView: spy, noteId: "note-test")
+        NoteEditorBridge.shared.registerEditor(webView: spy, noteId: "note-test", sdId: "sd-1")
         defer { NoteEditorBridge.shared.unregisterEditor() }
 
         // Simulate state change written to DB (e.g. by KanbanBoardView or TaskDetailView)
