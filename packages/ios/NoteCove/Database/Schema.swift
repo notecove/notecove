@@ -154,6 +154,7 @@ enum AppStateKey: String {
     case selectedFolderId = "selectedFolderId"
     case username = "username"
     case userHandle = "userHandle"
+    case noteScrollPositions = "noteScrollPositions"
 }
 
 // MARK: - Schema Version Record

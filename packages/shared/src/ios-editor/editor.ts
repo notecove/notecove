@@ -837,6 +837,19 @@ export const NoteCoveEditor = {
     return editor?.isEditable ?? false;
   },
 
+  /** Returns the current cursor position as a document character offset. */
+  getCursorPosition(): number {
+    return editor?.state.selection.anchor ?? 0;
+  },
+
+  /** Moves the cursor to the given document character offset, clamped to doc length. */
+  setCursorPosition(offset: number): void {
+    if (!editor) return;
+    const docSize = editor.state.doc.content.size;
+    const clamped = Math.max(0, Math.min(offset, docSize));
+    editor.commands.setTextSelection(clamped);
+  },
+
   /**
    * Enable or disable browser spellcheck on the editor's contenteditable element.
    * When disabled, red squigglies will not appear under misspelled words.

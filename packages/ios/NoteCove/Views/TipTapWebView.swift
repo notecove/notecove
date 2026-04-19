@@ -21,6 +21,7 @@ struct TipTapWebView: UIViewRepresentable {
     let onTaskLinkClicked: ((String) -> Void)?  // Called when a task link is clicked (taskId)
     let onFolderLinkClicked: ((String) -> Void)?  // Called when a folder link is clicked (folderId)
     let pendingHeadingId: String?  // Heading to scroll to after loading
+    let initialScrollOffset: CGFloat  // Saved scroll position to restore after loading (0 = top)
     let onSearchMatchUpdate: ((Int, Int) -> Void)?  // Called when search matches change (current 1-based, total)
 
     init(
@@ -42,6 +43,7 @@ struct TipTapWebView: UIViewRepresentable {
         onTaskLinkClicked: ((String) -> Void)? = nil,
         onFolderLinkClicked: ((String) -> Void)? = nil,
         pendingHeadingId: String? = nil,
+        initialScrollOffset: CGFloat = 0,
         onSearchMatchUpdate: ((Int, Int) -> Void)? = nil
     ) {
         self.noteId = noteId
@@ -62,6 +64,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.onTaskLinkClicked = onTaskLinkClicked
         self.onFolderLinkClicked = onFolderLinkClicked
         self.pendingHeadingId = pendingHeadingId
+        self.initialScrollOffset = initialScrollOffset
         self.onSearchMatchUpdate = onSearchMatchUpdate
     }
 
@@ -217,10 +220,13 @@ struct TipTapWebView: UIViewRepresentable {
                         self?.scrollToHeading(headingId: headingId)
                     }
                 } else {
-                    // Scroll to top after content loads to prevent partial scroll
-                    // Use a small delay to ensure any async rendering/scrolling has completed
+                    // Restore saved scroll position (or scroll to top if none saved).
+                    // Small delay to ensure async rendering has completed.
+                    let targetOffset = parent.initialScrollOffset
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                        self?.webView?.scrollView.setContentOffset(.zero, animated: false)
+                        self?.webView?.scrollView.setContentOffset(
+                            CGPoint(x: 0, y: targetOffset), animated: false
+                        )
                     }
                 }
 

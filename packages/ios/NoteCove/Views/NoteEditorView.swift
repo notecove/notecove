@@ -63,6 +63,8 @@ struct NoteEditorView: View {
     @State private var isWaitingForCloudDownload = false
     @State private var cloudDownloadPendingCount = 0
     @State private var cloudDownloadTask: Task<Void, Never>?
+    @StateObject private var scrollTracker = ScrollPositionTracker()
+    @State private var initialScrollOffset: CGFloat = 0
 
     init(
         note: Note,
@@ -258,6 +260,28 @@ struct NoteEditorView: View {
             // Capture state before resetting. note.id is already the NEW note;
             // oldNoteId (from onChange parameter) is the note we're leaving.
             let needsFlush = isEditorReady && editorWebView != nil
+
+            // Save scroll position for the note we're leaving.
+            if let webView = editorWebView {
+                let scrollTop = webView.scrollView.contentOffset.y
+                NoteScrollPositionManager.shared.record(noteId: oldNoteId, scrollTop: max(0, scrollTop))
+            }
+            // Capture cursor if in edit mode.
+            if isEditing, let webView = editorWebView {
+                webView.evaluateJavaScript("NoteCoveEditor.getCursorPosition()") { result, _ in
+                    if let offset = result as? Int {
+                        Task { @MainActor in
+                            NoteScrollPositionManager.shared.recordCursor(noteId: oldNoteId, cursorOffset: offset)
+                            _ = try? NoteScrollPositionManager.shared.saveNow()
+                        }
+                    }
+                }
+            } else {
+                _ = try? NoteScrollPositionManager.shared.saveNow()
+            }
+            // Tear down observers for the old note — scrollTracker.setup will re-establish for the new note.
+            scrollTracker.tearDown()
+
             // Use the note's own sdId — never activeDirectory (fixes wrong-SD write bug)
             let oldSdId = note.sdId
             // Don't close the old note here — loadNote handles save → close → load
@@ -265,6 +289,7 @@ struct NoteEditorView: View {
             NoteEditorBridge.shared.unregisterEditor()
             isEditorReady = false
             isEditing = false
+            initialScrollOffset = 0  // Reset until loadNote populates it for the new note
             displayTitle = note.title  // Update display title for new note
             currentFolderId = note.folderId  // Reset move-tracking state for new note
             loadNote(flushFirst: needsFlush, previousNoteId: oldNoteId, previousSdId: oldSdId)
@@ -275,11 +300,28 @@ struct NoteEditorView: View {
             cloudDownloadTask?.cancel()
             cloudDownloadTask = nil
 
+            // Save scroll position synchronously before the view is gone.
+            if let webView = editorWebView {
+                let scrollTop = webView.scrollView.contentOffset.y
+                NoteScrollPositionManager.shared.record(noteId: note.id, scrollTop: max(0, scrollTop))
+                _ = try? NoteScrollPositionManager.shared.saveNow()
+            }
+            scrollTracker.tearDown()
+
             // Trigger flush (fire-and-forget). The JS auto-save handler will
             // write a log file if there are pending changes. We can't await here
             // because the Coordinator (message handler) is about to be deallocated.
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in }
+                // Capture cursor position on disappear (fire-and-forget).
+                webView.evaluateJavaScript("NoteCoveEditor.getCursorPosition()") { result, _ in
+                    if let offset = result as? Int {
+                        Task { @MainActor in
+                            NoteScrollPositionManager.shared.recordCursor(noteId: note.id, cursorOffset: offset)
+                            _ = try? NoteScrollPositionManager.shared.saveNow()
+                        }
+                    }
+                }
             }
 
             // Save snapshot from current JSContext state (may be slightly stale
@@ -440,6 +482,7 @@ struct NoteEditorView: View {
             onTaskLinkClicked: handleTaskLinkClickedLocal,
             onFolderLinkClicked: handleFolderLinkClickedLocal,
             pendingHeadingId: pendingHeadingId,
+            initialScrollOffset: initialScrollOffset,
             onSearchMatchUpdate: { current, total in
                 searchMatchCurrent = current
                 searchMatchTotal = total
@@ -478,6 +521,11 @@ struct NoteEditorView: View {
         editorWebView?.evaluateJavaScript("NoteCoveEditor.setEditable(\(isEditing))") { _, _ in }
         if let webView = editorWebView {
             NoteEditorBridge.shared.registerEditor(webView: webView, noteId: note.id, sdId: note.sdId)
+        }
+
+        // Start observing scroll changes for continuous capture.
+        if let webView = editorWebView {
+            scrollTracker.setup(webView: webView, noteId: note.id)
         }
 
         // Load emoji data from bundled files and pass to JavaScript
@@ -698,11 +746,16 @@ struct NoteEditorView: View {
 
     private func toggleEditMode() {
         if isEditing {
-            // Exiting edit mode - save and switch to read-only
+            // Exiting edit mode — capture cursor position, then save and switch to read-only.
             if let webView = editorWebView {
-                // Flush any pending changes
+                webView.evaluateJavaScript("NoteCoveEditor.getCursorPosition()") { [noteId = note.id] result, _ in
+                    if let offset = result as? Int {
+                        Task { @MainActor in
+                            NoteScrollPositionManager.shared.recordCursor(noteId: noteId, cursorOffset: offset)
+                        }
+                    }
+                }
                 webView.evaluateJavaScript("NoteCoveEditor.flushPendingChanges()") { _, _ in
-                    // Set to read-only
                     webView.evaluateJavaScript("NoteCoveEditor.setEditable(false)") { _, _ in }
                 }
             }
@@ -711,10 +764,15 @@ struct NoteEditorView: View {
             // Update metadata now that user finished editing (note is still in JS memory, so this is fast)
             Task { await NoteDataBridge.shared.saveSnapshotAndUpdateMetadata(noteId: note.id, sdId: note.sdId) }
         } else {
-            // Entering edit mode
+            // Entering edit mode — restore cursor to saved position so it appears near the visible area.
             isEditing = true
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.setEditable(true)") { _, _ in }
+                if let savedCursor = NoteScrollPositionManager.shared.getState(noteId: note.id)?.cursorOffset,
+                   savedCursor > 0 {
+                    let js = "NoteCoveEditor.setCursorPosition(\(savedCursor))"
+                    webView.evaluateJavaScript(js) { _, _ in }
+                }
             }
         }
     }
@@ -822,6 +880,11 @@ struct NoteEditorView: View {
                 }
 
                 let state = try await noteBridge.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
+
+                // Load saved scroll position before showing TipTapWebView so it's ready for the loaded handler.
+                NoteScrollPositionManager.shared.loadIfNeeded()
+                initialScrollOffset = NoteScrollPositionManager.shared.getState(noteId: note.id)?.scrollTop ?? 0
+
                 yjsStateBase64 = state
                 isLoading = false
 
@@ -911,6 +974,8 @@ struct NoteEditorView: View {
     private func retryLoadNote() async {
         do {
             let state = try await NoteDataBridge.shared.loadNoteStateForEditor(noteId: note.id, sdId: note.sdId)
+            NoteScrollPositionManager.shared.loadIfNeeded()
+            initialScrollOffset = NoteScrollPositionManager.shared.getState(noteId: note.id)?.scrollTop ?? 0
             yjsStateBase64 = state
             isLoading = false
             buildBreadcrumbPath()
