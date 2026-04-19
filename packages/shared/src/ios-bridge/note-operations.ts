@@ -19,6 +19,61 @@ import { parseLogFilenameHelper } from './file-utils.js';
 import { openNotes, noteRefCounts, noteVectorClocks } from './state.js';
 
 /**
+ * Initialize a newly-created note CRDT document with all required metadata.
+ *
+ * Must be called immediately after createNote() when creating a new note on iOS.
+ * Sets id, sdId, folderId, created/modified timestamps, and isTask=false so that
+ * extractNoteMetadata returns a valid (non-deleted) note.
+ *
+ * @param noteId - The note ID (must be open via createNote() first)
+ * @param opts - Note initialization options
+ * @returns Object with updateBase64 for persisting to filesystem
+ * @throws Error if note is not open
+ */
+export function initializeNote(
+  noteId: string,
+  opts: {
+    id: string;
+    sdId: string;
+    folderId: string | null;
+    created: number;
+    modified: number;
+  }
+): { updateBase64: string } {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) {
+    throw new Error(`Note ${noteId} is not open`);
+  }
+
+  noteDoc.initializeNote({
+    id: opts.id,
+    sdId: opts.sdId,
+    isTask: false,
+    projectId: null,
+    folderId: opts.folderId,
+    created: opts.created,
+    modified: opts.modified,
+    deleted: false,
+    pinned: false,
+    title: null,
+    stateId: null,
+    priority: null,
+    typeId: null,
+    parentTaskId: null,
+    boardPositions: null,
+    listPosition: null,
+    folderListPosition: null,
+    assigneeId: null,
+  });
+
+  // New-document creation: encodeStateAsUpdate without a state vector is intentional here.
+  // The document was just created empty via createNote(), so the full state IS the delta.
+  // See ADR Storage_Implementation_Tenets.md.
+  const update = Y.encodeStateAsUpdate(noteDoc.doc);
+  return { updateBase64: uint8ArrayToBase64(update) };
+}
+
+/**
  * Create a new note document.
  */
 export function createNote(noteId: string): void {

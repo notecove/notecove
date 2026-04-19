@@ -8,11 +8,11 @@ import XCTest
 ///   2. The first body line appears as the preview snippet
 ///   3. The note content is still present when reopened
 ///
-/// Expected results:
-///   - Simulator: may pass if WKWebView keyboard input is functional
-///   - Real device: **expected to FAIL** — note content is not persisted when
-///     typed via keyboard; notes appear as "Untitled" with empty content
-///     (regression test for that bug)
+/// Regression guard for three compounding bugs that caused newly-created iOS notes
+/// to vanish and fail to replicate:
+///   1. createNote() without initializeNote() → extractNoteMetadata returns deleted:true
+///   2. Hardcoded sequenceNumber:1 → activity log duplicate → cross-device sync drops content
+///   3. flushPendingChanges() only flushed when autoSaveTimer was set → content lost on navigate-away
 final class NoteCreationUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -82,8 +82,7 @@ final class NoteCreationUITests: XCTestCase {
         let titleElement = app.staticTexts.matching(titlePredicate).firstMatch
         XCTAssertTrue(
             titleElement.waitForExistence(timeout: 5),
-            "Note title 'E2E Note Title Test' should appear in All Notes list. " +
-            "On iPhone this fails because typed content is not saved (known bug)."
+            "Note title 'E2E Note Title Test' should appear in All Notes list after creation."
         )
 
         // Assert: preview snippet (first body line) appears in the list
@@ -91,8 +90,7 @@ final class NoteCreationUITests: XCTestCase {
         let previewElement = app.staticTexts.matching(previewPredicate).firstMatch
         XCTAssertTrue(
             previewElement.waitForExistence(timeout: 5),
-            "Note preview 'E2E note body preview line' should appear in All Notes list. " +
-            "On iPhone this fails because typed content is not saved (known bug)."
+            "Note preview 'E2E note body preview line' should appear in All Notes list after creation."
         )
 
         // Open the note and verify the content is still there
@@ -111,24 +109,19 @@ final class NoteCreationUITests: XCTestCase {
         let contentAsStatic = app.staticTexts.matching(contentPredicate).firstMatch
         XCTAssertTrue(
             contentInEditor.exists || contentAsStatic.exists,
-            "Note content should be present when the note is reopened. " +
-            "On device this fails because typed content is not saved (known bug)."
+            "Note content should be present when the note is reopened."
         )
     }
 
     /// Regression test for: create note, type content, navigate to another note, navigate back →
     /// note is empty and titled "Untitled".
     ///
-    /// Exact reproduction of the device bug report:
+    /// Reproduction:
     ///   1. Create note A, type content
     ///   2. Navigate away to note B (simulated by going back to list, creating note B,
     ///      then opening note A again — mirrors the cross-note navigation on device)
     ///   3. Open note A
     ///   Expected: note A shows typed title and content
-    ///   Actual (bug): note A is "Untitled" with empty content
-    ///
-    /// This test is expected to FAIL until the auto-save / WKWebView→Swift
-    /// content-push path is fixed.
     func testNoteContentPersistedAfterNavigatingToAnotherNote() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--reset-state", "--test-onboarding-local-sd"]
@@ -185,8 +178,7 @@ final class NoteCreationUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(
             noteTitleInList.waitForExistence(timeout: 5),
-            "Note A should appear in the list with title 'Note A Title' after navigating back. " +
-            "Bug: title shows 'Untitled' because WKWebView content is not saved."
+            "Note A should appear in the list with title 'Note A Title' after navigating back."
         )
 
         // STEP 2: Create note B — this is the "navigate to another note" step
@@ -250,8 +242,7 @@ final class NoteCreationUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(
             contentAfterReturn.exists || contentAsStatic.exists,
-            "Note A content should be present after navigating to note B and back. " +
-            "Bug: note is entirely empty ('Untitled') after cross-note navigation."
+            "Note A content should be present after navigating to note B and back."
         )
     }
 }

@@ -12268,6 +12268,34 @@ ${err2.toString()}`);
   );
 
   // src/ios-bridge/note-operations.ts
+  function initializeNote(noteId, opts) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    noteDoc.initializeNote({
+      id: opts.id,
+      sdId: opts.sdId,
+      isTask: false,
+      projectId: null,
+      folderId: opts.folderId,
+      created: opts.created,
+      modified: opts.modified,
+      deleted: false,
+      pinned: false,
+      title: null,
+      stateId: null,
+      priority: null,
+      typeId: null,
+      parentTaskId: null,
+      boardPositions: null,
+      listPosition: null,
+      folderListPosition: null,
+      assigneeId: null
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc);
+    return { updateBase64: uint8ArrayToBase64(update) };
+  }
   function createNote(noteId) {
     if (openNotes.has(noteId)) {
       const count = noteRefCounts.get(noteId) ?? 1;
@@ -16196,6 +16224,7 @@ ${err2.toString()}`);
   var bridge = {
     // ==================== Note Operations ====================
     createNote,
+    initializeNote,
     applyUpdate: applyUpdate2,
     applyLogFile,
     applyLogFileWithTracking,

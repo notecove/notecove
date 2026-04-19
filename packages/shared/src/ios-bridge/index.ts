@@ -49,6 +49,7 @@ import {
 const bridge = {
   // ==================== Note Operations ====================
   createNote: noteOperations.createNote,
+  initializeNote: noteOperations.initializeNote,
   applyUpdate: noteOperations.applyUpdate,
   applyLogFile: noteOperations.applyLogFile,
   applyLogFileWithTracking: noteOperations.applyLogFileWithTracking,

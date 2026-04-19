@@ -302,33 +302,27 @@ extension CRDTManager {
         // Create an empty note document in JS
         bridge.invokeMethod("createNote", withArguments: [noteId])
 
-        // If folderId is provided, set it in the note metadata
-        if let folderId = folderId {
-            // Call moveNoteToFolder to set the folderId in metadata
-            // This modifies the document in-place via transaction
-            let args: [Any] = [noteId, folderId]
-            guard let result = bridge.invokeMethod("moveNoteToFolder", withArguments: args),
-                  result.toString() != nil else {
-                bridge.invokeMethod("closeNote", withArguments: [noteId])
-                throw CRDTError.javaScriptError("Failed to set folderId on new note")
-            }
-            // Note: moveNoteToFolder already modified the doc in-place, no need to apply
-        }
-
-        // New-document creation: getDocumentState returns the full Yjs state, which is
-        // intentional here. The document was just created empty, so the full state IS the
-        // delta — there is no prior state to diff against. Do NOT copy this pattern for
-        // mutations on existing notes; those must use moveNoteToFolder/setPinned/etc. which
-        // correctly capture the state vector before mutation. See ADR Storage_Implementation_Tenets.md.
-        guard let stateResult = bridge.invokeMethod("getDocumentState", withArguments: [noteId]),
-              let stateBase64 = stateResult.toString() else {
-            throw CRDTError.javaScriptError("Failed to get note state")
+        // Initialize metadata so extractNoteMetadata returns a valid (non-deleted) note.
+        // Without this, hasMetadata() returns false → extractNoteMetadata returns deleted:true
+        // → upsertNote writes deleted=true → note vanishes after first DB refresh.
+        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
+        let noteMeta: [String: Any] = [
+            "id": noteId,
+            "sdId": activeDir.id,
+            "folderId": folderId as Any? ?? NSNull(),
+            "created": timestamp,
+            "modified": timestamp,
+        ]
+        guard let initResult = bridge.invokeMethod("initializeNote", withArguments: [noteId, noteMeta]),
+              let initDict = initResult.toDictionary() as? [String: Any],
+              let stateBase64 = initDict["updateBase64"] as? String else {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.javaScriptError("Failed to initialize note metadata")
         }
 
         // Save the initial state as a log file
         let profileId = ProfileID.sharedForCRDT!.id
         let instanceId = InstanceID.sharedForCRDT!.id
-        let timestamp = Int(Date().timeIntervalSince1970 * 1000)
 
         // Generate log filename: {profileId}.{instanceId}.{timestamp}.crdtlog
         guard let filenameResult = bridge.invokeMethod("generateLogFilename", withArguments: [profileId, instanceId, timestamp]),
@@ -336,7 +330,13 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to generate log filename")
         }
 
-        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, 1]),
+        // Use getNextSequenceNumber so ActivityLogger's counter advances to 1.
+        // Hardcoding sequenceNumber:1 without calling getNextSequenceNumber() kept the
+        // counter at 0, causing the first saveNoteUpdate() to also return seq=1 —
+        // duplicating the activity log entry and breaking cross-device replication.
+        let creationSeq = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(for: noteId) }
+
+        guard let logDataResult = bridge.invokeMethod("createLogFileFromUpdate", withArguments: [stateBase64, timestamp, creationSeq]),
               let logDataBase64 = logDataResult.toString() else {
             throw CRDTError.javaScriptError("Failed to create log file")
         }
@@ -348,10 +348,10 @@ extension CRDTManager {
         let fileURL = logsDir.appendingPathComponent(filename)
         try logData.write(to: fileURL)
 
-        // Record activity for sync (sequence 1 for new note)
+        // Record activity for sync
         let createdNoteId = noteId
         Task { @MainActor in
-            ActivityLogger.shared.recordNoteActivity(noteId: createdNoteId, sequenceNumber: 1)
+            ActivityLogger.shared.recordNoteActivity(noteId: createdNoteId, sequenceNumber: creationSeq)
         }
 
         // Close the note after creating

@@ -187,7 +187,7 @@ extension CRDTManager {
     /// - Has valid header
     /// - Is not terminated (no 0x00 sentinel at end)
     /// - Is under the rotation size limit
-    func isLogFileAppendable(_ fileURL: URL) throws -> Bool {
+    nonisolated func isLogFileAppendable(_ fileURL: URL) throws -> Bool {
         let fm = FileManager.default
 
         // Check file size
@@ -241,7 +241,7 @@ extension CRDTManager {
 
     /// Decode a LEB128 varint from bytes
     /// Returns (value, bytesRead)
-    func decodeVarint(_ bytes: [UInt8], offset: Int) -> (Int, Int) {
+    nonisolated func decodeVarint(_ bytes: [UInt8], offset: Int) -> (Int, Int) {
         var value = 0
         var shift = 0
         var bytesRead = 0
@@ -282,7 +282,7 @@ extension CRDTManager {
     /// Compress any finished (non-appendable) log files in a directory.
     /// Called after rotation (creating a new log file) to compress old ones.
     /// Errors are logged but do not propagate — the original file is preserved on failure.
-    func compressFinishedLogFiles(in logsDir: URL, profileId: String, instanceId: String) {
+    nonisolated func compressFinishedLogFiles(in logsDir: URL, profileId: String, instanceId: String) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: logsDir.path) else { return }
 

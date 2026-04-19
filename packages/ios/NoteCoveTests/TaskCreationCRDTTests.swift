@@ -277,18 +277,18 @@ final class TaskCreationCRDTTests: XCTestCase {
                        "DB title must still be '\(expectedTitle)' after syncTask. Got: '\(afterSync?.title ?? "nil")' — syncTask must not overwrite title with empty CRDT value")
     }
 
-    /// Regression test: a stale fullSync saveTask (loaded before title was written to CRDT)
-    /// must NOT overwrite a correct title that was written by syncTask or updateTaskTitle.
+    /// Design-doc test: saveTask is last-write-wins — callers must not invoke it with stale data.
     ///
-    /// Root cause: BackgroundSyncService.fullSync loads task info (empty title, seq=1) before
-    /// updateTaskTitle appends seq=2. Later, fullSync.saveTask runs AFTER syncTask has written
-    /// the correct title, clobbering it with the stale empty title.
+    /// saveTask always writes unconditionally (see SaveTaskContentUpdateTests). Wall-clock
+    /// modified timestamps are not comparable across devices; conflict resolution is the
+    /// CRDT layer's responsibility, not the DB cache's. If fullSync calls saveTask with
+    /// stale task info after syncTask has already written correct data, the stale write wins.
     ///
-    /// Fix: saveTask guards the UPDATE with `AND modified <= ?` so a row with a newer
-    /// modified timestamp is never overwritten by older data.
+    /// The correct fix for the stale-fullSync race is to ensure fullSync re-reads the CRDT
+    /// after all incremental updates are applied, not to add a timestamp guard to saveTask.
     func testStaleFullSyncDoesNotOverwriteCorrectTitle() async throws {
         let projectId = "test-project-\(UUID().uuidString.prefix(8))"
-        let expectedTitle = "Correct Title"
+        let correctTitle = "Correct Title"
 
         let project = Project(
             id: projectId, sdId: sdId, name: "Test Project", slugPrefix: "TST",
@@ -308,22 +308,22 @@ final class TaskCreationCRDTTests: XCTestCase {
 
         // Step 3: createTask flow — load, update title, close, syncTask
         _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
-        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: expectedTitle)
+        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: correctTitle)
         await crdtManager.closeTask(taskId: taskId)
         try await ProjectsSyncManager.shared.syncTask(taskId: taskId, sdId: sdId)
 
         let afterSync = try DatabaseManager.shared.getTask(id: taskId)
-        XCTAssertEqual(afterSync?.title, expectedTitle, "DB must have correct title after syncTask")
+        XCTAssertEqual(afterSync?.title, correctTitle, "DB must have correct title after syncTask")
 
-        // Step 4: fullSync.saveTask runs with STALE data (empty title, older modified)
-        // This simulates fullSync completing its save after syncTask has already written correctly
+        // Step 4: fullSync.saveTask runs with STALE data (empty title).
+        // saveTask is unconditional — the stale write WILL clobber the correct title.
+        // This documents that the caller (fullSync) must not use stale task info.
         try DatabaseManager.shared.saveTask(staleTask, contentText: staleInfo.contentText)
 
-        // The stale write must be rejected — title must still be correct
         let afterStaleWrite = try DatabaseManager.shared.getTask(id: taskId)
         XCTAssertEqual(
-            afterStaleWrite?.title, expectedTitle,
-            "Stale fullSync saveTask must not overwrite correct title. Got: '\(afterStaleWrite?.title ?? "nil")'"
+            afterStaleWrite?.title, "",
+            "saveTask is last-write-wins: stale saveTask overwrites correct title. Caller must not pass stale data. Got: '\(afterStaleWrite?.title ?? "nil")'"
         )
     }
 

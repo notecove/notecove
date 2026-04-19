@@ -1069,13 +1069,9 @@ export const NoteCoveEditor = {
   // MARK: - Cleanup
 
   flushPendingChanges() {
-    let hadChanges = false;
-    if (autoSaveTimer) {
-      cancelAutoSave();
-      performAutoSave();
-      hadChanges = true;
-    }
-    postToSwift('flushComplete', { hadChanges });
+    cancelAutoSave();
+    performAutoSave();
+    postToSwift('flushComplete', {});
   },
 
   handleDatePickerResult(requestId: string, selectedDate: string) {
