@@ -23,16 +23,21 @@ const getDocumentMock = pdfjsModule.getDocument as jest.MockedFunction<
   typeof pdfjsModule.getDocument
 >;
 
+type FakeTextItem = { str: string; hasEOL?: boolean };
+
 /**
  * Build a fake pdfjs PDFDocumentProxy with the given per-page texts.
+ * Each page can be a plain string (→ single item, no EOL) or an array of FakeTextItems.
  */
-function makeFakeDoc(pageTexts: string[]) {
-  const pages = pageTexts.map((text) => ({
-    getTextContent: jest.fn().mockResolvedValue({
-      items: text ? [{ str: text }] : [],
-    }),
-    cleanup: jest.fn(),
-  }));
+function makeFakeDoc(pageTexts: (string | FakeTextItem[])[]) {
+  const pages = pageTexts.map((input) => {
+    const items: FakeTextItem[] =
+      typeof input === 'string' ? (input ? [{ str: input }] : []) : input;
+    return {
+      getTextContent: jest.fn().mockResolvedValue({ items }),
+      cleanup: jest.fn(),
+    };
+  });
 
   return {
     numPages: pages.length,
@@ -98,6 +103,56 @@ describe('pdf-text-extractor', () => {
       await extractTextLayer('/fake/file.pdf');
 
       expect(doc.destroy).toHaveBeenCalled();
+    });
+
+    it('concatenates items on the same line without adding spaces', async () => {
+      // DOI-critical: items within a line are joined directly so URLs/DOIs stay intact
+      const doc = makeFakeDoc([
+        [
+          { str: 'https://doi.org/', hasEOL: false },
+          { str: '10.1561/1500000019', hasEOL: true },
+        ],
+      ]);
+      setupGetDocument(doc);
+
+      const { text } = await extractTextLayer('/fake/file.pdf');
+
+      // Must be one continuous string — no spaces injected between items
+      expect(text).toContain('https://doi.org/10.1561/1500000019');
+      expect(text).not.toContain('https://doi.org/ 10');
+    });
+
+    it('adds newline after items with hasEOL=true', async () => {
+      const doc = makeFakeDoc([
+        [
+          { str: 'first line', hasEOL: true },
+          { str: 'second line', hasEOL: false },
+        ],
+      ]);
+      setupGetDocument(doc);
+
+      const { text } = await extractTextLayer('/fake/file.pdf');
+
+      expect(text).toContain('first line\nsecond line');
+    });
+
+    it('preserves DOI split across text items (regression: was broken by .join(" "))', async () => {
+      // Real PDFs render DOIs as multiple small text items due to font kerning.
+      // The old .join(' ') produced '10 . 1234 / journal . 2024' — breaking the regex.
+      const doc = makeFakeDoc([
+        [
+          { str: 'See doi:', hasEOL: false },
+          { str: '10.1234', hasEOL: false },
+          { str: '/journal', hasEOL: false },
+          { str: '.2024', hasEOL: true },
+          { str: 'for details.', hasEOL: false },
+        ],
+      ]);
+      setupGetDocument(doc);
+
+      const { text } = await extractTextLayer('/fake/file.pdf');
+
+      expect(text).toContain('10.1234/journal.2024');
     });
   });
 

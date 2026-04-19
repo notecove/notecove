@@ -111,6 +111,8 @@ export class OcrQueue {
   private async processItem(item: OcrQueueItem): Promise<void> {
     const { attachmentId, noteId, attachmentsDir } = item;
 
+    console.log('[OcrQueue] Processing item:', { attachmentId, noteId, attachmentsDir });
+
     // Skip if sidecar already exists (idempotent)
     const existing = await readOcrSidecar(attachmentsDir, attachmentId);
     if (existing !== null) {
@@ -147,6 +149,13 @@ export class OcrQueue {
     // Extract DOIs only when the bibtex entitlement is active
     const doisEntitled = this.entitlementService?.isFeatureEntitled(Feature.BIBTEX) ?? false;
     const dois = doisEntitled && extractedText ? extractDois(extractedText) : [];
+    console.log('[OcrQueue] DOI extraction:', {
+      attachmentId,
+      doisEntitled,
+      textLength: extractedText.length,
+      doisFound: dois,
+    });
+    await this.database.setAttachmentDois(attachmentId, dois.length > 0 ? dois : null);
     this.emitOcrCompleted(item, true, undefined, dois.length > 0 ? dois : undefined);
   }
 
@@ -185,6 +194,10 @@ export class OcrQueue {
       entries = await fs.readdir(attachmentsDir);
     } catch {
       // Directory may not exist yet
+      console.warn(
+        '[OcrQueue] aggregateAndUpdateNote: attachmentsDir not readable:',
+        attachmentsDir
+      );
       return;
     }
 
@@ -198,6 +211,11 @@ export class OcrQueue {
     }
 
     const aggregated = texts.join('\n\n');
+    console.log('[OcrQueue] aggregateAndUpdateNote:', {
+      noteId,
+      sidecarCount: sidecarFiles.length,
+      totalChars: aggregated.length,
+    });
     await this.database.updateAttachmentText(noteId, aggregated);
   }
 

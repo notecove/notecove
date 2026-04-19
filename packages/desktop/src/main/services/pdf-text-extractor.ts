@@ -66,9 +66,17 @@ export async function extractTextLayer(
       try {
         const page = await doc.getPage(i);
         const content = await page.getTextContent();
+        // Join items without adding extra spaces — each item's str already includes
+        // necessary intra-word spacing. Items with hasEOL get a newline; others are
+        // concatenated directly. Adding spaces between every item breaks DOIs and URLs
+        // that are split across multiple text runs by the PDF renderer.
         const pageText = content.items
-          .map((item) => ('str' in item ? (item as { str: string }).str : ''))
-          .join(' ');
+          .map((item) => {
+            if (!('str' in item)) return '';
+            const ti = item as { str: string; hasEOL: boolean };
+            return ti.str + (ti.hasEOL ? '\n' : '');
+          })
+          .join('');
         pageTexts.push(pageText);
         page.cleanup();
       } catch {

@@ -4,16 +4,16 @@
 //
 // Usage: ocr-pdf <pdf-path>
 //
-// Renders each page of the PDF to a bitmap and runs Apple Vision text
-// recognition on it.  Extracted text is printed to stdout, one page
-// separated by a blank line.  Exits 0 on success, 1 on error.
+// Renders each page using CoreGraphics (no NSApplication / AppKit required) and
+// runs Apple Vision text recognition on the resulting bitmap.  Extracted text is
+// printed to stdout, pages separated by a blank line.  Exits 0 on success, 1 on error.
 //
-// Requires macOS 11.0+ (VNRecognizeTextRequest.revision2 for higher accuracy)
-// Frameworks: PDFKit, Vision (both available since macOS 10.15 / 11.0)
+// Requires macOS 10.15+ (VNRecognizeTextRequest)
+// Frameworks: CoreGraphics, Vision (no AppKit dependency)
 //
 
-import Cocoa
-import PDFKit
+import CoreGraphics
+import Foundation
 import Vision
 
 guard CommandLine.arguments.count == 2 else {
@@ -22,78 +22,79 @@ guard CommandLine.arguments.count == 2 else {
 }
 
 let pdfPath = CommandLine.arguments[1]
-guard let pdfURL = URL(string: pdfPath.hasPrefix("/") ? "file://\(pdfPath)" : pdfPath),
-      let pdf = PDFDocument(url: pdfURL) else {
+
+// Build a file:// URL, percent-encoding the path so spaces etc. are handled.
+let encoded = pdfPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? pdfPath
+guard let url = URL(string: "file://\(encoded)"),
+      let pdf = CGPDFDocument(url as CFURL) else {
     fputs("Error: cannot open PDF at \(pdfPath)\n", stderr)
     exit(1)
 }
 
-let pageCount = pdf.pageCount
+let pageCount = pdf.numberOfPages
 var pageTexts: [String] = []
 
-for pageIndex in 0..<pageCount {
-    guard let page = pdf.page(at: pageIndex) else {
+for pageIndex in 1...max(pageCount, 1) {
+    guard pageIndex <= pageCount, let page = pdf.page(at: pageIndex) else {
         pageTexts.append("")
         continue
     }
 
-    // Render page to a bitmap at 150 DPI for a good OCR/speed balance.
-    // PDFKit uses 72-pt units; 150 DPI = ~2.08x scale.
+    // Render at 150 DPI. PDF units are 72-pt, so scale = 150/72 ≈ 2.083.
     let scale: CGFloat = 150.0 / 72.0
-    let bounds = page.bounds(for: .mediaBox)
-    let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+    let mediaBox = page.getBoxRect(.mediaBox)
+    let width = Int(ceil(mediaBox.width * scale))
+    let height = Int(ceil(mediaBox.height * scale))
 
-    let bitmapRep = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: Int(size.width),
-        pixelsHigh: Int(size.height),
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
+    guard width > 0, height > 0 else {
+        pageTexts.append("")
+        continue
+    }
+
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    guard let ctx = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
         bytesPerRow: 0,
-        bitsPerPixel: 0
-    )
-    guard let rep = bitmapRep,
-          let ctx = NSGraphicsContext(bitmapImageRep: rep) else {
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else {
         pageTexts.append("")
         continue
     }
 
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = ctx
-    ctx.cgContext.scaleBy(x: scale, y: scale)
     // White background
-    NSColor.white.setFill()
-    NSBezierPath.fill(NSRect(origin: .zero, size: bounds.size))
-    page.draw(with: .mediaBox, to: ctx.cgContext)
-    NSGraphicsContext.restoreGraphicsState()
+    ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-    guard let cgImage = rep.cgImage else {
+    // CGBitmapContext origin is bottom-left, matching PDF's coordinate system —
+    // no y-axis flip needed.  Scale and offset for non-zero mediaBox origins.
+    ctx.scaleBy(x: scale, y: scale)
+    ctx.translateBy(x: -mediaBox.origin.x, y: -mediaBox.origin.y)
+    ctx.drawPDFPage(page)
+
+    guard let cgImage = ctx.makeImage() else {
         pageTexts.append("")
         continue
     }
 
-    // Run Vision text recognition
+    // VNImageRequestHandler.perform(_:) is synchronous — no semaphore needed.
     var pageText = ""
-    let semaphore = DispatchSemaphore(value: 0)
-    let request = VNRecognizeTextRequest { request, error in
-        defer { semaphore.signal() }
+    let request = VNRecognizeTextRequest { req, error in
         if let error = error {
-            fputs("Vision error on page \(pageIndex + 1): \(error)\n", stderr)
+            fputs("Vision error on page \(pageIndex): \(error)\n", stderr)
             return
         }
-        guard let observations = request.results as? [VNRecognizedTextObservation] else { return }
-        let lines = observations.compactMap { $0.topCandidates(1).first?.string }
-        pageText = lines.joined(separator: " ")
+        guard let observations = req.results as? [VNRecognizedTextObservation] else { return }
+        pageText = observations.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
     }
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = true
 
     let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
     try? handler.perform([request])
-    semaphore.wait()
     pageTexts.append(pageText)
 }
 

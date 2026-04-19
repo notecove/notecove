@@ -131,6 +131,18 @@ export class IPCHandlers {
     // Pass entitlementService so DOI extraction is gated on the bibtex entitlement.
     this.ocrQueue = new OcrQueue(deps.database, eventBus, deps.entitlementService);
 
+    // When OCR detects DOIs, broadcast to renderer so the DOI banner can appear.
+    eventBus.on('attachment.ocr_completed', (event) => {
+      const payload = event.payload as { noteId?: string; attachmentId?: string; dois?: string[] };
+      if (payload.dois && payload.dois.length > 0 && payload.noteId && payload.attachmentId) {
+        safeBroadcast('attachment:ocr-dois-detected', {
+          noteId: payload.noteId,
+          attachmentId: payload.attachmentId,
+          dois: payload.dois,
+        });
+      }
+    });
+
     // Create the handler context with runtime services
     // Type assertion needed due to exactOptionalPropertyTypes handling of optional params
     this.ctx = {

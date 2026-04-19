@@ -412,4 +412,60 @@ export const attachmentApi = {
    */
   deleteFile: (attachmentId: string): Promise<void> =>
     ipcRenderer.invoke('attachment:deleteFile', attachmentId) as Promise<void>,
+
+  /**
+   * Get all pending DOIs for a note's PDF attachments.
+   * Returns attachments that have non-null DOIs stored in the database.
+   */
+  getPendingDois: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<{ attachmentId: string; dois: string[] }[]> =>
+    ipcRenderer.invoke('attachment:getPendingDois', itemType, itemId, sdId) as Promise<
+      { attachmentId: string; dois: string[] }[]
+    >,
+
+  /**
+   * Clear (mark as consumed) the DOIs for a specific attachment.
+   */
+  clearDois: (attachmentId: string): Promise<void> =>
+    ipcRenderer.invoke('attachment:clearDois', attachmentId) as Promise<void>,
+
+  /**
+   * Force re-run OCR on a PDF attachment (deletes sidecar and re-queues).
+   */
+  forceReOcr: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<void> =>
+    ipcRenderer.invoke(
+      'attachment:forceReOcr',
+      itemType,
+      itemId,
+      sdId,
+      attachmentId
+    ) as Promise<void>,
+
+  /**
+   * Subscribe to OCR DOI detection events.
+   * Called when the main process finishes OCR and finds DOIs in the extracted text.
+   * Returns an unsubscribe function.
+   */
+  onOcrDoisDetected: (
+    callback: (data: { noteId: string; attachmentId: string; dois: string[] }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { noteId: string; attachmentId: string; dois: string[] }
+    ) => {
+      callback(data);
+    };
+    ipcRenderer.on('attachment:ocr-dois-detected', listener);
+    return () => {
+      ipcRenderer.removeListener('attachment:ocr-dois-detected', listener);
+    };
+  },
 };

@@ -69,6 +69,7 @@ export class AttachmentRepository {
       pdf_author: string | null;
       duration: number | null;
       codec: string | null;
+      dois: string | null;
     }>('SELECT * FROM attachments WHERE id = ?', [attachmentId]);
 
     if (!row) return null;
@@ -89,6 +90,7 @@ export class AttachmentRepository {
       pdfAuthor: row.pdf_author,
       duration: row.duration,
       codec: row.codec,
+      dois: row.dois != null ? (JSON.parse(row.dois) as string[]) : null,
     };
   }
 
@@ -272,6 +274,11 @@ export class AttachmentRepository {
       text,
       attachmentId,
     ]);
+  }
+
+  async setAttachmentDois(attachmentId: string, dois: string[] | null): Promise<void> {
+    const value = dois !== null ? JSON.stringify(dois) : null;
+    await this.adapter.exec('UPDATE attachments SET dois = ? WHERE id = ?', [value, attachmentId]);
   }
 
   async attachmentExists(attachmentId: string): Promise<boolean> {

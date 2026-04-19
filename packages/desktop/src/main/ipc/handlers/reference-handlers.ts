@@ -29,6 +29,7 @@ export function registerReferenceHandlers(ctx: HandlerContext): void {
   ipcMain.handle('reference:get', handleGetReference(ctx));
   ipcMain.handle('reference:listBySD', handleListBySD(ctx));
   ipcMain.handle('reference:getByCitekey', handleGetByCitekey(ctx));
+  ipcMain.handle('reference:getByDoi', handleGetByDoi(ctx));
 }
 
 export function unregisterReferenceHandlers(): void {
@@ -38,6 +39,7 @@ export function unregisterReferenceHandlers(): void {
   ipcMain.removeHandler('reference:get');
   ipcMain.removeHandler('reference:listBySD');
   ipcMain.removeHandler('reference:getByCitekey');
+  ipcMain.removeHandler('reference:getByDoi');
 }
 
 // =============================================================================
@@ -177,5 +179,17 @@ function handleGetByCitekey(ctx: HandlerContext) {
     requireBibtex(ctx);
     const repo = getReferenceRepo(ctx);
     return repo.getReferenceByCitekey(sdId, citekey);
+  };
+}
+
+function handleGetByDoi(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    doi: string
+  ): Promise<ReferenceCache | null> => {
+    requireBibtex(ctx);
+    const repo = getReferenceRepo(ctx);
+    return repo.getReferenceByDoi(sdId, doi);
   };
 }

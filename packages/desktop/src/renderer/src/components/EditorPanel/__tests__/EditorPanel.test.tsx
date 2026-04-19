@@ -80,6 +80,12 @@ Object.defineProperty(window, 'electronAPI', {
       create: jest.fn().mockResolvedValue(null),
       listBySD: jest.fn().mockResolvedValue([]),
       getByCitekey: jest.fn().mockResolvedValue(null),
+      getByDoi: jest.fn().mockResolvedValue(null),
+    },
+    attachment: {
+      getPendingDois: jest.fn().mockResolvedValue([]),
+      onOcrDoisDetected: jest.fn(() => () => {}),
+      clearDois: jest.fn().mockResolvedValue(undefined),
     },
   },
 });

@@ -18,6 +18,9 @@ jest.mock('keytar', () => ({
   deletePassword: jest.fn().mockResolvedValue(undefined),
 }));
 
+import * as keytar from 'keytar';
+const mockKeytar = keytar as jest.Mocked<typeof keytar>;
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -47,6 +50,8 @@ describe('DesktopEntitlementService — dev mode', () => {
   let service: DesktopEntitlementService;
 
   beforeEach(() => {
+    jest.clearAllMocks();
+    mockKeytar.getPassword.mockResolvedValue(null);
     service = new DesktopEntitlementService({} as JsonWebKey, { devMode: true });
   });
 
@@ -71,6 +76,29 @@ describe('DesktopEntitlementService — dev mode', () => {
 
   it('activate() in dev mode throws on a malformed JWT', async () => {
     await expect(service.activate('not-a-jwt')).rejects.toThrow(/malformed/i);
+  });
+
+  it('activate() in dev mode saves to keytar for persistence', async () => {
+    const jwt = makeFakeJwt(SAMPLE_PAYLOAD);
+    await service.activate(jwt);
+    expect(mockKeytar.setPassword).toHaveBeenCalledWith('notecove', 'license', jwt);
+  });
+
+  it('initialize() in dev mode loads cached payload from keytar', async () => {
+    const jwt = makeFakeJwt(SAMPLE_PAYLOAD);
+    mockKeytar.getPassword.mockResolvedValue(jwt);
+    await service.initialize();
+    const status = service.getLicenseStatus();
+    expect(status.active).toBe(true);
+    expect(status.email).toBe('drew@example.com');
+  });
+
+  it('initialize() in dev mode handles missing keytar entry gracefully', async () => {
+    mockKeytar.getPassword.mockResolvedValue(null);
+    await service.initialize();
+    // No payload loaded, but features still entitled
+    expect(service.getLicenseStatus().active).toBe(false);
+    expect(service.isFeatureEntitled(Feature.BIBTEX)).toBe(true);
   });
 
   it('deactivate() in dev mode clears cached payload', async () => {

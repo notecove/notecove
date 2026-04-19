@@ -13,6 +13,7 @@
 
 import { ipcMain, dialog, type IpcMainInvokeEvent } from 'electron';
 import * as fs from 'fs/promises';
+import * as path from 'path';
 import type { HandlerContext } from './types';
 import {
   ImageStorage,
@@ -27,6 +28,7 @@ import {
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { PDFStorageService, type StorePDFResult } from '../../services/pdf-storage';
 import type { OcrQueueItem } from '../../services/ocr-queue';
+import { getOcrSidecarPath } from '../../services/ocr-sidecar';
 import { VideoStorageService, type StoreVideoResult } from '../../services/video-storage';
 import {
   FileAttachmentStorage,
@@ -75,6 +77,13 @@ export function registerAttachmentHandlers(
 
   // Utility handlers for E2E tests
   ipcMain.handle('attachment:getAttachment', handleGetAttachment(ctx));
+
+  // DOI detection handlers
+  ipcMain.handle('attachment:getPendingDois', handleGetPendingDois(ctx));
+  ipcMain.handle('attachment:clearDois', handleClearDois(ctx));
+
+  // Force re-OCR handler
+  ipcMain.handle('attachment:forceReOcr', handleForceReOcr(ctx));
 }
 
 /**
@@ -116,6 +125,13 @@ export function unregisterAttachmentHandlers(): void {
 
   // Utility handlers for E2E tests
   ipcMain.removeHandler('attachment:getAttachment');
+
+  // DOI detection handlers
+  ipcMain.removeHandler('attachment:getPendingDois');
+  ipcMain.removeHandler('attachment:clearDois');
+
+  // Force re-OCR handler
+  ipcMain.removeHandler('attachment:forceReOcr');
 }
 
 // =============================================================================
@@ -407,7 +423,14 @@ function handleAddPdf(
         sdId,
         result.attachmentId
       );
-      if (queueItem) ctx.ocrQueue.enqueue(queueItem);
+      if (queueItem) {
+        console.log('[PDF] Enqueuing OCR for fresh add:', result.attachmentId);
+        ctx.ocrQueue.enqueue(queueItem);
+      } else {
+        console.warn('[PDF] buildOcrQueueItem returned null for fresh add:', result.attachmentId);
+      }
+    } else if (itemType === 'note') {
+      console.warn('[PDF] ocrQueue is not available, skipping OCR for fresh add');
     }
 
     return result;
@@ -476,7 +499,17 @@ function handlePickAndAddPdf(
         sdId,
         pdfResult.attachmentId
       );
-      if (queueItem) ctx.ocrQueue.enqueue(queueItem);
+      if (queueItem) {
+        console.log('[PDF] Enqueuing OCR for picked PDF:', pdfResult.attachmentId);
+        ctx.ocrQueue.enqueue(queueItem);
+      } else {
+        console.warn(
+          '[PDF] buildOcrQueueItem returned null for picked PDF:',
+          pdfResult.attachmentId
+        );
+      }
+    } else if (itemType === 'note') {
+      console.warn('[PDF] ocrQueue is not available, skipping OCR for picked PDF');
     }
 
     return pdfResult;
@@ -1270,5 +1303,98 @@ function handleGetAttachment(ctx: HandlerContext) {
       id: attachment.id,
       deleted_at: attachment.deletedAt,
     };
+  };
+}
+
+/**
+ * Get all pending DOIs for a note's PDF attachments.
+ * Returns attachments that have non-null dois stored in the DB.
+ */
+function handleGetPendingDois(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<{ attachmentId: string; dois: string[] }[]> => {
+    const { database } = ctx;
+
+    const sd = await database.getStorageDir(sdId);
+    if (!sd) return [];
+
+    const fsAdapter = new NodeFileSystemAdapter();
+    const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+      id: sdId,
+      path: sd.path,
+      label: sd.name,
+    });
+    const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
+    const attachmentsDir = mediaStorage.getItemMediaPath(itemType, itemId);
+
+    let files: string[] = [];
+    try {
+      files = await fs.readdir(attachmentsDir);
+    } catch {
+      return [];
+    }
+
+    const pdfIds = files.filter((f) => f.endsWith('.pdf')).map((f) => path.basename(f, '.pdf'));
+    const results: { attachmentId: string; dois: string[] }[] = [];
+
+    for (const attachmentId of pdfIds) {
+      const att = await database.getAttachment(attachmentId);
+      if (att?.dois && att.dois.length > 0) {
+        results.push({ attachmentId, dois: att.dois });
+      }
+    }
+
+    return results;
+  };
+}
+
+/**
+ * Clear (mark as consumed) the DOIs for a specific attachment.
+ */
+function handleClearDois(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, attachmentId: string): Promise<void> => {
+    await ctx.database.setAttachmentDois(attachmentId, null);
+  };
+}
+
+/**
+ * Force re-OCR for a PDF attachment:
+ * - Deletes the OCR sidecar file
+ * - Clears extracted_text and dois in the DB
+ * - Re-enqueues the attachment for OCR processing
+ */
+function handleForceReOcr(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string,
+    attachmentId: string
+  ): Promise<void> => {
+    if (!ctx.ocrQueue) return;
+
+    const queueItem = await buildOcrQueueItem(ctx.database, itemType, itemId, sdId, attachmentId);
+    if (!queueItem) return;
+
+    const { attachmentsDir } = queueItem;
+
+    // Delete the sidecar so processItem skips the "already done" check
+    const sidecarPath = getOcrSidecarPath(attachmentsDir, attachmentId);
+    try {
+      await fs.unlink(sidecarPath);
+    } catch {
+      // Sidecar may not exist yet — that's fine
+    }
+
+    // Reset DB fields so the attachment shows as unprocessed
+    await ctx.database.setExtractedText(attachmentId, '');
+    await ctx.database.setAttachmentDois(attachmentId, null);
+
+    ctx.ocrQueue.enqueue(queueItem);
+    console.log('[PDF] Force re-OCR enqueued:', { itemType, itemId, attachmentId });
   };
 }

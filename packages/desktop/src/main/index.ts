@@ -1252,6 +1252,7 @@ void app.whenReady().then(async () => {
         '[Entitlements] Dev mode: ENTITLEMENT_PUBLIC_KEY not set — granting all features'
       );
       entitlementService = new DesktopEntitlementService({} as JsonWebKey, { devMode: true });
+      await entitlementService.initialize();
     } else {
       console.warn('[Entitlements] ENTITLEMENT_PUBLIC_KEY not set; entitlements disabled');
     }

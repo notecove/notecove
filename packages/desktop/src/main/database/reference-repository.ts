@@ -93,6 +93,15 @@ export class ReferenceRepository {
     return row ? this.mapRow(row) : null;
   }
 
+  async getReferenceByDoi(sdId: string, doi: string): Promise<ReferenceCache | null> {
+    if (!doi) return null;
+    const row = await this.adapter.get<ReferenceRow>(
+      `SELECT * FROM reference_cache WHERE sd_id = ? AND doi = ? AND deleted = 0`,
+      [sdId, doi]
+    );
+    return row ? this.mapRow(row) : null;
+  }
+
   async getReferencesForSD(
     sdId: string,
     options?: { includeDeleted?: boolean }

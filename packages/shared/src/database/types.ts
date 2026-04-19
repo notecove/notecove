@@ -781,6 +781,11 @@ export interface AttachmentCacheOperations {
   setExtractedText(attachmentId: string, text: string): Promise<void>;
 
   /**
+   * Store detected DOIs for an attachment as a JSON array, or null to clear.
+   */
+  setAttachmentDois(attachmentId: string, dois: string[] | null): Promise<void>;
+
+  /**
    * Get total size of all attachments in a sync directory
    */
   getAttachmentStorageSize(sdId: string): Promise<number>;

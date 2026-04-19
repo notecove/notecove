@@ -726,6 +726,10 @@ export class SqliteDatabase implements Database {
     return this.attachmentRepo.setExtractedText(attachmentId, text);
   }
 
+  async setAttachmentDois(attachmentId: string, dois: string[] | null): Promise<void> {
+    return this.attachmentRepo.setAttachmentDois(attachmentId, dois);
+  }
+
   // ============================================================================
   // Comment Thread Operations - Delegated to CommentRepository
   // ============================================================================

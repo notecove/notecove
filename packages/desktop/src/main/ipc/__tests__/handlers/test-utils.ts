@@ -160,6 +160,7 @@ export interface MockDatabase {
   unmarkAttachmentDeleted?: jest.Mock;
   setExtractedText?: jest.Mock;
   updateAttachmentText?: jest.Mock;
+  setAttachmentDois?: jest.Mock;
   deleteNoteSyncState: jest.Mock;
   getTaskSyncStateRepository: jest.Mock;
   getProjectsUsingFolderAsDefault: jest.Mock;
@@ -475,6 +476,7 @@ export function createMockDatabase(): MockDatabase {
     unmarkAttachmentDeleted: jest.fn().mockResolvedValue(undefined),
     setExtractedText: jest.fn().mockResolvedValue(undefined),
     updateAttachmentText: jest.fn().mockResolvedValue(undefined),
+    setAttachmentDois: jest.fn().mockResolvedValue(undefined),
     deleteNoteSyncState: jest.fn().mockResolvedValue(undefined),
     getTaskSyncStateRepository: jest.fn().mockReturnValue({
       deleteTaskSyncState: jest.fn().mockResolvedValue(undefined),

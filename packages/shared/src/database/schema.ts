@@ -493,6 +493,7 @@ export interface AttachmentCache {
   pdfTitle: string | null; // PDF title from metadata
   pdfAuthor: string | null; // PDF author from metadata
   extractedText?: string | null; // OCR/text-layer extracted text (null if not yet processed)
+  dois?: string[] | null; // DOIs detected in extracted text (null if not yet processed or not entitled)
 
   // Video-specific fields
   duration: number | null; // Video duration in seconds
@@ -647,6 +648,7 @@ export interface OEmbedFetchCache {
  * - v42: Added type_ids_json column to tasks table for multi-type support
  * - v43: Added event_log table for the Activity Log feature
  * - v44: Added attachment_text to notes table (FTS for PDF OCR), extracted_text to attachments table
+ * - v45: Added dois column to attachments table for DOI detection results
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -654,7 +656,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 44;
+export const SCHEMA_VERSION = 45;
 
 /**
  * SQL schema definitions
@@ -1049,6 +1051,7 @@ export const SCHEMA_SQL = {
       pdf_title TEXT,
       pdf_author TEXT,
       extracted_text TEXT,
+      dois TEXT,
 
       -- Video fields
       duration REAL,

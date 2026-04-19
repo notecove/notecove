@@ -626,7 +626,10 @@ export class NoteRepository {
       'SELECT rowid, title, content_text FROM notes WHERE id = ?',
       [noteId]
     );
-    if (!row) return;
+    if (!row) {
+      console.warn('[NoteRepo] updateAttachmentText: note not found in DB:', noteId);
+      return;
+    }
 
     await this.adapter.exec('UPDATE notes SET attachment_text = ? WHERE id = ?', [
       attachmentText,
@@ -640,6 +643,12 @@ export class NoteRepository {
       'SELECT title, content FROM notes_fts WHERE note_id = ?',
       [noteId]
     );
+    console.log('[NoteRepo] updateAttachmentText:', {
+      noteId,
+      rowid: row.rowid,
+      hasFtsRow: !!ftsRow,
+      attachmentTextLength: attachmentText.length,
+    });
     if (ftsRow) {
       await this.adapter.exec(
         'INSERT OR REPLACE INTO notes_fts(rowid, note_id, title, content, attachment_text) VALUES (?, ?, ?, ?, ?)',

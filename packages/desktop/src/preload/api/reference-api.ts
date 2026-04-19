@@ -30,6 +30,9 @@ export const referenceApi = {
   getByCitekey: (sdId: string, citekey: string): Promise<ReferenceCache | null> =>
     ipcRenderer.invoke('reference:getByCitekey', sdId, citekey) as Promise<ReferenceCache | null>,
 
+  getByDoi: (sdId: string, doi: string): Promise<ReferenceCache | null> =>
+    ipcRenderer.invoke('reference:getByDoi', sdId, doi) as Promise<ReferenceCache | null>,
+
   onUpdated: (
     callback: (data: { sdId: string; operation: string; referenceId: string }) => void
   ): (() => void) => {

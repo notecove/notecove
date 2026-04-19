@@ -39,6 +39,7 @@ describe('OcrQueue', () => {
     mockDb = createMockDatabaseAsReal({
       setExtractedText: jest.fn().mockResolvedValue(undefined),
       updateAttachmentText: jest.fn().mockResolvedValue(undefined),
+      setAttachmentDois: jest.fn().mockResolvedValue(undefined),
     }) as jest.Mocked<Database>;
 
     queue = new OcrQueue(mockDb);
@@ -276,6 +277,38 @@ describe('OcrQueue', () => {
       expect(emitFn).toHaveBeenCalledTimes(1);
       const emitted = emitFn.mock.calls[0][0];
       expect(emitted.payload.dois).toBeUndefined();
+    });
+
+    it('persists dois to database when bibtex entitled', async () => {
+      const entSvc = makeEntitlement(true);
+      const q = new OcrQueue(mockDb, undefined, entSvc);
+
+      await setupPdf('see doi:10.1234/test.2024 for details');
+      q.enqueue(item());
+      await q.processNext();
+
+      expect(mockDb.setAttachmentDois).toHaveBeenCalledWith('att-doi', ['10.1234/test.2024']);
+    });
+
+    it('persists null dois to database when not entitled', async () => {
+      const entSvc = makeEntitlement(false);
+      const q = new OcrQueue(mockDb, undefined, entSvc);
+
+      await setupPdf('see doi:10.1234/test.2024 for details');
+      q.enqueue(item());
+      await q.processNext();
+
+      expect(mockDb.setAttachmentDois).toHaveBeenCalledWith('att-doi', null);
+    });
+
+    it('persists null dois to database when no entitlement service provided', async () => {
+      const q = new OcrQueue(mockDb);
+
+      await setupPdf('see doi:10.1234/test.2024 for details');
+      q.enqueue(item());
+      await q.processNext();
+
+      expect(mockDb.setAttachmentDois).toHaveBeenCalledWith('att-doi', null);
     });
   });
 });

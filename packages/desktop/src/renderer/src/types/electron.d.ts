@@ -695,6 +695,7 @@ declare global {
           options?: { includeDeleted?: boolean }
         ) => Promise<ReferenceCacheData[]>;
         getByCitekey: (sdId: string, citekey: string) => Promise<ReferenceCacheData | null>;
+        getByDoi: (sdId: string, doi: string) => Promise<ReferenceCacheData | null>;
         onUpdated: (
           callback: (data: { sdId: string; operation: string; referenceId: string }) => void
         ) => () => void;
@@ -1139,6 +1140,21 @@ declare global {
           attachmentId: string
         ) => Promise<boolean>;
         deleteFile: (attachmentId: string) => Promise<void>;
+        getPendingDois: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string
+        ) => Promise<{ attachmentId: string; dois: string[] }[]>;
+        clearDois: (attachmentId: string) => Promise<void>;
+        forceReOcr: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string,
+          attachmentId: string
+        ) => Promise<void>;
+        onOcrDoisDetected: (
+          callback: (data: { noteId: string; attachmentId: string; dois: string[] }) => void
+        ) => () => void;
       };
 
       comment: {

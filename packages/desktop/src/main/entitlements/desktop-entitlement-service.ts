@@ -24,12 +24,22 @@ export class DesktopEntitlementService {
   }
 
   async initialize(): Promise<void> {
-    if (this.devMode) {
+    const jwt = await this.loadJwt();
+    if (!jwt) {
       return;
     }
 
-    const jwt = await this.loadJwt();
-    if (!jwt) {
+    if (this.devMode) {
+      // In dev mode, decode without signature validation — features are always entitled anyway.
+      try {
+        const parts = jwt.split('.');
+        if (parts.length === 3) {
+          const payloadJson = Buffer.from(parts[1]!, 'base64url').toString('utf-8');
+          this.cachedPayload = JSON.parse(payloadJson) as LicensePayload;
+        }
+      } catch {
+        // Ignore malformed JWT in dev mode
+      }
       return;
     }
 
@@ -53,14 +63,18 @@ export class DesktopEntitlementService {
     if (this.devMode) {
       // In dev mode skip signature verification — just decode the claims so the
       // UI can display them. All features are granted regardless of payload.
+      let payload: LicensePayload;
       try {
         const parts = jwt.split('.');
         if (parts.length !== 3) throw new Error('Expected 3 JWT parts');
         const payloadJson = Buffer.from(parts[1]!, 'base64url').toString('utf-8');
-        this.cachedPayload = JSON.parse(payloadJson) as LicensePayload;
+        payload = JSON.parse(payloadJson) as LicensePayload;
       } catch {
         throw new Error('Malformed JWT');
       }
+      // Save to keytar so the license status persists across restarts.
+      await keytar.setPassword(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, jwt);
+      this.cachedPayload = payload;
       return;
     }
 

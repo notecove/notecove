@@ -374,6 +374,11 @@ export class SchemaRepository {
     if (fromVersion < 44) {
       await this.migrateToVersion44();
     }
+
+    // Migration v44 -> v45: DOI detection — dois column on attachments
+    if (fromVersion < 45) {
+      await this.migrateToVersion45();
+    }
   }
 
   /**
@@ -1300,6 +1305,17 @@ export class SchemaRepository {
       'Added PDF OCR: extracted_text on attachments, attachment_text on notes, FTS rebuilt'
     );
     console.log('[Database] Migration to v44 complete');
+  }
+
+  /**
+   * Migration to version 45:
+   * - Add dois column to attachments table (nullable JSON array of DOI strings)
+   */
+  private async migrateToVersion45(): Promise<void> {
+    console.log('[Database] Migrating to v45: DOI detection support');
+    await this.addColumnIfNotExists('attachments', 'dois', 'TEXT');
+    await this.recordVersion(45, 'Added dois column to attachments for DOI detection');
+    console.log('[Database] Migration to v45 complete');
   }
 
   // ===========================================================================

@@ -16,6 +16,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Menu, MenuItem, ListItemIcon, ListItemText, Divider } from '@mui/material';
 import SaveAltIcon from '@mui/icons-material/SaveAlt';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import SettingsIcon from '@mui/icons-material/Settings';
 import DeleteIcon from '@mui/icons-material/Delete';
 import type { PDFNodeAttrs } from './extensions/PDF';
@@ -147,6 +148,24 @@ export function PDFContextMenu(): React.JSX.Element {
     handleClose();
   }, [currentData, handleClose]);
 
+  // Force re-run OCR on PDF
+  const handleReRunOcr = useCallback(async () => {
+    if (!currentData) return;
+    try {
+      const { attrs, itemType, itemId } = currentData;
+      if (!attrs.attachmentId || !attrs.sdId) return;
+      await window.electronAPI.attachment.forceReOcr(
+        itemType,
+        itemId,
+        attrs.sdId,
+        attrs.attachmentId
+      );
+    } catch (error) {
+      console.error('[PDFContextMenu] Re-run OCR error:', error);
+    }
+    handleClose();
+  }, [currentData, handleClose]);
+
   // Delete PDF
   const handleDelete = useCallback(() => {
     if (!currentData) return;
@@ -201,6 +220,13 @@ export function PDFContextMenu(): React.JSX.Element {
             <SettingsIcon fontSize="small" />
           </ListItemIcon>
           <ListItemText>Edit Properties...</ListItemText>
+        </MenuItem>
+
+        <MenuItem onClick={() => void handleReRunOcr()}>
+          <ListItemIcon>
+            <RefreshIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Re-run OCR</ListItemText>
         </MenuItem>
 
         <Divider />

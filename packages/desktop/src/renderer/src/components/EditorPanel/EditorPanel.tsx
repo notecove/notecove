@@ -87,8 +87,16 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const bibtexEntitled = isEntitled('bibtex');
   const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
-  // DOI suggestion: set when the user pastes or types a DOI into the editor
-  const [pendingDOI, setPendingDOI] = useState<string | null>(null);
+  // DOI suggestion queue: each entry is one PDF attachment with its detected DOIs.
+  // Inline (typed/pasted) DOIs use attachmentId='inline'.
+  const [pendingDoisQueue, setPendingDoisQueue] = useState<
+    { attachmentId: string; dois: string[] }[]
+  >([]);
+  // Duplicate check result for the currently-displayed DOI:
+  //   undefined = check in progress, null = not a duplicate, object = existing reference
+  const [currentDoiDuplicate, setCurrentDoiDuplicate] = useState<
+    import('../../types/electron/reference-types').ReferenceCacheData | null | undefined
+  >(undefined);
   // Whether the active SD has a bib file configured (null = not yet checked)
   const [hasBibFile, setHasBibFile] = useState<boolean | null>(null);
   // Name of the SD for the current note (shown in DOI banner)
@@ -116,13 +124,64 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // Which panel is currently active in the side panel slot
   const sidePanelOpen = showCommentPanel || showBacklinksPanel;
 
-  // Clear search term, selected thread, TOC headings, and pending DOI when note changes
+  // Clear search term, selected thread, TOC headings, DOI queue and duplicate state when note changes
   useEffect(() => {
     setSearchTerm('');
     setSelectedThreadId(null);
     setTocHeadings([]);
-    setPendingDOI(null);
+    setPendingDoisQueue([]);
+    setCurrentDoiDuplicate(undefined);
   }, [selectedNoteId]);
+
+  // Query pending DOIs for the note when it opens (picks up DOIs from earlier OCR runs)
+  useEffect(() => {
+    if (!selectedNoteId || !noteSdId) return;
+    void window.electronAPI.attachment
+      .getPendingDois('note', selectedNoteId, noteSdId)
+      .then((entries) => {
+        const nonEmpty = entries.filter((e) => e.dois.length > 0);
+        if (nonEmpty.length > 0) {
+          setPendingDoisQueue((prev) => {
+            // Merge: avoid duplicating entries already in the queue
+            const existing = new Set(prev.map((e) => e.attachmentId));
+            const toAdd = nonEmpty.filter((e) => !existing.has(e.attachmentId));
+            return [...prev, ...toAdd];
+          });
+        }
+      });
+  }, [selectedNoteId, noteSdId]);
+
+  // Subscribe to OCR DOI detection broadcast (picks up DOIs discovered after note is open)
+  useEffect(() => {
+    if (!selectedNoteId) return;
+    const unsubscribe = window.electronAPI.attachment.onOcrDoisDetected(
+      ({ noteId, attachmentId, dois }) => {
+        if (noteId !== selectedNoteId || dois.length === 0) return;
+        setPendingDoisQueue((prev) => {
+          if (prev.some((e) => e.attachmentId === attachmentId)) return prev;
+          return [...prev, { attachmentId, dois }];
+        });
+      }
+    );
+    return unsubscribe;
+  }, [selectedNoteId]);
+
+  // Check if the first DOI in the queue already exists in the reference library
+  const firstQueueDoi = pendingDoisQueue[0]?.dois[0];
+  useEffect(() => {
+    if (!firstQueueDoi || !noteSdId || !bibtexEntitled) {
+      setCurrentDoiDuplicate(undefined);
+      return;
+    }
+    setCurrentDoiDuplicate(undefined);
+    let cancelled = false;
+    void window.electronAPI.reference.getByDoi(noteSdId, firstQueueDoi).then((result) => {
+      if (!cancelled) setCurrentDoiDuplicate(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [firstQueueDoi, noteSdId, bibtexEntitled]);
 
   // Invalidate citekey decoration cache when a reference is created/updated/deleted
   useEffect(() => {
@@ -257,39 +316,53 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     tiptapEditorRef.current?.scrollToAndExpandHeading(headingId);
   }, []);
 
-  const handleCreateReferenceFromDOI = useCallback(async (doi: string) => {
-    setPendingDOI(null);
-    try {
-      const result = await window.electronAPI.bibtex.lookupDOI(doi);
-      if (!result) {
-        console.warn('[EditorPanel] DOI lookup returned null for:', doi);
-        return;
+  const consumeCurrentDoi = useCallback(() => {
+    setPendingDoisQueue((prev) => {
+      if (prev.length === 0) return prev;
+      const current = prev[0]!;
+      if (current.attachmentId !== 'inline') {
+        void window.electronAPI.attachment.clearDois(current.attachmentId);
       }
-      const sdId = await window.electronAPI.sd.getActive();
-      if (!sdId) {
-        console.warn('[EditorPanel] No active SD, cannot create reference');
-        return;
-      }
-      await window.electronAPI.reference.create(sdId, {
-        id: crypto.randomUUID(),
-        sdId,
-        citekey: result.suggestedCitekey,
-        title: result.title,
-        authors: result.authors,
-        year: result.year,
-        abstract: result.abstract,
-        journal: result.journal,
-        doi: result.doi,
-        url: result.url,
-        // CrossRefResult.type values are identical to ReferenceTypeValue
-        type: result.type as import('../../types/electron/reference-types').ReferenceTypeValue,
-        tags: [],
-        sourceFile: '',
-      });
-    } catch (err) {
-      console.error('[EditorPanel] Failed to create reference from DOI:', err);
-    }
+      return prev.slice(1);
+    });
   }, []);
+
+  const handleCreateReferenceFromDOI = useCallback(
+    async (doi: string) => {
+      consumeCurrentDoi();
+      try {
+        const result = await window.electronAPI.bibtex.lookupDOI(doi);
+        if (!result) {
+          console.warn('[EditorPanel] DOI lookup returned null for:', doi);
+          return;
+        }
+        const sdId = await window.electronAPI.sd.getActive();
+        if (!sdId) {
+          console.warn('[EditorPanel] No active SD, cannot create reference');
+          return;
+        }
+        await window.electronAPI.reference.create(sdId, {
+          id: crypto.randomUUID(),
+          sdId,
+          citekey: result.suggestedCitekey,
+          title: result.title,
+          authors: result.authors,
+          year: result.year,
+          abstract: result.abstract,
+          journal: result.journal,
+          doi: result.doi,
+          url: result.url,
+          // CrossRefResult.type values are identical to ReferenceTypeValue
+          type: result.type as import('../../types/electron/reference-types').ReferenceTypeValue,
+          tags: [],
+          sourceFile: '',
+        });
+      } catch (err) {
+        console.error('[EditorPanel] Failed to create reference from DOI:', err);
+      }
+    },
+    [consumeCurrentDoi]
+  );
 
   return (
     <Box
@@ -340,46 +413,60 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   This note is in the trash. It is read-only.
                 </Alert>
               )}
-              {/* DOI suggestion banner */}
-              {pendingDOI && (
-                <Alert
-                  severity="info"
-                  sx={{ mx: 2, mt: 1, mb: 0, py: 0.5 }}
-                  action={
-                    <>
-                      {hasBibFile === false && onOpenBibTeXSettings && (
-                        <Button
-                          size="small"
-                          color="inherit"
-                          onClick={() => {
-                            setPendingDOI(null);
-                            onOpenBibTeXSettings();
-                          }}
-                        >
-                          Set up BibTeX file
+              {/* DOI suggestion banner — shows the first DOI from the pending queue */}
+              {(() => {
+                const firstEntry = pendingDoisQueue[0];
+                const firstDoi = firstEntry?.dois[0];
+                if (!firstEntry || !firstDoi) return null;
+                const isDuplicate = currentDoiDuplicate != null;
+                return (
+                  <Alert
+                    severity={isDuplicate ? 'warning' : 'info'}
+                    sx={{ mx: 2, mt: 1, mb: 0, py: 0.5 }}
+                    action={
+                      <>
+                        {!isDuplicate && hasBibFile === false && onOpenBibTeXSettings && (
+                          <Button
+                            size="small"
+                            color="inherit"
+                            onClick={() => {
+                              consumeCurrentDoi();
+                              onOpenBibTeXSettings();
+                            }}
+                          >
+                            Set up BibTeX file
+                          </Button>
+                        )}
+                        {!isDuplicate && (
+                          <Button
+                            size="small"
+                            color="inherit"
+                            onClick={() => void handleCreateReferenceFromDOI(firstDoi)}
+                          >
+                            Create Reference
+                          </Button>
+                        )}
+                        <Button size="small" color="inherit" onClick={consumeCurrentDoi}>
+                          Dismiss
                         </Button>
-                      )}
-                      <Button
-                        size="small"
-                        color="inherit"
-                        onClick={() => void handleCreateReferenceFromDOI(pendingDOI)}
+                      </>
+                    }
+                  >
+                    {isDuplicate
+                      ? `DOI already in library as @${currentDoiDuplicate?.citekey}: ${firstDoi}`
+                      : `DOI detected: ${firstDoi}`}
+                    {!isDuplicate && noteSdName && (
+                      <Box
+                        component="span"
+                        display="block"
+                        sx={{ fontSize: '0.8em', opacity: 0.8 }}
                       >
-                        Create Reference
-                      </Button>
-                      <Button size="small" color="inherit" onClick={() => setPendingDOI(null)}>
-                        Dismiss
-                      </Button>
-                    </>
-                  }
-                >
-                  DOI detected: {pendingDOI}
-                  {noteSdName && (
-                    <Box component="span" display="block" sx={{ fontSize: '0.8em', opacity: 0.8 }}>
-                      Will be added to: {noteSdName}
-                    </Box>
-                  )}
-                </Alert>
-              )}
+                        Will be added to: {noteSdName}
+                      </Box>
+                    )}
+                  </Alert>
+                );
+              })()}
               {/* CRITICAL: Only render editor when we have a valid noteId to prevent
                 creating Y.Doc with guid: null which causes orphaned CRDT updates */}
               {selectedNoteId && (
@@ -415,7 +502,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     onCommentAdded?.();
                   }}
                   onTaskClick={onTaskClick}
-                  {...(bibtexEntitled && { onDOIDetected: setPendingDOI })}
+                  {...(bibtexEntitled && {
+                    onDOIDetected: (doi: string) => {
+                      setPendingDoisQueue((prev) => {
+                        if (prev.some((e) => e.attachmentId === 'inline')) return prev;
+                        return [...prev, { attachmentId: 'inline', dois: [doi] }];
+                      });
+                    },
+                  })}
                   showCitekeyDecoration={bibtexEntitled}
                 />
               )}
