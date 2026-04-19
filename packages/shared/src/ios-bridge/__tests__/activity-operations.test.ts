@@ -115,6 +115,22 @@ describe('processActivityFile - item type handling', () => {
     expect(results.length).toBe(0);
   });
 
+  it('should process files from same profile but different instance', () => {
+    // Same profileId, different instanceId — e.g. two instances of the same profile on one device.
+    // With OR logic this was incorrectly skipped (profileId matched → return []).
+    // With AND logic it is correctly processed (instanceId doesn't match → not own file).
+    const otherInstanceFilename = `${ownProfileId}.${otherInstanceId}.1700000000000.log`;
+    const content = 'note|note-1|1\n';
+    const results = processActivityFile(
+      otherInstanceFilename,
+      content,
+      ownProfileId,
+      ownInstanceId
+    );
+    expect(results.length).toBe(1);
+    expect(results[0]!.itemId).toBe('note-1');
+  });
+
   it('should handle watermark-based incremental processing', () => {
     const content1 = 'note|note-1|1\ntask|task-1|2\n';
     const results1 = processActivityFile(filename, content1, ownProfileId, ownInstanceId);

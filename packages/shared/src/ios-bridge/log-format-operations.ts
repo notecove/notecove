@@ -21,22 +21,18 @@ import { base64ToUint8Array, uint8ArrayToBase64 } from './utils.js';
  * @param updateBase64 - Yjs update data as base64 string
  * @param timestamp - Unix milliseconds when change was made
  * @param sequence - Per-instance sequence number
- * @returns Base64-encoded complete log file, or empty string on error
+ * @returns Base64-encoded complete log file
+ * @throws {FullStateSnapshotError} if the update contains state from multiple clients
  */
 export function createLogFileFromUpdate(
   updateBase64: string,
   timestamp: number,
   sequence: number
 ): string {
-  try {
-    const updateData = base64ToUint8Array(updateBase64);
-    assertNotFullStateSnapshot(updateData);
-    const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
-    return uint8ArrayToBase64(logFile);
-  } catch (e) {
-    console.error('[ios-bridge] createLogFileFromUpdate error:', e);
-    return '';
-  }
+  const updateData = base64ToUint8Array(updateBase64);
+  assertNotFullStateSnapshot(updateData);
+  const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
+  return uint8ArrayToBase64(logFile);
 }
 
 /**
@@ -48,20 +44,16 @@ export function createLogFileFromUpdate(
  * @param updateBase64 - Yjs update data as base64 string
  * @param timestamp - Unix milliseconds when change was made
  * @param sequence - Per-instance sequence number
- * @returns Base64-encoded log record, or empty string on error
+ * @returns Base64-encoded log record
+ * @throws {FullStateSnapshotError} if the update contains state from multiple clients
  */
 export function createLogRecordFromUpdate(
   updateBase64: string,
   timestamp: number,
   sequence: number
 ): string {
-  try {
-    const updateData = base64ToUint8Array(updateBase64);
-    assertNotFullStateSnapshot(updateData);
-    const record = writeLogRecord(timestamp, sequence, updateData);
-    return uint8ArrayToBase64(record);
-  } catch (e) {
-    console.error('[ios-bridge] createLogRecordFromUpdate error:', e);
-    return '';
-  }
+  const updateData = base64ToUint8Array(updateBase64);
+  assertNotFullStateSnapshot(updateData);
+  const record = writeLogRecord(timestamp, sequence, updateData);
+  return uint8ArrayToBase64(record);
 }

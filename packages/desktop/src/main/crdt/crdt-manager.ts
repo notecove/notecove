@@ -899,6 +899,7 @@ export class CRDTManagerImpl implements CRDTManager {
     const { LogReader } = await import('@shared/storage');
     const { getShardedPath } = await import('@shared/utils/sharding');
     const { NodeFileSystemAdapter } = await import('../storage/node-fs-adapter');
+    const { decompress: zstdDecompress } = await import('../utils/compression');
     const fsAdapter = new NodeFileSystemAdapter();
 
     // Determine logs path based on item type
@@ -952,15 +953,22 @@ export class CRDTManagerImpl implements CRDTManager {
 
       for (const logFile of matchingFiles) {
         const logPath = fsAdapter.joinPath(logsPath, logFile.filename);
+        const isCompressed = logFile.filename.endsWith('.crdtlog.zst');
+        const readOptions = isCompressed ? { decompress: zstdDecompress } : undefined;
         try {
           // Read all records to find the highest sequence
-          for await (const record of LogReader.readRecords(logPath, fsAdapter)) {
+          for await (const record of LogReader.readRecords(
+            logPath,
+            fsAdapter,
+            undefined,
+            readOptions
+          )) {
             if (record.sequence > highestSeq) {
               highestSeq = record.sequence;
             }
           }
         } catch (readError) {
-          // File might be incomplete (partial sync)
+          // File might be incomplete (partial sync) or empty/corrupt (e.g. 9-byte zstd-of-empty)
           const errorMessage = String(readError);
           if (
             errorMessage.includes('Truncated') ||
@@ -972,6 +980,12 @@ export class CRDTManagerImpl implements CRDTManager {
             });
             hasIncompleteFile = true;
             // Continue checking other files - they might have the sequence we need
+          } else if (errorMessage.includes('Invalid log file')) {
+            // Decompressed but structurally invalid (e.g. 9-byte zstd-of-empty) — skip gracefully
+            mainLogger.debug('[CRDT Manager] checkCRDTLogExists: skipping invalid/corrupt file', {
+              filename: logFile.filename,
+              error: errorMessage,
+            });
           } else {
             throw readError;
           }

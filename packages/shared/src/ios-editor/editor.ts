@@ -134,11 +134,24 @@ function performAutoSave(): void {
     return;
   }
 
+  // Don't save until loadFromYjs has set a baseline state vector.
+  // Without it, encodeStateAsUpdate produces a full-state snapshot that
+  // spans all Yjs clients — assertNotFullStateSnapshot would reject it,
+  // causing Swift to write a 0-byte log file.
+  if (!originalStateVector || !currentNoteId) {
+    return;
+  }
+
   try {
     // Encode the delta since the original state
-    const update = originalStateVector
-      ? Y.encodeStateAsUpdate(ydoc, originalStateVector)
-      : Y.encodeStateAsUpdate(ydoc);
+    const update = Y.encodeStateAsUpdate(ydoc, originalStateVector);
+
+    // A Yjs update with no new operations encodes as 2 bytes [0, 0].
+    // Skip saving — nothing to persist, and we must NOT advance originalStateVector
+    // or the caller's "flush before advancing baseline" pattern breaks.
+    if (update.length <= 2) {
+      return;
+    }
 
     // Update the state vector for next save
     originalStateVector = Y.encodeStateVector(ydoc);
@@ -548,10 +561,13 @@ export const NoteCoveEditor = {
     }
 
     try {
+      // Always flush pending edits before advancing originalStateVector.
+      // If we only flushed when autoSaveTimer was set, edits whose timer already
+      // fired-and-failed would fall below the new baseline and never reach disk.
       if (autoSaveTimer) {
         cancelAutoSave();
-        performAutoSave();
       }
+      performAutoSave();
 
       const bytes = base64ToUint8Array(updateBase64);
       Y.applyUpdate(ydoc, bytes, 'remote');

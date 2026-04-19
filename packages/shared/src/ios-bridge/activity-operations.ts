@@ -30,8 +30,11 @@ export function processActivityFile(
     return [];
   }
 
-  // Skip our own files
-  if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
+  // Skip our own files — must match both instanceId AND profileId (or null profileId)
+  const isOwnFile =
+    parsed.instanceId === ownInstanceId &&
+    (parsed.profileId === null || parsed.profileId === ownProfileId);
+  if (isOwnFile) {
     return [];
   }
 

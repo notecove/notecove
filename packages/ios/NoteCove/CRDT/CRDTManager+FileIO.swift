@@ -302,6 +302,16 @@ extension CRDTManager {
             let compressedURL = URL(fileURLWithPath: file.path + ".zst")
             guard !fm.fileExists(atPath: compressedURL.path) else { continue }
 
+            // Delete 0-byte files instead of compressing them — they are corrupt (no NCLG header)
+            // and compressing them produces a 9-byte zstd file that looks valid but contains
+            // no CRDT data, breaking the append cycle for subsequent saves.
+            let fileSize = (try? fm.attributesOfItem(atPath: file.path)[.size] as? Int) ?? -1
+            if fileSize == 0 {
+                try? fm.removeItem(at: file)
+                print("[CRDTManager] Deleted 0-byte log file (corrupt): \(filename)")
+                continue
+            }
+
             // Only compress files that are NOT appendable (terminated or full)
             guard (try? isLogFileAppendable(file)) == false else { continue }
 

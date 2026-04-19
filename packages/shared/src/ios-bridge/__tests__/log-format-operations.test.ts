@@ -91,13 +91,6 @@ describe('Log Format Operations', () => {
       expect(parsed.records[0]!.sequence).toBe(sequence);
     });
 
-    it('should return empty string for empty base64 input', () => {
-      const result = createLogFileFromUpdate('', Date.now(), 1);
-      // Should still produce a valid file (with empty update data)
-      // The function returns base64 of header + record with 0-byte payload
-      expect(typeof result).toBe('string');
-    });
-
     it('should handle sequence 0', () => {
       const { updateBase64 } = createTestUpdate();
       const resultBase64 = createLogFileFromUpdate(updateBase64, Date.now(), 0);
@@ -198,16 +191,18 @@ describe('Log Format Operations', () => {
       return uint8ArrayToBase64(fullSnapshot);
     }
 
-    it('createLogFileFromUpdate should return empty string for multi-client snapshot', () => {
+    it('createLogFileFromUpdate should throw FullStateSnapshotError for multi-client snapshot', () => {
       const snapshotBase64 = createMultiClientSnapshot();
-      const result = createLogFileFromUpdate(snapshotBase64, Date.now(), 1);
-      expect(result).toBe('');
+      expect(() => createLogFileFromUpdate(snapshotBase64, Date.now(), 1)).toThrow(
+        FullStateSnapshotError
+      );
     });
 
-    it('createLogRecordFromUpdate should return empty string for multi-client snapshot', () => {
+    it('createLogRecordFromUpdate should throw FullStateSnapshotError for multi-client snapshot', () => {
       const snapshotBase64 = createMultiClientSnapshot();
-      const result = createLogRecordFromUpdate(snapshotBase64, Date.now(), 1);
-      expect(result).toBe('');
+      expect(() => createLogRecordFromUpdate(snapshotBase64, Date.now(), 1)).toThrow(
+        FullStateSnapshotError
+      );
     });
 
     it('should allow single-client updates through', () => {

@@ -2328,4 +2328,83 @@ final class CRDTManagerTests: XCTestCase {
         // Clean up
         crdtManager.bridge?.invokeMethod("closeNote", withArguments: [taskId])
     }
+
+    // MARK: - Log File Compression Safety Tests
+
+    /// Test that compressFinishedLogFiles deletes 0-byte .crdtlog files rather than
+    /// compressing them into corrupt 9-byte .crdtlog.zst files.
+    ///
+    /// Root cause of NOTE-w2x: when createLogFileFromUpdate returned '' (now fixed to throw),
+    /// Swift wrote a 0-byte .crdtlog. compressFinishedLogFiles would then compress the empty
+    /// file into a 9-byte zstd file, breaking the append cycle (findAppendableLogFile finds
+    /// no .crdtlog → creates another 0-byte file → repeat).
+    func testCompressFinishedLogFilesSkipsZeroByteFiles() async throws {
+        try await crdtManager.initialize()
+
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("compress-test-\(UUID().uuidString)")
+        let logsDir = tempDir.appendingPathComponent("logs")
+        try fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempDir) }
+
+        let profileId = "test-profile-compress"
+        let instanceId = "test-instance-compress"
+        let prefix = "\(profileId).\(instanceId)."
+
+        // Create a 0-byte .crdtlog file (simulating what happens when createLogFileFromUpdate
+        // returned empty string and Swift wrote Data() to disk)
+        let zeroByteName = "\(prefix)1700000000000.crdtlog"
+        let zeroByteURL = logsDir.appendingPathComponent(zeroByteName)
+        fm.createFile(atPath: zeroByteURL.path, contents: Data())
+
+        // Verify setup: the 0-byte file exists and is actually 0 bytes
+        let attrs = try fm.attributesOfItem(atPath: zeroByteURL.path)
+        XCTAssertEqual(attrs[.size] as? Int, 0, "Test setup: file should be 0 bytes")
+
+        // Run compression pass
+        crdtManager.compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
+
+        // The 0-byte .crdtlog should be deleted
+        XCTAssertFalse(fm.fileExists(atPath: zeroByteURL.path),
+            "0-byte .crdtlog should be deleted, not kept")
+
+        // No .crdtlog.zst should have been created from it
+        let compressedURL = logsDir.appendingPathComponent(zeroByteName + ".zst")
+        XCTAssertFalse(fm.fileExists(atPath: compressedURL.path),
+            "No .crdtlog.zst should be created from a 0-byte file (corrupt output)")
+    }
+
+    /// Test that compressFinishedLogFiles still compresses valid completed .crdtlog files.
+    func testCompressFinishedLogFilesCompressesValidTerminatedFiles() async throws {
+        try await crdtManager.initialize()
+
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("compress-valid-test-\(UUID().uuidString)")
+        let logsDir = tempDir.appendingPathComponent("logs")
+        try fm.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempDir) }
+
+        let profileId = "test-profile-valid"
+        let instanceId = "test-instance-valid"
+        let prefix = "\(profileId).\(instanceId)."
+
+        // Build a valid terminated NCLG log file:
+        // header (5 bytes: NCLG + v1) + termination sentinel (1 zero byte)
+        var validTerminatedData = Data([0x4E, 0x43, 0x4C, 0x47, 0x01, 0x00])
+        let validName = "\(prefix)1700000001000.crdtlog"
+        let validURL = logsDir.appendingPathComponent(validName)
+        fm.createFile(atPath: validURL.path, contents: validTerminatedData)
+
+        // Run compression pass
+        crdtManager.compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
+
+        // The original .crdtlog should be removed (compressed away)
+        XCTAssertFalse(fm.fileExists(atPath: validURL.path),
+            "Valid terminated .crdtlog should be removed after compression")
+
+        // The .crdtlog.zst should exist
+        let compressedURL = logsDir.appendingPathComponent(validName + ".zst")
+        XCTAssertTrue(fm.fileExists(atPath: compressedURL.path),
+            "Compressed .crdtlog.zst should exist for a valid terminated file")
+    }
 }

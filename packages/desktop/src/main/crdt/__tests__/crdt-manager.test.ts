@@ -1106,6 +1106,98 @@ describe('CRDTManagerImpl - checkCRDTLogExists with truncated files', () => {
   });
 });
 
+describe('CRDTManagerImpl - checkCRDTLogExists with compressed .crdtlog.zst files', () => {
+  // Bug: checkCRDTLogExists called LogReader.readRecords without the decompress option.
+  // For .crdtlog.zst files this throws "Compressed log file requires decompress option",
+  // which was caught by the outer catch (returning false) rather than reading the file.
+  // Result: desktop never sees iOS edits stored in compressed log files.
+
+  let manager: CRDTManagerImpl;
+  let mockStorageManager: jest.Mocked<AppendLogManager>;
+  let tempDir: string;
+
+  beforeEach(async () => {
+    jest.useRealTimers();
+    const os = await import('os');
+    const path = await import('path');
+    const fs = await import('fs/promises');
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'crdt-zst-test-'));
+
+    mockStorageManager = {
+      getInstanceId: jest.fn().mockReturnValue('test-instance'),
+      getSDPath: jest.fn().mockReturnValue(tempDir),
+      loadNote: jest.fn().mockResolvedValue({ doc: new Y.Doc(), vectorClock: {} }),
+      writeNoteUpdate: jest
+        .fn()
+        .mockResolvedValue({ sequence: 1, offset: 0, file: 'test.crdtlog' }),
+      loadFolderTree: jest.fn().mockResolvedValue({ doc: new Y.Doc() }),
+      writeFolderUpdate: jest.fn().mockResolvedValue(undefined),
+      saveNoteSnapshot: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<AppendLogManager>;
+
+    manager = new CRDTManagerImpl(mockStorageManager);
+  });
+
+  afterEach(async () => {
+    manager.destroy();
+    const fs = await import('fs/promises');
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  it('should return true when only .crdtlog.zst files exist and contain the expected sequence', async () => {
+    const fs = await import('fs/promises');
+    const path = await import('path');
+    const { createLogFile } = await import('@shared/storage');
+    const { compress } = await import('../../../main/utils/compression');
+
+    const noteId = 'test-note-zst';
+    const profileId = 'test-profile';
+    const instanceId = 'remote-ios-instance';
+    const logsDir = path.join(tempDir, 'notes', noteId, 'logs');
+    await fs.mkdir(logsDir, { recursive: true });
+
+    // Create a valid log file, then compress it
+    const logData = createLogFile([
+      { timestamp: Date.now(), sequence: 7, data: new Uint8Array([1, 2, 3]) },
+    ]);
+    const compressed = await compress(Buffer.from(logData));
+
+    // Write as .crdtlog.zst with the correct naming convention
+    const timestamp = Date.now();
+    const zstFilename = `${profileId}.${instanceId}.${timestamp}.crdtlog.zst`;
+    await fs.writeFile(path.join(logsDir, zstFilename), compressed);
+
+    const result = await manager.checkCRDTLogExists(noteId, 'test-sd', instanceId, 7);
+
+    // After fix: should return true because compressed file has sequence 7
+    expect(result).toBe(true);
+  });
+
+  it('should gracefully skip empty/corrupt .crdtlog.zst files (9-byte zstd-of-empty)', async () => {
+    const fs = await import('fs/promises');
+    const path = await import('path');
+    const { compress } = await import('../../../main/utils/compression');
+
+    const noteId = 'test-note-corrupt-zst';
+    const profileId = 'test-profile';
+    const instanceId = 'remote-ios-instance-corrupt';
+    const logsDir = path.join(tempDir, 'notes', noteId, 'logs');
+    await fs.mkdir(logsDir, { recursive: true });
+
+    // Simulate the corrupt 9-byte .crdtlog.zst that iOS creates when createLogFileFromUpdate
+    // returned '' (now fixed): zstd-compressed empty data
+    const corruptCompressed = await compress(Buffer.from(new Uint8Array(0)));
+
+    const timestamp = Date.now();
+    const zstFilename = `${profileId}.${instanceId}.${timestamp}.crdtlog.zst`;
+    await fs.writeFile(path.join(logsDir, zstFilename), corruptCompressed);
+
+    // Should not throw — should return false gracefully (no sequences found)
+    const result = await manager.checkCRDTLogExists(noteId, 'test-sd', instanceId, 5);
+    expect(result).toBe(false);
+  });
+});
+
 describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
   // This test suite verifies the fix for the CRDT sequence violation bug.
   //

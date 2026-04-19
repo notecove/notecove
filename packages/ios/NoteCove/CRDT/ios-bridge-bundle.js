@@ -14494,7 +14494,8 @@ ${err2.toString()}`);
     if (!parsed) {
       return [];
     }
-    if (parsed.profileId === ownProfileId || parsed.instanceId === ownInstanceId) {
+    const isOwnFile = parsed.instanceId === ownInstanceId && (parsed.profileId === null || parsed.profileId === ownProfileId);
+    if (isOwnFile) {
       return [];
     }
     const otherInstanceId = parsed.instanceId;
@@ -15595,26 +15596,16 @@ ${err2.toString()}`);
 
   // src/ios-bridge/log-format-operations.ts
   function createLogFileFromUpdate(updateBase64, timestamp, sequence) {
-    try {
-      const updateData = base64ToUint8Array(updateBase64);
-      assertNotFullStateSnapshot(updateData);
-      const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
-      return uint8ArrayToBase64(logFile);
-    } catch (e) {
-      console.error("[ios-bridge] createLogFileFromUpdate error:", e);
-      return "";
-    }
+    const updateData = base64ToUint8Array(updateBase64);
+    assertNotFullStateSnapshot(updateData);
+    const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
+    return uint8ArrayToBase64(logFile);
   }
   function createLogRecordFromUpdate(updateBase64, timestamp, sequence) {
-    try {
-      const updateData = base64ToUint8Array(updateBase64);
-      assertNotFullStateSnapshot(updateData);
-      const record = writeLogRecord(timestamp, sequence, updateData);
-      return uint8ArrayToBase64(record);
-    } catch (e) {
-      console.error("[ios-bridge] createLogRecordFromUpdate error:", e);
-      return "";
-    }
+    const updateData = base64ToUint8Array(updateBase64);
+    assertNotFullStateSnapshot(updateData);
+    const record = writeLogRecord(timestamp, sequence, updateData);
+    return uint8ArrayToBase64(record);
   }
 
   // src/filters/sql-filter-builder.ts
