@@ -2362,7 +2362,7 @@ final class CRDTManagerTests: XCTestCase {
         XCTAssertEqual(attrs[.size] as? Int, 0, "Test setup: file should be 0 bytes")
 
         // Run compression pass
-        crdtManager.compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
+        await crdtManager.compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
 
         // The 0-byte .crdtlog should be deleted
         XCTAssertFalse(fm.fileExists(atPath: zeroByteURL.path),
@@ -2390,13 +2390,13 @@ final class CRDTManagerTests: XCTestCase {
 
         // Build a valid terminated NCLG log file:
         // header (5 bytes: NCLG + v1) + termination sentinel (1 zero byte)
-        var validTerminatedData = Data([0x4E, 0x43, 0x4C, 0x47, 0x01, 0x00])
+        let validTerminatedData = Data([0x4E, 0x43, 0x4C, 0x47, 0x01, 0x00])
         let validName = "\(prefix)1700000001000.crdtlog"
         let validURL = logsDir.appendingPathComponent(validName)
         fm.createFile(atPath: validURL.path, contents: validTerminatedData)
 
         // Run compression pass
-        crdtManager.compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
+        await crdtManager.compressFinishedLogFiles(in: logsDir, profileId: profileId, instanceId: instanceId)
 
         // The original .crdtlog should be removed (compressed away)
         XCTAssertFalse(fm.fileExists(atPath: validURL.path),

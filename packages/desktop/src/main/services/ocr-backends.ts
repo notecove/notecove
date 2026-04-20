@@ -65,30 +65,33 @@ async function ocrWithAppleVision(pdfPath: string): Promise<string> {
 }
 
 /**
- * OCR a PDF using tesseract.js WASM (cross-platform fallback).
+ * Resolve path to the bundled Tesseract language data directory.
+ *
+ * - Production (packaged): process.resourcesPath/resources/tesseract-data
+ * - Development: packages/desktop/resources/tesseract-data
+ *
+ * Files are downloaded via scripts/download-tessdata.mjs and bundled via the
+ * top-level extraResources entry that copies resources/ into the package.
+ */
+function getTesseractDataPath(): string {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'resources', 'tesseract-data');
+  }
+  // In dev, __dirname is dist-electron/main/ — walk up to packages/desktop/
+  return path.join(__dirname, '..', '..', '..', 'resources', 'tesseract-data');
+}
+
+/**
+ * OCR a PDF using tesseract.js WASM (Windows/Linux fallback).
  *
  * Uses pdf-to-png-converter to render pages, then runs Tesseract on each.
+ * Language data is read from the bundled resources/tesseract-data/ directory
+ * (downloaded via scripts/download-tessdata.mjs, never fetched at runtime).
  * Returns the full concatenated text from all pages.
- *
- * NOTE: tesseract.js is not bundled by default — install it if you need
- * Windows/Linux OCR support:  pnpm add tesseract.js
  */
 async function ocrWithTesseract(pdfPath: string): Promise<string> {
-  // Dynamic require to avoid TypeScript module resolution errors for an optional dep
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let tesseractModule: any;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
-    tesseractModule = require('tesseract.js');
-  } catch {
-    throw new Error(
-      'tesseract.js is not installed. Run: pnpm --filter @notecove/desktop add tesseract.js'
-    );
-  }
-  const { createWorker } = tesseractModule;
   const { pdfToPng } = await import('pdf-to-png-converter');
 
-  // Render all pages to PNG (150 DPI is a good OCR balance)
   const pages = await pdfToPng(pdfPath, {
     verbosityLevel: 0,
     disableFontFace: true,
@@ -96,7 +99,9 @@ async function ocrWithTesseract(pdfPath: string): Promise<string> {
 
   if (pages.length === 0) return '';
 
-  const worker = await createWorker('eng');
+  const { createWorker } = await import('tesseract.js');
+  const langPath = getTesseractDataPath();
+  const worker = await createWorker('eng', undefined, { langPath, cacheMethod: 'none' });
   const pageTexts: string[] = [];
 
   try {

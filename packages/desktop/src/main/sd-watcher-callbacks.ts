@@ -577,11 +577,13 @@ export function createActivitySyncCallbacks(
           } else {
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
+            const syncedPinned = crdtMetadata?.pinned ?? existingNote.pinned;
             safeBroadcast('note.modified', {
               noteId,
               title: titleToSave,
               modified: syncedModified,
               contentPreview: resolvedPreview,
+              pinned: syncedPinned,
             });
             emitSyncEvent(
               'note.modified',
@@ -595,7 +597,8 @@ export function createActivitySyncCallbacks(
             console.log(
               `[ActivitySync] Note ${noteId} folder changed: ${oldFolderId} -> ${newFolderId}`
             );
-            safeBroadcast('note.modified', { noteId, oldFolderId, newFolderId });
+            // Use note:moved (not note.modified) so the renderer's onMoved handler fires
+            safeBroadcast('note:moved', { noteId, oldFolderId, newFolderId });
             emitSyncEvent('note.modified', { type: 'note', id: noteId }, { folderId: newFolderId });
           }
 

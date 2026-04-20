@@ -90,8 +90,18 @@ describe('getPlatformOcrFallback', () => {
   });
 });
 
-// Integration test: only runs on macOS where the binary exists
-(process.platform === 'darwin' ? describe : describe.skip)('ocr-macos binary integration', () => {
+// Integration test: only runs on macOS where the binary has been built
+const binaryExists =
+  process.platform === 'darwin' &&
+  (() => {
+    try {
+      fs.accessSync(OCR_BINARY, fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+(binaryExists ? describe : describe.skip)('ocr-macos binary integration', () => {
   let tmpDir: string;
   let pdfPath: string;
 

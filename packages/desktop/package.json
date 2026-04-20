@@ -11,9 +11,9 @@
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "predev": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && rm -rf node_modules/.vite",
+    "predev": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && node scripts/download-tessdata.mjs && rm -rf node_modules/.vite",
     "dev": "electron-vite dev",
-    "prebuild": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts",
+    "prebuild": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && node scripts/download-tessdata.mjs",
     "build": "electron-vite build",
     "build:cli": "pnpm --filter @notecove/cli build:bundle",
     "build:admin-cli": "pnpm --filter @notecove/admin-cli build:bundle",
@@ -98,6 +98,7 @@
     "remark-gfm": "^4.0.1",
     "sharp": "^0.34.5",
     "sqlite-vec": "^0.1.9",
+    "tesseract.js": "^7.0.0",
     "uuid": "^13.0.0",
     "yjs": "^13.6.10"
   },

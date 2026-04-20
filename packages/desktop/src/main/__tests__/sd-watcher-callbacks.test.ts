@@ -614,6 +614,120 @@ describe('createActivitySyncCallbacks', () => {
       expect(result).toBe(false);
     });
   });
+
+  describe('reloadNote - pin and folder change broadcasts', () => {
+    const mockSafeBroadcast = safeBroadcast as jest.Mock;
+
+    beforeEach(() => {
+      mockSafeBroadcast.mockClear();
+    });
+
+    it('should include pinned in note.modified broadcast so renderer can update pin icon', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const noteId = 'note-pin-sync-test-01234';
+      const sdId = 'test-sd';
+
+      const existingNote = {
+        id: noteId,
+        sdId,
+        title: 'My Note',
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false, // currently unpinned in DB
+        contentPreview: '',
+        contentText: '',
+      };
+      database.getNote.mockResolvedValue(existingNote);
+
+      // CRDT metadata says note is now pinned
+      const metadata = {
+        isTask: false,
+        title: 'My Note',
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: true, // pinned in CRDT
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const realDoc = new Y.Doc();
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(realDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadNote(noteId, sdId);
+
+      // The note.modified broadcast must include pinned:true so the renderer
+      // can update the pin icon without a full note list reload
+      const noteModifiedCall = mockSafeBroadcast.mock.calls.find(
+        (call) => call[0] === 'note.modified' && call[1]?.noteId === noteId
+      );
+      expect(noteModifiedCall).toBeDefined();
+      expect(noteModifiedCall![1]).toMatchObject({
+        noteId,
+        pinned: true,
+      });
+    });
+
+    it('should broadcast note:moved (not note.modified) when folder changes via sync', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const noteId = 'note-folder-sync-test-0123';
+      const sdId = 'test-sd';
+
+      const existingNote = {
+        id: noteId,
+        sdId,
+        title: 'My Note',
+        folderId: null, // currently in no folder
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+      };
+      database.getNote.mockResolvedValue(existingNote);
+
+      // CRDT metadata says note is now in a folder
+      const metadata = {
+        isTask: false,
+        title: 'My Note',
+        folderId: 'folder-xyz-123456789012',
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+      };
+      const mockNoteDoc = createMockNoteDoc(metadata);
+      const realDoc = new Y.Doc();
+      crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+      crdtManager.getDocument.mockReturnValue(realDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadNote(noteId, sdId);
+
+      // Must broadcast note:moved so the renderer's onMoved handler fires and
+      // updates the folder badge count
+      const movedCall = mockSafeBroadcast.mock.calls.find((call) => call[0] === 'note:moved');
+      expect(movedCall).toBeDefined();
+      expect(movedCall![1]).toMatchObject({
+        noteId,
+        oldFolderId: null,
+        newFolderId: 'folder-xyz-123456789012',
+      });
+
+      // Must NOT broadcast note.modified with folder fields (wrong channel for renderer)
+      const wrongCall = mockSafeBroadcast.mock.calls.find(
+        (call) =>
+          call[0] === 'note.modified' &&
+          call[1]?.noteId === noteId &&
+          call[1]?.newFolderId !== undefined
+      );
+      expect(wrongCall).toBeUndefined();
+    });
+  });
 });
 
 describe('createDeletionSyncCallbacks', () => {
