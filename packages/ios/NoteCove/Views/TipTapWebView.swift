@@ -1392,6 +1392,16 @@ struct TipTapWebView: UIViewRepresentable {
             print("[TipTapWebView] Navigation failed: \(error.localizedDescription)")
             parent.onError?("Failed to load editor")
         }
+
+        @MainActor
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+            if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url {
+                UIApplication.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+        }
     }
 
     // Editor and Table commands are in TipTapWebView+EditorCommands.swift
