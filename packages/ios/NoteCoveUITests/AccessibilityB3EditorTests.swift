@@ -3,11 +3,13 @@ import XCTest
 class AccessibilityB3EditorTests: XCTestCase {
     var app: XCUIApplication!
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
         app = XCUIApplication()
         continueAfterFailure = false
         app.launch()
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Accessibility tests require a configured storage directory")
+        }
     }
 
     func testEditorBoldButtonHasAccessibilityLabel() {

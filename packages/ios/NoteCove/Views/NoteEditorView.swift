@@ -249,6 +249,13 @@ struct NoteEditorView: View {
         .onAppear {
             isEditing = startInEditMode
             loadNote()
+            // Re-register if editor was already ready before navigating away (e.g. returning
+            // from TaskDetailView via chip tap). Restores the bridge webView reference so that
+            // task link chip updates and Yjs remote sync reach the note again. Also clears the
+            // stale JS task cache so chips re-fetch fresh state from the database.
+            if isEditorReady, let webView = editorWebView {
+                NoteEditorBridge.shared.reRegisterEditor(webView: webView, noteId: note.id, sdId: note.sdId)
+            }
         }
         .onChange(of: note.id) { oldNoteId, _ in
             // Clear search state when navigating to a different note

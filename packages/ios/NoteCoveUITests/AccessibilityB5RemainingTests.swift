@@ -9,11 +9,13 @@ import XCTest
 class AccessibilityB5RemainingTests: XCTestCase {
     var app: XCUIApplication!
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
         app = XCUIApplication()
         continueAfterFailure = false
         app.launch()
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Accessibility tests require a configured storage directory")
+        }
     }
 
     // MARK: - Tags Panel

@@ -63,9 +63,9 @@ func completeOnboarding(app: XCUIApplication) throws {
     }
     app.buttons["Skip for now"].tap()
 
-    // Wait for main app (notes list collection view)
+    // Wait for main app (Folders nav bar in the sidebar)
     XCTAssertTrue(
-        app.collectionViews.firstMatch.waitForExistence(timeout: 10),
+        app.navigationBars["Folders"].waitForExistence(timeout: 15),
         "Main app did not appear after onboarding"
     )
 }

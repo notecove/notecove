@@ -139,6 +139,15 @@ class NoteEditorBridge: ObservableObject {
 
     // MARK: - Task Link Live Updates
 
+    /// Called by NoteEditorView.onAppear when the editor was already ready before navigating away
+    /// (e.g. returning from TaskDetailView). Re-registers the webView and clears the stale JS
+    /// task link cache so chips re-fetch fresh state from the database.
+    func reRegisterEditor(webView: WKWebView, noteId: String, sdId: String) {
+        registerEditor(webView: webView, noteId: noteId, sdId: sdId)
+        let js = "if (window.NoteCoveEditor) { NoteCoveEditor.clearTaskLinkCache(); NoteCoveEditor.refreshTaskLinkDecorations(); }"
+        webView.evaluateJavaScript(js) { _, _ in }
+    }
+
     /// Set up notification observers for task changes (remote sync + local edits)
     private func setupTaskNotifications() {
         // Remote task sync — another device changed a task

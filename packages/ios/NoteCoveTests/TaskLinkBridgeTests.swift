@@ -250,6 +250,91 @@ final class TaskLinkBridgeTests: XCTestCase {
         XCTAssertTrue(jsCall?.contains("task-live") == true, "JS must include the task ID")
     }
 
+    /// Regression test for NOTE-zcq: ticket links don't live update after navigation.
+    ///
+    /// onDisappear unregisters the bridge (currentWebView = nil). On return, onAppear
+    /// must call reRegisterEditor — which restores currentWebView AND clears the stale
+    /// JS task cache so chips re-fetch fresh state from DB.
+    func testReRegisterEditor_restoresWebViewAndClearsCache() {
+        let spy = WKWebViewSpy()
+        NoteEditorBridge.shared.registerEditor(webView: spy, noteId: "note-rereg", sdId: "sd-1")
+        NoteEditorBridge.shared.unregisterEditor()
+        XCTAssertNil(NoteEditorBridge.shared.currentWebView, "unregisterEditor must nil the webView")
+
+        NoteEditorBridge.shared.reRegisterEditor(webView: spy, noteId: "note-rereg", sdId: "sd-1")
+        defer { NoteEditorBridge.shared.unregisterEditor() }
+
+        XCTAssertNotNil(NoteEditorBridge.shared.currentWebView, "reRegisterEditor must restore currentWebView")
+        let cacheCleared = spy.capturedJavaScript.contains(where: { $0.contains("clearTaskLinkCache") })
+        XCTAssertTrue(cacheCleared, "reRegisterEditor must evaluate clearTaskLinkCache to flush stale chip data")
+    }
+
+    /// Regression test for NOTE-zcq: after re-registration, .taskDidUpdate delivers JS update.
+    ///
+    /// Verifies that task link chips live-update when the user changes state and returns to the note.
+    func testReRegistration_taskLinkUpdateDelivered() async throws {
+        let states = [
+            StateConfig(id: "state-todo", name: "To Do", color: "#3B82F6", isTerminal: false, sortOrder: 0),
+            StateConfig(id: "state-done", name: "Done", color: "#10B981", isTerminal: true, sortOrder: 1)
+        ]
+        try createProjectWithStates(id: "proj-rereg", slugPrefix: "RRG", states: states)
+        try createTask(
+            id: "task-rereg",
+            title: "Re-reg task",
+            projectId: "proj-rereg",
+            stateId: "state-todo",
+            slugShort: "RRG-001",
+            slugFull: "RRG-001:aaa"
+        )
+
+        let spy = WKWebViewSpy()
+
+        // Simulate note open → navigate away (onDisappear)
+        NoteEditorBridge.shared.registerEditor(webView: spy, noteId: "note-rereg2", sdId: "sd-1")
+        NoteEditorBridge.shared.unregisterEditor()
+
+        // State changes while note is off-screen — notification fires but is missed
+        try DatabaseManager.shared.updateTaskState(id: "task-rereg", stateId: "state-done")
+        NotificationCenter.default.post(name: .taskDidUpdate, object: nil, userInfo: ["taskId": "task-rereg"])
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let missedCalls = spy.capturedJavaScript.filter { $0.contains("updateTaskLinkState") }
+        XCTAssertTrue(missedCalls.isEmpty, "Notification while unregistered must not push JS")
+
+        // Simulate return to note (onAppear calls reRegisterEditor)
+        NoteEditorBridge.shared.reRegisterEditor(webView: spy, noteId: "note-rereg2", sdId: "sd-1")
+        defer { NoteEditorBridge.shared.unregisterEditor() }
+
+        // New state change after re-registration must be delivered
+        try DatabaseManager.shared.updateTaskState(id: "task-rereg", stateId: "state-todo")
+        NotificationCenter.default.post(name: .taskDidUpdate, object: nil, userInfo: ["taskId": "task-rereg"])
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        let jsCall = spy.capturedJavaScript.first(where: { $0.contains("updateTaskLinkState") })
+        XCTAssertNotNil(jsCall, "After reRegisterEditor, .taskDidUpdate must push JS update")
+        XCTAssertTrue(jsCall?.contains("task-rereg") == true, "JS must include the task ID")
+    }
+
+    /// Regression test for NOTE-zcq: after re-registration, Yjs remote updates are delivered.
+    ///
+    /// Verifies that remote sync from another device reaches the open note after navigation return.
+    func testReRegistration_yjsUpdateDelivered() {
+        let spy = WKWebViewSpy()
+
+        // Simulate navigate away and return
+        NoteEditorBridge.shared.registerEditor(webView: spy, noteId: "note-yjs", sdId: "sd-1")
+        NoteEditorBridge.shared.unregisterEditor()
+        NoteEditorBridge.shared.reRegisterEditor(webView: spy, noteId: "note-yjs", sdId: "sd-1")
+        defer { NoteEditorBridge.shared.unregisterEditor() }
+
+        // Remote Yjs update arrives
+        NoteEditorBridge.shared.pushUpdate(noteId: "note-yjs", updateBase64: "dGVzdA==")
+
+        let jsCall = spy.capturedJavaScript.first(where: { $0.contains("applyRemoteUpdate") })
+        XCTAssertNotNil(jsCall, "After reRegisterEditor, pushUpdate must deliver Yjs update to webView")
+        XCTAssertTrue(jsCall?.contains("note-yjs") == true, "JS must include the note ID")
+        XCTAssertTrue(jsCall?.contains("dGVzdA==") == true, "JS must include the base64 update")
+    }
+
     func testGetTaskLinkData_multipleTasksInProject() throws {
         let states = [
             StateConfig(id: "s1", name: "To Do", color: "#3B82F6", isTerminal: false, sortOrder: 0),
