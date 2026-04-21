@@ -39,6 +39,7 @@ describe('File Attachment IPC Handlers', () => {
     mockDatabase = {
       getStorageDir: jest.fn(),
       getAttachment: jest.fn(),
+      getAttachmentsByItemId: jest.fn().mockResolvedValue([]),
       upsertAttachment: jest.fn(),
       markAttachmentDeleted: jest.fn(),
     } as unknown as jest.Mocked<Database>;
@@ -97,15 +98,15 @@ describe('File Attachment IPC Handlers', () => {
     it('should register all handlers (legacy + PDF + video + file)', () => {
       registerAttachmentHandlers(mockContext, getActivityLogger);
 
-      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR = 29 total
-      expect(mockIpcMain.handle).toHaveBeenCalledTimes(29);
+      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForNote = 30 total
+      expect(mockIpcMain.handle).toHaveBeenCalledTimes(30);
     });
 
     it('should unregister all handlers (legacy + PDF + video + file)', () => {
       unregisterAttachmentHandlers();
 
-      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR = 29 total
-      expect(mockIpcMain.removeHandler).toHaveBeenCalledTimes(29);
+      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForNote = 30 total
+      expect(mockIpcMain.removeHandler).toHaveBeenCalledTimes(30);
     });
   });
 

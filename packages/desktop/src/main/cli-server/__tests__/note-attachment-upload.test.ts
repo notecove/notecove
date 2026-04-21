@@ -61,6 +61,7 @@ function buildMockContext(sdId: string, sdPath: string) {
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getAttachment: jest.fn().mockResolvedValue(null),
+    getAttachmentsByItemId: jest.fn().mockResolvedValue([]),
     getStorageDir: jest.fn().mockResolvedValue({ id: sdId, path: sdPath, name: 'Test SD' }),
     upsertAttachment: jest.fn().mockResolvedValue(undefined),
   };

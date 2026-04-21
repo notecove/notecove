@@ -20,6 +20,7 @@ describe('VideoStorageService', () => {
     mockDatabase = createMockDatabaseAsReal({
       getStorageDir: jest.fn(),
       upsertAttachment: jest.fn(),
+      getAttachmentsByItemId: jest.fn().mockResolvedValue([]),
       markAttachmentDeleted: jest.fn(),
       deleteAttachment: jest.fn(),
       getAttachment: jest.fn(),
@@ -124,6 +125,7 @@ describe('VideoStorageService', () => {
       mockDatabase.getAttachment.mockResolvedValue({
         id: 'attach-123',
         sdId: 'sd-123',
+        itemId: null,
         type: 'video',
         mimeType: 'video/mp4',
         filename: 'video.mp4',

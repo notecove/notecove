@@ -450,6 +450,55 @@ export const attachmentApi = {
     ) as Promise<void>,
 
   /**
+   * List all non-deleted attachments for a note or task.
+   * Returns attachments sorted by creation date ascending.
+   */
+  listNoteAttachments: (
+    itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ): Promise<
+    Array<{
+      id: string;
+      sdId: string;
+      itemId: string | null;
+      filename: string;
+      mimeType: string;
+      type: string;
+      size: number;
+      created: number;
+      deletedAt: number | null;
+      width: number | null;
+      height: number | null;
+      pageCount: number | null;
+      pdfTitle: string | null;
+      pdfAuthor: string | null;
+      duration: number | null;
+      codec: string | null;
+    }>
+  > =>
+    ipcRenderer.invoke('attachment:listForNote', itemType, itemId, sdId) as Promise<
+      Array<{
+        id: string;
+        sdId: string;
+        itemId: string | null;
+        filename: string;
+        mimeType: string;
+        type: string;
+        size: number;
+        created: number;
+        deletedAt: number | null;
+        width: number | null;
+        height: number | null;
+        pageCount: number | null;
+        pdfTitle: string | null;
+        pdfAuthor: string | null;
+        duration: number | null;
+        codec: string | null;
+      }>
+    >,
+
+  /**
    * Subscribe to OCR DOI detection events.
    * Called when the main process finishes OCR and finds DOIs in the extracted text.
    * Returns an unsubscribe function.

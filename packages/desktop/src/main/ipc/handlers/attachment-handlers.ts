@@ -84,6 +84,9 @@ export function registerAttachmentHandlers(
 
   // Force re-OCR handler
   ipcMain.handle('attachment:forceReOcr', handleForceReOcr(ctx));
+
+  // List all attachments for a note or task
+  ipcMain.handle('attachment:listForNote', handleListNoteAttachments(ctx));
 }
 
 /**
@@ -132,6 +135,9 @@ export function unregisterAttachmentHandlers(): void {
 
   // Force re-OCR handler
   ipcMain.removeHandler('attachment:forceReOcr');
+
+  // List all attachments for a note or task
+  ipcMain.removeHandler('attachment:listForNote');
 }
 
 // =============================================================================
@@ -576,6 +582,7 @@ function handleGetPdfPath(ctx: HandlerContext) {
       await database.upsertAttachment({
         id: attachmentId,
         sdId,
+        itemId,
         filename: `${attachmentId}.pdf`,
         mimeType: 'application/pdf',
         type: 'pdf',
@@ -1197,6 +1204,7 @@ function handleGetFilePath(ctx: HandlerContext) {
         await database.upsertAttachment({
           id: attachmentId,
           sdId,
+          itemId,
           filename: metadata.filename,
           mimeType: metadata.mimeType,
           type: 'file',
@@ -1413,5 +1421,20 @@ function handleForceReOcr(ctx: HandlerContext) {
 
     ctx.ocrQueue.enqueue(queueItem);
     console.log('[PDF] Force re-OCR enqueued:', { itemType, itemId, attachmentId });
+  };
+}
+
+/**
+ * List all non-deleted attachments for a note or task.
+ * Returns attachments sorted by creation date ascending.
+ */
+function handleListNoteAttachments(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    _itemType: 'note' | 'task',
+    itemId: string,
+    sdId: string
+  ) => {
+    return ctx.database.getAttachmentsByItemId(itemId, sdId);
   };
 }

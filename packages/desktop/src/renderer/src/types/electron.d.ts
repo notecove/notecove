@@ -1155,6 +1155,30 @@ declare global {
         onOcrDoisDetected: (
           callback: (data: { noteId: string; attachmentId: string; dois: string[] }) => void
         ) => () => void;
+        listNoteAttachments: (
+          itemType: 'note' | 'task',
+          itemId: string,
+          sdId: string
+        ) => Promise<
+          Array<{
+            id: string;
+            sdId: string;
+            itemId: string | null;
+            filename: string;
+            mimeType: string;
+            type: string;
+            size: number;
+            created: number;
+            deletedAt: number | null;
+            width: number | null;
+            height: number | null;
+            pageCount: number | null;
+            pdfTitle: string | null;
+            pdfAuthor: string | null;
+            duration: number | null;
+            codec: string | null;
+          }>
+        >;
       };
 
       comment: {

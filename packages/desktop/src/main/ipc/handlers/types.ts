@@ -123,6 +123,8 @@ export interface HandlerDependencies {
    * (caller should create a new main window with folderId).
    */
   getTargetMainWindowForFolderNav?: (callingWindow: BrowserWindow | null) => BrowserWindow | null;
+  /** Override broadcast implementation (used in tests to capture broadcast calls) */
+  broadcastToAll?: (channel: string, ...args: unknown[]) => void;
 }
 
 /**

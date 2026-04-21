@@ -477,6 +477,7 @@ export interface ImageCache {
 export interface AttachmentCache {
   id: string; // 26-char Crockford base32 ID
   sdId: string; // Which sync directory this attachment belongs to
+  itemId: string | null; // Note or task ID this attachment belongs to (null for legacy/unknown)
   filename: string; // Full filename with extension (e.g., "document.pdf")
   mimeType: string; // e.g., "application/pdf", "image/png", "video/mp4"
   type: 'image' | 'pdf' | 'video' | 'file'; // Attachment type
@@ -657,7 +658,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 46;
+export const SCHEMA_VERSION = 47;
 
 /**
  * SQL schema definitions
@@ -1036,6 +1037,7 @@ export const SCHEMA_SQL = {
     CREATE TABLE IF NOT EXISTS attachments (
       id TEXT PRIMARY KEY,
       sd_id TEXT NOT NULL,
+      item_id TEXT,
       filename TEXT NOT NULL,
       mime_type TEXT NOT NULL,
       type TEXT NOT NULL,

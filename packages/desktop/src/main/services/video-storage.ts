@@ -239,6 +239,7 @@ export class VideoStorageService {
     await this.database.upsertAttachment({
       id: attachmentId,
       sdId,
+      itemId,
       filename: originalFilename,
       mimeType,
       type: 'video',

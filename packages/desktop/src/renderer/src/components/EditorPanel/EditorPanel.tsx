@@ -19,6 +19,7 @@ import { OutlineTocPanel } from './OutlineTocPanel';
 import { HistoryView } from '../HistoryView';
 import { CommentPanel } from '../CommentPanel';
 import { BacklinksPanel } from '../BacklinksPanel';
+import { AttachmentsPanel } from '../AttachmentsPanel';
 import { NoteBreadcrumb } from './NoteBreadcrumb';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
 import { useEntitlements } from '../../contexts/EntitlementsContext';
@@ -47,6 +48,9 @@ interface EditorPanelProps {
   onCommentPanelClose?: () => void;
   showBacklinksPanel?: boolean;
   onBacklinksPanelClose?: () => void;
+  showAttachmentsPanel?: boolean;
+  onAttachmentsPanelClose?: () => void;
+  onAttachmentsPanelToggle?: () => void;
   /** Called when user adds a comment - parent can use to open panel */
   onCommentAdded?: () => void;
   /** Note title for breadcrumb */
@@ -75,6 +79,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onCommentPanelClose,
   showBacklinksPanel = false,
   onBacklinksPanelClose,
+  showAttachmentsPanel = false,
+  onAttachmentsPanelClose,
+  onAttachmentsPanelToggle,
   onCommentAdded,
   noteTitle,
   noteFolderId,
@@ -122,7 +129,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     return saved ? parseFloat(saved) : DEFAULT_SIDE_PANEL_SIZE;
   });
   // Which panel is currently active in the side panel slot
-  const sidePanelOpen = showCommentPanel || showBacklinksPanel;
+  const sidePanelOpen = showCommentPanel || showBacklinksPanel || showAttachmentsPanel;
 
   // Clear search term, selected thread, TOC headings, DOI queue and duplicate state when note changes
   useEffect(() => {
@@ -503,6 +510,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     onCommentAdded?.();
                   }}
                   onTaskClick={onTaskClick}
+                  {...(onAttachmentsPanelToggle && {
+                    onAttachmentsPanelClick: onAttachmentsPanelToggle,
+                  })}
                   {...(bibtexEntitled && {
                     onDOIDetected: (doi: string) => {
                       setPendingDoisQueue((prev) => {
@@ -578,6 +588,15 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   }}
                   onTaskClick={(taskId) => {
                     onTaskClick?.(taskId);
+                  }}
+                />
+              )}
+              {showAttachmentsPanel && (
+                <AttachmentsPanel
+                  noteId={selectedNoteId}
+                  sdId={noteSdId ?? null}
+                  onClose={() => {
+                    onAttachmentsPanelClose?.();
                   }}
                 />
               )}

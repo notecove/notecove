@@ -20,6 +20,7 @@ describe('PDFStorageService', () => {
     mockDatabase = createMockDatabaseAsReal({
       getStorageDir: jest.fn(),
       upsertAttachment: jest.fn(),
+      getAttachmentsByItemId: jest.fn().mockResolvedValue([]),
       markAttachmentDeleted: jest.fn(),
       deleteAttachment: jest.fn(),
     }) as jest.Mocked<Database>;

@@ -193,6 +193,7 @@ export class PDFStorageService {
     await this.database.upsertAttachment({
       id: actualAttachmentId,
       sdId,
+      itemId,
       filename: originalFilename,
       mimeType: 'application/pdf',
       type: 'pdf',

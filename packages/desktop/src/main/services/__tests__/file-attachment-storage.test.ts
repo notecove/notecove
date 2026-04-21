@@ -19,6 +19,7 @@ describe('FileAttachmentStorage', () => {
     mockDatabase = createMockDatabaseAsReal({
       getStorageDir: jest.fn(),
       upsertAttachment: jest.fn(),
+      getAttachmentsByItemId: jest.fn().mockResolvedValue([]),
       markAttachmentDeleted: jest.fn(),
       deleteAttachment: jest.fn(),
       getAttachment: jest.fn(),
@@ -174,6 +175,7 @@ describe('FileAttachmentStorage', () => {
       mockDatabase.getAttachment.mockResolvedValue({
         id: 'attach-123',
         sdId: 'sd-123',
+        itemId: null,
         type: 'file',
         mimeType: 'application/zip',
         filename: 'archive.zip',

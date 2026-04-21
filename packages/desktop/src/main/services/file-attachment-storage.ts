@@ -141,6 +141,7 @@ export class FileAttachmentStorage {
     await this.database.upsertAttachment({
       id: attachmentId,
       sdId,
+      itemId,
       filename: originalFilename,
       mimeType,
       type: 'file',

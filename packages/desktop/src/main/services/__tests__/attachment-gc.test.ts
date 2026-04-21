@@ -78,6 +78,7 @@ describe('AttachmentGarbageCollector', () => {
         {
           id: 'img1',
           sdId: 'sd1',
+          itemId: null,
           filename: 'test.jpg',
           mimeType: 'image/jpeg',
           type: 'image',
@@ -95,6 +96,7 @@ describe('AttachmentGarbageCollector', () => {
         {
           id: 'pdf1',
           sdId: 'sd1',
+          itemId: null,
           filename: 'test.pdf',
           mimeType: 'application/pdf',
           type: 'pdf',
@@ -112,6 +114,7 @@ describe('AttachmentGarbageCollector', () => {
         {
           id: 'vid1',
           sdId: 'sd1',
+          itemId: null,
           filename: 'test.mp4',
           mimeType: 'video/mp4',
           type: 'video',
@@ -150,6 +153,7 @@ describe('AttachmentGarbageCollector', () => {
         {
           id: 'img1',
           sdId: 'sd1',
+          itemId: null,
           filename: 'test.jpg',
           mimeType: 'image/jpeg',
           type: 'image',

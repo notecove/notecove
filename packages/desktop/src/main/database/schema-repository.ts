@@ -3,6 +3,8 @@
  * Handles schema version tracking and migrations
  */
 
+import { promises as fs } from 'fs';
+import { join, basename, extname } from 'path';
 import { SCHEMA_SQL, SCHEMA_VERSION, extractTags, generateBase32Id } from '@notecove/shared';
 import type { DatabaseAdapter, SchemaVersionRecord } from '@notecove/shared';
 
@@ -387,6 +389,11 @@ export class SchemaRepository {
     // Migration v45 -> v46: Add activity_sync_watermark and pending_item_sync tables
     if (fromVersion < 46) {
       await this.migrateToVersion46();
+    }
+
+    // Migration v46 -> v47: Add item_id to attachments table for note/task-scoped queries
+    if (fromVersion < 47) {
+      await this.migrateToVersion47();
     }
   }
 
@@ -1346,6 +1353,82 @@ export class SchemaRepository {
 
     await this.recordVersion(46, 'Added activity_sync_watermark and pending_item_sync tables');
     console.log('[Database] Migration to v46 complete');
+  }
+
+  /**
+   * Migration v46 -> v47:
+   * - Add item_id column to attachments table (note or task ID the attachment belongs to)
+   * - Backfill by scanning filesystem: {sdPath}/notes|tasks/.../attachments/{attachmentId}.*
+   */
+  private async migrateToVersion47(): Promise<void> {
+    console.log('[Database] Migrating to v47: Adding item_id to attachments');
+
+    await this.addColumnIfNotExists('attachments', 'item_id', 'TEXT');
+
+    // Backfill: scan each SD's filesystem to discover which item owns each attachment
+    const storageDirs = await this.adapter.all<{ id: string; path: string }>(
+      'SELECT id, path FROM storage_dirs'
+    );
+
+    let backfillCount = 0;
+    for (const sd of storageDirs) {
+      for (const itemType of ['notes', 'tasks'] as const) {
+        const itemTypeDir = join(sd.path, itemType);
+        let shard1Entries: string[];
+        try {
+          shard1Entries = await fs.readdir(itemTypeDir);
+        } catch {
+          continue;
+        }
+
+        for (const shard1 of shard1Entries) {
+          const shard1Dir = join(itemTypeDir, shard1);
+          let shard2Entries: string[];
+          try {
+            shard2Entries = await fs.readdir(shard1Dir);
+          } catch {
+            continue;
+          }
+
+          for (const shard2 of shard2Entries) {
+            const shard2Dir = join(shard1Dir, shard2);
+            let itemEntries: string[];
+            try {
+              itemEntries = await fs.readdir(shard2Dir);
+            } catch {
+              continue;
+            }
+
+            for (const itemId of itemEntries) {
+              const attachmentsDir = join(shard2Dir, itemId, 'attachments');
+              let attachmentFiles: string[];
+              try {
+                attachmentFiles = await fs.readdir(attachmentsDir);
+              } catch {
+                continue;
+              }
+
+              const attachmentIds = attachmentFiles
+                .filter((f) => !f.startsWith('.'))
+                .map((f) => basename(f, extname(f)));
+
+              if (attachmentIds.length === 0) continue;
+
+              const placeholders = attachmentIds.map(() => '?').join(',');
+              await this.adapter.exec(
+                `UPDATE attachments SET item_id = ? WHERE id IN (${placeholders}) AND item_id IS NULL`,
+                [itemId, ...attachmentIds]
+              );
+              backfillCount += attachmentIds.length;
+            }
+          }
+        }
+      }
+    }
+
+    console.log(`[Database] Backfilled item_id for ${backfillCount} attachments`);
+    await this.recordVersion(47, 'Added item_id to attachments for note/task-scoped queries');
+    console.log('[Database] Migration to v47 complete');
   }
 
   // ===========================================================================

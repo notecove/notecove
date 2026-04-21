@@ -148,7 +148,7 @@ export class IPCHandlers {
     this.ctx = {
       ...deps,
       createWindow: deps.createWindowFn!, // Map createWindowFn to createWindow (required)
-      broadcastToAll: this.broadcastToAll.bind(this),
+      broadcastToAll: deps.broadcastToAll ?? this.broadcastToAll.bind(this),
       discoverImageAcrossSDs: this.discoverImageAcrossSDs.bind(this),
       oembedService,
       eventBus,

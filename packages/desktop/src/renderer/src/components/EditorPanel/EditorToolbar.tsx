@@ -41,6 +41,8 @@ import {
   Comment,
   // Emoji icon
   EmojiEmotions,
+  // Attachments panel icon
+  Collections as CollectionsIcon,
 } from '@mui/icons-material';
 import { type Editor, useEditorState } from '@tiptap/react';
 import {
@@ -123,6 +125,11 @@ interface EditorToolbarProps {
    * surrounding scroll container scrolls past the editor metadata.
    */
   sticky?: boolean;
+  /**
+   * Callback when the attachments panel button is clicked.
+   * Toggles the attachments side panel open/closed.
+   */
+  onAttachmentsPanelClick?: () => void;
 }
 
 /**
@@ -170,6 +177,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   commentCount = 0,
   hideCommentButtons = false,
   sticky = false,
+  onAttachmentsPanelClick,
 }) => {
   // Use useEditorState to efficiently track formatting state
   // Only re-renders when these specific values change, not on every transaction
@@ -604,6 +612,17 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           </Tooltip>
         </>
       )}
+
+      <Tooltip title="View all attachments">
+        <IconButton
+          size="small"
+          onClick={onAttachmentsPanelClick}
+          aria-label="View all attachments"
+          data-testid="toolbar-attachments-panel-button"
+        >
+          <CollectionsIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
 
       {/* Table Manipulation - only shown when cursor is in a table */}
       {isTable && (

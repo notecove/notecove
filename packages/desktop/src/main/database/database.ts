@@ -682,6 +682,10 @@ export class SqliteDatabase implements Database {
     return this.attachmentRepo.getActiveAttachmentsBySd(sdId);
   }
 
+  async getAttachmentsByItemId(itemId: string, sdId: string): Promise<AttachmentCache[]> {
+    return this.attachmentRepo.getAttachmentsByItemId(itemId, sdId);
+  }
+
   async getDeletedAttachments(sdId?: string, olderThanDays?: number): Promise<AttachmentCache[]> {
     return this.attachmentRepo.getDeletedAttachments(sdId, olderThanDays);
   }

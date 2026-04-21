@@ -721,6 +721,11 @@ export interface AttachmentCacheOperations {
   getAttachment(attachmentId: string): Promise<AttachmentCache | null>;
 
   /**
+   * Get all non-deleted attachments for a specific note or task
+   */
+  getAttachmentsByItemId(itemId: string, sdId: string): Promise<AttachmentCache[]>;
+
+  /**
    * Get all attachments for a storage directory
    */
   getAttachmentsBySd(sdId: string): Promise<AttachmentCache[]>;

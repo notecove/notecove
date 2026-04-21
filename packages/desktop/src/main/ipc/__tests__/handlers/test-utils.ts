@@ -155,6 +155,7 @@ export interface MockDatabase {
   getHeadingsForNote?: jest.Mock;
   getProfilePresenceCache?: jest.Mock;
   upsertAttachment?: jest.Mock;
+  getAttachmentsByItemId?: jest.Mock;
   getAttachment?: jest.Mock;
   getDeletedAttachments?: jest.Mock;
   deleteAttachment?: jest.Mock;
@@ -473,6 +474,7 @@ export function createMockDatabase(): MockDatabase {
     getHeadingsForNote: jest.fn().mockResolvedValue([]),
     getProfilePresenceCache: jest.fn().mockResolvedValue([]),
     upsertAttachment: jest.fn().mockResolvedValue(undefined),
+    getAttachmentsByItemId: jest.fn().mockResolvedValue([]),
     getAttachment: jest.fn().mockResolvedValue(null),
     getDeletedAttachments: jest.fn().mockResolvedValue([]),
     deleteAttachment: jest.fn().mockResolvedValue(undefined),

@@ -34,6 +34,8 @@ interface SelectionStateResult {
   setCommentPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
   backlinksPanelOpen: boolean;
   setBacklinksPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  attachmentsPanelOpen: boolean;
+  setAttachmentsPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
   exportTrigger: 'selected' | 'all' | 'selected-docx' | null;
   setExportTrigger: React.Dispatch<
     React.SetStateAction<'selected' | 'all' | 'selected-docx' | null>
@@ -88,6 +90,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const [commentPanelOpen, setCommentPanelOpen] = useState(false);
   const [backlinksPanelOpen, setBacklinksPanelOpen] = useState(false);
+  const [attachmentsPanelOpen, setAttachmentsPanelOpen] = useState(false);
   const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | 'selected-docx' | null>(
     null
   );
@@ -514,6 +517,8 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setCommentPanelOpen,
     backlinksPanelOpen,
     setBacklinksPanelOpen,
+    attachmentsPanelOpen,
+    setAttachmentsPanelOpen,
     exportTrigger,
     setExportTrigger,
     importDialogOpen,

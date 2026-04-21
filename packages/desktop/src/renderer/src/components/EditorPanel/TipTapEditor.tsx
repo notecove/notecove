@@ -171,6 +171,8 @@ interface TipTapEditorProps {
   showCitekeyDecoration?: boolean;
   /** Whether the editor is being used for a note or a task (affects attachment IPC calls) */
   itemType?: 'note' | 'task';
+  /** Callback when the attachments panel button is clicked in the toolbar */
+  onAttachmentsPanelClick?: () => void;
 }
 
 export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(function TipTapEditor(
@@ -200,6 +202,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     onDOIDetected,
     showCitekeyDecoration = false,
     itemType = 'note',
+    onAttachmentsPanelClick,
   },
   ref
 ) {
@@ -1802,6 +1805,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         commentCount={openCommentCount}
         hideCommentButtons={hideCommentButtons}
         sticky={stickyToolbar}
+        {...(onAttachmentsPanelClick && { onAttachmentsPanelClick })}
       />
       {/* Sync indicator - shows briefly when external updates arrive */}
       <Fade in={showSyncIndicator}>

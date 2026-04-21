@@ -47,6 +47,7 @@ struct NoteEditorView: View {
     @State private var mentionPopoverHandle: String?
     @State private var mentionPopoverDisplayName: String?
     @State private var showingEmojiPicker = false
+    @State private var showingAllAttachments = false
     // Search state
     @State private var showSearchPanel = false
     @State private var searchText = ""
@@ -209,6 +210,9 @@ struct NoteEditorView: View {
                 Menu {
                     Button(action: { showSearchPanel = true }) {
                         Label("Find in Note", systemImage: "magnifyingglass")
+                    }
+                    Button(action: { showingAllAttachments = true }) {
+                        Label("All Attachments", systemImage: "paperclip")
                     }
                     Button(action: { showCommentPanel = true }) {
                         Label("Comments", systemImage: "bubble.left.and.text.bubble.right")
@@ -437,6 +441,9 @@ struct NoteEditorView: View {
                 }
             }
             .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showingAllAttachments) {
+            NoteAttachmentsView(noteId: note.id, sdId: note.sdId)
         }
         .overlay(alignment: .bottom) {
             if showingMoveSuccessToast {

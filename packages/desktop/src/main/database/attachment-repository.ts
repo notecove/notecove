@@ -11,14 +11,15 @@ export class AttachmentRepository {
   async upsertAttachment(attachment: AttachmentCache): Promise<void> {
     await this.adapter.exec(
       `INSERT INTO attachments (
-        id, sd_id, filename, mime_type, type, size, created, deleted_at,
+        id, sd_id, item_id, filename, mime_type, type, size, created, deleted_at,
         width, height,
         page_count, pdf_title, pdf_author,
         duration, codec
       )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          sd_id = excluded.sd_id,
+         item_id = excluded.item_id,
          filename = excluded.filename,
          mime_type = excluded.mime_type,
          type = excluded.type,
@@ -35,6 +36,7 @@ export class AttachmentRepository {
       [
         attachment.id,
         attachment.sdId,
+        attachment.itemId ?? null,
         attachment.filename,
         attachment.mimeType,
         attachment.type,
@@ -56,6 +58,7 @@ export class AttachmentRepository {
     const row = await this.adapter.get<{
       id: string;
       sd_id: string;
+      item_id: string | null;
       filename: string;
       mime_type: string;
       type: string;
@@ -77,6 +80,7 @@ export class AttachmentRepository {
     return {
       id: row.id,
       sdId: row.sd_id,
+      itemId: row.item_id,
       filename: row.filename,
       mimeType: row.mime_type,
       type: row.type as 'image' | 'pdf' | 'video',
@@ -98,6 +102,7 @@ export class AttachmentRepository {
     const rows = await this.adapter.all<{
       id: string;
       sd_id: string;
+      item_id: string | null;
       filename: string;
       mime_type: string;
       type: string;
@@ -116,6 +121,7 @@ export class AttachmentRepository {
     return rows.map((row) => ({
       id: row.id,
       sdId: row.sd_id,
+      itemId: row.item_id,
       filename: row.filename,
       mimeType: row.mime_type,
       type: row.type as 'image' | 'pdf' | 'video',
@@ -136,6 +142,7 @@ export class AttachmentRepository {
     const rows = await this.adapter.all<{
       id: string;
       sd_id: string;
+      item_id: string | null;
       filename: string;
       mime_type: string;
       type: string;
@@ -156,6 +163,7 @@ export class AttachmentRepository {
     return rows.map((row) => ({
       id: row.id,
       sdId: row.sd_id,
+      itemId: row.item_id,
       filename: row.filename,
       mimeType: row.mime_type,
       type: row.type as 'image' | 'pdf' | 'video',
@@ -192,6 +200,7 @@ export class AttachmentRepository {
     const rows = await this.adapter.all<{
       id: string;
       sd_id: string;
+      item_id: string | null;
       filename: string;
       mime_type: string;
       type: string;
@@ -210,6 +219,7 @@ export class AttachmentRepository {
     return rows.map((row) => ({
       id: row.id,
       sdId: row.sd_id,
+      itemId: row.item_id,
       filename: row.filename,
       mimeType: row.mime_type,
       type: row.type as 'image' | 'pdf' | 'video',
@@ -223,6 +233,51 @@ export class AttachmentRepository {
       pdfAuthor: row.pdf_author,
       duration: row.duration,
       codec: row.codec,
+    }));
+  }
+
+  async getAttachmentsByItemId(itemId: string, sdId: string): Promise<AttachmentCache[]> {
+    const rows = await this.adapter.all<{
+      id: string;
+      sd_id: string;
+      item_id: string | null;
+      filename: string;
+      mime_type: string;
+      type: string;
+      size: number;
+      created: number;
+      deleted_at: number | null;
+      width: number | null;
+      height: number | null;
+      page_count: number | null;
+      pdf_title: string | null;
+      pdf_author: string | null;
+      duration: number | null;
+      codec: string | null;
+      dois: string | null;
+    }>(
+      'SELECT * FROM attachments WHERE item_id = ? AND sd_id = ? AND deleted_at IS NULL ORDER BY created ASC',
+      [itemId, sdId]
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      sdId: row.sd_id,
+      itemId: row.item_id,
+      filename: row.filename,
+      mimeType: row.mime_type,
+      type: row.type as 'image' | 'pdf' | 'video' | 'file',
+      size: row.size,
+      created: row.created,
+      deletedAt: row.deleted_at,
+      width: row.width,
+      height: row.height,
+      pageCount: row.page_count,
+      pdfTitle: row.pdf_title,
+      pdfAuthor: row.pdf_author,
+      duration: row.duration,
+      codec: row.codec,
+      dois: row.dois != null ? (JSON.parse(row.dois) as string[]) : null,
     }));
   }
 

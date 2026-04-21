@@ -164,6 +164,8 @@ function App(): React.ReactElement | null {
     setCommentPanelOpen,
     backlinksPanelOpen,
     setBacklinksPanelOpen,
+    attachmentsPanelOpen,
+    setAttachmentsPanelOpen,
     exportTrigger,
     setExportTrigger,
     importDialogOpen,
@@ -806,6 +808,13 @@ function App(): React.ReactElement | null {
                               onBacklinksPanelClose={() => {
                                 setBacklinksPanelOpen(false);
                               }}
+                              showAttachmentsPanel={attachmentsPanelOpen}
+                              onAttachmentsPanelClose={() => {
+                                setAttachmentsPanelOpen(false);
+                              }}
+                              onAttachmentsPanelToggle={() => {
+                                setAttachmentsPanelOpen((prev) => !prev);
+                              }}
                               noteTitle={selectedNoteTitle}
                               noteFolderId={selectedNoteFolderId}
                               noteSdId={selectedNoteSdId}
@@ -1002,6 +1011,13 @@ function App(): React.ReactElement | null {
                                           showBacklinksPanel={backlinksPanelOpen}
                                           onBacklinksPanelClose={() => {
                                             setBacklinksPanelOpen(false);
+                                          }}
+                                          showAttachmentsPanel={attachmentsPanelOpen}
+                                          onAttachmentsPanelClose={() => {
+                                            setAttachmentsPanelOpen(false);
+                                          }}
+                                          onAttachmentsPanelToggle={() => {
+                                            setAttachmentsPanelOpen((prev) => !prev);
                                           }}
                                           noteTitle={selectedNoteTitle}
                                           noteFolderId={selectedNoteFolderId}
