@@ -96,7 +96,14 @@ jest.mock('../../../storage/node-fs-adapter', () => {
   };
 });
 
+jest.mock('../../../safe-broadcast', () => ({
+  safeBroadcast: jest.fn(),
+}));
+
 import { IPCHandlers } from '../../handlers';
+import { safeBroadcast } from '../../../safe-broadcast';
+
+const mockSafeBroadcast = safeBroadcast as jest.MockedFunction<typeof safeBroadcast>;
 
 describe('Project Handlers - CRDT sync before read/broadcast', () => {
   let handlers: IPCHandlers;
@@ -129,7 +136,6 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
     syncTypesFromCrdt: jest.Mock;
     isSlugPrefixAvailable: jest.Mock;
   };
-  let mockBroadcastToAll: jest.Mock;
   const mockEvent = createMockEvent();
 
   beforeEach(async () => {
@@ -158,10 +164,9 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
     });
 
     const realMocks = castMocksToReal(mocks);
-    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
-    // Patch ctx.broadcastToAll so handler closures pick up our mock when invoked
-    mockBroadcastToAll = jest.fn();
-    handlers.getContext().broadcastToAll = mockBroadcastToAll;
+    handlers = new IPCHandlers(
+      buildHandlerDeps(realMocks, { broadcastToAll: mocks.broadcastToAll })
+    );
   });
 
   afterEach(() => {
@@ -432,14 +437,14 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
       mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
         callOrder.push('syncProjectsToCache');
       });
-      mockBroadcastToAll.mockImplementation(() => {
+      mockSafeBroadcast.mockImplementation(() => {
         callOrder.push('broadcastToAll');
       });
 
       await invokeHandler('project:reorder', mockEvent, 'test-sd-id', ['project-2', 'project-1']);
 
       expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
-      expect(mockBroadcastToAll).toHaveBeenCalledWith('project:reordered', {
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('project:reordered', {
         sdId: 'test-sd-id',
         projectIds: ['project-2', 'project-1'],
       });
@@ -461,7 +466,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
 
       expect(mocks.crdtManager.loadProjectsDoc).toHaveBeenCalledWith(customSdId);
       expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith(customSdId);
-      expect(mockBroadcastToAll).toHaveBeenCalledWith('project:reordered', {
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('project:reordered', {
         sdId: customSdId,
         projectIds: ['project-2', 'project-1'],
       });
@@ -476,7 +481,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
       const reorderedIds = ['project-c', 'project-a', 'project-b'];
       await invokeHandler('project:reorder', mockEvent, 'test-sd-id', reorderedIds);
 
-      expect(mockBroadcastToAll).toHaveBeenCalledWith('project:reordered', {
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('project:reordered', {
         sdId: 'test-sd-id',
         projectIds: reorderedIds,
       });

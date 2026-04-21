@@ -82,6 +82,8 @@ import {
   type ResolvedThread,
 } from './comment-position.js';
 import { EventLogRepository, type EventLogFilter } from '../database/event-log-repository.js';
+import { TimelineBuilder as MomentumTimelineBuilder } from '../temporal/timeline-builder.js';
+import { WingDetector } from '../temporal/wing-detector.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -3920,6 +3922,154 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const authorizedNotes = notes.filter((n) => isNoteAuthorized(request, n));
       const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
       return { notes: authorizedNotes, tasks: authorizedTasks };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Context snapshot — hot/cold items with momentum scores and discovered topology (wings)
+  fastify.get<{
+    Querystring: {
+      hot_days?: string;
+      cold_days?: string;
+      limit?: string;
+    };
+  }>('/cli/context/snapshot', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { hot_days = '7', cold_days = '30', limit = '20' } = request.query;
+    const hotDays = parseInt(hot_days, 10);
+    const coldDays = parseInt(cold_days, 10);
+    const limitNum = parseInt(limit, 10);
+    const now = Date.now();
+    const hotCutoffMs = hotDays * 24 * 60 * 60 * 1000;
+
+    try {
+      const { database } = handlerContext;
+      const noteRepo = (database as SqliteDatabase).getNoteRepository();
+      const taskRepo = (database as SqliteDatabase).getTaskRepository();
+      const eventRepo = new EventLogRepository((database as SqliteDatabase).getAdapter());
+
+      // Query event log for all activity within the hot window
+      const events = await eventRepo.query({ since: now - hotCutoffMs });
+
+      // Compute momentum scores
+      const scores = MomentumTimelineBuilder.computeScores(events, now);
+
+      // Separate note and task item IDs
+      const noteIds = scores.filter((s) => s.itemType === 'note').map((s) => s.itemId);
+      const taskIds = scores.filter((s) => s.itemType === 'task').map((s) => s.itemId);
+
+      // Fetch full metadata and apply auth filtering in parallel with cold items
+      const [notesRaw, tasksRaw, coldNotes, coldTasks] = await Promise.all([
+        noteIds.length > 0 ? noteRepo.getNotes(noteIds) : Promise.resolve([]),
+        taskIds.length > 0 ? taskRepo.getTasks(taskIds) : Promise.resolve([]),
+        noteRepo.getColdNotes({ coldDays, limit: limitNum }),
+        taskRepo.getColdTasks({ coldDays, limit: limitNum }),
+      ]);
+
+      const authorizedNotes = notesRaw.filter((n) => isNoteAuthorized(request, n));
+      const authorizedTasks = tasksRaw.filter((t) => isTaskAuthorized(request, t));
+      const authorizedColdNotes = coldNotes.filter((n) => isNoteAuthorized(request, n));
+      const authorizedColdTasks = coldTasks.filter((t) => isTaskAuthorized(request, t));
+
+      // Build lookup maps for enrichment
+      const noteMap = new Map(authorizedNotes.map((n) => [n.id, n]));
+      const taskMap = new Map(authorizedTasks.map((t) => [t.id, t]));
+
+      // Build hot items enriched with momentum scores, sorted by score desc, limited
+      const hot: unknown[] = [];
+      for (const score of scores) {
+        if (hot.length >= limitNum) break;
+        if (score.itemType === 'note') {
+          const note = noteMap.get(score.itemId);
+          if (!note) continue;
+          hot.push({
+            id: note.id,
+            title: note.title,
+            type: 'note',
+            modified: new Date(note.modified).toISOString(),
+            momentumScore: score.score,
+            editCount: score.editCount,
+            openCount: score.openCount,
+            preview: note.contentPreview,
+          });
+        } else {
+          const task = taskMap.get(score.itemId);
+          if (!task) continue;
+          hot.push({
+            id: task.id,
+            title: task.title,
+            type: 'task',
+            modified: new Date(task.modified).toISOString(),
+            momentumScore: score.score,
+            editCount: score.editCount,
+            openCount: score.openCount,
+            preview: task.contentPreview,
+            slug: task.slug.short,
+            stateName: task.stateName,
+            stateColor: task.stateColor,
+          });
+        }
+      }
+
+      // Build cold items
+      const cold: unknown[] = [
+        ...authorizedColdNotes.map((n) => ({
+          id: n.id,
+          title: n.title,
+          type: 'note',
+          modified: new Date(n.modified).toISOString(),
+          daysSinceActivity: Math.floor((now - n.modified) / (24 * 60 * 60 * 1000)),
+          preview: n.contentPreview,
+        })),
+        ...authorizedColdTasks.map((t) => ({
+          id: t.id,
+          title: t.title,
+          type: 'task',
+          modified: new Date(t.modified).toISOString(),
+          daysSinceActivity: Math.floor((now - t.modified) / (24 * 60 * 60 * 1000)),
+          preview: t.contentPreview,
+          slug: t.slug.short,
+          stateName: t.stateName,
+          stateColor: t.stateColor,
+        })),
+      ];
+
+      // Detect wings from event log activity
+      const wingInput = events
+        .filter((e) => e.item.type === 'note' || e.item.type === 'task')
+        .map((e) => ({
+          itemId: e.item.id,
+          itemType: e.item.type as 'note' | 'task',
+          timestampMs: Date.parse(e.timestamp),
+        }));
+      const detectedWings = WingDetector.detect(wingInput);
+
+      // Enrich wings with titles (use first known title as label)
+      const wings = detectedWings.map((wing) => {
+        const items = wing.items.map((wi) => {
+          const note = noteMap.get(wi.itemId);
+          const task = taskMap.get(wi.itemId);
+          const entity = note ?? task;
+          return { id: wi.itemId, title: entity?.title ?? wi.itemId, type: wi.itemType };
+        });
+        const label = items[0]?.title ?? 'Unknown';
+        return { label, items };
+      });
+
+      return {
+        generatedAt: new Date(now).toISOString(),
+        window: { hotDays, coldDays },
+        hot,
+        cold,
+        wings,
+      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

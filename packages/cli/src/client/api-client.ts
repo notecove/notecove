@@ -1201,4 +1201,19 @@ export class APIClient {
   async purgeActivityLog(before: number): Promise<{ deleted: number }> {
     return this.request('POST', '/cli/activity-log/purge', { before });
   }
+
+  async contextSnapshot(opts?: { hotDays?: number; coldDays?: number; limit?: number }): Promise<{
+    generatedAt: string;
+    window: { hotDays: number; coldDays: number };
+    hot: unknown[];
+    cold: unknown[];
+    wings: unknown[];
+  }> {
+    const params = new URLSearchParams();
+    if (opts?.hotDays !== undefined) params.set('hot_days', String(opts.hotDays));
+    if (opts?.coldDays !== undefined) params.set('cold_days', String(opts.coldDays));
+    if (opts?.limit !== undefined) params.set('limit', String(opts.limit));
+    const query = params.toString();
+    return this.request('GET', query ? `/cli/context/snapshot?${query}` : '/cli/context/snapshot');
+  }
 }

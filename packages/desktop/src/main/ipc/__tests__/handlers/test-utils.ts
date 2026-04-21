@@ -584,6 +584,7 @@ export interface AllMocks {
   appendLogManager: MockAppendLogManager;
   diagnosticsManager: MockDiagnosticsManager;
   getDeletionLogger: jest.Mock;
+  broadcastToAll: jest.Mock;
 }
 
 /**
@@ -604,6 +605,7 @@ export function createAllMocks(): AllMocks {
   };
 
   const getDeletionLogger = jest.fn().mockReturnValue(mockDeletionLogger);
+  const broadcastToAll = jest.fn();
 
   return {
     folderTree,
@@ -613,6 +615,7 @@ export function createAllMocks(): AllMocks {
     appendLogManager,
     diagnosticsManager,
     getDeletionLogger,
+    broadcastToAll,
   };
 }
 

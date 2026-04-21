@@ -578,3 +578,78 @@ describe('APIClient.findSimilarTasks', () => {
     });
   });
 });
+
+describe('APIClient.contextSnapshot', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('calls GET /cli/context/snapshot with no options', async () => {
+    const body = {
+      generatedAt: 'now',
+      window: { hotDays: 7, coldDays: 30 },
+      hot: [],
+      cold: [],
+      wings: [],
+    };
+    mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+
+    const result = await client.contextSnapshot();
+    expect(result).toEqual(body);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/context/snapshot');
+    expect(opts.method).toBe('GET');
+  });
+
+  it('appends hot_days and cold_days query params when provided', async () => {
+    mockHttpRequest(
+      makeResponse(
+        200,
+        JSON.stringify({ generatedAt: '', window: {}, hot: [], cold: [], wings: [] })
+      )
+    );
+
+    await client.contextSnapshot({ hotDays: 14, coldDays: 60 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('hot_days=14');
+    expect(opts.path).toContain('cold_days=60');
+  });
+
+  it('appends limit query param when provided', async () => {
+    mockHttpRequest(
+      makeResponse(
+        200,
+        JSON.stringify({ generatedAt: '', window: {}, hot: [], cold: [], wings: [] })
+      )
+    );
+
+    await client.contextSnapshot({ limit: 10 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('limit=10');
+  });
+
+  it('omits params not provided', async () => {
+    mockHttpRequest(
+      makeResponse(
+        200,
+        JSON.stringify({ generatedAt: '', window: {}, hot: [], cold: [], wings: [] })
+      )
+    );
+
+    await client.contextSnapshot({ hotDays: 3 });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toContain('hot_days=3');
+    expect(opts.path).not.toContain('cold_days');
+    expect(opts.path).not.toContain('limit');
+  });
+});

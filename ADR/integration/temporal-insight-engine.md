@@ -1,10 +1,10 @@
 ---
 status: active
-date: 2026-04-10
-tags: [cli, temporal, analytics, sql, notes, tasks, llm, daily-skill]
+date: 2026-04-21
+tags: [cli, temporal, analytics, sql, notes, tasks, llm, daily-skill, momentum, event-log]
 ---
 
-# Temporal Insight Engine (TIE) — Phase 1+2: SQL Temporal Analytics
+# Temporal Insight Engine (TIE) — Phases 1–4
 
 This document describes the design and implementation of the Temporal Insight Engine's first two phases: surfacing recently-active ("hot") and long-idle ("cold") notes and tasks via SQL queries on the existing `modified` timestamp column.
 
@@ -233,8 +233,144 @@ Both modes can be active simultaneously (`--hot --cold` shows two sections). A p
 | `packages/cli/src/index.ts`                                                 | Registered `recent`                          |
 | `~/daily/.claude/commands/daily.md`                                         | Added Step 5.5                               |
 
+---
+
+# TIE Phase 3+4: Momentum Scoring & Context Snapshot
+
+## Overview
+
+Phase 3+4 adds momentum scoring (edit frequency + recency weighting) and co-activity topology discovery ("wings") to the TIE. The result is exposed via `notecove context snapshot`.
+
+**Design deviation from Phase 1+2 future-work note:** Phase 1+2 anticipated CRDT sequence number parsing for edit frequency. Phase 3+4 instead uses the **event log** (`event_log` table via `EventLogRepository`) — simpler, already capturing the right events, no CRDT binary parsing required.
+
+## Momentum Scoring
+
+Each event in the log contributes `weight × timeBucket` to an item's momentum score.
+
+**Event weights:**
+
+| Event type                                           | Weight      |
+| ---------------------------------------------------- | ----------- |
+| `note.modified`, `task.modified`                     | 3           |
+| `note.created`, `task.created`, `task.state_changed` | 2           |
+| `note.opened`, `task.opened`                         | 1           |
+| All others                                           | 0 (ignored) |
+
+**Time buckets (age of event at query time):**
+
+| Age          | Multiplier |
+| ------------ | ---------- |
+| < 24 hours   | ×3         |
+| 24h – 7 days | ×2         |
+| > 7 days     | ×1         |
+
+Scores are computed on-the-fly by `TimelineBuilder.computeScores(events, now)` — not stored in the database. This keeps the implementation read-only.
+
+## Wing Detection
+
+A "wing" is a cluster of notes/tasks that tend to be worked on together — inferred from co-activity patterns, not user declaration.
+
+**Algorithm (`WingDetector.detect`):**
+
+1. For each item, compute its set of active calendar days (`YYYY-MM-DD` strings) from the event log
+2. For every pair of items, compute Jaccard similarity on their active-day sets
+3. Build an adjacency graph: add an edge if Jaccard ≥ 0.3
+4. Find connected components via BFS → each component is a wing
+
+A single item with no overlapping peers is a wing of size 1 (omitted from the wings display in the CLI but included in the response).
+
+## `GET /cli/context/snapshot` Endpoint
+
+```
+GET /cli/context/snapshot?hot_days=7&cold_days=30&limit=20
+Authorization: Bearer <token>
+```
+
+**Processing:**
+
+1. Query event log for the hot window: `EventLogRepository.query({ since: now - hotDays * ms })`
+2. Compute momentum scores: `MomentumTimelineBuilder.computeScores(events, now)`
+3. Batch-fetch note/task metadata for scored items (via `getNotes`/`getTasks`)
+4. Apply per-item auth filtering (`isNoteAuthorized`/`isTaskAuthorized`)
+5. Fetch cold items via `getColdNotes`/`getColdTasks` (existing Phase 1+2 methods)
+6. Detect wings from the same event set
+7. Return structured JSON
+
+**Response schema:**
+
+```json
+{
+  "generatedAt": "ISO-8601",
+  "window": { "hotDays": 7, "coldDays": 30 },
+  "hot": [
+    {
+      "id": "...",
+      "title": "...",
+      "type": "note|task",
+      "modified": 1745000000000,
+      "momentumScore": 15,
+      "editCount": 4,
+      "openCount": 2,
+      "preview": "...",
+      "slug": "PROJ-42", // tasks only
+      "stateName": "Doing", // tasks only
+      "stateColor": "#3B82F6" // tasks only
+    }
+  ],
+  "cold": [
+    {
+      "id": "...",
+      "title": "...",
+      "type": "note|task",
+      "modified": 1740000000000,
+      "daysSinceActivity": 51,
+      "preview": "...",
+      "slug": "...",
+      "stateName": "...",
+      "stateColor": "..." // tasks only
+    }
+  ],
+  "wings": [{ "itemIds": ["..."], "items": [{ "itemId": "...", "itemType": "note|task" }] }]
+}
+```
+
+This endpoint is **read-only** → exempt from the CLI mutating endpoint registry.
+
+**Import note:** `cli-server.ts` already imports `TimelineBuilder` from `@notecove/shared/history` (for document revision history). The momentum builder is aliased `MomentumTimelineBuilder` to avoid the naming collision.
+
+## `notecove context snapshot` Command
+
+```
+notecove context snapshot [options]
+
+Options:
+  --hot-days <n>   Hot window in days (default: 7)
+  --cold-days <n>  Cold window in days (default: 30)
+  --limit <n>      Max hot items (default: 20)
+  --json           Output raw JSON instead of human-readable text
+```
+
+Default text output shows three sections (suppressed if empty): **Hot Items**, **Cold Items**, **Co-activity Clusters (Wings)**.
+
+## Files Added/Modified (Phase 3+4)
+
+| File                                                                               | Change                                  |
+| ---------------------------------------------------------------------------------- | --------------------------------------- |
+| `packages/desktop/src/main/temporal/timeline-builder.ts`                           | NEW — `TimelineBuilder.computeScores()` |
+| `packages/desktop/src/main/temporal/__tests__/timeline-builder.test.ts`            | NEW — 20 tests                          |
+| `packages/desktop/src/main/temporal/wing-detector.ts`                              | NEW — `WingDetector.detect()`           |
+| `packages/desktop/src/main/temporal/__tests__/wing-detector.test.ts`               | NEW — 10 tests                          |
+| `packages/desktop/src/main/cli-server/cli-server.ts`                               | Added `GET /cli/context/snapshot` route |
+| `packages/desktop/src/main/cli-server/__tests__/context-snapshot-endpoint.test.ts` | NEW — 11 tests                          |
+| `packages/cli/src/client/api-client.ts`                                            | Added `contextSnapshot()` method        |
+| `packages/cli/src/client/__tests__/api-client.test.ts`                             | 4 new tests                             |
+| `packages/cli/src/commands/context/snapshot.ts`                                    | NEW — snapshot command                  |
+| `packages/cli/src/commands/context/index.ts`                                       | NEW — context subcommand group          |
+| `packages/cli/src/commands/context/__tests__/snapshot.test.ts`                     | NEW — 10 tests                          |
+| `packages/cli/src/index.ts`                                                        | Registered `contextCommand`             |
+
 ## Future Work
 
-- **TIE Phase 3+:** CRDT edit-frequency index — parse sequence numbers to count edits per time window. Distinguishes "barely touched" from "heavily edited". Requires a new write path and potentially a new table.
 - **Search integration:** surface hot/cold context alongside search results.
 - **Smart folder integration:** a "Recently Active" smart folder driven by the same temporal queries.
+- **Semantic wing clustering:** cluster wings by topic/theme using embedding similarity (deferred).
