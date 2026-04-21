@@ -10123,7 +10123,7 @@ ${err2.toString()}`);
       return project;
     }
     /**
-     * Extract all projects
+     * Extract all projects, sorted by order
      */
     extractAllProjects() {
       const projects = [];
@@ -10133,7 +10133,7 @@ ${err2.toString()}`);
           projects.push(project);
         }
       }
-      return projects;
+      return projects.sort((a, b) => a.order - b.order);
     }
     /**
      * Get the first non-terminal state for a project (used as default for new tasks)
