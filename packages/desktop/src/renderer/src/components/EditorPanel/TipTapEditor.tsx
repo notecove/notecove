@@ -41,6 +41,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { EditorToolbar } from './EditorToolbar';
 import { type MentionNodeAttributes } from './extensions/MentionNode';
 import { type PDFNodeAttrs } from './extensions/PDF';
+import { type VideoNodeAttrs } from './extensions/Video';
 import { DatePickerDialog } from './DatePickerDialog';
 import { MentionPopover } from './MentionPopover';
 // clearNoteTitleCache and prefetchNoteTitles are used by useNoteSync
@@ -77,6 +78,7 @@ import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext'
 import { ImageContextMenu } from './ImageContextMenu';
 import { PDFContextMenu, openPDFContextMenu } from './PDFContextMenu';
 import { FileAttachmentContextMenu, openFileContextMenu } from './FileAttachmentContextMenu';
+import { VideoContextMenu, openVideoContextMenu } from './VideoContextMenu';
 import { TableSizePickerDialog } from './TableSizePickerDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { SearchPanel } from './SearchPanel';
@@ -167,6 +169,8 @@ interface TipTapEditorProps {
   onDOIDetected?: (doi: string) => void;
   /** When true, enables the CitekeyDecoration extension (BibTeX entitlement required) */
   showCitekeyDecoration?: boolean;
+  /** Whether the editor is being used for a note or a task (affects attachment IPC calls) */
+  itemType?: 'note' | 'task';
 }
 
 export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(function TipTapEditor(
@@ -195,6 +199,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     onHeadingsChange,
     onDOIDetected,
     showCitekeyDecoration = false,
+    itemType = 'note',
   },
   ref
 ) {
@@ -441,7 +446,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         openPDFViewer({
           attachmentId,
           sdId,
-          itemType: 'note', // TODO: Detect if this is a task
+          itemType,
           itemId: noteId,
         });
       },
@@ -460,7 +465,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           mouseX,
           mouseY,
           attrs,
-          itemType: 'note', // TODO: Detect if this is a task
+          itemType,
           itemId: noteId,
           onUpdateAttrs,
           onDelete,
@@ -475,16 +480,37 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           mouseX,
           mouseY,
           attrs,
-          itemType: 'note', // TODO: Detect if this is a task
+          itemType,
           itemId: noteId,
           onUpdateAttrs,
           onDelete,
         });
       },
-      getItemType: () => 'note' as const, // TODO: Detect if this is a task
+      onVideoContextMenu: (
+        mouseX: number,
+        mouseY: number,
+        attrs: VideoNodeAttrs,
+        onUpdateAttrs: (attrs: Partial<VideoNodeAttrs>) => void,
+        onDelete: () => void
+      ) => {
+        if (!noteId) {
+          console.error('[Video] Cannot open context menu: no active note');
+          return;
+        }
+        openVideoContextMenu({
+          mouseX,
+          mouseY,
+          attrs,
+          itemType,
+          itemId: noteId,
+          onUpdateAttrs,
+          onDelete,
+        });
+      },
+      getItemType: () => itemType,
       getItemId: () => noteIdRef.current,
     }),
-    [onNavigateToNote, onCommentClick, noteId]
+    [onNavigateToNote, onCommentClick, noteId, itemType]
   );
 
   // Get configured extensions using the callbacks
@@ -1516,7 +1542,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       }
 
       // Open file picker and save selected PDF
-      const pdfData = await window.electronAPI.attachment.pickAndAddPdf('note', noteId, sdId);
+      const pdfData = await window.electronAPI.attachment.pickAndAddPdf(itemType, noteId, sdId);
 
       if (!pdfData) {
         // User canceled or no valid PDF selected
@@ -1567,7 +1593,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       }
 
       // Open file picker and save selected video
-      const videoData = await window.electronAPI.attachment.pickAndAddVideo('note', noteId, sdId);
+      const videoData = await window.electronAPI.attachment.pickAndAddVideo(itemType, noteId, sdId);
 
       if (!videoData) {
         // User canceled or no valid video selected
@@ -1615,7 +1641,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         return;
       }
 
-      const fileData = await window.electronAPI.attachment.pickAndAddFile('note', noteId, sdId);
+      const fileData = await window.electronAPI.attachment.pickAndAddFile(itemType, noteId, sdId);
 
       if (!fileData) {
         // User canceled or no valid file selected
@@ -1900,6 +1926,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       <ImageContextMenu />
       {/* PDF context menu */}
       <PDFContextMenu />
+      {/* Video context menu */}
+      <VideoContextMenu />
       {/* File attachment context menu */}
       <FileAttachmentContextMenu />
       {/* Table size picker dialog */}

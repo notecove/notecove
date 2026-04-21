@@ -259,13 +259,14 @@ export const NotecoveFile = Node.create<NotecoveFileOptions>({
 
         void window.electronAPI.attachment
           .getFilePath(itemType, itemId, sdId, attachmentId)
-          .then((filePath) => {
-            if (filePath) {
-              window.electronAPI.shell.openPath(filePath).catch((err: unknown) => {
-                console.error('[NotecoveFile] Failed to open file:', err);
-              });
-            } else {
-              console.warn('[NotecoveFile] File path not found for attachment:', attachmentId);
+          .then(async (filePath) => {
+            if (!filePath) {
+              window.alert('Could not open file: file not found on disk.');
+              return;
+            }
+            const err = await window.electronAPI.shell.openPath(filePath);
+            if (err) {
+              window.alert(`Could not open file: ${err}`);
             }
           });
       };

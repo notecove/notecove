@@ -69,12 +69,15 @@ export function FileAttachmentContextMenu(): React.JSX.Element {
     try {
       const { attrs, itemType, itemId } = currentData;
       if (!attrs.attachmentId || !attrs.sdId) return;
-      await window.electronAPI.attachment.exportFile(
+      const success = await window.electronAPI.attachment.exportFile(
         itemType,
         itemId,
         attrs.sdId,
         attrs.attachmentId
       );
+      if (!success) {
+        window.alert('Could not export file: file not found on disk.');
+      }
     } catch (error) {
       console.error('[FileAttachmentContextMenu] Export error:', error);
     }
@@ -92,8 +95,13 @@ export function FileAttachmentContextMenu(): React.JSX.Element {
         attrs.sdId,
         attrs.attachmentId
       );
-      if (filePath) {
-        await window.electronAPI.shell.openPath(filePath);
+      if (!filePath) {
+        window.alert('Could not open file: file not found on disk.');
+      } else {
+        const err = await window.electronAPI.shell.openPath(filePath);
+        if (err) {
+          window.alert(`Could not open file: ${err}`);
+        }
       }
     } catch (error) {
       console.error('[FileAttachmentContextMenu] Open error:', error);

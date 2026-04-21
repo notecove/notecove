@@ -1162,8 +1162,11 @@ function handleGetFilePath(ctx: HandlerContext) {
   ): Promise<string | null> => {
     const { database } = ctx;
 
+    console.log('[File] getFilePath called:', { itemType, itemId, sdId, attachmentId });
+
     const sd = await database.getStorageDir(sdId);
     if (!sd) {
+      console.log('[File] getFilePath: SD not found for sdId:', sdId);
       return null;
     }
 
@@ -1175,12 +1178,19 @@ function handleGetFilePath(ctx: HandlerContext) {
     });
 
     let attachment = await database.getAttachment(attachmentId);
+    console.log(
+      '[File] getFilePath: attachment from DB:',
+      attachment
+        ? { type: attachment.type, filename: attachment.filename, deletedAt: attachment.deletedAt }
+        : null
+    );
 
     // If not in DB (e.g. cross-instance sync: file arrived via filesystem but DB not yet populated),
     // try reading the metadata sidecar from disk and lazily populate the DB.
     if (!attachment || attachment.type !== 'file') {
       const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
       const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, attachmentId);
+      console.log('[File] getFilePath: trying sidecar at:', metadataPath);
       try {
         const raw = await fs.readFile(metadataPath, 'utf-8');
         const metadata = JSON.parse(raw) as MediaMetadata;
@@ -1202,14 +1212,20 @@ function handleGetFilePath(ctx: HandlerContext) {
           codec: null,
         });
         attachment = await database.getAttachment(attachmentId);
-      } catch {
-        // Metadata file not on disk either — attachment truly unavailable
+      } catch (err) {
+        console.log('[File] getFilePath: sidecar not readable, returning null:', err);
         return null;
       }
     }
 
-    if (!attachment) return null;
-    if (attachment.deletedAt !== null) return null;
+    if (!attachment) {
+      console.log('[File] getFilePath: attachment still null after sidecar attempt');
+      return null;
+    }
+    if (attachment.deletedAt !== null) {
+      console.log('[File] getFilePath: attachment is soft-deleted');
+      return null;
+    }
 
     const itemPaths =
       itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);
@@ -1220,6 +1236,7 @@ function handleGetFilePath(ctx: HandlerContext) {
     const filePath = fsAdapter.joinPath(attachmentsPath, `${attachmentId}.${ext}`);
 
     const exists = await fsAdapter.exists(filePath);
+    console.log('[File] getFilePath result:', { filePath, exists, sdPath: sd.path });
     return exists ? filePath : null;
   };
 }

@@ -116,7 +116,15 @@ export class FileAttachmentStorage {
     // Preserve the original file extension (e.g. ".docx", ".zip", ".txt")
     const fileExt = ext.slice(1) || 'bin'; // strip leading dot; default to "bin"
     const destFilename = `${attachmentId}.${fileExt}`;
-    await fs.copyFile(filePath, path.join(attachmentsDir, destFilename));
+    const destPath = path.join(attachmentsDir, destFilename);
+    console.log('[File Storage] Storing file:', {
+      itemType,
+      itemId,
+      attachmentId,
+      destPath,
+      originalFilename,
+    });
+    await fs.copyFile(filePath, destPath);
 
     // Write metadata sidecar
     const now = Date.now();

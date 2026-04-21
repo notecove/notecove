@@ -474,6 +474,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   ref={tiptapEditorRef}
                   key={selectedNoteId}
                   noteId={selectedNoteId}
+                  itemType="note"
                   onHeadingsChange={setTocHeadings}
                   readOnly={isNoteDeleted}
                   isNewlyCreated={isNewlyCreated}

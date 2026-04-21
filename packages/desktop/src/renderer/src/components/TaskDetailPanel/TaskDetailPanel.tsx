@@ -263,6 +263,7 @@ export function TaskDetailPanel({
               <TipTapEditor
                 key={task.id}
                 noteId={task.id}
+                itemType="task"
                 onTaskClick={onTaskClick}
                 {...(onNavigateToNote && { onNavigateToNote })}
                 onEditorReady={handleEditorReady}

@@ -121,7 +121,6 @@ export function PDFContextMenu(): React.JSX.Element {
       const { attrs, itemType, itemId } = currentData;
       if (!attrs.attachmentId || !attrs.sdId) return;
 
-      // Get PDF path
       const pdfPath = await window.electronAPI.attachment.getPdfPath(
         itemType,
         itemId,
@@ -129,9 +128,13 @@ export function PDFContextMenu(): React.JSX.Element {
         attrs.attachmentId
       );
 
-      if (pdfPath) {
-        // Open in system default PDF viewer
-        await window.electronAPI.shell.openPath(pdfPath);
+      if (!pdfPath) {
+        window.alert('Could not open PDF: file not found on disk.');
+      } else {
+        const err = await window.electronAPI.shell.openPath(pdfPath);
+        if (err) {
+          window.alert(`Could not open PDF: ${err}`);
+        }
       }
     } catch (error) {
       console.error('[PDFContextMenu] Open error:', error);
