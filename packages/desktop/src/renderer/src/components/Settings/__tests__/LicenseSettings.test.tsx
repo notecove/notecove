@@ -20,7 +20,7 @@ const mockLicenseApi = {
   onChanged: jest.fn().mockReturnValue(jest.fn()), // returns unsubscribe fn
 };
 
-beforeAll(() => {
+beforeEach(() => {
   (global as any).window = (global as any).window ?? {};
   (global as any).window.electronAPI = {
     license: mockLicenseApi,

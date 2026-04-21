@@ -73,6 +73,7 @@ export interface MockCRDTManager {
   getVectorClock: jest.Mock;
   loadProjectsDoc: jest.Mock;
   syncProjectsToCache: jest.Mock;
+  persistProjectsToDisk: jest.Mock;
   loadSmartFolderDoc: jest.Mock;
   getSmartFolderDoc: jest.Mock;
   reloadSmartFolders: jest.Mock;
@@ -357,6 +358,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
       }),
     }),
     syncProjectsToCache: jest.fn().mockResolvedValue(undefined),
+    persistProjectsToDisk: jest.fn().mockResolvedValue(undefined),
     loadSmartFolderDoc: jest.fn().mockResolvedValue({
       createFolder: jest.fn(),
       updateFolder: jest.fn(),

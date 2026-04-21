@@ -369,6 +369,33 @@ describe('ProjectRepository', () => {
       const allProjects = await repository.listProjects(testSdId, true);
       expect(allProjects).toHaveLength(2);
     });
+
+    it('should return projects in sort_order ASC after reorderProjects', async () => {
+      const projects = await repository.listProjects(testSdId);
+      const proj1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
+      const proj2 = projects.find((p) => p.slugPrefix === 'PROJ2')!;
+
+      // Reverse order: PROJ2 first, PROJ1 second
+      await repository.reorderProjects([proj2.id, proj1.id]);
+
+      const reordered = await repository.listProjects(testSdId);
+      expect(reordered[0].id).toBe(proj2.id);
+      expect(reordered[1].id).toBe(proj1.id);
+    });
+
+    it('should respect sort_order from CRDT upsert', async () => {
+      const projects = await repository.listProjects(testSdId);
+      const proj1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
+      const proj2 = projects.find((p) => p.slugPrefix === 'PROJ2')!;
+
+      // Simulate what syncProjectsToDb does: direct sort_order update
+      await adapter.exec(`UPDATE projects SET sort_order = ? WHERE id = ?`, [0, proj2.id]);
+      await adapter.exec(`UPDATE projects SET sort_order = ? WHERE id = ?`, [1, proj1.id]);
+
+      const reordered = await repository.listProjects(testSdId);
+      expect(reordered[0].id).toBe(proj2.id);
+      expect(reordered[1].id).toBe(proj1.id);
+    });
   });
 
   describe('State Configuration', () => {

@@ -477,8 +477,9 @@ function handleReorderProjects(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(sdId);
 
-    // Reorder in CRDT and sync to SQLite cache
+    // Persist before sync: update-listener write is fire-and-forget; awaiting here prevents order loss on restart.
     projectsDoc.reorderProjects(projectIds);
+    await crdtManager.persistProjectsToDisk(sdId);
     await crdtManager.syncProjectsToCache(sdId);
 
     broadcastToAll('project:reordered', {

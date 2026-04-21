@@ -1403,6 +1403,11 @@ export class CRDTManagerImpl implements CRDTManager {
     return this.projectsManager.syncProjectsToCache(sdId);
   }
 
+  /** Flush current in-memory CRDT state to disk (update-listener write is fire-and-forget). */
+  async persistProjectsToDisk(sdId: string): Promise<void> {
+    return this.projectsManager.persistProjectsToDisk(sdId);
+  }
+
   // MARK: - Smart Folder Operations (delegated to SmartFolderManager)
 
   /**

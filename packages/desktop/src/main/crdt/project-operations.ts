@@ -383,6 +383,14 @@ export class ProjectsManager {
     return this.syncProjectsToDb(sdId);
   }
 
+  /** Flush current in-memory CRDT state to disk (update-listener write is fire-and-forget). */
+  async persistProjectsToDisk(sdId: string): Promise<void> {
+    const projectsDoc = this.projectsDocs.get(sdId);
+    if (!projectsDoc) return;
+    const update = Y.encodeStateAsUpdate(projectsDoc.doc);
+    await this.storageManager.writeProjectsUpdate(sdId, update);
+  }
+
   /**
    * Migrate existing SQLite-only projects to CRDT system (Phase 4-bis).
    * This runs automatically when a ProjectsDoc is first loaded.

@@ -200,6 +200,9 @@ export interface CRDTManager {
    */
   syncProjectsToCache(sdId: string): Promise<void>;
 
+  /** Flush current in-memory CRDT state to disk (update-listener write is fire-and-forget). */
+  persistProjectsToDisk(sdId: string): Promise<void>;
+
   /**
    * Load a smart folder document for an SD
    * @param sdId Sync Directory ID
