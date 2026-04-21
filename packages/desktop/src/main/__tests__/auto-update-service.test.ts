@@ -29,7 +29,53 @@ jest.mock('electron', () => ({
 }));
 
 // Import after mocks
-import { AutoUpdateService } from '../auto-update-service';
+import { AutoUpdateService, isUpdateNeeded } from '../auto-update-service';
+
+describe('isUpdateNeeded', () => {
+  describe('returns false (skip update) when', () => {
+    it('local nightly is at same base version as available release', () => {
+      expect(isUpdateNeeded('1.0.1-nightly.20250328', '1.0.1')).toBe(false);
+    });
+
+    it('local patch is ahead of available', () => {
+      expect(isUpdateNeeded('1.0.2', '1.0.1')).toBe(false);
+    });
+
+    it('versions are identical', () => {
+      expect(isUpdateNeeded('1.0.1', '1.0.1')).toBe(false);
+    });
+
+    it('local minor is ahead of available', () => {
+      expect(isUpdateNeeded('1.1.0', '1.0.9')).toBe(false);
+    });
+
+    it('local major is ahead of available', () => {
+      expect(isUpdateNeeded('2.0.0', '1.9.9')).toBe(false);
+    });
+
+    it('local nightly base is already ahead of available patch', () => {
+      expect(isUpdateNeeded('1.0.1-nightly.20250328', '1.0.0')).toBe(false);
+    });
+  });
+
+  describe('returns true (proceed with update) when', () => {
+    it('available patch is newer than local', () => {
+      expect(isUpdateNeeded('1.0.1', '1.0.2')).toBe(true);
+    });
+
+    it('available patch is newer than local nightly at older base', () => {
+      expect(isUpdateNeeded('1.0.1-nightly.20250328', '1.0.2')).toBe(true);
+    });
+
+    it('available minor is newer than local', () => {
+      expect(isUpdateNeeded('1.0.9', '1.1.0')).toBe(true);
+    });
+
+    it('available major is newer than local', () => {
+      expect(isUpdateNeeded('1.9.9', '2.0.0')).toBe(true);
+    });
+  });
+});
 
 describe('AutoUpdateService', () => {
   let service: AutoUpdateService;
@@ -343,27 +389,97 @@ describe('AutoUpdateService', () => {
   });
 
   describe('nightly builds', () => {
-    // The fix for nightly builds offering to "downgrade" to the current release
-    // lives in index.ts: AutoUpdateService is not created when buildInfo.isNightly
-    // is true, so autoUpdateService stays null and no update checks run.
-    //
-    // The service itself has no nightly-awareness — it is never instantiated for
-    // nightly builds. The tests below document that if it WERE created, it would
-    // still relay whatever electron-updater emits (including a "downgrade" offer).
-    // That is why the guard belongs one level up at initialization time.
+    // Primary guard: index.ts skips creating the service when buildInfo.isNightly is true.
+    // Secondary guard: the service itself (when given a currentVersion) will also block
+    // downgrade offers. Tests below cover the secondary guard; the primary guard is
+    // tested implicitly by the service never being constructed for nightly builds.
 
-    it('relays update-available even when the offered version is semver-lower than current (demonstrates why init guard is needed)', async () => {
-      // This is intentional behavior of the service — it trusts electron-updater's
-      // comparison. The nightly fix is that the service is never instantiated.
+    it('relays update-available when constructed without currentVersion (primary guard relied upon)', async () => {
+      // service in beforeEach has no currentVersion — guard inactive
       const listener = jest.fn();
       service.on('update-available', listener);
 
       const check = service.checkForUpdates();
-      // electron-updater would offer "0.3.11" to a "0.3.11-nightly.X" app
       mockAutoUpdater.emit('update-available', { version: '0.3.11' });
       await check;
 
       expect(listener).toHaveBeenCalledWith(expect.objectContaining({ version: '0.3.11' }));
+    });
+  });
+
+  describe('version guard', () => {
+    let guardedService: AutoUpdateService;
+
+    afterEach(() => {
+      guardedService?.dispose();
+    });
+
+    it('blocks update when nightly local version is at same base as available release', async () => {
+      guardedService = new AutoUpdateService(mockLogger, '1.0.1-nightly.20250328');
+      const availableListener = jest.fn();
+      const notAvailableListener = jest.fn();
+      guardedService.on('update-available', availableListener);
+      guardedService.on('update-not-available', notAvailableListener);
+
+      const check = guardedService.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '1.0.1' });
+      await check;
+
+      expect(availableListener).not.toHaveBeenCalled();
+      expect(notAvailableListener).toHaveBeenCalled();
+      expect(guardedService.state).toBe('idle');
+      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('1.0.1'));
+    });
+
+    it('blocks update when local release version is ahead of available', async () => {
+      guardedService = new AutoUpdateService(mockLogger, '1.0.2');
+      const availableListener = jest.fn();
+      guardedService.on('update-available', availableListener);
+
+      const check = guardedService.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '1.0.1' });
+      await check;
+
+      expect(availableListener).not.toHaveBeenCalled();
+      expect(guardedService.state).toBe('idle');
+    });
+
+    it('allows update when available version is genuinely newer', async () => {
+      guardedService = new AutoUpdateService(mockLogger, '1.0.1');
+      const availableListener = jest.fn();
+      guardedService.on('update-available', availableListener);
+
+      const check = guardedService.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '1.0.2' });
+      await check;
+
+      expect(availableListener).toHaveBeenCalledWith(expect.objectContaining({ version: '1.0.2' }));
+      expect(guardedService.state).toBe('downloading');
+    });
+
+    it('allows update for nightly when available version has a newer base', async () => {
+      guardedService = new AutoUpdateService(mockLogger, '1.0.1-nightly.20250328');
+      const availableListener = jest.fn();
+      guardedService.on('update-available', availableListener);
+
+      const check = guardedService.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '1.0.2' });
+      await check;
+
+      expect(availableListener).toHaveBeenCalledWith(expect.objectContaining({ version: '1.0.2' }));
+      expect(guardedService.state).toBe('downloading');
+    });
+
+    it('guard is inactive when constructed without currentVersion', async () => {
+      guardedService = new AutoUpdateService(mockLogger);
+      const availableListener = jest.fn();
+      guardedService.on('update-available', availableListener);
+
+      const check = guardedService.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '0.1.0' });
+      await check;
+
+      expect(availableListener).toHaveBeenCalled();
     });
   });
 

@@ -28,11 +28,31 @@ function toUpdateInfo(info: ElectronUpdateInfo): UpdateInfo {
   return result;
 }
 
+/**
+ * Returns true if the available version is genuinely newer than the local version.
+ * Strips pre-release suffix from localVersion before comparing base versions, so
+ * a nightly at the same base (e.g. "1.0.1-nightly.xxx" vs "1.0.1") is treated as
+ * already at that version and returns false (no update needed).
+ */
+export function isUpdateNeeded(localVersion: string, availableVersion: string): boolean {
+  const parseBase = (v: string): [number, number, number] => {
+    const base = v.split('-')[0] ?? v;
+    const parts = base.split('.').map(Number);
+    return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
+  };
+  const [lMaj, lMin, lPatch] = parseBase(localVersion);
+  const [aMaj, aMin, aPatch] = parseBase(availableVersion);
+  if (aMaj !== lMaj) return aMaj > lMaj;
+  if (aMin !== lMin) return aMin > lMin;
+  return aPatch > lPatch;
+}
+
 export class AutoUpdateService extends EventEmitter implements IAutoUpdateService {
   private _state: AutoUpdateState = 'idle';
   private initialDelayTimer: ReturnType<typeof setTimeout> | null = null;
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private logger: Logger;
+  private currentVersion: string;
 
   /** Whether the current check was triggered manually (show errors to user) */
   private _isManualCheck = false;
@@ -44,9 +64,10 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
   private boundOnUpdateDownloaded: (event: ElectronUpdateInfo) => void;
   private boundOnError: (error: Error) => void;
 
-  constructor(logger: Logger) {
+  constructor(logger: Logger, currentVersion = '') {
     super();
     this.logger = logger;
+    this.currentVersion = currentVersion;
 
     // Configure autoUpdater
     autoUpdater.autoDownload = true;
@@ -73,6 +94,18 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
 
     // Bind event handlers — map electron-updater types to our contract types
     this.boundOnUpdateAvailable = (info: ElectronUpdateInfo) => {
+      // Belt-and-suspenders guard: skip if available version is not genuinely newer.
+      // Handles the case where a nightly build (e.g. "1.0.1-nightly.xxx") would be
+      // offered "1.0.1" by electron-updater, which semver considers an upgrade.
+      if (this.currentVersion && !isUpdateNeeded(this.currentVersion, info.version)) {
+        this._state = 'idle';
+        this.logger.warn(
+          `[AutoUpdate] Skipping offered v${info.version} — local v${this.currentVersion} is already >= available`
+        );
+        this.emit('update-not-available', toUpdateInfo(info));
+        return;
+      }
+
       // On Linux non-AppImage, don't try to download — just notify
       if (process.platform === 'linux' && !process.env['APPIMAGE']) {
         this._state = 'idle';

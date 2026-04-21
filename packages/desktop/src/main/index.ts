@@ -1717,7 +1717,7 @@ void app.whenReady().then(async () => {
     // electron-updater to offer a "downgrade" to the current release. Skipping the
     // service for nightly builds avoids this entirely.
     if (app.isPackaged && !buildInfo.isNightly) {
-      autoUpdateService = new AutoUpdateService(mainLogger);
+      autoUpdateService = new AutoUpdateService(mainLogger, app.getVersion());
       registerUpdateHandlers(autoUpdateService, ipcHandlers.broadcastToAll.bind(ipcHandlers));
 
       // Skip automatic checks in paranoid mode — user can still check manually via menu

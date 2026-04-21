@@ -437,8 +437,14 @@ describe('ProjectRepository', () => {
 
       // Set same sort_order for both (tiebreaker test)
       const now = Date.now();
-      await adapter.run('UPDATE projects SET sort_order = 10, modified = ? WHERE id = ?', [now, p1.id]);
-      await adapter.run('UPDATE projects SET sort_order = 10, modified = ? WHERE id = ?', [now + 1000, p2.id]);
+      await adapter.run('UPDATE projects SET sort_order = 10, modified = ? WHERE id = ?', [
+        now,
+        p1.id,
+      ]);
+      await adapter.run('UPDATE projects SET sort_order = 10, modified = ? WHERE id = ?', [
+        now + 1000,
+        p2.id,
+      ]);
 
       const result = await repository.listProjects(testSdId);
       // Modified DESC tiebreaker: p2 (later modified) should come first
