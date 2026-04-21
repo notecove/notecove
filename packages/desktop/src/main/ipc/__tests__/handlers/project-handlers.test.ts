@@ -104,6 +104,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
   let mockProjectsDoc: {
     createProject: jest.Mock;
     extractAllProjects: jest.Mock;
+    reorderProjects: jest.Mock;
     addState: jest.Mock;
     updateState: jest.Mock;
     removeState: jest.Mock;
@@ -128,6 +129,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
     syncTypesFromCrdt: jest.Mock;
     isSlugPrefixAvailable: jest.Mock;
   };
+  let mockBroadcastToAll: jest.Mock;
   const mockEvent = createMockEvent();
 
   beforeEach(async () => {
@@ -155,8 +157,11 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
       name: 'Test Project',
     });
 
+    mockBroadcastToAll = jest.fn();
     const realMocks = castMocksToReal(mocks);
-    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
+    handlers = new IPCHandlers(
+      buildHandlerDeps(realMocks, { broadcastToAll: mockBroadcastToAll })
+    );
   });
 
   afterEach(() => {
@@ -383,6 +388,107 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
       ]);
 
       expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+    });
+  });
+
+  // =========================================================================
+  // Reorder handler
+  // =========================================================================
+
+  describe('Reorder handler', () => {
+    // ========================================================================
+    // CLAU-d11: Test handleReorderProjects IPC handler syncs CRDT to SQLite
+    // ========================================================================
+
+    test('reorderProjects sets order in CRDT', async () => {
+      mockProjectsDoc.reorderProjects = jest.fn();
+      mockProjectsDoc.extractAllProjects = jest.fn().mockReturnValue([
+        {
+          id: 'project-1',
+          sdId: 'test-sd-id',
+          name: 'Project 1',
+          order: 0,
+        },
+        {
+          id: 'project-2',
+          sdId: 'test-sd-id',
+          name: 'Project 2',
+          order: 1,
+        },
+      ]);
+
+      await invokeHandler('project:reorder', mockEvent, 'test-sd-id', [
+        'project-2',
+        'project-1',
+      ]);
+
+      expect(mockProjectsDoc.reorderProjects).toHaveBeenCalledWith(['project-2', 'project-1']);
+    });
+
+    test('reorderProjects calls syncProjectsToCache before broadcasting', async () => {
+      mockProjectsDoc.reorderProjects = jest.fn();
+      mockProjectsDoc.extractAllProjects = jest.fn().mockReturnValue([
+        { id: 'p1', sdId: 'test-sd-id', name: 'P1', order: 0 },
+      ]);
+
+      const callOrder: string[] = [];
+      mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
+        callOrder.push('syncProjectsToCache');
+      });
+      mocks.broadcastToAll.mockImplementation(() => {
+        callOrder.push('broadcastToAll');
+      });
+
+      await invokeHandler('project:reorder', mockEvent, 'test-sd-id', [
+        'project-2',
+        'project-1',
+      ]);
+
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
+      expect(mocks.broadcastToAll).toHaveBeenCalledWith('project:reordered', {
+        sdId: 'test-sd-id',
+        projectIds: ['project-2', 'project-1'],
+      });
+      // sync must happen before broadcast
+      expect(callOrder.indexOf('syncProjectsToCache')).toBeLessThan(
+        callOrder.indexOf('broadcastToAll')
+      );
+    });
+
+    test('reorderProjects uses the correct SD for CRDT and sync', async () => {
+      mockProjectsDoc.reorderProjects = jest.fn();
+      mockProjectsDoc.extractAllProjects = jest.fn().mockReturnValue([
+        { id: 'p1', sdId: 'test-sd-id', name: 'P1', order: 0 },
+      ]);
+
+      const customSdId = 'custom-sd-123';
+
+      await invokeHandler('project:reorder', mockEvent, customSdId, [
+        'project-2',
+        'project-1',
+      ]);
+
+      expect(mocks.crdtManager.loadProjectsDoc).toHaveBeenCalledWith(customSdId);
+      expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith(customSdId);
+      expect(mocks.broadcastToAll).toHaveBeenCalledWith('project:reordered', {
+        sdId: customSdId,
+        projectIds: ['project-2', 'project-1'],
+      });
+    });
+
+    test('broadcastToAll is called with reordered projectIds', async () => {
+      mockProjectsDoc.reorderProjects = jest.fn();
+      mockProjectsDoc.extractAllProjects = jest.fn().mockReturnValue([
+        { id: 'p1', sdId: 'test-sd-id', name: 'P1', order: 0 },
+      ]);
+
+      const reorderedIds = ['project-c', 'project-a', 'project-b'];
+      await invokeHandler('project:reorder', mockEvent, 'test-sd-id', reorderedIds);
+
+      expect(mocks.broadcastToAll).toHaveBeenCalledWith('project:reordered', {
+        sdId: 'test-sd-id',
+        projectIds: reorderedIds,
+      });
     });
   });
 

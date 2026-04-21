@@ -936,6 +936,73 @@ describe('ProjectsDoc', () => {
   });
 
   describe('project order', () => {
+    // ========================================================================
+    // CLAU-qa6: Tests for reorder persistence path
+    // ========================================================================
+
+    it('extractAllProjects should return projects sorted by order', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({ name: 'First', slugPrefix: 'P1', sdId: testSdId });
+      const p2 = projectsDoc.createProject({ name: 'Second', slugPrefix: 'P2', sdId: testSdId });
+      const p3 = projectsDoc.createProject({ name: 'Third', slugPrefix: 'P3', sdId: testSdId });
+
+      // Reorder to p3, p1, p2
+      projectsDoc.reorderProjects([p3.id, p1.id, p2.id]);
+
+      // extractAllProjects should return sorted by order
+      const allProjects = projectsDoc.extractAllProjects();
+      expect(allProjects).toHaveLength(3);
+      expect(allProjects[0]!.id).toBe(p3.id);
+      expect(allProjects[1]!.id).toBe(p1.id);
+      expect(allProjects[2]!.id).toBe(p2.id);
+    });
+
+    it('extractAllProjects should sort correctly after multiple reorders', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+      const p2 = projectsDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+      const p3 = projectsDoc.createProject({ name: 'P3', slugPrefix: 'P3', sdId: testSdId });
+
+      // First reorder
+      projectsDoc.reorderProjects([p3.id, p2.id, p1.id]);
+      let allProjects = projectsDoc.extractAllProjects();
+      expect(allProjects[0]!.id).toBe(p3.id);
+      expect(allProjects[1]!.id).toBe(p2.id);
+      expect(allProjects[2]!.id).toBe(p1.id);
+
+      // Second reorder
+      projectsDoc.reorderProjects([p1.id, p3.id, p2.id]);
+      allProjects = projectsDoc.extractAllProjects();
+      expect(allProjects[0]!.id).toBe(p1.id);
+      expect(allProjects[1]!.id).toBe(p3.id);
+      expect(allProjects[2]!.id).toBe(p2.id);
+    });
+
+    it('extractAllProjects should handle empty reorder gracefully', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+      const p2 = projectsDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+
+      projectsDoc.reorderProjects([]);
+      const allProjects = projectsDoc.extractAllProjects();
+      // Should still return both projects, unsorted by order (both still have original order values)
+      expect(allProjects).toHaveLength(2);
+    });
+
+    it('extractAllProjects should handle partial reorder gracefully', () => {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const p1 = projectsDoc.createProject({ name: 'P1', slugPrefix: 'P1', sdId: testSdId });
+      const p2 = projectsDoc.createProject({ name: 'P2', slugPrefix: 'P2', sdId: testSdId });
+      const p3 = projectsDoc.createProject({ name: 'P3', slugPrefix: 'P3', sdId: testSdId });
+
+      // Only reorder two of three projects
+      projectsDoc.reorderProjects([p3.id, p1.id]);
+      const allProjects = projectsDoc.extractAllProjects();
+      expect(allProjects).toHaveLength(3);
+      expect(allProjects[0]!.id).toBe(p3.id);
+      expect(allProjects[1]!.id).toBe(p1.id);
+    });
+
     it('should set order to 0 when creating first project', () => {
       const projectsDoc = new ProjectsDoc(testSdId);
       const project = projectsDoc.createProject({

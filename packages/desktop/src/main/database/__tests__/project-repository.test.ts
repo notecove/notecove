@@ -396,6 +396,72 @@ describe('ProjectRepository', () => {
       expect(reordered[0]!.id).toBe(proj2.id);
       expect(reordered[1]!.id).toBe(proj1.id);
     });
+
+    // ========================================================================
+    // CLAU-77e: Tests for reorder + listProjects ordering
+    // ========================================================================
+
+    it('should return projects sorted by sort_order after direct sort_order update', async () => {
+      const projects = await repository.listProjects(testSdId);
+      const p1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
+      const p2 = projects.find((p) => p.slugPrefix === 'PROJ2')!;
+
+      // Directly update sort_order to simulate what syncProjectsToDb does
+      await adapter.exec('UPDATE projects SET sort_order = 0 WHERE id = ?', [p2.id]);
+      await adapter.exec('UPDATE projects SET sort_order = 1 WHERE id = ?', [p1.id]);
+
+      const reordered = await repository.listProjects(testSdId);
+      expect(reordered[0]!.id).toBe(p2.id);
+      expect(reordered[1]!.id).toBe(p1.id);
+    });
+
+    it('should return projects in correct sort_order when called without filter', async () => {
+      const projects = await repository.listProjects(testSdId);
+      const p1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
+      const p2 = projects.find((p) => p.slugPrefix === 'PROJ2')!;
+
+      // Directly update sort_order to simulate CRDT sync
+      await adapter.exec('UPDATE projects SET sort_order = 0 WHERE id = ?', [p1.id]);
+      await adapter.exec('UPDATE projects SET sort_order = 1 WHERE id = ?', [p2.id]);
+
+      const result = await repository.listProjects(undefined, true);
+      expect(result).toHaveLength(2);
+      expect(result[0]!.id).toBe(p1.id);
+      expect(result[1]!.id).toBe(p2.id);
+    });
+
+    it('should sort by sort_order with modified as tiebreaker', async () => {
+      const projects = await repository.listProjects(testSdId);
+      const p1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
+      const p2 = projects.find((p) => p.slugPrefix === 'PROJ2')!;
+
+      // Set same sort_order for both (tiebreaker test)
+      const now = Date.now();
+      await adapter.run('UPDATE projects SET sort_order = 10, modified = ? WHERE id = ?', [now, p1.id]);
+      await adapter.run('UPDATE projects SET sort_order = 10, modified = ? WHERE id = ?', [now + 1000, p2.id]);
+
+      const result = await repository.listProjects(testSdId);
+      // Modified DESC tiebreaker: p2 (later modified) should come first
+      expect(result[0]!.id).toBe(p2.id);
+      expect(result[1]!.id).toBe(p1.id);
+    });
+
+    it('should preserve sort_order across restart (simulated)', async () => {
+      // This tests the full path: update sort_order → listProjects
+      // Simulating what happens on app restart (CRDT sync → DB → listProjects)
+      const projects = await repository.listProjects(testSdId);
+      const p1 = projects.find((p) => p.slugPrefix === 'PROJ1')!;
+      const p2 = projects.find((p) => p.slugPrefix === 'PROJ2')!;
+
+      // Simulate CRDT sync updating sort_order in DB
+      await adapter.exec('UPDATE projects SET sort_order = 0 WHERE id = ?', [p2.id]);
+      await adapter.exec('UPDATE projects SET sort_order = 1 WHERE id = ?', [p1.id]);
+
+      // On "restart" the app would call listProjects which reads from DB
+      const afterRestart = await repository.listProjects(testSdId);
+      expect(afterRestart[0]!.id).toBe(p2.id);
+      expect(afterRestart[1]!.id).toBe(p1.id);
+    });
   });
 
   describe('State Configuration', () => {

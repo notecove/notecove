@@ -343,7 +343,7 @@ export class ProjectsDoc {
   }
 
   /**
-   * Extract all projects
+   * Extract all projects, sorted by order
    */
   extractAllProjects(): Project[] {
     const projects: Project[] = [];
@@ -353,7 +353,7 @@ export class ProjectsDoc {
         projects.push(project);
       }
     }
-    return projects;
+    return projects.sort((a, b) => a.order - b.order);
   }
 
   /**
