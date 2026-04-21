@@ -5,6 +5,7 @@
  * (awaited) in addition to syncing SQLite, so the order survives app restarts.
  */
 
+import * as Y from 'yjs';
 import type { HandlerContext } from '../types';
 
 jest.mock('electron', () => ({
@@ -38,6 +39,7 @@ function createMockContext(overrides: Partial<{ persistProjectsToDisk: jest.Mock
   syncProjectsToCache: jest.Mock;
 } {
   const projectsDoc = {
+    doc: new Y.Doc(),
     extractAllProjects: jest.fn().mockReturnValue([]),
     extractStates: jest.fn().mockReturnValue([]),
     extractTypes: jest.fn().mockReturnValue([]),
@@ -107,7 +109,7 @@ describe('handleReorderProjects — disk persistence', () => {
 
     await handler({}, 'sd-1', ['proj-2', 'proj-1']);
 
-    expect(persistProjectsToDisk).toHaveBeenCalledWith('sd-1');
+    expect(persistProjectsToDisk).toHaveBeenCalledWith('sd-1', expect.any(Uint8Array));
   });
 
   it('calls syncProjectsToCache with the sdId', async () => {

@@ -23,10 +23,12 @@ import {
   DragIndicator as DragIndicatorIcon,
 } from '@mui/icons-material';
 
-const PROJECT_DND_TYPE = 'PROJECT_SIDEBAR_ITEM';
+export const PROJECT_DND_TYPE = 'PROJECT_SIDEBAR_ITEM';
 
 interface DragItem {
   id: string;
+  name: string;
+  index: number; // mutable: tracks current drag position to prevent re-triggering
 }
 
 interface DraggableProjectItemProps {
@@ -35,6 +37,7 @@ interface DraggableProjectItemProps {
     name: string;
     deleted: boolean;
   };
+  index: number;
   onClick: () => void;
   onMenuOpen: (event: React.MouseEvent<HTMLElement>) => void;
   onReorder: (dragId: string, hoverId: string) => void;
@@ -43,12 +46,14 @@ interface DraggableProjectItemProps {
 
 export const DraggableProjectItem: React.FC<DraggableProjectItemProps> = ({
   project,
+  index,
   onClick,
   onMenuOpen,
   onReorder,
   onReorderEnd,
 }) => {
-  const ref = useRef<HTMLDivElement>(null);
+  const itemRef = useRef<HTMLDivElement>(null);
+  const dragHandleRef = useRef<HTMLDivElement>(null);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
   const onReorderEndRef = useRef(onReorderEnd);
@@ -57,7 +62,7 @@ export const DraggableProjectItem: React.FC<DraggableProjectItemProps> = ({
   const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: PROJECT_DND_TYPE,
-      item: (): DragItem => ({ id: project.id }),
+      item: (): DragItem => ({ id: project.id, name: project.name, index }),
       end: () => {
         onReorderEndRef.current();
       },
@@ -66,43 +71,57 @@ export const DraggableProjectItem: React.FC<DraggableProjectItemProps> = ({
       }),
       canDrag: () => !project.deleted,
     }),
-    [project.id, project.deleted]
+    [project.id, project.name, project.deleted, index]
   );
 
-  const [{ isOver }, drop] = useDrop(
+  const [, drop] = useDrop(
     () => ({
       accept: PROJECT_DND_TYPE,
-      hover: (dragItem: DragItem) => {
+      hover: (dragItem: DragItem, monitor) => {
         if (dragItem.id === project.id) return;
+        if (!itemRef.current) return;
+
+        const hoverBoundingRect = itemRef.current.getBoundingClientRect();
+        const hoverMiddleY = (hoverBoundingRect.bottom - hoverBoundingRect.top) / 2;
+        const clientOffset = monitor.getClientOffset();
+        if (!clientOffset) return;
+        const hoverClientY = clientOffset.y - hoverBoundingRect.top;
+
+        // Only trigger when cursor crosses the midpoint of the hovered item.
+        // Prevents the item from flickering back immediately after a swap.
+        if (dragItem.index < index && hoverClientY < hoverMiddleY) return;
+        if (dragItem.index > index && hoverClientY > hoverMiddleY) return;
+
         onReorderRef.current(dragItem.id, project.id);
+
+        // Mutate the drag item's index so the next hover event sees the updated position.
+        dragItem.index = index;
       },
-      collect: (monitor) => ({
-        isOver: monitor.isOver(),
-      }),
     }),
-    [project.id]
+    [project.id, index]
   );
 
-  drag(drop(ref));
+  // Drag handle only initiates the drag; full item is the drop target
+  drag(dragHandleRef);
+  drop(itemRef);
 
-  // Suppress native drag ghost — visual feedback is the opacity change + drop indicator
+  // Suppress native drag ghost — ProjectItemDragLayer renders a custom ghost
   useEffect(() => {
     preview(getEmptyImage(), { captureDraggingState: true });
   }, [preview]);
 
   return (
     <ListItemButton
-      ref={ref}
+      ref={itemRef}
       onClick={onClick}
       sx={{
         pl: 2.5,
         py: 0.5,
         opacity: isDragging ? 0.4 : 1,
-        borderTop: isOver ? '2px solid' : undefined,
-        borderTopColor: isOver ? 'primary.main' : undefined,
       }}
     >
       <Box
+        ref={dragHandleRef}
         sx={{
           display: 'flex',
           alignItems: 'center',

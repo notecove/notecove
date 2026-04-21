@@ -185,17 +185,15 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 
   const handleReorder = useCallback(
     (dragId: string, hoverId: string) => {
-      setLocalOrder((prev) => {
-        const order = prev ?? baseDisplayProjects.map((p) => p.id);
-        const dragIndex = order.indexOf(dragId);
-        const hoverIndex = order.indexOf(hoverId);
-        if (dragIndex === -1 || hoverIndex === -1 || dragIndex === hoverIndex) return prev;
-        const newOrder = [...order];
-        newOrder.splice(dragIndex, 1);
-        newOrder.splice(hoverIndex, 0, dragId);
-        localOrderRef.current = newOrder;
-        return newOrder;
-      });
+      const order = localOrderRef.current ?? baseDisplayProjects.map((p) => p.id);
+      const dragIndex = order.indexOf(dragId);
+      const hoverIndex = order.indexOf(hoverId);
+      if (dragIndex === -1 || hoverIndex === -1 || dragIndex === hoverIndex) return;
+      const newOrder = [...order];
+      newOrder.splice(dragIndex, 1);
+      newOrder.splice(hoverIndex, 0, dragId);
+      localOrderRef.current = newOrder; // sync: readable by handleReorderEnd immediately
+      setLocalOrder(newOrder);
     },
     [baseDisplayProjects]
   );
@@ -311,10 +309,11 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           </Box>
         ) : (
           <List dense disablePadding sx={{ pb: 1 }}>
-            {displayProjects.map((project) => (
+            {displayProjects.map((project, i) => (
               <DraggableProjectItem
                 key={project.id}
                 project={project}
+                index={i}
                 onClick={() => void handleProjectClick(project.id)}
                 onMenuOpen={(e) =>
                   handleItemMenuOpen(e, {

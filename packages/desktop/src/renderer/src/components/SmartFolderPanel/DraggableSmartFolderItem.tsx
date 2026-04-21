@@ -19,6 +19,7 @@ const SMART_FOLDER_DND_TYPE = 'SMART_FOLDER_SIDEBAR_ITEM';
 
 interface DragItem {
   id: string;
+  index: number; // mutable: tracks current drag position to prevent re-triggering
 }
 
 interface DraggableSmartFolderItemProps {
@@ -27,6 +28,7 @@ interface DraggableSmartFolderItemProps {
     name: string;
     icon: string;
   };
+  index: number;
   isSelected: boolean;
   iconComponent: React.ElementType;
   onClick: () => void;
@@ -37,6 +39,7 @@ interface DraggableSmartFolderItemProps {
 
 export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> = ({
   folder,
+  index,
   isSelected,
   iconComponent: IconComponent = FilterAltIcon,
   onClick,
@@ -44,7 +47,8 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
   onReorder,
   onReorderEnd,
 }) => {
-  const ref = useRef<HTMLDivElement>(null);
+  const itemRef = useRef<HTMLDivElement>(null);
+  const dragHandleRef = useRef<HTMLDivElement>(null);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
   const onReorderEndRef = useRef(onReorderEnd);
@@ -53,7 +57,7 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
   const [{ isDragging }, drag, preview] = useDrag(
     () => ({
       type: SMART_FOLDER_DND_TYPE,
-      item: (): DragItem => ({ id: folder.id }),
+      item: (): DragItem => ({ id: folder.id, index }),
       end: () => {
         onReorderEndRef.current();
       },
@@ -61,24 +65,38 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
         isDragging: monitor.isDragging(),
       }),
     }),
-    [folder.id]
+    [folder.id, index]
   );
 
-  const [{ isOver }, drop] = useDrop(
+  const [, drop] = useDrop(
     () => ({
       accept: SMART_FOLDER_DND_TYPE,
-      hover: (dragItem: DragItem) => {
+      hover: (dragItem: DragItem, monitor) => {
         if (dragItem.id === folder.id) return;
+        if (!itemRef.current) return;
+
+        const hoverBoundingRect = itemRef.current.getBoundingClientRect();
+        const hoverMiddleY = (hoverBoundingRect.bottom - hoverBoundingRect.top) / 2;
+        const clientOffset = monitor.getClientOffset();
+        if (!clientOffset) return;
+        const hoverClientY = clientOffset.y - hoverBoundingRect.top;
+
+        // Only trigger when cursor crosses the midpoint of the hovered item.
+        if (dragItem.index < index && hoverClientY < hoverMiddleY) return;
+        if (dragItem.index > index && hoverClientY > hoverMiddleY) return;
+
         onReorderRef.current(dragItem.id, folder.id);
+
+        // Mutate the drag item's index so the next hover sees the updated position.
+        dragItem.index = index;
       },
-      collect: (monitor) => ({
-        isOver: monitor.isOver(),
-      }),
     }),
-    [folder.id]
+    [folder.id, index]
   );
 
-  drag(drop(ref));
+  // Drag handle only initiates the drag; full item is the drop target
+  drag(dragHandleRef);
+  drop(itemRef);
 
   // Suppress native drag ghost — visual feedback is the opacity change + drop indicator
   useEffect(() => {
@@ -87,7 +105,7 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
 
   return (
     <ListItemButton
-      ref={ref}
+      ref={itemRef}
       data-testid="smart-folder-sidebar-item"
       selected={isSelected}
       onClick={onClick}
@@ -95,11 +113,10 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
         pl: 2.5,
         py: 0.5,
         opacity: isDragging ? 0.4 : 1,
-        borderTop: isOver ? '2px solid' : undefined,
-        borderTopColor: isOver ? 'primary.main' : undefined,
       }}
     >
       <Box
+        ref={dragHandleRef}
         sx={{
           display: 'flex',
           alignItems: 'center',

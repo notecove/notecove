@@ -7,6 +7,7 @@
  * This file provides mock interfaces, factory functions, and reset helpers.
  */
 
+import * as Y from 'yjs';
 import type { CRDTManager } from '../../../crdt';
 import type { Database, AppendLogManager } from '@notecove/shared';
 import type { ConfigManager } from '../../../config/manager';
@@ -320,6 +321,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     getDocument: jest.fn().mockReturnValue(createMockYDoc()),
     getVectorClock: jest.fn().mockReturnValue({}),
     loadProjectsDoc: jest.fn().mockResolvedValue({
+      doc: new Y.Doc(),
       createProject: jest.fn().mockReturnValue({
         id: 'new-project-id',
         sdId: 'test-sd-id',

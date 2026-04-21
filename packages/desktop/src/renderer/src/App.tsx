@@ -24,6 +24,7 @@ import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
 import { TaskDragLayer } from './components/NotesListPanel/TaskDragLayer';
 import { SmartFolderItemDragLayer } from './components/NotesListPanel/SmartFolderItemDragLayer';
+import { ProjectItemDragLayer } from './components/FolderPanel/ProjectItemDragLayer';
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
 import { TaskDetailPanel } from './components/TaskDetailPanel';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
@@ -905,6 +906,7 @@ function App(): React.ReactElement | null {
                               <NoteDragLayer />
                               <TaskDragLayer />
                               <SmartFolderItemDragLayer />
+                              <ProjectItemDragLayer />
                               <Box
                                 data-testid="app-root"
                                 data-active-sd-id={activeSdId}

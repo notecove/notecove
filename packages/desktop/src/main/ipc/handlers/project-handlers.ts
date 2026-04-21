@@ -6,6 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import * as Y from 'yjs';
 import type { HandlerContext } from './types';
 import type {
   EntityId,
@@ -477,9 +478,11 @@ function handleReorderProjects(ctx: HandlerContext) {
     // Load ProjectsDoc for the SD
     const projectsDoc = await crdtManager.loadProjectsDoc(sdId);
 
-    // Persist before sync: update-listener write is fire-and-forget; awaiting here prevents order loss on restart.
+    // Capture state vector before mutation so we can write only the incremental update.
+    const stateVectorBefore = Y.encodeStateVector(projectsDoc.doc);
     projectsDoc.reorderProjects(projectIds);
-    await crdtManager.persistProjectsToDisk(sdId);
+    // Await the write so the order survives a crash/restart (update-listener is fire-and-forget).
+    await crdtManager.persistProjectsToDisk(sdId, stateVectorBefore);
     await crdtManager.syncProjectsToCache(sdId);
 
     broadcastToAll('project:reordered', {

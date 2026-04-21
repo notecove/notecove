@@ -379,8 +379,8 @@ describe('ProjectRepository', () => {
       await repository.reorderProjects([proj2.id, proj1.id]);
 
       const reordered = await repository.listProjects(testSdId);
-      expect(reordered[0].id).toBe(proj2.id);
-      expect(reordered[1].id).toBe(proj1.id);
+      expect(reordered[0]!.id).toBe(proj2.id);
+      expect(reordered[1]!.id).toBe(proj1.id);
     });
 
     it('should respect sort_order from CRDT upsert', async () => {
@@ -393,8 +393,8 @@ describe('ProjectRepository', () => {
       await adapter.exec(`UPDATE projects SET sort_order = ? WHERE id = ?`, [1, proj1.id]);
 
       const reordered = await repository.listProjects(testSdId);
-      expect(reordered[0].id).toBe(proj2.id);
-      expect(reordered[1].id).toBe(proj1.id);
+      expect(reordered[0]!.id).toBe(proj2.id);
+      expect(reordered[1]!.id).toBe(proj1.id);
     });
   });
 

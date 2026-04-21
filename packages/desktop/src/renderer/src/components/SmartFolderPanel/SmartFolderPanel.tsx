@@ -171,17 +171,15 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
 
   const handleReorder = useCallback(
     (dragId: string, hoverId: string) => {
-      setLocalOrder((prev) => {
-        const order = prev ?? smartFolders.map((sf) => sf.id);
-        const dragIndex = order.indexOf(dragId);
-        const hoverIndex = order.indexOf(hoverId);
-        if (dragIndex === -1 || hoverIndex === -1 || dragIndex === hoverIndex) return prev;
-        const newOrder = [...order];
-        newOrder.splice(dragIndex, 1);
-        newOrder.splice(hoverIndex, 0, dragId);
-        localOrderRef.current = newOrder;
-        return newOrder;
-      });
+      const order = localOrderRef.current ?? smartFolders.map((sf) => sf.id);
+      const dragIndex = order.indexOf(dragId);
+      const hoverIndex = order.indexOf(hoverId);
+      if (dragIndex === -1 || hoverIndex === -1 || dragIndex === hoverIndex) return;
+      const newOrder = [...order];
+      newOrder.splice(dragIndex, 1);
+      newOrder.splice(hoverIndex, 0, dragId);
+      localOrderRef.current = newOrder; // sync: readable by handleReorderEnd immediately
+      setLocalOrder(newOrder);
     },
     [smartFolders]
   );
@@ -260,7 +258,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
           </Box>
         ) : (
           <List dense disablePadding sx={{ pb: 1 }}>
-            {displayFolders.map((sf) => {
+            {displayFolders.map((sf, i) => {
               const IconComponent = ICON_MAP[sf.icon] || FilterAltIcon;
               const isSelected = selectedFolderId === `smart-folder:${sf.id}`;
 
@@ -268,6 +266,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
                 <DraggableSmartFolderItem
                   key={sf.id}
                   folder={sf}
+                  index={i}
                   isSelected={isSelected}
                   iconComponent={IconComponent}
                   onClick={() => onFolderSelect(`smart-folder:${sf.id}`)}

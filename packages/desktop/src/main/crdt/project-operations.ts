@@ -383,11 +383,11 @@ export class ProjectsManager {
     return this.syncProjectsToDb(sdId);
   }
 
-  /** Flush current in-memory CRDT state to disk (update-listener write is fire-and-forget). */
-  async persistProjectsToDisk(sdId: string): Promise<void> {
+  /** Flush the incremental update produced since stateVectorBefore to disk. */
+  async persistProjectsToDisk(sdId: string, stateVectorBefore: Uint8Array): Promise<void> {
     const projectsDoc = this.projectsDocs.get(sdId);
     if (!projectsDoc) return;
-    const update = Y.encodeStateAsUpdate(projectsDoc.doc);
+    const update = Y.encodeStateAsUpdate(projectsDoc.doc, stateVectorBefore);
     await this.storageManager.writeProjectsUpdate(sdId, update);
   }
 
