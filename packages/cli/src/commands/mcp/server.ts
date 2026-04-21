@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { spawnSync } from 'child_process';
 import { z } from 'zod';

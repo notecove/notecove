@@ -36,6 +36,14 @@ const checks = [
     cmd: 'node tools/check-cli-endpoint-sync-coverage.js',
   },
   {
+    name: 'Critical Test Catalog',
+    cmd: 'node tools/check-critical-tests.js',
+  },
+  {
+    name: 'Critical Test Skip Detection',
+    cmd: 'node tools/check-no-skip-critical.js',
+  },
+  {
     name: 'Rebuild for Node.js',
     cmd: 'cd packages/desktop && pnpm rebuild better-sqlite3',
   },

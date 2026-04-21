@@ -26,6 +26,22 @@ const checks = [
   { name: 'Type Check', cmd: 'pnpm typecheck' },
   { name: 'Build', cmd: 'pnpm build' },
   {
+    name: 'Entity Sync Coverage',
+    cmd: 'node tools/check-entity-sync-coverage.js',
+  },
+  {
+    name: 'CLI Endpoint Sync Coverage',
+    cmd: 'node tools/check-cli-endpoint-sync-coverage.js',
+  },
+  {
+    name: 'Critical Test Catalog',
+    cmd: 'node tools/check-critical-tests.js',
+  },
+  {
+    name: 'Critical Test Skip Detection',
+    cmd: 'node tools/check-no-skip-critical.js',
+  },
+  {
     name: 'Rebuild for Node.js',
     cmd: 'cd packages/desktop && pnpm rebuild better-sqlite3',
   },

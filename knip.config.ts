@@ -1,9 +1,7 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
-  ignoreDependencies: [
-    'tesseract.js', // optional dep for Windows/Linux OCR — not installed by default
-  ],
+  ignoreBinaries: ['jest'],
   workspaces: {
     // --- root (tools / scripts) ---------------------------------------------
     '.': {
@@ -13,6 +11,9 @@ const config: KnipConfig = {
 
     // --- @notecove/shared ---------------------------------------------------
     'packages/shared': {
+      ignore: [
+        'src/suggestions/**', // WIP — not yet wired into the package exports
+      ],
       entry: [
         // package.json exports are auto-detected; add what isn't in exports:
         // iOS editor bundle — built separately for WebView, not in package.json exports

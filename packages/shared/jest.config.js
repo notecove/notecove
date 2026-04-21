@@ -43,6 +43,32 @@ export default {
       functions: 72,
       lines: 70,
     },
+    // Per-file floors for core sync modules. Baselines measured 2026-04-21.
+    // Set ~3 points below baseline to prevent erosion without failing on minor fluctuations.
+    './src/storage/activity-sync.ts': {
+      statements: 73,
+      branches: 65,
+      functions: 76,
+      lines: 75,
+    },
+    './src/storage/deletion-sync.ts': {
+      statements: 88,
+      branches: 78,
+      functions: 97,
+      lines: 91,
+    },
+    './src/storage/activity-logger.ts': {
+      statements: 94,
+      branches: 83,
+      functions: 97,
+      lines: 96,
+    },
+    './src/storage/binary-format.ts': {
+      statements: 96,
+      branches: 89,
+      functions: 97,
+      lines: 96,
+    },
   },
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],

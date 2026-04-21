@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call */
 import { Command } from 'commander';
 import { createTwoFilesPatch } from 'diff';
 import { getConfigOrFail, getClient } from '../../utils/index.js';

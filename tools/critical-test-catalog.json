@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "minimumEntries": 50,
+  "description": "Registry of critical test descriptions that must exist and not be skipped. CI fails if any listed test is missing or .skip'd. Rename tolerance is intentional: renaming a protected test requires updating this catalog (code review surface).",
+  "entries": [
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/crdt-merge.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "commutativity: merge(A,B) === merge(B,A)",
+        "associativity: merge(merge(A,B),C) === merge(A,merge(B,C))",
+        "idempotency: merge(A,A) === A",
+        "order permutation: all orderings of N updates converge",
+        "commutativity: loadFromDisk produces same state regardless of file discovery order",
+        "idempotency: calling applyLogRecords twice with same logs is a no-op",
+        "multiple instances: loadFromDisk converges regardless of write timing"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/vector-clock.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "sequence numbers never decrease after applyLogRecords",
+        "vector clock entries are present for all instances that wrote logs"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/activity-log.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "preserves the last entry for every unique (itemType, itemId) pair",
+        "compacted output has at most maxEntries entries",
+        "compaction is idempotent: compacting twice gives same result",
+        "compaction never produces empty output for non-empty input"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/binary-format.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "decodeVarint(encodeVarint(n)) === n for all valid values",
+        "encoded length is minimal (no leading zero bytes after first)",
+        "encoding is deterministic (same input always gives same output)",
+        "writeLogRecord/readLogRecord round-trips data, timestamp, and sequence",
+        "writeVectorClock/readVectorClock round-trips all entries",
+        "records written by LogWriter are readable by LogReader",
+        "createLogFile/parseLogFile preserves all records",
+        "createSnapshotFile/parseSnapshotFile preserves vector clock and document state"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/activity-sync-persistent.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "P2.1 (INV-1, sequential): after sync, every activity entry is covered by a pending row or successful reload",
+        "P2.2 (INV-2, crash-resilient): INV-1 holds after any number of crash-restart cycles",
+        "P2.3 (INV-4, idempotence): re-running sync with no new file data changes nothing",
+        "P2.4 (INV-6, cost bound): after first sync, second launch triggers 0 new pending-row writes",
+        "P2.5 (INV-5, hole tolerance): pending rows empty iff every sequence in every delivery pattern is delivered"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/activity-sync.test.ts",
+      "type": "jest",
+      "tests": [
+        "should skip own instance log file",
+        "should skip non-log files",
+        "should reload notes when update files exist immediately",
+        "should poll for update files that do not exist yet",
+        "should only process new sequences (watermarking)",
+        "should detect file compaction (shrinking) and trigger full scan",
+        "should track watermarks per filename, not per instanceId (prevents false compaction detection)",
+        "should handle empty log files",
+        "should handle malformed log entries gracefully",
+        "should handle parallel syncs for multiple notes without head-of-line blocking",
+        "should timeout gracefully if update file never appears",
+        "should retry task reload when FOREIGN KEY constraint fails (project not yet synced)",
+        "should call onHandoffToPollingGroup when fast path times out",
+        "should skip readFile for files whose size has not changed since last sync",
+        "should re-read a file when its size has grown",
+        "should re-read a file when it has shrunk (compaction)",
+        "should always read a file it has never seen before",
+        "should ignore a line without trailing newline (incomplete/truncated)",
+        "should process truncated line once newline appears in subsequent read",
+        "should handle file with only truncated content (no complete lines)",
+        "should not advance watermark for incomplete lines",
+        "should call checkCRDTLogExists with instanceId from filename, not profileId from log entry",
+        "should skip own file (same instanceId AND same profileId)",
+        "should process file from different profileId on same instanceId",
+        "should detect and clean up own stale entries for SAME note automatically",
+        "should NOT clean entries when comparing DIFFERENT notes (per-note sequences)",
+        "should parse and sync notes with new format: note|itemid|sequence",
+        "should skip non-note items in new format (task, folder, project)",
+        "should handle mix of old and new formats in same log",
+        "should sync reference items via reloadItem callback using CRDT polling",
+        "should skip items immediately when forInitialSync=true and item does not exist on disk",
+        "should still retry when forInitialSync=false (live sync) even if item not on disk yet",
+        "should sync items that DO exist on disk even with forInitialSync=true",
+        "should parse timestamped filename with 22-char profile and instance IDs",
+        "should parse timestamped filename with 26-char Crockford base32 IDs",
+        "should prefer timestamped format over non-timestamped when timestamp is valid",
+        "should reject invalid timestamps (non-13-digit numbers)",
+        "should parse dot-separated filename without timestamp",
+        "should parse underscore-separated filename (backward compatibility)",
+        "should parse simple instanceId-only filename",
+        "should return null for non-.log files",
+        "should parse iOS legacy format with ios- prefix"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/deletion-sync.test.ts",
+      "type": "jest",
+      "tests": [
+        "should skip own instance log file",
+        "should skip non-log files",
+        "should process deletions from other instances",
+        "should not reprocess already-processed deletions",
+        "should skip notes that no longer exist locally",
+        "should handle empty log files",
+        "should handle malformed log entries",
+        "should handle missing deletion directory",
+        "should ignore a line without trailing newline (incomplete/truncated)",
+        "should process truncated line once newline appears",
+        "should skip own file based on profile ID",
+        "should parse and process new format: itemtype|itemid|timestamp|vectorclock",
+        "should process all item types including tasks, folders, and projects",
+        "should track processed non-note items to avoid reprocessing",
+        "should handle mix of old and new formats in same log",
+        "should detect resurrection using vector clocks",
+        "should delete item when local vector clock is older than deletion",
+        "should detect resurrection with concurrent vector clocks",
+        "should handle old format entries (no vector clock) without resurrection detection",
+        "should handle empty vector clock in new format",
+        "should read file on first sync",
+        "should skip readFile when file size is unchanged on subsequent syncs",
+        "should re-read file when size increases on subsequent syncs",
+        "should fall back to always reading when stat is not available"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/activity-logger.test.ts",
+      "type": "jest",
+      "tests": [
+        "should create activity directory",
+        "should append new line for different note",
+        "should use monotonically increasing sequence numbers",
+        "should record note activity with new format",
+        "should record task activity with new format",
+        "should record folder activity with singleton id",
+        "should record project activity with singleton id",
+        "should have separate sequence tracking per item",
+        "should not write if under retention limit",
+        "should deduplicate and keep last entry per item",
+        "should preserve chronological order after deduplication",
+        "should trim to 10,000 entries after deduplication",
+        "should handle old format entries during compaction",
+        "should write atomically using temp file and rename",
+        "should initialize lineCount from existing file on findOrCreateLogFile",
+        "should increment lineCount on each recordActivity call",
+        "should trigger compaction when lineCount reaches threshold",
+        "should NOT trigger compaction below threshold",
+        "should reset lineCount after compaction to compacted size",
+        "should deduplicate and reduce lineCount on compaction",
+        "should not double-compact when compaction is already running",
+        "should create timestamped filename when no existing log files",
+        "should use existing timestamped log file when present",
+        "should use most recent timestamped file when multiple exist",
+        "should not collide virtual-folder entries with note entries during dedup",
+        "should keep virtual-folder entries separate from each other by itemId"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/binary-format.test.ts",
+      "type": "jest",
+      "tests": [
+        "should define LOG_MAGIC as NCLG",
+        "should define LOG_VERSION as 1",
+        "should define LOG_HEADER_SIZE as 5",
+        "should write 5-byte header with magic and version",
+        "should read valid header",
+        "should reject invalid magic number",
+        "should reject unsupported version",
+        "should reject truncated header (< 5 bytes)",
+        "should roundtrip write/read",
+        "should define SNAPSHOT_MAGIC as NCSS",
+        "should define SNAPSHOT_VERSION as 1",
+        "should define SNAPSHOT_HEADER_SIZE as 6",
+        "should write 6-byte header with incomplete status",
+        "should write 6-byte header with complete status",
+        "should read valid incomplete header",
+        "should read valid complete header",
+        "should reject invalid status byte",
+        "should reject truncated header (< 6 bytes)",
+        "should roundtrip write/read incomplete",
+        "should roundtrip write/read complete",
+        "should write a minimal record",
+        "should detect termination sentinel (length=0)",
+        "should throw for truncated record",
+        "should create empty log file with just header",
+        "should create log file with multiple records",
+        "should create terminated log file",
+        "should throw for invalid header",
+        "should preserve data integrity through roundtrip",
+        "should create snapshot with empty vector clock",
+        "should create snapshot with vector clock entries",
+        "should create incomplete snapshot",
+        "should handle empty document state",
+        "should preserve large document state",
+        "should handle complex vector clocks with UUIDs"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/activity-sync-persistent.test.ts",
+      "type": "jest",
+      "tests": [
+        "T1.1 writes zero pending rows on a second sync with no file changes",
+        "T1.2 rolls back watermark + pending-row upserts atomically on persistence failure",
+        "T1.3 writes one pending row per new activity entry with expected_sequence",
+        "T1.4 keeps a pending row forever when the item never catches up on disk",
+        "T1.5 re-inserts a pending row when new activity arrives after a previous catchup",
+        "T1.6 resets watermark and re-scans when a file has been compacted",
+        "T1.7 does full scan on first launch and zero SQL writes on immediate relaunch",
+        "T1.8 keeps pending row until the held-back sequence 2 is finally delivered",
+        "T1.9 handles item_type=task identically to item_type=note",
+        "T_persist_clear: removes pending row from persistence after successful CRDT reload",
+        "advances watermarks per file independently"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/crash-recovery.test.ts",
+      "type": "jest",
+      "tests": [
+        "should delete incomplete snapshots",
+        "should handle empty directory",
+        "should handle directory with only complete snapshots",
+        "should keep only most recent N snapshots",
+        "should not delete if fewer than keepCount snapshots",
+        "should delete logs older than newest snapshot",
+        "should not delete logs if no snapshot exists",
+        "should return valid for correct log file",
+        "should return invalid for corrupted log file",
+        "should handle truncated log file gracefully",
+        "should recover document from logs when no snapshot exists",
+        "should recover document from snapshot + logs",
+        "should return null when no data exists",
+        "should recover document from compressed snapshot",
+        "should not delete complete compressed snapshots during cleanup",
+        "should clean up old logs based on compressed snapshot vector clock"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/note-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync note edits across two windows",
+        "should record note activity when editing",
+        "should sync multiple consecutive edits between separate instances",
+        "folderId: move note to folder on A -> note in folder on B",
+        "pinned: pin note on A -> note pinned on B",
+        "deleted: delete note on A -> note disappears from B list",
+        "permanent delete: permanent delete on A -> note gone on B",
+        "create note with content -> restart -> note in list with title",
+        "create note in folder -> restart -> note still in folder",
+        "delete note -> restart -> note not in list",
+        "delete note on A -> B note list removes it WITHOUT reload"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/task-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "task creation writes CRDT files to shared SD",
+        "task creation writes activity log entry",
+        "task created on A syncs to B",
+        "title: update title on A → B sees new title",
+        "stateId: change state on A → B sees new state",
+        "priority: set priority on A → B sees priority",
+        "pinned: pin task on A → B sees pin",
+        "deleted: delete on A → B removes from list",
+        "folderId: move task to folder on A → B sees task in folder",
+        "parentTaskId: set parent on A → B sees subtask",
+        "soft delete on A → disappears from B list",
+        "permanent delete on A → gone from B",
+        "create task → restart → task in list",
+        "update task fields → restart → fields preserved"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-creation.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync newly created note when Instance 2 launches after sync",
+        "should sync newly created note to RUNNING Instance 2 via activity watcher",
+        "should sync note folder move to RUNNING Instance 2 via activity watcher"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-updates.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync note title change to RUNNING Instance 2 note list",
+        "should sync note pin status to RUNNING Instance 2 note list",
+        "should sync title change to note list even when note is NOT open in Instance 2",
+        "should sync note UNPIN to RUNNING Instance 2 note list"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-deletion-sloppy.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync note deletion to Instance 2 note list",
+        "should handle partial/slow sync without missing updates",
+        "should sync folder rename to Instance 2 folder tree",
+        "should sync folder move to Instance 2 even with sloppy sync"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-comments.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync comment from Instance A to Instance B",
+        "should preserve both comments when created concurrently on different text portions",
+        "comment deletion should sync live",
+        "comment author should show profile name not anonymous"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-file-simulator.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync files from SD1 to SD2 and trigger app file watcher",
+        "should handle partial file sync (300/500 bytes with delay)"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-instances.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync content from Instance A to Instance B through file sync",
+        "should sync bidirectional edits with word-by-word typing triggering multiple syncs"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-note-move.spec.ts",
+      "type": "jest",
+      "tests": ["should sync note move to folder from Instance A to Instance B"]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-move-conflict.spec.ts",
+      "type": "jest",
+      "tests": ["should resolve concurrent moves to different folders deterministically"]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-smoke.spec.ts",
+      "type": "jest",
+      "tests": ["should launch two instances and sync edits via shared SD"]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/SequenceVerificationTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testParseVectorClock_ValidJSON",
+        "testParseVectorClock_NilInput",
+        "testParseVectorClock_EmptyString",
+        "testParseVectorClock_InvalidJSON",
+        "testParseVectorClock_EmptyObject",
+        "testSingletonSyncResult_Construction",
+        "testSingletonSyncResult_EmptyVectorClock",
+        "testSequenceVerification_Logic",
+        "testKnownItemTypes_ExpectedValues",
+        "testClockKeyMapping"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/CustomStateSyncTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testAddCustomState_WithoutSync_DBIsStale",
+        "testAddCustomState_AfterSyncProjects_ReflectedInDB",
+        "testUpdateCustomState_AfterSyncProjects_ReflectedInDB",
+        "testRemoveCustomState_AfterSyncProjects_ReflectedInDB",
+        "testGetFullProject_AfterSync_HasCustomStates"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/FeatureParityIntegrationTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateNoteInFolderWithBreadcrumb",
+        "testDeleteNoteAndRestoreWithTagFilter",
+        "testTagFilteringAfterDeletion",
+        "testMultiSDFolderPaths",
+        "testCompleteUserWorkflow",
+        "testTriStateTagFiltering",
+        "testFolderSyncToDatabase",
+        "testNoteCreationPersistsFolderId",
+        "testBackgroundSyncSavesSnapshots",
+        "testBackgroundSyncSkipsSnapshotForOpenNote"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/ProjectCRDTTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateProject_ReturnsProjectId",
+        "testCreateProject_WritesLogFile",
+        "testCreateProject_AppearsInLoadedProjects",
+        "testCreateProject_WithDefaultStates",
+        "testCreateMultipleProjects",
+        "testUpdateProject_ChangesName",
+        "testAddProjectState",
+        "testUpdateProjectState",
+        "testRemoveProjectState",
+        "testAddProjectType",
+        "testUpdateProjectType",
+        "testRemoveProjectType",
+        "testArchiveProject",
+        "testRestoreProject"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/SmartFolderCRDTTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateSmartFolder_WritesLogFile",
+        "testCreateSmartFolder_PersistsAndReloadsFromDisk",
+        "testUpdateSmartFolder_PersistsChanges",
+        "testUpdateSmartFolder_AppendsToExistingLogFile",
+        "testDeleteSmartFolder_SoftDeletePersists",
+        "testLoadSmartFolders_FromPreExistingLogFiles",
+        "testSyncSmartFolders_PopulatesDatabase",
+        "testSyncSmartFolders_RemovesDeletedFolderFromDatabase",
+        "testSyncSmartFolders_EmptyDirectory_ReturnsNoFolders",
+        "testCreateMultipleSmartFolders_AllReloadCorrectly"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/SDWriteRoutingTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testSaveNoteUpdateWritesToCorrectSD",
+        "testSaveTaskUpdateWritesToCorrectSD",
+        "testMoveNoteToFolderWritesToCorrectSD"
+      ]
+    }
+  ]
+}

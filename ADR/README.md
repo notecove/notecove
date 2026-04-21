@@ -56,20 +56,21 @@ ADR/
 
 ### Testing
 
-| Document                                                                 | Description                                                                                 | Status | Tags                                                     |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------- |
-| [README.md](./testing/README.md)                                         | Testing strategy catalog: overview of all available testing strategies and when to use each | Active | testing, strategy, overview                              |
-| [unit-tests.md](./testing/unit-tests.md)                                 | Jest unit testing patterns and best practices                                               | Active | testing, unit, jest                                      |
-| [e2e-playwright.md](./testing/e2e-playwright.md)                         | Playwright E2E testing patterns for Electron desktop app                                    | Active | testing, e2e, playwright, electron                       |
-| [multi-instance.md](./testing/multi-instance.md)                         | Two-instance shared-SD testing for cross-instance sync behavior                             | Active | testing, sync, multi-instance                            |
-| [sloppy-sync.md](./testing/sloppy-sync.md)                               | FileSyncSimulator testing for unreliable cloud sync conditions                              | Active | testing, sync, sloppy, cloud                             |
-| [crdt-inspection.md](./testing/crdt-inspection.md)                       | Direct CRDT file inspection and validation patterns                                         | Active | testing, crdt, inspection, validation                    |
-| [sync-test-guardrails.md](./testing/sync-test-guardrails.md)             | 10-step checklist for adding new syncable entity types with required test coverage          | Active | testing, sync, guardrails, entity-type, ci               |
-| [cli-endpoint-sync-coverage.md](./testing/cli-endpoint-sync-coverage.md) | Registry-based enforcement that every mutating CLI endpoint has a cross-machine sync test   | Active | testing, cli, sync, cross-machine, enforcement, registry |
-| [e2e-wait-primitives.md](./testing/e2e-wait-primitives.md)               | Condition-based wait helpers for reliable E2E test timing                                   | Active | testing, e2e, wait, timing                               |
-| [ios-testing.md](./testing/ios-testing.md)                               | iOS XCTest patterns and strategies                                                          | Active | testing, ios, xctest                                     |
-| [property-testing.md](./testing/property-testing.md)                     | Property-based testing strategies for CRDT convergence                                      | Active | testing, property, crdt                                  |
-| [future-strategies.md](./testing/future-strategies.md)                   | Planned but not yet implemented testing strategies                                          | Draft  | testing, future, planned                                 |
+| Document                                                                 | Description                                                                                         | Status | Tags                                                     |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------- |
+| [README.md](./testing/README.md)                                         | Testing strategy catalog: overview of all available testing strategies and when to use each         | Active | testing, strategy, overview                              |
+| [unit-tests.md](./testing/unit-tests.md)                                 | Jest unit testing patterns and best practices                                                       | Active | testing, unit, jest                                      |
+| [e2e-playwright.md](./testing/e2e-playwright.md)                         | Playwright E2E testing patterns for Electron desktop app                                            | Active | testing, e2e, playwright, electron                       |
+| [multi-instance.md](./testing/multi-instance.md)                         | Two-instance shared-SD testing for cross-instance sync behavior                                     | Active | testing, sync, multi-instance                            |
+| [sloppy-sync.md](./testing/sloppy-sync.md)                               | FileSyncSimulator testing for unreliable cloud sync conditions                                      | Active | testing, sync, sloppy, cloud                             |
+| [crdt-inspection.md](./testing/crdt-inspection.md)                       | Direct CRDT file inspection and validation patterns                                                 | Active | testing, crdt, inspection, validation                    |
+| [sync-test-guardrails.md](./testing/sync-test-guardrails.md)             | 10-step checklist for adding new syncable entity types with required test coverage                  | Active | testing, sync, guardrails, entity-type, ci               |
+| [cli-endpoint-sync-coverage.md](./testing/cli-endpoint-sync-coverage.md) | Registry-based enforcement that every mutating CLI endpoint has a cross-machine sync test           | Active | testing, cli, sync, cross-machine, enforcement, registry |
+| [e2e-wait-primitives.md](./testing/e2e-wait-primitives.md)               | Condition-based wait helpers for reliable E2E test timing                                           | Active | testing, e2e, wait, timing                               |
+| [ios-testing.md](./testing/ios-testing.md)                               | iOS XCTest patterns and strategies                                                                  | Active | testing, ios, xctest                                     |
+| [property-testing.md](./testing/property-testing.md)                     | Property-based testing strategies for CRDT convergence                                              | Active | testing, property, crdt                                  |
+| [future-strategies.md](./testing/future-strategies.md)                   | Planned but not yet implemented testing strategies                                                  | Draft  | testing, future, planned                                 |
+| [critical-test-protection.md](./testing/critical-test-protection.md)     | Three-layer CI enforcement: catalog, skip detection, coverage thresholds for CRDT/replication tests | Active | testing, ci, enforcement, crdt, sync, critical, catalog  |
 
 ### Security
 
@@ -112,6 +113,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | Debugging data corruption or CRDT issues                                                           | `debugging/README.md`                                                                                      |
 | Testing strategy for a new feature                                                                 | `testing/README.md` (strategy catalog)                                                                     |
 | Adding a new mutating CLI endpoint                                                                 | `testing/cli-endpoint-sync-coverage.md` (registry, startup check, cross-machine test)                      |
+| Adding, renaming, or removing a core CRDT/replication test                                         | `testing/critical-test-protection.md` (update catalog; understand skip detection scope)                    |
 | Temporal analytics / hot-cold CLI queries                                                          | `integration/temporal-insight-engine.md`                                                                   |
 | Activity Log feature (EventLogSink, EventLogRepository, ActivityLogModal, `notecove activity` CLI) | `integration/activity-log.md` — **read before touching any EventLog\* class or `event_log` table**         |
 | UI-only changes                                                                                    | None required (unless they affect IPC calls)                                                               |
@@ -167,6 +169,7 @@ When creating a new ADR:
 ## History
 
 - 2026-04-21: Added `security/encryption-at-rest.md` (nonce safety audit: file-by-file write-pattern analysis, invariant, per-file constraints/mitigations)
+- 2026-04-21: Added `testing/critical-test-protection.md` (three-layer CI enforcement: critical test catalog, skip detection, per-file coverage thresholds for CRDT/replication tests)
 - 2026-04-17: Added `integration/activity-log.md` (Activity Log feature: EventLogSink, EventLogRepository, retention, UI modal, CLI surface; naming disambiguation)
 - 2026-04-15: Added `security/entitlements.md` (Ed25519 JWT license system, platform gating patterns, key management)
 - 2026-04-14: Added `integration/event-naming-convention.md` (colon-syntax vs dot-syntax naming rules for broadcastToAll vs emitLocalEvent)
