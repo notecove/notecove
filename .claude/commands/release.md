@@ -362,31 +362,31 @@ Show the user:
 
 ### 2.4 Upload
 
-```bash
-nc_canary=1 ./scripts/upload-release.sh {VERSION} andycsillag@thecsillags.com:notecove.io/updates > /tmp/release-upload.log 2>&1
+Do **not** run the upload yourself. Print the command for the user to run:
+
+```
+Run this to upload the release artifacts:
+
+  ! ./scripts/upload-release.sh {VERSION} andycsillag@thecsillags.com:notecove.io/updates
 ```
 
-If it fails, read the log and report. Do not proceed.
+Tell the user to paste that into the prompt (the `!` prefix runs it in the terminal session). Wait for them to confirm it succeeded before proceeding.
 
 ### 2.5 Deploy website
 
-Deploy the website so the changelog and any documentation updates go live:
-
-```bash
-nc_canary=1 cd website && ./deploy.sh > /tmp/release-website-deploy.log 2>&1
-```
-
-If SSH auth fails (the deploy requires interactive SSH), tell the user to run it manually:
+Do **not** run the website deploy yourself. Print the command for the user to run:
 
 ```
-! cd website && ./deploy.sh
+Run this to deploy the website:
+
+  ! cd website && ./deploy.sh
 ```
 
-If it fails for other reasons, read the log and report.
+Tell the user to paste that into the prompt. Wait for them to confirm it succeeded before proceeding.
 
 ### 2.6 Verify
 
-After upload succeeds, verify both manifests are live:
+After the user confirms both deploys succeeded, verify the manifests are live:
 
 ```bash
 nc_canary=1 curl -sf https://notecove.io/updates/latest-mac.yml | head -5
