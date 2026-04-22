@@ -38676,6 +38676,28 @@ var APIClient = class {
   async removeTaskHistoryTag(taskId, tagId) {
     return this.request("DELETE", `/cli/tasks/${taskId}/history/tags/${tagId}`);
   }
+  async searchActivityLog(opts = {}) {
+    const params = new URLSearchParams();
+    if (opts.limit !== void 0) params.set("limit", String(opts.limit));
+    if (opts.type) params.set("type", opts.type);
+    if (opts.typePattern) params.set("typePattern", opts.typePattern);
+    if (opts.itemType) params.set("itemType", opts.itemType);
+    if (opts.itemId) params.set("itemId", opts.itemId);
+    if (opts.since !== void 0) params.set("since", String(opts.since));
+    if (opts.until !== void 0) params.set("until", String(opts.until));
+    if (opts.source) params.set("source", opts.source);
+    const query = params.toString();
+    return this.request(
+      "GET",
+      query ? `/cli/activity-log/search?${query}` : "/cli/activity-log/search"
+    );
+  }
+  async getActivityLogStats() {
+    return this.request("GET", "/cli/activity-log/stats");
+  }
+  async purgeActivityLog(before) {
+    return this.request("POST", "/cli/activity-log/purge", { before });
+  }
 };
 
 // src/commands/init.ts
@@ -39488,6 +39510,7 @@ var AppStateKey;
   AppStateKey2["RecentlyOpened"] = "recentlyOpened";
   AppStateKey2["ShowOutlineToc"] = "showOutlineToc";
   AppStateKey2["SemanticSearchEnabled"] = "semanticSearchEnabled";
+  AppStateKey2["ActivityLogRetentionDays"] = "activityLogRetentionDays";
 })(AppStateKey || (AppStateKey = {}));
 
 // ../shared/dist/esm/database/types.js
@@ -47916,7 +47939,7 @@ var NOTE_COLUMNS = [
   "NULL AS state_name",
   "NULL AS state_color",
   "0 AS is_terminal",
-  "NULL AS type_name",
+  "NULL AS type_names_json",
   "0 AS child_count",
   "0 AS uncompleted_blocker_count",
   "NULL AS project_slug_prefix",
@@ -47944,7 +47967,7 @@ var TASK_COLUMNS = [
   "ps.name AS state_name",
   "ps.color AS state_color",
   "ps.is_terminal",
-  "pt.name AS type_name",
+  `(SELECT json_group_array(pt2.name) FROM json_each(COALESCE(t.type_ids_json, CASE WHEN t.type_id IS NOT NULL THEN json_array(t.type_id) ELSE '[]' END)) je JOIN project_types pt2 ON pt2.id = je.value AND pt2.project_id = t.project_id) AS type_names_json`,
   "(SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = t.note_id) AS child_count",
   `(SELECT COUNT(*) FROM task_relationships tr
     JOIN tasks bt ON tr.related_task_id = bt.note_id
@@ -47959,8 +47982,7 @@ var TASK_COLUMNS = [
 ].join(", ");
 var TASK_DENORM_JOINS = [
   "INNER JOIN projects p ON t.project_id = p.id",
-  "INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id",
-  "LEFT JOIN project_types pt ON t.type_id = pt.id AND t.project_id = pt.project_id"
+  "INNER JOIN project_states ps ON t.state_id = ps.id AND t.project_id = ps.project_id"
 ].join(" ");
 
 // ../shared/dist/esm/constants/fonts.js
@@ -52194,7 +52216,7 @@ var REMOTE_WRAPPER = `${REMOTE_LIB_DIR}/notecove`;
 var REMOTE_BUNDLE = `${REMOTE_LIB_DIR}/cli.cjs`;
 
 // src/version.ts
-var CLI_VERSION = "1.0.1";
+var CLI_VERSION = "1.0.2";
 
 // src/commands/serve.ts
 function getRemotePaths(platform, instanceId, homeDir = "~") {
@@ -78995,6 +79017,213 @@ function createEventsCommand() {
 }
 var eventsCommand = createEventsCommand();
 
+// src/commands/activity.ts
+function formatActivityEvent(event) {
+  const type2 = typeof event["type"] === "string" ? event["type"] : "(unknown)";
+  const source = typeof event["source"] === "string" ? event["source"] : "";
+  const item = event["item"];
+  const ts = typeof event["timestamp"] === "string" ? event["timestamp"] : "";
+  const typeLabel = source_default.bold(type2);
+  const sourceLabel = source === "sync" ? source_default.yellow("sync") : source_default.green("local");
+  const itemParts = [];
+  if (item?.type) itemParts.push(item.type);
+  if (item?.slug) itemParts.push(item.slug);
+  else if (item?.id) itemParts.push(item.id);
+  const itemLabel = itemParts.length > 0 ? source_default.dim(itemParts.join("/")) : "";
+  console.log(`${typeLabel} ${sourceLabel} ${itemLabel} ${source_default.dim(ts)}`);
+  const payload = event["payload"];
+  if (payload && typeof payload === "object" && Object.keys(payload).length > 0) {
+    console.log(source_default.dim("  " + JSON.stringify(payload)));
+  }
+}
+function parseDuration(value) {
+  const match2 = /^(\d+)(d|h|m|s)?$/.exec(value.trim());
+  if (!match2) {
+    throw new Error(`Invalid duration "${value}". Use a number (ms) or suffix: 1d, 12h, 30m, 60s`);
+  }
+  const n = parseInt(match2[1], 10);
+  switch (match2[2]) {
+    case "d":
+      return n * 24 * 60 * 60 * 1e3;
+    case "h":
+      return n * 60 * 60 * 1e3;
+    case "m":
+      return n * 60 * 1e3;
+    case "s":
+      return n * 1e3;
+    default:
+      return n;
+  }
+}
+function createActivitySearchCommand() {
+  return new Command("search").description("Search the persisted activity log.").option("--limit <n>", "Maximum number of events to return (default: 100)", parseInt).option("--type <eventType>", "Exact event type to filter (e.g. note.opened)").option("--type-pattern <pattern>", "Domain wildcard pattern (e.g. task.*)").option("--item-type <type>", "Filter by item type: note or task").option("--item-id <id>", "Filter by specific item ID").option(
+    "--since <duration>",
+    "Only show events newer than this (e.g. 7d, 24h, 30m, or ms timestamp)"
+  ).option("--source <source>", "Filter by source: local or sync").option("--json", "Output raw JSON per line").action(
+    async (options) => {
+      const { config: config3 } = getConfigOrFail();
+      const client = await getClient(config3);
+      let sinceMs;
+      if (options.since !== void 0) {
+        const n = Number(options.since);
+        if (!isNaN(n) && String(n) === options.since) {
+          sinceMs = n;
+        } else {
+          try {
+            sinceMs = Date.now() - parseDuration(options.since);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            console.error(source_default.red(`Error: ${msg}`));
+            process.exit(1);
+          }
+        }
+      }
+      try {
+        const result = await client.searchActivityLog({
+          limit: options.limit,
+          type: options.type,
+          typePattern: options.typePattern,
+          itemType: options.itemType,
+          itemId: options.itemId,
+          since: sinceMs,
+          source: options.source
+        });
+        if (result.events.length === 0) {
+          console.log(source_default.dim("No events found."));
+          return;
+        }
+        for (const event of result.events) {
+          if (options.json) {
+            console.log(JSON.stringify(event));
+          } else {
+            formatActivityEvent(event);
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(source_default.red(`Error: ${msg}`));
+        process.exit(1);
+      }
+    }
+  );
+}
+function createActivityTailCommand() {
+  return new Command("tail").description(
+    "Stream live activity events (note.opened, task.created, etc.). Press Ctrl+C to stop.\n\nReuses the /cli/events SSE stream filtered to activity event types."
+  ).option(
+    "--types <patterns>",
+    "Comma-separated event type patterns (default: note.*,task.*)",
+    "note.*,task.*"
+  ).option("--json", "Output raw JSON per line").action(async (options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    const controller = new AbortController();
+    process.once("SIGINT", () => controller.abort());
+    try {
+      await client.streamEvents(
+        { types: options.types },
+        (frame) => {
+          try {
+            const parsed = JSON.parse(frame.data);
+            if (options.json) {
+              console.log(JSON.stringify(parsed));
+            } else {
+              formatActivityEvent(parsed);
+            }
+          } catch {
+          }
+        },
+        controller.signal
+      );
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red(`Error: ${msg}`));
+      process.exit(1);
+    }
+  });
+}
+function createActivityStatsCommand() {
+  return new Command("stats").description("Show activity log statistics.").action(async () => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    try {
+      const stats = await client.getActivityLogStats();
+      console.log(`Total events: ${source_default.bold(String(stats.totalCount))}`);
+      if (stats.oldestTimestampMs !== null) {
+        console.log(`Oldest: ${source_default.dim(new Date(stats.oldestTimestampMs).toISOString())}`);
+      }
+      if (stats.newestTimestampMs !== null) {
+        console.log(`Newest: ${source_default.dim(new Date(stats.newestTimestampMs).toISOString())}`);
+      }
+      if (Object.keys(stats.byType).length > 0) {
+        console.log("\nBy type:");
+        const sorted = Object.entries(stats.byType).sort(([, a], [, b]) => b - a);
+        for (const [type2, count] of sorted) {
+          console.log(`  ${source_default.bold(type2)}: ${count}`);
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red(`Error: ${msg}`));
+      process.exit(1);
+    }
+  });
+}
+function createActivityPurgeCommand() {
+  return new Command("purge").description("Delete activity log events older than a given age.").requiredOption(
+    "--before <duration>",
+    "Delete events older than this (e.g. 30d, 90d, 1h, or ms timestamp)"
+  ).option("--yes", "Skip confirmation prompt").action(async (options) => {
+    const { config: config3 } = getConfigOrFail();
+    const client = await getClient(config3);
+    let beforeMs;
+    const n = Number(options.before);
+    if (!isNaN(n) && String(n) === options.before) {
+      beforeMs = n;
+    } else {
+      try {
+        beforeMs = Date.now() - parseDuration(options.before);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(source_default.red(`Error: ${msg}`));
+        process.exit(1);
+        return;
+      }
+    }
+    if (!options.yes) {
+      const cutoff = new Date(beforeMs).toISOString();
+      process.stdout.write(source_default.yellow(`Purge activity log events before ${cutoff}? [y/N] `));
+      const answer = await new Promise((resolve) => {
+        process.stdin.once("data", (chunk) => resolve(String(chunk).trim()));
+      });
+      if (answer.toLowerCase() !== "y") {
+        console.log("Aborted.");
+        return;
+      }
+    }
+    try {
+      const result = await client.purgeActivityLog(beforeMs);
+      console.log(`Deleted ${source_default.bold(String(result.deleted))} event(s).`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(source_default.red(`Error: ${msg}`));
+      process.exit(1);
+    }
+  });
+}
+function createActivityCommand() {
+  const cmd = new Command("activity").description(
+    "Query, stream, and manage the persisted activity log."
+  );
+  cmd.addCommand(createActivitySearchCommand());
+  cmd.addCommand(createActivityTailCommand());
+  cmd.addCommand(createActivityStatsCommand());
+  cmd.addCommand(createActivityPurgeCommand());
+  return cmd;
+}
+var activityCommand = createActivityCommand();
+
 // src/index.ts
 var program2 = new Command();
 program2.name("notecove").description("Notecove CLI for task and note management").version(CLI_VERSION).option("-v, --verbose", "Enable verbose logging").option("--config <path>", "Path to .notecove config file (overrides auto-discovery)");
@@ -79015,6 +79244,7 @@ program2.addCommand(agentInstructionsCommand);
 program2.addCommand(importCommand);
 program2.addCommand(recentCommand3);
 program2.addCommand(eventsCommand);
+program2.addCommand(activityCommand);
 program2.addHelpText("after", AGENT_HINT);
 program2.hook("preAction", () => {
   const opts = program2.opts();
