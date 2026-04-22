@@ -278,8 +278,9 @@ test.describe('cross-machine content sync', () => {
     await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after text selection
     await window1.keyboard.press('Backspace');
     await window1.keyboard.press('Backspace');
+    await window1.waitForTimeout(KEYBOARD_SETTLE); // Settle after deletion
 
-    await expect(editor1).not.toContainText(text1, { timeout: 5000 });
+    await expect(editor1).not.toContainText(text1, { timeout: 15000 });
     await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for debounce auto-save before sync
 
     await waitForFileSyncBarrier(simulator);

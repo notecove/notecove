@@ -58,10 +58,7 @@ beforeEach(() => {
 describe('attachment:listForNote registration', () => {
   it('registers the handler', () => {
     registerAttachmentHandlers(mockContext);
-    expect(mockIpcMain.handle).toHaveBeenCalledWith(
-      'attachment:listForNote',
-      expect.any(Function)
-    );
+    expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:listForNote', expect.any(Function));
   });
 
   it('unregisters the handler', () => {

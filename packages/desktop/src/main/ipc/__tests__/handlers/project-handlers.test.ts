@@ -96,14 +96,7 @@ jest.mock('../../../storage/node-fs-adapter', () => {
   };
 });
 
-jest.mock('../../../safe-broadcast', () => ({
-  safeBroadcast: jest.fn(),
-}));
-
 import { IPCHandlers } from '../../handlers';
-import { safeBroadcast } from '../../../safe-broadcast';
-
-const mockSafeBroadcast = safeBroadcast as jest.MockedFunction<typeof safeBroadcast>;
 
 describe('Project Handlers - CRDT sync before read/broadcast', () => {
   let handlers: IPCHandlers;
@@ -437,14 +430,14 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
       mocks.crdtManager.syncProjectsToCache.mockImplementation(async () => {
         callOrder.push('syncProjectsToCache');
       });
-      mockSafeBroadcast.mockImplementation(() => {
+      mocks.broadcastToAll.mockImplementation(() => {
         callOrder.push('broadcastToAll');
       });
 
       await invokeHandler('project:reorder', mockEvent, 'test-sd-id', ['project-2', 'project-1']);
 
       expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith('test-sd-id');
-      expect(mockSafeBroadcast).toHaveBeenCalledWith('project:reordered', {
+      expect(mocks.broadcastToAll).toHaveBeenCalledWith('project:reordered', {
         sdId: 'test-sd-id',
         projectIds: ['project-2', 'project-1'],
       });
@@ -466,7 +459,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
 
       expect(mocks.crdtManager.loadProjectsDoc).toHaveBeenCalledWith(customSdId);
       expect(mocks.crdtManager.syncProjectsToCache).toHaveBeenCalledWith(customSdId);
-      expect(mockSafeBroadcast).toHaveBeenCalledWith('project:reordered', {
+      expect(mocks.broadcastToAll).toHaveBeenCalledWith('project:reordered', {
         sdId: customSdId,
         projectIds: ['project-2', 'project-1'],
       });
@@ -481,7 +474,7 @@ describe('Project Handlers - CRDT sync before read/broadcast', () => {
       const reorderedIds = ['project-c', 'project-a', 'project-b'];
       await invokeHandler('project:reorder', mockEvent, 'test-sd-id', reorderedIds);
 
-      expect(mockSafeBroadcast).toHaveBeenCalledWith('project:reordered', {
+      expect(mocks.broadcastToAll).toHaveBeenCalledWith('project:reordered', {
         sdId: 'test-sd-id',
         projectIds: reorderedIds,
       });

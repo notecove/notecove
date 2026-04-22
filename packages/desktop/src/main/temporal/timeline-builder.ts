@@ -1,6 +1,6 @@
 import type { NotecoveEvent } from '../events/event-types.js';
 
-export interface MomentumScore {
+interface MomentumScore {
   itemId: string;
   itemType: 'note' | 'task';
   score: number;

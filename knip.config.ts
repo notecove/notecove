@@ -1,7 +1,6 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
-  ignoreBinaries: ['jest'],
   workspaces: {
     // --- root (tools / scripts) ---------------------------------------------
     '.': {

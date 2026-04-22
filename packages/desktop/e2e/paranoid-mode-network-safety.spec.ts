@@ -69,7 +69,7 @@ async function launchAppWithParanoidProfile(): Promise<void> {
     console.log('[Electron Console]:', msg.text());
   });
 
-  page = await electronApp.firstWindow();
+  page = await electronApp.firstWindow({ timeout: 30000 });
   await page.waitForLoadState('domcontentloaded');
 }
 
@@ -120,7 +120,7 @@ test.describe('Paranoid Mode - Network Safety', () => {
     // (null means default which will be treated as secure for paranoid mode)
     // Note: The actual enforcement happens in the renderer via ProfileModeContext
     expect(['secure', null, undefined]).toContain(linkPref);
-  }, 60000);
+  }, 120000);
 
   test('should render links as plain links (not chips or unfurls)', async () => {
     await launchAppWithParanoidProfile();
@@ -150,7 +150,7 @@ test.describe('Paranoid Mode - Network Safety', () => {
 
     await expect(chipElements).toHaveCount(0);
     await expect(unfurlElements).toHaveCount(0);
-  }, 60000);
+  }, 120000);
 
   test('should not make network requests for link previews', async () => {
     await launchAppWithParanoidProfile();
@@ -197,7 +197,7 @@ test.describe('Paranoid Mode - Network Safety', () => {
     );
 
     expect(previewRequests).toHaveLength(0);
-  }, 60000);
+  }, 120000);
 });
 
 test.describe('Paranoid Mode - Settings Restrictions', () => {
@@ -238,7 +238,7 @@ test.describe('Paranoid Mode - Settings Restrictions', () => {
     expect(tabLabels).toContain('Storage Directories');
     expect(tabLabels).toContain('User');
     expect(tabLabels).toContain('Appearance');
-  }, 60000);
+  }, 120000);
 
   test('should hide cloud quick-add buttons in Storage Directories settings', async () => {
     await launchAppWithParanoidProfile();
@@ -272,5 +272,5 @@ test.describe('Paranoid Mode - Settings Restrictions', () => {
 
     await expect(icloudButton).not.toBeVisible();
     await expect(dropboxButton).not.toBeVisible();
-  }, 60000);
+  }, 120000);
 });

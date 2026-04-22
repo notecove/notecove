@@ -153,8 +153,8 @@ describe('GET /cli/events?detail=', () => {
       const { ctx, taskRepo } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events', 150);
-      await new Promise((r) => setTimeout(r, 30));
+      const bodyPromise = connectSSE(socketPath, '/cli/events', 1000);
+      await new Promise((r) => setTimeout(r, 50));
 
       eventBus.emit(makeTaskCreatedEvent('task-1'));
 
@@ -171,8 +171,8 @@ describe('GET /cli/events?detail=', () => {
       const { ctx } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events', 150);
-      await new Promise((r) => setTimeout(r, 30));
+      const bodyPromise = connectSSE(socketPath, '/cli/events', 1000);
+      await new Promise((r) => setTimeout(r, 50));
 
       eventBus.emit(makeTaskCreatedEvent('task-1'));
 

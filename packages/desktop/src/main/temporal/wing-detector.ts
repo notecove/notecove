@@ -1,9 +1,9 @@
-export interface WingItem {
+interface WingItem {
   itemId: string;
   itemType: 'note' | 'task';
 }
 
-export interface Wing {
+interface Wing {
   itemIds: string[];
   items: WingItem[];
 }

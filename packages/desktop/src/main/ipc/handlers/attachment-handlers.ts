@@ -1429,12 +1429,7 @@ function handleForceReOcr(ctx: HandlerContext) {
  * Returns attachments sorted by creation date ascending.
  */
 function handleListNoteAttachments(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    _itemType: 'note' | 'task',
-    itemId: string,
-    sdId: string
-  ) => {
+  return (_event: IpcMainInvokeEvent, _itemType: 'note' | 'task', itemId: string, sdId: string) => {
     return ctx.database.getAttachmentsByItemId(itemId, sdId);
   };
 }
