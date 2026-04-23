@@ -14,6 +14,7 @@ final class NoteScrollPositionManagerTests: XCTestCase {
 
     override func tearDownWithError() throws {
         NoteScrollPositionManager.shared.resetForTesting()
+        NoteScrollPositionManager.shared.appStateWriter = nil
         if let url = testDatabaseURL {
             try? FileManager.default.removeItem(at: url)
         }
@@ -83,6 +84,49 @@ final class NoteScrollPositionManagerTests: XCTestCase {
 
         // In-memory value (999) should win over DB value (100)
         XCTAssertEqual(NoteScrollPositionManager.shared.getState(noteId: "note-1")?.scrollTop, 999.0)
+    }
+
+    // MARK: - Timer and DI seam
+
+    func testHasPendingSaveAfterRecord() {
+        NoteScrollPositionManager.shared.appStateWriter = { _, _ in }
+        NoteScrollPositionManager.shared.record(noteId: "test-note", scrollTop: 42.0)
+        XCTAssertTrue(NoteScrollPositionManager.shared.hasPendingSave, "record() should schedule a debounced save")
+    }
+
+    func testSaveNowCancelsPendingTimer() throws {
+        NoteScrollPositionManager.shared.appStateWriter = { _, _ in }
+        NoteScrollPositionManager.shared.record(noteId: "test-note", scrollTop: 42.0)
+        XCTAssertTrue(NoteScrollPositionManager.shared.hasPendingSave)
+
+        _ = try NoteScrollPositionManager.shared.saveNow()
+        XCTAssertFalse(NoteScrollPositionManager.shared.hasPendingSave, "saveNow() must cancel the pending timer")
+    }
+
+    func testSaveNowCallsDatabaseWriteViaInjectedWriter() throws {
+        var writtenKey: AppStateKey?
+        var writtenValue: String?
+        NoteScrollPositionManager.shared.appStateWriter = { key, value in
+            writtenKey = key
+            writtenValue = value
+        }
+
+        NoteScrollPositionManager.shared.record(noteId: "note-di", scrollTop: 100.0)
+        _ = try NoteScrollPositionManager.shared.saveNow()
+
+        XCTAssertEqual(writtenKey, .noteScrollPositions)
+        XCTAssertNotNil(writtenValue)
+        XCTAssertTrue(writtenValue?.contains("note-di") == true)
+    }
+
+    func testSaveNowWritesEvenWithNoPendingTimer() throws {
+        var writeCount = 0
+        NoteScrollPositionManager.shared.appStateWriter = { _, _ in writeCount += 1 }
+
+        _ = try NoteScrollPositionManager.shared.saveNow()
+
+        XCTAssertFalse(NoteScrollPositionManager.shared.hasPendingSave)
+        XCTAssertEqual(writeCount, 1, "saveNow() should write the current cache even with no timer pending")
     }
 
     // MARK: - Eviction

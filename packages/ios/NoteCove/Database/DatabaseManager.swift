@@ -49,6 +49,9 @@ final class DatabaseManager: ObservableObject {
 
         // Configure the database
         var config = Configuration()
+        // Prevents 0xdead10cc crashes: GRDB will interrupt pending writes when
+        // Database.suspendNotification is posted during app backgrounding.
+        config.observesSuspensionNotifications = true
         config.prepareDatabase { db in
             // Enable foreign keys
             try db.execute(sql: "PRAGMA foreign_keys = ON")

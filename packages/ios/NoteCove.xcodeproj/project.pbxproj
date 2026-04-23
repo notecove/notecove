@@ -1105,6 +1105,7 @@
 		46C022467E7553119A968874 /* emoji_u1f575_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = E507D2C56C45255BE4B1D9A2 /* emoji_u1f575_200d_2640.svg */; };
 		46DADA9820A589FE6AAD99BF /* TaskTrackingIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 877EFB82C7EF2A84A07B7431 /* TaskTrackingIntegrationTests.swift */; };
 		46FE33FFAA589A53EDC7D669 /* ColumnEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DDE2DCCB956F37001D0CC7D /* ColumnEditorView.swift */; };
+		4709B9D7AD8C258C485EA899 /* AppLifecycleFlushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8D10D5769EBC27964427B3E /* AppLifecycleFlushTests.swift */; };
 		47180278F46A3E2A02A8C396 /* emoji_u1f47c_1f3fc.svg in Resources */ = {isa = PBXBuildFile; fileRef = B1E0B28BC1710D569539CF25 /* emoji_u1f47c_1f3fc.svg */; };
 		473B7D065C7B087A396B54F3 /* emoji_u1f9d6_1f3fe_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 6B33501B3D328CB27120958C /* emoji_u1f9d6_1f3fe_200d_2642.svg */; };
 		473E13017E6A32820F3A87D4 /* couple with heart medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = B57CAD0CE6C5C7E808CC8239 /* couple with heart medium-light skin tone.svg */; };
@@ -2569,6 +2570,7 @@
 		A83DF5B385284F9F3B9C7AFB /* person playing water polo medium skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = A2E00169DBC493D00642D8FB /* person playing water polo medium skin tone.svg */; };
 		A8454DE269FA23AF67F32B23 /* person walking light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9623DF35E2AAB35BEAFBFFFF /* person walking light skin tone.svg */; };
 		A85203B05D1392A4A2F60D71 /* person facepalming medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = AD450A077BE7EE9B2AFC0734 /* person facepalming medium-light skin tone.svg */; };
+		A85B35240FB7223973A61693 /* AppLifecycleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18E70E60648DA82CF1B3C0D4 /* AppLifecycleHandler.swift */; };
 		A86C4AA280348E8FF419A436 /* emoji_u1f96a.svg in Resources */ = {isa = PBXBuildFile; fileRef = 006E7F3C94A0D5CB8E876106 /* emoji_u1f96a.svg */; };
 		A871F03C3618F40FB393CC1D /* emoji_u1f6bb.svg in Resources */ = {isa = PBXBuildFile; fileRef = EA6CC3C9C9D2B40217FFC055 /* emoji_u1f6bb.svg */; };
 		A8868359158FACBD12810FB9 /* emoji_u1f6b5_1f3fe_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = 649B5BB608917623C6119D69 /* emoji_u1f6b5_1f3fe_200d_2640.svg */; };
@@ -4312,6 +4314,7 @@
 		18BF57FAF0268C79481FA4EC /* emoji_u1f408.svg */ = {isa = PBXFileReference; path = emoji_u1f408.svg; sourceTree = "<group>"; };
 		18C4122417CA7954467A50EF /* merperson light skin tone.svg */ = {isa = PBXFileReference; path = "merperson light skin tone.svg"; sourceTree = "<group>"; };
 		18DC090D534F85ECF66EE61F /* emoji_u1f927.svg */ = {isa = PBXFileReference; path = emoji_u1f927.svg; sourceTree = "<group>"; };
+		18E70E60648DA82CF1B3C0D4 /* AppLifecycleHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppLifecycleHandler.swift; sourceTree = "<group>"; };
 		18F44DCEC2769D583510B2F3 /* emoji_u1f691.svg */ = {isa = PBXFileReference; path = emoji_u1f691.svg; sourceTree = "<group>"; };
 		1902BC1A731E4AF0C3AC558F /* person running.svg */ = {isa = PBXFileReference; path = "person running.svg"; sourceTree = "<group>"; };
 		1916F5125C65EA51F821B969 /* emoji_u261d.svg */ = {isa = PBXFileReference; path = emoji_u261d.svg; sourceTree = "<group>"; };
@@ -7491,6 +7494,7 @@
 		E8B1D9D3820F987600838733 /* emoji_u1f469_200d_1f467_200d_1f466.svg */ = {isa = PBXFileReference; path = emoji_u1f469_200d_1f467_200d_1f466.svg; sourceTree = "<group>"; };
 		E8CBEFE6B963FF95D0E5E738 /* emoji_u1f999.svg */ = {isa = PBXFileReference; path = emoji_u1f999.svg; sourceTree = "<group>"; };
 		E8CF4FEA84CCCE5998473C46 /* emoji_u1f517.svg */ = {isa = PBXFileReference; path = emoji_u1f517.svg; sourceTree = "<group>"; };
+		E8D10D5769EBC27964427B3E /* AppLifecycleFlushTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppLifecycleFlushTests.swift; sourceTree = "<group>"; };
 		E8DADB39E660B49156F085C3 /* emoji_u1f9d1_1f9b3_200d_1f91d_200d_1f9d1_1f9b3.svg */ = {isa = PBXFileReference; path = emoji_u1f9d1_1f9b3_200d_1f91d_200d_1f9d1_1f9b3.svg; sourceTree = "<group>"; };
 		E8F84DAFA56D59BC23318AFD /* couple with heart man man dark skin tone light skin tone.svg */ = {isa = PBXFileReference; path = "couple with heart man man dark skin tone light skin tone.svg"; sourceTree = "<group>"; };
 		E927700A2E5D0F069A5581EC /* emoji_u1f34d.svg */ = {isa = PBXFileReference; path = emoji_u1f34d.svg; sourceTree = "<group>"; };
@@ -7836,6 +7840,7 @@
 				27E2CD8B84915DC3F016F5DB /* DeepLinkHandler.swift */,
 				255C548184391C53FB2DFA6F /* NoteCoveApp.swift */,
 				A4A865F3F40338802CD67DAC /* TestDataSetup.swift */,
+				18E70E60648DA82CF1B3C0D4 /* AppLifecycleHandler.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -7968,6 +7973,7 @@
 				2C62921EDF09C502E1654CE7 /* TaskBodyIndicatorSyncE2ETests.swift */,
 				DCE6E56B6AC8D1A21D684F73 /* NoteScrollPositionManagerTests.swift */,
 				8FCE9EEF6E37AC5B3C244E93 /* NoteCreationPersistenceTests.swift */,
+				E8D10D5769EBC27964427B3E /* AppLifecycleFlushTests.swift */,
 			);
 			path = NoteCoveTests;
 			sourceTree = "<group>";
@@ -15865,6 +15871,7 @@
 				EDCA14356F455BE13FCA6929 /* NoteScrollPositionManager.swift in Sources */,
 				8427E48E01D34F0A5726D221 /* ScrollPositionTracker.swift in Sources */,
 				C2ED738242A7825B9E2607B4 /* NoteAttachmentsView.swift in Sources */,
+				A85B35240FB7223973A61693 /* AppLifecycleHandler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -15952,6 +15959,7 @@
 				2E64F6D22D4EDC1757111286 /* TaskBodyIndicatorSyncE2ETests.swift in Sources */,
 				A7AC875E96CB1ACD86B0B9F6 /* NoteScrollPositionManagerTests.swift in Sources */,
 				866A3B4D2F6C94D157A50A0A /* NoteCreationPersistenceTests.swift in Sources */,
+				4709B9D7AD8C258C485EA899 /* AppLifecycleFlushTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

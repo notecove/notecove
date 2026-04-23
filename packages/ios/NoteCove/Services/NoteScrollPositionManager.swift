@@ -23,6 +23,12 @@ final class NoteScrollPositionManager {
     private let maxTrackedNotes = 100
     private let saveDebounceSeconds: TimeInterval = 1.0
 
+    /// Injectable writer for testing — when set, replaces the real DatabaseManager write.
+    var appStateWriter: ((AppStateKey, String) throws -> Void)?
+
+    /// Whether a debounced save is currently pending.
+    var hasPendingSave: Bool { saveTimer != nil }
+
     private init() {}
 
     // MARK: - Record
@@ -124,7 +130,10 @@ final class NoteScrollPositionManager {
 
         let data = try JSONEncoder().encode(dict)
         guard let json = String(data: data, encoding: .utf8) else { return false }
-        try DatabaseManager.shared.setAppState(key: .noteScrollPositions, value: json)
+        let writer = appStateWriter ?? { key, value in
+            try DatabaseManager.shared.setAppState(key: key, value: value)
+        }
+        try writer(.noteScrollPositions, json)
         return true
     }
 }

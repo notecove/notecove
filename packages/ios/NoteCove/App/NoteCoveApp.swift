@@ -11,6 +11,7 @@ struct NoteCoveApp: App {
     // (which cancel/restart .task modifiers on FolderTreeView, NoteListView, etc.).
     // Child views that actually need reactivity declare @EnvironmentObject themselves.
     private let crdtManager = CRDTManager.shared
+    private let lifecycleHandler = AppLifecycleHandler()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appTheme") private var appTheme: AppTheme = .system
 
@@ -195,7 +196,8 @@ struct NoteCoveApp: App {
     private func handleScenePhaseChange(_ phase: ScenePhase) {
         switch phase {
         case .active:
-            // Resume access when app becomes active
+            // Resume the database before restoring storage access
+            lifecycleHandler.handleActive()
             storageManager.resumeAccess()
             // Re-download evicted files for keepDownloaded SDs
             Task {
@@ -207,7 +209,9 @@ struct NoteCoveApp: App {
             // Keep access during brief inactive periods
             break
         case .background:
-            // Release security-scoped resource access in background
+            // Flush pending writes and suspend the database before releasing storage access.
+            // Order matters: flush → suspend → releaseAccess.
+            lifecycleHandler.handleBackground()
             storageManager.releaseAccess()
             // Reload widget timelines so changes made during this session are reflected
             WidgetCenter.shared.reloadTimelines(ofKind: "NoteCoveSmartFolderWidget")
