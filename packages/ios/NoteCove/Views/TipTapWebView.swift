@@ -23,6 +23,7 @@ struct TipTapWebView: UIViewRepresentable {
     let pendingHeadingId: String?  // Heading to scroll to after loading
     let initialScrollOffset: CGFloat  // Saved scroll position to restore after loading (0 = top)
     let onSearchMatchUpdate: ((Int, Int) -> Void)?  // Called when search matches change (current 1-based, total)
+    let onOpenFile: ((URL) -> Void)?  // Called when a file/PDF attachment is tapped (resolved file URL)
 
     init(
         noteId: String,
@@ -44,7 +45,8 @@ struct TipTapWebView: UIViewRepresentable {
         onFolderLinkClicked: ((String) -> Void)? = nil,
         pendingHeadingId: String? = nil,
         initialScrollOffset: CGFloat = 0,
-        onSearchMatchUpdate: ((Int, Int) -> Void)? = nil
+        onSearchMatchUpdate: ((Int, Int) -> Void)? = nil,
+        onOpenFile: ((URL) -> Void)? = nil
     ) {
         self.noteId = noteId
         self.sdId = sdId
@@ -66,6 +68,7 @@ struct TipTapWebView: UIViewRepresentable {
         self.pendingHeadingId = pendingHeadingId
         self.initialScrollOffset = initialScrollOffset
         self.onSearchMatchUpdate = onSearchMatchUpdate
+        self.onOpenFile = onOpenFile
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -488,8 +491,66 @@ struct TipTapWebView: UIViewRepresentable {
                 }
                 handleGetFolderLinkData(folderId: folderId, requestId: requestId)
 
+            case "openFile", "openPDF":
+                guard let attachmentId = body["attachmentId"] as? String,
+                      let sdId = body["sdId"] as? String else {
+                    print("[TipTapWebView] \(action): missing attachmentId or sdId")
+                    return
+                }
+                let itemType = body["itemType"] as? String ?? "note"
+                let itemId = body["itemId"] as? String ?? ""
+                let filename = body["filename"] as? String
+                handleOpenAttachmentFile(
+                    attachmentId: attachmentId,
+                    sdId: sdId,
+                    itemType: itemType,
+                    itemId: itemId,
+                    filename: filename
+                )
+
             default:
                 print("[TipTapWebView] Unknown action: \(action)")
+            }
+        }
+
+        /// Resolve and open a file or PDF attachment via QLPreviewController.
+        /// Copies the file to a temp path using the original filename so that
+        /// QLPreviewController displays the right name.
+        private func handleOpenAttachmentFile(
+            attachmentId: String,
+            sdId: String,
+            itemType: String,
+            itemId: String,
+            filename: String?
+        ) {
+            guard let fileURL = MediaStorage.shared.getMediaURL(
+                itemType: itemType,
+                itemId: itemId,
+                sdId: sdId,
+                attachmentId: attachmentId
+            ) else {
+                print("[TipTapWebView] openFile: file not found for attachmentId=\(attachmentId)")
+                return
+            }
+
+            // Copy to a temp path with the original filename so QLPreviewController
+            // shows the correct display name instead of the base32 attachment ID.
+            let displayName = filename ?? fileURL.lastPathComponent
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+            do {
+                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+                let tempFileURL = tempDir.appendingPathComponent(displayName)
+                try FileManager.default.copyItem(at: fileURL, to: tempFileURL)
+                DispatchQueue.main.async { [weak self] in
+                    self?.parent.onOpenFile?(tempFileURL)
+                }
+            } catch {
+                print("[TipTapWebView] openFile: failed to copy file for preview: \(error)")
+                // Fall back to the raw storage URL (name will show attachment ID, not original name)
+                DispatchQueue.main.async { [weak self] in
+                    self?.parent.onOpenFile?(fileURL)
+                }
             }
         }
 

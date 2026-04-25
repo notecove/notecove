@@ -569,4 +569,70 @@ final class MediaStorageTests: XCTestCase {
         let result: VideoExtractedMetadata? = await MediaStorage.shared.extractVideoMetadata(from: invalidURL)
         XCTAssertNil(result)
     }
+
+    // MARK: - findAttachmentFile Tests (generic file extension support)
+
+    func testFindAttachmentFile_findsMarkdownFile() throws {
+        // Arrange: create a .md file in a temp directory
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let attachmentId = "abc123def456ghi789jk0123"
+        let mdFile = dir.appendingPathComponent("\(attachmentId).md")
+        try "# Hello".write(to: mdFile, atomically: true, encoding: .utf8)
+
+        // Act: should find the file even though .md is not in the hardcoded extension list
+        let foundURL = mediaStorage.findAttachmentFile(in: dir, attachmentId: attachmentId)
+
+        // Assert
+        XCTAssertNotNil(foundURL, "findAttachmentFile should find a .md file")
+        XCTAssertEqual(foundURL?.lastPathComponent, "\(attachmentId).md")
+    }
+
+    func testFindAttachmentFile_findsJpegFile() throws {
+        // Arrange
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let attachmentId = "abc123def456ghi789jk0124"
+        let jpegFile = dir.appendingPathComponent("\(attachmentId).jpg")
+        try Data([0xFF, 0xD8]).write(to: jpegFile)
+
+        // Act: common extension should still be found (fast path)
+        let foundURL = mediaStorage.findAttachmentFile(in: dir, attachmentId: attachmentId)
+
+        XCTAssertNotNil(foundURL)
+        XCTAssertEqual(foundURL?.lastPathComponent, "\(attachmentId).jpg")
+    }
+
+    func testFindAttachmentFile_skipsMetaJsonFiles() throws {
+        // Arrange: only a .meta.json sidecar exists, no actual file
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let attachmentId = "abc123def456ghi789jk0125"
+        let metaFile = dir.appendingPathComponent("\(attachmentId).meta.json")
+        try "{}".write(to: metaFile, atomically: true, encoding: .utf8)
+
+        // Act: should NOT return the .meta.json file
+        let foundURL = mediaStorage.findAttachmentFile(in: dir, attachmentId: attachmentId)
+
+        XCTAssertNil(foundURL, "findAttachmentFile should not return .meta.json files")
+    }
+
+    func testFindAttachmentFile_returnsNilForEmptyDirectory() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let foundURL = mediaStorage.findAttachmentFile(in: dir, attachmentId: "nonexistent")
+        XCTAssertNil(foundURL)
+    }
 }

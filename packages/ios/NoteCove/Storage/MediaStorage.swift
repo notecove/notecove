@@ -409,24 +409,44 @@ final class MediaStorage: Sendable {
             return nil
         }
 
-        // Try new co-located location first
         let newDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL)
-        for ext in ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mp3", "wav"] {
-            let mediaURL = newDir.appendingPathComponent("\(attachmentId).\(ext)")
-            if fileManager.fileExists(atPath: mediaURL.path) {
-                return mediaURL
-            }
+        if let url = findAttachmentFile(in: newDir, attachmentId: attachmentId) {
+            return url
         }
 
-        // Fall back to legacy media location
         let legacyDir = getAttachmentsDirectory(itemType: itemType, itemId: itemId, sdURL: sdURL, legacy: true)
-        for ext in ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mp3", "wav"] {
-            let mediaURL = legacyDir.appendingPathComponent("\(attachmentId).\(ext)")
-            if fileManager.fileExists(atPath: mediaURL.path) {
-                return mediaURL
+        return findAttachmentFile(in: legacyDir, attachmentId: attachmentId)
+    }
+
+    /// Find a media file with the given attachment ID in a directory, for any file extension.
+    /// Checks common media extensions first (fast path), then falls back to a directory scan
+    /// so that arbitrary file types (e.g. .md, .txt, .docx) are found even if not in the
+    /// hardcoded list.
+    ///
+    /// Exposed as `internal` so unit tests can exercise the scanning logic directly
+    /// without needing a registered storage directory.
+    func findAttachmentFile(in dir: URL, attachmentId: String) -> URL? {
+        // Fast path: common media extensions
+        let commonExtensions = ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mp3", "wav", "pdf"]
+        for ext in commonExtensions {
+            let url = dir.appendingPathComponent("\(attachmentId).\(ext)")
+            if fileManager.fileExists(atPath: url.path) {
+                return url
             }
         }
 
+        // Fallback: scan directory for any file starting with attachmentId
+        guard fileManager.fileExists(atPath: dir.path),
+              let contents = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        for file in contents {
+            let filename = file.lastPathComponent
+            guard !filename.hasSuffix(".meta.json") else { continue }
+            if filename.starts(with: "\(attachmentId).") {
+                return file
+            }
+        }
         return nil
     }
 

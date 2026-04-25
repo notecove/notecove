@@ -34,6 +34,7 @@ struct PlaceholderEditorView: View {
 struct EditorFormattingToolbar: View {
     let webView: WKWebView?
     var onInsertImage: (() -> Void)?
+    var onInsertFile: (() -> Void)?
     var onOpenEmojiPicker: (() -> Void)?
     var onAddComment: (() -> Void)?
     var onOpenSearch: (() -> Void)?
@@ -128,6 +129,9 @@ struct EditorFormattingToolbar: View {
 
                 // Image
                 toolbarButton(icon: "photo", label: "Insert Image", hint: "Insert an image", action: { onInsertImage?() })
+
+                // File attachment
+                toolbarButton(icon: "paperclip", label: "Insert File", hint: "Attach a file", action: { onInsertFile?() })
 
                 Divider()
                     .frame(height: 24)

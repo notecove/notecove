@@ -757,6 +757,62 @@
         outline-color: #0a84ff;
       }
     }
+
+    /* File attachment chip */
+    .ProseMirror .notecove-file {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      margin: 6px 0;
+      background-color: var(--code-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.15s ease;
+    }
+
+    .ProseMirror .notecove-file:active {
+      background-color: var(--border-color);
+    }
+
+    .ProseMirror .notecove-file-icon {
+      font-size: 28px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .ProseMirror .notecove-file-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .ProseMirror .notecove-file-filename {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-color);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ProseMirror .notecove-file-size {
+      font-size: 13px;
+      color: var(--placeholder-color);
+      margin-top: 2px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .ProseMirror .notecove-file {
+        background-color: rgba(255, 255, 255, 0.05);
+        border-color: var(--border-color);
+      }
+
+      .ProseMirror .notecove-file:active {
+        background-color: rgba(255, 255, 255, 0.1);
+      }
+    }
   </style>
 </head>
 <body>

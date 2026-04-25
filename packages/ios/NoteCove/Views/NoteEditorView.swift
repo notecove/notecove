@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import PhotosUI
+import UniformTypeIdentifiers
 
 /// Note viewer/editor using WKWebView with TipTap
 struct NoteEditorView: View {
@@ -19,6 +20,7 @@ struct NoteEditorView: View {
     @State private var editorWebView: WKWebView?
     @State private var showingImagePicker = false
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showingFilePicker = false
     @State private var isEditorReady = false
     @State private var displayTitle: String  // Reactive title that updates from database
     @State private var showCommentPanel = false
@@ -48,6 +50,7 @@ struct NoteEditorView: View {
     @State private var mentionPopoverDisplayName: String?
     @State private var showingEmojiPicker = false
     @State private var showingAllAttachments = false
+    @State private var presentedFileURL: URL?  // File/PDF attachment to preview via QLPreviewController
     // Search state
     @State private var showSearchPanel = false
     @State private var searchText = ""
@@ -116,6 +119,8 @@ struct NoteEditorView: View {
                         if isEditing {
                             EditorFormattingToolbar(webView: editorWebView, onInsertImage: {
                                 showingImagePicker = true
+                            }, onInsertFile: {
+                                showingFilePicker = true
                             }, onOpenEmojiPicker: {
                                 showingEmojiPicker = true
                             }, onAddComment: {
@@ -356,6 +361,20 @@ struct NoteEditorView: View {
                 handleSelectedPhoto(photo)
             }
         }
+        .fileImporter(
+            isPresented: $showingFilePicker,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    handleSelectedFile(url)
+                }
+            case .failure(let error):
+                print("[NoteEditorView] File picker error: \(error)")
+            }
+        }
         .onChange(of: spellcheckEnabled) { _, enabled in
             if let webView = editorWebView {
                 webView.evaluateJavaScript("NoteCoveEditor.setSpellcheck(\(enabled ? "true" : "false"))") { _, _ in }
@@ -500,8 +519,19 @@ struct NoteEditorView: View {
             onSearchMatchUpdate: { current, total in
                 searchMatchCurrent = current
                 searchMatchTotal = total
+            },
+            onOpenFile: { url in
+                presentedFileURL = url
             }
         )
+        .sheet(isPresented: Binding(
+            get: { presentedFileURL != nil },
+            set: { if !$0 { presentedFileURL = nil } }
+        )) {
+            if let url = presentedFileURL {
+                PDFViewerView(url: url)
+            }
+        }
     }
 
     private func handleContentChanged(_ noteId: String, _ json: Any) {
@@ -738,6 +768,48 @@ struct NoteEditorView: View {
             } catch {
                 print("[NoteEditorView] Failed to save image: \(error)")
                 selectedPhoto = nil
+            }
+        }
+    }
+
+    private func handleSelectedFile(_ url: URL) {
+        Task { @MainActor in
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+
+            do {
+                let fileData = try Data(contentsOf: url)
+                let filename = url.lastPathComponent
+                let mimeType = url.mimeType
+                let size = fileData.count
+
+                let (attachmentId, sdId) = try await MediaStorage.shared.saveMediaData(
+                    fileData,
+                    itemType: "note",
+                    itemId: note.id,
+                    sdId: note.sdId,
+                    originalFilename: filename,
+                    mimeType: mimeType
+                )
+
+                print("[NoteEditorView] File saved: attachmentId=\(attachmentId), filename=\(filename)")
+                insertNotecoveFile(attachmentId: attachmentId, sdId: sdId, filename: filename, mimeType: mimeType, size: size)
+            } catch {
+                print("[NoteEditorView] Failed to save file: \(error)")
+            }
+        }
+    }
+
+    private func insertNotecoveFile(attachmentId: String, sdId: String, filename: String, mimeType: String, size: Int) {
+        guard let webView = editorWebView else { return }
+        let escapedFilename = filename
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+        let escapedMimeType = mimeType.replacingOccurrences(of: "'", with: "\\'")
+        let js = "NoteCoveEditor.insertNotecoveFile('\(attachmentId)', '\(sdId)', '\(escapedFilename)', '\(escapedMimeType)', \(size))"
+        webView.evaluateJavaScript(js) { _, error in
+            if let error = error {
+                print("[NoteEditorView] Failed to insert file: \(error)")
             }
         }
     }
@@ -1297,5 +1369,21 @@ struct NoteEditorView: View {
             modifiedAt: Date(),
             isPinned: false
         ))
+    }
+}
+
+private extension URL {
+    /// Returns the preferred MIME type for the URL's file extension, or `application/octet-stream`.
+    var mimeType: String {
+        if let typeIdentifier = try? resourceValues(forKeys: [.typeIdentifierKey]).typeIdentifier,
+           let utType = UTType(typeIdentifier),
+           let mimeType = utType.preferredMIMEType {
+            return mimeType
+        }
+        // Fallback: use the path extension
+        if let utType = UTType(filenameExtension: pathExtension), let mimeType = utType.preferredMIMEType {
+            return mimeType
+        }
+        return "application/octet-stream"
     }
 }

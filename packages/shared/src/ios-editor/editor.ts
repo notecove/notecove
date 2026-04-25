@@ -75,6 +75,7 @@ import { resolveSwiftRequest } from './swift-bridge.js';
 // Nodes
 import { NotecoveImage } from './nodes/image.js';
 import { NotecovePDF } from './nodes/pdf.js';
+import { NotecoveFile } from './nodes/file.js';
 import { NotecoveBulletList } from './nodes/bullet-list.js';
 import { TriStateTaskItem } from './nodes/task-item.js';
 
@@ -278,6 +279,7 @@ export const NoteCoveEditor = {
         iOSWebLink,
         NotecoveImage,
         NotecovePDF,
+        NotecoveFile,
         Placeholder.configure({
           placeholder: 'Start writing...',
         }),
@@ -765,6 +767,25 @@ export const NoteCoveEditor = {
       .insertNotecoveImage({ imageId, sdId, alt: alt || '' })
       .run();
     postToSwift('imageInserted', { imageId, sdId });
+  },
+
+  // MARK: - File Commands
+
+  insertNotecoveFile(
+    attachmentId: string,
+    sdId: string,
+    filename: string,
+    mimeType: string,
+    size: number
+  ) {
+    console.log(
+      `[NoteCoveEditor] insertNotecoveFile called: filename=${filename}, attachmentId=${attachmentId}`
+    );
+    if (!editor) {
+      console.error('[NoteCoveEditor] insertNotecoveFile: editor not initialized');
+      return;
+    }
+    editor.chain().focus().insertFile({ attachmentId, sdId, filename, mimeType, size }).run();
   },
 
   // MARK: - Generic Content Insertion
