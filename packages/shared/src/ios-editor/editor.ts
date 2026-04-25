@@ -82,6 +82,7 @@ import { TriStateTaskItem } from './nodes/task-item.js';
 import { CollapsibleHeading } from '../extensions/ios-collapsible-heading.js';
 import { CollapseDecorations } from '../extensions/ios-collapse-decorations.js';
 import { iOSSearchAndReplace } from './extensions/search-and-replace.js';
+import { Mathematics } from './extensions/mathematics.js';
 import { getEmojiRegistry, loadBlobEmojis, type EmojiPack } from '../emojis/index.js';
 
 // ============================================================================
@@ -297,6 +298,7 @@ export const NoteCoveEditor = {
         iOSTaskLink,
         iOSFolderLink,
         iOSSearchAndReplace,
+        Mathematics.configure({ katexOptions: { throwOnError: false } }),
       ],
       editorProps: {
         attributes: {

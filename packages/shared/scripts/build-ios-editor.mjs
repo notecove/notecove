@@ -7,7 +7,7 @@
 import * as esbuild from 'esbuild';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { writeFileSync, mkdirSync, copyFileSync, existsSync } from 'fs';
+import { writeFileSync, mkdirSync, copyFileSync, existsSync, readFileSync } from 'fs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -34,6 +34,10 @@ async function build() {
   const bundleSize = Object.values(result.metafile.outputs)[0].bytes;
   console.log(`✅ iOS editor bundle built: ${(bundleSize / 1024).toFixed(1)} KB`);
 
+  // Read KaTeX CSS and inline it for math rendering support
+  const katexCssPath = join(rootDir, 'node_modules', 'katex', 'dist', 'katex.min.css');
+  const katexCss = readFileSync(katexCssPath, 'utf8');
+
   // Create the HTML wrapper
   const html = `<!DOCTYPE html>
 <html>
@@ -42,6 +46,9 @@ async function build() {
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src 'self' notecove: data: blob:;">
   <title>NoteCove Editor</title>
+  <style>
+${katexCss}
+  </style>
   <style>
     :root {
       color-scheme: light dark;

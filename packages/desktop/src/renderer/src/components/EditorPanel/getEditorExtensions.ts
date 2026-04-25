@@ -46,6 +46,7 @@ import { NotecoveCodeBlock } from './extensions/CodeBlockLowlight';
 import { CollapsibleHeading } from './extensions/CollapsibleHeading';
 import { CollapseDecorations } from './extensions/CollapseDecorations';
 import { CitekeyDecoration } from './extensions/CitekeyDecoration';
+import { Mathematics } from './extensions/Mathematics';
 
 /**
  * Callbacks interface for extension events.
@@ -225,6 +226,8 @@ export function getEditorExtensions(
     MoveBlock,
     // Add CutLine extension for Cmd+X to cut current line when no selection
     CutLine,
+    // Add Mathematics extension for LaTeX math rendering ($...$ inline, $$...$$ block)
+    Mathematics.configure({ katexOptions: { throwOnError: false } }),
     // Collaboration extension binds TipTap to Yjs
     // Use 'content' fragment to match NoteDoc structure
     Collaboration.configure({

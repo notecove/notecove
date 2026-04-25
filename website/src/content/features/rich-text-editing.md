@@ -226,6 +226,26 @@ NoteCove intelligently handles pasted content:
 - **URLs**: Auto-converts to links
 - **Images**: Embeds inline automatically
 
+### Math Expressions
+
+NoteCove renders LaTeX math markup using [KaTeX](https://katex.org/).
+
+**Supported on:** Desktop, iOS
+
+**Inline math** — wrap LaTeX with single dollar signs, rendered inline within text:
+
+```
+The quadratic formula is $x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$.
+```
+
+**Display math** — wrap LaTeX with double dollar signs, rendered as a centered block:
+
+```
+$$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
+```
+
+Click on any rendered math expression to edit the LaTeX source. Markdown pasted with `$...$` or `$$...$$` delimiters is automatically converted to math nodes.
+
 ## CRDT-Powered Editing
 
 NoteCove's editor is built on CRDTs (Conflict-free Replicated Data Types):

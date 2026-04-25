@@ -8,6 +8,7 @@
  */
 
 import MarkdownIt from 'markdown-it';
+import texmath from 'markdown-it-texmath';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { ProseMirrorNode, ProseMirrorMark } from './prosemirror-to-yjs.js';
 import { extractFrontmatter, type FrontmatterMetadata } from './frontmatter.js';
@@ -18,7 +19,9 @@ const md = new MarkdownIt({
   html: true, // Enable HTML parsing to support <img> tags from export
   linkify: true,
   typographer: false,
-}).enable(['strikethrough', 'table']);
+})
+  .enable(['strikethrough', 'table'])
+  .use(texmath, { delimiters: 'dollars', katexOptions: { throwOnError: false } });
 
 // Only auto-link URLs that have an explicit http:// or https:// scheme in the source text.
 // linkify-it normalizes bare domains (e.g. notecove.io → http://notecove.io), but we only
@@ -245,6 +248,9 @@ function convertToken(
 
     case 'html_block':
       return { node: convertHtmlBlock(token), skip: 1 };
+
+    case 'math_block':
+      return { node: { type: 'blockMath', attrs: { latex: token.content.trim() } }, skip: 1 };
 
     default:
       // Skip unknown or closing tokens
@@ -1006,6 +1012,10 @@ function convertInlineTokens(tokens: Token[]): ProseMirrorNode[] {
         });
         break;
       }
+
+      case 'math_inline':
+        result.push({ type: 'inlineMath', attrs: { latex: token.content } });
+        break;
 
       case 'softbreak':
         result.push(createTextNode('\n', [...markStack]));
