@@ -27,4 +27,7 @@ struct SmartFolderEntry: TimelineEntry {
     let folderName: String
     let folderIcon: String
     let items: [WidgetDisplayItem]
+    /// Raw smart folder ID used to build the deep link for the title tap.
+    /// Empty when no folder is configured (placeholder state).
+    let smartFolderId: String
 }

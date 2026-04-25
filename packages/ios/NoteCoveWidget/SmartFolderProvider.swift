@@ -20,7 +20,8 @@ struct SmartFolderProvider: AppIntentTimelineProvider {
                                   kind: .note),
                 WidgetDisplayItem(id: "p3", title: "Write release notes", preview: nil,
                                   kind: .task(stateColor: "#10B981", stateName: "Done")),
-            ]
+            ],
+            smartFolderId: ""
         )
     }
 
@@ -71,7 +72,8 @@ struct SmartFolderProvider: AppIntentTimelineProvider {
                 configuration: intent,
                 folderName: "No folder selected",
                 folderIcon: "folder",
-                items: []
+                items: [],
+                smartFolderId: ""
             )
         }
 
@@ -81,7 +83,8 @@ struct SmartFolderProvider: AppIntentTimelineProvider {
             configuration: intent,
             folderName: folder.name,
             folderIcon: folder.icon,
-            items: items
+            items: items,
+            smartFolderId: folder.id
         )
     }
 

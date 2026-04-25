@@ -323,6 +323,7 @@ struct ContentView: View {
             case .note(let id):              navigateToNote(id: id)
             case .task(let id):              navigateToTask(id: id)
             case .newTask(let projectId):    navigateToNewTask(projectId: projectId)
+            case .smartFolder(let sfId):     navigateToSmartFolder(id: sfId)
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -546,6 +547,33 @@ struct ContentView: View {
             print("[ContentView] Opening quick-add task form for project: \(finalProject.name)")
         } catch {
             print("[ContentView] Error resolving project for new task: \(error)")
+        }
+    }
+
+    private func navigateToSmartFolder(id: String) {
+        print("[ContentView] Navigating to smart folder: \(id)")
+
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[ContentView] Database not initialized, cannot navigate to smart folder")
+            return
+        }
+
+        do {
+            guard let record = try dbManager.fetchSmartFolder(id: id) else {
+                print("[ContentView] Smart folder not found: \(id)")
+                return
+            }
+            selectedFolder = Folder(
+                id: "smart-folder:\(record.id)",
+                sdId: record.sdId,
+                name: record.name,
+                parentId: nil,
+                order: 0
+            )
+            print("[ContentView] Successfully navigated to smart folder: \(record.name)")
+        } catch {
+            print("[ContentView] Error navigating to smart folder: \(error)")
         }
     }
 

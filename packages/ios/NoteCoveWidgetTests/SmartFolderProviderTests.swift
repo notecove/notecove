@@ -213,7 +213,8 @@ final class SmartFolderProviderTests: XCTestCase {
             configuration: SmartFolderWidgetIntent(),
             folderName: record.name,
             folderIcon: record.icon,
-            items: items
+            items: items,
+            smartFolderId: record.id
         )
         XCTAssertEqual(entry.folderName, "My Work")
         XCTAssertEqual(entry.folderIcon, "star")

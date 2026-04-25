@@ -103,17 +103,13 @@ private struct SmartFolderHomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             // Header (shown only when showTitle is enabled)
             if entry.configuration.showTitle {
-                HStack(spacing: 4) {
-                    Image(systemName: systemImage(for: entry.folderIcon))
-                        .font(.caption2)
-                        .foregroundStyle(ncTeal)
-                    Text(entry.folderName)
-                        .font(.caption2)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                if !entry.smartFolderId.isEmpty {
+                    Link(destination: smartFolderDeepLinkURL()) {
+                        titleHeader
+                    }
+                } else {
+                    titleHeader
                 }
-                .padding(.bottom, 2)
 
                 Divider().overlay(ncTeal.opacity(0.4))
             }
@@ -167,11 +163,29 @@ private struct SmartFolderHomeView: View {
         .containerBackground(ncBackground, for: .widget)
     }
 
+    @ViewBuilder private var titleHeader: some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage(for: entry.folderIcon))
+                .font(.caption2)
+                .foregroundStyle(ncTeal)
+            Text(entry.folderName)
+                .font(.caption2)
+                .fontWeight(.semibold)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+        .padding(.bottom, 2)
+    }
+
     private func deepLinkURL(for item: WidgetDisplayItem) -> URL {
         switch item.kind {
         case .task: return URL(string: "notecove://task/\(item.id)")!
         case .note: return URL(string: "notecove://note/\(item.id)")!
         }
+    }
+
+    private func smartFolderDeepLinkURL() -> URL {
+        URL(string: "notecove://smart-folder/\(entry.smartFolderId)")!
     }
 }
 

@@ -55,6 +55,27 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertEqual(result, .newTask(projectId: projectId))
     }
 
+    // MARK: - Smart folder links
+
+    func testParsesSmartFolderURL() {
+        let url = URL(string: "notecove://smart-folder/sf123")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .smartFolder(id: "sf123"))
+    }
+
+    func testParsesSmartFolderURLWithLongId() {
+        let id = "7ybhtt4hq5pre4q4d81t7h7qqg"
+        let url = URL(string: "notecove://smart-folder/\(id)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .smartFolder(id: id))
+    }
+
+    func testReturnsNilForSmartFolderWithMissingId() {
+        let url = URL(string: "notecove://smart-folder")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+
     // MARK: - Invalid / unknown URLs
 
     func testReturnsNilForUnknownHost() {
