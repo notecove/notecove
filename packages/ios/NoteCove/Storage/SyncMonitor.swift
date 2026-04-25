@@ -14,7 +14,7 @@ final class SyncMonitor: ObservableObject {
     @Published private(set) var syncError: Error?
 
     /// Polling interval in seconds (while app is in foreground)
-    var pollingInterval: TimeInterval = 30
+    var pollingInterval: TimeInterval = 60
 
     private var cancellables = Set<AnyCancellable>()
     /// Track mod times per SD: [sdId: [noteId: Date]]

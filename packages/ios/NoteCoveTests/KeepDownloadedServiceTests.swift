@@ -11,12 +11,16 @@ final class KeepDownloadedServiceTests: XCTestCase {
         testDir = tempDir.appendingPathComponent("test-kd-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: testDir, withIntermediateDirectories: true)
         service = KeepDownloadedService.shared
+        service.lastRefreshTime = nil
+        service.currentDate = { Date() }
     }
 
     override func tearDownWithError() throws {
         if let dir = testDir {
             try? FileManager.default.removeItem(at: dir)
         }
+        service.lastRefreshTime = nil
+        service.currentDate = { Date() }
     }
 
     // MARK: - Directory Enumeration Tests
@@ -64,6 +68,59 @@ final class KeepDownloadedServiceTests: XCTestCase {
         let files = KeepDownloadedService.enumerateAllFiles(in: testDir)
         XCTAssertTrue(files.allSatisfy { !$0.path.contains("/media/") })
         XCTAssertFalse(files.isEmpty)
+    }
+
+    // MARK: - Throttle Tests
+
+    func testRefreshAllRunsIfNeverRun() async throws {
+        XCTAssertNil(service.lastRefreshTime)
+        await service.refreshAll()
+        XCTAssertNotNil(service.lastRefreshTime)
+    }
+
+    func testRefreshAllIsThrottledWithin30Minutes() async throws {
+        var fakeNow = Date(timeIntervalSinceReferenceDate: 1000)
+        service.currentDate = { fakeNow }
+
+        await service.refreshAll()
+        let firstRefreshTime = service.lastRefreshTime
+        XCTAssertNotNil(firstRefreshTime)
+
+        // Advance 10 minutes — within the 30-minute throttle window
+        fakeNow = Date(timeIntervalSinceReferenceDate: 1000 + 10 * 60)
+        await service.refreshAll()
+
+        XCTAssertEqual(service.lastRefreshTime, firstRefreshTime, "Second call within throttle window should not update lastRefreshTime")
+    }
+
+    func testRefreshAllRunsAfterThrottleExpiry() async throws {
+        var fakeNow = Date(timeIntervalSinceReferenceDate: 1000)
+        service.currentDate = { fakeNow }
+
+        await service.refreshAll()
+        let firstRefreshTime = service.lastRefreshTime
+
+        // Advance 31 minutes — past the throttle window
+        fakeNow = Date(timeIntervalSinceReferenceDate: 1000 + 31 * 60)
+        await service.refreshAll()
+
+        XCTAssertNotEqual(service.lastRefreshTime, firstRefreshTime, "Call after throttle expiry should update lastRefreshTime")
+        XCTAssertEqual(service.lastRefreshTime, fakeNow)
+    }
+
+    func testForceRefreshAllBypassesThrottle() async throws {
+        var fakeNow = Date(timeIntervalSinceReferenceDate: 1000)
+        service.currentDate = { fakeNow }
+
+        await service.refreshAll()
+        let firstRefreshTime = service.lastRefreshTime
+
+        // Advance only 5 minutes — still within throttle
+        fakeNow = Date(timeIntervalSinceReferenceDate: 1000 + 5 * 60)
+        await service.forceRefreshAll()
+
+        XCTAssertNotEqual(service.lastRefreshTime, firstRefreshTime, "forceRefreshAll should bypass throttle")
+        XCTAssertEqual(service.lastRefreshTime, fakeNow)
     }
 
     // MARK: - Download Progress Tests

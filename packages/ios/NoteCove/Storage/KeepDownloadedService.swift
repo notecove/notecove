@@ -11,10 +11,19 @@ final class KeepDownloadedService: ObservableObject {
     /// Subdirectories to download (excludes media/)
     static let includedSubdirectories = ["notes", "folders", "tasks", "projects", "activity", "profiles"]
 
+    /// Minimum seconds between automatic refreshAll() calls
+    static let throttleInterval: TimeInterval = 30 * 60
+
     /// Current download progress
     @Published private(set) var totalFiles: Int = 0
     @Published private(set) var downloadedFiles: Int = 0
     @Published private(set) var isDownloading: Bool = false
+
+    /// Time of the last successful refreshAll() run (nil if never run)
+    var lastRefreshTime: Date?
+
+    /// Injectable time source for testing
+    var currentDate: () -> Date = { Date() }
 
     private init() {}
 
@@ -40,8 +49,23 @@ final class KeepDownloadedService: ObservableObject {
         isDownloading = false
     }
 
-    /// Re-download evicted files for all SDs with keepDownloaded enabled
+    /// Re-download evicted files for all SDs with keepDownloaded enabled.
+    /// Throttled: skips if called within throttleInterval of the last run.
     func refreshAll() async {
+        let now = currentDate()
+        if let last = lastRefreshTime, now.timeIntervalSince(last) < Self.throttleInterval {
+            return
+        }
+        await performRefresh(at: now)
+    }
+
+    /// Re-download evicted files immediately, bypassing the throttle.
+    func forceRefreshAll() async {
+        await performRefresh(at: currentDate())
+    }
+
+    private func performRefresh(at date: Date) async {
+        lastRefreshTime = date
         let manager = StorageDirectoryManager.shared
         let keepDownloadedSDs = manager.registeredDirectories.filter { $0.keepDownloaded }
 

@@ -325,6 +325,15 @@ struct SettingsView: View {
                                         }
                                     ))
                                     .font(.caption)
+                                    if dir.keepDownloaded {
+                                        Button("Refresh Downloads Now") {
+                                            Task {
+                                                await KeepDownloadedService.shared.forceRefreshAll()
+                                            }
+                                        }
+                                        .font(.caption)
+                                        .disabled(downloadService.isDownloading)
+                                    }
                                 }
                             }
 

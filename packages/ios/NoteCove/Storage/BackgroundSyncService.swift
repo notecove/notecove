@@ -241,8 +241,8 @@ final class BackgroundSyncService: ObservableObject {
     private var pollingGroupTimer: Timer?
 
     /// How often to check the polling group (seconds)
-    /// Per ADR/storage/startup-sync-strategy.md: iOS tick every 3 seconds (vs desktop 500ms)
-    private let pollingGroupInterval: TimeInterval = 3.0
+    /// Per ADR/storage/startup-sync-strategy.md: iOS tick (vs desktop 500ms); increased from 3s for battery
+    private let pollingGroupInterval: TimeInterval = 10.0
 
     /// Full repoll timer (30 minutes)
     private var fullRepollTimer: Timer?

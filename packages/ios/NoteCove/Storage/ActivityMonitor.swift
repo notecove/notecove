@@ -23,7 +23,7 @@ class ActivityMonitor: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     /// Polling interval in seconds
-    let pollingInterval: TimeInterval = 3.0
+    let pollingInterval: TimeInterval = 10.0
 
     /// Callback when notes are detected as changed from other instances
     /// Receives activity entries with noteId, instanceId, and sequence for retry logic
