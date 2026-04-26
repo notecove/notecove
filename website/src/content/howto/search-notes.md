@@ -1,6 +1,6 @@
 ---
 title: 'Search Notes'
-description: 'Find notes with full-text search, tag filters, and find-in-note.'
+description: 'Find notes with full-text search, advanced filters, semantic search, and find-in-note.'
 order: 8
 ---
 
@@ -22,6 +22,17 @@ Press `Cmd+F` / `Ctrl+F` to search within the current note.
 - `Esc`: close search
 
 The search box shows the match count and has a toggle for case sensitivity.
+
+## Advanced Search
+
+For filtered searches — by date, folder, or tags — use Advanced Search:
+
+- **Keyboard shortcut**: `Cmd+Alt+F` / `Ctrl+Alt+F`
+- **Menu**: Edit → Advanced Search
+
+You can filter by item type (notes/tasks), date range, folder, and tags, then save any combination as a Smart Folder. Advanced Search also has an optional **semantic mode** that finds conceptually related notes even when keywords don't match.
+
+[Learn more about Advanced Search and semantic search →](/docs/features/search#advanced-search)
 
 ## Search tips
 

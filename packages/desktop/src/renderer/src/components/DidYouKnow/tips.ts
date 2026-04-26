@@ -141,4 +141,34 @@ export const TIPS: Tip[] = [
     content:
       'Double-click a note or task in the list to pop it out — useful for side-by-side writing.',
   },
+  {
+    id: 'backlinks-panel',
+    title: 'See what links to your note',
+    content:
+      'Open **View → View Backlinks** to see every note and task that links to the current one. If semantic search is enabled, a "Similar Items" section also surfaces related notes automatically.',
+  },
+  {
+    id: 'outline-panel',
+    title: 'Navigate long notes with the outline',
+    content:
+      'Press **⌘⇧O** (Mac) or **Ctrl+Shift+O** (Windows/Linux) to toggle the outline panel. It shows all your headings as a clickable table of contents pinned to the left of the editor.',
+  },
+  {
+    id: 'semantic-search',
+    title: 'Search by meaning, not just keywords',
+    content:
+      'Open Advanced Search (**⌘⌥F** / **Ctrl+Alt+F**) and click the brain icon to enable semantic search. It finds notes that are conceptually related to your query, even if they share no words with it.',
+  },
+  {
+    id: 'pomodoro-timer',
+    title: 'Built-in Pomodoro timer',
+    content:
+      'Click the timer icon in the status bar to start a Pomodoro session. NoteCove tracks how many words you write during each work interval — a handy writing metric without any extra setup.',
+  },
+  {
+    id: 'ios-widgets',
+    title: 'NoteCove on your home screen',
+    content:
+      'The iOS app includes two home screen widgets: **Smart Folder** (shows matching notes and tasks at a glance) and **Quick Add Task** (one tap to create a task, optionally pre-selecting a project).',
+  },
 ];

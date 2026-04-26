@@ -257,6 +257,30 @@ NoteCove's editor is built on CRDTs (Conflict-free Replicated Data Types):
 
 Learn more about [offline sync](/docs/features/offline-sync).
 
+## Outline Panel
+
+The outline panel shows a clickable table of contents derived from your note's headings, pinned to the left of the editor.
+
+![Outline panel showing headings alongside an editor](/images/screenshots/desktop-outline-panel.png)
+
+### Toggling the outline
+
+- **Keyboard shortcut**: `Cmd+Shift+O` / `Ctrl+Shift+O`
+- **Menu**: View → Outline
+- **Default**: configurable in **Settings → Appearance → Show outline panel by default**
+
+The panel only appears when the editor window is wide enough to accommodate it alongside the note content.
+
+### Navigation
+
+Headings are displayed with visual indentation by level:
+
+- **H1** — flush left
+- **H2** — indented once
+- **H3 and deeper** — indented further
+
+Click any heading to scroll directly to that section of the note.
+
 ## Next Steps
 
 - [Learn organization features](/docs/features/folders-organization)

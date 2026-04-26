@@ -67,12 +67,13 @@ order: 1
 
 ## Search
 
-| Action        | macOS         | Windows/Linux  |
-| ------------- | ------------- | -------------- |
-| Find in note  | `Cmd+F`       | `Ctrl+F`       |
-| Find note     | `Cmd+Shift+F` | `Ctrl+Shift+F` |
-| Find next     | `Enter`       | `Enter`        |
-| Find previous | `Shift+Enter` | `Shift+Enter`  |
+| Action          | macOS         | Windows/Linux  |
+| --------------- | ------------- | -------------- |
+| Find in note    | `Cmd+F`       | `Ctrl+F`       |
+| Find note       | `Cmd+Shift+F` | `Ctrl+Shift+F` |
+| Advanced Search | `Cmd+Alt+F`   | `Ctrl+Alt+F`   |
+| Find next       | `Enter`       | `Enter`        |
+| Find previous   | `Shift+Enter` | `Shift+Enter`  |
 
 ## View
 
@@ -81,6 +82,7 @@ order: 1
 | Toggle dark mode    | `Cmd+Shift+D` | `Ctrl+Shift+D` |
 | Toggle folder panel | `Cmd+Shift+1` | `Ctrl+Shift+1` |
 | Toggle notes list   | `Cmd+Shift+0` | `Ctrl+Shift+0` |
+| Toggle outline      | `Cmd+Shift+O` | `Ctrl+Shift+O` |
 | View history        | `Cmd+Alt+H`   | `Ctrl+Alt+H`   |
 | Reference Library   | `Cmd+Shift+R` | `Ctrl+Shift+R` |
 | Present             | `Cmd+Shift+P` | `Ctrl+Shift+P` |

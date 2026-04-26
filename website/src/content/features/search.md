@@ -155,7 +155,60 @@ NoteCove automatically indexes:
 - Use quotes for exact phrases
 - Add more keywords
 
+## Advanced Search
+
+For more precise searches, open the Advanced Search dialog:
+
+- **Keyboard shortcut**: `Cmd+Alt+F` / `Ctrl+Alt+F`
+- **Menu**: Edit → Advanced Search
+
+![Advanced Search dialog showing filter options](/images/screenshots/desktop-advanced-search.png)
+
+### Filters
+
+Advanced Search lets you narrow results by:
+
+- **Item type**: notes, tasks, or both
+- **Date range**: created after/before, modified after/before
+- **Folder scope**: all folders, or specific folders (with optional subfolder inclusion)
+- **Tags**: filter to notes with specific tags
+
+All conditions combine with AND logic.
+
+### Save as Smart Folder
+
+Any Advanced Search can be saved as a Smart Folder — click **Save as Smart Folder** to name it and have the results update automatically as your notes change.
+
+## Semantic Search
+
+> **Requires setup.** Semantic search uses a local embedding model. Enable it in **Settings → Advanced** and allow time for the initial index build.
+
+Semantic search finds notes that are _conceptually related_ to your query — even if they share no keywords with it.
+
+### Enabling semantic search in Advanced Search
+
+1. Open Advanced Search (`Cmd+Alt+F` / `Ctrl+Alt+F`)
+2. Click the brain icon (✦) next to the search box to enable semantic mode
+
+![Semantic search toggle active in Advanced Search](/images/screenshots/desktop-semantic-search.png)
+
+When active, results are ranked by semantic similarity to your query rather than keyword match frequency.
+
+### CLI semantic search
+
+The `notecove` CLI exposes two semantic search commands:
+
+```
+notecove search related <noteId>   # Notes related to a specific note
+notecove search similar <query>    # Notes related to a free-text query
+```
+
+### Checking index status
+
+Open **Edit → Semantic Index Status** (or search the menu for "semantic") to see how many notes have been indexed and whether the model is still processing.
+
 ## Next Steps
 
+- [Learn about backlinks and related notes](/docs/features/backlinks)
 - [Learn organization features](/docs/features/folders-organization)
 - [View keyboard shortcuts](/docs/reference/keyboard-shortcuts)
