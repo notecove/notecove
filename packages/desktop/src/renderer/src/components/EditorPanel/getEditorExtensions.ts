@@ -133,6 +133,20 @@ export function getEditorExtensions(
         };
       },
     }),
+    // Reassign Blockquote from Mod-Shift-b to Mod-Shift-q.
+    // Mod-Shift-b is now the global "View Backlinks" panel shortcut (Cmd+Shift+B menu accelerator).
+    // Higher priority (200 > default 100) ensures our handler runs before StarterKit's Blockquote.
+    Extension.create({
+      name: 'blockquoteShortcuts',
+      priority: 200,
+      addKeyboardShortcuts() {
+        return {
+          'Mod-Shift-q': () => this.editor.commands.toggleBlockquote(),
+          // Return true to mark Mod-Shift-b as handled, preventing StarterKit's blockquote binding.
+          'Mod-Shift-b': () => true,
+        };
+      },
+    }),
     // Add collapsible heading extension with toggle button and persistent heading IDs
     CollapsibleHeading,
     // Add decoration plugin for hiding collapsed content

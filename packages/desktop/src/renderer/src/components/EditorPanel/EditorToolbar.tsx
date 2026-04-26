@@ -471,7 +471,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
       <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
 
       {/* Block Elements */}
-      <Tooltip title="Blockquote (⌘⇧B)">
+      <Tooltip title="Blockquote (⌘⇧Q)">
         <IconButton
           size="small"
           onClick={() => editor.chain().focus().toggleBlockquote().run()}

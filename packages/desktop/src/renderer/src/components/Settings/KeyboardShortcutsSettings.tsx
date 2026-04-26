@@ -51,7 +51,7 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
       { action: 'Heading 3', mac: 'Cmd+Alt+3', win: 'Ctrl+Alt+3' },
       { action: 'Bullet List', mac: 'Cmd+Shift+8', win: 'Ctrl+Shift+8' },
       { action: 'Ordered List', mac: 'Cmd+Shift+7', win: 'Ctrl+Shift+7' },
-      { action: 'Blockquote', mac: 'Cmd+Shift+B', win: 'Ctrl+Shift+B' },
+      { action: 'Blockquote', mac: 'Cmd+Shift+Q', win: 'Ctrl+Shift+Q' },
     ],
   },
   {
@@ -94,6 +94,7 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
     category: 'Tools',
     shortcuts: [
       { action: 'View History', mac: 'Cmd+Alt+H', win: 'Ctrl+Alt+H' },
+      { action: 'View Backlinks', mac: 'Cmd+Shift+B', win: 'Ctrl+Shift+B' },
       { action: 'Close Window', mac: 'Cmd+W', win: 'Ctrl+W' },
       { action: 'New Window', mac: 'Cmd+Shift+W', win: 'Ctrl+Shift+W' },
     ],
