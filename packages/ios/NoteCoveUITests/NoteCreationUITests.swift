@@ -42,9 +42,9 @@ final class NoteCreationUITests: XCTestCase {
         }
         addButton.tap()
 
-        // Wait for the WKWebView (TipTap editor) to load
+        // Wait for the WKWebView (TipTap editor) to load — up to 30s for KaTeX
         let webView = app.webViews.firstMatch
-        guard webView.waitForExistence(timeout: 5) else {
+        guard webView.waitForExistence(timeout: 60) else {
             XCTFail("Note editor (WebView) did not appear after tapping Add")
             return
         }
@@ -143,7 +143,7 @@ final class NoteCreationUITests: XCTestCase {
         addButton.tap()
 
         let webViewA = app.webViews.firstMatch
-        guard webViewA.waitForExistence(timeout: 5) else {
+        guard webViewA.waitForExistence(timeout: 60) else {
             XCTFail("Note editor did not appear")
             return
         }
@@ -189,7 +189,7 @@ final class NoteCreationUITests: XCTestCase {
         addButton.tap()
 
         let webViewB = app.webViews.firstMatch
-        guard webViewB.waitForExistence(timeout: 5) else {
+        guard webViewB.waitForExistence(timeout: 60) else {
             XCTFail("Note B editor did not appear")
             return
         }

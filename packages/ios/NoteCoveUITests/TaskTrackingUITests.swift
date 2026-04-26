@@ -20,7 +20,7 @@ final class TaskTrackingUITests: XCTestCase {
         app.launch()
 
         // Wait for test data to be created (can take longer with CRDT initialization)
-        sleep(15)
+        sleep(20)
 
         return app
     }
@@ -2687,11 +2687,16 @@ final class TaskTrackingUITests: XCTestCase {
         app.buttons["New Task"].tap()
         sleep(1)
 
-        // Either a project picker dialog or CreateTaskView sheet should appear.
-        // We look for any sheet-like element: a "Cancel" button or the task title field.
+        // Either a project picker dialog, CreateTaskView sheet, or "No Projects" alert should appear.
+        // - Project picker: has a "Cancel" button
+        // - CreateTaskView: has a text field
+        // - No Projects alert: has an "OK" button (role: cancel) or a "Cancel" button
         let cancelButton = app.buttons["Cancel"]
+        let okButton = app.buttons["OK"]
         let titleField = app.textFields.firstMatch
-        let sheetAppeared = cancelButton.waitForExistence(timeout: 3) || titleField.waitForExistence(timeout: 3)
-        XCTAssertTrue(sheetAppeared, "Tapping New Task should open a sheet (project picker or task creation)")
+        let sheetAppeared = cancelButton.waitForExistence(timeout: 3)
+            || okButton.exists
+            || titleField.waitForExistence(timeout: 3)
+        XCTAssertTrue(sheetAppeared, "Tapping New Task should open a sheet or alert (project picker, task creation, or no-projects alert)")
     }
 }

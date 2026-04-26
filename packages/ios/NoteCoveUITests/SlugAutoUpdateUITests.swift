@@ -29,16 +29,23 @@ final class SlugAutoUpdateUITests: XCTestCase {
         }
         projectsButton.tap()
 
+        // Button label changed from "Add" to "Create Project" — try both
+        let createProjectButton = app.navigationBars["Projects"].buttons["Create Project"]
         let addProjectButton = app.navigationBars["Projects"].buttons["Add"]
-        if !addProjectButton.waitForExistence(timeout: 5) {
-            let fallbackAdd = app.navigationBars.buttons["Add"]
-            guard fallbackAdd.waitForExistence(timeout: 3) else {
-                XCTFail("Add button not found in Projects toolbar")
+        if createProjectButton.waitForExistence(timeout: 5) {
+            createProjectButton.tap()
+        } else if addProjectButton.exists {
+            addProjectButton.tap()
+        } else {
+            // Last-resort fallback
+            let fallback = app.navigationBars.buttons.matching(
+                NSPredicate(format: "label == 'Add' OR label == 'Create Project'")
+            ).firstMatch
+            guard fallback.waitForExistence(timeout: 3) else {
+                XCTFail("Add/Create Project button not found in Projects toolbar")
                 return app
             }
-            fallbackAdd.tap()
-        } else {
-            addProjectButton.tap()
+            fallback.tap()
         }
 
         return app

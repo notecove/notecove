@@ -350,8 +350,24 @@ struct CreateProjectView: View {
 
                 NSLog("[CreateProjectView] Created project: \(projectId)")
 
-                // Trigger UI refresh and sync
+                // Trigger UI refresh: sync projects directly so the list updates immediately.
+                // Full sync is also scheduled, but syncProjects alone is enough for the project
+                // to appear in ProjectListView. Retry up to 3 times with a short delay on I/O error.
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                Task { @MainActor in
+                    for attempt in 1...3 {
+                        do {
+                            try await ProjectsSyncManager.shared.syncProjects(sdId: sdId)
+                            NSLog("[CreateProjectView] Project synced to DB on attempt \(attempt)")
+                            break
+                        } catch {
+                            NSLog("[CreateProjectView] Sync attempt \(attempt) failed: \(error). Retrying...")
+                            if attempt < 3 {
+                                try? await Task.sleep(nanoseconds: 500_000_000) // 0.5s
+                            }
+                        }
+                    }
+                }
                 Task.detached { try? await BackgroundSyncService.shared.fullSync() }
 
                 isCreating = false

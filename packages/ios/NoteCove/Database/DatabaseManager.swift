@@ -77,6 +77,14 @@ final class DatabaseManager: ObservableObject {
         dbPool != nil
     }
 
+    /// Close the database pool and reset state.
+    /// Called by --reset-state tests so that after the DB file is deleted, the stale pool
+    /// (which still holds an open FD on the deleted file) is released before re-initialization.
+    func reset() {
+        dbPool = nil
+        databaseURL = nil
+    }
+
     /// Get the database file path
     var databasePath: String {
         databaseURL?.path ?? ""

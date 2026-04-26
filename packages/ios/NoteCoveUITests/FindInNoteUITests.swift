@@ -51,6 +51,56 @@ final class FindInNoteUITests: XCTestCase {
         sleep(1)
     }
 
+    // MARK: - Helpers
+
+    /// Open the search panel.
+    ///
+    /// The "Find in Note" action is available in two places:
+    ///   1. The horizontal formatting toolbar (may be scrolled off-screen to the right)
+    ///   2. The More menu in the navigation bar (always accessible)
+    ///
+    /// The "Find in Note" toolbar button sits at the far right of a horizontal ScrollView
+    /// (logical x ≈ 703pt on iPhone 17 Pro, which is 393pt wide) so it is always
+    /// off-screen and un-tappable.  Calling `isHittable` on an element whose activation
+    /// point lies outside the screen bounds causes XCTest to raise an error rather than
+    /// returning false, so we must not call it on the toolbar button.
+    ///
+    /// This helper therefore always uses the More (ellipsis) menu in the navigation bar,
+    /// which is always on-screen and always contains the same "Find in Note" action.
+    private func openSearchPanel() {
+        // Use the More (ellipsis) menu in the navigation bar — always accessible regardless
+        // of the horizontal scroll position of the formatting toolbar.
+        let moreButton = app.navigationBars.buttons["More"]
+        guard moreButton.waitForExistence(timeout: 3) else { return }
+        moreButton.tap()
+
+        // After the menu opens, find the hittable "Find in Note" menu item.
+        // There are two elements with this label: the off-screen toolbar button and the
+        // on-screen menu item. We poll until we can find the hittable one.
+        //
+        // NOTE: We avoid calling isHittable on elements at invalid activation points
+        // (the toolbar button) because that raises an XCTest error. Instead we rely on
+        // the fact that after the menu opens, exactly one of the matches will be hittable.
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            let allMatches = app.buttons.matching(NSPredicate(format: "label == 'Find in Note'"))
+            for i in 0..<allMatches.count {
+                let button = allMatches.element(boundBy: i)
+                guard button.exists else { continue }
+                // Check frame to avoid calling isHittable on the off-screen toolbar button.
+                // The menu item will be near the center of the screen; the toolbar button
+                // will have a large x-coordinate (≥400pt) outside the screen width.
+                let frame = button.frame
+                let screenWidth = app.windows.firstMatch.frame.width
+                if frame.minX < screenWidth && frame.width > 0 {
+                    button.tap()
+                    return
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+
     // MARK: - Tests
 
     func testSearchButtonExistsInEditingToolbar() throws {
@@ -64,11 +114,10 @@ final class FindInNoteUITests: XCTestCase {
     func testTappingSearchButtonOpensSearchPanel() throws {
         try openNoteEditor()
 
-        let searchButton = app.buttons["Find in Note"]
-        guard searchButton.waitForExistence(timeout: 5) else {
+        guard app.buttons["Find in Note"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Find in Note button not found")
         }
-        searchButton.tap()
+        openSearchPanel()
 
         let searchPanel = app.otherElements["Editor Search Panel"]
         XCTAssertTrue(searchPanel.waitForExistence(timeout: 3),
@@ -78,11 +127,10 @@ final class FindInNoteUITests: XCTestCase {
     func testSearchPanelContainsExpectedControls() throws {
         try openNoteEditor()
 
-        let searchButton = app.buttons["Find in Note"]
-        guard searchButton.waitForExistence(timeout: 5) else {
+        guard app.buttons["Find in Note"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Find in Note button not found")
         }
-        searchButton.tap()
+        openSearchPanel()
 
         // Search field
         let searchField = app.textFields["Search in note"]
@@ -102,11 +150,10 @@ final class FindInNoteUITests: XCTestCase {
     func testSearchFieldAcceptsInput() throws {
         try openNoteEditor()
 
-        let searchButton = app.buttons["Find in Note"]
-        guard searchButton.waitForExistence(timeout: 5) else {
+        guard app.buttons["Find in Note"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Find in Note button not found")
         }
-        searchButton.tap()
+        openSearchPanel()
 
         let searchField = app.textFields["Search in note"]
         guard searchField.waitForExistence(timeout: 3) else {
@@ -122,11 +169,10 @@ final class FindInNoteUITests: XCTestCase {
     func testCloseButtonDismissesSearchPanel() throws {
         try openNoteEditor()
 
-        let searchButton = app.buttons["Find in Note"]
-        guard searchButton.waitForExistence(timeout: 5) else {
+        guard app.buttons["Find in Note"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Find in Note button not found")
         }
-        searchButton.tap()
+        openSearchPanel()
 
         let searchPanel = app.otherElements["Editor Search Panel"]
         guard searchPanel.waitForExistence(timeout: 3) else {
@@ -146,11 +192,10 @@ final class FindInNoteUITests: XCTestCase {
     func testMatchCounterIsVisible() throws {
         try openNoteEditor()
 
-        let searchButton = app.buttons["Find in Note"]
-        guard searchButton.waitForExistence(timeout: 5) else {
+        guard app.buttons["Find in Note"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Find in Note button not found")
         }
-        searchButton.tap()
+        openSearchPanel()
 
         let searchField = app.textFields["Search in note"]
         guard searchField.waitForExistence(timeout: 3) else {
@@ -160,20 +205,22 @@ final class FindInNoteUITests: XCTestCase {
         searchField.typeText("hello")
         sleep(1) // Let JS process
 
-        // Match counter should be visible (e.g., "2 / 2" or "0 / 0")
-        let matchCounter = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '/'")).firstMatch
+        // Match counter should be visible.
+        // The Text view displays "2 / 2" visually but its accessibilityLabel is
+        // "Match X of Y" (set in EditorSearchPanel.swift: .accessibilityLabel("Match \(current) of \(total)")).
+        // We match on the prefix "Match " which uniquely identifies this counter.
+        let matchCounter = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Match '")).firstMatch
         XCTAssertTrue(matchCounter.waitForExistence(timeout: 3),
-                      "Match counter (e.g. '2 / 2') should be visible")
+                      "Match counter (e.g. 'Match 2 of 2') should be visible")
     }
 
     func testNextMatchButtonIsTappable() throws {
         try openNoteEditor()
 
-        let searchButton = app.buttons["Find in Note"]
-        guard searchButton.waitForExistence(timeout: 5) else {
+        guard app.buttons["Find in Note"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Find in Note button not found")
         }
-        searchButton.tap()
+        openSearchPanel()
 
         let searchField = app.textFields["Search in note"]
         guard searchField.waitForExistence(timeout: 3) else {
@@ -194,11 +241,10 @@ final class FindInNoteUITests: XCTestCase {
     func testCaseSensitiveToggleIsTappable() throws {
         try openNoteEditor()
 
-        let searchButton = app.buttons["Find in Note"]
-        guard searchButton.waitForExistence(timeout: 5) else {
+        guard app.buttons["Find in Note"].waitForExistence(timeout: 5) else {
             throw XCTSkip("Find in Note button not found")
         }
-        searchButton.tap()
+        openSearchPanel()
 
         let toggle = app.buttons["Case Sensitive"]
         guard toggle.waitForExistence(timeout: 2) else {

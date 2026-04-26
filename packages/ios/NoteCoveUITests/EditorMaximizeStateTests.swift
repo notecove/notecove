@@ -20,24 +20,36 @@ final class EditorMaximizeStateTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--create-test-data"]
         app.launch()
-        sleep(15)
+        sleep(20)
         return app
     }
 
     private func navigateToFolderSidebar(app: XCUIApplication) {
+        // Strategy 1: If "All Notes and Tasks" nav bar is showing, tap its back button.
         let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
-        if allNotesNavBar.waitForExistence(timeout: 3) {
+        if allNotesNavBar.waitForExistence(timeout: 5) {
             let backButton = allNotesNavBar.buttons.firstMatch
             if backButton.exists && backButton.isHittable {
                 backButton.tap()
-                _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+                sleep(2)
                 return
             }
         }
+        // Strategy 2: look for a "Folders" back button in any navigation bar.
         let foldersButton = app.buttons.matching(NSPredicate(format: "label == 'Folders'")).firstMatch
-        if foldersButton.waitForExistence(timeout: 2) {
+        if foldersButton.waitForExistence(timeout: 2) && foldersButton.isHittable {
             foldersButton.tap()
-            _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+            sleep(2)
+        }
+        // Strategy 3: try any back button in any nav bar.
+        let anyNavBar = app.navigationBars.firstMatch
+        if anyNavBar.waitForExistence(timeout: 2) {
+            let firstButton = anyNavBar.buttons.firstMatch
+            if firstButton.exists && firstButton.isHittable &&
+               firstButton.label != "More" && firstButton.label != "Add" {
+                firstButton.tap()
+                sleep(2)
+            }
         }
     }
 
@@ -54,7 +66,7 @@ final class EditorMaximizeStateTests: XCTestCase {
 
         // Navigate to the Work folder (contains 2 test notes)
         navigateToFolderSidebar(app: app)
-        let workFolder = app.staticTexts["Work"]
+        let workFolder = app.staticTexts["Work"].firstMatch
         guard workFolder.waitForExistence(timeout: 10) else {
             throw XCTSkip("Work folder not found — test data may not have created successfully")
         }
@@ -152,7 +164,7 @@ final class EditorMaximizeStateTests: XCTestCase {
         sleep(2)
 
         // Tap "Test Project Alpha"
-        let alphaCell = app.staticTexts["Test Project Alpha"]
+        let alphaCell = app.staticTexts["Test Project Alpha"].firstMatch
         guard alphaCell.waitForExistence(timeout: 5) else {
             throw XCTSkip("Test Project Alpha not found — test data may not have loaded")
         }
@@ -177,7 +189,7 @@ final class EditorMaximizeStateTests: XCTestCase {
         sleep(1)
 
         // Tap "Test Project Beta"
-        let betaCell = app.staticTexts["Test Project Beta"]
+        let betaCell = app.staticTexts["Test Project Beta"].firstMatch
         guard betaCell.waitForExistence(timeout: 5) else {
             throw XCTSkip("Test Project Beta not found")
         }

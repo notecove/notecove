@@ -44,17 +44,23 @@ final class ProjectTaskE2EUITests: XCTestCase {
 
         // Tap the + button to create a new project
         // The add button in the Projects toolbar uses an SF Symbol "plus" → accessibility label "Add"
+        // Button label changed from "Add" to "Create Project" — try both
+        let createProjectButton = app.navigationBars["Projects"].buttons["Create Project"]
         let addProjectButton = app.navigationBars["Projects"].buttons["Add"]
-        if !addProjectButton.waitForExistence(timeout: 5) {
-            // Fall back to any Add button in any nav bar
-            let fallbackAdd = app.navigationBars.buttons["Add"]
-            guard fallbackAdd.waitForExistence(timeout: 3) else {
-                XCTFail("Add button not found in Projects toolbar")
+        if createProjectButton.waitForExistence(timeout: 5) {
+            createProjectButton.tap()
+        } else if addProjectButton.exists {
+            addProjectButton.tap()
+        } else {
+            // Last-resort fallback: any button labeled "Add" or "Create Project" in any nav bar
+            let fallback = app.navigationBars.buttons.matching(
+                NSPredicate(format: "label == 'Add' OR label == 'Create Project'")
+            ).firstMatch
+            guard fallback.waitForExistence(timeout: 3) else {
+                XCTFail("Add/Create Project button not found in Projects toolbar")
                 return
             }
-            fallbackAdd.tap()
-        } else {
-            addProjectButton.tap()
+            fallback.tap()
         }
 
         // Fill in the project name
@@ -65,23 +71,29 @@ final class ProjectTaskE2EUITests: XCTestCase {
         }
         projectNameField.tap()
         projectNameField.typeText("E2E Test Project")
-        sleep(1) // Let auto-slug generate
 
-        // Tap Create in the nav bar
-        let createProjectButton = app.navigationBars["New Project"].buttons["Create"]
-        guard createProjectButton.waitForExistence(timeout: 3) else {
+        // Wait for slug to auto-generate (ensures isValid=true before tapping Create).
+        // onChange(of: name) is async; tapping Create before slug populates hits a disabled button.
+        // Wait for Create button to become ENABLED (isValid = name + slug non-empty, no error, states non-empty).
+        let createProjectConfirmButton = app.navigationBars["New Project"].buttons["Create"]
+        guard createProjectConfirmButton.waitForExistence(timeout: 10) else {
             XCTFail("Create button not found in New Project nav bar")
             return
         }
-        createProjectButton.tap()
-        sleep(2) // Wait for project to be created and list to refresh
+        // Poll until Create is enabled (slug has auto-generated)
+        let enableDeadline = Date().addingTimeInterval(8)
+        while Date() < enableDeadline && !createProjectConfirmButton.isEnabled {
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        createProjectConfirmButton.tap()
+        sleep(3) // Wait for project to be created and list to refresh (fullSync takes time)
 
         // Tap the newly created project
         // Projects render as Buttons (with accessibilityIdentifier "ProjectCell_{id}") in a SwiftUI List
         let projectCell = app.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "E2E Test Project")
         ).firstMatch
-        guard projectCell.waitForExistence(timeout: 10) else {
+        guard projectCell.waitForExistence(timeout: 20) else {
             XCTFail("Project 'E2E Test Project' not found in Projects list after creation")
             return
         }
@@ -285,16 +297,21 @@ final class ProjectTaskE2EUITests: XCTestCase {
         sleep(1)
 
         // Create a project
+        let createProjectButton2 = app.navigationBars["Projects"].buttons["Create Project"]
         let addProjectButton = app.navigationBars["Projects"].buttons["Add"]
-        if !addProjectButton.waitForExistence(timeout: 5) {
-            let fallbackAdd = app.navigationBars.buttons["Add"]
-            guard fallbackAdd.waitForExistence(timeout: 3) else {
-                XCTFail("Add button not found in Projects toolbar")
+        if createProjectButton2.waitForExistence(timeout: 5) {
+            createProjectButton2.tap()
+        } else if addProjectButton.exists {
+            addProjectButton.tap()
+        } else {
+            let fallback = app.navigationBars.buttons.matching(
+                NSPredicate(format: "label == 'Add' OR label == 'Create Project'")
+            ).firstMatch
+            guard fallback.waitForExistence(timeout: 3) else {
+                XCTFail("Add/Create Project button not found in Projects toolbar")
                 return
             }
-            fallbackAdd.tap()
-        } else {
-            addProjectButton.tap()
+            fallback.tap()
         }
 
         let projectNameField = app.textFields["ProjectNameField"]
@@ -304,21 +321,25 @@ final class ProjectTaskE2EUITests: XCTestCase {
         }
         projectNameField.tap()
         projectNameField.typeText("Reselect Test Project")
-        sleep(1)
 
-        let createProjectButton = app.navigationBars["New Project"].buttons["Create"]
-        guard createProjectButton.waitForExistence(timeout: 3) else {
+        // Wait for Create button to become ENABLED (slug has auto-generated from name)
+        let createProjectConfirmButton2 = app.navigationBars["New Project"].buttons["Create"]
+        guard createProjectConfirmButton2.waitForExistence(timeout: 10) else {
             XCTFail("Create button not found")
             return
         }
-        createProjectButton.tap()
-        sleep(2)
+        let enableDeadline2 = Date().addingTimeInterval(8)
+        while Date() < enableDeadline2 && !createProjectConfirmButton2.isEnabled {
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        createProjectConfirmButton2.tap()
+        sleep(3)
 
         // Tap the project to navigate to the task list
         let projectCell = app.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "Reselect Test Project")
         ).firstMatch
-        guard projectCell.waitForExistence(timeout: 10) else {
+        guard projectCell.waitForExistence(timeout: 20) else {
             XCTFail("Project not found after creation")
             return
         }
@@ -380,16 +401,21 @@ final class ProjectTaskE2EUITests: XCTestCase {
         sleep(1)
 
         // Create a project
-        let addProjectButton = app.navigationBars["Projects"].buttons["Add"]
-        if !addProjectButton.waitForExistence(timeout: 5) {
-            let fallbackAdd = app.navigationBars.buttons["Add"]
-            guard fallbackAdd.waitForExistence(timeout: 3) else {
-                XCTFail("Add button not found in Projects toolbar")
+        let createProjectButton3 = app.navigationBars["Projects"].buttons["Create Project"]
+        let addProjectButton3 = app.navigationBars["Projects"].buttons["Add"]
+        if createProjectButton3.waitForExistence(timeout: 5) {
+            createProjectButton3.tap()
+        } else if addProjectButton3.exists {
+            addProjectButton3.tap()
+        } else {
+            let fallback = app.navigationBars.buttons.matching(
+                NSPredicate(format: "label == 'Add' OR label == 'Create Project'")
+            ).firstMatch
+            guard fallback.waitForExistence(timeout: 3) else {
+                XCTFail("Add/Create Project button not found in Projects toolbar")
                 return
             }
-            fallbackAdd.tap()
-        } else {
-            addProjectButton.tap()
+            fallback.tap()
         }
 
         let projectNameField = app.textFields["ProjectNameField"]
@@ -399,21 +425,25 @@ final class ProjectTaskE2EUITests: XCTestCase {
         }
         projectNameField.tap()
         projectNameField.typeText("State Picker Test Project")
-        sleep(1)
 
-        let createProjectButton = app.navigationBars["New Project"].buttons["Create"]
-        guard createProjectButton.waitForExistence(timeout: 3) else {
+        // Wait for Create button to become ENABLED (slug has auto-generated from name)
+        let createProjectConfirmButton3 = app.navigationBars["New Project"].buttons["Create"]
+        guard createProjectConfirmButton3.waitForExistence(timeout: 10) else {
             XCTFail("Create button not found")
             return
         }
-        createProjectButton.tap()
-        sleep(2)
+        let enableDeadline3 = Date().addingTimeInterval(8)
+        while Date() < enableDeadline3 && !createProjectConfirmButton3.isEnabled {
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        createProjectConfirmButton3.tap()
+        sleep(3)
 
         // Open the project
         let projectCell = app.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] %@", "State Picker Test Project")
         ).firstMatch
-        guard projectCell.waitForExistence(timeout: 10) else {
+        guard projectCell.waitForExistence(timeout: 20) else {
             XCTFail("Project not found after creation")
             return
         }

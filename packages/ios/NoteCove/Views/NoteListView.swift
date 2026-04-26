@@ -11,8 +11,9 @@ struct NoteListView: View {
     @Binding var tagFilters: [String: TagFilterState]
     @State private var notes: [Note] = []
     @State private var searchText = ""
-    @State private var searchResults: [Note] = []  // FTS5 search results
+    @State private var searchResults: [Note] = []  // FTS5 or semantic search results
     @State private var isSearching = false  // True while search is in progress
+    @State private var useSemanticSearch: Bool = (try? DatabaseManager.shared.isSemanticSearchEnabled()) ?? true
     @State private var isLoading = false
     @State private var isRefreshing = false
     @State private var errorMessage: String?
@@ -117,6 +118,7 @@ struct NoteListView: View {
             if isLoading {
                 ProgressView("Loading notes...")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("NoteListView-Loading")
             } else if let error = errorMessage {
                 VStack(spacing: 16) {
                     Image(systemName: "exclamationmark.triangle")
@@ -263,6 +265,7 @@ struct NoteListView: View {
                                     sdNames: storageDirectoryNames
                                 )
                                 .tag(note)
+                                .accessibilityIdentifier("NoteRow-\(note.id)")
                                 .contextMenu {
                                     Button {
                                         togglePinNote(note)
@@ -339,6 +342,8 @@ struct NoteListView: View {
                 }
                 .id(listRefreshTrigger)  // Force full List re-render when trigger changes
                 .listStyle(.plain)
+                .accessibilityIdentifier("NoteListView-List")
+                .accessibilityValue("noteCount:\(displayedFolderItems.count),folder:\(folder?.id ?? "nil")")
                 .sheet(isPresented: $showingMoveSheet) {
                     NavigationStack {
                         FolderPickerView(
@@ -408,6 +413,11 @@ struct NoteListView: View {
                 .onChange(of: searchText) { _, newValue in
                     performSearch(query: newValue)
                 }
+                .onChange(of: useSemanticSearch) { _, _ in
+                    if isInSearchMode {
+                        performSearch(query: searchText)
+                    }
+                }
                 .refreshable {
                     await refreshNotes()
                 }
@@ -465,6 +475,22 @@ struct NoteListView: View {
             Text("Create a project first to add tasks.")
         }
         .toolbar {
+            // Semantic search toggle — visible alongside the search bar when searching
+            if isSearchFocused || isInSearchMode {
+                ToolbarItem(placement: .secondaryAction) {
+                    Button {
+                        useSemanticSearch.toggle()
+                    } label: {
+                        Label(
+                            useSemanticSearch ? "Semantic" : "Keyword",
+                            systemImage: useSemanticSearch ? "sparkle.magnifyingglass" : "magnifyingglass"
+                        )
+                    }
+                    .tint(useSemanticSearch ? .purple : .secondary)
+                    .help(useSemanticSearch ? "Switch to keyword search" : "Switch to semantic search")
+                }
+            }
+
             // Hidden button for Cmd+F keyboard shortcut
             ToolbarItem(placement: .keyboard) {
                 Button(action: { isSearchFocused = true }) {
@@ -621,7 +647,7 @@ struct NoteListView: View {
         return items
     }
 
-    /// Perform FTS5 search with debouncing
+    /// Perform search with debouncing. Routes to semantic or FTS5 based on toggle.
     private func performSearch(query: String) {
         // Cancel any pending search
         searchTask?.cancel()
@@ -637,13 +663,13 @@ struct NoteListView: View {
 
         // Debounce: wait 300ms before searching
         isSearching = true
+        let semanticMode = useSemanticSearch
         searchTask = Task {
             try? await Task.sleep(nanoseconds: 300_000_000)  // 300ms
 
             // Check if cancelled
             guard !Task.isCancelled else { return }
 
-            // Perform FTS5 search
             let dbManager = DatabaseManager.shared
             guard dbManager.isInitialized else {
                 await MainActor.run {
@@ -653,29 +679,56 @@ struct NoteListView: View {
             }
 
             do {
-                let results = try dbManager.searchNotesFullRecords(
-                    query: trimmedQuery,
-                    folderId: folder?.id,
-                    searchDeleted: isViewingRecentlyDeleted
-                )
+                let noteResults: [Note]
+                if semanticMode {
+                    noteResults = try await performSemanticSearch(query: trimmedQuery, dbManager: dbManager)
+                } else {
+                    noteResults = try performFTSSearch(query: trimmedQuery, dbManager: dbManager)
+                }
 
-                // Check if cancelled again after database query
+                // Check if cancelled again after the query
                 guard !Task.isCancelled else { return }
 
                 await MainActor.run {
-                    searchResults = results.map { Note(from: $0) }
+                    searchResults = noteResults
                     isSearching = false
-                    print("[NoteListView] FTS5 search for '\(trimmedQuery)': \(results.count) results")
+                    print("[NoteListView] \(semanticMode ? "Semantic" : "FTS5") search for '\(trimmedQuery)': \(noteResults.count) results")
                 }
             } catch {
                 await MainActor.run {
-                    print("[NoteListView] FTS5 search error: \(error)")
+                    print("[NoteListView] Search error: \(error)")
                     isSearching = false
-                    // On error, fall back to empty results
                     searchResults = []
                 }
             }
         }
+    }
+
+    private func performFTSSearch(query: String, dbManager: DatabaseManager) throws -> [Note] {
+        let records = try dbManager.searchNotesFullRecords(
+            query: query,
+            folderId: folder?.id,
+            searchDeleted: isViewingRecentlyDeleted
+        )
+        return records.map { Note(from: $0) }
+    }
+
+    private func performSemanticSearch(query: String, dbManager: DatabaseManager) async throws -> [Note] {
+        let semanticResults = try await SemanticSearchService.shared.search(
+            query: query,
+            folderId: folder?.id,
+            sdId: sdId
+        )
+        guard !semanticResults.isEmpty else { return [] }
+
+        // Fetch note records in ranked order
+        var notes: [Note] = []
+        for result in semanticResults {
+            if let record = try dbManager.fetchNote(id: result.noteId) {
+                notes.append(Note(from: record))
+            }
+        }
+        return notes
     }
 
     private func startObservingNotes() {

@@ -179,6 +179,28 @@ extension DatabaseManager {
             """)
         }
 
+        // Migration 31: Note section embeddings for semantic search
+        migrator.registerMigration("v31_note_section_embeddings") { db in
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS note_section_embeddings (
+                    id TEXT PRIMARY KEY,
+                    note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+                    sd_id TEXT NOT NULL,
+                    heading TEXT,
+                    heading_id TEXT,
+                    section_index INTEGER NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    model_version TEXT NOT NULL,
+                    embedding BLOB NOT NULL,
+                    embedded_at INTEGER NOT NULL
+                )
+            """)
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_nse_note_id ON note_section_embeddings(note_id)")
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_nse_sd_id ON note_section_embeddings(sd_id)")
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_nse_content_hash ON note_section_embeddings(content_hash)")
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_nse_model_version ON note_section_embeddings(model_version)")
+        }
+
         try migrator.migrate(pool)
     }
 

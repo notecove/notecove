@@ -467,6 +467,15 @@ extension CRDTManager {
                 try db.upsertNote(capturedNoteRecord)
                 print("[CRDTManager] Saved snapshot and metadata for note \(capturedNoteId): '\(capturedTitle)'")
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                // Schedule background embedding indexing for the saved note
+                let contentForIndex = capturedNoteRecord.contentText
+                Task.detached(priority: .background) {
+                    try? await EmbeddingIndexer.shared.indexNote(
+                        id: capturedNoteId,
+                        sdId: capturedNoteRecord.sdId,
+                        content: contentForIndex
+                    )
+                }
             } catch {
                 print("[CRDTManager] saveSnapshotAndUpdateMetadata: failed to update note for \(capturedNoteId): \(error)")
             }

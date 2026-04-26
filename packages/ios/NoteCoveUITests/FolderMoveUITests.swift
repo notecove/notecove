@@ -19,8 +19,10 @@ final class FolderMoveUITests: XCTestCase {
         app.launchArguments = ["--create-test-data"]
         app.launch()
 
-        // Wait for test data to be created and sync to complete
-        sleep(15)
+        // Wait for test data to be created and sync to complete.
+        // The app needs time to: initialize CRDT, run fullSync, create test data,
+        // run a second fullSync, and render the sidebar. 20 seconds is conservative.
+        sleep(20)
 
         // Skip if onboarding appears (no storage directory configured)
         if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
@@ -31,9 +33,10 @@ final class FolderMoveUITests: XCTestCase {
         // Navigate back to the folder sidebar if needed.
         navigateToFolderSidebar(app: app)
 
-        // Wait for "Work" folder to appear in the sidebar
+        // Wait for "Work" folder to appear in the sidebar.
+        // Allow extra time since the sidebar may need to reload after navigation.
         XCTAssertTrue(
-            app.staticTexts["Work"].waitForExistence(timeout: 10),
+            app.staticTexts["Work"].waitForExistence(timeout: 20),
             "Work folder should appear in sidebar"
         )
 
@@ -97,26 +100,37 @@ final class FolderMoveUITests: XCTestCase {
     }
 
     /// On iPhone, the app starts in the note list (detail) view.
-    /// Tap the "Folders" back button to navigate to the sidebar.
+    /// Navigate back to the sidebar so folders are visible.
     private func navigateToFolderSidebar(app: XCUIApplication) {
-        // If "All Notes and Tasks" nav bar is showing, we're in the detail view — go back
+        // Strategy 1: If "All Notes and Tasks" nav bar is showing, tap its back button.
         let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
-        if allNotesNavBar.waitForExistence(timeout: 3) {
+        if allNotesNavBar.waitForExistence(timeout: 5) {
             let backButton = allNotesNavBar.buttons.firstMatch
-            if backButton.exists {
+            if backButton.exists && backButton.isHittable {
                 backButton.tap()
-                // Wait for sidebar to appear (Folders nav bar or folder items)
-                _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+                // On iOS 26, NavigationSplitView sidebar may not use a traditional
+                // "Folders" nav bar. Wait briefly for the transition to complete.
+                sleep(2)
                 return
             }
         }
 
-        // Also check if sidebar is hidden behind a navigation title that isn't "Folders"
-        // Try tapping any back/navigation button that leads to the folder list
+        // Strategy 2: if a "Folders" back button is visible in any nav bar.
         let foldersButton = app.buttons.matching(NSPredicate(format: "label == 'Folders'")).firstMatch
-        if foldersButton.waitForExistence(timeout: 2) {
+        if foldersButton.waitForExistence(timeout: 2) && foldersButton.isHittable {
             foldersButton.tap()
-            _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+            sleep(2)
+        }
+
+        // Strategy 3: if neither worked, try any back button that exists.
+        let anyNavBar = app.navigationBars.firstMatch
+        if anyNavBar.waitForExistence(timeout: 2) {
+            let firstButton = anyNavBar.buttons.firstMatch
+            if firstButton.exists && firstButton.isHittable &&
+               firstButton.label != "More" && firstButton.label != "Add" {
+                firstButton.tap()
+                sleep(2)
+            }
         }
     }
 }

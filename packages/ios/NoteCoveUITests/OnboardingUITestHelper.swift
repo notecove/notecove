@@ -63,11 +63,48 @@ func completeOnboarding(app: XCUIApplication) throws {
     }
     app.buttons["Skip for now"].tap()
 
-    // Wait for main app (Folders nav bar in the sidebar)
-    XCTAssertTrue(
-        app.navigationBars["Folders"].waitForExistence(timeout: 15),
-        "Main app did not appear after onboarding"
-    )
+    // Wait for the main app to appear.
+    //
+    // On iPhone, NavigationSplitView on iOS 26 may show either the sidebar ("Folders"
+    // navigation bar) or a sync-progress overlay first. We accept any of:
+    //   • "Folders" nav bar (sidebar is visible)
+    //   • "All Notes and Tasks" label (detail column visible)
+    //   • "Syncing" text (SyncProgressView overlay — still means onboarding is done)
+    //
+    // We give the app up to 30 seconds to settle into one of these states.
+    let deadline = Date().addingTimeInterval(30)
+    var mainAppVisible = false
+    while Date() < deadline {
+        if app.navigationBars["Folders"].exists {
+            mainAppVisible = true
+            break
+        }
+        if app.staticTexts["All Notes and Tasks"].exists {
+            mainAppVisible = true
+            break
+        }
+        // On iOS 26, the NavigationSplitView sidebar may not expose a "Folders" nav bar
+        // via the accessibility tree; check for the Settings button instead (always in sidebar).
+        if app.buttons["Settings"].exists {
+            mainAppVisible = true
+            break
+        }
+        if app.staticTexts["Syncing your notes and tasks..."].exists {
+            // Sync overlay is showing — onboarding is complete, main app is behind the overlay.
+            // Wait up to 15s for the overlay to auto-dismiss (sync completes for a fresh empty SD).
+            let syncEnd = Date().addingTimeInterval(15)
+            while Date() < syncEnd {
+                if !app.staticTexts["Syncing your notes and tasks..."].exists {
+                    break
+                }
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            mainAppVisible = true
+            break
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+    XCTAssertTrue(mainAppVisible, "Main app did not appear after onboarding")
 }
 
 /// Navigate to the sidebar on iPhone where the split view starts collapsed.

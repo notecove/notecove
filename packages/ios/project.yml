@@ -83,6 +83,9 @@ targets:
       - path: NoteCove/Editor/Resources/ios-editor.html
         type: file
         buildPhase: resources
+      - path: NoteCove/Embeddings/vocab.txt
+        type: file
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCove

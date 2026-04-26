@@ -75,6 +75,29 @@ extension DatabaseManager {
             try db.execute(sql: "DELETE FROM storage_dirs WHERE id = ?", arguments: [id])
         }
     }
+
+    /// Delete all database records associated with a specific SD.
+    /// Used by TestDataSetup to clean up stale data from previous test runs before
+    /// creating fresh test data (avoids accumulation when using a fixed SD GUID).
+    func deleteAllDataForSD(id sdId: String) throws {
+        guard isInitialized else { return }
+        try pool.write { db in
+            // Tasks: tasks table has no sd_id — join via notes to find tasks for this SD.
+            // The ON DELETE CASCADE on tasks.note_id means deleting notes also deletes tasks,
+            // but we delete tasks first to satisfy the FK constraint ordering.
+            try db.execute(sql: "DELETE FROM tasks WHERE note_id IN (SELECT id FROM notes WHERE sd_id = ?)", arguments: [sdId])
+            // Project-related tables
+            try db.execute(sql: "DELETE FROM project_states WHERE project_id IN (SELECT id FROM projects WHERE sd_id = ?)", arguments: [sdId])
+            try db.execute(sql: "DELETE FROM project_types WHERE project_id IN (SELECT id FROM projects WHERE sd_id = ?)", arguments: [sdId])
+            try db.execute(sql: "DELETE FROM projects WHERE sd_id = ?", arguments: [sdId])
+            // Notes and folders
+            try db.execute(sql: "DELETE FROM notes WHERE sd_id = ?", arguments: [sdId])
+            try db.execute(sql: "DELETE FROM folders WHERE sd_id = ?", arguments: [sdId])
+            // Smart folders
+            try db.execute(sql: "DELETE FROM smart_folders WHERE sd_id = ?", arguments: [sdId])
+        }
+        NSLog("[DatabaseManager] Deleted all data for SD: \(sdId)")
+    }
 }
 
 // MARK: - App State Operations
@@ -96,6 +119,16 @@ extension DatabaseManager {
             let record = AppStateRecord(key: key.rawValue, value: value)
             try record.save(db)
         }
+    }
+
+    /// Whether semantic search is enabled. Defaults to true (opt-out model: unset == enabled).
+    func isSemanticSearchEnabled() throws -> Bool {
+        let stored = try getAppState(key: .semanticSearchEnabled)
+        return stored != "false"
+    }
+
+    func setSemanticSearchEnabled(_ enabled: Bool) throws {
+        try setAppState(key: .semanticSearchEnabled, value: enabled ? "true" : "false")
     }
 }
 

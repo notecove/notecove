@@ -147,6 +147,7 @@ struct SettingsView: View {
     @AppStorage("showWordCount") private var showWordCount: Bool = false
     @AppStorage("wordCountIncludeSubfolders") private var wordCountIncludeSubfolders: Bool = false
     @AppStorage("spellcheckEnabled") private var spellcheckEnabled: Bool = true
+    @State private var semanticSearchEnabled: Bool = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
     @ObservedObject private var entitlementService = EntitlementService.shared
@@ -410,6 +411,29 @@ struct SettingsView: View {
                     Text("Swipe left on a storage location to rename or remove it. The active location is used for new notes.")
                 }
 
+                // Search section
+                Section {
+                    Toggle(isOn: $semanticSearchEnabled) {
+                        Label("Semantic Search", systemImage: "sparkle.magnifyingglass")
+                    }
+                    .onChange(of: semanticSearchEnabled) { _, newValue in
+                        do {
+                            try DatabaseManager.shared.setSemanticSearchEnabled(newValue)
+                            if newValue {
+                                Task.detached(priority: .background) {
+                                    try? await EmbeddingIndexer.shared.indexMissingNotes()
+                                }
+                            }
+                        } catch {
+                            print("[SettingsView] Failed to save semantic search setting: \(error)")
+                        }
+                    }
+                } header: {
+                    Text("Search")
+                } footer: {
+                    Text("When enabled, search can find notes by meaning, not just exact words. Requires AI model inference and indexes notes in the background.")
+                }
+
                 // Data section
                 Section {
                     Button(role: .destructive) {
@@ -574,6 +598,7 @@ struct SettingsView: View {
         }
         .onAppear {
             loadUserSettings()
+            semanticSearchEnabled = (try? DatabaseManager.shared.isSemanticSearchEnabled()) ?? true
         }
     }
 

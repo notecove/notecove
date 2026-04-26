@@ -155,6 +155,7 @@ enum AppStateKey: String {
     case username = "username"
     case userHandle = "userHandle"
     case noteScrollPositions = "noteScrollPositions"
+    case semanticSearchEnabled = "semanticSearchEnabled"
 }
 
 // MARK: - Schema Version Record
@@ -808,5 +809,60 @@ struct OEmbedFetchCacheRecord: Codable, FetchableRecord, PersistableRecord {
         case url
         case rawJson = "raw_json"
         case fetchedAt = "fetched_at"
+    }
+}
+
+// MARK: - Note Section Embeddings
+
+struct NoteEmbeddingRecord: Codable, FetchableRecord, PersistableRecord {
+    var id: String
+    var noteId: String
+    var sdId: String
+    var heading: String?
+    var headingId: String?
+    var sectionIndex: Int
+    var contentHash: String
+    var modelVersion: String
+    var embedding: Data
+    var embeddedAt: Int64
+
+    static let databaseTableName = "note_section_embeddings"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case noteId = "note_id"
+        case sdId = "sd_id"
+        case heading
+        case headingId = "heading_id"
+        case sectionIndex = "section_index"
+        case contentHash = "content_hash"
+        case modelVersion = "model_version"
+        case embedding
+        case embeddedAt = "embedded_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id
+        case noteId = "note_id"
+        case sdId = "sd_id"
+        case heading
+        case headingId = "heading_id"
+        case sectionIndex = "section_index"
+        case contentHash = "content_hash"
+        case modelVersion = "model_version"
+        case embedding
+        case embeddedAt = "embedded_at"
+    }
+
+    /// Deserialize the stored BLOB into a [Float] vector.
+    func floatVector() -> [Float] {
+        embedding.withUnsafeBytes { ptr in
+            Array(ptr.bindMemory(to: Float.self))
+        }
+    }
+
+    /// Serialize a [Float] vector into Data for storage.
+    static func data(from vector: [Float]) -> Data {
+        vector.withUnsafeBytes { Data($0) }
     }
 }

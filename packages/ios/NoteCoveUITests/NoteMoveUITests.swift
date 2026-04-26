@@ -28,7 +28,7 @@ final class NoteMoveUITests: XCTestCase {
         app.launchArguments = ["--create-test-data"]
         app.launch()
 
-        sleep(15)
+        sleep(20)
 
         if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
             throw XCTSkip("Test requires a configured storage directory (run on simulator with --create-test-data)")
@@ -37,20 +37,35 @@ final class NoteMoveUITests: XCTestCase {
         navigateToFolderSidebar(app: app)
 
         // Navigate to the Work folder
+        let workText = app.staticTexts["Work"].firstMatch
         XCTAssertTrue(
-            app.staticTexts["Work"].waitForExistence(timeout: 10),
+            workText.waitForExistence(timeout: 20),
             "Work folder should appear in sidebar"
         )
-        app.staticTexts["Work"].tap()
+        workText.tap()
+        sleep(1)  // Let navigation animation start
+
+        // Wait for loading indicator to disappear (NoteListView sets isLoading=true during observation restart)
+        let loadingIndicator = app.otherElements["NoteListView-Loading"]
+        if loadingIndicator.waitForExistence(timeout: 3) {
+            // Loading is happening — wait for it to finish (up to 10 seconds)
+            _ = loadingIndicator.waitForNonExistence(timeout: 10)
+        }
 
         // Wait for the note list to appear — test note should be in Work
-        let noteList = app.collectionViews.firstMatch
-        XCTAssertTrue(noteList.waitForExistence(timeout: 5), "Note list should appear")
+        // Use the accessibility identifier to find the correct collection view
+        let noteList = app.collectionViews["NoteListView-List"]
+        XCTAssertTrue(noteList.waitForExistence(timeout: 10), "Note list should appear")
+
+        // Log the list state for diagnostics (accessibility value encodes noteCount and folder)
+        let listValue = noteList.value as? String ?? "nil"
+        print("[TEST] NoteListView-List accessibilityValue: \(listValue)")
+        print("[TEST] NoteListView-List cells.count (immediate): \(noteList.cells.count)")
 
         let firstCell = noteList.cells.firstMatch
         XCTAssertTrue(
-            firstCell.waitForExistence(timeout: 5),
-            "At least one note must exist in Work folder (created by --create-test-data)"
+            firstCell.waitForExistence(timeout: 15),
+            "At least one note must exist in Work folder. List value=\(listValue)"
         )
 
         // Long-press to open context menu
@@ -86,7 +101,7 @@ final class NoteMoveUITests: XCTestCase {
         app.launchArguments = ["--create-test-data"]
         app.launch()
 
-        sleep(15)
+        sleep(20)
 
         if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
             throw XCTSkip("Test requires a configured storage directory (run on simulator with --create-test-data)")
@@ -95,19 +110,21 @@ final class NoteMoveUITests: XCTestCase {
         navigateToFolderSidebar(app: app)
 
         // Navigate to the Work folder
+        let workText2 = app.staticTexts["Work"].firstMatch
         XCTAssertTrue(
-            app.staticTexts["Work"].waitForExistence(timeout: 10),
+            workText2.waitForExistence(timeout: 20),
             "Work folder should appear in sidebar"
         )
-        app.staticTexts["Work"].tap()
+        workText2.tap()
+        sleep(3)  // Let navigation animation complete and NoteListView load
 
         // Open the first note
-        let noteList = app.collectionViews.firstMatch
-        XCTAssertTrue(noteList.waitForExistence(timeout: 5))
+        let noteList2 = app.collectionViews["NoteListView-List"]
+        XCTAssertTrue(noteList2.waitForExistence(timeout: 10))
 
-        let firstCell = noteList.cells.firstMatch
+        let firstCell = noteList2.cells.firstMatch
         XCTAssertTrue(
-            firstCell.waitForExistence(timeout: 5),
+            firstCell.waitForExistence(timeout: 10),
             "At least one note must exist in Work folder"
         )
         firstCell.tap()
@@ -150,20 +167,22 @@ final class NoteMoveUITests: XCTestCase {
     // MARK: - Helpers
 
     private func navigateToFolderSidebar(app: XCUIApplication) {
+        // Strategy 1: If "All Notes and Tasks" nav bar is showing, tap its back button.
         let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
-        if allNotesNavBar.waitForExistence(timeout: 3) {
+        if allNotesNavBar.waitForExistence(timeout: 5) {
             let backButton = allNotesNavBar.buttons.firstMatch
-            if backButton.exists {
+            if backButton.exists && backButton.isHittable {
                 backButton.tap()
-                _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+                sleep(2)
                 return
             }
         }
 
+        // Strategy 2: look for a "Folders" back button.
         let foldersButton = app.buttons.matching(NSPredicate(format: "label == 'Folders'")).firstMatch
-        if foldersButton.waitForExistence(timeout: 2) {
+        if foldersButton.waitForExistence(timeout: 2) && foldersButton.isHittable {
             foldersButton.tap()
-            _ = app.navigationBars["Folders"].waitForExistence(timeout: 5)
+            sleep(2)
         }
     }
 }

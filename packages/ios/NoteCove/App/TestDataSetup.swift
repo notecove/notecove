@@ -34,8 +34,29 @@ class TestDataSetup {
         // Ensure storage directory is registered (may have been done in AppState.init or not)
         let storageDir: StorageDirectoryInfo
         if let activeDir = StorageDirectoryManager.shared.activeDirectory {
-            log("Found active storage directory: \(activeDir.name)")
+            log("Found active storage directory: \(activeDir.name) (\(activeDir.id))")
             storageDir = activeDir
+
+            // Clean up stale data from previous test runs that used this same SD ID.
+            // Since AppState.init now uses a fixed GUID, the DB may still have old folders,
+            // notes, and projects from prior runs. Delete them so tests start with clean data.
+            let sdId = activeDir.id
+            log("Cleaning up stale DB data for SD: \(sdId)")
+            try? DatabaseManager.shared.deleteAllDataForSD(id: sdId)
+            log("DB cleanup complete for SD: \(sdId)")
+
+            // Also clean up the filesystem test storage so CRDT files don't accumulate.
+            if let sdURL = activeDir.url {
+                for subdir in ["folders", "tasks", "projects", "notes"] {
+                    let subdirURL = sdURL.appendingPathComponent(subdir)
+                    if let files = try? FileManager.default.contentsOfDirectory(atPath: subdirURL.path) {
+                        for file in files {
+                            try? FileManager.default.removeItem(at: subdirURL.appendingPathComponent(file))
+                        }
+                    }
+                }
+                log("Filesystem cleanup complete for: \(sdURL.path)")
+            }
         } else {
             log("No active directory, registering test storage...")
             #if targetEnvironment(simulator)
@@ -84,6 +105,19 @@ class TestDataSetup {
         log("About to call createTestNotes with sdId: \(storageDir.id)")
         try await createTestNotes(sdId: storageDir.id, workFolderId: workFolderId)
         log("createTestNotes completed successfully")
+
+        // Sync newly created notes to the database so they appear in NoteListView.
+        // Notes are created via CRDT (filesystem) but the note list reads from the DB.
+        log("About to run second fullSync to sync notes to DB...")
+        try? await BackgroundSyncService.shared.fullSync()
+        log("Second fullSync completed")
+
+        // Notify UI to reload — post both foldersDidChange and notesDidChange
+        // so both FolderTreeView and NoteListView refresh from the updated DB.
+        NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+        log("Posted foldersDidChange notification")
+        NotificationCenter.default.post(name: .notesDidChange, object: nil)
+        log("Posted notesDidChange notification")
 
         // Write completion marker so the desktop E2E test can verify setup finished.
         // Marker path: <SD>/.e2e/test-data-complete.json
@@ -253,7 +287,9 @@ class TestDataSetup {
             log("  ✅ Wrote type-picker test project IDs to \(idsFile.path)")
         }
 
-        // Trigger sync to populate database
+        // Trigger sync to populate database with newly created projects and tasks.
+        // Note: with the fixed SD GUID and DB cleanup in registerTestStorageDirectorySync(),
+        // fullSync() is now fast because syncItemsForNonActiveSDs() has 0 stale SDs to process.
         log("About to run fullSync...")
         try? await BackgroundSyncService.shared.fullSync()
         log("fullSync completed")
@@ -333,6 +369,21 @@ class TestDataSetup {
 
             let noteId2 = try await noteBridge.createNewNote(folderId: workFolderId)
             log("  ✅ Created note 2 in Work folder (\(noteId2))")
+
+            // Verify notes are in DB immediately after creation
+            if let notesInFolder = try? DatabaseManager.shared.getNotesByFolder(folderId: workFolderId) {
+                log("  🔍 DB check: found \(notesInFolder.count) notes with folder_id=\(workFolderId)")
+                for n in notesInFolder {
+                    log("     note: id=\(n.id), deleted=\(n.deleted), sdId=\(n.sdId), folderId=\(n.folderId ?? "nil")")
+                }
+            } else {
+                log("  ❌ DB check failed: getNotesByFolder threw")
+            }
+
+            // Also check all notes in the SD
+            if let allNotes = try? DatabaseManager.shared.getNotesBySd(sdId: sdId) {
+                log("  🔍 DB check: found \(allNotes.count) total notes for sdId=\(sdId)")
+            }
         } catch {
             log("  ❌ Failed to create test notes: \(error)")
             throw error

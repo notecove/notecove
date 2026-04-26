@@ -38,7 +38,7 @@ struct NoteCoveApp: App {
     }
 
     /// Initialize the database if not already done
-    private static func initializeDatabase() {
+    static func initializeDatabase() {
         let dbManager = DatabaseManager.shared
         guard !dbManager.isInitialized else { return }
 
@@ -93,6 +93,9 @@ struct NoteCoveApp: App {
         do {
             try dbManager.setupDatabase(at: dbURL)
             NSLog("[NoteCoveApp] Database initialized at %@", dbURL.path)
+            Task.detached(priority: .background) {
+                try? await EmbeddingIndexer.shared.indexMissingNotes()
+            }
         } catch {
             NSLog("[NoteCoveApp] Failed to initialize database: %@", error.localizedDescription)
         }
@@ -255,6 +258,15 @@ class AppState: ObservableObject {
             UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
             LegalAcceptanceManager.shared.resetAcceptance()
 
+            // Reset the database pool BEFORE deleting the files.
+            // NoteCoveApp.init() calls initializeDatabase() before AppState.init() runs,
+            // leaving dbPool pointing to the freshly-created DB file. Deleting the file
+            // without closing the pool causes SQLite to retain an open FD on a deleted
+            // (unlinked) file: reads succeed but WAL writes fail with SQLITE_IOERR (10).
+            // Calling reset() here releases the stale pool so a subsequent initializeDatabase()
+            // call will create a fresh pool on the new file.
+            DatabaseManager.shared.reset()
+
             // Delete database at new Application Support location (and sidecars)
             let profileId = ProfileID.shared.id
             let dbURL = NoteCoveApp.databaseURL(profileId: profileId)
@@ -272,6 +284,12 @@ class AppState: ObservableObject {
                 let testSDURL = documentsURL.appendingPathComponent("NoteCove-UITestSD")
                 try? FileManager.default.removeItem(at: testSDURL)
             }
+
+            // Re-initialize the database now that the old file has been deleted.
+            // NoteCoveApp.init() already called initializeDatabase() before AppState.init() ran,
+            // but that pool (and its open FD) was just released by reset() above. We must
+            // create a fresh pool on a fresh file before any DB access occurs.
+            NoteCoveApp.initializeDatabase()
         }
 
         if shouldCreateTestData {
@@ -329,8 +347,20 @@ class AppState: ObservableObject {
 
         NSLog("[AppState] Created test storage directories at: \(testStorageURL.path)")
 
-        // Register directory using test helper
-        let guid = UUID().uuidString
+        // Remove all previously registered test SDs from the database so that
+        // syncItemsForNonActiveSDs() does not iterate over accumulated stale entries.
+        // Each test run registers a fresh SD; without cleanup the non-active-SD sync
+        // grows linearly with the number of runs, making fullSync very slow.
+        if let oldRecords = try? DatabaseManager.shared.fetchStorageDirs() {
+            for record in oldRecords {
+                try? DatabaseManager.shared.deleteStorageDir(id: record.id)
+            }
+            NSLog("[AppState] Removed \(oldRecords.count) stale test SD records from DB")
+        }
+
+        // Use a fixed well-known GUID for the test SD. This prevents accumulation
+        // in the database and ensures the SD is always found at the same path.
+        let guid = "00000000-TEST-0000-0000-000000000001"
         NSLog("[AppState] Registering test directory with ID: \(guid)")
         StorageDirectoryManager.shared.registerTestDirectory(
             at: testStorageURL,
