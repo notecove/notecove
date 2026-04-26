@@ -6,6 +6,9 @@
  *
  * Also shows a "Similar Items" section powered by semantic embeddings
  * (only visible when semantic search is enabled and the note has been indexed).
+ *
+ * Each item shows its folder breadcrumb (SD Name / Folder / Subfolder) so notes
+ * with non-unique titles (e.g. multiple "Prompt" notes) can be distinguished.
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
@@ -24,10 +27,14 @@ import {
   AutoAwesome as SimilarIcon,
 } from '@mui/icons-material';
 import type { BacklinkListItem } from '../../types/electron';
+import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
+import { getFolderPathForNote } from '@notecove/shared';
 
 type SimilarNoteResult = {
   noteId: string;
   title: string;
+  sdId: string;
+  folderId: string | null;
   heading: string | null;
   distance: number;
   inboundLinkCount: number;
@@ -56,6 +63,8 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
 
   const [similarNotes, setSimilarNotes] = useState<SimilarNoteResult[]>([]);
   const [similarLoading, setSimilarLoading] = useState(false);
+
+  const { getAllFolders, getSdName } = useStorageDirectories();
 
   const loadBacklinks = useCallback(async () => {
     if (!noteId) {
@@ -117,6 +126,13 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
     }
   };
 
+  const folders = getAllFolders();
+
+  const getBreadcrumb = (sdId: string, folderId: string | null): string | null => {
+    const sdName = getSdName(sdId);
+    return getFolderPathForNote(folderId, sdName, folders);
+  };
+
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -164,65 +180,77 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
               </Typography>
             </Box>
           ) : (
-            backlinks.map((item) => (
-              <Box
-                key={item.id}
-                onClick={() => handleItemClick(item)}
-                sx={{
-                  p: 1.5,
-                  mb: 0.5,
-                  borderRadius: 1,
-                  cursor: 'pointer',
-                  '&:hover': {
-                    backgroundColor: 'action.hover',
-                  },
-                }}
-              >
-                {/* Task slug chip */}
-                {item.task && (
-                  <Chip
-                    label={item.task.slug}
-                    size="small"
-                    sx={{
-                      height: 18,
-                      fontSize: '0.7rem',
-                      fontWeight: 600,
-                      backgroundColor: item.task.stateColor,
-                      color: '#fff',
-                      mb: 0.5,
-                      mr: 0.5,
-                    }}
-                  />
-                )}
-                <Typography
-                  variant="body2"
-                  fontWeight={500}
+            backlinks.map((item) => {
+              const breadcrumb = getBreadcrumb(item.sdId, item.folderId);
+              return (
+                <Box
+                  key={item.id}
+                  onClick={() => handleItemClick(item)}
                   sx={{
-                    display: item.task ? 'inline' : 'block',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    p: 1.5,
+                    mb: 0.5,
+                    borderRadius: 1,
+                    cursor: 'pointer',
+                    '&:hover': {
+                      backgroundColor: 'action.hover',
+                    },
                   }}
                 >
-                  {item.title}
-                </Typography>
-                {!item.task && item.contentPreview && (
+                  {/* Task slug chip */}
+                  {item.task && (
+                    <Chip
+                      label={item.task.slug}
+                      size="small"
+                      sx={{
+                        height: 18,
+                        fontSize: '0.7rem',
+                        fontWeight: 600,
+                        backgroundColor: item.task.stateColor,
+                        color: '#fff',
+                        mb: 0.5,
+                        mr: 0.5,
+                      }}
+                    />
+                  )}
                   <Typography
-                    variant="caption"
-                    color="text.secondary"
+                    variant="body2"
+                    fontWeight={500}
                     sx={{
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
+                      display: item.task ? 'inline' : 'block',
                       overflow: 'hidden',
-                      mt: 0.25,
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
                     }}
                   >
-                    {item.contentPreview}
+                    {item.title}
                   </Typography>
-                )}
-              </Box>
-            ))
+                  {breadcrumb && (
+                    <Typography
+                      variant="caption"
+                      color="text.disabled"
+                      sx={{ display: 'block', mt: 0.25 }}
+                    >
+                      {breadcrumb}
+                    </Typography>
+                  )}
+                  {!item.task && item.contentPreview && (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        mt: 0.25,
+                      }}
+                    >
+                      {item.contentPreview}
+                    </Typography>
+                  )}
+                </Box>
+              );
+            })
           )}
         </Box>
 
@@ -260,75 +288,87 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                     <CircularProgress size={20} />
                   </Box>
                 ) : (
-                  filteredSimilar.map((item) => (
-                    <Tooltip
-                      key={item.noteId}
-                      title={
-                        item.inboundLinkCount > 0
-                          ? `${item.inboundLinkCount} note${item.inboundLinkCount > 1 ? 's' : ''} link here`
-                          : undefined
-                      }
-                      placement="left"
-                    >
-                      <Box
-                        onClick={() =>
-                          item.task ? onTaskClick(item.noteId) : onNavigateToNote(item.noteId)
+                  filteredSimilar.map((item) => {
+                    const breadcrumb = getBreadcrumb(item.sdId, item.folderId);
+                    return (
+                      <Tooltip
+                        key={item.noteId}
+                        title={
+                          item.inboundLinkCount > 0
+                            ? `${item.inboundLinkCount} note${item.inboundLinkCount > 1 ? 's' : ''} link here`
+                            : undefined
                         }
-                        sx={{
-                          p: 1.5,
-                          mb: 0.5,
-                          borderRadius: 1,
-                          cursor: 'pointer',
-                          overflow: 'hidden',
-                          '&:hover': { backgroundColor: 'action.hover' },
-                        }}
+                        placement="left"
                       >
-                        {item.task && (
-                          <Chip
-                            label={item.task.slug}
-                            size="small"
-                            sx={{
-                              height: 18,
-                              fontSize: '0.7rem',
-                              fontWeight: 600,
-                              backgroundColor: item.task.stateColor,
-                              color: '#fff',
-                              mb: 0.5,
-                              mr: 0.5,
-                            }}
-                          />
-                        )}
-                        <Typography
-                          variant="body2"
-                          fontWeight={500}
+                        <Box
+                          onClick={() =>
+                            item.task ? onTaskClick(item.noteId) : onNavigateToNote(item.noteId)
+                          }
                           sx={{
-                            display: item.task ? 'inline' : 'block',
+                            p: 1.5,
+                            mb: 0.5,
+                            borderRadius: 1,
+                            cursor: 'pointer',
                             overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                            maxWidth: '100%',
+                            '&:hover': { backgroundColor: 'action.hover' },
                           }}
                         >
-                          {item.title || 'Untitled'}
-                        </Typography>
-                        {item.heading && (
+                          {item.task && (
+                            <Chip
+                              label={item.task.slug}
+                              size="small"
+                              sx={{
+                                height: 18,
+                                fontSize: '0.7rem',
+                                fontWeight: 600,
+                                backgroundColor: item.task.stateColor,
+                                color: '#fff',
+                                mb: 0.5,
+                                mr: 0.5,
+                              }}
+                            />
+                          )}
                           <Typography
-                            variant="caption"
-                            color="text.secondary"
+                            variant="body2"
+                            fontWeight={500}
                             sx={{
-                              display: 'block',
+                              display: item.task ? 'inline' : 'block',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
-                              mt: 0.25,
+                              maxWidth: '100%',
                             }}
                           >
-                            § {item.heading}
+                            {item.title || 'Untitled'}
                           </Typography>
-                        )}
-                      </Box>
-                    </Tooltip>
-                  ))
+                          {breadcrumb && (
+                            <Typography
+                              variant="caption"
+                              color="text.disabled"
+                              sx={{ display: 'block', mt: 0.25 }}
+                            >
+                              {breadcrumb}
+                            </Typography>
+                          )}
+                          {item.heading && (
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{
+                                display: 'block',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                mt: 0.25,
+                              }}
+                            >
+                              § {item.heading}
+                            </Typography>
+                          )}
+                        </Box>
+                      </Tooltip>
+                    );
+                  })
                 )}
               </Box>
             </>

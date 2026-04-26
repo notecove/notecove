@@ -1,7 +1,5 @@
 /**
  * BacklinksPanel Component Tests
- *
- * TDD RED phase: Tests written before component implementation.
  */
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -9,19 +7,36 @@ import '@testing-library/jest-dom';
 import { BacklinksPanel } from '../BacklinksPanel';
 import type { BacklinkListItem } from '../../../types/electron';
 
+// ---- StorageDirectoryContext mock -----------------------------------------------
+
+const mockGetAllFolders = jest.fn();
+const mockGetSdName = jest.fn();
+
+jest.mock('../../../contexts/StorageDirectoryContext', () => ({
+  useStorageDirectories: () => ({
+    getAllFolders: mockGetAllFolders,
+    getSdName: mockGetSdName,
+  }),
+}));
+
 // ---- electronAPI mock -------------------------------------------------------
 
 const mockGetBacklinksEnriched = jest.fn();
+const mockGetSimilarNotes = jest.fn();
 
 const mockElectronAPI = {
   link: {
     getBacklinksEnriched: mockGetBacklinksEnriched,
+    getSimilarNotes: mockGetSimilarNotes,
   },
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
   (window as any).electronAPI = mockElectronAPI;
+  mockGetSimilarNotes.mockResolvedValue([]);
+  mockGetAllFolders.mockReturnValue([]);
+  mockGetSdName.mockReturnValue(undefined);
 });
 
 // ---- Test fixtures ----------------------------------------------------------
@@ -36,6 +51,19 @@ const noteBacklink: BacklinkListItem = {
   deleted: false,
   pinned: false,
   contentPreview: 'This note links to the current note with some preview text',
+  contentText: 'Full text content',
+};
+
+const rootNoteBacklink: BacklinkListItem = {
+  id: 'note-root',
+  title: 'Root Note',
+  sdId: 'sd-1',
+  folderId: null,
+  created: 1700000000000,
+  modified: 1700000000000,
+  deleted: false,
+  pinned: false,
+  contentPreview: 'Root-level note content',
   contentText: 'Full text content',
 };
 
@@ -57,6 +85,11 @@ const taskBacklink: BacklinkListItem = {
     stateColor: '#22C55E',
   },
 };
+
+const testFolders = [
+  { id: 'folder-parent', name: 'Work', parentId: null, sdId: 'sd-1' },
+  { id: 'folder-1', name: 'Projects', parentId: 'folder-parent', sdId: 'sd-1' },
+];
 
 // ---- Tests ------------------------------------------------------------------
 
@@ -228,5 +261,137 @@ describe('BacklinksPanel', () => {
     });
     // Count chip should not be present
     expect(screen.queryByText('0')).not.toBeInTheDocument();
+  });
+
+  // ---- Breadcrumb tests ------------------------------------------------------
+
+  describe('folder breadcrumbs', () => {
+    it('shows folder breadcrumb with SD name for in-folder note backlink', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([noteBacklink]);
+      mockGetAllFolders.mockReturnValue(testFolders);
+      mockGetSdName.mockImplementation((sdId: string) =>
+        sdId === 'sd-1' ? 'My Notes' : undefined
+      );
+
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('My First Note')).toBeInTheDocument();
+      });
+
+      // Breadcrumb: SD name + folder path
+      expect(screen.getByText('My Notes / Work / Projects')).toBeInTheDocument();
+    });
+
+    it('shows SD name only for root-level note backlink', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([rootNoteBacklink]);
+      mockGetAllFolders.mockReturnValue([]);
+      mockGetSdName.mockImplementation((sdId: string) =>
+        sdId === 'sd-1' ? 'My Notes' : undefined
+      );
+
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Root Note')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('My Notes')).toBeInTheDocument();
+    });
+
+    it('shows no breadcrumb when folderId is null and no SD name', async () => {
+      const noSdNote: BacklinkListItem = { ...rootNoteBacklink, sdId: 'unknown-sd' };
+      mockGetBacklinksEnriched.mockResolvedValue([noSdNote]);
+      mockGetAllFolders.mockReturnValue([]);
+      mockGetSdName.mockReturnValue(undefined);
+
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Root Note')).toBeInTheDocument();
+      });
+
+      // No breadcrumb should render
+      expect(screen.queryByText('My Notes')).not.toBeInTheDocument();
+    });
+
+    it('shows folder breadcrumb for task backlinks', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([taskBacklink]);
+      mockGetAllFolders.mockReturnValue(testFolders);
+      mockGetSdName.mockImplementation((sdId: string) =>
+        sdId === 'sd-1' ? 'My Notes' : undefined
+      );
+
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Fix the login bug')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('My Notes / Work / Projects')).toBeInTheDocument();
+    });
+
+    it('shows folder breadcrumb in Similar Items section', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([]);
+      mockGetSimilarNotes.mockResolvedValue([
+        {
+          noteId: 'similar-1',
+          title: 'Similar Note',
+          sdId: 'sd-1',
+          folderId: 'folder-1',
+          heading: null,
+          distance: 0.2,
+          inboundLinkCount: 0,
+          score: 0.8,
+        },
+      ]);
+      mockGetAllFolders.mockReturnValue(testFolders);
+      mockGetSdName.mockImplementation((sdId: string) =>
+        sdId === 'sd-1' ? 'My Notes' : undefined
+      );
+
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Similar Note')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('My Notes / Work / Projects')).toBeInTheDocument();
+    });
   });
 });
