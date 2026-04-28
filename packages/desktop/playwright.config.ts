@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // Retry flaky tests - 2 retries in CI, 1 locally for stability tracking
   retries: process.env.CI ? 2 : 1,
-  workers: process.env.CI ? 2 : 4, // Use 4 workers locally, 2 in CI for stability
+  workers: process.env.CI ? 3 : 4, // Use 4 workers locally, 2 in CI for stability
   // Use multiple reporters: list for console output, stability for metrics
   reporter: [['list'], ['./e2e/utils/stability-reporter.ts']],
   use: {

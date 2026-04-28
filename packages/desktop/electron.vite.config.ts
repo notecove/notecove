@@ -143,10 +143,25 @@ export default defineConfig({
     define: {
       __BUILD_INFO__: JSON.stringify(buildInfo),
     },
-    plugins: [externalizeDepsPlugin({ exclude: ['bonjour-service'] })],
+    // electron-builder 26.x has a pnpm dep-traversal bug that silently drops
+    // some transitive deps from the asar (e.g. chokidar→is-extglob,
+    // electron-updater→debug→ms, markdown-it→mdurl). Bundling these inline
+    // sidesteps the broken require chain. Native modules stay external —
+    // they can't be bundled because their .node binaries live in
+    // app.asar.unpacked.
+    plugins: [
+      externalizeDepsPlugin({
+        exclude: ['bonjour-service', 'chokidar', 'electron-updater'],
+      }),
+    ],
     build: {
       outDir: 'dist-electron/main',
       rollupOptions: {
+        // Force-external native modules and chokidar's optional fsevents
+        // (its .node binary can't be bundled — would load via dlopen with the
+        // wrong arch slice). All other transitives reached from the bundled
+        // entries get inlined.
+        external: ['fsevents'],
         input: {
           // Use bootstrap as entry point to fix cwd issues on macOS Finder launch
           index: resolve(__dirname, 'src/main/bootstrap.ts'),
