@@ -16,9 +16,11 @@
     // for users without a separate Node.js install. Revisit when a standalone
     // CLI binary (e.g. Bun compile) is available.
     "runAsNode": true,
-    // Safe: NoteCove has zero cookie usage (no session.cookies, no document.cookie).
-    // Enables encryption as defense-in-depth if cookies are ever introduced.
-    "enableCookieEncryption": true,
+    // Disabled: NoteCove uses zero cookies (no session.cookies, no document.cookie),
+    // and enabling cookie encryption causes Electron to prompt for macOS Keychain
+    // access on first launch — hostile UX for zero security benefit today.
+    // Re-enable if cookies are ever introduced (e.g. for auth or oembed iframes).
+    "enableCookieEncryption": false,
     // Prevents NODE_OPTIONS environment variable from injecting arbitrary code.
     "enableNodeOptionsEnvironmentVariable": false,
     // Prevents --inspect/--debug flags from opening a TCP debugging port (RCE vector).
