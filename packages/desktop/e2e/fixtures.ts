@@ -72,13 +72,22 @@ async function launchElectronClean(
 
 /** Close an Electron app with a timeout to prevent hanging */
 async function closeAppWithTimeout(app: ElectronApplication, timeoutMs = 5000): Promise<void> {
+  // app.process() accesses Playwright internals that are cleaned up when the app closes.
+  // If the test already called app.close() directly, this throws — catch it and skip.
+  let proc: ReturnType<typeof app.process> | undefined;
+  try {
+    proc = app.process();
+  } catch {
+    // App already closed/disconnected — nothing to kill
+  }
   try {
     await Promise.race([
       app.close(),
       new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), timeoutMs)),
     ]);
   } catch {
-    // Ignore close errors
+    // Force-kill the process so it doesn't linger and exhaust resources over a long CI run.
+    proc?.kill('SIGKILL');
   }
 }
 
@@ -173,7 +182,7 @@ export const test = base.extend<TestFixtures>({
     const app = await electron.launch({
       args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
       env,
-      timeout: 60000,
+      timeout: 90000,
     });
 
     await use(app);
@@ -183,7 +192,7 @@ export const test = base.extend<TestFixtures>({
   },
 
   page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow({ timeout: 60000 });
+    const page = await electronApp.firstWindow({ timeout: 90000 });
     await use(page);
   },
 
@@ -223,7 +232,7 @@ export const test = base.extend<TestFixtures>({
         timeout: options.timeout ?? 60000,
       });
 
-      const window = await app.firstWindow();
+      const window = await app.firstWindow({ timeout: 90000 });
       const instance: ElectronInstance = { app, window, userDataDir };
       instances.push({ ...instance, _skipCleanup: isReusingDir });
       return instance;

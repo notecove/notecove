@@ -62,7 +62,7 @@ export async function launchDesktopInstance(
       NODE_ENV: 'test',
       E2E_SUPPRESS_STARTUP_TIPS: '1',
     },
-    timeout: 60000,
+    timeout: 90000,
   });
 
   app.on('console', (msg) => {

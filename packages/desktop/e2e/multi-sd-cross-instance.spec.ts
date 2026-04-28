@@ -35,12 +35,40 @@ async function waitForSettingsClosed(page: Page): Promise<void> {
   await expect(page.getByLabel('Settings', { exact: true })).not.toBeVisible({ timeout: 10000 });
 }
 
+/**
+ * Close the Settings dialog robustly. Under CI load, pressing Escape immediately
+ * after the nested Add Storage Space dialog closes can race with MUI's transition
+ * and miss. Click the close button instead — it's deterministic.
+ */
+async function closeSettingsDialog(page: Page): Promise<void> {
+  // Make sure any nested dialog (Add Storage Space) has fully unmounted first.
+  // Otherwise the inner dialog's focus trap can swallow our click.
+  await expect(page.getByRole('dialog', { name: 'Add Storage Space' })).not.toBeVisible({
+    timeout: 10000,
+  });
+
+  const settingsDialog = page.getByLabel('Settings', { exact: true });
+  // The Settings dialog has two close affordances: an X IconButton with
+  // aria-label="close" (lowercase) in the title, and a "Close" text Button
+  // in the actions row. Use exact: true on the lowercase name to target the
+  // icon button unambiguously — case-sensitive match avoids matching "Close".
+  const closeButton = settingsDialog.getByRole('button', { name: 'close', exact: true });
+  await closeButton.click({ timeout: 10000 });
+  await waitForSettingsClosed(page);
+}
+
 /** Wait for the Add Storage Space dialog to open (nested inside Settings) */
 async function waitForAddSpaceDialog(page: Page): Promise<void> {
   await expect(page.getByRole('dialog', { name: 'Add Storage Space' })).toBeVisible({
     timeout: 10000,
   });
 }
+
+// Each test launches multiple Electron instances and walks through several
+// settings dialogs. The 90s global default isn't enough under CI load.
+// (The trailing `, 180000` arg passed to each test() call below is silently
+// ignored by Playwright, so set it here at the describe level instead.)
+test.describe.configure({ timeout: 180000 });
 
 test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
   let testStorageDir2: string;
@@ -106,8 +134,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton.click();
       await inst1.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst1.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst1.window);
+      await closeSettingsDialog(inst1.window);
 
       // In instance 2, also add the same SD path
       console.log('[Test] Adding same SD in instance 2...');
@@ -129,8 +156,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton2.click();
       await inst2.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst2.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst2.window);
+      await closeSettingsDialog(inst2.window);
 
       // In instance 1, select the second SD by clicking on it
       console.log('[Test] Selecting', sdName, 'in instance 1...');
@@ -210,8 +236,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton.click();
       await inst1.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst1.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst1.window);
+      await closeSettingsDialog(inst1.window);
 
       // In instance 2, also add the same SD path
       console.log('[Test] Adding same SD in instance 2...');
@@ -233,8 +258,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton2.click();
       await inst2.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst2.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst2.window);
+      await closeSettingsDialog(inst2.window);
 
       // In instance 1, select Personal SD
       console.log('[Test] Selecting', sdName, 'in instance 1...');
@@ -318,8 +342,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton.click();
       await inst1.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst1.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst1.window);
+      await closeSettingsDialog(inst1.window);
 
       // In instance 2, also add the same SD path
       console.log('[Test] Adding same SD in instance 2...');
@@ -341,8 +364,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton2.click();
       await inst2.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst2.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst2.window);
+      await closeSettingsDialog(inst2.window);
 
       // In instance 1, select Projects SD
       console.log('[Test] Selecting', sdName, 'in instance 1...');
@@ -469,8 +491,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton.click();
       await inst1.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst1.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst1.window);
+      await closeSettingsDialog(inst1.window);
 
       // Select the new SD in instance 1
       console.log('[Test] Selecting', sdName, 'in instance 1...');
@@ -518,8 +539,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton2.click();
       await inst2.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst2.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst2.window);
+      await closeSettingsDialog(inst2.window);
 
       // Select the new SD in instance 2
       console.log('[Test] Selecting', sdName, 'in instance 2...');
@@ -577,8 +597,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton.click();
       await inst1.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst1.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst1.window);
+      await closeSettingsDialog(inst1.window);
 
       // Select the new SD in instance 1
       console.log('[Test] Selecting', sdName, 'in instance 1...');
@@ -649,8 +668,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton.click();
       await inst1.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst1.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst1.window);
+      await closeSettingsDialog(inst1.window);
 
       // Select the new SD and create a note
       console.log('[Test] Selecting new SD and creating note...');
@@ -742,8 +760,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton.click();
       await inst1.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst1.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst1.window);
+      await closeSettingsDialog(inst1.window);
 
       // Select the new SD and create a note
       console.log('[Test] Creating note in new SD...');
@@ -790,8 +807,7 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       await dialogAddButton2.click();
       await inst2.window.waitForTimeout(SD_INIT_SETTLE);
 
-      await inst2.window.keyboard.press('Escape');
-      await waitForSettingsClosed(inst2.window);
+      await closeSettingsDialog(inst2.window);
 
       // Select the new SD in instance 2
       console.log('[Test] Selecting new SD in instance 2...');

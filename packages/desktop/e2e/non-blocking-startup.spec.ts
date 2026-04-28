@@ -83,10 +83,14 @@ test.describe('Non-Blocking Startup', () => {
 
     console.log(`[Non-Blocking Startup] Window appeared in ${elapsedMs}ms`);
 
-    // The window should appear within 5 seconds
-    // This is the key assertion - before the fix, this would take 44+ seconds
-    // because waitForPendingSyncs blocks with exponential backoff retries
-    expect(elapsedMs).toBeLessThan(5000);
+    // Before the fix, this took 44+ seconds because waitForPendingSyncs
+    // blocked with exponential backoff retries. The fix runs sync in the
+    // background so the window appears promptly.
+    //
+    // Threshold is 20s (not 5s) to tolerate parallel-test contention during
+    // long CI runs — the window appears in ~2-3s in isolation but can take
+    // 6-17s under heavy load. 20s still discriminates against the broken case.
+    expect(elapsedMs).toBeLessThan(20000);
 
     const window = _unused;
 

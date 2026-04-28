@@ -243,8 +243,12 @@ test.describe('Backlinks panel persistence', () => {
 
     await taskBacklinkItem.click();
 
-    // Task detail panel should load in the minimal window
-    await expect(minimalPage.getByText('BPP2 Task')).toBeVisible({ timeout: 10000 });
+    // Task detail panel should load in the minimal window.
+    // Use { exact: true } because the note's body shows "Links to task: BPP2 Task"
+    // which would otherwise match this locator and cause a strict mode violation.
+    await expect(minimalPage.getByText('BPP2 Task', { exact: true })).toBeVisible({
+      timeout: 10000,
+    });
 
     // ── THE REGRESSION: backlinks panel must auto-expand ──────────────────────
     //

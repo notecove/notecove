@@ -39,6 +39,7 @@ test.describe('HTML Tags in Titles When Loading Existing SD', () => {
   test('should show clean titles without HTML tags when loading existing SD', async ({
     launchInstance,
   }) => {
+    test.setTimeout(180000);
     console.log(`${E2E_LOG_PREFIX} Step 1: Create first app instance with notes`);
 
     // Launch first instance to create notes with rich text

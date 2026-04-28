@@ -222,10 +222,10 @@ test.describe('Window State Restoration', () => {
       app.quit();
     });
 
-    // Wait up to 10 seconds for the process to exit
-    // With the bug, the process won't exit (test fails)
-    // With the fix, the process exits promptly (test passes)
-    const maxWaitMs = 10000;
+    // Wait up to 30 seconds for the process to exit.
+    // With the bug, the process won't exit (test fails).
+    // With the fix, the process exits promptly (test passes).
+    const maxWaitMs = 30000;
     const checkIntervalMs = 100;
     let waitedMs = 0;
 

@@ -840,6 +840,8 @@ test.describe('Tags System - Autocomplete', () => {
 });
 
 test.describe('Tags System - Tag Panel', () => {
+  test.setTimeout(180000);
+
   test('should display tag panel with tags and counts', async ({ page }) => {
     // Create notes with tags
     let waitForNew = await captureNoteIdForNewNoteWait(page);

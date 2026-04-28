@@ -1355,19 +1355,25 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         const firstLine = editor.state.doc.firstChild;
         if (firstLine) {
           const titleText = firstLine.textContent.trim();
-          let text = '';
-          editor.state.doc.descendants((node) => {
-            if (node.isText) {
-              text += node.text ?? '';
-            } else if (node.isBlock && text.length > 0 && !text.endsWith('\n')) {
-              text += '\n';
-            }
-            return true;
-          });
-          console.log(
-            `[TipTapEditor] Unmount: Saving note ${noteId} with title: "${titleText || 'Untitled'}"`
-          );
-          onTitleChange(noteId, titleText || 'Untitled', text.trim());
+          // Skip save when editor is in empty/transitional state to prevent corrupting
+          // the note title with "Untitled" during note switches (key= prop causes remount).
+          if (titleText) {
+            let text = '';
+            editor.state.doc.descendants((node) => {
+              if (node.isText) {
+                text += node.text ?? '';
+              } else if (node.isBlock && text.length > 0 && !text.endsWith('\n')) {
+                text += '\n';
+              }
+              return true;
+            });
+            console.log(`[TipTapEditor] Unmount: Saving note ${noteId} with title: "${titleText}"`);
+            onTitleChange(noteId, titleText, text.trim());
+          } else {
+            console.log(
+              `[TipTapEditor] Unmount: Skipping save for note ${noteId} - empty title (transitional state)`
+            );
+          }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps -- isLoadingRef.current is intentionally read at cleanup time
       } else if (noteId && isLoadingRef.current) {

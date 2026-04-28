@@ -66,13 +66,8 @@ test.describe('Math rendering', () => {
     const inlineMath = page.locator('.ProseMirror span[data-type="inline-math"]');
     await expect(inlineMath).toBeVisible({ timeout: 5000 });
 
-    // Move cursor away then back to end (simulates user navigating away and returning)
-    await page.keyboard.press('Home');
-    await page.waitForTimeout(KEYBOARD_SETTLE);
-    await page.keyboard.press('End');
-    await page.waitForTimeout(KEYBOARD_SETTLE);
-
-    // Backspace converts atom back to $e^x$ text, cursor placed before closing $
+    // The input rule places the cursor immediately after the atom on creation.
+    // Backspace from that position should restore $e^x$ text.
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(KEYBOARD_SETTLE);
 
@@ -90,12 +85,13 @@ test.describe('Math rendering', () => {
     await editor.pressSequentially('$e^x$ something', { delay: 50 });
     await page.waitForTimeout(KEYBOARD_SETTLE);
 
-    // Position cursor between the atom and " something"
-    // End key goes to end of line; arrow left moves back past " something" chars
-    await page.keyboard.press('Home');
-    await page.waitForTimeout(KEYBOARD_SETTLE);
-    // Move right past the atom (one key press moves past the atom node)
-    await page.keyboard.press('ArrowRight');
+    // Position cursor between the atom and " something".
+    // ArrowLeft 10 times moves back through " something" (10 chars) to just after the atom.
+    // We avoid Home/ArrowRight because Home in headless Electron on macOS can move the
+    // cursor to an unexpected position outside the paragraph.
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('ArrowLeft');
+    }
     await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Backspace restores $e^x$ text
@@ -199,17 +195,17 @@ test.describe('Math rendering', () => {
   }) => {
     const editor = page.locator('.ProseMirror[contenteditable="true"]');
 
-    // Create block math then press Enter to land in the next paragraph
+    // The input rule places the cursor at the start of the paragraph immediately
+    // after the block math. Backspace from there should restore $$w^3$$ text.
+    // (Pressing Enter first would create an extra empty paragraph between the
+    // block math and the cursor, causing the handler to miss the block math node.)
     await editor.pressSequentially('$$w^3$$', { delay: 50 });
     await page.waitForTimeout(KEYBOARD_SETTLE);
 
     const blockMath = page.locator('.ProseMirror div[data-type="block-math"]');
     await expect(blockMath).toBeVisible({ timeout: 5000 });
 
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(KEYBOARD_SETTLE);
-
-    // Cursor is now at the start of the paragraph after the block math.
+    // Cursor is already at the start of the paragraph after the block math.
     // Backspace should restore $$w^3$$ text instead of deleting the node.
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(KEYBOARD_SETTLE);

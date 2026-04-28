@@ -224,7 +224,7 @@ async function waitForWindowSyncComplete(
  * Helper to get the first window with a longer timeout.
  * The default firstWindow() timeout is 30 seconds, which can be flaky on slower machines.
  */
-export async function getFirstWindow(app: ElectronApplication, timeoutMs = 60000): Promise<Page> {
+export async function getFirstWindow(app: ElectronApplication, timeoutMs = 90000): Promise<Page> {
   return app.waitForEvent('window', { timeout: timeoutMs });
 }
 
