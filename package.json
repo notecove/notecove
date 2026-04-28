@@ -5,7 +5,7 @@
   "description": "Cross-platform notes application with offline-first CRDT synchronization",
   "author": "NoteCove Contributors",
   "license": "UNLICENSED",
-  "packageManager": "pnpm@10.19.0",
+  "packageManager": "pnpm@10.33.2",
   "engines": {
     "node": ">=18.0.0",
     "pnpm": ">=8.0.0"

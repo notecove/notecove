@@ -19,7 +19,7 @@ jest.mock('keytar', () => ({
 }));
 
 import * as keytar from 'keytar';
-const mockKeytar = keytar as jest.Mocked<typeof keytar>;
+const mockKeytar = jest.mocked(keytar);
 
 // ---------------------------------------------------------------------------
 // Helpers
