@@ -34,11 +34,9 @@ import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
 import { AttachmentSettings } from './AttachmentSettings';
 import { BibTeXSettings } from './BibTeXSettings';
 import { PomodoroSettings } from './PomodoroSettings';
-import { LicenseSettings } from './LicenseSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
-import { useEntitlements } from '../../contexts/EntitlementsContext';
 import { type ThemePresetId } from '../../themePresets';
 
 interface TabPanelProps {
@@ -88,8 +86,6 @@ interface TabConfig {
   electronOnly: boolean;
   /** Feature flag required for this tab (if any) */
   featureFlag?: string;
-  /** Entitlement feature required for this tab (if any) */
-  entitlement?: string;
   /** Hide this tab in paranoid profile mode */
   hideInParanoidMode?: boolean;
   component: React.ReactNode;
@@ -111,7 +107,6 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const inElectron = isElectron();
   const { isEnabled } = useFeatureFlags();
   const { mode: profileMode } = useProfileMode();
-  const { isEntitled } = useEntitlements();
 
   const updateScrollState = useCallback(() => {
     const el = scrollerRef.current;
@@ -221,18 +216,12 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       {
         label: 'BibTeX',
         electronOnly: true,
-        entitlement: 'bibtex',
         component: <BibTeXSettings onOpenReferenceLibrary={onOpenReferenceLibrary} />,
       },
       {
         label: 'Pomodoro',
         electronOnly: false,
         component: <PomodoroSettings />,
-      },
-      {
-        label: 'License',
-        electronOnly: true,
-        component: <LicenseSettings />,
       },
       {
         label: 'Advanced',
@@ -248,7 +237,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
     [themePreset]
   );
 
-  // Filter tabs based on platform, feature flags, profile mode, and entitlements
+  // Filter tabs based on platform, feature flags, and profile mode
   const visibleTabs = useMemo(
     () =>
       allTabs.filter((tab) => {
@@ -258,11 +247,9 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         if (tab.featureFlag && !isEnabled(tab.featureFlag)) return false;
         // Check paranoid mode restriction
         if (tab.hideInParanoidMode && profileMode === 'paranoid') return false;
-        // Check entitlement requirement
-        if (tab.entitlement && !isEntitled(tab.entitlement)) return false;
         return true;
       }),
-    [allTabs, inElectron, isEnabled, profileMode, isEntitled]
+    [allTabs, inElectron, isEnabled, profileMode]
   );
 
   // Set initial tab when dialog opens, or reset to first tab when it closes

@@ -101,7 +101,6 @@ import { emitStartupTimings } from './startup-timing-emitter';
 import { SplashWindow } from './splash-window';
 import { createOpenFileHandler } from './open-file-handler';
 import { tryRouteFileToRunningInstance } from './open-with-router';
-import { DesktopEntitlementService } from './entitlements/desktop-entitlement-service';
 
 // Build info is injected at bundle time by electron.vite.config.ts via Vite define().
 // See tools/gen-build-info.js and src/main/env.d.ts for details.
@@ -1241,29 +1240,6 @@ void app.whenReady().then(async () => {
     sdWatcherManager.setProjectWindowManager(projectWindowManager);
     console.log('[Init] ProjectWindowManager initialized');
 
-    // Initialize entitlement service.
-    // Priority: explicit ENTITLEMENT_PUBLIC_KEY > dev-mode bypass (unpackaged only).
-    let entitlementService: DesktopEntitlementService | undefined;
-    const publicKeyJson = process.env['ENTITLEMENT_PUBLIC_KEY'];
-    if (publicKeyJson) {
-      try {
-        const publicKeyJwk = JSON.parse(publicKeyJson) as JsonWebKey;
-        entitlementService = new DesktopEntitlementService(publicKeyJwk);
-        await entitlementService.initialize();
-        console.log('[Entitlements] Initialized with public key');
-      } catch (err) {
-        console.error('[Entitlements] Failed to initialize entitlement service:', err);
-      }
-    } else if (!app.isPackaged) {
-      console.log(
-        '[Entitlements] Dev mode: ENTITLEMENT_PUBLIC_KEY not set — granting all features'
-      );
-      entitlementService = new DesktopEntitlementService({} as JsonWebKey, { devMode: true });
-      await entitlementService.initialize();
-    } else {
-      console.warn('[Entitlements] ENTITLEMENT_PUBLIC_KEY not set; entitlements disabled');
-    }
-
     // Initialize IPC handlers (pass createWindow for testing support and SD callback)
     // Note: configManager is guaranteed to be initialized earlier in this function
     ipcHandlers = new IPCHandlers({
@@ -1381,7 +1357,6 @@ void app.whenReady().then(async () => {
         const isMain = (win: BrowserWindow) => windowStateManager?.isMainWindow(win) ?? false;
         return getTargetMainWindow(lastFocusedMainWindow, isMain);
       },
-      ...(entitlementService ? { entitlementService } : {}),
     });
 
     // Set CLI server context now that ipcHandlers is initialized

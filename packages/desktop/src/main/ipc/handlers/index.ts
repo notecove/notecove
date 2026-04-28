@@ -15,7 +15,6 @@ import {
   isValidImageId,
   ImageStorage,
   SyncDirectoryStructure,
-  Feature,
   type DiscoveredImage,
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
@@ -75,7 +74,6 @@ import {
 import { registerReferenceHandlers, unregisterReferenceHandlers } from './reference-handlers';
 import { registerBibtexHandlers, unregisterBibtexHandlers } from './bibtex-handlers';
 import { registerPomodoroHandlers, unregisterPomodoroHandlers } from './pomodoro-handlers';
-import { registerLicenseHandlers, unregisterLicenseHandlers } from './license-handlers';
 import {
   registerActivityLogHandlers,
   unregisterActivityLogHandlers,
@@ -113,10 +111,7 @@ export class IPCHandlers {
       deps.database as SqliteDatabase,
       deps.crdtManager
     );
-    // Only start the watcher if bibtex is entitled
-    if (deps.entitlementService?.isFeatureEntitled(Feature.BIBTEX)) {
-      void bibTeXWatcher.startAll();
-    }
+    void bibTeXWatcher.startAll();
 
     // Create the EventBus and attach the persistent sink BEFORE any handler
     // emits events, so the first mutation is captured in event_log.
@@ -128,8 +123,7 @@ export class IPCHandlers {
 
     // Initialize OCR queue for background PDF text extraction.
     // Pass eventBus so it can emit attachment.ocr_completed events.
-    // Pass entitlementService so DOI extraction is gated on the bibtex entitlement.
-    this.ocrQueue = new OcrQueue(deps.database, eventBus, deps.entitlementService);
+    this.ocrQueue = new OcrQueue(deps.database, eventBus);
 
     // When OCR detects DOIs, broadcast to renderer so the DOI banner can appear.
     eventBus.on('attachment.ocr_completed', (event) => {
@@ -327,7 +321,6 @@ export class IPCHandlers {
     registerReferenceHandlers(this.ctx);
     registerBibtexHandlers(this.ctx);
     registerPomodoroHandlers(this.ctx);
-    registerLicenseHandlers(this.ctx);
     registerActivityLogHandlers(this.ctx);
   }
 
@@ -362,7 +355,6 @@ export class IPCHandlers {
     unregisterReferenceHandlers();
     unregisterBibtexHandlers();
     unregisterPomodoroHandlers();
-    unregisterLicenseHandlers();
     unregisterActivityLogHandlers();
   }
 }

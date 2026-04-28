@@ -3,12 +3,9 @@
  *
  * Tests the end-to-end DOI surfacing pipeline:
  *   1. A PDF with an embedded text layer containing a DOI is attached to a note
- *   2. OcrQueue extracts the text and runs DOI detection (gated on BIBTEX entitlement)
+ *   2. OcrQueue extracts the text and runs DOI detection
  *   3. The DOI is persisted to the attachments.dois column
  *   4. getPendingDois() returns the DOI so the editor can show the banner
- *
- * In the E2E environment the app runs in dev mode (app.isPackaged === false) so
- * all features — including BIBTEX — are entitled without a license key.
  */
 
 import { test, expect } from './fixtures';

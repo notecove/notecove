@@ -8,7 +8,6 @@ import '@testing-library/jest-dom';
 import { SettingsDialog } from '../SettingsDialog';
 import { FeatureFlagsProvider } from '../../../contexts/FeatureFlagsContext';
 import { CheckboxSettingsProvider } from '../../../contexts/CheckboxSettingsContext';
-import { EntitlementsProvider } from '../../../contexts/EntitlementsContext';
 
 // No-op function for mock return values
 
@@ -82,14 +81,6 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
-  license: {
-    getStatus: jest.fn().mockResolvedValue({ active: false }),
-    activate: jest.fn(),
-    deactivate: jest.fn(),
-    onChanged: jest.fn(() => () => {
-      /* unsubscribe */
-    }),
-  },
 };
 
 /**
@@ -99,19 +90,6 @@ function TestWrapper({ children }: { children: React.ReactNode }) {
   return (
     <CheckboxSettingsProvider>
       <FeatureFlagsProvider>{children}</FeatureFlagsProvider>
-    </CheckboxSettingsProvider>
-  );
-}
-
-/**
- * Wrapper that also includes EntitlementsProvider (for entitlement-gated tab tests)
- */
-function EntitledTestWrapper({ children }: { children: React.ReactNode }) {
-  return (
-    <CheckboxSettingsProvider>
-      <FeatureFlagsProvider>
-        <EntitlementsProvider>{children}</EntitlementsProvider>
-      </FeatureFlagsProvider>
     </CheckboxSettingsProvider>
   );
 }
@@ -404,41 +382,6 @@ describe('SettingsDialog', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Bold')).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('BibTeX tab entitlement gating', () => {
-    it('hides the BibTeX tab when license is not active', async () => {
-      mockElectronAPI.license.getStatus.mockResolvedValue({ active: false });
-
-      render(
-        <EntitledTestWrapper>
-          <SettingsDialog open={true} onClose={jest.fn()} themePreset="light" />
-        </EntitledTestWrapper>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByRole('tab', { name: 'Storage Directories' })).toBeInTheDocument();
-      });
-
-      expect(screen.queryByRole('tab', { name: 'BibTeX' })).not.toBeInTheDocument();
-    });
-
-    it('shows the BibTeX tab when license grants the bibtex feature', async () => {
-      mockElectronAPI.license.getStatus.mockResolvedValue({
-        active: true,
-        features: ['bibtex'],
-      });
-
-      render(
-        <EntitledTestWrapper>
-          <SettingsDialog open={true} onClose={jest.fn()} themePreset="light" />
-        </EntitledTestWrapper>
-      );
-
-      await waitFor(() => {
-        expect(screen.getByRole('tab', { name: 'BibTeX' })).toBeInTheDocument();
       });
     });
   });

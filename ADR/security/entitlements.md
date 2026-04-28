@@ -1,10 +1,22 @@
 ---
-status: active
+status: superseded
 date: 2026-04-15
+superseded-date: 2026-04-28
 tags: [security, entitlements, licensing, jwt, ed25519, desktop, ios, bibtex]
 ---
 
-# Entitlement System
+# Entitlement System (REMOVED on desktop)
+
+> **Superseded 2026-04-28.** The desktop license-key/entitlement system was
+> removed in v1.0.3 — BibTeX is now available to all users. The eager keytar
+> read at startup was bewildering users (it asked for keychain access on first
+> launch with no in-app explanation), and license-gating without paid
+> distribution was generating friction without revenue. The shared
+> `@notecove/shared/entitlements` module, desktop `keytar`/`jose` deps,
+> `LicenseSettings` UI, license IPC handlers, and `ENTITLEMENT_PUBLIC_KEY`
+> release-build env var have all been removed. The original design follows for
+> historical reference; iOS still uses its own `EntitlementService` (separate
+> follow-up).
 
 ## Summary
 

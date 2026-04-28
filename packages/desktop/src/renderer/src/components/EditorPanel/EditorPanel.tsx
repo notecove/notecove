@@ -22,7 +22,6 @@ import { BacklinksPanel } from '../BacklinksPanel';
 import { AttachmentsPanel } from '../AttachmentsPanel';
 import { NoteBreadcrumb } from './NoteBreadcrumb';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
-import { useEntitlements } from '../../contexts/EntitlementsContext';
 import type { TocHeading } from './extensions/headingUtils';
 
 /** Minimum total container width (px) before the TOC panel is shown */
@@ -90,8 +89,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onOpenBibTeXSettings,
 }) => {
   const theme = useTheme();
-  const { isEntitled } = useEntitlements();
-  const bibtexEntitled = isEntitled('bibtex');
   const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
   const [isNoteDeleted, setIsNoteDeleted] = useState(false);
   // DOI suggestion queue: each entry is one PDF attachment with its detected DOIs.
@@ -176,7 +173,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // Check if the first DOI in the queue already exists in the reference library
   const firstQueueDoi = pendingDoisQueue[0]?.dois[0];
   useEffect(() => {
-    if (!firstQueueDoi || !noteSdId || !bibtexEntitled) {
+    if (!firstQueueDoi || !noteSdId) {
       setCurrentDoiDuplicate(undefined);
       return;
     }
@@ -188,7 +185,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [firstQueueDoi, noteSdId, bibtexEntitled]);
+  }, [firstQueueDoi, noteSdId]);
 
   // Invalidate citekey decoration cache when a reference is created/updated/deleted
   useEffect(() => {
@@ -513,15 +510,13 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   {...(onAttachmentsPanelToggle && {
                     onAttachmentsPanelClick: onAttachmentsPanelToggle,
                   })}
-                  {...(bibtexEntitled && {
-                    onDOIDetected: (doi: string) => {
-                      setPendingDoisQueue((prev) => {
-                        if (prev.some((e) => e.attachmentId === 'inline')) return prev;
-                        return [...prev, { attachmentId: 'inline', dois: [doi] }];
-                      });
-                    },
-                  })}
-                  showCitekeyDecoration={bibtexEntitled}
+                  onDOIDetected={(doi: string) => {
+                    setPendingDoisQueue((prev) => {
+                      if (prev.some((e) => e.attachmentId === 'inline')) return prev;
+                      return [...prev, { attachmentId: 'inline', dois: [doi] }];
+                    });
+                  }}
+                  showCitekeyDecoration={true}
                 />
               )}
             </Box>

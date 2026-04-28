@@ -8,8 +8,6 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/src/test-setup.ts'],
   moduleNameMapper: {
     '^@notecove/shared$': '<rootDir>/../shared/dist/cjs/index.js',
-    // Stub jose (ESM-only) so CJS Jest can load @notecove/shared CJS dist
-    '^jose$': '<rootDir>/src/__mocks__/jose.ts',
     '^@notecove/shared/constants/paths$': '<rootDir>/../shared/src/constants/paths.ts',
     '^@notecove/shared/constants/instance-registry$': '<rootDir>/../shared/src/constants/instance-registry.ts',
     '^@notecove/shared/types/instance-types$': '<rootDir>/../shared/src/types/instance-types.ts',

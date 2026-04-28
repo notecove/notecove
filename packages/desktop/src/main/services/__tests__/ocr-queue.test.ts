@@ -3,7 +3,7 @@
  *
  * Verifies: enqueue, serial processing, extracted text storage,
  * note attachment_text aggregation, deduplication, error handling,
- * and entitlement-gated DOI extraction.
+ * and DOI extraction.
  */
 
 import * as fs from 'fs/promises';
@@ -12,7 +12,6 @@ import * as path from 'path';
 import { OcrQueue } from '../ocr-queue';
 import type { Database } from '@notecove/shared';
 import { createMockDatabaseAsReal } from '../../__tests__/test-utils';
-import type { DesktopEntitlementService } from '../../entitlements/desktop-entitlement-service';
 import type { EventBus } from '../../events/event-bus';
 
 // Mock pdf-text-extractor
@@ -215,7 +214,7 @@ describe('OcrQueue', () => {
     });
   });
 
-  describe('DOI entitlement gating', () => {
+  describe('DOI extraction', () => {
     const item = () => ({
       attachmentId: 'att-doi',
       sdId: 'sd-1',
@@ -229,17 +228,10 @@ describe('OcrQueue', () => {
       mockExtractPdfText.mockResolvedValue({ text, method: 'text-layer' });
     }
 
-    function makeEntitlement(entitled: boolean): jest.Mocked<DesktopEntitlementService> {
-      return {
-        isFeatureEntitled: jest.fn().mockReturnValue(entitled),
-      } as unknown as jest.Mocked<DesktopEntitlementService>;
-    }
-
-    it('emits dois when bibtex entitlement is active', async () => {
+    it('emits detected dois on the event bus', async () => {
       const emitFn = jest.fn();
       const mockBus = { emit: emitFn } as unknown as EventBus;
-      const entSvc = makeEntitlement(true);
-      const q = new OcrQueue(mockDb, mockBus, entSvc);
+      const q = new OcrQueue(mockDb, mockBus);
 
       await setupPdf('see doi:10.1234/test.2024 for details');
       q.enqueue(item());
@@ -250,38 +242,8 @@ describe('OcrQueue', () => {
       expect(emitted.payload.dois).toEqual(['10.1234/test.2024']);
     });
 
-    it('does not emit dois when bibtex entitlement is inactive', async () => {
-      const emitFn = jest.fn();
-      const mockBus = { emit: emitFn } as unknown as EventBus;
-      const entSvc = makeEntitlement(false);
-      const q = new OcrQueue(mockDb, mockBus, entSvc);
-
-      await setupPdf('see doi:10.1234/test.2024 for details');
-      q.enqueue(item());
-      await q.processNext();
-
-      expect(emitFn).toHaveBeenCalledTimes(1);
-      const emitted = emitFn.mock.calls[0][0];
-      expect(emitted.payload.dois).toBeUndefined();
-    });
-
-    it('does not emit dois when no entitlement service is provided', async () => {
-      const emitFn = jest.fn();
-      const mockBus = { emit: emitFn } as unknown as EventBus;
-      const q = new OcrQueue(mockDb, mockBus); // no entitlementService
-
-      await setupPdf('see doi:10.1234/test.2024 for details');
-      q.enqueue(item());
-      await q.processNext();
-
-      expect(emitFn).toHaveBeenCalledTimes(1);
-      const emitted = emitFn.mock.calls[0][0];
-      expect(emitted.payload.dois).toBeUndefined();
-    });
-
-    it('persists dois to database when bibtex entitled', async () => {
-      const entSvc = makeEntitlement(true);
-      const q = new OcrQueue(mockDb, undefined, entSvc);
+    it('persists detected dois to database', async () => {
+      const q = new OcrQueue(mockDb);
 
       await setupPdf('see doi:10.1234/test.2024 for details');
       q.enqueue(item());
@@ -290,21 +252,10 @@ describe('OcrQueue', () => {
       expect(mockDb.setAttachmentDois).toHaveBeenCalledWith('att-doi', ['10.1234/test.2024']);
     });
 
-    it('persists null dois to database when not entitled', async () => {
-      const entSvc = makeEntitlement(false);
-      const q = new OcrQueue(mockDb, undefined, entSvc);
-
-      await setupPdf('see doi:10.1234/test.2024 for details');
-      q.enqueue(item());
-      await q.processNext();
-
-      expect(mockDb.setAttachmentDois).toHaveBeenCalledWith('att-doi', null);
-    });
-
-    it('persists null dois to database when no entitlement service provided', async () => {
+    it('persists null dois to database when text contains no doi', async () => {
       const q = new OcrQueue(mockDb);
 
-      await setupPdf('see doi:10.1234/test.2024 for details');
+      await setupPdf('plain text without any doi reference');
       q.enqueue(item());
       await q.processNext();
 

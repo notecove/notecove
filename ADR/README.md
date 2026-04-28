@@ -77,7 +77,7 @@ ADR/
 | Document                                                  | Description                                                                                                                             | Status | Tags                                                          |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------- |
 | [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active | security, electron, fuses, hardening, cli                     |
-| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system: key format, platform storage, feature gating patterns, dev bypass, key management workflow                  | Active | security, entitlements, licensing, jwt, ed25519, desktop, ios |
+| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system (REMOVED on desktop in v1.0.3 — historical reference; iOS retains its own EntitlementService)                | Superseded | security, entitlements, licensing, jwt, ed25519, desktop, ios |
 | [encryption-at-rest.md](./security/encryption-at-rest.md) | Nonce safety audit for AES-256-GCM encryption: file-by-file write-pattern analysis, invariant, and per-file constraints/mitigations     | Active | security, encryption, nonce, aes-gcm, blake3, storage, crdt   |
 
 ### Debugging
@@ -119,7 +119,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | UI-only changes                                                                                    | None required (unless they affect IPC calls)                                                               |
 | Simple isolated bug fixes                                                                          | None required                                                                                              |
 | Electron security configuration or fuse hardening                                                  | `security/electron-hardening.md`                                                                           |
-| License/entitlement system or feature gating                                                       | `security/entitlements.md`                                                                                 |
+| License/entitlement system or feature gating (DESKTOP REMOVED in v1.0.3; iOS retained — see below) | `security/entitlements.md` (superseded for desktop; still active for iOS)                                  |
 | Encryption at rest, nonce scheme, or any file write path in an encrypted SD                        | `security/encryption-at-rest.md`                                                                           |
 
 ### For Human Developers
@@ -168,6 +168,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-04-28: Superseded `security/entitlements.md` for desktop — license-key/entitlement system removed in v1.0.3, BibTeX now available to all desktop users; iOS retains its own EntitlementService
 - 2026-04-21: Added `security/encryption-at-rest.md` (nonce safety audit: file-by-file write-pattern analysis, invariant, per-file constraints/mitigations)
 - 2026-04-21: Added `testing/critical-test-protection.md` (three-layer CI enforcement: critical test catalog, skip detection, per-file coverage thresholds for CRDT/replication tests)
 - 2026-04-17: Added `integration/activity-log.md` (Activity Log feature: EventLogSink, EventLogRepository, retention, UI modal, CLI surface; naming disambiguation)

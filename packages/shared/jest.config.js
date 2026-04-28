@@ -20,7 +20,7 @@ export default {
       },
     ],
   },
-  transformIgnorePatterns: ['node_modules/(?!(\\.pnpm|uuid|marked|fractional-indexing|jose)/)'],
+  transformIgnorePatterns: ['node_modules/(?!(\\.pnpm|uuid|marked|fractional-indexing)/)'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   testPathIgnorePatterns: ['/node_modules/', '\\.e2e\\.test\\.ts$'],
   collectCoverageFrom: [

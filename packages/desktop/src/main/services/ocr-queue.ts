@@ -20,8 +20,7 @@ import { getPlatformOcrFallback } from './ocr-backends';
 import { extractDois } from './doi-detector';
 import type { EventBus } from '../events/event-bus';
 import type { AttachmentOcrCompletedPayload } from '../events/event-types';
-import { generateBase32Id, Feature } from '@notecove/shared';
-import type { DesktopEntitlementService } from '../entitlements/desktop-entitlement-service';
+import { generateBase32Id } from '@notecove/shared';
 
 export interface OcrQueueItem {
   /** Attachment ID (also the PDF filename without extension) */
@@ -47,8 +46,7 @@ export class OcrQueue {
 
   constructor(
     private readonly database: Database,
-    private readonly eventBus?: EventBus,
-    private readonly entitlementService?: DesktopEntitlementService
+    private readonly eventBus?: EventBus
   ) {}
 
   /** Number of items currently waiting in the queue */
@@ -146,12 +144,9 @@ export class OcrQueue {
     await this.database.setExtractedText(attachmentId, extractedText);
     await this.aggregateAndUpdateNote(noteId, attachmentsDir);
 
-    // Extract DOIs only when the bibtex entitlement is active
-    const doisEntitled = this.entitlementService?.isFeatureEntitled(Feature.BIBTEX) ?? false;
-    const dois = doisEntitled && extractedText ? extractDois(extractedText) : [];
+    const dois = extractedText ? extractDois(extractedText) : [];
     console.log('[OcrQueue] DOI extraction:', {
       attachmentId,
-      doisEntitled,
       textLength: extractedText.length,
       doisFound: dois,
     });

@@ -42,7 +42,6 @@ import { referenceApi } from './api/reference-api';
 import { bibtexApi } from './api/bibtex-api';
 import { updateApi } from './api/update-api';
 import { pomodoroApi } from './api/pomodoro-api';
-import { licenseApi } from './api/license-api';
 import { activityLogApi } from './api/activity-log-api';
 
 // Expose IPC API to renderer
@@ -187,9 +186,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Pomodoro timer operations
   pomodoro: pomodoroApi,
-
-  // License management
-  license: licenseApi,
 
   // Activity Log
   activityLog: activityLogApi,

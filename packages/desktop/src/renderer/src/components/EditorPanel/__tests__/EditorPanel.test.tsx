@@ -6,12 +6,6 @@ import { render, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { EditorPanel } from '../EditorPanel';
 
-// Default: not entitled to BibTeX
-let mockIsEntitled = (_feature: string): boolean => false;
-jest.mock('../../../contexts/EntitlementsContext', () => ({
-  useEntitlements: () => ({ isEntitled: (f: string) => mockIsEntitled(f), loading: false }),
-}));
-
 // Mock electronAPI
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -298,26 +292,12 @@ describe('EditorPanel', () => {
     });
   });
 
-  describe('DOI detection gating by BibTeX entitlement', () => {
+  describe('DOI detection', () => {
     beforeEach(() => {
       capturedEditorCallbacks = {};
     });
 
-    it('does NOT pass onDOIDetected to TipTapEditor when BibTeX is not entitled', async () => {
-      mockIsEntitled = () => false;
-
-      render(<EditorPanel selectedNoteId="note-1" />);
-
-      await waitFor(() => {
-        expect(capturedEditorCallbacks).toBeDefined();
-      });
-
-      expect(capturedEditorCallbacks.onDOIDetected).toBeUndefined();
-    });
-
-    it('passes onDOIDetected to TipTapEditor when BibTeX is entitled', async () => {
-      mockIsEntitled = (feature: string) => feature === 'bibtex';
-
+    it('passes onDOIDetected to TipTapEditor', async () => {
       render(<EditorPanel selectedNoteId="note-1" />);
 
       await waitFor(() => {

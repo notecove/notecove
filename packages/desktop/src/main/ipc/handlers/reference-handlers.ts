@@ -13,10 +13,8 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { CreateReferenceInput, UpdateReferenceInput } from '@notecove/shared';
-import { Feature } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import type { ReferenceCache } from '../../database/reference-repository';
-import { EntitlementError } from '../../entitlements/entitlement-error';
 
 // =============================================================================
 // Registration
@@ -43,16 +41,6 @@ export function unregisterReferenceHandlers(): void {
 }
 
 // =============================================================================
-// Entitlement guard
-// =============================================================================
-
-function requireBibtex(ctx: HandlerContext): void {
-  if (!ctx.entitlementService?.isFeatureEntitled(Feature.BIBTEX)) {
-    throw new EntitlementError(Feature.BIBTEX);
-  }
-}
-
-// =============================================================================
 // Helpers
 // =============================================================================
 
@@ -70,7 +58,6 @@ function handleCreateReference(ctx: HandlerContext) {
     sdId: string,
     input: CreateReferenceInput & { id: string }
   ): Promise<ReferenceCache | null> => {
-    requireBibtex(ctx);
     const refDoc = await ctx.crdtManager.loadReferenceDoc(sdId, input.id);
 
     if (refDoc.isInitialized()) {
@@ -117,7 +104,6 @@ function handleUpdateReference(ctx: HandlerContext) {
     referenceId: string,
     updates: UpdateReferenceInput
   ): Promise<void> => {
-    requireBibtex(ctx);
     const refDoc = await ctx.crdtManager.loadReferenceDoc(sdId, referenceId);
     refDoc.update(updates);
 
@@ -133,7 +119,6 @@ function handleUpdateReference(ctx: HandlerContext) {
 
 function handleDeleteReference(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string, referenceId: string): Promise<void> => {
-    requireBibtex(ctx);
     const refDoc = await ctx.crdtManager.loadReferenceDoc(sdId, referenceId);
     refDoc.markDeleted();
 
@@ -152,7 +137,6 @@ function handleGetReference(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     referenceId: string
   ): Promise<ReferenceCache | null> => {
-    requireBibtex(ctx);
     const repo = getReferenceRepo(ctx);
     return repo.getReference(referenceId);
   };
@@ -164,7 +148,6 @@ function handleListBySD(ctx: HandlerContext) {
     sdId: string,
     options?: { includeDeleted?: boolean }
   ): Promise<ReferenceCache[]> => {
-    requireBibtex(ctx);
     const repo = getReferenceRepo(ctx);
     return repo.getReferencesForSD(sdId, options);
   };
@@ -176,7 +159,6 @@ function handleGetByCitekey(ctx: HandlerContext) {
     sdId: string,
     citekey: string
   ): Promise<ReferenceCache | null> => {
-    requireBibtex(ctx);
     const repo = getReferenceRepo(ctx);
     return repo.getReferenceByCitekey(sdId, citekey);
   };
@@ -188,7 +170,6 @@ function handleGetByDoi(ctx: HandlerContext) {
     sdId: string,
     doi: string
   ): Promise<ReferenceCache | null> => {
-    requireBibtex(ctx);
     const repo = getReferenceRepo(ctx);
     return repo.getReferenceByDoi(sdId, doi);
   };
