@@ -417,5 +417,4 @@ describe('ReferenceHandlers', () => {
       expect(result).toEqual(cached);
     });
   });
-
 });

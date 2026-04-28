@@ -935,18 +935,13 @@ void app.whenReady().then(async () => {
       selectedProfileName ?? 'Default'
     );
 
-    // Start CLI server for command-line interface communication
+    // Start CLI server for command-line interface communication.
+    // Failure here is fatal: a release that can't bind its IPC socket is broken,
+    // and silently continuing produces a stale instance-registry entry that
+    // makes every CLI invocation fail with a cryptic ENOENT.
     const socketPath = getSocketPath(instanceId);
-    try {
-      cliServer = await createCLIServer({ socketPath });
-      console.log(`[CLI Server] Started on ${socketPath}`);
-    } catch (error: unknown) {
-      console.error(
-        '[CLI Server] Failed to start:',
-        error instanceof Error ? error.message : String(error)
-      );
-      // Continue without CLI server - not critical for app operation
-    }
+    cliServer = await createCLIServer({ socketPath });
+    console.log(`[CLI Server] Started on ${socketPath}`);
 
     // Register this instance in the registry
     await instanceRegistry.register(socketPath);

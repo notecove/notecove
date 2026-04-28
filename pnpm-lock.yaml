@@ -190,6 +190,9 @@ importers:
       '@emotion/styled':
         specifier: ^11.11.0
         version: 11.14.1(@emotion/react@11.14.0(@types/react@18.3.27)(react@18.3.1))(@types/react@18.3.27)(react@18.3.1)
+      '@fastify/merge-json-schemas':
+        specifier: ^0.2.1
+        version: 0.2.1
       '@floating-ui/dom':
         specifier: ^1.6.0
         version: 1.7.4
@@ -295,6 +298,12 @@ importers:
       i18next:
         specifier: ^23.7.0
         version: 23.16.8
+      js-yaml:
+        specifier: 4.1.1
+        version: 4.1.1
+      json-schema-ref-resolver:
+        specifier: ^3.0.0
+        version: 3.0.0
       katex:
         specifier: ^0.16.45
         version: 0.16.45
@@ -389,6 +398,9 @@ importers:
       '@types/jest':
         specifier: ^29.5.11
         version: 29.5.14
+      '@types/js-yaml':
+        specifier: ^4.0.9
+        version: 4.0.9
       '@types/mime-types':
         specifier: ^3.0.1
         version: 3.0.1

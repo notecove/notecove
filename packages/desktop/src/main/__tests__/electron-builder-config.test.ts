@@ -111,8 +111,8 @@ describe('electron-builder.json5 configuration', () => {
       expect(fuses['runAsNode']).toBe(true);
     });
 
-    it('enables cookie encryption', () => {
-      expect(fuses['enableCookieEncryption']).toBe(true);
+    it('disables cookie encryption (no cookies in app; avoids keychain prompt)', () => {
+      expect(fuses['enableCookieEncryption']).toBe(false);
     });
 
     it('disables NODE_OPTIONS environment variable injection', () => {

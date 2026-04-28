@@ -74,11 +74,11 @@ ADR/
 
 ### Security
 
-| Document                                                  | Description                                                                                                                             | Status | Tags                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------- |
-| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active | security, electron, fuses, hardening, cli                     |
+| Document                                                  | Description                                                                                                                             | Status     | Tags                                                          |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------- |
+| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active     | security, electron, fuses, hardening, cli                     |
 | [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system (REMOVED on desktop in v1.0.3 — historical reference; iOS retains its own EntitlementService)                | Superseded | security, entitlements, licensing, jwt, ed25519, desktop, ios |
-| [encryption-at-rest.md](./security/encryption-at-rest.md) | Nonce safety audit for AES-256-GCM encryption: file-by-file write-pattern analysis, invariant, and per-file constraints/mitigations     | Active | security, encryption, nonce, aes-gcm, blake3, storage, crdt   |
+| [encryption-at-rest.md](./security/encryption-at-rest.md) | Nonce safety audit for AES-256-GCM encryption: file-by-file write-pattern analysis, invariant, and per-file constraints/mitigations     | Active     | security, encryption, nonce, aes-gcm, blake3, storage, crdt   |
 
 ### Debugging
 

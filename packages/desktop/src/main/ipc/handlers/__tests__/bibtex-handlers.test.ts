@@ -223,5 +223,4 @@ describe('BibtexHandlers', () => {
       expect(ctx.bibTeXWatcher.updateWatcher).toHaveBeenCalledWith('sd-1', null);
     });
   });
-
 });
