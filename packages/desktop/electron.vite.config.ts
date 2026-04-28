@@ -215,8 +215,9 @@ export default defineConfig({
       alias: {
         '@': resolve('src/renderer'),
         '@shared': resolve('../shared/src'),
-        // js-yaml is used by @shared/markdown/frontmatter.ts - resolve from shared's node_modules
-        'js-yaml': resolve(__dirname, '../shared/node_modules/js-yaml'),
+        // js-yaml is used by @shared/markdown/frontmatter.ts - resolve from
+        // root node_modules (works for both isolated and hoisted pnpm layouts).
+        'js-yaml': resolve(__dirname, '../../node_modules/js-yaml'),
       },
     },
     plugins: [react(), fixMuiBoxInitOrderPlugin()],

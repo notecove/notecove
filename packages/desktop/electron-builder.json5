@@ -23,18 +23,14 @@
     "enableNodeOptionsEnvironmentVariable": false,
     // Prevents --inspect/--debug flags from opening a TCP debugging port (RCE vector).
     "enableNodeCliInspectArguments": false,
-    // Validates app.asar SHA256 hash at runtime; app terminates on mismatch.
-    // Requires onlyLoadAppFromAsar to prevent bypass via loose files.
-    "enableEmbeddedAsarIntegrityValidation": true,
-    // Required companion to enableEmbeddedAsarIntegrityValidation — prevents
-    // bypassing ASAR integrity by placing a loose file next to the binary.
-    "onlyLoadAppFromAsar": true,
+    // ASAR integrity validation disabled because asar is disabled (see "asar"
+    // key below for context). When asar is off, these fuses must also be off.
+    "enableEmbeddedAsarIntegrityValidation": false,
+    "onlyLoadAppFromAsar": false,
     // No benefit for NoteCove's setup (contextIsolation already in place).
     "loadBrowserProcessSpecificV8Snapshot": false,
-    // MUST be true: loadFile() loads HTML from inside app.asar via file:// protocol.
-    // Electron's ASAR-aware file:// handler is part of the "extra privileges" — setting
-    // this to false falls back to Chromium's standard handler which can't read from ASAR
-    // archives, causing ERR_FILE_NOT_FOUND for all loadFile() calls in production.
+    // Kept enabled for parity with the asar-enabled config and as defense in
+    // depth for future re-enabling of asar.
     "grantFileProtocolExtraPrivileges": true,
     // Note: wasmTrapHandlers is not configurable via electron-builder 26.x —
     // it defaults to enabled and requires no explicit setting.
@@ -55,6 +51,12 @@
   // getMainFileMatchers ignores for the default pattern logic (only matchers[0] gets
   // **/* prepended / containsOnlyIgnore checks). All file patterns must go in each
   // platform's files array instead. See ADR/security/electron-hardening.md.
+  // asar disabled: electron-builder 26.x has a pnpm dep-traversal bug that
+  // silently drops some transitive deps (e.g. mdurl, is-extglob, prosemirror-*)
+  // when packaging into an asar archive. Loose files use Node's standard
+  // resolution which walks node_modules correctly. Trade-off: slightly slower
+  // startup, larger app size, no asar integrity check.
+  "asar": false,
   "files": [],
   "asarUnpack": [
     "node_modules/**/*.node",
@@ -148,11 +150,11 @@
         "to": "ocr-macos"
       }
     ],
+    // DMG target temporarily disabled: dmgbuild fails with "no space left on
+    // device" when the app exceeds ~1GB (which happens with asar disabled —
+    // see "asar" key above). Zip is sufficient for auto-update; ship via zip
+    // and re-enable DMG once the size or asar issue is resolved.
     "target": [
-      {
-        "target": "dmg",
-        "arch": ["x64", "arm64"]
-      },
       {
         "target": "zip",
         "arch": ["x64", "arm64"]

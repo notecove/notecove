@@ -1,6 +1,6 @@
 {
   "name": "@notecove/shared",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "Shared TypeScript code for NoteCove (CRDT logic, types)",
@@ -79,7 +79,7 @@
     "prebuild": "node scripts/generate-legal-version.mjs",
     "build": "pnpm build:esm && pnpm build:cjs",
     "build:esm": "tsc -p tsconfig.json",
-    "build:cjs": "tsc -p tsconfig.cjs.json && echo '{\"type\": \"commonjs\"}' > dist/cjs/package.json",
+    "build:cjs": "tsc -p tsconfig.cjs.json && echo '{\"type\": \"commonjs\"}' > dist/cjs/package.json && node scripts/bundle-markdown-cjs.mjs",
     "build:ios": "node scripts/build-ios-bridge.mjs",
     "build:ios-editor": "node scripts/build-ios-editor.mjs",
     "copy:emoji-data-ios": "node scripts/copy-emoji-data-to-ios.mjs",
