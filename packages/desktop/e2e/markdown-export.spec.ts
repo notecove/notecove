@@ -405,4 +405,46 @@ test.describe('Markdown Export - File Menu', () => {
     expect(allContent).toContain('Note in Folder');
     expect(allContent).toContain('This note is inside the Test Export Folder.');
   });
+
+  test('should include YAML frontmatter in exported markdown', async ({ page }) => {
+    const createButton = page.locator('#middle-panel button[title="Create note"]');
+    const waitForNew = await captureNoteIdForNewNoteWait(page);
+    await createButton.click();
+    await waitForNew();
+
+    const uniqueTitle = `Frontmatter Test ${Date.now()}`;
+    await page.locator('.ProseMirror h1').click();
+    await page.keyboard.type(uniqueTitle);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Content to verify frontmatter export.');
+
+    const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
+    await expect(notesList.locator(`li:has-text("${uniqueTitle}")`)).toBeVisible({
+      timeout: 10000,
+    });
+
+    await page.waitForTimeout(CRDT_SYNC_BARRIER);
+
+    const targetNote = notesList.locator(`li:has-text("${uniqueTitle}")`);
+    await targetNote.click({ button: 'right' });
+
+    const exportOption = page.locator('[role="menuitem"]:has-text("Export to Markdown")');
+    await expect(exportOption).toBeVisible({ timeout: 5000 });
+    await exportOption.click();
+
+    await page.waitForTimeout(EXPORT_FILE_IO_SETTLE);
+
+    const files = readdirSync(exportDir).filter((f) => f.endsWith('.md'));
+    const testFile = files.find((f) => f.includes('Frontmatter Test'));
+    expect(testFile).toBeDefined();
+
+    const content = readFileSync(join(exportDir, testFile!), 'utf-8');
+    // Frontmatter block must be present
+    expect(content).toMatch(/^---\n/);
+    expect(content).toContain('created:');
+    expect(content).toContain('modified:');
+    expect(content).toContain('pinned:');
+    // Frontmatter must close before body content
+    expect(content).toMatch(/---\n[\s\S]*Content to verify frontmatter export\./);
+  });
 });

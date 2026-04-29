@@ -9,9 +9,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Popover, Box, Button, Stack } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { DateCalendar } from '@mui/x-date-pickers/DateCalendar';
-import dayjs, { Dayjs } from 'dayjs';
+import { addDays, format as formatDate, parseISO } from 'date-fns';
 
 interface DatePickerDialogProps {
   /** Whether the dialog is open */
@@ -36,23 +36,23 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
   onSelect,
   onClose,
 }) => {
-  const [selectedDate, setSelectedDate] = useState<Dayjs | null>(() => {
+  const [selectedDate, setSelectedDate] = useState<Date | null>(() => {
     if (initialDate) {
-      return dayjs(initialDate);
+      return parseISO(initialDate);
     }
-    return dayjs();
+    return new Date();
   });
 
-  const handleDateChange = (newDate: Dayjs | null): void => {
+  const handleDateChange = (newDate: Date | null): void => {
     if (newDate) {
-      onSelect(newDate.format('YYYY-MM-DD'));
+      onSelect(formatDate(newDate, 'yyyy-MM-dd'));
       onClose();
     }
   };
 
   const handleConfirm = (): void => {
     if (selectedDate) {
-      onSelect(selectedDate.format('YYYY-MM-DD'));
+      onSelect(formatDate(selectedDate, 'yyyy-MM-dd'));
     }
     onClose();
   };
@@ -63,16 +63,16 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
 
   // Quick date buttons
   const handleToday = (): void => {
-    const today = dayjs();
+    const today = new Date();
     setSelectedDate(today);
-    onSelect(today.format('YYYY-MM-DD'));
+    onSelect(formatDate(today, 'yyyy-MM-dd'));
     onClose();
   };
 
   const handleTomorrow = (): void => {
-    const tomorrow = dayjs().add(1, 'day');
+    const tomorrow = addDays(new Date(), 1);
     setSelectedDate(tomorrow);
-    onSelect(tomorrow.format('YYYY-MM-DD'));
+    onSelect(formatDate(tomorrow, 'yyyy-MM-dd'));
     onClose();
   };
 
@@ -106,8 +106,8 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
     if (key === 't') {
       event.preventDefault();
       event.stopPropagation();
-      const today = dayjs();
-      onSelect(today.format('YYYY-MM-DD'));
+      const today = new Date();
+      onSelect(formatDate(today, 'yyyy-MM-dd'));
       onClose();
       return;
     }
@@ -116,8 +116,8 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
     if (key === 'm') {
       event.preventDefault();
       event.stopPropagation();
-      const tomorrow = dayjs().add(1, 'day');
-      onSelect(tomorrow.format('YYYY-MM-DD'));
+      const tomorrow = addDays(new Date(), 1);
+      onSelect(formatDate(tomorrow, 'yyyy-MM-dd'));
       onClose();
       return;
     }
@@ -152,7 +152,7 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
         },
       }}
     >
-      <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
         <Box ref={containerRef} sx={{ p: 1 }}>
           {/* Quick date buttons */}
           <Stack direction="row" spacing={1} sx={{ mb: 1, px: 1 }}>

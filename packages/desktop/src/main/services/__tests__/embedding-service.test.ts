@@ -5,7 +5,30 @@
  * Model-dependent tests are separated from pure function tests.
  */
 
-import { chunkIntoSections, computeContentHash } from '../embedding-service';
+import { chunkIntoSections, computeContentHash, embedText } from '../embedding-service';
+import * as transformersMock from '@huggingface/transformers';
+
+jest.mock('electron', () => ({
+  app: { isPackaged: false },
+}));
+
+describe('embedText — @huggingface/transformers integration', () => {
+  it('configures env and calls pipeline with correct args', async () => {
+    const mockExtractor = jest.fn().mockResolvedValue({ data: new Float32Array(384) });
+    (transformersMock.pipeline as jest.Mock).mockResolvedValue(mockExtractor);
+
+    await embedText('hello world');
+
+    expect(transformersMock.env.allowRemoteModels).toBe(false);
+    expect(typeof transformersMock.env.localModelPath).toBe('string');
+    expect(transformersMock.pipeline).toHaveBeenCalledWith(
+      'feature-extraction',
+      'Xenova/all-MiniLM-L6-v2',
+      { dtype: 'q8' }
+    );
+    expect(mockExtractor).toHaveBeenCalledWith('hello world', { pooling: 'mean', normalize: true });
+  });
+});
 
 describe('EmbeddingService', () => {
   describe('chunkIntoSections', () => {

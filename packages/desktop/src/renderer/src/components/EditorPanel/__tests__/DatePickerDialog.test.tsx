@@ -7,24 +7,36 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DatePickerDialog } from '../DatePickerDialog';
-import dayjs from 'dayjs';
 
-// Mock dayjs to have consistent dates in tests
+// Freeze Date so tests have consistent "today"/"tomorrow" values.
+// We override only the no-arg constructor and Date.now(); explicit Date(arg) calls
+// continue to pass through to the real Date so date-fns parsing/formatting still works.
 const TODAY = '2025-01-15';
 const TOMORROW = '2025-01-16';
+const FROZEN_NOW = new Date('2025-01-15T12:00:00').getTime();
+const RealDate = Date;
 
-jest.mock('dayjs', () => {
-  const actualDayjs = jest.requireActual('dayjs');
-  const mockDayjs = (date?: string | Date | dayjs.Dayjs) => {
-    if (date === undefined) {
-      return actualDayjs(TODAY);
+beforeAll(() => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (global as any).Date = class FakeDate extends RealDate {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    constructor(...args: any[]) {
+      if (args.length === 0) {
+        super(FROZEN_NOW);
+      } else {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        super(...(args as [any]));
+      }
     }
-    return actualDayjs(date);
+    static override now(): number {
+      return FROZEN_NOW;
+    }
   };
-  mockDayjs.extend = actualDayjs.extend;
-  mockDayjs.locale = actualDayjs.locale;
-  mockDayjs.isDayjs = actualDayjs.isDayjs;
-  return mockDayjs;
+});
+
+afterAll(() => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (global as any).Date = RealDate;
 });
 
 describe('DatePickerDialog', () => {

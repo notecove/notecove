@@ -25,6 +25,7 @@ module.exports = {
     '^@notecove/shared/history$': '<rootDir>/../shared/src/history/index.ts',
     '^@notecove/shared/src/(.*)$': '<rootDir>/../shared/src/$1',
     '^@notecove/shared$': '<rootDir>/../shared/dist/cjs/index.js',
+    '^@huggingface/transformers$': '<rootDir>/src/__mocks__/@huggingface/transformers.ts',
     '^@minoru/react-dnd-treeview$': '<rootDir>/src/__mocks__/@minoru/react-dnd-treeview.tsx',
     '^react-dnd$': '<rootDir>/src/__mocks__/react-dnd.tsx',
     '^react-dnd-html5-backend$': '<rootDir>/src/__mocks__/react-dnd-html5-backend.tsx',

@@ -2,7 +2,7 @@
  * Embedding Service
  *
  * Handles text chunking, content hashing, and model inference for semantic search.
- * Uses @xenova/transformers with the all-MiniLM-L6-v2 model (384-dimensional embeddings).
+ * Uses @huggingface/transformers with the all-MiniLM-L6-v2 model (384-dimensional embeddings).
  */
 
 import { createHash } from 'crypto';
@@ -121,7 +121,7 @@ function resolveModelsPath(): string {
 
 /**
  * Lazily load the embedding model pipeline.
- * Configures @xenova/transformers to use the bundled local model so no
+ * Configures @huggingface/transformers to use the bundled local model so no
  * network request is made at runtime.
  */
 async function getExtractor(): Promise<
@@ -130,23 +130,15 @@ async function getExtractor(): Promise<
 > {
   if (!extractorPipeline) {
     // Dynamic import to avoid loading the model at module load time.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const transformers = require('@xenova/transformers') as {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      pipeline: (task: string, model: string, options?: Record<string, unknown>) => Promise<any>;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      env: Record<string, any>;
-    };
+    const { pipeline, env } = await import('@huggingface/transformers');
 
     // Point to bundled model files — avoids HuggingFace network requests at runtime.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    transformers.env['localModelPath'] = resolveModelsPath();
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    transformers.env['allowRemoteModels'] = false;
+    env.localModelPath = resolveModelsPath();
+    env.allowRemoteModels = false;
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    extractorPipeline = await transformers.pipeline('feature-extraction', MODEL_NAME, {
-      quantized: true,
+    extractorPipeline = await pipeline('feature-extraction', MODEL_NAME, {
+      dtype: 'q8',
     });
   }
   // eslint-disable-next-line @typescript-eslint/no-unsafe-return
