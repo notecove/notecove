@@ -9,7 +9,6 @@
 import * as Y from 'yjs';
 import { createLogFileFromUpdate, createLogRecordFromUpdate } from '../log-format-operations.js';
 import { parseLogFile, readLogRecord, LOG_HEADER_SIZE } from '../../storage/binary-format.js';
-import { FullStateSnapshotError } from '../../storage/snapshot-detection.js';
 
 // Helper: encode Uint8Array to base64 (matching ios-bridge utils.ts)
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -178,8 +177,62 @@ describe('Log Format Operations', () => {
     });
   });
 
-  describe('full-state snapshot guard', () => {
-    function createMultiClientSnapshot(): string {
+  describe('multi-client incremental updates', () => {
+    // The previous full-state snapshot guard rejected any update with state from
+    // more than one Yjs client. That guard fired on legitimate multi-client
+    // INCREMENTAL updates produced when sync brought in updates from multiple
+    // peers between the auto-save baseline (originalStateVector) and the next
+    // save. The fix: log-write functions accept any update; the original
+    // concern (null originalStateVector → full-state snapshot) is enforced at
+    // the performAutoSave call site.
+
+    it('should accept a multi-client incremental update from a polluted ydoc', () => {
+      // Simulate the iOS scenario: ydoc has state from multiple peers, the
+      // auto-save baseline (originalStateVector) was captured before some
+      // peers' updates arrived, and the next save's diff therefore covers
+      // multiple clients.
+      const doc1 = new Y.Doc();
+      doc1.getMap('metadata').set('title', 'From client 1');
+      const doc2 = new Y.Doc();
+      doc2.getMap('metadata').set('title', 'From client 2');
+
+      const merged = new Y.Doc();
+      // Capture baseline BEFORE applying peers' state — simulates load-time SV
+      // from before sync brought in foreign updates.
+      const baselineSV = Y.encodeStateVector(merged);
+
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc1));
+      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc2));
+      // Local edit on the merged doc
+      merged.getMap('local').set('value', 'local edit');
+
+      // Diff covers all three clients (doc1's, doc2's, merged's local).
+      const update = Y.encodeStateAsUpdate(merged, baselineSV);
+      const updateBase64 = uint8ArrayToBase64(update);
+
+      // Both functions should accept this without throwing.
+      expect(() => createLogFileFromUpdate(updateBase64, Date.now(), 1)).not.toThrow();
+      expect(() => createLogRecordFromUpdate(updateBase64, Date.now(), 1)).not.toThrow();
+
+      const fileResult = createLogFileFromUpdate(updateBase64, Date.now(), 1);
+      expect(fileResult).not.toBe('');
+      const recordResult = createLogRecordFromUpdate(updateBase64, Date.now(), 1);
+      expect(recordResult).not.toBe('');
+    });
+
+    it('should accept a single-client incremental update', () => {
+      const { updateBase64 } = createTestUpdate();
+      const fileResult = createLogFileFromUpdate(updateBase64, Date.now(), 1);
+      expect(fileResult).not.toBe('');
+      const recordResult = createLogRecordFromUpdate(updateBase64, Date.now(), 1);
+      expect(recordResult).not.toBe('');
+    });
+
+    it('should accept a full-state encoding (now permitted)', () => {
+      // Full-state encodings are now accepted at the bridge layer. The original
+      // safeguard moved to the call site (performAutoSave only invokes these
+      // when originalStateVector is set, ensuring the produced update is
+      // incremental in practice).
       const doc1 = new Y.Doc();
       doc1.getMap('metadata').set('title', 'From client 1');
       const doc2 = new Y.Doc();
@@ -188,29 +241,10 @@ describe('Log Format Operations', () => {
       Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc1));
       Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc2));
       const fullSnapshot = Y.encodeStateAsUpdate(merged);
-      return uint8ArrayToBase64(fullSnapshot);
-    }
+      const snapshotBase64 = uint8ArrayToBase64(fullSnapshot);
 
-    it('createLogFileFromUpdate should throw FullStateSnapshotError for multi-client snapshot', () => {
-      const snapshotBase64 = createMultiClientSnapshot();
-      expect(() => createLogFileFromUpdate(snapshotBase64, Date.now(), 1)).toThrow(
-        FullStateSnapshotError
-      );
-    });
-
-    it('createLogRecordFromUpdate should throw FullStateSnapshotError for multi-client snapshot', () => {
-      const snapshotBase64 = createMultiClientSnapshot();
-      expect(() => createLogRecordFromUpdate(snapshotBase64, Date.now(), 1)).toThrow(
-        FullStateSnapshotError
-      );
-    });
-
-    it('should allow single-client updates through', () => {
-      const { updateBase64 } = createTestUpdate();
-      const fileResult = createLogFileFromUpdate(updateBase64, Date.now(), 1);
-      expect(fileResult).not.toBe('');
-      const recordResult = createLogRecordFromUpdate(updateBase64, Date.now(), 1);
-      expect(recordResult).not.toBe('');
+      expect(() => createLogFileFromUpdate(snapshotBase64, Date.now(), 1)).not.toThrow();
+      expect(() => createLogRecordFromUpdate(snapshotBase64, Date.now(), 1)).not.toThrow();
     });
   });
 

@@ -8,8 +8,17 @@
  */
 
 import { createLogFile, writeLogRecord } from '../storage/binary-format.js';
-import { assertNotFullStateSnapshot } from '../storage/snapshot-detection.js';
 import { base64ToUint8Array, uint8ArrayToBase64 } from './utils.js';
+
+// NOTE: previously these functions called assertNotFullStateSnapshot to reject
+// updates with state from multiple Yjs clients. That guard fired on legitimate
+// multi-client incremental updates (e.g., when an iOS edit is encoded against
+// an originalStateVector that does not cover every client currently in the
+// in-memory ydoc — common when sync brings in updates from multiple peers
+// between load and the next auto-save). The original concern (full-state
+// snapshots produced when originalStateVector was null) is enforced at the
+// performAutoSave call site, which now early-returns when originalStateVector
+// is unset. Yjs handles multi-client incremental updates correctly.
 
 /**
  * Create a complete log file containing a single record.
@@ -22,7 +31,6 @@ import { base64ToUint8Array, uint8ArrayToBase64 } from './utils.js';
  * @param timestamp - Unix milliseconds when change was made
  * @param sequence - Per-instance sequence number
  * @returns Base64-encoded complete log file
- * @throws {FullStateSnapshotError} if the update contains state from multiple clients
  */
 export function createLogFileFromUpdate(
   updateBase64: string,
@@ -30,7 +38,6 @@ export function createLogFileFromUpdate(
   sequence: number
 ): string {
   const updateData = base64ToUint8Array(updateBase64);
-  assertNotFullStateSnapshot(updateData);
   const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
   return uint8ArrayToBase64(logFile);
 }
@@ -45,7 +52,6 @@ export function createLogFileFromUpdate(
  * @param timestamp - Unix milliseconds when change was made
  * @param sequence - Per-instance sequence number
  * @returns Base64-encoded log record
- * @throws {FullStateSnapshotError} if the update contains state from multiple clients
  */
 export function createLogRecordFromUpdate(
   updateBase64: string,
@@ -53,7 +59,6 @@ export function createLogRecordFromUpdate(
   sequence: number
 ): string {
   const updateData = base64ToUint8Array(updateBase64);
-  assertNotFullStateSnapshot(updateData);
   const record = writeLogRecord(timestamp, sequence, updateData);
   return uint8ArrayToBase64(record);
 }

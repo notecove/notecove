@@ -4069,28 +4069,6 @@ ${err2.toString()}`);
     }
   };
   var mergeUpdates = (updates) => mergeUpdatesV2(updates, UpdateDecoderV1, UpdateEncoderV1);
-  var parseUpdateMetaV2 = (update, YDecoder = UpdateDecoderV2) => {
-    const from2 = /* @__PURE__ */ new Map();
-    const to = /* @__PURE__ */ new Map();
-    const updateDecoder = new LazyStructReader(new YDecoder(createDecoder(update)), false);
-    let curr = updateDecoder.curr;
-    if (curr !== null) {
-      let currClient = curr.id.client;
-      let currClock = curr.id.clock;
-      from2.set(currClient, currClock);
-      for (; curr !== null; curr = updateDecoder.next()) {
-        if (currClient !== curr.id.client) {
-          to.set(currClient, currClock);
-          from2.set(curr.id.client, curr.id.clock);
-          currClient = curr.id.client;
-        }
-        currClock = curr.id.clock + curr.length;
-      }
-      to.set(currClient, currClock);
-    }
-    return { from: from2, to };
-  };
-  var parseUpdateMeta = (update) => parseUpdateMetaV2(update, UpdateDecoderV1);
   var sliceStruct = (left, diff) => {
     if (left.constructor === GC) {
       const { client, clock } = left.id;
@@ -15606,32 +15584,14 @@ ${err2.toString()}`);
     }
   }
 
-  // src/storage/snapshot-detection.ts
-  var FullStateSnapshotError = class extends Error {
-    constructor(clientCount) {
-      super(
-        `Rejected full-state snapshot write: update contains state from ${clientCount} Yjs clients. Log files should only contain incremental updates from a single client. Use Y.encodeStateAsUpdate(doc, stateVector) to produce an incremental update.`
-      );
-      this.name = "FullStateSnapshotError";
-    }
-  };
-  function assertNotFullStateSnapshot(update) {
-    const meta = parseUpdateMeta(update);
-    if (meta.to.size > 1) {
-      throw new FullStateSnapshotError(meta.to.size);
-    }
-  }
-
   // src/ios-bridge/log-format-operations.ts
   function createLogFileFromUpdate(updateBase64, timestamp, sequence) {
     const updateData = base64ToUint8Array(updateBase64);
-    assertNotFullStateSnapshot(updateData);
     const logFile = createLogFile([{ timestamp, sequence, data: updateData }]);
     return uint8ArrayToBase64(logFile);
   }
   function createLogRecordFromUpdate(updateBase64, timestamp, sequence) {
     const updateData = base64ToUint8Array(updateBase64);
-    assertNotFullStateSnapshot(updateData);
     const record = writeLogRecord(timestamp, sequence, updateData);
     return uint8ArrayToBase64(record);
   }

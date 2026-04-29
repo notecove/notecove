@@ -137,9 +137,10 @@ function performAutoSave(): void {
   }
 
   // Don't save until loadFromYjs has set a baseline state vector.
-  // Without it, encodeStateAsUpdate produces a full-state snapshot that
-  // spans all Yjs clients — assertNotFullStateSnapshot would reject it,
-  // causing Swift to write a 0-byte log file.
+  // Without it, encodeStateAsUpdate produces a full-state snapshot of the
+  // entire ydoc — too large to be a useful incremental log entry, and the
+  // load-time guarantee that originalStateVector reflects the persisted
+  // state would not hold.
   if (!originalStateVector || !currentNoteId) {
     return;
   }

@@ -19,7 +19,6 @@ import {
 } from '../crdt-storage-engine.js';
 import { LogWriter } from '../log-writer.js';
 import { createSnapshotFile } from '../binary-format.js';
-import { FullStateSnapshotError } from '../snapshot-detection.js';
 
 // Mock FileSystemAdapter for testing
 function createMockFs(): FileSystemAdapter & {
@@ -613,33 +612,46 @@ describe('CRDT Storage Engine', () => {
     });
   });
 
-  describe('full-state snapshot guard', () => {
-    it('saveUpdateDirect rejects a multi-client full-state snapshot', async () => {
+  describe('multi-client incremental updates', () => {
+    // These tests previously expected FullStateSnapshotError to be thrown for
+    // any update with state from multiple Yjs clients. That guard rejected
+    // legitimate multi-client INCREMENTAL updates produced when the editor's
+    // baseline state vector did not cover every client present in the doc
+    // (a common scenario when sync brings in updates from multiple peers
+    // between load and the next auto-save). The guard caused iOS edits to
+    // be silently dropped on the affected note. The fix removes the assertion
+    // from the log-write hot path; the original concern (null baseline →
+    // full-state snapshot) is enforced at the call site (e.g., the editor's
+    // performAutoSave early-returns when originalStateVector is unset).
+
+    it('saveUpdateDirect accepts a multi-client incremental update', async () => {
       const fs = createMockFs();
       fs.directories.add(logsDir);
 
       const writer = new LogWriter(logsDir, profileId, instanceId, fs);
       const sequences = new Map<string, number>();
 
-      // Create a multi-client update
+      // Build a multi-client update that mirrors the iOS-bug scenario:
+      // baseline does not cover the foreign client, so the diff includes
+      // that client's ops alongside the local client's edit.
       const doc1 = new Y.Doc();
       doc1.getText('content').insert(0, 'from-client-1');
-      const doc2 = new Y.Doc();
-      doc2.getText('content').insert(0, 'from-client-2');
-      const merged = new Y.Doc();
-      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc1));
-      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc2));
-      const fullSnapshot = Y.encodeStateAsUpdate(merged);
+      const local = new Y.Doc();
+      const baselineSV = Y.encodeStateVector(local);
+      Y.applyUpdate(local, Y.encodeStateAsUpdate(doc1));
+      local.getText('content').insert(0, 'local-edit');
+      const incremental = Y.encodeStateAsUpdate(local, baselineSV);
 
-      await expect(
-        saveUpdateDirect({ seqKey: 'sd1', writer, update: fullSnapshot, sequences })
-      ).rejects.toThrow(FullStateSnapshotError);
-
-      // Sequence should NOT have been incremented
-      expect(sequences.get('sd1')).toBeUndefined();
+      const result = await saveUpdateDirect({
+        seqKey: 'sd1',
+        writer,
+        update: incremental,
+        sequences,
+      });
+      expect(result.sequence).toBe(1);
     });
 
-    it('saveUpdateQueued rejects a multi-client full-state snapshot', async () => {
+    it('saveUpdateQueued accepts a multi-client incremental update', async () => {
       const fs = createMockFs();
       fs.directories.add(logsDir);
 
@@ -647,29 +659,26 @@ describe('CRDT Storage Engine', () => {
       const sequences = new Map<string, number>();
       const writeQueues = new Map<string, Promise<SaveUpdateResult>>();
 
-      // Create a multi-client update
       const doc1 = new Y.Doc();
       doc1.getText('content').insert(0, 'from-client-1');
-      const doc2 = new Y.Doc();
-      doc2.getText('content').insert(0, 'from-client-2');
-      const merged = new Y.Doc();
-      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc1));
-      Y.applyUpdate(merged, Y.encodeStateAsUpdate(doc2));
-      const fullSnapshot = Y.encodeStateAsUpdate(merged);
+      const local = new Y.Doc();
+      const baselineSV = Y.encodeStateVector(local);
+      Y.applyUpdate(local, Y.encodeStateAsUpdate(doc1));
+      local.getText('content').insert(0, 'local-edit');
+      const incremental = Y.encodeStateAsUpdate(local, baselineSV);
 
-      await expect(
-        saveUpdateQueued({
-          queueKey: 'sd1:note1',
-          seqKey: 'sd1:note1',
-          writer,
-          update: fullSnapshot,
-          sequences,
-          writeQueues,
-        })
-      ).rejects.toThrow(FullStateSnapshotError);
+      const result = await saveUpdateQueued({
+        queueKey: 'sd1:note1',
+        seqKey: 'sd1:note1',
+        writer,
+        update: incremental,
+        sequences,
+        writeQueues,
+      });
+      expect(result.sequence).toBe(1);
     });
 
-    it('saveUpdateDirect allows a single-client update', async () => {
+    it('saveUpdateDirect accepts a single-client update', async () => {
       const fs = createMockFs();
       fs.directories.add(logsDir);
 
@@ -680,7 +689,6 @@ describe('CRDT Storage Engine', () => {
       doc.getText('content').insert(0, 'hello');
       const update = Y.encodeStateAsUpdate(doc);
 
-      // Should not throw
       const result = await saveUpdateDirect({ seqKey: 'sd1', writer, update, sequences });
       expect(result.sequence).toBe(1);
     });

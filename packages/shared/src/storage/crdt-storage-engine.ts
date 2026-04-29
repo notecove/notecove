@@ -15,7 +15,6 @@ import { SnapshotReader } from './snapshot-reader.js';
 import type { FileSystemAdapter } from './types.js';
 import type { VectorClock, LogCompressionOptions, SaveUpdateResult } from './storage-types.js';
 import type { Logger } from '../logging/types.js';
-import { assertNotFullStateSnapshot } from './snapshot-detection.js';
 
 /** Minimal console-based logger fallback when no Logger is provided */
 const consoleLogger: Logger = {
@@ -327,8 +326,13 @@ export async function saveUpdateQueued(params: {
 }): Promise<SaveUpdateResult> {
   const { queueKey, seqKey, writer, update, sequences, writeQueues } = params;
 
-  // Guard: reject full-state snapshots before they reach the log file
-  assertNotFullStateSnapshot(update);
+  // Note: previously called assertNotFullStateSnapshot here to reject
+  // updates with state from multiple Yjs clients. That guard fired on
+  // legitimate multi-client incremental updates produced when the
+  // baseline state vector did not cover every client currently in the
+  // doc. Yjs handles multi-client incremental updates correctly; the
+  // original concern is enforced at call sites that own the baseline
+  // (e.g., the editor's performAutoSave guards on a non-null baseline).
 
   const previousWrite = writeQueues.get(queueKey) ?? Promise.resolve({} as SaveUpdateResult);
 
@@ -368,8 +372,8 @@ export async function saveUpdateDirect(params: {
 }): Promise<SaveUpdateResult> {
   const { seqKey, writer, update, sequences } = params;
 
-  // Guard: reject full-state snapshots before they reach the log file
-  assertNotFullStateSnapshot(update);
+  // See note above on saveUpdateQueued — the assertion was removed because
+  // it rejected legitimate multi-client incremental updates.
 
   const sequence = (sequences.get(seqKey) || 0) + 1;
   sequences.set(seqKey, sequence);

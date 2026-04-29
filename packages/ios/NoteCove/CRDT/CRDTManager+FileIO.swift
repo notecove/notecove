@@ -390,6 +390,15 @@ extension CRDTManager {
             throw CRDTError.javaScriptError("Failed to create folder log file")
         }
 
+        // Surface JS-side exceptions thrown inside createLogFileFromUpdate.
+        // Without this, JavaScriptCore swallows the exception, the bridge call
+        // returns "undefined", and we'd misreport the failure as invalidBase64.
+        if let exception = bridge.context.exception {
+            let message = exception.toString() ?? "Unknown JS error"
+            bridge.context.exception = nil
+            throw CRDTError.javaScriptError(message)
+        }
+
         if logDataBase64.hasPrefix("ERROR:") {
             throw CRDTError.javaScriptError(String(logDataBase64.dropFirst("ERROR:".count)))
         }
