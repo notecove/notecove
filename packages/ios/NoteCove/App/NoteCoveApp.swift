@@ -1,5 +1,6 @@
 import SwiftUI
 import WidgetKit
+import NoteCoveIntents
 
 @main
 struct NoteCoveApp: App {
@@ -35,6 +36,9 @@ struct NoteCoveApp: App {
 
         // Initialize entitlement service (loads and validates stored license JWT)
         Task { await EntitlementService.shared.initialize() }
+
+        // Register IntentService so App Intents can call into the app
+        IntentDependencies.service = IntentService.shared
     }
 
     /// Initialize the database if not already done

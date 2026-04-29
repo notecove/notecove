@@ -324,6 +324,7 @@ struct ContentView: View {
             case .task(let id):              navigateToTask(id: id)
             case .newTask(let projectId):    navigateToNewTask(projectId: projectId)
             case .smartFolder(let sfId):     navigateToSmartFolder(id: sfId)
+            case .folder(let id, _):         navigateToFolder(id: id)
             }
         }
         .sheet(isPresented: $showingSettings) {

@@ -764,6 +764,29 @@ final class StorageDirectoryManager: ObservableObject {
         }
     }
 
+    /// Ensures security-scoped access is active for App Intents running in background.
+    /// Two cases:
+    ///   - App backgrounded (access released): re-establishes security scope without
+    ///     the activity-monitoring / project-sync side-effects of the full resumeAccess().
+    ///   - Fresh background launch (no directories yet): fires restoreAccess() as a
+    ///     best-effort task so subsequent CRDT operations have a chance to succeed.
+    /// Safe to call repeatedly — idempotent if access is already active.
+    func ensureAccessForIntents() {
+        if registeredDirectories.isEmpty {
+            NSLog("[StorageDirectoryManager] ensureAccessForIntents: no directories — triggering restore")
+            restoreAccess()
+        } else if accessingSDs.isEmpty {
+            NSLog("[StorageDirectoryManager] ensureAccessForIntents: access was released — resuming")
+            for info in registeredDirectories {
+                if let url = info.url, url.startAccessingSecurityScopedResource() {
+                    accessingSDs.insert(info.id)
+                }
+            }
+        } else {
+            NSLog("[StorageDirectoryManager] ensureAccessForIntents: access already active (%d SDs)", accessingSDs.count)
+        }
+    }
+
     /// Clear all registered directories (for resetting/re-onboarding)
     func clearAllDirectories() {
         releaseAccess()

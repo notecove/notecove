@@ -1979,6 +1979,90 @@ final class CRDTManagerTests: XCTestCase {
                         "togglePinNote should append to existing log file, not create new ones. Got \(fileCount) files, expected 2.")
     }
 
+    // MARK: - setPinned Tests
+
+    /// Test that setPinned(pinned:true) sets the note as pinned in both CRDT and DB.
+    func testSetPinnedToTrue() async throws {
+        let (tempDir, testNoteId, _, testSdId) = try await setUpTempSDWithNote()
+        defer {
+            StorageDirectoryManager.shared.clearTestDirectory()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let dbDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("setpinned-db-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dbDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dbDir) }
+        try DatabaseManager.shared.setupDatabase(at: dbDir.appendingPathComponent("test.sqlite"))
+
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: testNoteId, title: "Test", sdId: testSdId, folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+
+        try await crdtManager.setPinned(noteId: testNoteId, sdId: testSdId, pinned: true)
+
+        let record = try DatabaseManager.shared.fetchNote(id: testNoteId)
+        XCTAssertEqual(record?.pinned, true, "Note should be pinned after setPinned(true)")
+    }
+
+    /// Test that setPinned(pinned:false) clears the pinned state in both CRDT and DB.
+    func testSetPinnedToFalse() async throws {
+        let (tempDir, testNoteId, _, testSdId) = try await setUpTempSDWithNote()
+        defer {
+            StorageDirectoryManager.shared.clearTestDirectory()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let dbDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("setpinned-db2-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dbDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dbDir) }
+        try DatabaseManager.shared.setupDatabase(at: dbDir.appendingPathComponent("test.sqlite"))
+
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: testNoteId, title: "Test", sdId: testSdId, folderId: nil,
+            created: now, modified: now, deleted: false, pinned: true,
+            contentPreview: "", contentText: ""
+        ))
+
+        try await crdtManager.setPinned(noteId: testNoteId, sdId: testSdId, pinned: false)
+
+        let record = try DatabaseManager.shared.fetchNote(id: testNoteId)
+        XCTAssertEqual(record?.pinned, false, "Note should be unpinned after setPinned(false)")
+    }
+
+    /// Test that setPinned is idempotent: calling setPinned(true) twice leaves note pinned, no error.
+    func testSetPinnedIsIdempotent() async throws {
+        let (tempDir, testNoteId, _, testSdId) = try await setUpTempSDWithNote()
+        defer {
+            StorageDirectoryManager.shared.clearTestDirectory()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let dbDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("setpinned-db3-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dbDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dbDir) }
+        try DatabaseManager.shared.setupDatabase(at: dbDir.appendingPathComponent("test.sqlite"))
+
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: testNoteId, title: "Test", sdId: testSdId, folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+
+        try await crdtManager.setPinned(noteId: testNoteId, sdId: testSdId, pinned: true)
+        try await crdtManager.setPinned(noteId: testNoteId, sdId: testSdId, pinned: true) // idempotent
+
+        let record = try DatabaseManager.shared.fetchNote(id: testNoteId)
+        XCTAssertEqual(record?.pinned, true, "Note should still be pinned after calling setPinned(true) twice")
+    }
+
     // MARK: - 3-Tier Caching Tests (loadNoteWithCaching)
 
     /// Helper to create a JSContext with bridge loaded for testing

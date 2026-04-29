@@ -24,6 +24,8 @@ packages:
   zstd:
     url: https://github.com/awxkee/zstd.swift
     minorVersion: 1.0.0
+  NoteCoveIntents:
+    path: NoteCoveIntents
 
 targets:
   NoteCove:
@@ -105,6 +107,7 @@ targets:
       - package: GRDB
       - package: zstd
         product: zstd
+      - package: NoteCoveIntents
       - target: NoteCoveWidget
         embed: true
     entitlements:
@@ -118,6 +121,7 @@ targets:
           - CloudDocuments
         com.apple.developer.ubiquity-container-identifiers:
           - iCloud.io.notecove.NoteCove
+        com.apple.developer.siri: true
 
   NoteCoveWidget:
     type: app-extension

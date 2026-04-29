@@ -161,6 +161,23 @@ Full revision history for every note and task:
 
 [Learn more about history →](/docs/features/history)
 
+## iOS Features
+
+### ⌚ Apple Shortcuts & Siri
+
+Automate NoteCove from the Shortcuts app or with your voice:
+
+- **14 actions**: create, find, edit, delete, move, and pin notes; create, find, rename, and delete folders
+- **Siri integration**: "Create a note in NoteCove" and "Search notes in NoteCove"
+- **Automation-ready**: chain with other Shortcuts for quick capture, morning reviews, and more
+- **iOS 17+** required
+
+[Learn more about Apple Shortcuts →](/docs/features/apple-shortcuts)
+
+### 🖼️ iOS Widgets
+
+[Learn more about iOS Widgets →](/docs/features/ios-widgets)
+
 ## Advanced Features
 
 ### 💻 Command Line Interface (CLI)

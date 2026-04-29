@@ -18,5 +18,7 @@
 	<array>
 		<string>group.io.notecove.NoteCove</string>
 	</array>
+	<key>com.apple.developer.siri</key>
+	<true/>
 </dict>
 </plist>

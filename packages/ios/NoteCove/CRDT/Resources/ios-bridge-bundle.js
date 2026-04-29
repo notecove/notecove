@@ -13801,6 +13801,226 @@ ${err2.toString()}`);
     return result;
   }
 
+  // src/utils/prosemirror-to-markdown.ts
+  function extractAttachmentId(imageId) {
+    const parts = imageId.split("_");
+    if (parts.length >= 3 && parts[0] === "notes") {
+      return parts.slice(2).join("_");
+    }
+    return imageId;
+  }
+  function prosemirrorToMarkdown(content) {
+    if (!content.content || content.content.length === 0) {
+      return "";
+    }
+    const lines = [];
+    for (const node of content.content) {
+      const line = convertNode(node, 0);
+      if (line !== null) {
+        lines.push(line);
+      }
+    }
+    return lines.join("\n\n");
+  }
+  function convertNode(node, listDepth) {
+    switch (node.type) {
+      case "paragraph":
+        return convertParagraph(node);
+      case "heading":
+        return convertHeading(node);
+      case "bulletList":
+        return convertBulletList(node, listDepth);
+      case "orderedList":
+        return convertOrderedList(node, listDepth);
+      case "listItem":
+        return convertListItem(node, listDepth);
+      case "taskItem":
+        return convertTaskItem(node, listDepth);
+      case "taskList":
+        return convertTaskList(node, listDepth);
+      case "blockquote":
+        return convertBlockquote(node);
+      case "codeBlock":
+        return convertCodeBlock(node);
+      case "horizontalRule":
+        return "---";
+      case "text":
+        return convertTextNode(node);
+      case "hardBreak":
+        return "\n";
+      case "notecoveImage":
+        return convertNotecoveImage(node);
+      case "notecovePdf":
+        return convertNotecoveAttachment(node, "pdf");
+      case "notecoveVideo":
+        return convertNotecoveAttachment(node, "video");
+      case "notecoveFile":
+        return convertNotecoveAttachment(node, "file");
+      default:
+        if (node.content) {
+          return node.content.map((n) => convertNode(n, listDepth)).filter((s) => s !== null).join("");
+        }
+        return null;
+    }
+  }
+  function convertParagraph(node) {
+    if (!node.content || node.content.length === 0) {
+      return "";
+    }
+    return node.content.map((n) => convertNode(n, 0)).filter((s) => s !== null).join("");
+  }
+  function convertHeading(node) {
+    const level = node.attrs?.["level"] ?? 1;
+    const prefix = "#".repeat(level) + " ";
+    if (!node.content || node.content.length === 0) {
+      return prefix;
+    }
+    const text2 = node.content.map((n) => convertNode(n, 0)).filter((s) => s !== null).join("");
+    return prefix + text2;
+  }
+  function convertBulletList(node, listDepth) {
+    if (!node.content) return "";
+    return node.content.map((item) => {
+      const indent = "  ".repeat(listDepth);
+      if (item.type === "taskItem") {
+        const taskPrefix = getTaskPrefix(item);
+        const itemContent2 = convertTaskItem(item, listDepth + 1);
+        return `${indent}- ${taskPrefix} ${itemContent2}`;
+      }
+      const itemContent = convertListItem(item, listDepth + 1);
+      return `${indent}- ${itemContent}`;
+    }).join("\n");
+  }
+  function convertOrderedList(node, listDepth) {
+    if (!node.content) return "";
+    return node.content.map((item, index) => {
+      const indent = "  ".repeat(listDepth);
+      if (item.type === "taskItem") {
+        const taskPrefix = getTaskPrefix(item);
+        const itemContent2 = convertTaskItem(item, listDepth + 1);
+        return `${indent}${index + 1}. ${taskPrefix} ${itemContent2}`;
+      }
+      const itemContent = convertListItem(item, listDepth + 1);
+      return `${indent}${index + 1}. ${itemContent}`;
+    }).join("\n");
+  }
+  function convertTaskList(node, listDepth) {
+    if (!node.content) return "";
+    return node.content.map((item) => {
+      const indent = "  ".repeat(listDepth);
+      const taskPrefix = getTaskPrefix(item);
+      const itemContent = convertTaskItem(item, listDepth + 1);
+      return `${indent}- ${taskPrefix} ${itemContent}`;
+    }).join("\n");
+  }
+  function convertListItem(node, listDepth) {
+    if (!node.content) return "";
+    const parts = [];
+    for (const child of node.content) {
+      if (child.type === "paragraph") {
+        const text2 = convertParagraph(child);
+        parts.push(text2);
+      } else if (child.type === "bulletList" || child.type === "orderedList") {
+        const nestedList = convertNode(child, listDepth);
+        if (nestedList) {
+          parts.push("\n" + nestedList);
+        }
+      } else {
+        const text2 = convertNode(child, listDepth);
+        if (text2 !== null) {
+          parts.push(text2);
+        }
+      }
+    }
+    return parts.join("");
+  }
+  function getTaskPrefix(node) {
+    const checked = node.attrs?.["checked"];
+    if (checked === true || checked === "checked") {
+      return "[x]";
+    } else if (checked === "nope") {
+      return "[-]";
+    }
+    return "[ ]";
+  }
+  function convertTaskItem(node, listDepth) {
+    if (!node.content) return "";
+    const parts = [];
+    for (const child of node.content) {
+      if (child.type === "paragraph") {
+        const text2 = convertParagraph(child);
+        parts.push(text2);
+      } else if (child.type === "bulletList" || child.type === "orderedList" || child.type === "taskList") {
+        const nestedList = convertNode(child, listDepth);
+        if (nestedList) {
+          parts.push("\n" + nestedList);
+        }
+      } else {
+        const text2 = convertNode(child, listDepth);
+        if (text2 !== null) {
+          parts.push(text2);
+        }
+      }
+    }
+    return parts.join("");
+  }
+  function convertBlockquote(node) {
+    if (!node.content) return ">";
+    const content = node.content.map((n) => convertNode(n, 0)).filter((s) => s !== null).join("\n");
+    return content.split("\n").map((line) => "> " + line).join("\n");
+  }
+  function convertCodeBlock(node) {
+    const language = node.attrs?.["language"] ?? "";
+    const code = node.content?.map((n) => n.text ?? "").join("") ?? "";
+    return "```" + language + "\n" + code + "\n```";
+  }
+  function convertTextNode(node) {
+    let text2 = node.text ?? "";
+    if (node.marks && node.marks.length > 0) {
+      for (const mark of node.marks) {
+        text2 = applyMark(text2, mark);
+      }
+    }
+    return text2;
+  }
+  function convertNotecoveImage(node) {
+    const imageId = node.attrs?.["imageId"] ?? "";
+    const alt = node.attrs?.["alt"] ?? "";
+    const caption = node.attrs?.["caption"] ?? "";
+    const attachmentId = extractAttachmentId(imageId);
+    if (caption) {
+      return `![${alt}](${attachmentId} "${caption}")`;
+    }
+    return `![${alt}](${attachmentId})`;
+  }
+  function convertNotecoveAttachment(node, _type) {
+    const attachmentId = node.attrs?.["attachmentId"] ?? "";
+    const filename = node.attrs?.["filename"] ?? null;
+    const label = filename || "attachment";
+    return `[${label}](${attachmentId})`;
+  }
+  function applyMark(text2, mark) {
+    switch (mark.type) {
+      case "bold":
+        return `**${text2}**`;
+      case "italic":
+        return `*${text2}*`;
+      case "underline":
+        return `<u>${text2}</u>`;
+      case "strike":
+        return `~~${text2}~~`;
+      case "code":
+        return `\`${text2}\``;
+      case "link": {
+        const href = mark.attrs?.["href"];
+        if (!href) return text2;
+        return `[${text2}](${href})`;
+      }
+      default:
+        return text2;
+    }
+  }
+
   // src/ios-bridge/task-operations.ts
   function initializeTask(noteId, opts) {
     const noteDoc = openNotes.get(noteId);
@@ -16180,8 +16400,452 @@ ${err2.toString()}`);
     return JSON.stringify({ sql, params: params2 });
   }
 
+  // src/markdown/prosemirror-to-yjs.ts
+  function prosemirrorJsonToYXmlFragment(json, fragment) {
+    const doc2 = fragment.doc;
+    if (!doc2) {
+      throw new Error("Y.XmlFragment must be part of a Y.Doc");
+    }
+    doc2.transact(() => {
+      while (fragment.length > 0) {
+        fragment.delete(0, 1);
+      }
+      if (json.content) {
+        insertNodesIntoParent(fragment, json.content);
+      }
+    }, "user");
+  }
+  function appendProsemirrorJsonToYXmlFragment(json, fragment) {
+    const doc2 = fragment.doc;
+    if (!doc2) {
+      throw new Error("Y.XmlFragment must be part of a Y.Doc");
+    }
+    doc2.transact(() => {
+      if (json.content) {
+        insertNodesIntoParent(fragment, json.content);
+      }
+    }, "user");
+  }
+  function insertNodesIntoParent(parent, nodes) {
+    let textBuffer = [];
+    const typesToInsert = [];
+    const flushTextBuffer = () => {
+      if (textBuffer.length > 0) {
+        const xmlText = createPopulatedXmlText(textBuffer);
+        typesToInsert.push(xmlText);
+        textBuffer = [];
+      }
+    };
+    for (const node of nodes) {
+      if (node.type === "text") {
+        textBuffer.push(node);
+      } else {
+        flushTextBuffer();
+        const element2 = createPopulatedXmlElement(node);
+        typesToInsert.push(element2);
+      }
+    }
+    flushTextBuffer();
+    if (typesToInsert.length > 0) {
+      parent.insert(parent.length, typesToInsert);
+    }
+  }
+  function createPopulatedXmlElement(node) {
+    const element2 = new YXmlElement(node.type);
+    if (node.attrs) {
+      for (const [key, value] of Object.entries(node.attrs)) {
+        if (value !== void 0 && value !== null) {
+          element2.setAttribute(key, value);
+        }
+      }
+    }
+    if (node.content && node.content.length > 0) {
+      const children = createChildTypes(node.content);
+      if (children.length > 0) {
+        element2.insert(0, children);
+      }
+    }
+    return element2;
+  }
+  function createChildTypes(nodes) {
+    const types = [];
+    let textBuffer = [];
+    const flushTextBuffer = () => {
+      if (textBuffer.length > 0) {
+        types.push(createPopulatedXmlText(textBuffer));
+        textBuffer = [];
+      }
+    };
+    for (const node of nodes) {
+      if (node.type === "text") {
+        textBuffer.push(node);
+      } else {
+        flushTextBuffer();
+        types.push(createPopulatedXmlElement(node));
+      }
+    }
+    flushTextBuffer();
+    return types;
+  }
+  function createPopulatedXmlText(textNodes) {
+    const xmlText = new YXmlText();
+    const delta = [];
+    for (const node of textNodes) {
+      if (!node.text) continue;
+      const nodeAttributes = marksToAttributes(node.marks || []);
+      if (Object.keys(nodeAttributes).length > 0) {
+        delta.push({ insert: node.text, attributes: nodeAttributes });
+      } else {
+        delta.push({ insert: node.text });
+      }
+    }
+    if (delta.length > 0) {
+      xmlText.applyDelta(delta);
+    }
+    return xmlText;
+  }
+  function marksToAttributes(marks) {
+    const attributes = {};
+    for (const mark of marks) {
+      attributes[mark.type] = mark.attrs && Object.keys(mark.attrs).length > 0 ? mark.attrs : {};
+    }
+    return attributes;
+  }
+
+  // src/ios-bridge/simple-markdown-to-prosemirror.ts
+  function tokenizeInline(src) {
+    const tokens = [];
+    let i = 0;
+    while (i < src.length) {
+      if (src[i] === "`") {
+        const end = src.indexOf("`", i + 1);
+        if (end !== -1) {
+          tokens.push({ kind: "code", text: src.slice(i + 1, end) });
+          i = end + 1;
+          continue;
+        }
+      }
+      if (src.startsWith("**", i)) {
+        const end = src.indexOf("**", i + 2);
+        if (end !== -1) {
+          tokens.push({ kind: "bold", text: src.slice(i + 2, end) });
+          i = end + 2;
+          continue;
+        }
+      }
+      if (src[i] === "*" && src[i + 1] !== "*") {
+        const end = src.indexOf("*", i + 1);
+        if (end !== -1 && src[end + 1] !== "*") {
+          tokens.push({ kind: "italic", text: src.slice(i + 1, end) });
+          i = end + 1;
+          continue;
+        }
+      }
+      if (src.startsWith("~~", i)) {
+        const end = src.indexOf("~~", i + 2);
+        if (end !== -1) {
+          tokens.push({ kind: "strike", text: src.slice(i + 2, end) });
+          i = end + 2;
+          continue;
+        }
+      }
+      if (src[i] === "[") {
+        const closeBracket = src.indexOf("]", i + 1);
+        if (closeBracket !== -1 && src[closeBracket + 1] === "(") {
+          const closeParen = src.indexOf(")", closeBracket + 2);
+          if (closeParen !== -1) {
+            tokens.push({
+              kind: "link",
+              text: src.slice(i + 1, closeBracket),
+              href: src.slice(closeBracket + 2, closeParen)
+            });
+            i = closeParen + 1;
+            continue;
+          }
+        }
+      }
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === "`" || src[j] === "*" || src[j] === "~" || src[j] === "[") break;
+        if (src.startsWith("**", j) || src.startsWith("~~", j)) break;
+        j++;
+      }
+      tokens.push({ kind: "text", text: src.slice(i, j) });
+      i = j;
+    }
+    return tokens;
+  }
+  function inlineTokensToPmNodes(tokens) {
+    return tokens.filter((t) => t.text !== "").map((t) => {
+      const marks = [];
+      if (t.kind === "bold") marks.push({ type: "bold" });
+      if (t.kind === "italic") marks.push({ type: "italic" });
+      if (t.kind === "strike") marks.push({ type: "strike" });
+      if (t.kind === "code") marks.push({ type: "code" });
+      if (t.kind === "link") marks.push({ type: "link", attrs: { href: t.href } });
+      return {
+        type: "text",
+        text: t.text,
+        marks: marks.length > 0 ? marks : void 0
+      };
+    });
+  }
+  function parseInline(text2) {
+    if (!text2) return [];
+    const tokens = tokenizeInline(text2);
+    return inlineTokensToPmNodes(tokens);
+  }
+  function isBlockStart(line) {
+    return /^#{1,6}\s/.test(line) || line.startsWith("```") || line.startsWith("> ") || /^[-*+]\s/.test(line) || /^\d+\.\s/.test(line) || line.startsWith("---") || line.trim() === "";
+  }
+  function simpleMarkdownToProsemirror(markdown) {
+    const lines = markdown.split("\n");
+    const content = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (line.trim() === "") {
+        i++;
+        continue;
+      }
+      if (/^---+$/.test(line.trim())) {
+        content.push({ type: "horizontalRule" });
+        i++;
+        continue;
+      }
+      const headingMatch = line.match(/^(#{1,6})\s+(.*)/);
+      if (headingMatch) {
+        content.push({
+          type: "heading",
+          attrs: { level: headingMatch[1].length },
+          content: parseInline(headingMatch[2].trim())
+        });
+        i++;
+        continue;
+      }
+      if (line.startsWith("```")) {
+        const language = line.slice(3).trim() || null;
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !lines[i].startsWith("```")) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        i++;
+        content.push({
+          type: "codeBlock",
+          attrs: { language },
+          content: codeLines.length > 0 ? [{ type: "text", text: codeLines.join("\n") }] : []
+        });
+        continue;
+      }
+      if (line.startsWith("> ")) {
+        const quoteText = line.slice(2);
+        content.push({
+          type: "blockquote",
+          content: [{ type: "paragraph", content: parseInline(quoteText) }]
+        });
+        i++;
+        continue;
+      }
+      if (/^[-*+]\s/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^[-*+]\s/.test(lines[i])) {
+          const text2 = lines[i].replace(/^[-*+]\s/, "");
+          items.push({
+            type: "listItem",
+            content: [{ type: "paragraph", content: parseInline(text2) }]
+          });
+          i++;
+        }
+        content.push({ type: "bulletList", content: items });
+        continue;
+      }
+      if (/^\d+\.\s/.test(line)) {
+        const items = [];
+        const startNum = parseInt(line.match(/^(\d+)\./)[1], 10);
+        while (i < lines.length && /^\d+\.\s/.test(lines[i])) {
+          const text2 = lines[i].replace(/^\d+\.\s/, "");
+          items.push({
+            type: "listItem",
+            content: [{ type: "paragraph", content: parseInline(text2) }]
+          });
+          i++;
+        }
+        content.push({ type: "orderedList", attrs: { start: startNum }, content: items });
+        continue;
+      }
+      const paraLines = [];
+      while (i < lines.length && lines[i].trim() !== "" && !isBlockStart(lines[i])) {
+        paraLines.push(lines[i]);
+        i++;
+      }
+      if (paraLines.length > 0) {
+        const text2 = paraLines.join(" ");
+        const inline = parseInline(text2);
+        content.push({ type: "paragraph", content: inline.length > 0 ? inline : void 0 });
+      }
+    }
+    if (content.length === 0) {
+      content.push({ type: "paragraph" });
+    }
+    return { type: "doc", content };
+  }
+
+  // src/ios-bridge/markdown-bridge-operations.ts
+  function yjsFragmentToProsemirrorJson(fragment) {
+    const children = [];
+    fragment.forEach((child) => {
+      if (child instanceof YXmlElement) {
+        const node = xmlElementToJsonContent(child);
+        if (node !== null) children.push(node);
+      }
+    });
+    return { type: "doc", content: children };
+  }
+  function xmlElementToJsonContent(elem) {
+    const tagName = elem.nodeName;
+    const attrs = elem.getAttributes();
+    const children = [];
+    elem.forEach((child) => {
+      if (child instanceof YXmlText) {
+        const node = xmlTextToJsonContent(child);
+        if (node !== null) children.push(node);
+      } else if (child instanceof YXmlElement) {
+        const node = xmlElementToJsonContent(child);
+        if (node !== null) children.push(node);
+      }
+    });
+    switch (tagName) {
+      case "paragraph":
+        return { type: "paragraph", content: children.length > 0 ? children : void 0 };
+      case "heading":
+        return { type: "heading", attrs: { level: attrs["level"] ?? 1 }, content: children };
+      case "bulletList":
+        return { type: "bulletList", content: children };
+      case "orderedList":
+        return { type: "orderedList", attrs: { start: attrs["start"] ?? 1 }, content: children };
+      case "taskList":
+        return { type: "taskList", content: children };
+      case "listItem":
+        return { type: "listItem", content: children };
+      case "taskItem":
+        return { type: "taskItem", attrs: { checked: attrs["checked"] ?? false }, content: children };
+      case "codeBlock":
+        return {
+          type: "codeBlock",
+          attrs: { language: attrs["language"] ?? null },
+          content: children
+        };
+      case "blockquote":
+        return { type: "blockquote", content: children };
+      case "horizontalRule":
+        return { type: "horizontalRule" };
+      case "hardBreak":
+        return { type: "hardBreak" };
+      default:
+        return null;
+    }
+  }
+  function xmlTextToJsonContent(xmlText) {
+    const text2 = xmlText.toString();
+    if (text2 === null || text2 === void 0) return null;
+    const rawAttrs = xmlText.getAttributes();
+    const marks = [];
+    if (rawAttrs["bold"]) marks.push({ type: "bold" });
+    if (rawAttrs["italic"]) marks.push({ type: "italic" });
+    if (rawAttrs["underline"]) marks.push({ type: "underline" });
+    if (rawAttrs["strike"]) marks.push({ type: "strike" });
+    if (rawAttrs["code"]) marks.push({ type: "code" });
+    if (rawAttrs["link"] && rawAttrs["href"]) {
+      marks.push({ type: "link", attrs: { href: rawAttrs["href"] } });
+    }
+    return {
+      type: "text",
+      text: text2,
+      marks: marks.length > 0 ? marks : void 0
+    };
+  }
+  function replaceNoteContentWithMarkdown(noteId, markdownText) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const pmJson = simpleMarkdownToProsemirror(markdownText);
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.doc.transact(() => {
+      prosemirrorJsonToYXmlFragment(pmJson, noteDoc.content);
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return { updateBase64: uint8ArrayToBase64(update) };
+  }
+  function appendMarkdownToNote(noteId, markdownText) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const pmJson = simpleMarkdownToProsemirror(markdownText);
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.doc.transact(() => {
+      appendProsemirrorJsonToYXmlFragment(pmJson, noteDoc.content);
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return { updateBase64: uint8ArrayToBase64(update) };
+  }
+  function getNoteContentAsMarkdown(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const pmJson = yjsFragmentToProsemirrorJson(noteDoc.content);
+    return prosemirrorToMarkdown(pmJson);
+  }
+
+  // src/ios-bridge/plaintext-bridge-operations.ts
+  function textToProsemirrorJson(text2) {
+    const paragraphs = text2.split(/\n\n+/).map((block) => block.trim()).filter((block) => block.length > 0);
+    const content = paragraphs.length > 0 ? paragraphs.map((block) => ({
+      type: "paragraph",
+      content: [{ type: "text", text: block }]
+    })) : [{ type: "paragraph" }];
+    return { type: "doc", content };
+  }
+  function replaceNoteContentWithText(noteId, text2) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const pmJson = textToProsemirrorJson(text2);
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.doc.transact(() => {
+      prosemirrorJsonToYXmlFragment(pmJson, noteDoc.content);
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return { updateBase64: uint8ArrayToBase64(update) };
+  }
+  function appendTextToNote(noteId, text2) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) {
+      throw new Error(`Note ${noteId} is not open`);
+    }
+    const pmJson = textToProsemirrorJson(text2);
+    const sv = encodeStateVector(noteDoc.doc);
+    noteDoc.doc.transact(() => {
+      appendProsemirrorJsonToYXmlFragment(pmJson, noteDoc.content);
+    });
+    const update = encodeStateAsUpdate(noteDoc.doc, sv);
+    return { updateBase64: uint8ArrayToBase64(update) };
+  }
+
   // src/ios-bridge/index.ts
   var bridge = {
+    // ==================== Markdown Bridge Operations ====================
+    replaceNoteContentWithMarkdown,
+    appendMarkdownToNote,
+    getNoteContentAsMarkdown,
+    // ==================== Plain-text Bridge Operations ====================
+    replaceNoteContentWithText,
+    appendTextToNote,
     // ==================== Note Operations ====================
     createNote,
     initializeNote,

@@ -76,10 +76,45 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertNil(result)
     }
 
+    // MARK: - Folder links
+
+    func testParsesFolderURL() {
+        let url = URL(string: "notecove://folder/SD123/F456")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .folder(id: "F456", sdId: "SD123"))
+    }
+
+    func testParsesFolderURLWithRealIds() {
+        let sdId = "L7F4A7OsT_OAxmYzuHZZhg"
+        let folderId = "7ybhtt4hq5pre4q4d81t7h7qqg"
+        let url = URL(string: "notecove://folder/\(sdId)/\(folderId)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .folder(id: folderId, sdId: sdId))
+    }
+
+    func testReturnsNilForFolderMissingFolderId() {
+        let url = URL(string: "notecove://folder/SD123")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+
+    func testReturnsNilForFolderMissingSdId() {
+        // Double-slash: sdId segment is empty
+        let url = URL(string: "notecove://folder//F456")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+
+    func testReturnsNilForBareFolder() {
+        let url = URL(string: "notecove://folder")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertNil(result)
+    }
+
     // MARK: - Invalid / unknown URLs
 
     func testReturnsNilForUnknownHost() {
-        let url = URL(string: "notecove://folder/abc")!
+        let url = URL(string: "notecove://unknown/abc")!
         let result = DeepLinkHandler.parse(url)
         XCTAssertNil(result)
     }

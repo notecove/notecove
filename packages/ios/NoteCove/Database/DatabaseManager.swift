@@ -85,6 +85,13 @@ final class DatabaseManager: ObservableObject {
         databaseURL = nil
     }
 
+    /// Resume the database pool for intent operations running while the app is backgrounded.
+    /// GRDB suspends the pool on UIApplication.didEnterBackground to prevent 0xdead10cc crashes;
+    /// posting the resume notification re-enables access for the duration of the intent call.
+    func resumeForIntents() {
+        NotificationCenter.default.post(name: Database.resumeNotification, object: nil)
+    }
+
     /// Get the database file path
     var databasePath: String {
         databaseURL?.path ?? ""

@@ -32,6 +32,8 @@ import * as zstdOperations from './zstd-operations.js';
 import * as pollingOperations from './polling-operations.js';
 import * as logFormatOperations from './log-format-operations.js';
 import * as smartFolderOperations from './smart-folder-operations.js';
+import * as markdownBridgeOperations from './markdown-bridge-operations.js';
+import * as plaintextBridgeOperations from './plaintext-bridge-operations.js';
 
 // Import state for internal access
 import {
@@ -47,6 +49,15 @@ import {
  * The main bridge object exposed to Swift via JavaScriptCore.
  */
 const bridge = {
+  // ==================== Markdown Bridge Operations ====================
+  replaceNoteContentWithMarkdown: markdownBridgeOperations.replaceNoteContentWithMarkdown,
+  appendMarkdownToNote: markdownBridgeOperations.appendMarkdownToNote,
+  getNoteContentAsMarkdown: markdownBridgeOperations.getNoteContentAsMarkdown,
+
+  // ==================== Plain-text Bridge Operations ====================
+  replaceNoteContentWithText: plaintextBridgeOperations.replaceNoteContentWithText,
+  appendTextToNote: plaintextBridgeOperations.appendTextToNote,
+
   // ==================== Note Operations ====================
   createNote: noteOperations.createNote,
   initializeNote: noteOperations.initializeNote,
