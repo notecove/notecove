@@ -73,4 +73,62 @@ public protocol IntentServiceProtocol: Sendable {
     func deleteFolder(id: String, storageDirectoryId: String) async throws
 
     func getStorageDirectories() async throws -> [StorageDirectoryResult]
+
+    // MARK: - Tasks
+
+    func createTask(
+        title: String,
+        projectId: String,
+        stateId: String?,
+        priority: Int?,
+        folderId: String?,
+        content: String?,
+        contentFormat: ContentFormat
+    ) async throws -> TaskResult
+
+    func findTasks(
+        query: String?,
+        projectId: String?,
+        stateId: String?,
+        folderId: String?,
+        limit: Int
+    ) async throws -> [TaskResult]
+
+    func getTask(id: String) async throws -> TaskResult
+
+    func getTaskContent(id: String, format: ContentFormat) async throws -> String
+
+    func updateTask(
+        id: String,
+        title: String?,
+        stateId: String?,
+        priority: Int?,
+        content: String?,
+        contentFormat: ContentFormat
+    ) async throws -> TaskResult
+
+    func deleteTask(id: String) async throws
+
+    func getReadyTasks(projectId: String?, minPriority: Int?, limit: Int) async throws -> [TaskResult]
+
+    func addComment(taskId: String, content: String) async throws -> CommentResult
+
+    func addBlocker(taskId: String, blockerTaskId: String) async throws
+
+    func removeBlocker(taskId: String, blockerTaskId: String) async throws
+
+    // MARK: - Projects
+
+    func findProjects() async throws -> [ProjectResult]
+
+    func getProject(id: String) async throws -> ProjectResult
+
+    // MARK: - Search
+
+    func unifiedSearch(
+        query: String,
+        typeFilter: SearchTypeFilter,
+        folderId: String?,
+        limit: Int
+    ) async throws -> [SearchResultItem]
 }

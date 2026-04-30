@@ -201,6 +201,50 @@ extension DatabaseManager {
             try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_nse_model_version ON note_section_embeddings(model_version)")
         }
 
+        migrator.registerMigration("v32_tasks_fts_triggers") { db in
+            // Backfill tasks_fts from existing task records (tasks are notes with isTask=true
+            // in the CRDT, but the SQL join is: tasks.note_id = notes.id)
+            try db.execute(sql: """
+                INSERT OR IGNORE INTO tasks_fts (note_id, title, content)
+                SELECT t.note_id, COALESCE(n.title, ''), COALESCE(n.content_text, '')
+                FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE n.deleted = 0
+            """)
+
+            // INSERT trigger: fires when a task row is saved
+            try db.execute(sql: """
+                CREATE TRIGGER IF NOT EXISTS tasks_fts_after_insert
+                AFTER INSERT ON tasks
+                BEGIN
+                    INSERT OR REPLACE INTO tasks_fts (note_id, title, content)
+                    SELECT NEW.note_id, COALESCE(n.title, ''), COALESCE(n.content_text, '')
+                    FROM notes n
+                    WHERE n.id = NEW.note_id;
+                END
+            """)
+
+            // UPDATE trigger: fires when notes title/content changes for a task row
+            try db.execute(sql: """
+                CREATE TRIGGER IF NOT EXISTS tasks_fts_after_note_update
+                AFTER UPDATE OF title, content_text ON notes
+                WHEN EXISTS (SELECT 1 FROM tasks WHERE note_id = NEW.id)
+                BEGIN
+                    INSERT OR REPLACE INTO tasks_fts (note_id, title, content)
+                    VALUES (NEW.id, COALESCE(NEW.title, ''), COALESCE(NEW.content_text, ''));
+                END
+            """)
+
+            // DELETE trigger: fires when a task row is removed
+            try db.execute(sql: """
+                CREATE TRIGGER IF NOT EXISTS tasks_fts_after_delete
+                AFTER DELETE ON tasks
+                BEGIN
+                    DELETE FROM tasks_fts WHERE note_id = OLD.note_id;
+                END
+            """)
+        }
+
         try migrator.migrate(pool)
     }
 

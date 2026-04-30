@@ -256,6 +256,7 @@ extension DatabaseManager {
                 JOIN notes ON notes.id = notes_fts.note_id
                 WHERE notes_fts MATCH ?
                   AND notes.deleted = ?
+                  AND NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.note_id = notes.id)
             """
 
             var arguments: [any DatabaseValueConvertible] = ["\"\(escapedQuery)\"*", searchDeleted ? 1 : 0]

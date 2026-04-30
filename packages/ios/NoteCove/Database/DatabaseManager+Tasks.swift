@@ -608,4 +608,48 @@ extension DatabaseManager {
             """, arguments: [sdId])
         }
     }
+
+    /// Full-text search across tasks using the tasks_fts FTS5 table.
+    func searchTasksFullRecords(
+        query: String,
+        projectId: String? = nil,
+        folderId: String? = nil,
+        limit: Int = 50
+    ) throws -> [TaskRecord] {
+        try pool.read { db in
+            let escapedQuery = query.replacingOccurrences(of: "\"", with: "\"\"")
+
+            var sql = """
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
+                FROM tasks_fts
+                JOIN tasks t ON t.note_id = tasks_fts.note_id
+                JOIN notes n ON n.id = t.note_id
+                WHERE tasks_fts MATCH ?
+                  AND n.deleted = 0
+            """
+
+            var arguments: [any DatabaseValueConvertible] = ["\"\(escapedQuery)\"*"]
+
+            if let projectId {
+                sql += " AND t.project_id = ?"
+                arguments.append(projectId)
+            }
+
+            if let folderId {
+                sql += " AND n.folder_id = ?"
+                arguments.append(folderId)
+            }
+
+            sql += " ORDER BY bm25(tasks_fts) LIMIT ?"
+            arguments.append(limit)
+
+            return try TaskRecord.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
+        }
+    }
 }

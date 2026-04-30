@@ -8,6 +8,9 @@ final class MockIntentService: IntentServiceProtocol, @unchecked Sendable {
     var notes: [NoteResult] = []
     var folders: [FolderResult] = []
     var storageDirectories: [StorageDirectoryResult] = []
+    var tasks: [TaskResult] = []
+    var projects: [ProjectResult] = []
+    var comments: [CommentResult] = []
 
     func createNote(
         title: String, content: String?, contentFormat: ContentFormat,
@@ -97,6 +100,101 @@ final class MockIntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func getStorageDirectories() async throws -> [StorageDirectoryResult] {
         return storageDirectories
+    }
+
+    // MARK: - Tasks
+
+    func createTask(title: String, projectId: String, stateId: String?, priority: Int?,
+                    folderId: String?, content: String?, contentFormat: ContentFormat) async throws -> TaskResult {
+        let r = TaskResult(id: "new-task", title: title, projectId: projectId,
+                           stateId: stateId ?? "todo", stateName: "To Do", isTerminalState: false,
+                           priority: priority, folderId: folderId, storageDirectoryId: "sd1",
+                           hasBlockers: false, created: Date(), modified: Date())
+        tasks.append(r)
+        return r
+    }
+
+    func findTasks(query: String?, projectId: String?, stateId: String?,
+                   folderId: String?, limit: Int) async throws -> [TaskResult] {
+        var results = tasks
+        if let q = query, !q.isEmpty {
+            results = results.filter {
+                $0.title.localizedCaseInsensitiveContains(q)
+            }
+        }
+        if let p = projectId { results = results.filter { $0.projectId == p } }
+        if let s = stateId { results = results.filter { $0.stateId == s } }
+        if let f = folderId { results = results.filter { $0.folderId == f } }
+        return Array(results.prefix(limit))
+    }
+
+    func getTask(id: String) async throws -> TaskResult {
+        guard let t = tasks.first(where: { $0.id == id }) else {
+            throw IntentError.taskNotFound(id: id)
+        }
+        return t
+    }
+
+    func getTaskContent(id: String, format: ContentFormat) async throws -> String {
+        _ = try await getTask(id: id)
+        return ""
+    }
+
+    func updateTask(id: String, title: String?, stateId: String?, priority: Int?,
+                    content: String?, contentFormat: ContentFormat) async throws -> TaskResult {
+        return try await getTask(id: id)
+    }
+
+    func deleteTask(id: String) async throws {
+        tasks.removeAll { $0.id == id }
+    }
+
+    func getReadyTasks(projectId: String?, minPriority: Int?, limit: Int) async throws -> [TaskResult] {
+        var results = tasks.filter { !$0.isTerminalState && !$0.hasBlockers }
+        if let p = projectId { results = results.filter { $0.projectId == p } }
+        if let minP = minPriority {
+            results = results.filter { ($0.priority ?? Int.max) <= minP }
+        }
+        return Array(results.prefix(limit))
+    }
+
+    func addComment(taskId: String, content: String) async throws -> CommentResult {
+        let r = CommentResult(id: "new-comment", taskId: taskId, content: content, created: Date())
+        comments.append(r)
+        return r
+    }
+
+    func addBlocker(taskId: String, blockerTaskId: String) async throws {}
+
+    func removeBlocker(taskId: String, blockerTaskId: String) async throws {}
+
+    // MARK: - Projects
+
+    func findProjects() async throws -> [ProjectResult] {
+        return projects
+    }
+
+    func getProject(id: String) async throws -> ProjectResult {
+        guard let p = projects.first(where: { $0.id == id }) else {
+            throw IntentError.projectNotFound(id: id)
+        }
+        return p
+    }
+
+    // MARK: - Search
+
+    func unifiedSearch(query: String, typeFilter: SearchTypeFilter,
+                       folderId: String?, limit: Int) async throws -> [SearchResultItem] {
+        var results: [SearchResultItem] = []
+        if typeFilter == .all || typeFilter == .notes {
+            results += notes.filter { $0.title.localizedCaseInsensitiveContains(query) }
+                            .map { SearchResultItem(note: $0) }
+        }
+        if typeFilter == .all || typeFilter == .tasks {
+            results += tasks.filter { $0.title.localizedCaseInsensitiveContains(query) }
+                            .map { SearchResultItem(task: $0) }
+        }
+        return Array(results.prefix(limit))
     }
 }
 

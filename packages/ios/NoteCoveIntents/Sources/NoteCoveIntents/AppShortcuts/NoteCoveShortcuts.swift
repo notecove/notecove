@@ -23,5 +23,25 @@ public struct NoteCoveShortcuts: AppShortcutsProvider {
             shortTitle: "Search Notes",
             systemImageName: "magnifyingglass"
         )
+        AppShortcut(
+            intent: CreateTaskIntent(),
+            phrases: [
+                "Create a task in \(.applicationName)",
+                "Add a task to \(.applicationName)",
+                "New task in \(.applicationName)"
+            ],
+            shortTitle: "Create Task",
+            systemImageName: "checklist.checked"
+        )
+        AppShortcut(
+            intent: GetReadyTasksIntent(),
+            phrases: [
+                "What's ready in \(.applicationName)",
+                "Show ready tasks in \(.applicationName)",
+                "Get my next tasks in \(.applicationName)"
+            ],
+            shortTitle: "What's Ready",
+            systemImageName: "checkmark.circle"
+        )
     }
 }
