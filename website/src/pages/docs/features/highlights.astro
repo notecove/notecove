@@ -1,0 +1,224 @@
+---
+import DocsLayout from '../../../layouts/DocsLayout.astro';
+---
+
+<DocsLayout title="Feature Highlights" section="features">
+  <h1>Feature Highlights</h1>
+  <p class="lead">NoteCove is packed with features designed to make note-taking powerful yet simple. Here's a visual tour.</p>
+
+  <section class="feature-grid">
+    <div class="feature-card">
+      <h2>CRDT-Based Collaboration</h2>
+      <p>Multiple users edit simultaneously with conflict-free merging. Every change appears instantly.</p>
+      <div class="media">
+        <video controls poster="/images/screenshots/collaborative.gif">
+          <source src="/images/screenshots/collaborative.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Note History & Revision Timeline</h2>
+      <p>Scrub through every revision to find the exact moment you need.</p>
+      <div class="media">
+        <video controls poster="/images/screenshots/history-scrub.gif">
+          <source src="/images/screenshots/history-scrub.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Collapsible Headings</h2>
+      <p>Organize long notes with collapsible sections. Collapsed state persists across sessions.</p>
+      <div class="media">
+        <video controls poster="/images/screenshots/collapsible-headings.gif">
+          <source src="/images/screenshots/collapsible-headings.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Task Links with Live Update</h2>
+      <p>Task links stay current as tasks change — no stale references.</p>
+      <div class="media">
+        <video controls poster="/images/screenshots/task-links-live-update.gif">
+          <source src="/images/screenshots/task-links-live-update.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Link Unfurling</h2>
+      <p>Paste any URL and see a rich preview card with thumbnail, title, and description.</p>
+      <div class="media">
+        <img src="/images/screenshots/link-unfurl.png" alt="Link unfurling preview">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Presentation Mode</h2>
+      <p>Turn any note into a fullscreen slideshow with speaker notes.</p>
+      <div class="media">
+        <img src="/images/screenshots/presentation-mode-note-view.png" alt="Presentation mode">
+        <img src="/images/screenshots/presentationmode-with-speaker-notes.png" alt="Speaker notes window">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>LaTeX Math Rendering</h2>
+      <p>Render mathematical expressions inline or as display blocks using KaTeX.</p>
+      <div class="media">
+        <img src="/images/screenshots/latex.png" alt="LaTeX math rendering">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Word-Level Diff</h2>
+      <p>Compare revisions with word-level green/red highlighting.</p>
+      <div class="media">
+        <img src="/images/screenshots/note-history-diff-2col.png" alt="2-column diff">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Advanced Semantic Search</h2>
+      <p>Search by meaning, not just keywords. Find related content across notes and tasks.</p>
+      <div class="media">
+        <img src="/images/screenshots/advanced-semantic-search.png" alt="Semantic search results">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Backlinks for Tasks</h2>
+      <p>See which notes reference each task — and which tasks reference each note.</p>
+      <div class="media">
+        <img src="/images/screenshots/backlinks-for-tasks.png" alt="Backlinks for tasks">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Tasks Beyond TODO Lists</h2>
+      <p>Rich task entities with descriptions, types, priorities, relationships, and custom workflows.</p>
+      <div class="media">
+        <img src="/images/screenshots/tasks-not-just-todos.png" alt="Tasks as rich entities">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Link Chipping</h2>
+      <p>Links rendered as compact, interactive chips in the editor — folder links, task links, and date chips.</p>
+      <div class="media">
+        <img src="/images/screenshots/link-chipping.png" alt="Link chipping">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Agent Responds to Comments</h2>
+      <p>AI agents can read and reply to comment threads on notes, keeping conversations attached to context.</p>
+      <div class="media">
+        <img src="/images/screenshots/drop-a-comment-agent-responds.png" alt="Agent responding to comments">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Pomodoro Timer</h2>
+      <p>Built-in focus timer with work/break phases, word count tracking, and session history. <em>(Desktop only)</em></p>
+      <div class="media">
+        <img src="/images/screenshots/pomodoro-timer.png" alt="Pomodoro timer widget">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Similar Notes & Tasks Discovery</h2>
+      <p>Find content similar to what you're reading — across both notes and tasks.</p>
+      <div class="media">
+        <img src="/images/screenshots/similar-notes-and-tasks.png" alt="Similar content discovery">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Outline TOC Panel</h2>
+      <p>Auto-generated table of contents from document headings. Toggle visibility per session or persist globally.</p>
+      <div class="media">
+        <img src="/images/screenshots/outline-mode.png" alt="Outline TOC panel">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Note History Tagging</h2>
+      <p>Tag important revisions as milestones — "v1 draft", "client approved", and more.</p>
+      <div class="media">
+        <img src="/images/screenshots/note-history-tagging.png" alt="Note history tagging">
+      </div>
+    </div>
+
+    <div class="feature-card">
+      <h2>Task Link Autocomplete</h2>
+      <p>Type @ to mention tasks, folders, or dates — with intelligent autocomplete and live updates.</p>
+      <div class="media">
+        <img src="/images/screenshots/task-link-autocomplete.png" alt="Task link autocomplete">
+      </div>
+    </div>
+  </section>
+</DocsLayout>
+
+<style>
+  .lead {
+    font-size: 1.125rem;
+    color: #4B5563;
+    margin-bottom: 2rem;
+  }
+
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+    gap: 2rem;
+  }
+
+  .feature-card {
+    border: 1px solid #E5E7EB;
+    border-radius: 12px;
+    overflow: hidden;
+    background: white;
+  }
+
+  .feature-card h2 {
+    font-size: 1.125rem;
+    padding: 1rem 1.25rem 0.75rem;
+    margin: 0;
+  }
+
+  .feature-card > p {
+    padding: 0 1.25rem 0.75rem;
+    color: #4B5563;
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .feature-card .media {
+    padding: 0.75rem 1rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .feature-card img {
+    width: 100%;
+    border-radius: 8px;
+    object-fit: contain;
+    background: #F9FAFB;
+  }
+
+  .feature-card video {
+    width: 100%;
+    border-radius: 8px;
+    background: #F9FAFB;
+  }
+
+  @media (max-width: 640px) {
+    .feature-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

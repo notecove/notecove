@@ -3,7 +3,7 @@ title: 'Search'
 order: 10
 ---
 
-NoteCove provides powerful full-text search powered by SQLite FTS5.
+NoteCove provides powerful full-text search powered by SQLite FTS5, plus semantic search for finding content by meaning.
 
 ## Global Search
 
@@ -37,6 +37,18 @@ Use the Tag Panel to filter search results:
 
 - Select a folder in the sidebar to narrow search to that folder
 - Search respects folder selection
+
+## Semantic Search
+
+Beyond keyword matching, NoteCove supports semantic search powered by advanced ML models. Find content by meaning, not just exact words.
+
+![Advanced semantic search](/images/screenshots/advanced-semantic-search.png)
+
+Semantic search can discover:
+
+- Content similar to what you're reading — across both notes and tasks
+- Related concepts even when different vocabulary is used
+- Connections you might miss with keyword-only search
 
 ## Find in Note
 

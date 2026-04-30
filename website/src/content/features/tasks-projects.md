@@ -5,6 +5,12 @@ order: 8
 
 NoteCove includes a powerful task management system with Kanban boards, custom workflows, and project organization.
 
+## Tasks Beyond TODO Lists
+
+Tasks are rich, first-class entities — not just checkboxes. They have descriptions, types, priorities, relationships, and custom workflows.
+
+![Tasks as rich entities](/images/screenshots/tasks-not-just-todos.png)
+
 ## Tasks as First-Class Entities
 
 Unlike many note-taking apps where tasks are just checkboxes in notes, NoteCove treats tasks as **independent entities** with their own storage, metadata, and capabilities.
@@ -266,6 +272,12 @@ Track task origins:
 - **Trace Origins**: Understand why tasks were created
 - **Context Preservation**: Link back to source discussions
 
+### Backlinks for Tasks
+
+See which notes reference each task — and which tasks reference each note.
+
+![Backlinks for tasks](/images/screenshots/backlinks-for-tasks.png)
+
 ## Task Slugs
 
 Each task gets a unique slug in the format `{PROJECT_PREFIX}-{NUMBER}`:
@@ -284,7 +296,13 @@ Each task gets a unique slug in the format `{PROJECT_PREFIX}-{NUMBER}`:
 
 ## Task Links in Notes
 
-Reference tasks directly from your notes using the task link syntax. This creates clickable chips that show task information and stay up-to-date.
+Reference tasks directly from your notes using the task link syntax. This creates clickable chips that show task information and stay up-to-date — live, so changes in the task are reflected instantly.
+
+### Task Link Autocomplete
+
+Type `@` in any note to see task, folder, and date suggestions with intelligent autocomplete.
+
+![Task link autocomplete](/images/screenshots/task-link-autocomplete.png)
 
 ### Syntax
 
@@ -334,6 +352,8 @@ Task link chips update automatically when:
 - Task state changes (e.g., moved to "Done")
 - Task title is edited
 - Task is deleted (shows "deleted" indicator)
+
+![Task links live update](/images/screenshots/task-links-live-update.gif)
 
 ### Keyboard Accessibility
 

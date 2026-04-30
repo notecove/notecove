@@ -44,6 +44,8 @@ Each heading has a toggle button that lets you collapse or expand the content un
 
 Collapsed state is saved with your note and syncs across devices. When exporting or printing, all content is included regardless of collapse state.
 
+![Collapsible headings](/images/screenshots/collapsible-headings.gif)
+
 ### Lists
 
 Create structured lists:
@@ -245,6 +247,29 @@ $$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
 ```
 
 Click on any rendered math expression to edit the LaTeX source. Markdown pasted with `$...$` or `$$...$$` delimiters is automatically converted to math nodes.
+
+![LaTeX math rendering](/images/screenshots/latex.png)
+
+## Link Chips
+
+Links in the editor are rendered as compact, interactive chips:
+
+- **Folder links** — navigate to notes in your folder hierarchy
+- **Task links** — reference tasks with live state updates
+- **Date chips** — link to dates with native date picker integration
+
+These chips display as styled, clickable elements rather than plain underlined text, providing visual distinction and quick access.
+
+## Outline TOC Panel
+
+NoteCove includes an auto-generated table of contents panel that shows document headings in a collapsible sidebar:
+
+- **Toggle visibility** — use the toolbar button or `Cmd/Ctrl+Shift+O`
+- **Persist globally** — Settings → Appearance → Outline TOC to enable/disable
+- **Session-only** — the toggle button controls visibility independently of the global setting
+- **Syncs across windows** — outline state follows your active note
+
+![Outline TOC panel](/images/screenshots/outline-mode.png)
 
 ## CRDT-Powered Editing
 

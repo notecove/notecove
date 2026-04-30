@@ -3,7 +3,9 @@ title: 'Comments & Collaboration'
 order: 6
 ---
 
-NoteCove includes a powerful commenting system inspired by Google Docs, allowing you to add discussions directly to your notes.
+NoteCove includes a powerful commenting system inspired by Google Docs, allowing you to add discussions directly to your notes. At the same time, NoteCove supports real-time collaborative editing — multiple people can edit the same note simultaneously with conflict-free merging.
+
+![Collaborative editing](/images/screenshots/collaborative.gif)
 
 ## Threaded Comments
 
@@ -91,6 +93,16 @@ When sharing notes (via file sync), comments enable:
 - **Discussions**: Debate ideas in context
 - **Approvals**: Use reactions to signal agreement
 - **Questions**: Ask for clarification on specific points
+
+### AI Agent Comments
+
+AI agents can read and reply to comment threads on notes using the NoteCove CLI and MCP server, keeping conversations attached to context:
+
+- **Review your writing**: Ask an agent to review a draft and add comments suggesting improvements
+- **Q&A in context**: Have the agent answer questions attached to specific passages
+- **Follow-up discussions**: Continue the conversation by replying to agent comments
+
+![Agent responding to comments](/images/screenshots/drop-a-comment-agent-responds.png)
 
 ## Keyboard Shortcuts
 

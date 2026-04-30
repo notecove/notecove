@@ -5,6 +5,8 @@ order: 5
 
 NoteCove automatically creates rich previews for links you paste into your notes using the oEmbed protocol.
 
+![Link unfurling](/images/screenshots/link-unfurl.png)
+
 ::: info Platform Availability
 Link unfurling is available on both **Desktop** and **iOS**. On iOS, you can also choose between different link display modes (chips, previews, or plain links) in Settings.
 :::

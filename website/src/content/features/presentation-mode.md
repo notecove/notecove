@@ -20,6 +20,8 @@ With a note open, use **View > Present** (or `Cmd+Shift+P` / `Ctrl+Shift+P`).
 
 The presentation opens fullscreen. A "Press ESC to exit" toast appears briefly, then fades away.
 
+![Presentation mode](/images/screenshots/presentation-mode-note-view.png)
+
 ## Structuring Your Note
 
 Use H1 headings (`# `) to divide your note into slides:
@@ -65,6 +67,8 @@ Speaker notes are hidden from the main presentation but appear in the Speaker No
 Speaker notes open in a separate window — position it on a second screen while the presentation runs on the primary display.
 
 Currently, the speaker notes window opens automatically when you use **View > Present**.
+
+![Speaker notes window](/images/screenshots/presentationmode-with-speaker-notes.png)
 
 ## Navigation
 

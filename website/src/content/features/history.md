@@ -11,6 +11,12 @@ Open the history panel from the toolbar or context menu on any note or task. The
 
 Each point in the timeline renders the document as it looked at that moment, directly in the editor.
 
+![Note history tagging](/images/screenshots/note-history-tagging.png)
+
+The timeline includes a scrubbing interaction for browsing revisions:
+
+![History scrubbing](/images/screenshots/history-scrub.gif)
+
 ## Word-Level Diff
 
 Compare any two revisions with word-level diff highlighting:
@@ -19,6 +25,12 @@ Compare any two revisions with word-level diff highlighting:
 - **Red**: removed text
 
 This makes it easy to see exactly what changed between versions, even in large documents.
+
+![Note history diff (2-column)](/images/screenshots/note-history-diff-2col.png)
+
+A 1-column mode is also available for narrower views:
+
+![Note history diff (1-column)](/images/screenshots/note-history-diff-1col.png)
 
 ## Tagging Revisions
 

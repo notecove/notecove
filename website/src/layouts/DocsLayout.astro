@@ -62,6 +62,20 @@ const sidebarSections = [
                   {label}
                 </h3>
                 <ul class="space-y-1">
+                  {label === 'Features' && (
+                    <li>
+                      <a
+                        href="/docs/features/highlights"
+                        class={`block rounded-md px-3 py-1.5 text-sm transition-colors ${
+                          currentPath === '/docs/features/highlights' || currentPath === '/docs/features/highlights/'
+                            ? 'bg-ocean-50 font-medium text-ocean-700'
+                            : 'text-ocean-600 font-medium hover:bg-ocean-50 hover:text-ocean-700'
+                        }`}
+                      >
+                        ⭐ Feature Highlights
+                      </a>
+                    </li>
+                  )}
                   {pages.map((page) => {
                     const href = `${basePath}/${page.id}`;
                     const isActive = currentPath === href || currentPath === href + '/';
