@@ -37,7 +37,9 @@
       "better-sqlite3",
       "electron",
       "esbuild",
-      "tesseract.js"
+      "onnxruntime-node",
+      "protobufjs",
+      "re2"
     ],
     "supportedArchitectures": {
       "os": [
