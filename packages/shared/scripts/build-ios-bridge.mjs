@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, '..');
 const iosProjectBundle = join(projectRoot, '..', 'ios', 'NoteCove', 'CRDT', 'ios-bridge-bundle.js');
+const iosResourcesBundle = join(projectRoot, '..', 'ios', 'NoteCove', 'CRDT', 'Resources', 'ios-bridge-bundle.js');
 
 // Output directory
 const outDir = join(projectRoot, 'dist', 'ios');
@@ -173,10 +174,12 @@ if (typeof console === 'undefined') {
     const bundleContent = readFileSync(join(outDir, 'ios-bridge-bundle.js'), 'utf-8');
     console.log(`   Size: ${(bundleContent.length / 1024).toFixed(1)} KB`);
 
-    // Copy bundle to iOS project
+    // Copy bundle to iOS project (both CRDT/ and CRDT/Resources/ — Xcode bundles the Resources copy)
     const bundlePath = join(outDir, 'ios-bridge-bundle.js');
     copyFileSync(bundlePath, iosProjectBundle);
     console.log(`   Copied to: ${iosProjectBundle}`);
+    copyFileSync(bundlePath, iosResourcesBundle);
+    console.log(`   Copied to: ${iosResourcesBundle}`);
 
   } catch (error) {
     console.error('❌ Build failed:', error);
