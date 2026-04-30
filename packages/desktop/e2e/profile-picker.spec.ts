@@ -164,7 +164,7 @@ test.describe('Profile Picker', () => {
 
     // Wait for main window to appear - the picker window closes and main window opens
     // We need to wait for a new window since pickerPage will be closed
-    const mainPage = await electronApp.waitForEvent('window', { timeout: 15000 });
+    const mainPage = await electronApp.waitForEvent('window', { timeout: 30000 });
 
     // Main app should show folder panel
     await mainPage.waitForSelector('text=Folders', { timeout: 15000 });
@@ -187,7 +187,7 @@ test.describe('Profile Picker', () => {
     await openButton.click();
 
     // Wait for main window to appear - this ensures the profile is fully initialized
-    const mainPage = await electronApp.waitForEvent('window', { timeout: 15000 });
+    const mainPage = await electronApp.waitForEvent('window', { timeout: 30000 });
     await mainPage.waitForSelector('text=Folders', { timeout: 15000 });
 
     // Save the userData directory path before closing

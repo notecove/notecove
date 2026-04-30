@@ -123,7 +123,7 @@ interface LaunchInstanceOptions {
   userDataDir?: string;
   /** Additional environment variables */
   env?: Record<string, string>;
-  /** Launch timeout in ms (default: 60000) */
+  /** Launch timeout in ms (default: 120000). Applied to both electron.launch and firstWindow. */
   timeout?: number;
   /**
    * Whether to suppress the "Did You Know?" startup tip dialog (default: true).
@@ -192,7 +192,9 @@ export const test = base.extend<TestFixtures>({
   },
 
   page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow({ timeout: 90000 });
+    // Keep below the global 90s test timeout so a slow launch surfaces as a
+    // firstWindow timeout, not a generic "test timeout while setting up page".
+    const page = await electronApp.firstWindow({ timeout: 60000 });
     await use(page);
   },
 
@@ -226,13 +228,19 @@ export const test = base.extend<TestFixtures>({
         env.TEST_STORAGE_DIR = options.storageDir;
       }
 
+      // Default budget covers parallel multi-instance launches under contention;
+      // callers can override via options.timeout if they need more headroom.
+      const launchTimeout = options.timeout ?? 120000;
       const app = await electron.launch({
         args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
         env,
-        timeout: options.timeout ?? 60000,
+        timeout: launchTimeout,
       });
 
-      const window = await app.firstWindow({ timeout: 90000 });
+      // firstWindow can take as long as the process spawn itself under load,
+      // especially in multi-instance tests running in parallel. Tie it to the
+      // same budget the test allocated for launching.
+      const window = await app.firstWindow({ timeout: launchTimeout });
       const instance: ElectronInstance = { app, window, userDataDir };
       instances.push({ ...instance, _skipCleanup: isReusingDir });
       return instance;

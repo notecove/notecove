@@ -77,7 +77,7 @@ test.describe('Bug 1: Title becomes Untitled when clicking away during load', ()
   test('should not change title to Untitled when clicking away during load', async ({
     launchInstance,
   }) => {
-    test.setTimeout(180000); // 3 minute timeout — test involves multiple restarts and sync waits
+    test.setTimeout(300000); // 5 minute timeout — test involves 2 launches + multiple restarts + sync waits
     console.log('[Bug 1] Testing title preservation during quick navigation...');
 
     // Create simulator with fast delays for this test

@@ -20,10 +20,10 @@ test.describe('Backlinks keyboard shortcut (Cmd+Shift+B)', () => {
       const menu = Menu.getApplicationMenu();
       if (!menu) return null;
 
-      const viewMenu = menu.items.find((item) => item.label === 'View');
-      if (!viewMenu?.submenu) return null;
+      const toolsMenu = menu.items.find((item) => item.label === 'Tools');
+      if (!toolsMenu?.submenu) return null;
 
-      const viewBacklinks = viewMenu.submenu.items.find((item) => item.label === 'View Backlinks');
+      const viewBacklinks = toolsMenu.submenu.items.find((item) => item.label === 'View Backlinks');
       return viewBacklinks?.accelerator ?? null;
     });
 
@@ -33,18 +33,24 @@ test.describe('Backlinks keyboard shortcut (Cmd+Shift+B)', () => {
   test('Cmd+Shift+Q applies Blockquote formatting in the editor', async ({ page }) => {
     await waitForEditorReady(page);
 
+    // Create a new empty note so we don't collide with sample/welcome content
+    // (the seeded note contains its own blockquotes, which would break a bare
+    // editor.locator('blockquote') with strict-mode-violation).
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+n' : 'Control+n');
     const editor = page.locator('.ProseMirror[contenteditable="true"]');
+    await editor.waitFor({ timeout: 10000 });
     await editor.click();
 
-    // Type some text
-    await page.keyboard.type('Test blockquote line');
+    // Type a unique line so we can target our new blockquote precisely.
+    const marker = `Test blockquote ${Date.now()}`;
+    await page.keyboard.type(marker);
 
     // Press Cmd+Shift+Q (the new Blockquote shortcut)
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+q' : 'Control+Shift+q');
     await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // The line should now be inside a <blockquote> element
-    const blockquote = editor.locator('blockquote');
+    const blockquote = editor.locator('blockquote', { hasText: marker });
     await expect(blockquote).toBeVisible({ timeout: 3000 });
   });
 });

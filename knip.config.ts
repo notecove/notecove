@@ -76,6 +76,16 @@ const config: KnipConfig = {
         'src/main/cli-integration/**',
         'src/main/import/**',
       ],
+      ignoreDependencies: [
+        // Transitively required by @notecove/shared (markdown/frontmatter.ts imports it).
+        // shared is consumed as compiled dist/, so knip can't trace the import; declared
+        // as a direct desktop dep so electron-vite resolves it through pnpm.
+        'js-yaml',
+        '@types/js-yaml',
+        // Parked for upcoming work — see commit c8cf2ca3.
+        '@fastify/merge-json-schemas',
+        'json-schema-ref-resolver',
+      ],
     },
 
     // --- @notecove/cli -------------------------------------------------------
