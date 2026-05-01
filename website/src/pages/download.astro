@@ -27,7 +27,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         Loading available downloads...
       </div>
 
-      <div id="all-downloads" class="mt-10 hidden grid grid-cols-1 gap-6 sm:grid-cols-2">
+      <div id="all-downloads" class="mt-10 hidden grid grid-cols-1 gap-6 sm:grid-cols-3">
         <!-- macOS card -->
         <div class="rounded-xl border border-navy-200 p-6">
           <div class="flex items-center gap-3">
@@ -53,11 +53,19 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             <p class="text-sm text-navy-400">Loading...</p>
           </div>
         </div>
-      </div>
 
-      <!-- Windows note -->
-      <div class="mt-6 rounded-lg border border-navy-100 bg-navy-50 p-4 text-center text-sm text-navy-500">
-        Windows support is coming soon.
+        <!-- Windows card -->
+        <div class="rounded-xl border border-navy-200 p-6">
+          <div class="flex items-center gap-3">
+            <svg class="h-8 w-8 text-navy-700" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
+            </svg>
+            <h3 class="text-lg font-semibold text-navy-900">Windows</h3>
+          </div>
+          <div id="win-downloads" class="mt-4 space-y-3">
+            <p class="text-sm text-navy-400">Loading...</p>
+          </div>
+        </div>
       </div>
 
       <!-- iOS note -->
@@ -108,6 +116,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     const versionInfo = document.getElementById('version-info')!;
     const macDownloads = document.getElementById('mac-downloads')!;
     const linuxDownloads = document.getElementById('linux-downloads')!;
+    const winDownloads = document.getElementById('win-downloads')!;
 
     let manifest: DownloadsManifest;
     try {
@@ -136,6 +145,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     let linuxHtml = '';
     if (dl['linux-x64']) linuxHtml += downloadLink(baseUrl, dl['linux-x64'], 'Linux (x64) .AppImage');
     linuxDownloads.innerHTML = linuxHtml || '<p class="text-sm text-navy-400">No Linux downloads available yet.</p>';
+
+    // Windows downloads
+    let winHtml = '';
+    if (dl['win-x64']) winHtml += downloadLink(baseUrl, dl['win-x64'], 'Windows (x64) .exe');
+    winDownloads.innerHTML = winHtml || '<p class="text-sm text-navy-400">No Windows downloads available yet.</p>';
 
     allDownloadsLoading.classList.add('hidden');
     allDownloadsEl.classList.remove('hidden');
