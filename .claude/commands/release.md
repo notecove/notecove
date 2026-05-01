@@ -241,18 +241,18 @@ nc_canary=1 npx @electron/fuses read --app "/path/to/NoteCove.app"
 
 The output must show:
 
-| Fuse                                    | Expected     |
-| --------------------------------------- | ------------ |
-| `RunAsNode`                             | Enabled      |
-| `EnableCookieEncryption`                | Enabled      |
-| `EnableNodeOptionsEnvironmentVariable`  | **Disabled** |
-| `EnableNodeCliInspectArguments`         | **Disabled** |
-| `EnableEmbeddedAsarIntegrityValidation` | Enabled      |
-| `OnlyLoadAppFromAsar`                   | Enabled      |
-| `LoadBrowserProcessSpecificV8Snapshot`  | Disabled     |
-| `GrantFileProtocolExtraPrivileges`      | **Disabled** |
+| Fuse                                    | Expected     | Notes                                              |
+| --------------------------------------- | ------------ | -------------------------------------------------- |
+| `RunAsNode`                             | Enabled      | Required for CLI                                   |
+| `EnableCookieEncryption`                | Disabled     | Intentional — avoids spurious Keychain prompt      |
+| `EnableNodeOptionsEnvironmentVariable`  | **Disabled** | Critical                                           |
+| `EnableNodeCliInspectArguments`         | **Disabled** | Critical                                           |
+| `EnableEmbeddedAsarIntegrityValidation` | Enabled      |                                                    |
+| `OnlyLoadAppFromAsar`                   | Enabled      |                                                    |
+| `LoadBrowserProcessSpecificV8Snapshot`  | Disabled     |                                                    |
+| `GrantFileProtocolExtraPrivileges`      | Enabled      | Required for ASAR `file://` support — see ADR      |
 
-If any of the bolded critical fuses (`EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`, `GrantFileProtocolExtraPrivileges`) show as **Enabled**, **abort the release** and investigate. This means `electronFuses` in `electron-builder.json5` may have been changed or electron-builder did not apply them.
+If either of the bolded critical fuses (`EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`) show as **Enabled**, **abort the release** and investigate. This means `electronFuses` in `electron-builder.json5` may have been changed or electron-builder did not apply them.
 
 For reference, see `ADR/security/electron-hardening.md` for rationale on each fuse.
 
@@ -345,10 +345,12 @@ Required files (fail if any are missing):
 
 - macOS: at least one `*.dmg`, at least one `*-mac.zip`, `latest-mac.yml`
 - Linux: at least one `*.AppImage`, `latest-linux.yml`
+- Windows: `*.exe` (named `NoteCove Setup VERSION.exe`), `latest-win.yml`
 
 Optional (warn if missing but don't block):
 
 - Linux: `*.deb`, `*.rpm`
+- Windows: `*.exe.blockmap`
 
 ### 2.3 Confirm deploy
 
@@ -391,10 +393,11 @@ After the user confirms both deploys succeeded, verify the manifests are live:
 ```bash
 nc_canary=1 curl -sf https://notecove.io/updates/latest-mac.yml | head -5
 nc_canary=1 curl -sf https://notecove.io/updates/latest-linux.yml | head -5
+nc_canary=1 curl -sf https://notecove.io/updates/latest-win.yml | head -5
 nc_canary=1 curl -sf https://notecove.io/updates/downloads.json | python3 -m json.tool
 ```
 
-If either `curl` fails (exit code non-zero), warn the user — the file may not have propagated yet.
+If any `curl` fails (exit code non-zero), warn the user — the file may not have propagated yet.
 
 Report: "v{VERSION} is live. Auto-update manifest and website download manifest are accessible."
 

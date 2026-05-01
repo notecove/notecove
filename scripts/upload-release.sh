@@ -12,6 +12,7 @@
 # This script uploads:
 #   - macOS: .dmg files, .zip files, latest-mac.yml
 #   - Linux: .AppImage file + latest-linux.yml
+#   - Windows: .exe installer, latest-win.yml
 #   - downloads.json manifest for the website download page
 #
 # The update server directory structure should be:
@@ -19,6 +20,7 @@
 #     downloads.json
 #     latest-mac.yml
 #     latest-linux.yml
+#     latest-win.yml
 #     NoteCove-0.4.0.dmg
 #     NoteCove-0.4.0-arm64.dmg
 #     NoteCove-0.4.0-universal.dmg
@@ -26,6 +28,7 @@
 #     NoteCove-0.4.0-x64-mac.zip
 #     NoteCove-0.4.0-universal-mac.zip
 #     NoteCove-0.4.0.AppImage
+#     "NoteCove Setup 0.4.0.exe"
 
 set -euo pipefail
 
@@ -84,6 +87,19 @@ done
 # Linux YAML manifest
 if [[ -f "$RELEASE_DIR/latest-linux.yml" ]]; then
   FILES_TO_UPLOAD+=("$RELEASE_DIR/latest-linux.yml")
+fi
+
+# Windows EXE installer (electron-builder names it "NoteCove Setup VERSION.exe")
+for f in "$RELEASE_DIR"/*.exe; do
+  [[ -f "$f" ]] && FILES_TO_UPLOAD+=("$f")
+done
+for f in "$RELEASE_DIR"/*.exe.blockmap; do
+  [[ -f "$f" ]] && FILES_TO_UPLOAD+=("$f")
+done
+
+# Windows YAML manifest
+if [[ -f "$RELEASE_DIR/latest-win.yml" ]]; then
+  FILES_TO_UPLOAD+=("$RELEASE_DIR/latest-win.yml")
 fi
 
 if [[ ${#FILES_TO_UPLOAD[@]} -eq 0 ]]; then
@@ -156,6 +172,14 @@ if [[ -f "$APPIMAGE" ]]; then
   FIRST_ENTRY=false
 fi
 
+# Windows x64 EXE (electron-builder names it "NoteCove Setup VERSION.exe")
+WIN_EXE="$RELEASE_DIR/NoteCove Setup ${VERSION}.exe"
+if [[ -f "$WIN_EXE" ]]; then
+  $FIRST_ENTRY || DOWNLOADS_JSON+=","
+  DOWNLOADS_JSON+="\"win-x64\":{\"url\":\"$(basename "$WIN_EXE")\",\"size\":$(file_size "$WIN_EXE")}"
+  FIRST_ENTRY=false
+fi
+
 DOWNLOADS_JSON+="}}"
 
 # Pretty-print with python if available, otherwise write compact JSON
@@ -179,7 +203,7 @@ done
 echo ""
 
 # --- Backup existing manifests from server before overwriting ---
-MANIFEST_FILES=(downloads.json latest-mac.yml latest-linux.yml)
+MANIFEST_FILES=(downloads.json latest-mac.yml latest-linux.yml latest-win.yml)
 BACKUP_TIMESTAMP="$(date -u +"%Y%m%d-%H%M%S")"
 BACKUP_DIR="$RELEASE_DIR/pre-upload-backup/$BACKUP_TIMESTAMP"
 
@@ -255,6 +279,7 @@ echo ""
 echo "Verify the update server:"
 echo "  curl -s ${DEST}latest-mac.yml | head -5"
 echo "  curl -s ${DEST}latest-linux.yml | head -5"
+echo "  curl -s ${DEST}latest-win.yml | head -5"
 echo "  curl -s ${DEST}downloads.json | python3 -m json.tool"
 echo ""
 echo "To roll back to a previous release:"
