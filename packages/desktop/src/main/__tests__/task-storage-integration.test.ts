@@ -14,6 +14,9 @@ import { BetterSqliteAdapter } from '../database/adapter';
 import { SqliteDatabase } from '../database/database';
 
 describe('Task Storage Integration (Phase 6)', () => {
+  // beforeEach initializes two SQLite databases with full migrations — needs more than the default 5s
+  jest.setTimeout(30000);
+
   let testDir: string;
   let sdPath1: string;
   let sdPath2: string;

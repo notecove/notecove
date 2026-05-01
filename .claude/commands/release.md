@@ -241,16 +241,16 @@ nc_canary=1 npx @electron/fuses read --app "/path/to/NoteCove.app"
 
 The output must show:
 
-| Fuse                                    | Expected     | Notes                                              |
-| --------------------------------------- | ------------ | -------------------------------------------------- |
-| `RunAsNode`                             | Enabled      | Required for CLI                                   |
-| `EnableCookieEncryption`                | Disabled     | Intentional — avoids spurious Keychain prompt      |
-| `EnableNodeOptionsEnvironmentVariable`  | **Disabled** | Critical                                           |
-| `EnableNodeCliInspectArguments`         | **Disabled** | Critical                                           |
-| `EnableEmbeddedAsarIntegrityValidation` | Enabled      |                                                    |
-| `OnlyLoadAppFromAsar`                   | Enabled      |                                                    |
-| `LoadBrowserProcessSpecificV8Snapshot`  | Disabled     |                                                    |
-| `GrantFileProtocolExtraPrivileges`      | Enabled      | Required for ASAR `file://` support — see ADR      |
+| Fuse                                    | Expected     | Notes                                         |
+| --------------------------------------- | ------------ | --------------------------------------------- |
+| `RunAsNode`                             | Enabled      | Required for CLI                              |
+| `EnableCookieEncryption`                | Disabled     | Intentional — avoids spurious Keychain prompt |
+| `EnableNodeOptionsEnvironmentVariable`  | **Disabled** | Critical                                      |
+| `EnableNodeCliInspectArguments`         | **Disabled** | Critical                                      |
+| `EnableEmbeddedAsarIntegrityValidation` | Enabled      |                                               |
+| `OnlyLoadAppFromAsar`                   | Enabled      |                                               |
+| `LoadBrowserProcessSpecificV8Snapshot`  | Disabled     |                                               |
+| `GrantFileProtocolExtraPrivileges`      | Enabled      | Required for ASAR `file://` support — see ADR |
 
 If either of the bolded critical fuses (`EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`) show as **Enabled**, **abort the release** and investigate. This means `electronFuses` in `electron-builder.json5` may have been changed or electron-builder did not apply them.
 

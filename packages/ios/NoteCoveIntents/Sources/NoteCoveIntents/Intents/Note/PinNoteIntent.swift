@@ -12,7 +12,7 @@ public struct PinNoteIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ReturnsValue<NoteEntity> & ProvidesDialog & IntentResult {
+    public func perform() async throws -> some ReturnsValue<NoteEntity> & IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
@@ -21,7 +21,6 @@ public struct PinNoteIntent: AppIntent {
             storageDirectoryId: note.storageDirectoryId,
             pinned: pinned
         )
-        let action = pinned ? "Pinned" : "Unpinned"
-        return .result(value: NoteEntity(from: result), dialog: "\(action) \"\(result.title)\".")
+        return .result(value: NoteEntity(from: result))
     }
 }

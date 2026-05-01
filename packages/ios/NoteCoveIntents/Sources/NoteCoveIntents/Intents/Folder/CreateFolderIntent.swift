@@ -12,7 +12,7 @@ public struct CreateFolderIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ReturnsValue<FolderEntity> & ProvidesDialog & IntentResult {
+    public func perform() async throws -> some ReturnsValue<FolderEntity> & IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
@@ -21,6 +21,6 @@ public struct CreateFolderIntent: AppIntent {
             parentFolderId: parentFolder?.id,
             storageDirectoryId: parentFolder?.storageDirectoryId
         )
-        return .result(value: FolderEntity(from: result), dialog: "Created folder \"\(result.name)\".")
+        return .result(value: FolderEntity(from: result))
     }
 }

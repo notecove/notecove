@@ -27,7 +27,7 @@ public struct CreateTaskIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ReturnsValue<TaskEntity> & ProvidesDialog & IntentResult {
+    public func perform() async throws -> some ReturnsValue<TaskEntity> & IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
@@ -41,6 +41,6 @@ public struct CreateTaskIntent: AppIntent {
             content: content,
             contentFormat: fmt
         )
-        return .result(value: TaskEntity(from: result), dialog: "Created task \"\(result.title)\".")
+        return .result(value: TaskEntity(from: result))
     }
 }

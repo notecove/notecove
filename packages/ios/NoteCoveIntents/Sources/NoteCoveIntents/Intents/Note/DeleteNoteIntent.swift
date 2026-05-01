@@ -9,12 +9,11 @@ public struct DeleteNoteIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ProvidesDialog & IntentResult {
+    public func perform() async throws -> some IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
-        let noteTitle = note.title
         try await service.deleteNote(id: note.id, storageDirectoryId: note.storageDirectoryId)
-        return .result(dialog: "Deleted \"\(noteTitle)\".")
+        return .result()
     }
 }

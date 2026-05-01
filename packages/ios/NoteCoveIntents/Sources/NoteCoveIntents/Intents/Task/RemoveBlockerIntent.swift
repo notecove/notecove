@@ -12,11 +12,11 @@ public struct RemoveBlockerIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ProvidesDialog & IntentResult {
+    public func perform() async throws -> some IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
         try await service.removeBlocker(taskId: task.id, blockerTaskId: blocker.id)
-        return .result(dialog: "Removed \"\(blocker.title)\" as a blocker of \"\(task.title)\".")
+        return .result()
     }
 }

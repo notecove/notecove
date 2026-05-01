@@ -9,12 +9,11 @@ public struct DeleteTaskIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ProvidesDialog & IntentResult {
+    public func perform() async throws -> some IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
-        let taskTitle = task.title
         try await service.deleteTask(id: task.id)
-        return .result(dialog: "Deleted \"\(taskTitle)\".")
+        return .result()
     }
 }

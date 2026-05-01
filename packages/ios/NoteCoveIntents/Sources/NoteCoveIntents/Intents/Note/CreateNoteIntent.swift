@@ -18,7 +18,7 @@ public struct CreateNoteIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ReturnsValue<NoteEntity> & ProvidesDialog & IntentResult {
+    public func perform() async throws -> some ReturnsValue<NoteEntity> & IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
@@ -30,6 +30,6 @@ public struct CreateNoteIntent: AppIntent {
             folderId: folder?.id,
             storageDirectoryId: folder?.storageDirectoryId
         )
-        return .result(value: NoteEntity(from: result), dialog: "Created \"\(result.title)\".")
+        return .result(value: NoteEntity(from: result))
     }
 }

@@ -11,18 +11,17 @@ public struct ShowTaskIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some IntentResult & ProvidesDialog {
+    public func perform() async throws -> some IntentResult {
         guard IntentDependencies.service != nil else {
             throw IntentError.serviceUnavailable
         }
         let taskId = task.id
-        let taskTitle = task.title
         guard let url = URL(string: "notecove://task/\(taskId)") else {
             throw IntentError.operationFailed("Could not construct deep link for task.")
         }
         await MainActor.run {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
-        return .result(dialog: "Opening \"\(taskTitle)\".")
+        return .result()
     }
 }

@@ -12,7 +12,7 @@ public struct RenameFolderIntent: AppIntent {
 
     public init() {}
 
-    public func perform() async throws -> some ReturnsValue<FolderEntity> & ProvidesDialog & IntentResult {
+    public func perform() async throws -> some ReturnsValue<FolderEntity> & IntentResult {
         guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
@@ -21,6 +21,6 @@ public struct RenameFolderIntent: AppIntent {
             storageDirectoryId: folder.storageDirectoryId,
             newName: newName
         )
-        return .result(value: FolderEntity(from: result), dialog: "Renamed folder to \"\(result.name)\".")
+        return .result(value: FolderEntity(from: result))
     }
 }
