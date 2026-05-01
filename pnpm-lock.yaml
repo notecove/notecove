@@ -519,6 +519,9 @@ importers:
       sqlite-vec-linux-x64:
         specifier: 0.1.9
         version: 0.1.9
+      sqlite-vec-windows-x64:
+        specifier: 0.1.9
+        version: 0.1.9
 
   packages/shared:
     dependencies:

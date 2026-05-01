@@ -119,7 +119,8 @@
     "sqlite-vec-darwin-arm64": "0.1.9",
     "sqlite-vec-darwin-x64": "0.1.9",
     "sqlite-vec-linux-arm64": "0.1.9",
-    "sqlite-vec-linux-x64": "0.1.9"
+    "sqlite-vec-linux-x64": "0.1.9",
+    "sqlite-vec-windows-x64": "0.1.9"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.3",

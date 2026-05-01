@@ -34,12 +34,16 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
+      "@mongodb-js/zstd",
+      "@swc/core",
       "better-sqlite3",
+      "core-js-pure",
+      "dtrace-provider",
       "electron",
+      "electron-winstaller",
       "esbuild",
-      "onnxruntime-node",
-      "protobufjs",
-      "re2"
+      "sharp",
+      "tesseract.js"
     ],
     "supportedArchitectures": {
       "os": [
