@@ -80,6 +80,14 @@ All project mutations modify the single ProjectsDoc CRDT. The `ProjectsManager.h
 
 All smart folder mutations modify the single SmartFolderDoc CRDT. The `SmartFolderManager.handleSmartFolderUpdate()` callback handles activity log and SQL sync automatically.
 
+## Documented Exceptions
+
+The following paths intentionally deviate from the CRDT → activity log → SQL invariant. Each is fully documented in its own ADR.
+
+| Path                        | Deviation                                                                                                                                                              | ADR                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Peer-received updates (MPC) | Updates from peer devices are stored in `peer_pending_updates` DB, not written to SD `.crdtlog` files. Applied to Y.Doc immediately; SD file arrives via iCloud later. | [`storage/peer-received-updates.md`](./peer-received-updates.md) |
+
 ## Anti-Patterns
 
 ### SQL-Only Writes
