@@ -49,8 +49,9 @@ allowed-tools:
 1. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
 2. Create and checkout git branch: `{slug}`. If `$ARGUMENTS` was a `NOTE-*` reference, `begin-change` will have pre-created a placeholder branch named after the ticket (e.g. `NOTE-hkz6`) to mark the worktree as in-use. After `git checkout -b {slug}` succeeds, delete the placeholder: `git branch -d {ticket-name}` (e.g. `git branch -d NOTE-hkz6`).
 3. **Create Notecove folder structure:**
-   - Run `notecove folder list --json` and parse the output to find a folder named `Claude`
-   - If `Claude` folder does not exist, create it: `notecove folder create Claude --json` — parse the JSON output to get the folder ID
+   - The `Claude` folder ID is hardcoded: `208ggds8sr14k2kjeh3sahygsr`. Set `{claudeFolderId}` = `208ggds8sr14k2kjeh3sahygsr`.
+   - Verify it exists: run `notecove folder list --json` and confirm a folder with `id` = `208ggds8sr14k2kjeh3sahygsr` appears in the output.
+   - **If the folder is NOT found, STOP and report an error** — do NOT create a new Claude folder or proceed. Report: "ERROR: Claude folder (id: 208ggds8sr14k2kjeh3sahygsr) not found. Aborting."
    - Create the feature subfolder: `notecove folder create "{slug}" --parent {claudeFolderId} --json` — save the returned folder ID as `{slugFolderId}` for all subsequent note creation
    - **Link the source ticket to this folder:** read the source ticket's current content via `notecove task show {sourceTicketSlug} --json --project NOTE` (use the `contentText` field), then append a folder link and update: `notecove task change {sourceTicketSlug} --content "{existing contentText}\n\nSession artifacts: [[F:{slugFolderId}|Claude/{slug}]]" --project NOTE --content-format markdown`. This link is **permanent** — do NOT remove it at Phase 4.
 4. **Save the original prompt** as a note:
