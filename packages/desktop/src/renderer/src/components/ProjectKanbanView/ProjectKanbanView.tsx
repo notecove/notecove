@@ -26,8 +26,9 @@ import {
   Add as AddIcon,
   ArrowDropDown as ArrowDropDownIcon,
   Check as CheckIcon,
+  Close as CloseIcon,
 } from '@mui/icons-material';
-import { countMatchingCriteria } from '@notecove/shared';
+import { countMatchingCriteria, getDescendantIds } from '@notecove/shared';
 import type { KanbanBoardConfig, KanbanColumnConfig } from '@notecove/shared';
 import { KanbanBoard, TaskDragLayer } from '../KanbanBoard';
 import { BoardSettingsDialog } from '../BoardSettings';
@@ -79,6 +80,9 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   const [editingBoard, setEditingBoard] = useState<KanbanBoardConfig | undefined>(undefined);
   const boardCreationAttempted = useRef(false);
 
+  // Subtree focus filter (session-only; null = no filter active)
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+
   // Board positions state for custom boards
   const [boardPositions, setBoardPositions] = useState<
     Array<{ taskId: string; columnId: string | null; position: number }>
@@ -88,14 +92,21 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   // Fetch project data
   const { project, loading: projectLoading } = useProject(projectId);
 
-  // Use different hooks based on search mode
-  const projectTasks = useProjectTasks(isSearchMode ? null : projectId);
+  // Always load project tasks — needed for descendant ID computation even in search mode
+  const projectTasks = useProjectTasks(projectId);
   const searchTasks = useSearchTasks(isSearchMode ? searchQuery : '', { projectId });
 
-  // Select the appropriate tasks based on mode
-  const { tasks, loading: tasksLoading } = isSearchMode
+  // Select the appropriate tasks for display based on mode
+  const { tasks: rawTasks, loading: tasksLoading } = isSearchMode
     ? { tasks: searchTasks.tasks, loading: searchTasks.loading }
     : projectTasks;
+
+  // Apply subtree filter (compound with search: show only descendants that match)
+  const tasks = useMemo(() => {
+    if (!focusTaskId) return rawTasks;
+    const descendantIds = getDescendantIds(focusTaskId, projectTasks.tasks);
+    return rawTasks.filter((t) => t != null && descendantIds.has(t.id));
+  }, [rawTasks, focusTaskId, projectTasks.tasks]);
 
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
@@ -284,10 +295,11 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     void createDefaultBoard();
   }, [boards.length, boardsLoading, states, statesLoading, addBoard]);
 
-  // Reset board creation flag and selection when project changes
+  // Reset board creation flag, selection, and subtree filter when project changes
   useEffect(() => {
     boardCreationAttempted.current = false;
     setSelectedBoardId(null);
+    setFocusTaskId(null);
   }, [projectId]);
 
   // Select first board when boards load and nothing is selected
@@ -604,6 +616,21 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           )}
 
           <Chip label={`${visibleTaskCount} tasks`} size="small" variant="outlined" />
+
+          {/* Subtree focus filter chip */}
+          {focusTaskId &&
+            (() => {
+              const focusTask = projectTasks.tasks.find((t) => t?.id === focusTaskId);
+              return (
+                <Chip
+                  label={`Focused: ${focusTask?.title ?? focusTaskId}`}
+                  size="small"
+                  color="primary"
+                  onDelete={() => setFocusTaskId(null)}
+                  deleteIcon={<CloseIcon fontSize="small" aria-label="Clear subtree filter" />}
+                />
+              );
+            })()}
         </Box>
       </Box>
 
@@ -708,6 +735,12 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}
         onOpenInNewWindow={handleOpenInNewWindowFromTaskMenu}
+        onFocusSubtree={() => {
+          if (taskContextMenu?.taskId) {
+            setFocusTaskId(taskContextMenu.taskId);
+            handleTaskContextMenuClose();
+          }
+        }}
       />
 
       {/* Delete task confirmation dialog */}

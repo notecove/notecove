@@ -14,6 +14,7 @@ struct KanbanBoardView: View {
     }
 
     @State private var tasks: [NCTask] = []
+    @State private var focusTaskId: String? = nil
     @State private var observationCancellable: AnyDatabaseCancellable?
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -40,9 +41,16 @@ struct KanbanBoardView: View {
         activeBoard?.boardType == "custom"
     }
 
+    /// Tasks after applying the active subtree filter (all tasks when no filter is set)
+    private var filteredTasks: [NCTask] {
+        guard let focusId = focusTaskId else { return tasks }
+        let descendantIds = NCTask.getDescendantIds(focusId: focusId, allTasks: tasks)
+        return tasks.filter { descendantIds.contains($0.id) }
+    }
+
     /// Group tasks by stateId for state-based board columns
     private var tasksByState: [String: [NCTask]] {
-        Dictionary(grouping: tasks, by: { $0.stateId })
+        Dictionary(grouping: filteredTasks, by: { $0.stateId })
     }
 
     /// Group tasks into custom board columns using explicit positions + filter matching
@@ -54,7 +62,7 @@ struct KanbanBoardView: View {
             result[column.id] = []
         }
 
-        for task in tasks {
+        for task in filteredTasks {
             let isTerminal = project.resolveState(stateId: task.stateId)?.isTerminal ?? false
 
             // 1. Check explicit position first, but verify it still matches the column's filter
@@ -176,42 +184,67 @@ struct KanbanBoardView: View {
     // MARK: - Board Header
 
     private var boardHeaderBar: some View {
-        HStack(spacing: 8) {
-            if project.boards.count > 1 {
-                // Board selector for multiple boards
-                Picker("Board", selection: $selectedBoardIndex) {
-                    ForEach(Array(project.boards.enumerated()), id: \.offset) { index, board in
-                        Text(board.name).tag(index)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if project.boards.count > 1 {
+                    Picker("Board", selection: $selectedBoardIndex) {
+                        ForEach(Array(project.boards.enumerated()), id: \.offset) { index, board in
+                            Text(board.name).tag(index)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .tint(.primary)
+                } else if let board = activeBoard {
+                    Text(board.name)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
                 }
-                .pickerStyle(.menu)
-                .tint(.primary)
-            } else if let board = activeBoard {
-                Text(board.name)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-            }
 
-            Spacer()
+                Spacer()
 
-            Button {
-                showingNewBoardEditor = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.subheadline)
-            }
-            .accessibilityLabel("New Board")
+                Button {
+                    showingNewBoardEditor = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.subheadline)
+                }
+                .accessibilityLabel("New Board")
 
-            Button {
-                showingBoardEditor = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.subheadline)
+                Button {
+                    showingBoardEditor = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.subheadline)
+                }
+                .accessibilityLabel("Board Settings")
             }
-            .accessibilityLabel("Board Settings")
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+
+            if let focusId = focusTaskId {
+                let focusTitle = tasks.first(where: { $0.id == focusId })?.title ?? focusId
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text("Focused: \(focusTitle)")
+                        .font(.caption)
+                        .lineLimit(1)
+                    Spacer()
+                    Button {
+                        focusTaskId = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Clear subtree filter")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(Color.accentColor.opacity(0.08))
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
         .background(Color(.secondarySystemBackground))
     }
 
@@ -258,6 +291,9 @@ struct KanbanBoardView: View {
                         },
                         onMoveTaskToState: { taskId, stateId in
                             handleStateDrop(taskId: taskId, toStateId: stateId)
+                        },
+                        onFocusSubtree: { taskId in
+                            focusTaskId = taskId
                         }
                     )
                 }
@@ -291,8 +327,10 @@ struct KanbanBoardView: View {
                                 handleCustomDrop(taskId: taskId, toColumnId: column.id, boardId: board.id)
                             },
                             onMoveTaskToState: { taskId, stateId in
-                                // For custom boards, context menu still changes state
                                 handleStateDrop(taskId: taskId, toStateId: stateId)
+                            },
+                            onFocusSubtree: { taskId in
+                                focusTaskId = taskId
                             }
                         )
                     }

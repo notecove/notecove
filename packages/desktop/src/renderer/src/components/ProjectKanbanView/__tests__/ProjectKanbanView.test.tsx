@@ -237,7 +237,8 @@ describe('ProjectKanbanView', () => {
         </DndWrapper>
       );
 
-      expect(mockUseProjectTasks).toHaveBeenCalledWith(null);
+      // Project tasks are always loaded (needed for subtree filter descendant computation)
+      expect(mockUseProjectTasks).toHaveBeenCalledWith(MOCK_PROJECT_ID);
       expect(mockUseSearchTasks).toHaveBeenCalledWith('te', { projectId: MOCK_PROJECT_ID });
     });
 

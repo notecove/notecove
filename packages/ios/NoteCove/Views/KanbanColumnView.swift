@@ -8,6 +8,7 @@ struct KanbanColumnView: View {
     let project: Project
     let onDrop: (String) -> Void
     var onMoveTaskToState: ((String, String) -> Void)?
+    var onFocusSubtree: ((String) -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,9 +48,12 @@ struct KanbanColumnView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 8) {
                     ForEach(tasks) { task in
-                        KanbanTaskCard(task: task, project: project, onMoveToState: { stateId in
-                            onMoveTaskToState?(task.id, stateId)
-                        })
+                        KanbanTaskCard(
+                            task: task,
+                            project: project,
+                            onMoveToState: { stateId in onMoveTaskToState?(task.id, stateId) },
+                            onFocusSubtree: onFocusSubtree.map { cb in { cb(task.id) } }
+                        )
                     }
                 }
                 .padding(8)

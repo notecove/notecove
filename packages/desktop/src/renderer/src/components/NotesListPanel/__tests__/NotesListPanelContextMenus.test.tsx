@@ -84,4 +84,26 @@ describe('TaskContextMenu', () => {
     render(<TaskContextMenu {...baseProps} selectedCount={2} />);
     expect(screen.getByText('Open 2 tasks in new windows')).toBeInTheDocument();
   });
+
+  it('does not show "Focus on subtree" when onFocusSubtree is not provided', () => {
+    render(<TaskContextMenu {...baseProps} />);
+    expect(screen.queryByText('Focus on subtree')).not.toBeInTheDocument();
+  });
+
+  it('shows "Focus on subtree" when onFocusSubtree is provided for single task', () => {
+    render(<TaskContextMenu {...baseProps} onFocusSubtree={noop} />);
+    expect(screen.getByText('Focus on subtree')).toBeInTheDocument();
+  });
+
+  it('calls onFocusSubtree when "Focus on subtree" is clicked', () => {
+    const onFocusSubtree = jest.fn();
+    render(<TaskContextMenu {...baseProps} onFocusSubtree={onFocusSubtree} />);
+    fireEvent.click(screen.getByText('Focus on subtree'));
+    expect(onFocusSubtree).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show "Focus on subtree" for multi-select', () => {
+    render(<TaskContextMenu {...baseProps} selectedCount={2} onFocusSubtree={noop} />);
+    expect(screen.queryByText('Focus on subtree')).not.toBeInTheDocument();
+  });
 });

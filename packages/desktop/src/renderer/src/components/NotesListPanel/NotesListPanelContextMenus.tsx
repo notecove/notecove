@@ -113,6 +113,8 @@ interface TaskContextMenuProps {
   onMoveToProject: () => void;
   onDelete: () => void;
   onOpenInNewWindow: () => void;
+  /** When provided, renders a "Focus on subtree" item in the menu */
+  onFocusSubtree?: () => void;
 }
 
 export const TaskContextMenu: FC<TaskContextMenuProps> = ({
@@ -127,6 +129,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
   onMoveToProject,
   onDelete,
   onOpenInNewWindow,
+  onFocusSubtree,
 }) => {
   if (!open) return null;
 
@@ -156,6 +159,9 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
       <MenuItem onClick={onOpenInNewWindow}>
         {selectedCount > 0 ? `Open ${selectedCount} tasks in new windows` : 'Open in new window'}
       </MenuItem>
+      {onFocusSubtree && selectedCount === 0 && (
+        <MenuItem onClick={onFocusSubtree}>Focus on subtree</MenuItem>
+      )}
     </Menu>
   );
 };

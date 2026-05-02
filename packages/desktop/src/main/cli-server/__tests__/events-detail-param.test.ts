@@ -100,8 +100,26 @@ function buildMockContext(
   return { ctx, taskRepo, noteRepo };
 }
 
-async function connectSSE(socketPath: string, path: string, timeoutMs = 200): Promise<string> {
-  return new Promise((resolve) => {
+/** Open an SSE connection and return both the final body and a `connected` promise.
+ *
+ * `connected` resolves when the server writes its `: connected` sentinel, which
+ * the server sends after subscribing to the event bus. Tests must await `connected`
+ * before emitting events to avoid the race where the event arrives before the
+ * subscription is active (a 50ms fixed sleep is not reliable under load).
+ */
+function openSSE(
+  socketPath: string,
+  path: string,
+  timeoutMs = 1000
+): { body: Promise<string>; connected: Promise<void> } {
+  let connectedResolve!: () => void;
+  const connected = new Promise<void>((r) => {
+    connectedResolve = r;
+  });
+
+  let connectedFired = false;
+
+  const body = new Promise<string>((resolve) => {
     const chunks: Buffer[] = [];
     const req = http.request(
       {
@@ -114,7 +132,13 @@ async function connectSSE(socketPath: string, path: string, timeoutMs = 200): Pr
         },
       },
       (res) => {
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('data', (chunk: Buffer) => {
+          chunks.push(chunk);
+          if (!connectedFired && Buffer.concat(chunks).toString().includes(': connected')) {
+            connectedFired = true;
+            connectedResolve();
+          }
+        });
         res.on('end', () => resolve(Buffer.concat(chunks).toString()));
       }
     );
@@ -122,9 +146,12 @@ async function connectSSE(socketPath: string, path: string, timeoutMs = 200): Pr
     req.end();
     setTimeout(() => {
       req.destroy();
+      if (!connectedFired) connectedResolve(); // unblock tests even if sentinel never arrived
       resolve(Buffer.concat(chunks).toString());
     }, timeoutMs);
   });
+
+  return { body, connected };
 }
 
 describe('GET /cli/events?detail=', () => {
@@ -153,8 +180,8 @@ describe('GET /cli/events?detail=', () => {
       const { ctx, taskRepo } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events', 1000);
-      await new Promise((r) => setTimeout(r, 50));
+      const { body: bodyPromise, connected } = openSSE(socketPath, '/cli/events');
+      await connected;
 
       eventBus.emit(makeTaskCreatedEvent('task-1'));
 
@@ -171,8 +198,8 @@ describe('GET /cli/events?detail=', () => {
       const { ctx } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events', 1000);
-      await new Promise((r) => setTimeout(r, 50));
+      const { body: bodyPromise, connected } = openSSE(socketPath, '/cli/events');
+      await connected;
 
       eventBus.emit(makeTaskCreatedEvent('task-1'));
 
@@ -191,8 +218,8 @@ describe('GET /cli/events?detail=', () => {
       const { ctx, taskRepo } = buildMockContext(eventBus);
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events?detail=full', 1000);
-      await new Promise((r) => setTimeout(r, 50));
+      const { body: bodyPromise, connected } = openSSE(socketPath, '/cli/events?detail=full');
+      await connected;
 
       eventBus.emit(makeTaskCreatedEvent('task-1'));
 
@@ -219,8 +246,8 @@ describe('GET /cli/events?detail=', () => {
       const { ctx } = buildMockContext(eventBus, { taskSnapshot });
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events?detail=full', 1000);
-      await new Promise((r) => setTimeout(r, 50));
+      const { body: bodyPromise, connected } = openSSE(socketPath, '/cli/events?detail=full');
+      await connected;
 
       eventBus.emit(makeTaskCreatedEvent('task-1'));
 
@@ -241,8 +268,8 @@ describe('GET /cli/events?detail=', () => {
       const { ctx } = buildMockContext(eventBus, { taskSnapshot: null });
       setCLIServerContext(ctx);
 
-      const bodyPromise = connectSSE(socketPath, '/cli/events?detail=full', 1000);
-      await new Promise((r) => setTimeout(r, 50));
+      const { body: bodyPromise, connected } = openSSE(socketPath, '/cli/events?detail=full');
+      await connected;
 
       eventBus.emit(makeTaskCreatedEvent('task-not-found'));
 

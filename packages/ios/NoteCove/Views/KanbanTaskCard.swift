@@ -5,6 +5,7 @@ struct KanbanTaskCard: View {
     let task: NCTask
     let project: Project
     var onMoveToState: ((String) -> Void)?
+    var onFocusSubtree: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
@@ -92,6 +93,13 @@ struct KanbanTaskCard: View {
         .accessibilityLabel(task.title.isEmpty ? "Untitled Task" : task.title)
         .accessibilityHint("Tap to view task details")
         .contextMenu {
+            if let onFocus = onFocusSubtree {
+                Button {
+                    onFocus()
+                } label: {
+                    Label("Focus on subtree", systemImage: "arrow.down.right.and.arrow.up.left")
+                }
+            }
             if let onMove = onMoveToState {
                 let otherStates = project.states
                     .sorted(by: { $0.sortOrder < $1.sortOrder })

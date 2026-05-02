@@ -242,6 +242,32 @@ struct NCTask: Identifiable, Hashable, Equatable {
     }
 }
 
+// MARK: - Tree Helpers
+
+extension NCTask {
+    /// Returns the set of IDs of `focusId` and all its descendants (BFS).
+    static func getDescendantIds(focusId: String, allTasks: [NCTask]) -> Set<String> {
+        var childrenByParent: [String: [String]] = [:]
+        for task in allTasks {
+            if let parent = task.parentTaskId {
+                childrenByParent[parent, default: []].append(task.id)
+            }
+        }
+        var result = Set<String>()
+        var queue = [focusId]
+        while !queue.isEmpty {
+            let id = queue.removeFirst()
+            result.insert(id)
+            if let kids = childrenByParent[id] {
+                for kid in kids where !result.contains(kid) {
+                    queue.append(kid)
+                }
+            }
+        }
+        return result
+    }
+}
+
 // MARK: - Database Row Conversion
 
 extension NCTask {
