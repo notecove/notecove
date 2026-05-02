@@ -148,10 +148,16 @@ export class TimelineBuilder {
    * Returns sessions in chronological order (oldest first)
    *
    * @param logsDir - Path to the note's logs directory (e.g., {sdPath}/notes/{noteId}/logs)
+   * @param pendingUpdates - Optional peer_pending_updates rows converted to HistoryUpdate[].
+   *   These are updates received via MPC that have not yet been delivered to the SD by iCloud.
+   *   They are merged into the timeline so that history shows no gap during MPC sync sessions.
    */
-  async buildTimeline(logsDir: string): Promise<ActivitySession[]> {
-    // 1. Collect all updates from log files
-    const updates = await this.collectAllUpdates(logsDir);
+  async buildTimeline(
+    logsDir: string,
+    pendingUpdates?: HistoryUpdate[]
+  ): Promise<ActivitySession[]> {
+    // 1. Collect all updates from log files, plus any in-DB pending peer updates
+    const updates = await this.collectAllUpdates(logsDir, pendingUpdates);
 
     if (updates.length === 0) {
       return [];
@@ -177,9 +183,13 @@ export class TimelineBuilder {
   }
 
   /**
-   * Collect all updates from .crdtlog files in the logs directory
+   * Collect all updates from .crdtlog files in the logs directory, plus any supplied
+   * pending peer updates (from peer_pending_updates DB rows, pre-converted by the caller).
    */
-  private async collectAllUpdates(logsDir: string): Promise<HistoryUpdate[]> {
+  private async collectAllUpdates(
+    logsDir: string,
+    pendingUpdates?: HistoryUpdate[]
+  ): Promise<HistoryUpdate[]> {
     const allUpdates: HistoryUpdate[] = [];
 
     // List all log files in the directory
@@ -203,6 +213,10 @@ export class TimelineBuilder {
         console.error(`Failed to read log file ${logFile.filename}:`, error);
         // Continue with other files
       }
+    }
+
+    if (pendingUpdates && pendingUpdates.length > 0) {
+      allUpdates.push(...pendingUpdates);
     }
 
     return allUpdates;
@@ -428,8 +442,12 @@ export class TimelineBuilder {
    * Get statistics about a note's history
    *
    * @param logsDir - Path to the note's logs directory
+   * @param pendingUpdates - Optional peer_pending_updates rows, same as buildTimeline()
    */
-  async getHistoryStats(logsDir: string): Promise<{
+  async getHistoryStats(
+    logsDir: string,
+    pendingUpdates?: HistoryUpdate[]
+  ): Promise<{
     totalUpdates: number;
     totalSessions: number;
     firstEdit: number | null;
@@ -437,7 +455,7 @@ export class TimelineBuilder {
     instanceCount: number;
     instances: string[];
   }> {
-    const sessions = await this.buildTimeline(logsDir);
+    const sessions = await this.buildTimeline(logsDir, pendingUpdates);
 
     if (sessions.length === 0) {
       return {

@@ -60,6 +60,7 @@ import {
   computeTextDiff,
   type ActivitySession,
   type DiffResult,
+  type HistoryUpdate,
 } from '@notecove/shared/history';
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter.js';
 import {
@@ -349,6 +350,22 @@ async function resolveHistoryItem(
   return null;
 }
 
+async function getPendingHistoryUpdates(
+  database: HandlerContext['database'],
+  itemId: string,
+  isTask: boolean
+): Promise<HistoryUpdate[]> {
+  const repo = (database as SqliteDatabase).getPeerPendingUpdatesRepository();
+  const itemType = isTask ? ('task' as const) : ('note' as const);
+  const rows = await repo.getByItem(itemId, itemType);
+  return rows.map((row) => ({
+    instanceId: row.senderInstanceId,
+    timestamp: row.receivedAt,
+    sequence: row.senderSequence,
+    data: row.updateData,
+  }));
+}
+
 /** Deep-clone a Y.XmlText or Y.XmlElement node for insertion into a different doc. */
 function cloneXmlNode(node: Y.XmlText | Y.XmlElement): Y.XmlText | Y.XmlElement {
   if (node instanceof Y.XmlText) {
@@ -379,10 +396,14 @@ function collectClonedChildren(node: Y.XmlFragment | Y.XmlElement): (Y.XmlText |
 /**
  * Reconstruct a Y.Doc from log files up to (inclusive) the given timestamp.
  */
-async function buildHistoricalDoc(logsDir: string, timestamp: number): Promise<Y.Doc> {
+async function buildHistoricalDoc(
+  logsDir: string,
+  timestamp: number,
+  pendingUpdates?: HistoryUpdate[]
+): Promise<Y.Doc> {
   const fsAdapter = new NodeFileSystemAdapter();
   const timelineBuilder = new TimelineBuilder(fsAdapter);
-  const sessions = await timelineBuilder.buildTimeline(logsDir);
+  const sessions = await timelineBuilder.buildTimeline(logsDir, pendingUpdates);
   const doc = new Y.Doc();
   for (const session of sessions) {
     for (const update of session.updates) {
@@ -1119,7 +1140,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Historical view: reconstruct doc at the given timestamp
         const sdPath = storageManager.getSDPath(task.sdId);
         const logsDir = getItemLogsDir(sdPath, task.id, true);
-        const historicalDoc = await buildHistoricalDoc(logsDir, historicalTs);
+        const historicalDoc = await buildHistoricalDoc(
+          logsDir,
+          historicalTs,
+          await getPendingHistoryUpdates(database, task.id, true)
+        );
         const { content, contentJson: hContentJson } = extractContentFromDoc(
           historicalDoc,
           task.id,
@@ -2954,7 +2979,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const logsDir = getItemLogsDir(sdPath, taskId, item.isTask);
       const fsAdapter = new NodeFileSystemAdapter();
       const timelineBuilder = new TimelineBuilder(fsAdapter);
-      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(
+        logsDir,
+        await getPendingHistoryUpdates(handlerContext.database, taskId, item.isTask)
+      );
       return sessions;
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
@@ -3048,7 +3076,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (atTs !== undefined) {
         const sdPath = storageManager.getSDPath(item.sdId);
         const logsDir = getItemLogsDir(sdPath, taskId, item.isTask);
-        const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+        const historicalDoc = await buildHistoricalDoc(
+          logsDir,
+          atTs,
+          await getPendingHistoryUpdates(handlerContext.database, taskId, item.isTask)
+        );
         stateVector = Y.encodeStateVector(historicalDoc);
       } else {
         stateVector = Y.encodeStateVector(noteDoc.doc);
@@ -4146,7 +4178,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           // Historical view: reconstruct doc at timestamp from log files
           const sdPath = handlerContext.storageManager.getSDPath(note.sdId);
           const logsDir = getItemLogsDir(sdPath, noteId, false);
-          const historicalDoc = await buildHistoricalDoc(logsDir, historicalTs);
+          const historicalDoc = await buildHistoricalDoc(
+            logsDir,
+            historicalTs,
+            await getPendingHistoryUpdates(handlerContext.database, noteId, false)
+          );
           ({ content, contentJson } = extractContentFromDoc(historicalDoc, noteId, format));
         } else {
           await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
@@ -5177,7 +5213,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
       const fsAdapter = new NodeFileSystemAdapter();
       const timelineBuilder = new TimelineBuilder(fsAdapter);
-      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(
+        logsDir,
+        await getPendingHistoryUpdates(handlerContext.database, noteId, item.isTask)
+      );
       return sessions;
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
@@ -5218,8 +5257,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const sdPath = handlerContext.storageManager.getSDPath(item.sdId);
       const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
-      const docA = await buildHistoricalDoc(logsDir, fromTs);
-      const docB = await buildHistoricalDoc(logsDir, toTs);
+      const pendingUpdates = await getPendingHistoryUpdates(
+        handlerContext.database,
+        noteId,
+        item.isTask
+      );
+      const docA = await buildHistoricalDoc(logsDir, fromTs, pendingUpdates);
+      const docB = await buildHistoricalDoc(logsDir, toTs, pendingUpdates);
       const diff: DiffResult = computeTextDiff(docA, docB);
       return diff;
     } catch (error: unknown) {
@@ -5303,7 +5347,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Tag a historical point: reconstruct doc at timestamp, extract state vector
         const sdPath = storageManager.getSDPath(item.sdId);
         const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
-        const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+        const historicalDoc = await buildHistoricalDoc(
+          logsDir,
+          atTs,
+          await getPendingHistoryUpdates(handlerContext.database, noteId, item.isTask)
+        );
         stateVector = Y.encodeStateVector(historicalDoc);
       } else {
         // Tag current state
@@ -5395,7 +5443,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { crdtManager, storageManager } = handlerContext;
       const sdPath = storageManager.getSDPath(item.sdId);
       const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
-      const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+      const historicalDoc = await buildHistoricalDoc(
+        logsDir,
+        atTs,
+        await getPendingHistoryUpdates(handlerContext.database, noteId, item.isTask)
+      );
       await crdtManager.loadNote(noteId, item.sdId, item.isTask);
       const currentDoc = crdtManager.getDocument(noteId);
       if (!currentDoc) {
@@ -5449,8 +5501,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const logsDir = getItemLogsDir(sdPath, noteId, false);
       const fsAdapter = new NodeFileSystemAdapter();
       const timelineBuilder = new TimelineBuilder(fsAdapter);
-      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
-      const reconstructedDoc = await buildHistoricalDoc(logsDir, atTs);
+      const pendingUpdates = await getPendingHistoryUpdates(handlerContext.database, noteId, false);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(
+        logsDir,
+        pendingUpdates
+      );
+      const reconstructedDoc = await buildHistoricalDoc(logsDir, atTs, pendingUpdates);
       const newNoteId = generateBase32Id();
       await crdtManager.loadNote(newNoteId, note.sdId);
       const newDoc = crdtManager.getDocument(newNoteId);

@@ -10,6 +10,7 @@ import * as path from 'path';
 import type { HandlerContext } from './types';
 import {
   type ActivitySession,
+  type HistoryUpdate,
   type ReconstructionPoint,
   TimelineBuilder,
   computeTextDiff,
@@ -55,6 +56,26 @@ async function getDocumentInfo(
     return { sdId: note.sdId, isTask: false, title: note.title };
   }
   throw new Error(`Note or task not found: ${id}`);
+}
+
+/**
+ * Fetch pending peer updates for an item from the DB and convert them to HistoryUpdate[]
+ * so they can be merged into timeline reconstruction. Uses received_at as the timestamp.
+ */
+async function getPendingHistoryUpdates(
+  database: HandlerContext['database'],
+  itemId: string,
+  isTask: boolean
+): Promise<HistoryUpdate[]> {
+  const repo = (database as SqliteDatabase).getPeerPendingUpdatesRepository();
+  const itemType = isTask ? ('task' as const) : ('note' as const);
+  const rows = await repo.getByItem(itemId, itemType);
+  return rows.map((row) => ({
+    instanceId: row.senderInstanceId,
+    timestamp: row.receivedAt,
+    sequence: row.senderSequence,
+    data: row.updateData,
+  }));
 }
 
 /**
@@ -129,7 +150,10 @@ function handleGetTimeline(ctx: HandlerContext) {
     // Build timeline using new log format
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
+    );
 
     // Annotate sessions with revision tags from the CRDT doc
     await crdtManager.loadNote(noteId, docInfo.sdId, docInfo.isTask);
@@ -198,7 +222,10 @@ function handleGetHistoryStats(ctx: HandlerContext) {
     // Build timeline and compute stats
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
+    );
 
     // Compute statistics from sessions
     const totalUpdates = sessions.reduce((sum, s) => sum + s.updateCount, 0);
@@ -237,7 +264,10 @@ function handleReconstructAt(ctx: HandlerContext) {
     // Build timeline to get all updates
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
+    );
 
     // Collect all updates from all sessions up to target timestamp
     const doc = new Y.Doc();
@@ -288,7 +318,10 @@ function handleGetSessionPreview(ctx: HandlerContext) {
     // Build timeline to find the session
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
+    );
 
     const targetSession = sessions.find((s) => s.id === sessionId);
     if (!targetSession) {
@@ -436,7 +469,10 @@ function handleComputeDiff(ctx: HandlerContext) {
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
+    );
 
     // Reconstruct doc state at pointA
     const docA = new Y.Doc();
@@ -507,7 +543,10 @@ function handleDuplicateAtPoint(ctx: HandlerContext) {
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, false)
+    );
 
     // Load source note to ensure it's tracked by the CRDT manager
     await crdtManager.loadNote(noteId, note.sdId);
@@ -662,7 +701,10 @@ function handleRestoreAt(ctx: HandlerContext) {
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
+    );
 
     // Reconstruct the historical doc state (all updates, not just content ones)
     const historicalDoc = new Y.Doc();
@@ -718,7 +760,10 @@ function handleGetFullStateAt(ctx: HandlerContext) {
 
     const fsAdapter = new NodeFileSystemAdapter();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
-    const sessions = await timelineBuilder.buildTimeline(logsDir);
+    const sessions = await timelineBuilder.buildTimeline(
+      logsDir,
+      await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
+    );
 
     const doc = new Y.Doc();
     for (const session of sessions) {

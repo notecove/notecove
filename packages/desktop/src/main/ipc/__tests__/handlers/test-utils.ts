@@ -170,6 +170,7 @@ export interface MockDatabase {
   getProjectRepository: jest.Mock;
   getBoardRepository: jest.Mock;
   getSmartFolderRepository: jest.Mock;
+  getPeerPendingUpdatesRepository: jest.Mock;
   saveSession?: jest.Mock;
   getSessions?: jest.Mock;
   getTotalWordCount?: jest.Mock;
@@ -514,6 +515,11 @@ export function createMockDatabase(): MockDatabase {
       deleteAllItemPositions: jest.fn().mockResolvedValue(undefined),
       getItemPositions: jest.fn().mockResolvedValue([]),
       syncFromCRDT: jest.fn().mockResolvedValue(undefined),
+    }),
+    getPeerPendingUpdatesRepository: jest.fn().mockReturnValue({
+      getByItem: jest.fn().mockResolvedValue([]),
+      insert: jest.fn().mockResolvedValue(undefined),
+      deleteUpToSequence: jest.fn().mockResolvedValue(undefined),
     }),
     getAdapter: jest.fn().mockReturnValue(adapter),
     adapter,

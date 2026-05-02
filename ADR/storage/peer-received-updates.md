@@ -92,7 +92,7 @@ The View History feature (Tools > View History) reconstructs document state by r
 
 **Requirement:** While updates are in the `peer_pending_updates` holding area (before iCloud has delivered the corresponding SD files), those updates must also be included in history reconstruction. Omitting them would produce gaps in history for changes made on nearby devices during a MPC session that has not yet been confirmed by iCloud.
 
-The implementation of this requirement is deferred to the MPC feature implementation ticket.
+This requirement is implemented: `history-handlers.ts` and `cli-server.ts` both call `getPendingHistoryUpdates()` which reads the `peer_pending_updates` table and converts rows to `HistoryUpdate[]`, passing them as the second argument to `TimelineBuilder.buildTimeline()` and `getHistoryStats()`.
 
 ## Cleanup Mechanism
 

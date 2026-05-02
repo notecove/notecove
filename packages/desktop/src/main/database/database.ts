@@ -58,6 +58,7 @@ import { SmartFolderRepository } from './smart-folder-repository';
 import { ReferenceRepository } from './reference-repository';
 import { ReferenceSyncStateRepository } from './reference-sync-state-repository';
 import { PomodoroRepository } from './pomodoro-repository';
+import { PeerPendingUpdatesRepository } from './peer-pending-updates-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -86,6 +87,7 @@ export class SqliteDatabase implements Database {
   private readonly referenceRepo: ReferenceRepository;
   private readonly referenceSyncStateRepo: ReferenceSyncStateRepository;
   private readonly pomodoroRepo: PomodoroRepository;
+  private readonly peerPendingUpdatesRepo: PeerPendingUpdatesRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -114,6 +116,7 @@ export class SqliteDatabase implements Database {
     this.referenceRepo = new ReferenceRepository(adapter);
     this.referenceSyncStateRepo = new ReferenceSyncStateRepository(adapter);
     this.pomodoroRepo = new PomodoroRepository(adapter);
+    this.peerPendingUpdatesRepo = new PeerPendingUpdatesRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -848,6 +851,14 @@ export class SqliteDatabase implements Database {
    */
   getTaskRepository(): TaskRepository {
     return this.taskRepo;
+  }
+
+  /**
+   * Get the peer pending updates repository for direct access
+   * Used by history handlers to include MPC-received updates in timeline reconstruction
+   */
+  getPeerPendingUpdatesRepository(): PeerPendingUpdatesRepository {
+    return this.peerPendingUpdatesRepo;
   }
 
   /**
