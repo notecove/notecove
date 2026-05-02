@@ -57,6 +57,19 @@ export function createCreateCommand() {
 
         const contentFormat = (options.format || 'markdown') as ContentFormat;
 
+        if (options.folder && options.sd) {
+          const folderResult = await client.getFolder(options.folder);
+          const folderSdId = folderResult.folder.sdId;
+          if (options.sd !== folderSdId) {
+            console.error(
+              chalk.red(
+                `--sd ${chalk.bold(options.sd)} does not match the folder's storage directory ${chalk.bold(folderSdId)}`
+              )
+            );
+            process.exit(1);
+          }
+        }
+
         const note = (await client.createNote({
           folderId: options.folder || null,
           sdId: options.sd,

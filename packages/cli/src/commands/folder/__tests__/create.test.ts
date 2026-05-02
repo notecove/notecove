@@ -22,6 +22,7 @@ describe('folder create command', () => {
     mockClient = {
       createFolder: jest.fn(),
       listFolders: jest.fn(),
+      getFolder: jest.fn(),
     };
 
     (utils.getConfigOrFail as jest.Mock).mockReturnValue({
@@ -119,6 +120,21 @@ describe('folder create command', () => {
   });
 
   it('should create folder with parent', async () => {
+    mockClient.getFolder.mockResolvedValue({
+      folder: {
+        id: 'parent-id',
+        name: 'Parent',
+        parentId: null,
+        sdId: 'sd-1',
+        path: 'Parent',
+        noteCount: 0,
+        taskCount: 0,
+        childCount: 0,
+        order: 0,
+        deleted: false,
+        children: [],
+      },
+    });
     mockClient.createFolder.mockResolvedValue({
       folder: {
         id: 'child-folder',
@@ -181,5 +197,136 @@ describe('folder create command', () => {
       expect.anything(),
       expect.stringContaining('already exists')
     );
+  });
+
+  it('should derive sdId from parent folder when --parent given without --sd', async () => {
+    mockClient.getFolder.mockResolvedValue({
+      folder: {
+        id: 'parent-id',
+        name: 'Parent',
+        parentId: null,
+        sdId: 'parent-sd',
+        path: 'Parent',
+        noteCount: 0,
+        taskCount: 0,
+        childCount: 0,
+        order: 0,
+        deleted: false,
+        children: [],
+      },
+    });
+    mockClient.createFolder.mockResolvedValue({
+      folder: {
+        id: 'child-id',
+        name: 'Child',
+        parentId: 'parent-id',
+        sdId: 'parent-sd',
+        path: 'Parent/Child',
+        noteCount: 0,
+        taskCount: 0,
+        childCount: 0,
+      },
+    });
+
+    await createCommand.parseAsync(['node', 'test', 'Child', '--parent', 'parent-id']);
+
+    expect(mockClient.getFolder).toHaveBeenCalledWith('parent-id');
+    expect(mockClient.createFolder).toHaveBeenCalledWith({
+      name: 'Child',
+      parentId: 'parent-id',
+      sdId: 'parent-sd',
+    });
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('created successfully'));
+  });
+
+  it('should succeed when --parent and matching --sd are both given', async () => {
+    mockClient.getFolder.mockResolvedValue({
+      folder: {
+        id: 'parent-id',
+        name: 'Parent',
+        parentId: null,
+        sdId: 'sd-1',
+        path: 'Parent',
+        noteCount: 0,
+        taskCount: 0,
+        childCount: 0,
+        order: 0,
+        deleted: false,
+        children: [],
+      },
+    });
+    mockClient.createFolder.mockResolvedValue({
+      folder: {
+        id: 'child-id',
+        name: 'Child',
+        parentId: 'parent-id',
+        sdId: 'sd-1',
+        path: 'Parent/Child',
+        noteCount: 0,
+        taskCount: 0,
+        childCount: 0,
+      },
+    });
+
+    await createCommand.parseAsync([
+      'node',
+      'test',
+      'Child',
+      '--parent',
+      'parent-id',
+      '--sd',
+      'sd-1',
+    ]);
+
+    expect(mockClient.getFolder).toHaveBeenCalledWith('parent-id');
+    expect(mockClient.createFolder).toHaveBeenCalledWith({
+      name: 'Child',
+      parentId: 'parent-id',
+      sdId: 'sd-1',
+    });
+  });
+
+  it('should error when --sd does not match parent folder sdId', async () => {
+    mockClient.getFolder.mockResolvedValue({
+      folder: {
+        id: 'parent-id',
+        name: 'Parent',
+        parentId: null,
+        sdId: 'sd-1',
+        path: 'Parent',
+        noteCount: 0,
+        taskCount: 0,
+        childCount: 0,
+        order: 0,
+        deleted: false,
+        children: [],
+      },
+    });
+
+    await expect(
+      createCommand.parseAsync([
+        'node',
+        'test',
+        'Child',
+        '--parent',
+        'parent-id',
+        '--sd',
+        'sd-wrong',
+      ])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('sd-1'));
+    expect(mockClient.createFolder).not.toHaveBeenCalled();
+  });
+
+  it('should error when getFolder fails during parent lookup', async () => {
+    mockClient.getFolder.mockRejectedValue(new Error('Folder not found'));
+
+    await expect(
+      createCommand.parseAsync(['node', 'test', 'Child', '--parent', 'nonexistent-id'])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalled();
+    expect(mockClient.createFolder).not.toHaveBeenCalled();
   });
 });

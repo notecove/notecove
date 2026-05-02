@@ -281,4 +281,74 @@ describe('note create command', () => {
       expect.objectContaining({ content: '# From Stdin\n\nContent piped in' })
     );
   });
+
+  it('should validate --sd matches folder sdId when both --folder and --sd are given', async () => {
+    const clientWithGetFolder = createMockAPIClient({
+      createNote: jest.fn(),
+      getFolder: jest.fn().mockResolvedValue({
+        folder: {
+          id: 'folder-123',
+          name: 'My Folder',
+          parentId: null,
+          sdId: 'sd-abc',
+          path: 'My Folder',
+          noteCount: 0,
+          taskCount: 0,
+          childCount: 0,
+          order: 0,
+          deleted: false,
+          children: [],
+        },
+      }),
+    });
+    (utils.getClient as jest.Mock).mockResolvedValue(clientWithGetFolder);
+
+    const mockNote = {
+      id: 'note-validated',
+      title: 'Test',
+      folderId: 'folder-123',
+      created: Date.now(),
+      modified: Date.now(),
+    };
+    (clientWithGetFolder.createNote as jest.Mock).mockResolvedValue(mockNote);
+
+    await createCommand.parseAsync(['node', 'test', '--folder', 'folder-123', '--sd', 'sd-abc']);
+
+    expect(clientWithGetFolder.getFolder).toHaveBeenCalledWith('folder-123');
+    expect(clientWithGetFolder.createNote).toHaveBeenCalledWith({
+      folderId: 'folder-123',
+      sdId: 'sd-abc',
+      content: undefined,
+      contentFormat: 'markdown',
+    });
+  });
+
+  it('should error when --sd does not match folder sdId', async () => {
+    const clientWithGetFolder = createMockAPIClient({
+      createNote: jest.fn(),
+      getFolder: jest.fn().mockResolvedValue({
+        folder: {
+          id: 'folder-123',
+          name: 'My Folder',
+          parentId: null,
+          sdId: 'sd-abc',
+          path: 'My Folder',
+          noteCount: 0,
+          taskCount: 0,
+          childCount: 0,
+          order: 0,
+          deleted: false,
+          children: [],
+        },
+      }),
+    });
+    (utils.getClient as jest.Mock).mockResolvedValue(clientWithGetFolder);
+
+    await expect(
+      createCommand.parseAsync(['node', 'test', '--folder', 'folder-123', '--sd', 'sd-wrong'])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('sd-abc'));
+    expect(clientWithGetFolder.createNote).not.toHaveBeenCalled();
+  });
 });

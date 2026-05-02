@@ -20,9 +20,24 @@ export function createCreateCommand() {
       const client = await getClient(config);
 
       try {
-        // If no SD specified, use the first active SD
-        let sdId = options.sd;
-        if (!sdId) {
+        let sdId: string;
+
+        if (options.parent) {
+          // Derive sdId from parent folder — it determines which SD the new folder belongs to
+          const parentResult = await client.getFolder(options.parent);
+          const parentSdId = parentResult.folder.sdId;
+          if (options.sd && options.sd !== parentSdId) {
+            console.error(
+              chalk.red(
+                `--sd ${chalk.bold(options.sd)} does not match the parent folder's storage directory ${chalk.bold(parentSdId)}`
+              )
+            );
+            process.exit(1);
+          }
+          sdId = parentSdId;
+        } else if (options.sd) {
+          sdId = options.sd;
+        } else {
           const foldersResult = await client.listFolders();
           if (foldersResult.folders.length === 0) {
             console.error(chalk.red('No storage directories found'));
