@@ -148,19 +148,6 @@ struct TaskListView: View {
                     }
                     .accessibilityLabel("Project settings")
 
-                    Button(action: {
-                        Task {
-                            do {
-                                let syncService = BackgroundSyncService.shared
-                                try await syncService.fullSync()
-                            } catch {
-                                NSLog("[TaskListView] Manual sync failed: \(error)")
-                            }
-                        }
-                    }) {
-                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
-                    }
-
                     // Maximize/Restore button — hides sidebar and project list
                     Button(action: { isProjectMaximized.toggle() }) {
                         Label(

@@ -64,7 +64,6 @@ struct NoteListView: View {
     @State private var storageDirectoryNames: [String: String] = [:]  // sdId -> name
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
-    @ObservedObject private var syncMonitor = SyncMonitor.shared
 
     /// Whether we're currently in search mode (searchText is not empty)
     private var isInSearchMode: Bool {
@@ -418,9 +417,6 @@ struct NoteListView: View {
                         performSearch(query: searchText)
                     }
                 }
-                .refreshable {
-                    await refreshNotes()
-                }
             }
         }
         .onAppear {
@@ -514,18 +510,6 @@ struct NoteListView: View {
 
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 12) {
-                    // Sync status indicator
-                    if syncMonitor.isSyncing {
-                        ProgressView()
-                            .scaleEffect(0.8)
-                    } else if let lastSync = syncMonitor.lastSyncTime {
-                        Button(action: { Task { await refreshNotes() } }) {
-                            Image(systemName: "arrow.clockwise")
-                                .foregroundStyle(.secondary)
-                        }
-                        .help("Last synced: \(lastSync.formatted(.relative(presentation: .numeric)))")
-                    }
-
                     // Empty Trash button (only in Recently Deleted view)
                     if isViewingRecentlyDeleted {
                         Button(action: {
@@ -1104,11 +1088,7 @@ struct NoteListView: View {
         }
     }
 
-    private func refreshNotes() async {
-        // Trigger sync monitor to check for changes
-        // Database observation will automatically update UI when changes are detected
-        await syncMonitor.triggerSync()
-    }
+
 
     /// Refresh the selected note from the database
     /// Called when we receive a notesDidChange notification
