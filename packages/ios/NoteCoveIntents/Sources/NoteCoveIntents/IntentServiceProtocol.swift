@@ -18,6 +18,12 @@ public protocol IntentServiceProtocol: Sendable {
         storageDirectoryId: String?
     ) async throws -> [NoteResult]
 
+    func findNotesByTitle(
+        title: String,
+        folderId: String?,
+        storageDirectoryId: String?
+    ) async throws -> [NoteResult]
+
     func getNote(id: String) async throws -> NoteResult
 
     func getNoteContent(id: String, format: ContentFormat) async throws -> String

@@ -1021,4 +1021,116 @@ final class DatabaseTests: XCTestCase {
             "schemaVersion constant must equal the number of registered migrations (25). " +
             "Update 'let schemaVersion' in Schema.swift when adding new migrations.")
     }
+
+    // MARK: - fetchNotesByTitle Tests
+
+    func testFetchNotesByTitle_returnsMatchingNotes() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "n1", title: "Meeting Notes", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "n2", title: "Shopping List", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "n3", title: "Meeting Agenda", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+
+        let results = try DatabaseManager.shared.fetchNotesByTitle(title: "Meeting")
+        XCTAssertEqual(results.count, 2)
+        let ids = Set(results.map { $0.id })
+        XCTAssertTrue(ids.contains("n1"))
+        XCTAssertTrue(ids.contains("n3"))
+        XCTAssertFalse(ids.contains("n2"))
+    }
+
+    func testFetchNotesByTitle_caseInsensitive() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "n1", title: "Project Plan", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+
+        let upperResult = try DatabaseManager.shared.fetchNotesByTitle(title: "PROJECT")
+        XCTAssertEqual(upperResult.count, 1)
+
+        let lowerResult = try DatabaseManager.shared.fetchNotesByTitle(title: "project")
+        XCTAssertEqual(lowerResult.count, 1)
+
+        let mixedResult = try DatabaseManager.shared.fetchNotesByTitle(title: "Project Plan")
+        XCTAssertEqual(mixedResult.count, 1)
+    }
+
+    func testFetchNotesByTitle_excludesDeletedNotes() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "live", title: "Budget Report", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "dead", title: "Budget Report Old", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: true, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+
+        let results = try DatabaseManager.shared.fetchNotesByTitle(title: "Budget")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.id, "live")
+    }
+
+    func testFetchNotesByTitle_excludesTaskBackedNotes() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "pure-note", title: "Design Notes", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+        // Insert a task-backed note (note + tasks entry)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "task-note", title: "Design Task", sdId: "sd-1", folderId: nil,
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+        try DatabaseManager.shared.pool.write { db in
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO projects (id, sd_id, name, slug_prefix, deleted, purged, created, modified)
+                VALUES ('proj-1', 'sd-1', 'Test', 'T', 0, 0, 0, 0)
+            """)
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO tasks (note_id, project_id, state_id, priority, child_count,
+                    blocker_count, discovered_from_count, created, modified, slug_short, slug_full)
+                VALUES ('task-note', 'proj-1', 'todo', 3, 0, 0, 0, ?, ?, 'T-1', 'T-abc:123')
+            """, arguments: [now, now])
+        }
+
+        let results = try DatabaseManager.shared.fetchNotesByTitle(title: "Design")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.id, "pure-note")
+    }
+
+    func testFetchNotesByTitle_folderScopedFilter() throws {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "n-folder1", title: "Weekly Report", sdId: "sd-1", folderId: "folder-1",
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: "n-folder2", title: "Weekly Report", sdId: "sd-1", folderId: "folder-2",
+            created: now, modified: now, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+
+        let results = try DatabaseManager.shared.fetchNotesByTitle(title: "Weekly", folderId: "folder-1")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.id, "n-folder1")
+    }
 }

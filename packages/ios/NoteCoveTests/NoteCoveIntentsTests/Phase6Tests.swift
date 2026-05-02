@@ -9,7 +9,7 @@ final class NoteCoveShortcutsTests: XCTestCase {
 
     func testAppShortcuts_exposesExpectedCount() {
         let shortcuts = NoteCoveShortcuts.appShortcuts
-        XCTAssertEqual(shortcuts.count, 4, "Expected 4 shortcuts: Create Note, Search Notes, Create Task, Get Ready Tasks")
+        XCTAssertEqual(shortcuts.count, 5, "Expected 5 shortcuts: Create Note, Search Notes, Create Task, Get Ready Tasks, Find Note by Title")
     }
 
     func testAppShortcuts_isNotEmpty() {

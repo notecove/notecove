@@ -120,6 +120,34 @@ extension DatabaseManager {
         }
     }
 
+    /// Find notes whose title contains the given string (case-insensitive LIKE).
+    /// Excludes deleted notes and task-backed notes.
+    func fetchNotesByTitle(title: String, folderId: String? = nil, sdId: String? = nil) throws -> [NoteRecord] {
+        try pool.read { db in
+            var sql = """
+                SELECT n.* FROM notes n
+                LEFT JOIN tasks t ON n.id = t.note_id
+                WHERE n.title LIKE ? ESCAPE '\\'
+                  AND n.deleted = 0
+                  AND t.note_id IS NULL
+            """
+            var arguments: [any DatabaseValueConvertible] = ["%\(title.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_"))%"]
+
+            if let folderId {
+                sql += " AND n.folder_id = ?"
+                arguments.append(folderId)
+            }
+            if let sdId {
+                sql += " AND n.sd_id = ?"
+                arguments.append(sdId)
+            }
+
+            sql += " ORDER BY n.pinned DESC, n.modified DESC"
+
+            return try NoteRecord.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
+        }
+    }
+
     /// Legacy method - use getNotesByFolder, getNotesBySd, or getAllNotes instead
     func fetchNotes(folderId: String? = nil, sdId: String? = nil, includeDeleted: Bool = false) throws -> [NoteRecord] {
         try pool.read { db in

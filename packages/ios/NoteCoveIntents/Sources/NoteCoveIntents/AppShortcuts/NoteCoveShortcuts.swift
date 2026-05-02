@@ -43,5 +43,13 @@ public struct NoteCoveShortcuts: AppShortcutsProvider {
             shortTitle: "What's Ready",
             systemImageName: "checkmark.circle"
         )
+        AppShortcut(
+            intent: FindNoteByTitleIntent(),
+            phrases: [
+                "Find note by title in \(.applicationName)"
+            ],
+            shortTitle: "Find Note by Title",
+            systemImageName: "doc.text.magnifyingglass"
+        )
     }
 }

@@ -90,6 +90,21 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         )
     }
 
+    func findNotesByTitle(
+        title: String,
+        folderId: String?,
+        storageDirectoryId: String?
+    ) async throws -> [NoteResult] {
+        let records = try await MainActor.run {
+            try DatabaseManager.shared.fetchNotesByTitle(
+                title: title,
+                folderId: folderId,
+                sdId: storageDirectoryId
+            )
+        }
+        return records.map { NoteResult(from: $0) }
+    }
+
     func findNotes(
         query: String?,
         folderId: String?,

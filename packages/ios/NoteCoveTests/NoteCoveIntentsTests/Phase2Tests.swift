@@ -35,6 +35,13 @@ final class MockIntentService: IntentServiceProtocol, @unchecked Sendable {
         return results
     }
 
+    func findNotesByTitle(title: String, folderId: String?, storageDirectoryId: String?) async throws -> [NoteResult] {
+        var results = notes.filter { $0.title.localizedCaseInsensitiveContains(title) }
+        if let f = folderId { results = results.filter { $0.folderId == f } }
+        if let sd = storageDirectoryId { results = results.filter { $0.storageDirectoryId == sd } }
+        return results
+    }
+
     func getNote(id: String) async throws -> NoteResult {
         guard let n = notes.first(where: { $0.id == id }) else { throw IntentError.serviceUnavailable }
         return n
@@ -159,6 +166,9 @@ final class MockIntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func addComment(taskId: String, content: String) async throws -> CommentResult {
+        guard tasks.contains(where: { $0.id == taskId }) else {
+            throw IntentError.taskNotFound(id: taskId)
+        }
         let r = CommentResult(id: "new-comment", taskId: taskId, content: content, created: Date())
         comments.append(r)
         return r
