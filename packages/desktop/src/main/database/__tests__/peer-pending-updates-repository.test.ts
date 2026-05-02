@@ -164,4 +164,46 @@ describe('PeerPendingUpdatesRepository', () => {
       expect(instARows).toHaveLength(0);
     });
   });
+
+  describe('getAllPendingGroups', () => {
+    it('returns empty array when table is empty', async () => {
+      const groups = await repo.getAllPendingGroups();
+      expect(groups).toHaveLength(0);
+    });
+
+    it('returns one group per distinct (itemId, itemType, senderInstanceId)', async () => {
+      // Two rows for the same group
+      await repo.insert(makeRow({ id: 'r1', senderSequence: 1 }));
+      await repo.insert(makeRow({ id: 'r2', senderSequence: 2 }));
+      // A different group (different sender)
+      await repo.insert(makeRow({ id: 'r3', senderInstanceId: 'inst-other', senderSequence: 1 }));
+
+      const groups = await repo.getAllPendingGroups();
+      expect(groups).toHaveLength(2);
+      const senders = groups.map((g) => g.senderInstanceId).sort();
+      expect(senders).toEqual(['inst-other', 'inst-xyz']);
+    });
+
+    it('groups across different item types', async () => {
+      await repo.insert(makeRow({ id: 'n1', itemType: 'note', itemId: 'item-1' }));
+      await repo.insert(makeRow({ id: 't1', itemType: 'task', itemId: 'item-1' }));
+
+      const groups = await repo.getAllPendingGroups();
+      expect(groups).toHaveLength(2);
+      const types = groups.map((g) => g.itemType).sort();
+      expect(types).toEqual(['note', 'task']);
+    });
+
+    it('returns correct fields on each group', async () => {
+      await repo.insert(makeRow());
+
+      const groups = await repo.getAllPendingGroups();
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatchObject({
+        itemId: 'note-abc',
+        itemType: 'note',
+        senderInstanceId: 'inst-xyz',
+      });
+    });
+  });
 });

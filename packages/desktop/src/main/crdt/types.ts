@@ -380,6 +380,14 @@ export interface CRDTManager {
   ): void;
 
   /**
+   * Sweep peer_pending_updates for all items that have pending rows, deleting
+   * rows whose sequences are now confirmed in the SD files. Run once at startup
+   * after all SDs are loaded, to handle updates received via MPC before iCloud
+   * delivered the corresponding .crdtlog files.
+   */
+  runStartupSweep(): Promise<void>;
+
+  /**
    * Set the broadcast callback for sending updates to renderer windows
    * @param callback Function that broadcasts updates to renderers
    */

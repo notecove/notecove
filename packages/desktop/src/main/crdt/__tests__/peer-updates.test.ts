@@ -97,8 +97,10 @@ function createMockStorageManager(): jest.Mocked<AppendLogManager> {
     loadNote: jest.fn().mockResolvedValue({ doc: new Y.Doc(), vectorClock: {} }),
     loadTask: jest.fn().mockResolvedValue({ doc: new Y.Doc(), vectorClock: {} }),
     writeNoteUpdate: jest.fn().mockResolvedValue({ sequence: 1, offset: 0, file: 'test.crdtlog' }),
-    loadFolderTree: jest.fn().mockResolvedValue({ doc: new Y.Doc() }),
+    loadFolderTree: jest.fn().mockResolvedValue({ doc: new Y.Doc(), vectorClock: {} }),
     writeFolderUpdate: jest.fn().mockResolvedValue(1),
+    loadProjects: jest.fn().mockResolvedValue({ doc: new Y.Doc(), vectorClock: {} }),
+    writeProjectsUpdate: jest.fn().mockResolvedValue(1),
     saveNoteSnapshot: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<AppendLogManager>;
 }
@@ -213,6 +215,200 @@ describe('CRDTManagerImpl peer update handling', () => {
     });
   });
 
+  describe('peer_pending_updates cleanup on iCloud delivery', () => {
+    let mockPeerRepo: jest.Mocked<PeerPendingUpdatesRepository>;
+
+    beforeEach(() => {
+      mockPeerRepo = {
+        insert: jest.fn().mockResolvedValue(undefined),
+        getByItem: jest.fn().mockResolvedValue([]),
+        deleteUpToSequence: jest.fn().mockResolvedValue(undefined),
+        getAllPendingGroups: jest.fn().mockResolvedValue([]),
+      } as unknown as jest.Mocked<PeerPendingUpdatesRepository>;
+
+      manager.setPeerPendingUpdatesRepository(mockPeerRepo);
+    });
+
+    describe('reloadNote', () => {
+      it('calls deleteUpToSequence for each remote instance after reload', async () => {
+        await manager.loadNote('note-abc', 'sd-1');
+
+        mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'remote-inst-1': { sequence: 7, offset: 100, file: 'a.crdtlog' },
+            'remote-inst-2': { sequence: 3, offset: 50, file: 'b.crdtlog' },
+          },
+        });
+
+        await manager.reloadNote('note-abc');
+
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'note-abc',
+          'note',
+          'remote-inst-1',
+          7
+        );
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'note-abc',
+          'note',
+          'remote-inst-2',
+          3
+        );
+      });
+
+      it('does NOT call deleteUpToSequence for the local instance', async () => {
+        await manager.loadNote('note-abc', 'sd-1');
+
+        mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'test-instance': { sequence: 5, offset: 100, file: 'local.crdtlog' },
+            'remote-inst-1': { sequence: 2, offset: 50, file: 'remote.crdtlog' },
+          },
+        });
+
+        await manager.reloadNote('note-abc');
+
+        expect(mockPeerRepo.deleteUpToSequence).not.toHaveBeenCalledWith(
+          'note-abc',
+          'note',
+          'test-instance',
+          expect.any(Number)
+        );
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'note-abc',
+          'note',
+          'remote-inst-1',
+          2
+        );
+      });
+
+      it('uses item type task for task notes', async () => {
+        mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+          getTask: jest.fn().mockResolvedValue({ noteId: 'task-xyz', projectId: 'proj-1' }),
+        });
+        await manager.loadNote('task-xyz', 'sd-1', true);
+
+        mockStorageManager.loadTask = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'remote-inst-1': { sequence: 4, offset: 80, file: 'task.crdtlog' },
+          },
+        });
+        mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'remote-inst-1': { sequence: 4, offset: 80, file: 'task.crdtlog' },
+          },
+        });
+
+        await manager.reloadNote('task-xyz');
+
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'task-xyz',
+          'task',
+          'remote-inst-1',
+          4
+        );
+      });
+
+      it('does not call deleteUpToSequence when no peerPendingUpdatesRepo is set', async () => {
+        const freshManager = new CRDTManagerImpl(mockStorageManager, mockDatabase);
+        await freshManager.loadNote('note-def', 'sd-1');
+
+        mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'remote-inst-1': { sequence: 5, offset: 100, file: 'x.crdtlog' },
+          },
+        });
+
+        await expect(freshManager.reloadNote('note-def')).resolves.toBeUndefined();
+        freshManager.destroy();
+      });
+    });
+
+    describe('syncFromOtherInstances', () => {
+      it('calls deleteUpToSequence for each remote instance after sync', async () => {
+        await manager.loadNote('note-sync', 'sd-1');
+
+        mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'remote-inst-a': { sequence: 10, offset: 200, file: 'a.crdtlog' },
+            'remote-inst-b': { sequence: 6, offset: 150, file: 'b.crdtlog' },
+          },
+        });
+
+        await manager.syncFromOtherInstances('note-sync', 'sd-1');
+
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'note-sync',
+          'note',
+          'remote-inst-a',
+          10
+        );
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'note-sync',
+          'note',
+          'remote-inst-b',
+          6
+        );
+      });
+
+      it('does NOT call deleteUpToSequence for the local instance in syncFromOtherInstances', async () => {
+        await manager.loadNote('note-sync', 'sd-1');
+
+        mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'test-instance': { sequence: 9, offset: 300, file: 'local.crdtlog' },
+            'remote-inst-a': { sequence: 4, offset: 100, file: 'remote.crdtlog' },
+          },
+        });
+
+        await manager.syncFromOtherInstances('note-sync', 'sd-1');
+
+        expect(mockPeerRepo.deleteUpToSequence).not.toHaveBeenCalledWith(
+          'note-sync',
+          'note',
+          'test-instance',
+          expect.any(Number)
+        );
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'note-sync',
+          'note',
+          'remote-inst-a',
+          4
+        );
+      });
+
+      it('uses item type task when syncing a task note', async () => {
+        mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+          getTask: jest.fn().mockResolvedValue({ noteId: 'task-sync', projectId: 'proj-2' }),
+        });
+        await manager.loadNote('task-sync', 'sd-1', true);
+
+        mockStorageManager.loadTask = jest.fn().mockResolvedValue({
+          doc: new Y.Doc(),
+          vectorClock: {
+            'remote-inst-a': { sequence: 8, offset: 120, file: 'task.crdtlog' },
+          },
+        });
+
+        await manager.syncFromOtherInstances('task-sync', 'sd-1');
+
+        expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+          'task-sync',
+          'task',
+          'remote-inst-a',
+          8
+        );
+      });
+    });
+  });
+
   describe('applyPendingPeerUpdates on loadNote', () => {
     let mockPeerRepo: jest.Mocked<PeerPendingUpdatesRepository>;
 
@@ -287,6 +483,177 @@ describe('CRDTManagerImpl peer update handling', () => {
       await manager.loadNote('test-task', 'test-sd', true);
 
       expect(mockPeerRepo.getByItem).toHaveBeenCalledWith('test-task', 'task');
+    });
+  });
+
+  describe('runStartupSweep', () => {
+    let mockPeerRepo: jest.Mocked<PeerPendingUpdatesRepository>;
+
+    beforeEach(() => {
+      mockPeerRepo = {
+        insert: jest.fn().mockResolvedValue(undefined),
+        getByItem: jest.fn().mockResolvedValue([]),
+        deleteUpToSequence: jest.fn().mockResolvedValue(undefined),
+        getAllPendingGroups: jest.fn().mockResolvedValue([]),
+      } as unknown as jest.Mocked<PeerPendingUpdatesRepository>;
+      manager.setPeerPendingUpdatesRepository(mockPeerRepo);
+    });
+
+    it('is a no-op when peerPendingUpdatesRepo is not set', async () => {
+      // Create a manager without a repo
+      const freshManager = new CRDTManagerImpl(mockStorageManager, mockDatabase);
+      await freshManager.runStartupSweep();
+      expect(mockPeerRepo.getAllPendingGroups).not.toHaveBeenCalled();
+      freshManager.destroy();
+    });
+
+    it('is a no-op when getAllPendingGroups returns empty', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([]);
+      await manager.runStartupSweep();
+      expect(mockPeerRepo.deleteUpToSequence).not.toHaveBeenCalled();
+    });
+
+    it('cleans up a note entry using the vector clock from disk', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([
+        { itemId: 'note-abc', itemType: 'note', senderInstanceId: 'remote-inst' },
+      ]);
+      mockDatabase.getNote = jest.fn().mockResolvedValue({ sdId: 'sd-123' });
+      mockStorageManager.loadNote.mockResolvedValueOnce({
+        doc: new Y.Doc(),
+        vectorClock: { 'remote-inst': { sequence: 7, offset: 100, file: 'a.crdtlog' } },
+      });
+
+      await manager.runStartupSweep();
+
+      expect(mockStorageManager.loadNote).toHaveBeenCalledWith('sd-123', 'note-abc');
+      expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+        'note-abc',
+        'note',
+        'remote-inst',
+        7
+      );
+    });
+
+    it('cleans up a task entry using the vector clock from disk', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([
+        { itemId: 'task-xyz', itemType: 'task', senderInstanceId: 'remote-inst' },
+      ]);
+      mockDatabase.getTaskRepository = jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue({ sdId: 'sd-456' }),
+      });
+      mockStorageManager.loadTask.mockResolvedValueOnce({
+        doc: new Y.Doc(),
+        vectorClock: { 'remote-inst': { sequence: 3, offset: 50, file: 'task.crdtlog' } },
+      });
+
+      await manager.runStartupSweep();
+
+      expect(mockStorageManager.loadTask).toHaveBeenCalledWith('sd-456', 'task-xyz');
+      expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+        'task-xyz',
+        'task',
+        'remote-inst',
+        3
+      );
+    });
+
+    it('cleans up a folder entry using sdId = itemId', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([
+        { itemId: 'sd-folder', itemType: 'folder', senderInstanceId: 'remote-inst' },
+      ]);
+      mockStorageManager.loadFolderTree.mockResolvedValueOnce({
+        doc: new Y.Doc(),
+        vectorClock: { 'remote-inst': { sequence: 9, offset: 200, file: 'folder.crdtlog' } },
+      });
+
+      await manager.runStartupSweep();
+
+      expect(mockStorageManager.loadFolderTree).toHaveBeenCalledWith('sd-folder');
+      expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+        'sd-folder',
+        'folder',
+        'remote-inst',
+        9
+      );
+    });
+
+    it('cleans up a project entry using sdId = itemId', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([
+        { itemId: 'sd-proj', itemType: 'project', senderInstanceId: 'remote-inst' },
+      ]);
+      mockStorageManager.loadProjects.mockResolvedValueOnce({
+        doc: new Y.Doc(),
+        vectorClock: { 'remote-inst': { sequence: 11, offset: 300, file: 'proj.crdtlog' } },
+      });
+
+      await manager.runStartupSweep();
+
+      expect(mockStorageManager.loadProjects).toHaveBeenCalledWith('sd-proj');
+      expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+        'sd-proj',
+        'project',
+        'remote-inst',
+        11
+      );
+    });
+
+    it('skips a note when the sender is not in the vector clock', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([
+        { itemId: 'note-abc', itemType: 'note', senderInstanceId: 'unknown-inst' },
+      ]);
+      mockDatabase.getNote = jest.fn().mockResolvedValue({ sdId: 'sd-123' });
+      mockStorageManager.loadNote.mockResolvedValueOnce({
+        doc: new Y.Doc(),
+        vectorClock: { 'other-inst': { sequence: 5, offset: 0, file: 'a.crdtlog' } },
+      });
+
+      await manager.runStartupSweep();
+
+      expect(mockPeerRepo.deleteUpToSequence).not.toHaveBeenCalled();
+    });
+
+    it('skips a note when the DB has no record for it', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([
+        { itemId: 'note-gone', itemType: 'note', senderInstanceId: 'remote-inst' },
+      ]);
+      mockDatabase.getNote = jest.fn().mockResolvedValue(null);
+
+      await manager.runStartupSweep();
+
+      expect(mockStorageManager.loadNote).not.toHaveBeenCalled();
+      expect(mockPeerRepo.deleteUpToSequence).not.toHaveBeenCalled();
+    });
+
+    it('loads each item once even when multiple senders have rows', async () => {
+      mockPeerRepo.getAllPendingGroups.mockResolvedValue([
+        { itemId: 'note-abc', itemType: 'note', senderInstanceId: 'remote-A' },
+        { itemId: 'note-abc', itemType: 'note', senderInstanceId: 'remote-B' },
+      ]);
+      mockDatabase.getNote = jest.fn().mockResolvedValue({ sdId: 'sd-123' });
+      mockStorageManager.loadNote.mockResolvedValueOnce({
+        doc: new Y.Doc(),
+        vectorClock: {
+          'remote-A': { sequence: 4, offset: 0, file: 'a.crdtlog' },
+          'remote-B': { sequence: 6, offset: 0, file: 'b.crdtlog' },
+        },
+      });
+
+      await manager.runStartupSweep();
+
+      // Loaded only once despite two groups
+      expect(mockStorageManager.loadNote).toHaveBeenCalledTimes(1);
+      expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+        'note-abc',
+        'note',
+        'remote-A',
+        4
+      );
+      expect(mockPeerRepo.deleteUpToSequence).toHaveBeenCalledWith(
+        'note-abc',
+        'note',
+        'remote-B',
+        6
+      );
     });
   });
 });

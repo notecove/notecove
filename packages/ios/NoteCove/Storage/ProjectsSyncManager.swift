@@ -139,6 +139,24 @@ final class ProjectsSyncManager: ObservableObject {
 
             lastError = nil
             let vectorClock = BackgroundSyncService.parseVectorClock(vectorClockJson)
+
+            // Clean up peer_pending_updates rows now covered by the delivered SD file
+            let localInstanceId = InstanceID.shared.id
+            for (instanceId, entry) in vectorClock {
+                guard instanceId != localInstanceId else { continue }
+                guard let seqAny = entry["sequence"], let seqInt = seqAny as? Int else { continue }
+                do {
+                    try dbManager.deletePeerPendingUpdates(
+                        itemId: sdId,
+                        itemType: "project",
+                        senderInstanceId: instanceId,
+                        senderSequence: Int64(seqInt)
+                    )
+                } catch {
+                    log("⚠️ Failed to clean peer_pending_updates for project/\(sdId)/\(instanceId): \(error)")
+                }
+            }
+
             return BackgroundSyncService.SingletonSyncResult(synced: true, vectorClock: vectorClock)
         } catch {
             log("❌ Error syncing projects: \(error)")

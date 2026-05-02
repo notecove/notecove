@@ -482,6 +482,10 @@ final class BackgroundSyncService: ObservableObject {
         let isCold = (try? dbManager.isColdStart()) ?? true
         NSLog("🔄 [BackgroundSyncService] incrementalSync starting... (isColdStart=%@)", isCold ? "true" : "false")
 
+        // Sweep peer_pending_updates rows already covered by stored vector clocks.
+        // Fast no-op when table is empty; non-fatal.
+        runStartupSweep()
+
         guard let activeDir = storageManager.activeDirectory,
               let sdURL = activeDir.url else {
             NSLog("❌ [BackgroundSyncService] No active storage directory!")
@@ -839,6 +843,7 @@ final class BackgroundSyncService: ObservableObject {
         await crdtManager.closeFolderTree(sdId: sdId)
 
         let vectorClock = BackgroundSyncService.parseVectorClock(vectorClockJson)
+        cleanupPeerPendingUpdates(itemId: sdId, itemType: "folder", vectorClock: vectorClock)
         print("[BackgroundSyncService] Synced \(folderInfos.count) folders for SD \(sdId)")
         return SingletonSyncResult(synced: true, vectorClock: vectorClock)
     }
@@ -922,6 +927,7 @@ final class BackgroundSyncService: ObservableObject {
         }
 
         print("[\(logTimestamp())] [BackgroundSyncService] Synced note \(noteId): \(noteInfo.title)")
+        cleanupPeerPendingUpdates(itemId: noteId, itemType: "note", vectorClock: noteInfoResult.vectorClock)
         return NoteSyncResult(synced: true, vectorClock: noteInfoResult.vectorClock)
     }
 
@@ -1007,7 +1013,76 @@ final class BackgroundSyncService: ObservableObject {
         try dbManager.syncTaskRelationships(taskId: taskId, blockerIds: result.blockerIds, discoveredFromIds: result.discoveredFromIds)
 
         print("[BackgroundSyncService] Synced task \(taskId): \(result.taskInfo.title)")
+        cleanupPeerPendingUpdates(itemId: taskId, itemType: "task", vectorClock: result.vectorClock)
         return TaskSyncResult(synced: true, vectorClock: result.vectorClock)
+    }
+
+    /// Delete peer_pending_updates rows covered by a newly-delivered iCloud file.
+    /// Skips the local instance (its updates are never in peer_pending_updates).
+    func cleanupPeerPendingUpdates(
+        itemId: String,
+        itemType: String,
+        vectorClock: [String: [String: Any]]
+    ) {
+        let localInstanceId = InstanceID.shared.id
+        for (instanceId, entry) in vectorClock {
+            guard instanceId != localInstanceId else { continue }
+            guard let seqAny = entry["sequence"], let seqInt = seqAny as? Int else { continue }
+            do {
+                try dbManager.deletePeerPendingUpdates(
+                    itemId: itemId,
+                    itemType: itemType,
+                    senderInstanceId: instanceId,
+                    senderSequence: Int64(seqInt)
+                )
+            } catch {
+                print("[BackgroundSyncService] Failed to clean peer_pending_updates for \(itemType)/\(itemId)/\(instanceId): \(error)")
+            }
+        }
+    }
+
+    /// Sweep peer_pending_updates at startup using stored DB vector clocks.
+    /// Cleans up rows that are already covered by the last-synced vector clock for each item,
+    /// without loading any CRDT docs. Non-fatal.
+    func runStartupSweep() {
+        let groups: [PeerPendingGroup]
+        do {
+            groups = try dbManager.getAllPeerPendingGroups()
+        } catch {
+            NSLog("⚠️ [BackgroundSyncService] Startup sweep: failed to get pending groups: %@", error.localizedDescription)
+            return
+        }
+        guard !groups.isEmpty else { return }
+
+        NSLog("🔍 [BackgroundSyncService] Startup sweep: processing %d pending group(s)", groups.count)
+
+        // Deduplicate to one vector clock load per (itemId, itemType)
+        var seen = Set<String>()
+        for group in groups {
+            let key = "\(group.itemType):\(group.itemId)"
+            guard seen.insert(key).inserted else { continue }
+
+            let vcJson: String?
+            switch group.itemType {
+            case "note", "task":
+                guard let note = try? dbManager.fetchNote(id: group.itemId) else { continue }
+                vcJson = (try? dbManager.fetchNoteSyncState(noteId: group.itemId, sdId: note.sdId))?.vectorClock
+            case "folder":
+                vcJson = (try? dbManager.fetchFolderSyncState(sdId: group.itemId))?.vectorClock
+            case "project":
+                vcJson = (try? dbManager.fetchProjectsSyncState(sdId: group.itemId))?.vectorClock
+            default:
+                continue
+            }
+
+            guard let json = vcJson else { continue }
+            let vectorClock = Self.parseVectorClock(json)
+            guard !vectorClock.isEmpty else { continue }
+
+            cleanupPeerPendingUpdates(itemId: group.itemId, itemType: group.itemType, vectorClock: vectorClock)
+        }
+
+        NSLog("✅ [BackgroundSyncService] Startup sweep complete")
     }
 
     /// Check if a task has CRDT files from a specific instance

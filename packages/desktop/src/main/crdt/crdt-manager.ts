@@ -136,6 +136,8 @@ export class CRDTManagerImpl implements CRDTManager {
 
   setPeerPendingUpdatesRepository(repo: PeerPendingUpdatesRepository): void {
     this.peerPendingUpdatesRepo = repo;
+    this.folderTreeManager.setPeerPendingUpdatesRepository(repo);
+    this.projectsManager.setPeerPendingUpdatesRepository(repo);
   }
 
   applyPeerUpdateIfLoaded(itemId: string, update: Uint8Array): Promise<void> {
@@ -143,6 +145,76 @@ export class CRDTManagerImpl implements CRDTManager {
     if (!state) return Promise.resolve();
     Y.applyUpdate(state.snapshot.getDoc(), update, 'peer');
     return Promise.resolve();
+  }
+
+  async runStartupSweep(): Promise<void> {
+    if (!this.peerPendingUpdatesRepo) return;
+
+    const groups = await this.peerPendingUpdatesRepo.getAllPendingGroups();
+    if (groups.length === 0) return;
+
+    // Group by (itemId, itemType) so we load each CRDT doc at most once
+    const byItem = new Map<string, typeof groups>();
+    for (const group of groups) {
+      const key = `${group.itemType}:${group.itemId}`;
+      const existing = byItem.get(key) ?? [];
+      existing.push(group);
+      byItem.set(key, existing);
+    }
+
+    for (const itemGroups of byItem.values()) {
+      const { itemId, itemType } = itemGroups[0]!;
+      let vectorClock: Record<string, { sequence: number; offset: number; file: string }> = {};
+
+      try {
+        if (itemType === 'note' || itemType === 'task') {
+          let sdId: string | undefined;
+          if (itemType === 'note') {
+            const note = await this.database?.getNote(itemId);
+            sdId = note?.sdId;
+          } else {
+            const task = await this.database?.getTaskRepository().getTask(itemId);
+            sdId = task?.sdId;
+          }
+          if (!sdId) continue;
+
+          const loadResult =
+            itemType === 'note'
+              ? await this.storageManager.loadNote(sdId, itemId)
+              : await this.storageManager.loadTask(sdId, itemId);
+          vectorClock = loadResult.vectorClock;
+          loadResult.doc.destroy();
+        } else if (itemType === 'folder') {
+          // itemId is the sdId for singleton folder tree docs
+          const loadResult = await this.storageManager.loadFolderTree(itemId);
+          vectorClock = loadResult.vectorClock;
+          loadResult.doc.destroy();
+        } else if (itemType === 'project') {
+          // itemId is the sdId for singleton projects docs
+          const loadResult = await this.storageManager.loadProjects(itemId);
+          vectorClock = loadResult.vectorClock;
+          loadResult.doc.destroy();
+        }
+      } catch (err) {
+        mainLogger.warn(`[CRDT Manager] runStartupSweep: failed to load ${itemType}/${itemId}`, {
+          error: String(err),
+        });
+        continue;
+      }
+
+      for (const group of itemGroups) {
+        const entry = vectorClock[group.senderInstanceId];
+        if (!entry) continue;
+        await this.peerPendingUpdatesRepo
+          .deleteUpToSequence(itemId, itemType, group.senderInstanceId, entry.sequence)
+          .catch((err: Error) => {
+            mainLogger.warn(
+              `[CRDT Manager] runStartupSweep: failed to delete pending rows for ${itemType}/${itemId}/${group.senderInstanceId}`,
+              { error: String(err) }
+            );
+          });
+      }
+    }
   }
 
   private async applyPendingPeerUpdates(noteId: string, isTask: boolean): Promise<void> {
@@ -1157,6 +1229,23 @@ export class CRDTManagerImpl implements CRDTManager {
         }
       }
 
+      // Clean up peer_pending_updates rows now covered by the delivered SD file
+      if (this.peerPendingUpdatesRepo) {
+        const itemType = state.isTask ? 'task' : 'note';
+        for (const [instanceId, entry] of Object.entries(loadResult.vectorClock)) {
+          if (instanceId !== myInstanceId) {
+            await this.peerPendingUpdatesRepo
+              .deleteUpToSequence(noteId, itemType, instanceId, entry.sequence)
+              .catch((err: Error) => {
+                mainLogger.warn(
+                  `[CRDT Manager] Failed to clean peer_pending_updates for ${noteId}/${instanceId}:`,
+                  { error: String(err) }
+                );
+              });
+          }
+        }
+      }
+
       state.lastModified = Date.now();
 
       // CRITICAL: Save DB snapshot after reload to cache this work
@@ -1316,6 +1405,23 @@ export class CRDTManagerImpl implements CRDTManager {
             entry.sequence,
             incrementalUpdate.length
           );
+        }
+      }
+
+      // Clean up peer_pending_updates rows now covered by the delivered SD file
+      if (this.peerPendingUpdatesRepo) {
+        const itemType = state.isTask ? 'task' : 'note';
+        for (const [instanceId, entry] of Object.entries(loadResult.vectorClock)) {
+          if (instanceId !== myInstanceId) {
+            await this.peerPendingUpdatesRepo
+              .deleteUpToSequence(noteId, itemType, instanceId, entry.sequence)
+              .catch((err: Error) => {
+                mainLogger.warn(
+                  `[CRDT Manager] Failed to clean peer_pending_updates for ${noteId}/${instanceId}:`,
+                  { error: String(err) }
+                );
+              });
+          }
         }
       }
     } catch (error) {

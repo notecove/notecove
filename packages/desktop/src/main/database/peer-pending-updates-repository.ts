@@ -2,6 +2,12 @@ import type { DatabaseAdapter } from '@notecove/shared';
 
 export type PeerPendingUpdateItemType = 'note' | 'task' | 'folder' | 'project';
 
+export interface PendingGroup {
+  itemId: string;
+  itemType: PeerPendingUpdateItemType;
+  senderInstanceId: string;
+}
+
 export interface PeerPendingUpdateRow {
   id: string;
   itemId: string;
@@ -59,6 +65,19 @@ export class PeerPendingUpdatesRepository {
       senderSequence: r.sender_sequence,
       updateData: new Uint8Array(r.update_data),
       receivedAt: r.received_at,
+    }));
+  }
+
+  async getAllPendingGroups(): Promise<PendingGroup[]> {
+    const rows = await this.adapter.all<{
+      item_id: string;
+      item_type: string;
+      sender_instance_id: string;
+    }>(`SELECT DISTINCT item_id, item_type, sender_instance_id FROM peer_pending_updates`, []);
+    return rows.map((r) => ({
+      itemId: r.item_id,
+      itemType: r.item_type as PeerPendingUpdateItemType,
+      senderInstanceId: r.sender_instance_id,
     }));
   }
 

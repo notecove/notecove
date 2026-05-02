@@ -12,10 +12,12 @@ import type { AppendLogManager, ActivityLogger } from '@shared/storage';
 import type { DeletionLogger } from '@notecove/shared';
 import type { SqliteDatabase } from '../database/database';
 import type { ProjectRepository } from '../database/project-repository';
+import type { PeerPendingUpdatesRepository } from '../database/peer-pending-updates-repository';
 
 export class ProjectsManager {
   private projectsDocs = new Map<string, ProjectsDoc>();
   private getDeletionLogger?: (sdId: string) => DeletionLogger | undefined;
+  private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
 
   constructor(
     private storageManager: AppendLogManager,
@@ -31,6 +33,10 @@ export class ProjectsManager {
    */
   setDeletionLoggerCallback(callback: (sdId: string) => DeletionLogger | undefined): void {
     this.getDeletionLogger = callback;
+  }
+
+  setPeerPendingUpdatesRepository(repo: PeerPendingUpdatesRepository): void {
+    this.peerPendingUpdatesRepo = repo;
   }
 
   /**
@@ -117,6 +123,7 @@ export class ProjectsManager {
       // Replace the entire Y.Doc atomically
       const encodedState = Y.encodeStateAsUpdate(loadResult.doc);
       Y.applyUpdate(projectsDoc.doc, encodedState, 'reload');
+      const { vectorClock } = loadResult;
       loadResult.doc.destroy();
 
       // Check invariants AFTER applying reload
@@ -135,6 +142,23 @@ export class ProjectsManager {
 
       // Sync to SQLite cache
       await this.syncProjectsToDb(sdId);
+
+      // Clean up peer_pending_updates rows now covered by the delivered SD file
+      if (this.peerPendingUpdatesRepo) {
+        const myInstanceId = this.storageManager.getInstanceId();
+        for (const [instanceId, entry] of Object.entries(vectorClock)) {
+          if (instanceId !== myInstanceId) {
+            await this.peerPendingUpdatesRepo
+              .deleteUpToSequence(sdId, 'project', instanceId, entry.sequence)
+              .catch((err: Error) => {
+                console.warn(
+                  `[ProjectsManager] Failed to clean peer_pending_updates for ${sdId}/${instanceId}:`,
+                  String(err)
+                );
+              });
+          }
+        }
+      }
     } catch (error) {
       console.error(`[ProjectsManager] Failed to reload projects for SD ${sdId}:`, error);
       throw error;

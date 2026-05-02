@@ -31,6 +31,7 @@ import { loopRecorder } from './loop-recorder';
 // Install loop recorder early — captures all console output into circular buffer
 loopRecorder.install();
 import { CRDTManagerImpl, CRDTCommentObserver, type CRDTManager } from './crdt';
+import { PeerPendingUpdatesRepository } from './database/peer-pending-updates-repository';
 import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
 import * as fs from 'fs/promises';
 import { rmSync, existsSync, readdirSync } from 'fs';
@@ -1058,6 +1059,9 @@ void app.whenReady().then(async () => {
     // Type assertion needed due to TypeScript module resolution quirk between dist and src
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     crdtManager = new CRDTManagerImpl(storageManager as any, database);
+    crdtManager.setPeerPendingUpdatesRepository(
+      new PeerPendingUpdatesRepository(database.getAdapter())
+    );
     startupTracker.addMark('crdt-manager-created');
 
     // Eagerly load folder trees for all SDs and auto-repair CRDT↔SQL divergence
@@ -1134,6 +1138,16 @@ void app.whenReady().then(async () => {
     }
     console.log('[Init] Smart folders loading complete');
     startupTracker.addMark('smart-folders-loaded');
+
+    // Sweep peer_pending_updates for rows now covered by iCloud-delivered SD files.
+    // Run after all SDs are loaded so the vector clocks reflect the latest on-disk state.
+    try {
+      await crdtManager.runStartupSweep();
+      console.log('[Init] Startup peer_pending_updates sweep complete');
+    } catch (err) {
+      console.warn('[Init] Startup peer_pending_updates sweep failed (non-fatal):', err);
+    }
+    startupTracker.addMark('peer-pending-sweep');
 
     startupTracker.advance('storage');
 

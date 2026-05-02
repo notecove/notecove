@@ -8,6 +8,7 @@
 import * as Y from 'yjs';
 import { FolderTreeDoc, type UpdateOrigin } from '@shared/crdt';
 import type { AppendLogManager, ActivityLogger } from '@shared/storage';
+import type { PeerPendingUpdatesRepository } from '../database/peer-pending-updates-repository';
 // Retry schedule: 1s, 2s, 4s (3 attempts with exponential backoff)
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
@@ -18,12 +19,17 @@ export class FolderTreeManager {
   private folderReloadQueues = new Map<string, Promise<void>>();
   // Pending retry timers (for cleanup on destroy)
   private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
 
   constructor(
     private storageManager: AppendLogManager,
     private getActivityLogger: (sdId: string) => ActivityLogger | undefined,
     private onIntegrityViolation?: (sdId: string, details: string) => void
   ) {}
+
+  setPeerPendingUpdatesRepository(repo: PeerPendingUpdatesRepository): void {
+    this.peerPendingUpdatesRepo = repo;
+  }
 
   /**
    * Load folder tree for an SD (async - waits for data to load from disk)
@@ -98,6 +104,24 @@ export class FolderTreeManager {
         // Merge with existing state using Y.applyUpdate with 'load' origin
         // This will merge any new folders/changes from other instances
         Y.applyUpdate(folderTree.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
+
+        // Clean up peer_pending_updates rows now covered by the delivered SD file
+        if (this.peerPendingUpdatesRepo) {
+          const myInstanceId = this.storageManager.getInstanceId();
+          for (const [instanceId, entry] of Object.entries(loadResult.vectorClock)) {
+            if (instanceId !== myInstanceId) {
+              await this.peerPendingUpdatesRepo
+                .deleteUpToSequence(sdId, 'folder', instanceId, entry.sequence)
+                .catch((err: Error) => {
+                  console.warn(
+                    `[FolderTreeManager] Failed to clean peer_pending_updates for ${sdId}/${instanceId}:`,
+                    String(err)
+                  );
+                });
+            }
+          }
+        }
+
         loadResult.doc.destroy();
 
         const foldersAfterReload = folderTree.getAllFolders().length;
