@@ -1,5 +1,4 @@
 import AppIntents
-import UIKit
 
 public struct ShowTaskIntent: AppIntent {
     public static let title: LocalizedStringResource = "Show Task"
@@ -12,16 +11,10 @@ public struct ShowTaskIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        guard IntentDependencies.service != nil else {
+        guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
-        let taskId = task.id
-        guard let url = URL(string: "notecove://task/\(taskId)") else {
-            throw IntentError.operationFailed("Could not construct deep link for task.")
-        }
-        await MainActor.run {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
-        }
+        try await service.navigateToTask(id: task.id)
         return .result()
     }
 }

@@ -178,6 +178,12 @@ final class MockIntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func removeBlocker(taskId: String, blockerTaskId: String) async throws {}
 
+    // MARK: - Navigation
+
+    func navigateToNote(id: String) async throws {}
+    func navigateToTask(id: String) async throws {}
+    func navigateToFolder(id: String, sdId: String) async throws {}
+
     // MARK: - Projects
 
     func findProjects() async throws -> [ProjectResult] {

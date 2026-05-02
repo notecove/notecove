@@ -1,0 +1,59 @@
+name: NoteCoveMac
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  xcodeVersion: "16"
+
+packages:
+  NoteCoveIntents:
+    path: ../ios/NoteCoveIntents
+
+targets:
+  NoteCoveMacShortcuts:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - NoteCoveMacShortcuts/Sources
+    entitlements:
+      path: NoteCoveMacShortcuts/NoteCoveMacShortcuts.entitlements
+      properties:
+        com.apple.security.get-task-allow: true
+    info:
+      path: NoteCoveMacShortcuts/Info.plist
+      properties:
+        CFBundleDisplayName: NoteCoveMacShortcuts
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        NSPrincipalClass: NSApplication
+        NSSupportsAutomaticTermination: false
+        NSSupportsSuddenTermination: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveMacShortcuts
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 29MP97KQH3
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_TESTABILITY: YES
+    dependencies:
+      - package: NoteCoveIntents
+
+  NoteCoveMacShortcutsTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - NoteCoveMacShortcutsTests/Sources
+    dependencies:
+      - target: NoteCoveMacShortcuts
+      - package: NoteCoveIntents
+    settings:
+      base:
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        DEVELOPMENT_TEAM: 29MP97KQH3
+        SWIFT_VERSION: "5.9"
+        GENERATE_INFOPLIST_FILE: YES

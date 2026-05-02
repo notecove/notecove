@@ -13,8 +13,9 @@
   "scripts": {
     "predev": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && node scripts/download-tessdata.mjs && rm -rf node_modules/.vite",
     "dev": "electron-vite dev",
-    "prebuild": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && node scripts/download-tessdata.mjs",
+    "prebuild": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && node scripts/download-tessdata.mjs && bash scripts/build-mac-shortcuts.sh",
     "build": "electron-vite build",
+    "build:mac-shortcuts": "bash scripts/build-mac-shortcuts.sh",
     "build:cli": "pnpm --filter @notecove/cli build:bundle",
     "build:admin-cli": "pnpm --filter @notecove/admin-cli build:bundle",
     "build:all": "pnpm build && pnpm build:cli && electron-builder --mac --win --linux",

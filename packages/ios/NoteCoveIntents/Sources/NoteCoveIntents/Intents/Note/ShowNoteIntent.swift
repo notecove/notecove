@@ -1,5 +1,4 @@
 import AppIntents
-import UIKit
 
 public struct ShowNoteIntent: AppIntent {
     public static let title: LocalizedStringResource = "Show Note"
@@ -12,16 +11,10 @@ public struct ShowNoteIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        guard IntentDependencies.service != nil else {
+        guard let service = IntentDependencies.service else {
             throw IntentError.serviceUnavailable
         }
-        let noteId = note.id
-        guard let url = URL(string: "notecove://note/\(noteId)") else {
-            throw IntentError.operationFailed("Could not construct deep link for note.")
-        }
-        await MainActor.run {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
-        }
+        try await service.navigateToNote(id: note.id)
         return .result()
     }
 }

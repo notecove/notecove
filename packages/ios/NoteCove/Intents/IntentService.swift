@@ -1,5 +1,6 @@
 import NoteCoveIntents
 import Foundation
+import UIKit
 
 /// Concrete implementation of IntentServiceProtocol.
 /// Stateless adapter: reads via DatabaseManager, writes via CRDTManager.
@@ -509,6 +510,23 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         }
         let states = (try? await MainActor.run { try DatabaseManager.shared.getProjectStates(projectId: id) }) ?? []
         return ProjectResult(from: record, states: states)
+    }
+
+    // MARK: - Navigation
+
+    func navigateToNote(id: String) async throws {
+        guard let url = URL(string: "notecove://note/\(id)") else { return }
+        await MainActor.run { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
+    }
+
+    func navigateToTask(id: String) async throws {
+        guard let url = URL(string: "notecove://task/\(id)") else { return }
+        await MainActor.run { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
+    }
+
+    func navigateToFolder(id: String, sdId: String) async throws {
+        guard let url = URL(string: "notecove://folder/\(sdId)/\(id)") else { return }
+        await MainActor.run { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
     }
 
     // MARK: - Search Operations

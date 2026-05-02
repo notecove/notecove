@@ -54,6 +54,7 @@ import { InstanceRegistry } from './instance-registry';
 import { createCLIServer, setCLIServerOpenFileTarget } from './cli-server/cli-server';
 import { getTargetMainWindow } from './get-target-main-window';
 import { getSocketPath } from '@notecove/shared/constants/paths';
+import { launchMacShortcutsCompanion } from './mac-shortcuts-companion';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import {
@@ -947,6 +948,8 @@ void app.whenReady().then(async () => {
     // Register this instance in the registry
     await instanceRegistry.register(socketPath);
     console.log(`[InstanceRegistry] Instance registered: ${instanceId} at ${socketPath}`);
+
+    launchMacShortcutsCompanion();
 
     storageManager = new AppendLogManager(
       fsAdapter,

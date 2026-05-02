@@ -137,4 +137,10 @@ public protocol IntentServiceProtocol: Sendable {
         folderId: String?,
         limit: Int
     ) async throws -> [SearchResultItem]
+
+    // MARK: - Navigation
+
+    func navigateToNote(id: String) async throws
+    func navigateToTask(id: String) async throws
+    func navigateToFolder(id: String, sdId: String) async throws
 }

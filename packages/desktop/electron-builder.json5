@@ -137,7 +137,7 @@
       "!node_modules/better-sqlite3/deps",
       "!node_modules/better-sqlite3/src"
     ],
-    "x64ArchFiles": "{Contents/Resources/app.asar.unpacked/**,Contents/Resources/set-folder-icon}",
+    "x64ArchFiles": "{Contents/Resources/app.asar.unpacked/**,Contents/Resources/set-folder-icon,Contents/Resources/NoteCoveMacShortcuts.app/**}",
     "category": "public.app-category.productivity",
     "extraResources": [
       {
@@ -149,6 +149,12 @@
         // Swift OCR binary using Apple Vision framework (built via scripts/build-ocr-binary.sh)
         "from": "bin/ocr-macos",
         "to": "ocr-macos"
+      },
+      {
+        // macOS Shortcuts/Siri companion (built via scripts/build-mac-shortcuts.sh)
+        "from": "resources/NoteCoveMacShortcuts.app",
+        "to": "NoteCoveMacShortcuts.app",
+        "filter": ["**/*"]
       }
     ],
     "target": [
