@@ -185,8 +185,8 @@ export class FolderTreeManager {
     update: Uint8Array,
     origin: UpdateOrigin
   ): Promise<void> {
-    // Don't persist updates that originated from loading (would create duplicate files)
-    if (origin === 'load') {
+    // Don't persist updates that originated from loading or from peer MPC transport
+    if (origin === 'load' || origin === 'peer') {
       return;
     }
 

@@ -149,10 +149,10 @@ export class ProjectsManager {
     update: Uint8Array,
     origin: UpdateOrigin
   ): Promise<void> {
-    // Don't persist updates that originated from loading or reloading
+    // Don't persist updates that originated from loading, reloading, or peer MPC transport
     // (would create duplicate files; 'reload' full-state snapshots are especially
     // dangerous as they can overwrite projects from other instances)
-    if (origin === 'load' || origin === 'reload') {
+    if (origin === 'load' || origin === 'reload' || origin === 'peer') {
       return;
     }
 

@@ -18,6 +18,7 @@ import { generateBase32Id } from '@shared/utils';
 import type { SqliteDatabase } from '../database/database';
 import { FolderTreeManager } from './folder-operations';
 import { ProjectsManager } from './project-operations';
+import type { PeerPendingUpdatesRepository } from '../database/peer-pending-updates-repository';
 import { SmartFolderManager } from './smart-folder-manager';
 import { ReferenceManager } from './reference-manager';
 import { SnapshotManager } from './snapshot-manager';
@@ -59,6 +60,9 @@ export class CRDTManagerImpl implements CRDTManager {
   // Operation queues for serializing loadNote() calls per note
   // Prevents concurrent loads of the same note
   private loadNoteQueues = new Map<string, Promise<Y.Doc>>();
+
+  // Repository for peer-received CRDT updates (injected after construction)
+  private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
 
   // Delegated managers for folder trees, projects, smart folders, references, and snapshots
   private folderTreeManager: FolderTreeManager;
@@ -128,6 +132,29 @@ export class CRDTManagerImpl implements CRDTManager {
    */
   setBroadcastCallback(callback: (noteId: string, update: Uint8Array) => void): void {
     this.broadcastCallback = callback;
+  }
+
+  setPeerPendingUpdatesRepository(repo: PeerPendingUpdatesRepository): void {
+    this.peerPendingUpdatesRepo = repo;
+  }
+
+  applyPeerUpdateIfLoaded(itemId: string, update: Uint8Array): Promise<void> {
+    const state = this.documents.get(itemId);
+    if (!state) return Promise.resolve();
+    Y.applyUpdate(state.snapshot.getDoc(), update, 'peer');
+    return Promise.resolve();
+  }
+
+  private async applyPendingPeerUpdates(noteId: string, isTask: boolean): Promise<void> {
+    if (!this.peerPendingUpdatesRepo) return;
+    const itemType = isTask ? ('task' as const) : ('note' as const);
+    const rows = await this.peerPendingUpdatesRepo.getByItem(noteId, itemType);
+    if (rows.length === 0) return;
+    const state = this.documents.get(noteId);
+    if (!state) return;
+    for (const row of rows) {
+      Y.applyUpdate(state.snapshot.getDoc(), row.updateData, 'peer');
+    }
   }
 
   /**
@@ -321,6 +348,14 @@ export class CRDTManagerImpl implements CRDTManager {
             return;
           }
 
+          // Skip handling if this update came from a peer device via MPC.
+          // The update is held in peer_pending_updates until iCloud delivers the SD file.
+          // Broadcast so renderers reflect the change immediately.
+          if (origin === 'peer') {
+            this.broadcastUpdate(noteId, update);
+            return;
+          }
+
           // Skip handling if this update came from applyUpdate() via IPC
           // The update was already written to disk by applyUpdate(), so we don't need to
           // call handleUpdate() which would write it again (double-write bug fix)
@@ -354,6 +389,10 @@ export class CRDTManagerImpl implements CRDTManager {
           // Track this update for graceful shutdown
           this.pendingUpdates.add(updatePromise);
         });
+
+        // Apply any pending peer updates from DB (Option A: query on load).
+        // These were received via MPC before iCloud delivered the canonical SD file.
+        await this.applyPendingPeerUpdates(noteId, itemIsTask);
 
         return doc;
       } finally {

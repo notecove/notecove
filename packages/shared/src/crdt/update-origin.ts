@@ -13,6 +13,7 @@
  * - `'remote'`  — Applied from another doc instance (e.g., NoteDoc.applyUpdate default)
  * - `'warmup'`    — iOS editor warmup transact on focus
  * - `'migration'` — Data migration transact (content reference updates, etc.)
+ * - `'peer'`      — Update received from a peer device via MPC (suppress disk write, broadcast only)
  */
 export type UpdateOrigin =
   | 'user'
@@ -22,7 +23,8 @@ export type UpdateOrigin =
   | 'sync'
   | 'remote'
   | 'warmup'
-  | 'migration';
+  | 'migration'
+  | 'peer';
 
 /** Runtime array of all valid UpdateOrigin values, for iteration and validation. */
 export const UPDATE_ORIGINS: readonly UpdateOrigin[] = [
@@ -34,4 +36,5 @@ export const UPDATE_ORIGINS: readonly UpdateOrigin[] = [
   'remote',
   'warmup',
   'migration',
+  'peer',
 ] as const;

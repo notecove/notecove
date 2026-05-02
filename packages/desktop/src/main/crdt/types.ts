@@ -364,6 +364,22 @@ export interface CRDTManager {
   destroy(): void;
 
   /**
+   * Apply a peer-received Yjs update to a loaded note/task doc.
+   * Uses 'peer' origin so the update is broadcast but NOT written to disk.
+   * No-op if the doc is not currently loaded.
+   */
+  applyPeerUpdateIfLoaded(itemId: string, update: Uint8Array): Promise<void>;
+
+  /**
+   * Inject the PeerPendingUpdatesRepository so CRDTManager can query pending
+   * peer updates on doc load. Called once during app startup after the repository
+   * is constructed.
+   */
+  setPeerPendingUpdatesRepository(
+    repo: import('../database/peer-pending-updates-repository').PeerPendingUpdatesRepository
+  ): void;
+
+  /**
    * Set the broadcast callback for sending updates to renderer windows
    * @param callback Function that broadcasts updates to renderers
    */

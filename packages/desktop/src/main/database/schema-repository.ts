@@ -162,6 +162,9 @@ export class SchemaRepository {
     // Activity sync watermark + pending catchup (v46)
     await this.adapter.exec(SCHEMA_SQL.activitySyncWatermark);
     await this.adapter.exec(SCHEMA_SQL.pendingItemSync);
+
+    // Peer pending updates holding area (v48)
+    await this.adapter.exec(SCHEMA_SQL.peerPendingUpdates);
   }
 
   /**
@@ -394,6 +397,11 @@ export class SchemaRepository {
     // Migration v46 -> v47: Add item_id to attachments table for note/task-scoped queries
     if (fromVersion < 47) {
       await this.migrateToVersion47();
+    }
+
+    // Migration v47 -> v48: Add peer_pending_updates table for MPC-received CRDT updates
+    if (fromVersion < 48) {
+      await this.migrateToVersion48();
     }
   }
 
@@ -1429,6 +1437,20 @@ export class SchemaRepository {
     console.log(`[Database] Backfilled item_id for ${backfillCount} attachments`);
     await this.recordVersion(47, 'Added item_id to attachments for note/task-scoped queries');
     console.log('[Database] Migration to v47 complete');
+  }
+
+  /**
+   * Migration v47 -> v48:
+   * - Add peer_pending_updates table for MPC-received CRDT updates (holding area)
+   */
+  private async migrateToVersion48(): Promise<void> {
+    console.log('[Database] Migrating to v48: Adding peer_pending_updates table');
+
+    await this.adapter.exec(SCHEMA_SQL.peerPendingUpdates);
+    console.log('[Database] Created/verified peer_pending_updates table');
+
+    await this.recordVersion(48, 'Added peer_pending_updates table for MPC-received CRDT updates');
+    console.log('[Database] Migration to v48 complete');
   }
 
   // ===========================================================================

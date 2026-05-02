@@ -201,6 +201,28 @@ extension DatabaseManager {
             try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_nse_model_version ON note_section_embeddings(model_version)")
         }
 
+        migrator.registerMigration("v33_peer_pending_updates") { db in
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS peer_pending_updates (
+                    id                 TEXT     PRIMARY KEY,
+                    item_id            TEXT     NOT NULL,
+                    item_type          TEXT     NOT NULL,
+                    sender_instance_id TEXT     NOT NULL,
+                    sender_sequence    INTEGER  NOT NULL,
+                    update_data        BLOB     NOT NULL,
+                    received_at        INTEGER  NOT NULL
+                )
+            """)
+            try db.execute(sql: """
+                CREATE INDEX IF NOT EXISTS peer_pending_updates_by_item
+                    ON peer_pending_updates(item_id, item_type)
+            """)
+            try db.execute(sql: """
+                CREATE INDEX IF NOT EXISTS peer_pending_updates_by_sender
+                    ON peer_pending_updates(sender_instance_id, item_id, sender_sequence)
+            """)
+        }
+
         migrator.registerMigration("v32_tasks_fts_triggers") { db in
             // Backfill tasks_fts from existing task records (tasks are notes with isTask=true
             // in the CRDT, but the SQL join is: tasks.note_id = notes.id)

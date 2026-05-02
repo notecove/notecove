@@ -658,7 +658,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 47;
+export const SCHEMA_VERSION = 48;
 
 /**
  * SQL schema definitions
@@ -1686,5 +1686,31 @@ export const SCHEMA_SQL = {
     );
 
     CREATE INDEX IF NOT EXISTS idx_pending_item_sync_sd ON pending_item_sync(sd_id);
+  `,
+
+  /**
+   * Peer pending updates table (v48).
+   * Temporary holding area for Yjs updates received from peer devices via MPC
+   * (Multipeer Connectivity). Rows are applied to in-memory Y.Docs immediately
+   * and cleaned up once iCloud delivers the canonical .crdtlog SD files.
+   * This is a deliberate exception to the CRDT→activity-log→SQL write invariant.
+   * See ADR/storage/peer-received-updates.md.
+   */
+  peerPendingUpdates: `
+    CREATE TABLE IF NOT EXISTS peer_pending_updates (
+      id                 TEXT     PRIMARY KEY,
+      item_id            TEXT     NOT NULL,
+      item_type          TEXT     NOT NULL,
+      sender_instance_id TEXT     NOT NULL,
+      sender_sequence    INTEGER  NOT NULL,
+      update_data        BLOB     NOT NULL,
+      received_at        INTEGER  NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS peer_pending_updates_by_item
+      ON peer_pending_updates(item_id, item_type);
+
+    CREATE INDEX IF NOT EXISTS peer_pending_updates_by_sender
+      ON peer_pending_updates(sender_instance_id, item_id, sender_sequence);
   `,
 };

@@ -1,7 +1,7 @@
 import { UPDATE_ORIGINS, type UpdateOrigin } from '../update-origin';
 
 describe('UpdateOrigin', () => {
-  const expectedOrigins: UpdateOrigin[] = [
+  const expectedOrigins = [
     'user',
     'load',
     'reload',
@@ -10,7 +10,8 @@ describe('UpdateOrigin', () => {
     'remote',
     'warmup',
     'migration',
-  ];
+    'peer',
+  ] as const;
 
   it('UPDATE_ORIGINS contains all expected values', () => {
     for (const origin of expectedOrigins) {
@@ -37,8 +38,8 @@ describe('UpdateOrigin', () => {
     const remote: UpdateOrigin = 'remote';
     const warmup: UpdateOrigin = 'warmup';
     const migration: UpdateOrigin = 'migration';
+    const peer: UpdateOrigin = 'peer';
 
-    // Use variables to avoid unused-variable lint errors
-    expect([user, load, reload, ipc, sync, remote, warmup, migration]).toHaveLength(8);
+    expect([user, load, reload, ipc, sync, remote, warmup, migration, peer]).toHaveLength(9);
   });
 });

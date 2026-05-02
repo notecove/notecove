@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 25
+let schemaVersion = 26
 
 // MARK: - Note Record
 
@@ -864,5 +864,37 @@ struct NoteEmbeddingRecord: Codable, FetchableRecord, PersistableRecord {
     /// Serialize a [Float] vector into Data for storage.
     static func data(from vector: [Float]) -> Data {
         vector.withUnsafeBytes { Data($0) }
+    }
+}
+
+struct PeerPendingUpdateRecord: Codable, FetchableRecord, PersistableRecord {
+    var id: String
+    var itemId: String
+    var itemType: String
+    var senderInstanceId: String
+    var senderSequence: Int64
+    var updateData: Data
+    var receivedAt: Int64
+
+    static let databaseTableName = "peer_pending_updates"
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case itemId = "item_id"
+        case itemType = "item_type"
+        case senderInstanceId = "sender_instance_id"
+        case senderSequence = "sender_sequence"
+        case updateData = "update_data"
+        case receivedAt = "received_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case id
+        case itemId = "item_id"
+        case itemType = "item_type"
+        case senderInstanceId = "sender_instance_id"
+        case senderSequence = "sender_sequence"
+        case updateData = "update_data"
+        case receivedAt = "received_at"
     }
 }
