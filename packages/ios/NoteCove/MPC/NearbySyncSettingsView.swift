@@ -10,20 +10,7 @@ struct NearbySyncSettingsView: View {
     var body: some View {
         List {
             Section {
-                Button(action: startSync) {
-                    Label("Start Nearby Sync", systemImage: "antenna.radiowaves.left.and.right")
-                }
-                .disabled(coordinator.isSyncing)
-
-                if coordinator.isSyncing {
-                    HStack {
-                        ProgressView()
-                            .scaleEffect(0.8)
-                        Text("Scanning for nearby devices...")
-                            .foregroundColor(.secondary)
-                            .font(.subheadline)
-                    }
-                }
+                syncContent
             } header: {
                 Text("Nearby Sync")
             } footer: {
@@ -63,8 +50,121 @@ struct NearbySyncSettingsView: View {
         .onAppear { coordinator.loadTrustedPeers() }
     }
 
-    private func startSync() {
-        coordinator.startSync()
+    @ViewBuilder
+    private var syncContent: some View {
+        switch coordinator.syncState {
+        case .idle:
+            Button(action: { coordinator.startDiscovery() }) {
+                Label("Start Nearby Sync", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            .accessibilityIdentifier("Start Nearby Sync")
+
+        case .discovering:
+            HStack {
+                ProgressView()
+                    .scaleEffect(0.8)
+                Text("Looking for nearby devices…")
+                    .foregroundColor(.secondary)
+                    .font(.subheadline)
+                Spacer()
+            }
+            if coordinator.discoveredPeers.isEmpty {
+                Text("No devices found yet — make sure both devices are on the same network and have Nearby Sync open.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(coordinator.discoveredPeers) { peer in
+                    Button(action: { coordinator.invitePeer(peer) }) {
+                        HStack {
+                            Image(systemName: "iphone")
+                                .foregroundColor(.accentColor)
+                            Text(peer.displayName)
+                            Spacer()
+                            Image(systemName: "arrow.right.circle")
+                                .foregroundColor(.accentColor)
+                                .font(.subheadline)
+                        }
+                    }
+                }
+            }
+            Button(role: .cancel, action: { coordinator.stopDiscovery() }) {
+                Text("Cancel")
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .foregroundColor(.red)
+            }
+
+        case .connecting(let peerName):
+            SyncProgressRow(status: "Connecting to \(peerName)…", onCancel: coordinator.stopDiscovery)
+
+        case .handshaking(let peerName):
+            SyncProgressRow(status: "Handshaking with \(peerName)…", onCancel: coordinator.stopDiscovery)
+
+        case .awaitingApproval(let peerName):
+            SyncProgressRow(status: "Awaiting approval from \(peerName)…", onCancel: coordinator.stopDiscovery)
+
+        case .exchangingLogs(let peerName):
+            SyncProgressRow(status: "Exchanging activity logs with \(peerName)…", onCancel: coordinator.stopDiscovery)
+
+        case .syncing(let peerName, let count):
+            SyncProgressRow(
+                status: "Syncing \(count) item\(count == 1 ? "" : "s") with \(peerName)…",
+                onCancel: coordinator.stopDiscovery
+            )
+
+        case .done(let peerName, let itemsExchanged):
+            Label(
+                itemsExchanged == 0
+                    ? "Already up to date with \(peerName)"
+                    : "Synced \(itemsExchanged) item\(itemsExchanged == 1 ? "" : "s") with \(peerName)",
+                systemImage: "checkmark.circle.fill"
+            )
+            .foregroundColor(.green)
+            Button(action: { coordinator.stopDiscovery() }) {
+                Text("Done")
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+
+        case .failed(let error):
+            Label(errorMessage(for: error), systemImage: "exclamationmark.triangle.fill")
+                .foregroundColor(.red)
+            Button(action: { coordinator.stopDiscovery() }) {
+                Text("Dismiss")
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+    }
+
+    private func errorMessage(for error: SyncError) -> String {
+        switch error {
+        case .noPeersFound: return "No nearby devices found. Make sure both devices have the screen open."
+        case .declined: return "Connection was declined by the other device."
+        case .interrupted: return "Connection was interrupted."
+        case .noSharedStorages: return "No shared storage directories between these devices."
+        case .unknown: return "An unexpected error occurred."
+        }
+    }
+}
+
+// MARK: - Progress Row
+
+private struct SyncProgressRow: View {
+    let status: String
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack {
+            ProgressView()
+                .scaleEffect(0.8)
+            Text(status)
+                .foregroundColor(.secondary)
+                .font(.subheadline)
+            Spacer()
+        }
+        Button(role: .cancel, action: onCancel) {
+            Text("Cancel")
+                .frame(maxWidth: .infinity, alignment: .center)
+                .foregroundColor(.red)
+        }
     }
 }
 

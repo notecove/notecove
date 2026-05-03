@@ -7,23 +7,112 @@ import UIKit
 @MainActor
 final class NearbySyncManager: ObservableObject {
     static let shared = NearbySyncManager()
-    private init() {}
 
-    @Published private(set) var isSyncing = false
+    @Published private(set) var syncState: NearbySyncState = .idle
+    @Published private(set) var discoveredPeers: [DiscoveredPeer] = []
     @Published private(set) var trustedPeers: [TrustedPeer] = []
+
+    /// True while a sync session is active (any state other than idle, done, or failed).
+    var isSyncing: Bool {
+        switch syncState {
+        case .idle, .done, .failed: return false
+        default: return true
+        }
+    }
 
     /// Emits PeerInfo when an approval dialog is needed.
     let approvalRequest = PassthroughSubject<PeerInfo, Never>()
 
     private var approvalContinuation: CheckedContinuation<Bool, Never>?
-    private var currentSession: MCPeerSyncSession?
+    private var currentDiscovery: (any PeerDiscoverySession)?
+    private var connectedPeerName: String = ""
+    private var timeoutTask: Task<Void, Never>?
+    private let discoveryTimeout: Duration
+    private let makeDiscoverySession: @MainActor (String) -> any PeerDiscoverySession
+
+    // MARK: - Init
+
+    private init() {
+        self.discoveryTimeout = .seconds(15)
+        self.makeDiscoverySession = { displayName in MCPeerSyncSession(displayName: displayName) }
+    }
+
+    /// Internal init for unit testing — allows injecting a mock discovery session.
+    init(
+        makeDiscoverySession: @escaping @MainActor (String) -> any PeerDiscoverySession,
+        discoveryTimeout: Duration = .seconds(15)
+    ) {
+        self.makeDiscoverySession = makeDiscoverySession
+        self.discoveryTimeout = discoveryTimeout
+    }
 
     // MARK: - Public API
 
-    func startSync() {
-        guard !isSyncing else { return }
-        isSyncing = true
-        Task { await beginSyncSession() }
+    func startDiscovery() {
+        guard case .idle = syncState else { return }
+        syncState = .discovering
+        discoveredPeers = []
+
+        let deviceName = UIDevice.current.name
+        let session = makeDiscoverySession(deviceName)
+        currentDiscovery = session
+
+        session.startBrowsing(
+            onPeerFound: { [weak self] peer in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if self.discoveredPeers.isEmpty {
+                        self.cancelTimeout()
+                    }
+                    if !self.discoveredPeers.contains(where: { $0.id == peer.id }) {
+                        self.discoveredPeers.append(peer)
+                    }
+                }
+            },
+            onPeerLost: { [weak self] peerId in
+                Task { @MainActor [weak self] in
+                    self?.discoveredPeers.removeAll { $0.id == peerId }
+                }
+            },
+            onConnected: { [weak self] peerName in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    switch self.syncState {
+                    case .discovering:
+                        // Inbound connection — the other device invited us
+                        self.cancelTimeout()
+                        self.connectedPeerName = peerName
+                        self.syncState = .connecting(peerName: peerName)
+                        Task { await self.runSyncProtocol() }
+                    case .connecting:
+                        // We invited someone and they accepted
+                        Task { await self.runSyncProtocol() }
+                    default:
+                        break
+                    }
+                }
+            }
+        )
+
+        startTimeout()
+    }
+
+    func invitePeer(_ peer: DiscoveredPeer) {
+        guard case .discovering = syncState else { return }
+        cancelTimeout()
+        connectedPeerName = peer.displayName
+        syncState = .connecting(peerName: peer.displayName)
+        currentDiscovery?.invitePeer(id: peer.id)
+        // runSyncProtocol() is called from onConnected when the connection is established
+    }
+
+    func stopDiscovery() {
+        cancelTimeout()
+        currentDiscovery?.stopBrowsing()
+        currentDiscovery?.close()
+        currentDiscovery = nil
+        discoveredPeers = []
+        syncState = .idle
     }
 
     func resolveApproval(_ approved: Bool) {
@@ -54,26 +143,30 @@ final class NearbySyncManager: ObservableObject {
 
     // MARK: - Private
 
-    private func beginSyncSession() async {
-        let deviceName = UIDevice.current.name
-        let session = MCPeerSyncSession(displayName: deviceName)
-        currentSession = session
-        defer {
-            currentSession = nil
-            isSyncing = false
-        }
+    private func runSyncProtocol() async {
+        guard let session = currentDiscovery else { return }
+        let peerName = connectedPeerName
 
-        let coordinator = PeerSyncCoordinator(deps: makeDependencies())
-        // Wait for a peer to connect, then run the protocol on that session
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            session.startDiscovery { continuation.resume() }
+        let coordinator = PeerSyncCoordinator(deps: makeDependencies(peerName: peerName))
+        let result = await coordinator.run(session: session)
+
+        currentDiscovery = nil
+        discoveredPeers = []
+
+        switch result {
+        case .success(let record):
+            syncState = .done(peerName: record.peerHostname, itemsExchanged: record.itemsExchanged)
+        case .failure(let error):
+            if case .awaitingApproval = syncState {
+                // User was shown approval — error means declined or interrupted during approval
+            }
+            syncState = .failed(mapSyncError(error))
         }
-        await coordinator.run(session: session)
     }
 
-    private func makeDependencies() -> PeerSyncDependencies {
+    private func makeDependencies(peerName: String) -> PeerSyncDependencies {
         let instanceId = InstanceID.shared.id
-        let hostname = UIDevice.current.name  // safe on @MainActor
+        let hostname = UIDevice.current.name
 
         return PeerSyncDependencies(
             instanceId: instanceId,
@@ -82,19 +175,32 @@ final class NearbySyncManager: ObservableObject {
             localSdKeys: localSdKeys(),
             trustedPeers: DatabaseTrustedPeersPort(),
             peerPendingUpdates: DatabasePeerPendingUpdatesPort(),
-            getRecentItems: { sdKeys, sinceMs in
-                // Placeholder — will be wired to ActivityLogger in Phase E
-                []
-            },
-            getStateVector: { _, _ in nil },
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ -> Data? in nil },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { _ in },
-            requestApproval: { [weak self] info in
+            requestApproval: { [weak self] (info: PeerInfo) async -> Bool in
                 guard let self else { return false }
                 return await withCheckedContinuation { continuation in
                     Task { @MainActor [weak self] in
-                        self?.approvalContinuation = continuation
-                        self?.approvalRequest.send(info)
+                        guard let self else { return }
+                        self.approvalContinuation = continuation
+                        self.syncState = .awaitingApproval(peerName: info.hostname)
+                        self.approvalRequest.send(info)
+                    }
+                }
+            },
+            onProgress: { [weak self] (progress: PeerSyncProgress) in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let pn = self.connectedPeerName
+                    switch progress {
+                    case .handshaking:
+                        self.syncState = .handshaking(peerName: pn)
+                    case .exchangingLogs:
+                        self.syncState = .exchangingLogs(peerName: pn)
+                    case .syncing(let count):
+                        self.syncState = .syncing(peerName: pn, candidateCount: count)
                     }
                 }
             }
@@ -105,6 +211,35 @@ final class NearbySyncManager: ObservableObject {
         (try? DatabaseManager.shared.pool.read { db in
             try StorageDirRecord.fetchAll(db).compactMap(\.uuid)
         }) ?? []
+    }
+
+    private func startTimeout() {
+        let timeout = discoveryTimeout
+        timeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, case .discovering = self.syncState else { return }
+                self.syncState = .failed(.noPeersFound)
+                self.currentDiscovery?.stopBrowsing()
+                self.currentDiscovery?.close()
+                self.currentDiscovery = nil
+            }
+        }
+    }
+
+    private func cancelTimeout() {
+        timeoutTask?.cancel()
+        timeoutTask = nil
+    }
+
+    private func mapSyncError(_ error: Error) -> SyncError {
+        switch error {
+        case PeerSyncError.declined: return .declined
+        case PeerSyncError.noSharedSDs: return .noSharedStorages
+        case PeerSyncError.sessionClosed, PeerSyncError.timeout: return .interrupted
+        default: return .unknown
+        }
     }
 }
 

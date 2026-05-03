@@ -1,10 +1,10 @@
 ---
 title: 'Nearby Sync'
-platforms: ['desktop']
+platforms: ['desktop', 'ios']
 order: 10
 ---
 
-Nearby Sync lets two Macs exchange notes and tasks over Bluetooth and Wi-Fi — without any internet
+Nearby Sync lets two devices exchange notes and tasks over Bluetooth and Wi-Fi — without any internet
 connection. It's powered by Apple's MultipeerConnectivity framework and works alongside your existing
 iCloud/Dropbox sync, filling in the gap when cloud delivery is slow or offline.
 
@@ -23,12 +23,25 @@ sides. Private SDs stay private even if both devices are nearby.
 
 ## Starting a Sync Session
 
+### On Mac
+
 1. Open **Settings → Nearby Sync** on both Macs
 2. Click **Start Nearby Sync** on each device
 3. When the pairing request appears, both users click **Approve**
 4. Sync completes automatically — the session closes when done
 
+### On iPhone / iPad
+
+1. Open **Settings → Nearby Sync** on both devices
+2. Tap **Start Nearby Sync** — the app begins advertising and browsing
+3. Nearby devices appear in a list as they are discovered; tap a device to invite it
+4. Both sides must **Approve** the pairing request
+5. Sync completes automatically — the session closes when done
+
 The approval dialog auto-declines after 30 seconds if no action is taken.
+
+If no devices are found within 15 seconds, the session ends with a "No nearby devices found"
+message — make sure both devices have the Nearby Sync screen open.
 
 ## Trusted Devices
 
@@ -54,7 +67,7 @@ and the history view shows peer edits even before iCloud delivers the `.crdtlog`
 
 ## Requirements
 
-- **macOS only** — Nearby Sync requires the MultipeerConnectivity framework
+- **macOS and iOS** — Nearby Sync requires the MultipeerConnectivity framework
 - Both devices must be on the same Wi-Fi network **or** within Bluetooth range
 - Both devices must share at least one Storage Directory (same SD ID)
 

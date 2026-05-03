@@ -9,6 +9,58 @@ protocol PeerSyncSession: AnyObject, Sendable {
     var closed: Bool { get }
 }
 
+// MARK: - Discovered Peer
+
+struct DiscoveredPeer: Identifiable, Sendable, Equatable {
+    let id: String          // MCPeerID.displayName (Phase 1; not guaranteed unique across same-named devices)
+    let displayName: String
+}
+
+// MARK: - Peer Discovery Session
+
+/// Extends PeerSyncSession so the same MCPeerSyncSession object handles both discovery and data exchange.
+protocol PeerDiscoverySession: PeerSyncSession {
+    func startBrowsing(
+        onPeerFound: @escaping @Sendable (DiscoveredPeer) -> Void,
+        onPeerLost: @escaping @Sendable (String) -> Void,
+        onConnected: @escaping @Sendable (String) -> Void
+    )
+    func invitePeer(id: String)
+    func stopBrowsing()
+}
+
+// MARK: - Peer Sync Progress (coordinator → manager callbacks)
+
+enum PeerSyncProgress: Sendable {
+    case handshaking
+    case exchangingLogs
+    case syncing(candidateCount: Int)
+}
+
+// MARK: - Sync Error
+
+enum SyncError: Equatable, Sendable {
+    case noPeersFound
+    case declined
+    case interrupted
+    case noSharedStorages
+    case unknown
+}
+
+// MARK: - Nearby Sync State
+
+enum NearbySyncState: Equatable, Sendable {
+    case idle
+    case discovering
+    case connecting(peerName: String)
+    case handshaking(peerName: String)
+    case awaitingApproval(peerName: String)
+    case exchangingLogs(peerName: String)
+    case syncing(peerName: String, candidateCount: Int)
+    case done(peerName: String, itemsExchanged: Int)
+    case failed(SyncError)
+}
+
 // MARK: - Domain Types
 
 struct ActivityItem: Codable, Sendable {
@@ -79,6 +131,7 @@ struct PeerSyncDependencies: Sendable {
     let applyUpdate: @Sendable (ReceivedUpdate) async throws -> Void
     let requestApproval: @Sendable (PeerInfo) async -> Bool
     let onSessionComplete: (@Sendable (SyncSessionRecord) -> Void)?
+    let onProgress: (@Sendable (PeerSyncProgress) -> Void)?
 
     init(
         instanceId: String,
@@ -92,7 +145,8 @@ struct PeerSyncDependencies: Sendable {
         computeMissingUpdates: @escaping @Sendable (String, String, Data) async throws -> [MissingUpdate],
         applyUpdate: @escaping @Sendable (ReceivedUpdate) async throws -> Void,
         requestApproval: @escaping @Sendable (PeerInfo) async -> Bool,
-        onSessionComplete: (@Sendable (SyncSessionRecord) -> Void)? = nil
+        onSessionComplete: (@Sendable (SyncSessionRecord) -> Void)? = nil,
+        onProgress: (@Sendable (PeerSyncProgress) -> Void)? = nil
     ) {
         self.instanceId = instanceId
         self.hostname = hostname
@@ -106,6 +160,7 @@ struct PeerSyncDependencies: Sendable {
         self.applyUpdate = applyUpdate
         self.requestApproval = requestApproval
         self.onSessionComplete = onSessionComplete
+        self.onProgress = onProgress
     }
 }
 

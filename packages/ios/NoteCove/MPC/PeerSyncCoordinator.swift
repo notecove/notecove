@@ -40,23 +40,27 @@ actor PeerSyncCoordinator {
 
     // MARK: - Run
 
-    func run(session: any PeerSyncSession) async {
+    @discardableResult
+    func run(session: any PeerSyncSession) async -> Result<SyncSessionRecord, Error> {
+        defer { session.close() }
         let startedAt = Date()
         do {
-            try await runProtocol(session: session, startedAt: startedAt)
+            let record = try await runProtocol(session: session, startedAt: startedAt)
+            return .success(record)
         } catch {
-            // Protocol errors are normal (no overlap, declined, etc.) — just close
+            return .failure(error)
         }
-        session.close()
     }
 
     // MARK: - Protocol Steps
 
-    private func runProtocol(session: any PeerSyncSession, startedAt: Date) async throws {
+    private func runProtocol(session: any PeerSyncSession, startedAt: Date) async throws -> SyncSessionRecord {
         let queue = MessageQueue()
         session.onMessage { data in
             Task { await queue.push(data) }
         }
+
+        deps.onProgress?(PeerSyncProgress.handshaking)
 
         // Step 1: Handshake (send simultaneously)
         let handshake = HandshakeMessage(
@@ -115,6 +119,8 @@ actor PeerSyncCoordinator {
             try await deps.trustedPeers.add(peer)
         }
 
+        deps.onProgress?(PeerSyncProgress.exchangingLogs)
+
         // Step 4: Activity log exchange
         let sinceMs = Int64(Date().timeIntervalSince1970 * 1000) - activityLookbackMs
         let localItems = try await deps.getRecentItems(sharedSdKeys, sinceMs)
@@ -165,6 +171,8 @@ actor PeerSyncCoordinator {
         for (itemId, localItem) in localMap where peerMap[itemId] == nil {
             candidateMap[itemId] = (itemType: localItem.itemType, itemId: itemId)
         }
+
+        deps.onProgress?(PeerSyncProgress.syncing(candidateCount: candidateMap.count))
 
         // Step 6: State vector exchange (send ours, receive theirs)
         for (_, candidate) in candidateMap {
@@ -245,5 +253,6 @@ actor PeerSyncCoordinator {
             recentSessions = Array(recentSessions.prefix(ringBufferCapacity))
         }
         deps.onSessionComplete?(record)
+        return record
     }
 }

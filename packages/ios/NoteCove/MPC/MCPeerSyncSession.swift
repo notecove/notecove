@@ -3,9 +3,10 @@ import MultipeerConnectivity
 
 private let serviceType = "notecove-sync"
 
-/// MultipeerConnectivity transport wrapping MCNearbyServiceAdvertiser/Browser + MCSession.
-/// Implements PeerSyncSession so PeerSyncCoordinator can use real hardware transport.
-final class MCPeerSyncSession: NSObject, PeerSyncSession, MCSessionDelegate,
+/// MultipeerConnectivity transport implementing both PeerDiscoverySession (discovery + invitation)
+/// and PeerSyncSession (data exchange after connection).
+/// The same object handles both phases, so NearbySyncManager can use it throughout the session.
+final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate,
     MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate, @unchecked Sendable {
 
     private let localPeer: MCPeerID
@@ -14,8 +15,9 @@ final class MCPeerSyncSession: NSObject, PeerSyncSession, MCSessionDelegate,
     private var browser: MCNearbyServiceBrowser?
     private var messageHandler: (@Sendable (Data) -> Void)?
     private var connectedPeer: MCPeerID?
-    private var invitationHandler: ((Bool, MCSession?) -> Void)?
-    private var onConnected: (() -> Void)?
+    private var onConnectedHandler: (@Sendable (String) -> Void)?
+    private var onPeerFoundHandler: (@Sendable (DiscoveredPeer) -> Void)?
+    private var onPeerLostHandler: (@Sendable (String) -> Void)?
 
     private(set) var closed = false
     private let lock = NSLock()
@@ -51,11 +53,19 @@ final class MCPeerSyncSession: NSObject, PeerSyncSession, MCSessionDelegate,
         try session.send(data, toPeers: [peer], with: .reliable)
     }
 
-    // MARK: - Start Advertising / Browsing
+    // MARK: - PeerDiscoverySession
 
-    /// Start advertising and browsing. Call before run().
-    func startDiscovery(onConnected: @escaping () -> Void) {
-        lock.withLock { self.onConnected = onConnected }
+    func startBrowsing(
+        onPeerFound: @escaping @Sendable (DiscoveredPeer) -> Void,
+        onPeerLost: @escaping @Sendable (String) -> Void,
+        onConnected: @escaping @Sendable (String) -> Void
+    ) {
+        lock.withLock {
+            self.onPeerFoundHandler = onPeerFound
+            self.onPeerLostHandler = onPeerLost
+            self.onConnectedHandler = onConnected
+        }
+
         let session = MCSession(peer: localPeer, securityIdentity: nil, encryptionPreference: .required)
         session.delegate = self
         lock.withLock { mcSession = session }
@@ -74,14 +84,33 @@ final class MCPeerSyncSession: NSObject, PeerSyncSession, MCSessionDelegate,
         }
     }
 
+    func invitePeer(id: String) {
+        guard let session = lock.withLock({ mcSession }),
+              let br = lock.withLock({ browser }) else { return }
+        // Find the discovered MCPeerID matching the given id (displayName)
+        // MCPeerID equality is by identity, so we match by displayName
+        let foundPeer = session.connectedPeers.first { $0.displayName == id }
+            ?? MCPeerID(displayName: id)  // fallback: create by name (MPC will match by session)
+        br.invitePeer(foundPeer, to: session, withContext: nil, timeout: 30)
+    }
+
+    func stopBrowsing() {
+        lock.withLock {
+            advertiser?.stopAdvertisingPeer()
+            browser?.stopBrowsingForPeers()
+            advertiser = nil
+            browser = nil
+        }
+    }
+
     // MARK: - MCSessionDelegate
 
     func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
         switch state {
         case .connected:
             lock.withLock { connectedPeer = peerID }
-            let handler = lock.withLock { onConnected }
-            handler?()
+            let handler = lock.withLock { onConnectedHandler }
+            handler?(peerID.displayName)
         case .notConnected:
             let wasClosed = lock.withLock { closed }
             if !wasClosed { close() }
@@ -102,10 +131,7 @@ final class MCPeerSyncSession: NSObject, PeerSyncSession, MCSessionDelegate,
     // MARK: - MCNearbyServiceAdvertiserDelegate
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        lock.withLock {
-            connectedPeer = peerID
-            self.invitationHandler = invitationHandler
-        }
+        lock.withLock { connectedPeer = peerID }
         invitationHandler(true, lock.withLock { mcSession })
     }
 
@@ -116,13 +142,16 @@ final class MCPeerSyncSession: NSObject, PeerSyncSession, MCSessionDelegate,
     // MARK: - MCNearbyServiceBrowserDelegate
 
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
-        guard let session = lock.withLock({ mcSession }) else { return }
-        let alreadyConnected = lock.withLock { connectedPeer != nil }
-        guard !alreadyConnected else { return }
-        browser.invitePeer(peerID, to: session, withContext: nil, timeout: 30)
+        // Report discovered peer to manager — do NOT auto-invite
+        let peer = DiscoveredPeer(id: peerID.displayName, displayName: peerID.displayName)
+        let handler = lock.withLock { onPeerFoundHandler }
+        handler?(peer)
     }
 
-    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+        let handler = lock.withLock { onPeerLostHandler }
+        handler?(peerID.displayName)
+    }
 
     func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
         NSLog("[MCPeerSyncSession] Failed to start browsing: \(error)")

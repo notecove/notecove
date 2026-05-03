@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 26
+let schemaVersion = 34
 
 // MARK: - Note Record
 
