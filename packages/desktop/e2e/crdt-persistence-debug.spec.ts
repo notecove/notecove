@@ -132,8 +132,13 @@ test.describe('CRDT Persistence Debug', () => {
     );
     await welcomeNote.click();
 
-    // Click back on our test note (look for the title)
-    await page.locator(`text=${titleText}`).first().click();
+    // Wait for the welcome note to fully load before clicking back — without this,
+    // the editor is mid-transition and still contains "Test Note Title" text, causing
+    // the text= locator below to match editor content instead of the sidebar item.
+    await expect(editor).toContainText('Welcome to NoteCove', { timeout: 10000 });
+
+    // Click back on our test note using the note-list-item locator for reliability
+    await page.locator('[data-testid="note-list-item"]', { hasText: titleText }).click();
 
     // Wait for editor to load with content
     await editor.waitFor({ state: 'visible', timeout: 10000 });

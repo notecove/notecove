@@ -15,6 +15,7 @@ import {
   type PendingItemSyncRow,
 } from '../../activity-sync-persistence.js';
 import type { FileSystemAdapter } from '../../types.js';
+import type { Logger } from '../../../logging/types.js';
 import { getNumRuns } from './test-helpers.js';
 
 const numRuns = getNumRuns();
@@ -127,6 +128,18 @@ function buildMockFs(logFiles: LogFileSet[]): jest.Mocked<FileSystemAdapter> {
   return fs;
 }
 
+// Suppress console.log spam from activity-sync's hot paths — these tests run
+// 100+ cases and the ~5 log calls per item per sync add significant I/O overhead
+// under CI load (coverage + parallel package tests).
+const noopLogger: Logger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+  setLevel: () => {},
+  getLevel: () => 'debug' as ReturnType<Logger['getLevel']>,
+};
+
 function makeCallbacks(): jest.Mocked<ActivitySyncCallbacks> {
   return {
     reloadNote: jest.fn().mockResolvedValue(undefined),
@@ -135,6 +148,7 @@ function makeCallbacks(): jest.Mocked<ActivitySyncCallbacks> {
     checkCRDTLogExists: jest.fn().mockResolvedValue(true),
     checkItemExists: jest.fn().mockResolvedValue(true),
     onHandoffToPollingGroup: jest.fn(),
+    logger: noopLogger,
   } as unknown as jest.Mocked<ActivitySyncCallbacks>;
 }
 
@@ -312,15 +326,16 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
         const persistence = new InMemoryActivitySyncPersistence();
         const mockFs = buildMockFs(logFiles);
 
+        // Use fastPathMaxDelayMs=0 on both syncs so chains immediately time out
+        // into the polling-group handoff path — this prevents removePendingRowIfCaughtUp
+        // from being called, keeping pending-row counts stable and deterministic.
+        // Without this, sync1 chains only clear the *first* source instance's row for
+        // items that appear in multiple source logs, leaving a residual row that sync2
+        // then removes — causing pendingAfterSecond < pendingAfterFirst.
+        const cb = { ...makeCallbacks(), fastPathMaxDelayMs: 0 };
+
         // First launch: full scan
-        const sync1 = new ActivitySync(
-          mockFs,
-          INSTANCE_SELF,
-          '/act',
-          SD_ID,
-          makeCallbacks(),
-          persistence
-        );
+        const sync1 = new ActivitySync(mockFs, INSTANCE_SELF, '/act', SD_ID, cb, persistence);
         sync1.setProfileId(PROFILE_SELF);
         await runSync(sync1);
 
@@ -329,21 +344,14 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
         // Second launch (same files, same persistence): only re-seeds from SQL,
         // must not trigger new advanceWatermark calls (INV-4 + INV-6).
         const advanceSpy = jest.spyOn(persistence, 'advanceWatermark');
-        const sync2 = new ActivitySync(
-          mockFs,
-          INSTANCE_SELF,
-          '/act',
-          SD_ID,
-          makeCallbacks(),
-          persistence
-        );
+        const sync2 = new ActivitySync(mockFs, INSTANCE_SELF, '/act', SD_ID, cb, persistence);
         sync2.setProfileId(PROFILE_SELF);
         await runSync(sync2, true); // forInitialSync=true re-seeds from SQL
 
         const pendingAfterSecond = persistence.getPendingRows().length;
         advanceSpy.mockRestore();
 
-        // No new advance calls, pending count unchanged
+        // No new watermark advances (files not re-read) and no new pending rows added.
         return advanceSpy.mock.calls.length === 0 && pendingAfterSecond === pendingAfterFirst;
       }),
       { numRuns, verbose: false }

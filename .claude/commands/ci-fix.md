@@ -11,8 +11,7 @@ suite passes clean.
 
 - Follow ALL instructions in CLAUDE.md throughout — canaries, shared-build order,
   TDD, etc.
-- **Never** claim a failure is pre-existing without verifying against the previous
-  commit.
+- **Never** claim a failure is pre-existing - I don't care, I just want it fixed.
 - **Never** skip a test or disable a lint rule to make CI pass.
 - Fix the root cause, not the symptom.
 

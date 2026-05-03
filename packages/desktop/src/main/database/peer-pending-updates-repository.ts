@@ -1,14 +1,14 @@
 import type { DatabaseAdapter } from '@notecove/shared';
 
-export type PeerPendingUpdateItemType = 'note' | 'task' | 'folder' | 'project';
+type PeerPendingUpdateItemType = 'note' | 'task' | 'folder' | 'project';
 
-export interface PendingGroup {
+interface PendingGroup {
   itemId: string;
   itemType: PeerPendingUpdateItemType;
   senderInstanceId: string;
 }
 
-export interface PeerPendingUpdateRow {
+interface PeerPendingUpdateRow {
   id: string;
   itemId: string;
   itemType: PeerPendingUpdateItemType;
