@@ -101,6 +101,9 @@ Changes appear quickly on other devices:
 - **Local network**: Near-instant via file system watching
 - **Internet**: Depends on cloud storage sync speed
 - **Offline**: Syncs when connection restored
+- **Nearby Sync** (macOS): Direct Bluetooth/Wi-Fi peer-to-peer when cloud is unavailable
+
+[Learn more about Nearby Sync →](/docs/features/nearby-sync)
 
 ### Selective Content
 

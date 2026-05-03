@@ -29,6 +29,17 @@ Edit the same note on multiple devices simultaneously:
 
 [Learn more about offline sync →](/docs/features/offline-sync)
 
+### 📡 Nearby Sync (macOS)
+
+Sync directly with other Macs over Bluetooth and Wi-Fi — no internet required:
+
+- Peer-to-peer sync using Apple MultipeerConnectivity
+- Bilateral approval dialog on first connection; trusted after that
+- Only shared Storage Directories participate — private SDs stay private
+- Complements cloud sync when one device is offline or has slow internet
+
+[Learn more about nearby sync →](/docs/features/nearby-sync)
+
 ### 🎨 Rich Text Editing
 
 Express yourself with powerful formatting tools:
