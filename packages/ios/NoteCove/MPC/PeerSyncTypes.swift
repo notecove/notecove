@@ -1,0 +1,213 @@
+import Foundation
+
+// MARK: - Session Protocol
+
+protocol PeerSyncSession: AnyObject, Sendable {
+    func sendMessage(_ data: Data) async throws
+    func onMessage(_ handler: @escaping @Sendable (Data) -> Void)
+    func close()
+    var closed: Bool { get }
+}
+
+// MARK: - Domain Types
+
+struct ActivityItem: Codable, Sendable {
+    let itemType: String
+    let itemId: String
+    let lastModified: Int64
+    let sdKey: String
+}
+
+struct TrustedPeer: Sendable {
+    let instanceId: String
+    let deviceName: String
+    let sharedSdKeys: [String]
+    let approvedAt: Int64
+}
+
+struct PeerInfo: Sendable {
+    let instanceId: String
+    let hostname: String
+    let sharedSdKeys: [String]
+}
+
+struct MissingUpdate: Sendable {
+    let senderInstanceId: String
+    let senderSequence: Int64
+    let updateData: Data
+}
+
+struct ReceivedUpdate: Sendable {
+    let itemType: String
+    let itemId: String
+    let senderInstanceId: String
+    let senderSequence: Int64
+    let updateData: Data
+}
+
+struct SyncSessionRecord: Sendable {
+    let peerInstanceId: String
+    let peerHostname: String
+    let startedAt: Date
+    let completedAt: Date
+    let itemsExchanged: Int
+}
+
+// MARK: - Dependency Ports
+
+protocol TrustedPeersPort: Sendable {
+    func findByInstanceId(_ instanceId: String) async throws -> TrustedPeer?
+    func add(_ peer: TrustedPeer) async throws
+}
+
+protocol PeerPendingUpdatesPort: Sendable {
+    func insert(_ update: ReceivedUpdate) async throws
+}
+
+// MARK: - Dependencies
+
+struct PeerSyncDependencies: Sendable {
+    let instanceId: String
+    let hostname: String
+    let appVersion: String
+    let localSdKeys: [String]
+    let trustedPeers: any TrustedPeersPort
+    let peerPendingUpdates: any PeerPendingUpdatesPort
+    let getRecentItems: @Sendable ([String], Int64) async throws -> [ActivityItem]
+    let getStateVector: @Sendable (String, String) async throws -> Data?
+    let computeMissingUpdates: @Sendable (String, String, Data) async throws -> [MissingUpdate]
+    let applyUpdate: @Sendable (ReceivedUpdate) async throws -> Void
+    let requestApproval: @Sendable (PeerInfo) async -> Bool
+    let onSessionComplete: (@Sendable (SyncSessionRecord) -> Void)?
+
+    init(
+        instanceId: String,
+        hostname: String,
+        appVersion: String,
+        localSdKeys: [String],
+        trustedPeers: any TrustedPeersPort,
+        peerPendingUpdates: any PeerPendingUpdatesPort,
+        getRecentItems: @escaping @Sendable ([String], Int64) async throws -> [ActivityItem],
+        getStateVector: @escaping @Sendable (String, String) async throws -> Data?,
+        computeMissingUpdates: @escaping @Sendable (String, String, Data) async throws -> [MissingUpdate],
+        applyUpdate: @escaping @Sendable (ReceivedUpdate) async throws -> Void,
+        requestApproval: @escaping @Sendable (PeerInfo) async -> Bool,
+        onSessionComplete: (@Sendable (SyncSessionRecord) -> Void)? = nil
+    ) {
+        self.instanceId = instanceId
+        self.hostname = hostname
+        self.appVersion = appVersion
+        self.localSdKeys = localSdKeys
+        self.trustedPeers = trustedPeers
+        self.peerPendingUpdates = peerPendingUpdates
+        self.getRecentItems = getRecentItems
+        self.getStateVector = getStateVector
+        self.computeMissingUpdates = computeMissingUpdates
+        self.applyUpdate = applyUpdate
+        self.requestApproval = requestApproval
+        self.onSessionComplete = onSessionComplete
+    }
+}
+
+// MARK: - Wire Message Types
+
+enum PeerMessageType: String, Codable {
+    case handshake
+    case approvalResponse = "approval_response"
+    case activityEntry = "activity_entry"
+    case activityEnd = "activity_end"
+    case stateVectorResponse = "state_vector_response"
+    case stateVectorsDone = "state_vectors_done"
+    case updateData = "update_data"
+    case syncComplete = "sync_complete"
+}
+
+struct HandshakeMessage: Codable {
+    let type: PeerMessageType
+    let instanceId: String
+    let hostname: String
+    let appVersion: String
+    let sdKeys: [String]
+}
+
+struct ApprovalResponseMessage: Codable {
+    let type: PeerMessageType
+    let approved: Bool
+}
+
+struct ActivityEntryMessage: Codable {
+    let type: PeerMessageType
+    let itemType: String
+    let itemId: String
+    let lastModified: Int64
+    let sdKey: String
+}
+
+struct ActivityEndMessage: Codable {
+    let type: PeerMessageType
+}
+
+struct StateVectorResponseMessage: Codable {
+    let type: PeerMessageType
+    let itemType: String
+    let itemId: String
+    let stateVector: String  // base64
+}
+
+struct StateVectorsDoneMessage: Codable {
+    let type: PeerMessageType
+}
+
+struct UpdateDataMessage: Codable {
+    let type: PeerMessageType
+    let itemType: String
+    let itemId: String
+    let senderInstanceId: String
+    let senderSequence: Int64
+    let updateData: String  // base64
+}
+
+struct SyncCompleteMessage: Codable {
+    let type: PeerMessageType
+}
+
+// MARK: - Encoding Helpers
+
+enum PeerMessageEncoding {
+    static func encode<T: Encodable>(_ msg: T) throws -> Data {
+        try JSONEncoder().encode(msg)
+    }
+
+    static func decodeType(from data: Data) throws -> PeerMessageType {
+        let partial = try JSONDecoder().decode(TypeWrapper.self, from: data)
+        return partial.type
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        try JSONDecoder().decode(type, from: data)
+    }
+
+    static func base64Encode(_ data: Data) -> String {
+        data.base64EncodedString()
+    }
+
+    static func base64Decode(_ str: String) throws -> Data {
+        guard let data = Data(base64Encoded: str) else {
+            throw PeerSyncError.invalidEncoding
+        }
+        return data
+    }
+
+    private struct TypeWrapper: Decodable {
+        let type: PeerMessageType
+    }
+}
+
+enum PeerSyncError: Error {
+    case invalidEncoding
+    case unexpectedMessage
+    case sessionClosed
+    case timeout
+    case noSharedSDs
+    case declined
+}

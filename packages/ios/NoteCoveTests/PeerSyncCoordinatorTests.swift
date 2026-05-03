@@ -1,0 +1,314 @@
+import XCTest
+@testable import NoteCove
+
+// MARK: - Test Helpers
+
+final class MockTrustedPeers: TrustedPeersPort, @unchecked Sendable {
+    private var store: [String: TrustedPeer] = [:]
+    private let lock = NSLock()
+    var addCalled: [(TrustedPeer)] = []
+
+    func findByInstanceId(_ instanceId: String) async throws -> TrustedPeer? {
+        lock.withLock { store[instanceId] }
+    }
+
+    func add(_ peer: TrustedPeer) async throws {
+        lock.withLock {
+            store[peer.instanceId] = peer
+            addCalled.append(peer)
+        }
+    }
+
+    func preset(_ peer: TrustedPeer) {
+        lock.withLock { store[peer.instanceId] = peer }
+    }
+}
+
+final class MockPeerPendingUpdates: PeerPendingUpdatesPort, @unchecked Sendable {
+    var inserted: [ReceivedUpdate] = []
+    private let lock = NSLock()
+
+    func insert(_ update: ReceivedUpdate) async throws {
+        lock.withLock { inserted.append(update) }
+    }
+}
+
+func makeDeps(
+    instanceId: String = "local-instance",
+    hostname: String = "local-host",
+    localSdKeys: [String] = ["sd-A", "sd-B"],
+    trustedPeers: MockTrustedPeers = MockTrustedPeers(),
+    peerPendingUpdates: MockPeerPendingUpdates = MockPeerPendingUpdates(),
+    recentItems: [ActivityItem] = [],
+    stateVector: Data? = nil,
+    missingUpdates: [MissingUpdate] = [],
+    applied: UnsafeMutablePointer<[ReceivedUpdate]>? = nil,
+    requestApprovalResult: Bool = true
+) -> PeerSyncDependencies {
+    PeerSyncDependencies(
+        instanceId: instanceId,
+        hostname: hostname,
+        appVersion: "1.0.0",
+        localSdKeys: localSdKeys,
+        trustedPeers: trustedPeers,
+        peerPendingUpdates: peerPendingUpdates,
+        getRecentItems: { _, _ in recentItems },
+        getStateVector: { _, _ in stateVector },
+        computeMissingUpdates: { _, _, _ in missingUpdates },
+        applyUpdate: { update in
+            applied?.pointee.append(update)
+        },
+        requestApproval: { _ in requestApprovalResult }
+    )
+}
+
+func runBothSides(depsA: PeerSyncDependencies, depsB: PeerSyncDependencies) async {
+    let (sessionA, sessionB) = MockPeerSyncSession.createPair()
+    let coordA = PeerSyncCoordinator(deps: depsA)
+    let coordB = PeerSyncCoordinator(deps: depsB)
+    await withTaskGroup(of: Void.self) { group in
+        group.addTask { await coordA.run(session: sessionA) }
+        group.addTask { await coordB.run(session: sessionB) }
+    }
+}
+
+// MARK: - Tests
+
+final class PeerSyncCoordinatorTests: XCTestCase {
+
+    // MARK: - Handshake / SD Key Intersection
+
+    func testCompletesMinimalSessionWhenSDKeysOverlap() async throws {
+        let peersA = MockTrustedPeers()
+        let depsA = makeDeps(localSdKeys: ["sd-A", "sd-B"], trustedPeers: peersA)
+        let depsB = makeDeps(instanceId: "remote-instance", hostname: "remote-host", localSdKeys: ["sd-B", "sd-C"])
+
+        let (sessionA, sessionB) = MockPeerSyncSession.createPair()
+        let coordA = PeerSyncCoordinator(deps: depsA)
+        let coordB = PeerSyncCoordinator(deps: depsB)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await coordA.run(session: sessionA) }
+            group.addTask { await coordB.run(session: sessionB) }
+        }
+
+        XCTAssertTrue(sessionA.closed)
+        XCTAssertTrue(sessionB.closed)
+    }
+
+    func testClosesImmediatelyWhenNoSDKeyOverlap() async throws {
+        var approvalCalledA = false
+        var approvalCalledB = false
+
+        let depsA = PeerSyncDependencies(
+            instanceId: "local", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            requestApproval: { _ in approvalCalledA = true; return true }
+        )
+        let depsB = PeerSyncDependencies(
+            instanceId: "remote", hostname: "remote-host", appVersion: "1.0",
+            localSdKeys: ["sd-Z"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            requestApproval: { _ in approvalCalledB = true; return true }
+        )
+
+        let (sessionA, sessionB) = MockPeerSyncSession.createPair()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await PeerSyncCoordinator(deps: depsA).run(session: sessionA) }
+            group.addTask { await PeerSyncCoordinator(deps: depsB).run(session: sessionB) }
+        }
+
+        XCTAssertFalse(approvalCalledA, "requestApproval should not be called when no common SDs")
+        XCTAssertFalse(approvalCalledB, "requestApproval should not be called when no common SDs")
+        XCTAssertTrue(sessionA.closed)
+        XCTAssertTrue(sessionB.closed)
+    }
+
+    // MARK: - Approval Flow
+
+    func testRequestsApprovalForUnknownPeer() async throws {
+        var approvalCalledWith: PeerInfo?
+        let depsA = PeerSyncDependencies(
+            instanceId: "local", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            requestApproval: { info in approvalCalledWith = info; return true }
+        )
+        let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-A"])
+        await runBothSides(depsA: depsA, depsB: depsB)
+
+        XCTAssertEqual(approvalCalledWith?.instanceId, "remote-instance")
+    }
+
+    func testSkipsApprovalForAlreadyTrustedPeer() async throws {
+        let peersA = MockTrustedPeers()
+        peersA.preset(TrustedPeer(instanceId: "remote-instance", deviceName: "remote-host", sharedSdKeys: ["sd-A"], approvedAt: 1000))
+        let peersB = MockTrustedPeers()
+        peersB.preset(TrustedPeer(instanceId: "local-instance", deviceName: "local-host", sharedSdKeys: ["sd-A"], approvedAt: 1000))
+
+        var approvalCalledA = false
+        let depsA = PeerSyncDependencies(
+            instanceId: "local-instance", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: peersA,
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            requestApproval: { _ in approvalCalledA = true; return true }
+        )
+        let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-A"], trustedPeers: peersB)
+        await runBothSides(depsA: depsA, depsB: depsB)
+
+        XCTAssertFalse(approvalCalledA, "requestApproval should not be called for trusted peer")
+    }
+
+    func testSavesTrustWhenFirstApproved() async throws {
+        let peersA = MockTrustedPeers()
+        let depsA = makeDeps(localSdKeys: ["sd-A"], trustedPeers: peersA)
+        let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-A"])
+        await runBothSides(depsA: depsA, depsB: depsB)
+
+        XCTAssertEqual(peersA.addCalled.count, 1)
+        XCTAssertEqual(peersA.addCalled.first?.instanceId, "remote-instance")
+        XCTAssertEqual(peersA.addCalled.first?.sharedSdKeys, ["sd-A"])
+    }
+
+    func testClosesWhenLocalDeclines() async throws {
+        let depsA = PeerSyncDependencies(
+            instanceId: "local", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            requestApproval: { _ in false }
+        )
+        let peersA = MockTrustedPeers()
+        let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-A"], trustedPeers: peersA)
+
+        let (sessionA, sessionB) = MockPeerSyncSession.createPair()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await PeerSyncCoordinator(deps: depsA).run(session: sessionA) }
+            group.addTask { await PeerSyncCoordinator(deps: depsB).run(session: sessionB) }
+        }
+
+        XCTAssertTrue(sessionA.closed)
+        XCTAssertTrue(sessionB.closed)
+        XCTAssertEqual(peersA.addCalled.count, 0, "trust should not be saved when declined")
+    }
+
+    func testClosesWhenRemoteDeclines() async throws {
+        let depsA = makeDeps(localSdKeys: ["sd-A"])
+        let depsB = PeerSyncDependencies(
+            instanceId: "remote-instance", hostname: "remote-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            requestApproval: { _ in false }
+        )
+
+        let (sessionA, sessionB) = MockPeerSyncSession.createPair()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await PeerSyncCoordinator(deps: depsA).run(session: sessionA) }
+            group.addTask { await PeerSyncCoordinator(deps: depsB).run(session: sessionB) }
+        }
+
+        XCTAssertTrue(sessionA.closed)
+        XCTAssertTrue(sessionB.closed)
+    }
+
+    // MARK: - Ring Buffer
+
+    func testRecordsCompletedSessionInRingBuffer() async throws {
+        let depsA = makeDeps(localSdKeys: ["sd-A"])
+        let depsB = makeDeps(instanceId: "remote-instance", hostname: "remote-host", localSdKeys: ["sd-A"])
+
+        let (sessionA, sessionB) = MockPeerSyncSession.createPair()
+        let coordA = PeerSyncCoordinator(deps: depsA)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await coordA.run(session: sessionA) }
+            group.addTask { await PeerSyncCoordinator(deps: depsB).run(session: sessionB) }
+        }
+
+        let sessions = await coordA.getRecentSessions()
+        XCTAssertEqual(sessions.count, 1)
+        XCTAssertEqual(sessions[0].peerInstanceId, "remote-instance")
+    }
+
+    func testCapsRingBufferAtFive() async throws {
+        let coordA = PeerSyncCoordinator(deps: makeDeps(localSdKeys: ["sd-A"]))
+        for i in 0..<7 {
+            let depsB = makeDeps(instanceId: "remote-\(i)", localSdKeys: ["sd-A"])
+            let (a, b) = MockPeerSyncSession.createPair()
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await coordA.run(session: a) }
+                group.addTask { await PeerSyncCoordinator(deps: depsB).run(session: b) }
+            }
+        }
+        let sessions = await coordA.getRecentSessions()
+        XCTAssertEqual(sessions.count, 5)
+    }
+
+    // MARK: - Update Transfer
+
+    func testAppliesReceivedUpdate() async throws {
+        let remoteUpdate = Data([0xab, 0xcd])
+        var appliedUpdates: [ReceivedUpdate] = []
+        let lock = NSLock()
+
+        let depsA = PeerSyncDependencies(
+            instanceId: "local", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [ActivityItem(itemType: "note", itemId: "note-1", lastModified: 100, sdKey: "sd-A")] },
+            getStateVector: { _, _ in Data([0x01]) },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { u in lock.withLock { appliedUpdates.append(u) } },
+            requestApproval: { _ in true }
+        )
+        let depsB = PeerSyncDependencies(
+            instanceId: "remote-instance", hostname: "remote-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [ActivityItem(itemType: "note", itemId: "note-1", lastModified: 200, sdKey: "sd-A")] },
+            getStateVector: { _, _ in Data([0x01, 0x02]) },
+            computeMissingUpdates: { _, _, _ in [MissingUpdate(senderInstanceId: "remote-instance", senderSequence: 1, updateData: remoteUpdate)] },
+            applyUpdate: { _ in },
+            requestApproval: { _ in true }
+        )
+
+        await runBothSides(depsA: depsA, depsB: depsB)
+
+        let applied = lock.withLock { appliedUpdates }
+        XCTAssertTrue(applied.contains { u in
+            u.itemType == "note" && u.itemId == "note-1" &&
+            u.senderInstanceId == "remote-instance" && u.senderSequence == 1 &&
+            u.updateData == remoteUpdate
+        }, "Local side should apply update from remote")
+    }
+}

@@ -658,7 +658,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 48;
+export const SCHEMA_VERSION = 49;
 
 /**
  * SQL schema definitions
@@ -1712,5 +1712,20 @@ export const SCHEMA_SQL = {
 
     CREATE INDEX IF NOT EXISTS peer_pending_updates_by_sender
       ON peer_pending_updates(sender_instance_id, item_id, sender_sequence);
+  `,
+
+  /**
+   * Trusted peers for MPC peer-to-peer sync.
+   * Keyed by instanceId (per-installation); approved_at records when trust was granted.
+   * shared_sd_keys stored as JSON array of SD uuid strings.
+   * See ADR/storage/peer-received-updates.md and ios-desktop-schema-alignment ADR.
+   */
+  trustedPeers: `
+    CREATE TABLE IF NOT EXISTS trusted_peers (
+      instance_id     TEXT     PRIMARY KEY,
+      device_name     TEXT     NOT NULL,
+      shared_sd_keys  TEXT     NOT NULL,
+      approved_at     INTEGER  NOT NULL
+    );
   `,
 };

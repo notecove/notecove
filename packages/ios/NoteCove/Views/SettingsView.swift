@@ -434,6 +434,19 @@ struct SettingsView: View {
                     Text("When enabled, search can find notes by meaning, not just exact words. Requires AI model inference and indexes notes in the background.")
                 }
 
+                // Nearby Sync section
+                Section {
+                    NavigationLink {
+                        NearbySyncSettingsView()
+                    } label: {
+                        Label("Nearby Sync", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                } header: {
+                    Text("Device Sync")
+                } footer: {
+                    Text("Sync notes and tasks directly with nearby devices over Wi-Fi or Bluetooth.")
+                }
+
                 // Data section
                 Section {
                     Button(role: .destructive) {

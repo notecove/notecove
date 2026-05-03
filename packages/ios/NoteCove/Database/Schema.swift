@@ -898,3 +898,30 @@ struct PeerPendingUpdateRecord: Codable, FetchableRecord, PersistableRecord {
         case receivedAt = "received_at"
     }
 }
+
+// MARK: - Trusted Peer Record
+
+/// Trusted peer for MPC peer-to-peer sync.
+/// Keyed by instanceId (per-installation). shared_sd_keys is a JSON-encoded array of SD uuid strings.
+struct TrustedPeerRecord: Codable, FetchableRecord, PersistableRecord {
+    var instanceId: String
+    var deviceName: String
+    var sharedSdKeys: String  // JSON-encoded [String]
+    var approvedAt: Int64
+
+    static let databaseTableName = "trusted_peers"
+
+    enum CodingKeys: String, CodingKey {
+        case instanceId = "instance_id"
+        case deviceName = "device_name"
+        case sharedSdKeys = "shared_sd_keys"
+        case approvedAt = "approved_at"
+    }
+
+    enum Columns: String, ColumnExpression {
+        case instanceId = "instance_id"
+        case deviceName = "device_name"
+        case sharedSdKeys = "shared_sd_keys"
+        case approvedAt = "approved_at"
+    }
+}

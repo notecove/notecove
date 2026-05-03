@@ -97,7 +97,9 @@ const mockMap = {
   forEach: jest.fn(),
 };
 const mockYDoc = {
-  getXmlFragment: jest.fn().mockReturnValue({ forEach: jest.fn() }),
+  getXmlFragment: jest
+    .fn()
+    .mockReturnValue({ forEach: jest.fn(), toJSON: jest.fn().mockReturnValue({}) }),
   getMap: jest.fn().mockReturnValue(mockMap),
 };
 
@@ -366,6 +368,108 @@ describe('History Handlers', () => {
       await expect(invokeHandler('history:getTimeline', mockEvent, 'nonexistent')).rejects.toThrow(
         'Note or task not found: nonexistent'
       );
+    });
+  });
+
+  describe('peer_pending_updates integration', () => {
+    const peerRow = {
+      id: 'ppu-1',
+      item_id: 'note-1',
+      item_type: 'note',
+      sender_instance_id: 'peer-inst-1',
+      sender_sequence: 5,
+      update_data: Buffer.from(new Uint8Array([99, 100])),
+      received_at: 5000,
+    };
+
+    beforeEach(() => {
+      mocks.database.getNote.mockResolvedValue({ id: 'note-1', sdId: 'sd-1', title: 'Test' });
+      mockBuildTimeline.mockResolvedValue([]);
+      // Return peer_pending_updates rows when querying that table
+      mocks.database.adapter.all.mockImplementation((sql: string) => {
+        if (String(sql).includes('peer_pending_updates')) {
+          return Promise.resolve([peerRow]);
+        }
+        return Promise.resolve([]);
+      });
+    });
+
+    it('history:getTimeline appends peer updates as a synthetic session', async () => {
+      const result = await invokeHandler<any[]>('history:getTimeline', mockEvent, 'note-1');
+
+      // Should have exactly one session — the synthetic peer session
+      expect(result).toHaveLength(1);
+      const session = result[0];
+      expect(session.startTime).toBe(5000);
+      expect(session.endTime).toBe(5000);
+      expect(session.instanceIds).toContain('peer-inst-1');
+      expect(session.updates).toHaveLength(1);
+      expect(session.updates[0].instanceId).toBe('peer-inst-1');
+      expect(session.updates[0].timestamp).toBe(5000);
+      expect(session.updates[0].data).toEqual(new Uint8Array([99, 100]));
+    });
+
+    it('history:getTimeline omits peer session when no peer updates exist', async () => {
+      mocks.database.adapter.all.mockResolvedValue([]);
+      mockBuildTimeline.mockResolvedValue([]);
+
+      const result = await invokeHandler<any[]>('history:getTimeline', mockEvent, 'note-1');
+
+      expect(result).toHaveLength(0);
+    });
+
+    it('history:reconstructAt applies peer updates within timestamp range', async () => {
+      const Y = require('yjs'); // eslint-disable-line @typescript-eslint/no-require-imports
+      // Disk sessions have one update at t=1000
+      mockBuildTimeline.mockResolvedValue([
+        {
+          id: 'session-1',
+          startTime: 1000,
+          endTime: 1000,
+          updateCount: 1,
+          instanceIds: ['local-inst'],
+          updates: [{ timestamp: 1000, data: new Uint8Array([10]) }],
+        },
+      ]);
+
+      const point = { timestamp: 6000 };
+      await invokeHandler('history:reconstructAt', mockEvent, 'note-1', point);
+
+      // Should have applied the disk update AND the peer update (both <= 6000)
+      expect(Y.applyUpdate).toHaveBeenCalledWith(expect.anything(), new Uint8Array([10]));
+      expect(Y.applyUpdate).toHaveBeenCalledWith(expect.anything(), new Uint8Array([99, 100]));
+    });
+
+    it('history:reconstructAt excludes peer updates beyond timestamp', async () => {
+      const Y = require('yjs'); // eslint-disable-line @typescript-eslint/no-require-imports
+      mockBuildTimeline.mockResolvedValue([]);
+
+      // Point is before the peer update (receivedAt=5000)
+      const point = { timestamp: 4000 };
+      await invokeHandler('history:reconstructAt', mockEvent, 'note-1', point);
+
+      // Peer update at t=5000 should NOT be applied
+      expect(Y.applyUpdate).not.toHaveBeenCalledWith(expect.anything(), new Uint8Array([99, 100]));
+    });
+
+    it('history:getFullStateAt applies peer updates within timestamp range', async () => {
+      const Y = require('yjs'); // eslint-disable-line @typescript-eslint/no-require-imports
+      mockBuildTimeline.mockResolvedValue([]);
+
+      const point = { timestamp: 6000 };
+      await invokeHandler('history:getFullStateAt', mockEvent, 'note-1', point);
+
+      expect(Y.applyUpdate).toHaveBeenCalledWith(expect.anything(), new Uint8Array([99, 100]));
+    });
+
+    it('history:getFullStateAt excludes peer updates beyond timestamp', async () => {
+      const Y = require('yjs'); // eslint-disable-line @typescript-eslint/no-require-imports
+      mockBuildTimeline.mockResolvedValue([]);
+
+      const point = { timestamp: 3000 };
+      await invokeHandler('history:getFullStateAt', mockEvent, 'note-1', point);
+
+      expect(Y.applyUpdate).not.toHaveBeenCalledWith(expect.anything(), new Uint8Array([99, 100]));
     });
   });
 });

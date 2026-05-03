@@ -56,6 +56,12 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>NoteCove needs access to your photo library to insert images into notes and tasks.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>NoteCove uses your local network to sync notes and tasks directly with nearby devices over Wi-Fi or Bluetooth.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_notecove-sync._tcp</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -7,6 +7,7 @@
  */
 
 export * from './types.js';
+export * from './mpc/index.js';
 export {
   NoteDoc,
   FolderTreeDoc,

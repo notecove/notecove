@@ -12,6 +12,7 @@ import type {
   PollingGroupStoredSettings,
   PollingGroupStatus,
   PomodoroSession,
+  TrustedPeer,
 } from '@notecove/shared';
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 import type { UnifiedSearchResult } from '@notecove/shared';
@@ -1695,6 +1696,17 @@ declare global {
       activityLog: {
         query: (filter: ActivityLogFilter) => Promise<{ events: ActivityLogEvent[] }>;
         getStats: () => Promise<ActivityLogStats>;
+      };
+      mpc: {
+        isAvailable: () => Promise<boolean>;
+        startSync: () => Promise<void>;
+        stopSync: () => Promise<void>;
+        getTrustedPeers: () => Promise<TrustedPeer[]>;
+        removeTrustedPeer: (instanceId: string) => Promise<void>;
+        onRequestApproval: (
+          callback: (peerId: string, hostname: string, sharedSdKeys: string[]) => Promise<boolean>
+        ) => () => void;
+        onSyncStatusChanged: (callback: (isSyncing: boolean) => void) => () => void;
       };
     };
   }

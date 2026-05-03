@@ -43,6 +43,7 @@ import { bibtexApi } from './api/bibtex-api';
 import { updateApi } from './api/update-api';
 import { pomodoroApi } from './api/pomodoro-api';
 import { activityLogApi } from './api/activity-log-api';
+import { mpcApi } from './api/mpc-api';
 
 // Expose IPC API to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -189,6 +190,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Activity Log
   activityLog: activityLogApi,
+
+  // Nearby Sync (MPC)
+  mpc: mpcApi,
 
   // File system utilities
   // getPathForFile: returns the native FS path for a dropped File object (Electron 32+)

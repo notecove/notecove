@@ -223,6 +223,17 @@ extension DatabaseManager {
             """)
         }
 
+        migrator.registerMigration("v34_trusted_peers") { db in
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS trusted_peers (
+                    instance_id     TEXT     PRIMARY KEY,
+                    device_name     TEXT     NOT NULL,
+                    shared_sd_keys  TEXT     NOT NULL,
+                    approved_at     INTEGER  NOT NULL
+                )
+            """)
+        }
+
         migrator.registerMigration("v32_tasks_fts_triggers") { db in
             // Backfill tasks_fts from existing task records (tasks are notes with isTask=true
             // in the CRDT, but the SQL join is: tasks.note_id = notes.id)

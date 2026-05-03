@@ -83,6 +83,7 @@ import {
   type ResolvedThread,
 } from './comment-position.js';
 import { EventLogRepository, type EventLogFilter } from '../database/event-log-repository.js';
+import { TrustedPeersRepository } from '../database/trusted-peers-repository.js';
 import { TimelineBuilder as MomentumTimelineBuilder } from '../temporal/timeline-builder.js';
 import { WingDetector } from '../temporal/wing-detector.js';
 
@@ -7524,6 +7525,67 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return result;
     }
   );
+
+  // Nearby sync (MPC) diagnostics — trusted peers and pending updates
+  fastify.get('/cli/sync/status', async (_request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const adapter = db.getAdapter();
+
+      const trustedPeersRepo = new TrustedPeersRepository(adapter);
+      const peers = await trustedPeersRepo.listAll();
+      const pendingRows = await adapter.all<{
+        item_id: string;
+        item_type: string;
+        sender_instance_id: string;
+        received_at: number;
+        cnt: number;
+        latest_received_at: number;
+      }>(
+        `SELECT item_id, item_type,
+                COUNT(*) AS cnt,
+                MAX(received_at) AS latest_received_at,
+                GROUP_CONCAT(DISTINCT sender_instance_id) AS sender_instance_ids
+         FROM peer_pending_updates
+         GROUP BY item_id, item_type
+         ORDER BY latest_received_at DESC`,
+        []
+      );
+
+      const total = pendingRows.reduce((sum, r) => sum + r.cnt, 0);
+      const byItem = pendingRows.map((r) => ({
+        itemId: r.item_id,
+        itemType: r.item_type,
+        count: r.cnt,
+        latestReceivedAt: r.latest_received_at,
+        // GROUP_CONCAT returns a comma-separated string
+        senderInstanceIds: String(
+          (r as unknown as { sender_instance_ids: string }).sender_instance_ids ?? ''
+        )
+          .split(',')
+          .filter(Boolean),
+      }));
+
+      return {
+        trustedPeers: peers.map((p) => ({
+          instanceId: p.instanceId,
+          deviceName: p.deviceName,
+          approvedAt: p.approvedAt,
+          sharedSdKeys: p.sharedSdKeys,
+        })),
+        pendingUpdates: { total, byItem },
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
 
   // Start server on Unix socket or named pipe
   // Ensure socket directory exists on Unix systems

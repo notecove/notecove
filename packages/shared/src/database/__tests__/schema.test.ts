@@ -29,7 +29,7 @@ import type { EntityId } from '../../types.js';
 describe('Database Schema', () => {
   describe('SCHEMA_VERSION', () => {
     it('should be defined', () => {
-      expect(SCHEMA_VERSION).toBe(48);
+      expect(SCHEMA_VERSION).toBe(49);
     });
   });
 
@@ -59,6 +59,11 @@ describe('Database Schema', () => {
       expect(SCHEMA_SQL.thumbnailCache).toContain('CREATE TABLE IF NOT EXISTS thumbnail_cache');
       expect(SCHEMA_SQL.oembedFetchCache).toContain(
         'CREATE TABLE IF NOT EXISTS oembed_fetch_cache'
+      );
+      // MPC peer sync tables
+      expect(SCHEMA_SQL.trustedPeers).toContain('CREATE TABLE IF NOT EXISTS trusted_peers');
+      expect(SCHEMA_SQL.peerPendingUpdates).toContain(
+        'CREATE TABLE IF NOT EXISTS peer_pending_updates'
       );
     });
 

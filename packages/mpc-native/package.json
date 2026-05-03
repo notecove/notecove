@@ -1,0 +1,22 @@
+{
+  "name": "@notecove/mpc-native",
+  "version": "1.0.0",
+  "description": "Native macOS addon for MultipeerConnectivity MPC peer sync",
+  "main": "build/Release/mpc_addon.node",
+  "types": "src/index.d.ts",
+  "scripts": {
+    "build": "node-gyp build",
+    "clean": "node-gyp clean",
+    "rebuild:electron": "electron-rebuild -f -w @notecove/mpc-native",
+    "rebuild:node": "node-gyp rebuild"
+  },
+  "dependencies": {
+    "node-addon-api": "^8.3.1"
+  },
+  "devDependencies": {
+    "node-gyp": "^10.0.0"
+  },
+  "os": [
+    "darwin"
+  ]
+}

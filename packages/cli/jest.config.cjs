@@ -11,6 +11,8 @@ module.exports = {
     '^@notecove/shared/constants/paths$': '<rootDir>/../shared/src/constants/paths.ts',
     '^@notecove/shared/constants/instance-registry$': '<rootDir>/../shared/src/constants/instance-registry.ts',
     '^@notecove/shared/types/instance-types$': '<rootDir>/../shared/src/types/instance-types.ts',
+    // Mock @hono/node-server — optional peer dep of @modelcontextprotocol/sdk not installed locally
+    '^@hono/node-server$': '<rootDir>/src/__mocks__/@hono/node-server.js',
     // Handle .js extensions in TypeScript imports for Jest
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },

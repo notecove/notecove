@@ -20,6 +20,7 @@ import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { getShardedPath, generateBase32Id, LogWriter } from '@notecove/shared';
 import { RevisionTagsDoc, type RevisionTag } from '@shared/crdt';
 import { SqliteDatabase } from '../../database';
+import { PeerPendingUpdatesRepository } from '../../database/peer-pending-updates-repository';
 
 /**
  * Get the logs directory path for a note or task (using sharded structure).
@@ -117,6 +118,33 @@ export function unregisterHistoryHandlers(): void {
 }
 
 // =============================================================================
+// Peer Pending Updates Helper
+// =============================================================================
+
+/**
+ * Fetch peer-received CRDT updates from the peer_pending_updates table and
+ * convert them to the HistoryUpdate shape used by ActivitySession.
+ *
+ * These are MPC-synced updates that have been applied to the in-memory Y.Doc
+ * but whose corresponding .crdtlog files haven't arrived via iCloud yet.
+ */
+async function fetchPeerHistoryUpdates(
+  database: HandlerContext['database'],
+  noteId: string,
+  isTask: boolean
+): Promise<import('@notecove/shared/history').HistoryUpdate[]> {
+  const adapter = (database as SqliteDatabase).getAdapter();
+  const repo = new PeerPendingUpdatesRepository(adapter);
+  const rows = await repo.getByItem(noteId, isTask ? 'task' : 'note');
+  return rows.map((row) => ({
+    instanceId: row.senderInstanceId,
+    timestamp: row.receivedAt,
+    sequence: row.senderSequence,
+    data: row.updateData,
+  }));
+}
+
+// =============================================================================
 // Handler Factories
 // =============================================================================
 
@@ -154,6 +182,21 @@ function handleGetTimeline(ctx: HandlerContext) {
       logsDir,
       await getPendingHistoryUpdates(database, noteId, docInfo.isTask)
     );
+
+    // Append any MPC-received updates not yet on disk as a synthetic session
+    const peerUpdates = await fetchPeerHistoryUpdates(database, noteId, docInfo.isTask);
+    if (peerUpdates.length > 0) {
+      const timestamps = peerUpdates.map((u) => u.timestamp);
+      sessions.push({
+        id: generateBase32Id(),
+        startTime: Math.min(...timestamps),
+        endTime: Math.max(...timestamps),
+        updateCount: peerUpdates.length,
+        instanceIds: [...new Set(peerUpdates.map((u) => u.instanceId))],
+        updates: peerUpdates,
+        tags: [],
+      });
+    }
 
     // Annotate sessions with revision tags from the CRDT doc
     await crdtManager.loadNote(noteId, docInfo.sdId, docInfo.isTask);
@@ -276,6 +319,14 @@ function handleReconstructAt(ctx: HandlerContext) {
         if (update.timestamp <= point.timestamp) {
           Y.applyUpdate(doc, update.data);
         }
+      }
+    }
+
+    // Also apply peer-received updates (MPC) that haven't hit disk yet
+    const peerUpdates = await fetchPeerHistoryUpdates(database, noteId, docInfo.isTask);
+    for (const update of peerUpdates) {
+      if (update.timestamp <= point.timestamp) {
+        Y.applyUpdate(doc, update.data);
       }
     }
 
@@ -771,6 +822,14 @@ function handleGetFullStateAt(ctx: HandlerContext) {
         if (update.timestamp <= point.timestamp) {
           Y.applyUpdate(doc, update.data);
         }
+      }
+    }
+
+    // Also apply peer-received updates (MPC) that haven't hit disk yet
+    const peerUpdates = await fetchPeerHistoryUpdates(database, noteId, docInfo.isTask);
+    for (const update of peerUpdates) {
+      if (update.timestamp <= point.timestamp) {
+        Y.applyUpdate(doc, update.data);
       }
     }
 

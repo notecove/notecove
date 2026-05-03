@@ -165,6 +165,9 @@ export class SchemaRepository {
 
     // Peer pending updates holding area (v48)
     await this.adapter.exec(SCHEMA_SQL.peerPendingUpdates);
+
+    // Trusted peers for MPC sync (v49)
+    await this.adapter.exec(SCHEMA_SQL.trustedPeers);
   }
 
   /**
@@ -402,6 +405,11 @@ export class SchemaRepository {
     // Migration v47 -> v48: Add peer_pending_updates table for MPC-received CRDT updates
     if (fromVersion < 48) {
       await this.migrateToVersion48();
+    }
+
+    // Migration v48 -> v49: Add trusted_peers table for MPC peer trust
+    if (fromVersion < 49) {
+      await this.migrateToVersion49();
     }
   }
 
@@ -1451,6 +1459,20 @@ export class SchemaRepository {
 
     await this.recordVersion(48, 'Added peer_pending_updates table for MPC-received CRDT updates');
     console.log('[Database] Migration to v48 complete');
+  }
+
+  /**
+   * Migration v48 -> v49:
+   * - Add trusted_peers table for MPC peer-to-peer sync trust
+   */
+  private async migrateToVersion49(): Promise<void> {
+    console.log('[Database] Migrating to v49: Adding trusted_peers table');
+
+    await this.adapter.exec(SCHEMA_SQL.trustedPeers);
+    console.log('[Database] Created trusted_peers table');
+
+    await this.recordVersion(49, 'Added trusted_peers table for MPC peer sync trust');
+    console.log('[Database] Migration to v49 complete');
   }
 
   // ===========================================================================

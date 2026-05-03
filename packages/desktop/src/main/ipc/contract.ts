@@ -11,7 +11,13 @@
  * @see ADR/integration/ipc-protocol.md
  */
 
-import type { BacklinkItem, NoteCache, HeadingInfo, UnifiedSearchResult } from '@notecove/shared';
+import type {
+  BacklinkItem,
+  NoteCache,
+  HeadingInfo,
+  UnifiedSearchResult,
+  TrustedPeer,
+} from '@notecove/shared';
 import type { NoteMetadata } from './types';
 
 // ---------------------------------------------------------------------------
@@ -148,6 +154,13 @@ export interface IPCCommandContract {
   'link:getBacklinks': { params: [noteId: string]; result: NoteCache[] };
   'link:getBacklinksEnriched': { params: [noteId: string]; result: BacklinkItem[] };
   'link:getHeadingsForNote': { params: [noteId: string]; result: HeadingInfo[] };
+
+  // --- Nearby Sync (MPC) ---
+  'mpc:startSync': { params: []; result: void };
+  'mpc:stopSync': { params: []; result: void };
+  'mpc:getTrustedPeers': { params: []; result: TrustedPeer[] };
+  'mpc:removeTrustedPeer': { params: [instanceId: string]; result: void };
+  'mpc:isAvailable': { params: []; result: boolean };
 }
 
 // ---------------------------------------------------------------------------
@@ -198,6 +211,11 @@ export interface IPCEventContract {
   'folder:updated': [folderId: string];
   'task:permanentDeleted': [taskId: string];
   'presentation:slideChanged': [noteId: string, slideIndex: number];
+
+  // --- Nearby Sync (MPC) ---
+  /** Renderer should show an approval dialog and respond via mpc:approvalResponse */
+  'mpc:requestApproval': [peerId: string, hostname: string, sharedSdKeys: string[]];
+  'mpc:syncStatusChanged': [isSyncing: boolean];
 }
 
 // ---------------------------------------------------------------------------

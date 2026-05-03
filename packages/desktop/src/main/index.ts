@@ -103,6 +103,7 @@ import { emitStartupTimings } from './startup-timing-emitter';
 import { SplashWindow } from './splash-window';
 import { createOpenFileHandler } from './open-file-handler';
 import { tryRouteFileToRunningInstance } from './open-with-router';
+import { MpcIpcHandler } from './mpc/mpc-ipc-handler';
 
 // Build info is injected at bundle time by electron.vite.config.ts via Vite define().
 // See tools/gen-build-info.js and src/main/env.d.ts for details.
@@ -196,6 +197,7 @@ let instanceRegistry: InstanceRegistry | null = null;
 let cliServer: Awaited<ReturnType<typeof createCLIServer>> | null = null;
 
 let ipcHandlers: IPCHandlers | null = null;
+let mpcIpcHandler: MpcIpcHandler | null = null;
 let storageManager: AppendLogManager | null = null;
 let crdtManager: CRDTManager | null = null;
 let diagnosticsManager: DiagnosticsManager | null = null;
@@ -1533,6 +1535,19 @@ void app.whenReady().then(async () => {
       },
     });
 
+    // Register MPC (Nearby Sync) IPC handlers
+    if (database && crdtManager) {
+      mpcIpcHandler = new MpcIpcHandler({
+        adapter: database.getAdapter(),
+        crdtManager,
+        instanceId,
+        hostname: os.hostname(),
+        appVersion: app.getVersion(),
+        broadcastToAll: ipcHandlers?.broadcastToAll.bind(ipcHandlers) ?? (() => {}),
+      });
+      mpcIpcHandler.register();
+    }
+
     // Register IPC handler for opening sync status window
     ipcMain.handle('sync:openWindow', () => {
       createWindow({ syncStatus: true });
@@ -1938,6 +1953,7 @@ void app.whenReady().then(async () => {
         autoUpdateService.dispose();
         unregisterUpdateHandlers();
       }
+      mpcIpcHandler?.unregister();
       eventLogPurger?.stop();
       windowPool?.destroy();
     });

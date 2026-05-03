@@ -1216,4 +1216,26 @@ export class APIClient {
     const query = params.toString();
     return this.request('GET', query ? `/cli/context/snapshot?${query}` : '/cli/context/snapshot');
   }
+
+  // Nearby sync (MPC) diagnostics
+  async getSyncStatus(): Promise<{
+    trustedPeers: Array<{
+      instanceId: string;
+      deviceName: string;
+      approvedAt: number;
+      sharedSdKeys: string[];
+    }>;
+    pendingUpdates: {
+      total: number;
+      byItem: Array<{
+        itemId: string;
+        itemType: string;
+        count: number;
+        latestReceivedAt: number;
+        senderInstanceIds: string[];
+      }>;
+    };
+  }> {
+    return this.request('GET', '/cli/sync/status');
+  }
 }
