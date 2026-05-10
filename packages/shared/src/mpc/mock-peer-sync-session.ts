@@ -7,6 +7,7 @@ import type { PeerSyncSession } from './types.js';
  */
 export class MockPeerSyncSession implements PeerSyncSession {
   private handler: ((data: Uint8Array) => void) | null = null;
+  private closeHandlers: Array<() => void> = [];
   private peer: MockPeerSyncSession | null = null;
   closed = false;
 
@@ -22,6 +23,10 @@ export class MockPeerSyncSession implements PeerSyncSession {
     this.handler = handler;
   }
 
+  onClose(handler: () => void): void {
+    this.closeHandlers.push(handler);
+  }
+
   async sendMessage(data: Uint8Array): Promise<void> {
     if (this.closed) throw new Error('Session is closed');
     // Deliver asynchronously so both sides can set up handlers before messages arrive
@@ -30,6 +35,9 @@ export class MockPeerSyncSession implements PeerSyncSession {
   }
 
   close(): void {
+    if (this.closed) return;
     this.closed = true;
+    const handlers = this.closeHandlers.splice(0);
+    handlers.forEach((h) => h());
   }
 }

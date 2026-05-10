@@ -322,6 +322,12 @@ extension CRDTManager {
 
     /// Load task info from an explicit SD URL (for multi-SD sync).
     func loadTaskInfo(taskId: String, sdURL: URL) throws -> TaskInfoResult {
+        return try loadTaskInfo(taskId: taskId, sdURL: sdURL, pendingUpdates: [])
+    }
+
+    /// Load task info applying additional CRDT updates on top of disk state.
+    /// `pendingUpdates` are Yjs update payloads applied after loading all disk log files.
+    func loadTaskInfo(taskId: String, sdURL: URL, pendingUpdates: [Data]) throws -> TaskInfoResult {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
@@ -369,6 +375,16 @@ extension CRDTManager {
                     print("[CRDTManager] Error applying log file \(filename): \(exception)")
                     jsContext?.exception = nil
                 }
+            }
+        }
+
+        // Apply any peer pending updates on top of disk state (e.g. from nearby sync before iCloud delivers files)
+        for updateData in pendingUpdates {
+            let base64 = updateData.base64EncodedString()
+            bridge.invokeMethod("applyUpdate", withArguments: [taskId, base64])
+            if let exception = jsContext?.exception {
+                print("[CRDTManager] Error applying pending update for task \(taskId): \(exception)")
+                jsContext?.exception = nil
             }
         }
 

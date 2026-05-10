@@ -161,6 +161,10 @@ export interface IPCCommandContract {
   'mpc:getTrustedPeers': { params: []; result: TrustedPeer[] };
   'mpc:removeTrustedPeer': { params: [instanceId: string]; result: void };
   'mpc:isAvailable': { params: []; result: boolean };
+  // Discovery flow (new Sync Nearby UI)
+  'mpc:startDiscovery': { params: []; result: void };
+  'mpc:invitePeer': { params: [peerId: string]; result: void };
+  'mpc:cancelDiscovery': { params: []; result: void };
 }
 
 // ---------------------------------------------------------------------------
@@ -186,6 +190,21 @@ export interface UpdateDownloadProgress {
   transferred: number;
   total: number;
 }
+
+/**
+ * Discriminated union for the Sync Nearby window state machine.
+ * Mirrors iOS NearbySyncState.
+ */
+export type NearbySyncState =
+  | { status: 'idle' }
+  | { status: 'discovering' }
+  | { status: 'connecting'; peerName: string }
+  | { status: 'handshaking'; peerName: string }
+  | { status: 'awaitingApproval'; peerName: string }
+  | { status: 'exchangingLogs'; peerName: string }
+  | { status: 'syncing'; peerName: string; candidateCount: number }
+  | { status: 'done'; peerName: string; itemsExchanged: number }
+  | { status: 'failed'; error: string };
 
 export interface IPCEventContract {
   // --- Auto-update events ---
@@ -216,6 +235,10 @@ export interface IPCEventContract {
   /** Renderer should show an approval dialog and respond via mpc:approvalResponse */
   'mpc:requestApproval': [peerId: string, hostname: string, sharedSdKeys: string[]];
   'mpc:syncStatusChanged': [isSyncing: boolean];
+  // Discovery flow events
+  'mpc:peerDiscovered': [peerId: string, displayName: string];
+  'mpc:peerLost': [peerId: string];
+  'mpc:nearbyStateChanged': [state: NearbySyncState];
 }
 
 // ---------------------------------------------------------------------------

@@ -80,6 +80,7 @@ export interface CreateWindowOptions {
   sdId?: string;
   sdPath?: string;
   sdName?: string;
+  nearbySync?: boolean;
   bounds?: { x: number; y: number; width: number; height: number };
   isMaximized?: boolean;
   isFullScreen?: boolean;
@@ -144,13 +145,15 @@ export function createWindow(
             ? 1280
             : options?.speakerNotes
               ? 600
-              : options?.syncStatus || options?.noteInfo
-                ? 900
-                : options?.projectWindow
-                  ? 1400
-                  : options?.minimal
-                    ? 800
-                    : 1200;
+              : options?.nearbySync
+                ? 480
+                : options?.syncStatus || options?.noteInfo
+                  ? 900
+                  : options?.projectWindow
+                    ? 1400
+                    : options?.minimal
+                      ? 800
+                      : 1200;
   const defaultHeight = options?.about
     ? 350
     : options?.storageInspector
@@ -163,11 +166,13 @@ export function createWindow(
             ? 800
             : options?.speakerNotes
               ? 400
-              : options?.syncStatus || options?.noteInfo
-                ? 600
-                : options?.projectWindow
-                  ? 900
-                  : 800;
+              : options?.nearbySync
+                ? 580
+                : options?.syncStatus || options?.noteInfo
+                  ? 600
+                  : options?.projectWindow
+                    ? 900
+                    : 800;
 
   // Determine window title
   const storageInspectorTitle = options?.storageInspector
@@ -191,11 +196,13 @@ export function createWindow(
             ? 'Presentation'
             : options?.speakerNotes
               ? 'Speaker Notes'
-              : options?.noteInfo && options.noteTitle
-                ? `Note Info - ${options.noteTitle}`
-                : options?.projectWindow
-                  ? projectWindowTitle
-                  : getWindowTitle(context.isPackaged, context.selectedProfileName);
+              : options?.nearbySync
+                ? 'Sync Nearby'
+                : options?.noteInfo && options.noteTitle
+                  ? `Note Info - ${options.noteTitle}`
+                  : options?.projectWindow
+                    ? projectWindowTitle
+                    : getWindowTitle(context.isPackaged, context.selectedProfileName);
 
   // Create the browser window with saved bounds or defaults
   const windowOptions: Electron.BrowserWindowConstructorOptions = {
@@ -393,6 +400,9 @@ export function createWindow(
   }
   if (options?.speakerNotes) {
     params.set('speakerNotes', 'true');
+  }
+  if (options?.nearbySync) {
+    params.set('nearbySync', 'true');
   }
   if (options?.projectWindow) {
     params.set('projectWindow', options.projectWindow);

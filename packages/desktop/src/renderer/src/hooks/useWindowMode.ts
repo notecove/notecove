@@ -69,6 +69,8 @@ interface WindowModeState {
   // Project standalone window
   projectWindowMode: boolean;
   projectWindowId: string | null;
+  // Sync Nearby standalone window
+  nearbySyncMode: boolean;
   // URL-parsed initial values for main window
   initialNoteId: string | null;
   initialHeadingId: string | null;
@@ -97,6 +99,7 @@ export function useWindowMode(): WindowModeState {
   const [speakerNotesNoteId, setSpeakerNotesNoteId] = useState<string | null>(null);
   const [projectWindowMode, setProjectWindowMode] = useState(IS_PROJECT_WINDOW);
   const [projectWindowId, setProjectWindowId] = useState<string | null>(INITIAL_PROJECT_WINDOW_ID);
+  const [nearbySyncMode, setNearbySyncMode] = useState(false);
 
   // Values parsed from URL for the main window to consume.
   // Initialized synchronously from module-level constants to avoid a flash on first render.
@@ -201,6 +204,7 @@ export function useWindowMode(): WindowModeState {
       let presentationParam = searchParams.get('presentation');
       let speakerNotesParam = searchParams.get('speakerNotes');
       let projectWindowParam = searchParams.get('projectWindow');
+      let nearbySyncParam = searchParams.get('nearbySync');
 
       // If not in search, try hash (for file:// protocol)
       if (
@@ -213,6 +217,7 @@ export function useWindowMode(): WindowModeState {
         !aboutParam &&
         !printPreviewParam &&
         !projectWindowParam &&
+        !nearbySyncParam &&
         window.location.hash
       ) {
         const hashParams = new URLSearchParams(window.location.hash.substring(1));
@@ -234,6 +239,7 @@ export function useWindowMode(): WindowModeState {
         presentationParam = hashParams.get('presentation');
         speakerNotesParam = hashParams.get('speakerNotes');
         projectWindowParam = hashParams.get('projectWindow');
+        nearbySyncParam = hashParams.get('nearbySync');
       }
 
       if (noteIdParam) {
@@ -319,6 +325,11 @@ export function useWindowMode(): WindowModeState {
         setProjectWindowMode(true);
         setProjectWindowId(projectWindowParam);
       }
+
+      if (nearbySyncParam === 'true') {
+        console.log('[App] Enabling nearby sync mode from URL parameter');
+        setNearbySyncMode(true);
+      }
     } catch (error: unknown) {
       console.error(
         '[App] Error parsing URL parameters:',
@@ -348,6 +359,7 @@ export function useWindowMode(): WindowModeState {
     speakerNotesNoteId,
     projectWindowMode,
     projectWindowId,
+    nearbySyncMode,
     initialNoteId,
     initialHeadingId,
     initialFolderId,

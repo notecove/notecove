@@ -3,6 +3,7 @@ export type PeerSyncItemType = 'note' | 'task' | 'folder' | 'project';
 export interface PeerSyncSession {
   sendMessage(data: Uint8Array): Promise<void>;
   onMessage(handler: (data: Uint8Array) => void): void;
+  onClose(handler: () => void): void;
   close(): void;
 }
 
@@ -58,6 +59,103 @@ export interface SyncCompleteMessage {
   itemCount: number;
 }
 
+// ---- Catalog record types (step 4.5: DB record exchange) ----
+
+export interface CatalogProjectState {
+  id: string;
+  name: string;
+  color: string;
+  isTerminal: boolean;
+  sortOrder: number;
+}
+
+export interface CatalogProjectType {
+  id: string;
+  name: string;
+  icon: string | null;
+  sortOrder: number;
+}
+
+export type CatalogRecord =
+  | {
+      itemType: 'note';
+      id: string;
+      sdKey: string;
+      title: string;
+      folderId: string | null;
+      created: number;
+      modified: number;
+      deleted: boolean;
+      pinned: boolean;
+      contentPreview: string | null;
+      contentText: string | null;
+      listPosition: string | null;
+      folderListPosition: string | null;
+      headingsJson: string | null;
+    }
+  | {
+      itemType: 'task';
+      id: string; // = notes.id = tasks.note_id
+      sdKey: string;
+      title: string;
+      folderId: string | null;
+      created: number;
+      modified: number;
+      deleted: boolean;
+      pinned: boolean;
+      contentPreview: string | null;
+      contentText: string | null;
+      listPosition: string | null;
+      folderListPosition: string | null;
+      headingsJson: string | null;
+      projectId: string;
+      stateId: string;
+      priority: number;
+      typeId: string | null;
+      typeIdsJson: string | null;
+      parentTaskId: string | null;
+      position: string | null;
+      taskListPosition: string | null;
+      taskFolderListPosition: string | null;
+      assigneeId: string | null;
+      taskCreated: number;
+      taskModified: number;
+    }
+  | {
+      itemType: 'project';
+      id: string;
+      sdKey: string;
+      name: string;
+      slugPrefix: string;
+      description: string | null;
+      defaultFolderId: string | null;
+      deleted: boolean;
+      purged: boolean;
+      created: number;
+      modified: number;
+      sortOrder: number;
+      states: CatalogProjectState[];
+      types: CatalogProjectType[];
+    }
+  | {
+      itemType: 'folder';
+      id: string;
+      sdKey: string;
+      name: string;
+      parentId: string | null;
+      order: number;
+      deleted: boolean;
+    };
+
+export interface RecordEntryMessage {
+  type: 'record_entry';
+  record: CatalogRecord;
+}
+
+export interface RecordsDoneMessage {
+  type: 'records_done';
+}
+
 export type PeerMessage =
   | HandshakeMessage
   | ApprovalResponseMessage
@@ -66,7 +164,21 @@ export type PeerMessage =
   | StateVectorResponseMessage
   | StateVectorsDoneMessage
   | UpdateDataMessage
-  | SyncCompleteMessage;
+  | SyncCompleteMessage
+  | RecordEntryMessage
+  | RecordsDoneMessage;
+
+// ---- Discovery types ----
+
+export interface DiscoveredPeer {
+  id: string;
+  displayName: string;
+}
+
+export type PeerSyncProgress =
+  | { type: 'handshaking' }
+  | { type: 'exchangingLogs' }
+  | { type: 'syncing'; candidateCount: number };
 
 // ---- Supporting types ----
 
@@ -139,7 +251,10 @@ export interface PeerSyncDependencies {
     remoteStateVector: Uint8Array
   ): Promise<MissingUpdate[]>;
   applyUpdate(update: ReceivedUpdate): Promise<void>;
+  getCatalogRecords(sdKeys: string[]): Promise<CatalogRecord[]>;
+  upsertRecord(record: CatalogRecord): Promise<void>;
   requestApproval(peer: PeerInfo): Promise<boolean>;
+  onProgress?: (progress: PeerSyncProgress) => void;
   onSessionComplete?: (session: SyncSessionRecord) => void;
 }
 

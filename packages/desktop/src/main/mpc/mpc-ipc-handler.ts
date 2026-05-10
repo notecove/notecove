@@ -6,6 +6,7 @@ import {
   PeerSyncProtocol,
   type PeerSyncDependencies,
   type ActivityItem,
+  type CatalogRecord,
   type TrustedPeer,
   type MissingUpdate,
   type ReceivedUpdate,
@@ -13,6 +14,8 @@ import {
   generateBase32Id,
 } from '@notecove/shared';
 import { MCPeerSyncSession } from './mc-peer-sync-session';
+import { getCatalogRecords, upsertRecord } from './mpc-catalog-store';
+import type { NearbySyncState } from '../ipc/contract';
 import { TrustedPeersRepository } from '../database/trusted-peers-repository';
 import { PeerPendingUpdatesRepository } from '../database/peer-pending-updates-repository';
 
@@ -30,6 +33,9 @@ export class MpcIpcHandler {
   private readonly peerPendingUpdates: PeerPendingUpdatesRepository;
   private protocol: PeerSyncProtocol | null = null;
   private isSyncing = false;
+
+  /** Active discovery session for the Sync Nearby UI flow */
+  private discoverySession: MCPeerSyncSession | null = null;
 
   private readonly pendingApprovals = new Map<string, (approved: boolean) => void>();
 
@@ -65,6 +71,48 @@ export class MpcIpcHandler {
       await this.trustedPeers.remove(instanceId);
     });
 
+    // Discovery flow (Sync Nearby UI)
+    ipcMain.handle('mpc:startDiscovery', () => {
+      this.discoverySession?.close();
+      this.discoverySession = new MCPeerSyncSession(this.deps.hostname);
+      this.broadcastNearbyState({ status: 'discovering' });
+
+      this.discoverySession.startDiscovery({
+        onPeerFound: (peerId: string) => {
+          console.log('[MPC] IPC: onPeerFound ->', peerId);
+          this.deps.broadcastToAll('mpc:peerDiscovered', peerId, peerId);
+        },
+        onPeerLost: (peerId: string) => {
+          console.log('[MPC] IPC: onPeerLost ->', peerId);
+          this.deps.broadcastToAll('mpc:peerLost', peerId);
+        },
+        onConnected: (peerId: string) => {
+          console.log('[MPC] IPC: onConnected ->', peerId, '— broadcasting connecting + starting protocol');
+          this.broadcastNearbyState({ status: 'connecting', peerName: peerId });
+          const session = this.discoverySession;
+          if (!session) {
+            console.warn('[MPC] IPC: onConnected — discoverySession is null, aborting protocol');
+            return;
+          }
+          this.runDiscoveryProtocol(session, peerId).catch((err: unknown) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            console.error('[MPC] IPC: runDiscoveryProtocol failed:', msg);
+            this.broadcastNearbyState({ status: 'failed', error: msg });
+          });
+        },
+      });
+    });
+
+    ipcMain.handle('mpc:invitePeer', (_event, peerId: string) => {
+      this.discoverySession?.invitePeer(peerId);
+    });
+
+    ipcMain.handle('mpc:cancelDiscovery', () => {
+      this.discoverySession?.close();
+      this.discoverySession = null;
+      this.broadcastNearbyState({ status: 'idle' });
+    });
+
     ipcMain.on('mpc:approvalResponse', (_event, peerId: string, approved: boolean) => {
       const resolver = this.pendingApprovals.get(peerId);
       if (resolver) {
@@ -72,6 +120,35 @@ export class MpcIpcHandler {
         resolver(approved);
       }
     });
+
+    // Test-mode mock helpers (only available when TEST_MPC_MOCK=1)
+    if (process.env['TEST_MPC_MOCK'] === '1') {
+      ipcMain.handle('mpc:testMockPeerFound', (_event, peerId: string, displayName: string) => {
+        this.deps.broadcastToAll('mpc:peerDiscovered', peerId, displayName);
+      });
+
+      ipcMain.handle(
+        'mpc:testMockConnectAndSync',
+        (_event, peerName: string, itemsExchanged: number) => {
+          const states: NearbySyncState[] = [
+            { status: 'connecting', peerName },
+            { status: 'handshaking', peerName },
+            { status: 'exchangingLogs', peerName },
+            { status: 'syncing', peerName, candidateCount: itemsExchanged },
+            { status: 'done', peerName, itemsExchanged },
+          ];
+          let i = 0;
+          const fire = (): void => {
+            if (i < states.length) {
+              this.broadcastNearbyState(states[i]!);
+              i++;
+              setTimeout(fire, 30);
+            }
+          };
+          fire();
+        }
+      );
+    }
   }
 
   unregister(): void {
@@ -80,11 +157,55 @@ export class MpcIpcHandler {
     ipcMain.removeHandler('mpc:stopSync');
     ipcMain.removeHandler('mpc:getTrustedPeers');
     ipcMain.removeHandler('mpc:removeTrustedPeer');
+    ipcMain.removeHandler('mpc:startDiscovery');
+    ipcMain.removeHandler('mpc:invitePeer');
+    ipcMain.removeHandler('mpc:cancelDiscovery');
+    if (process.env['TEST_MPC_MOCK'] === '1') {
+      ipcMain.removeHandler('mpc:testMockPeerFound');
+      ipcMain.removeHandler('mpc:testMockConnectAndSync');
+    }
     ipcMain.removeAllListeners('mpc:approvalResponse');
+  }
+
+  private broadcastNearbyState(state: NearbySyncState): void {
+    console.log('[MPC] broadcastNearbyState:', JSON.stringify(state));
+    this.deps.broadcastToAll('mpc:nearbyStateChanged', state);
   }
 
   private setSyncStatus(isSyncing: boolean): void {
     this.deps.broadcastToAll('mpc:syncStatusChanged', isSyncing);
+  }
+
+  private async runDiscoveryProtocol(session: MCPeerSyncSession, peerName: string): Promise<void> {
+    console.log('[MPC] runDiscoveryProtocol: fetching SD keys');
+    const deps = this.buildStaticPeerSyncDeps();
+    const localSdKeys = await this.fetchLocalSdKeys();
+    console.log('[MPC] runDiscoveryProtocol: localSdKeys=', localSdKeys, 'starting protocol with', peerName);
+    const protocol = new PeerSyncProtocol({
+      ...deps,
+      localSdKeys,
+      onProgress: (progress) => {
+        console.log('[MPC] protocol onProgress:', progress.type);
+        switch (progress.type) {
+          case 'handshaking':
+            this.broadcastNearbyState({ status: 'handshaking', peerName });
+            break;
+          case 'exchangingLogs':
+            this.broadcastNearbyState({ status: 'exchangingLogs', peerName });
+            break;
+          case 'syncing':
+            this.broadcastNearbyState({ status: 'syncing', peerName, candidateCount: progress.candidateCount });
+            break;
+        }
+      },
+      onSessionComplete: (record) => {
+        console.log('[MPC] protocol onSessionComplete: itemsExchanged=', record.itemsExchanged, 'errors=', record.errors);
+        this.discoverySession = null;
+        this.broadcastNearbyState({ status: 'done', peerName, itemsExchanged: record.itemsExchanged });
+      },
+    });
+
+    await protocol.run(session);
   }
 
   private async fetchLocalSdKeys(): Promise<string[]> {
@@ -110,6 +231,29 @@ export class MpcIpcHandler {
       const session = new MCPeerSyncSession(this.deps.hostname);
       try {
         await session.start();
+        if (!this.protocol) {
+          session.close();
+          break;
+        }
+        const peerName = session.connectedPeerName ?? 'Unknown';
+        mutableDeps.onProgress = (progress) => {
+          console.log('[MPC] protocol onProgress:', progress.type);
+          switch (progress.type) {
+            case 'handshaking':
+              this.broadcastNearbyState({ status: 'handshaking', peerName });
+              break;
+            case 'exchangingLogs':
+              this.broadcastNearbyState({ status: 'exchangingLogs', peerName });
+              break;
+            case 'syncing':
+              this.broadcastNearbyState({ status: 'syncing', peerName, candidateCount: progress.candidateCount });
+              break;
+          }
+        };
+        mutableDeps.onSessionComplete = (record) => {
+          console.log('[MPC] protocol onSessionComplete: itemsExchanged=', record.itemsExchanged, 'errors=', record.errors);
+          this.broadcastNearbyState({ status: 'done', peerName, itemsExchanged: record.itemsExchanged });
+        };
         await this.protocol.run(session);
       } catch (err) {
         console.error('[MPC] Session error:', err);
@@ -226,6 +370,12 @@ export class MpcIpcHandler {
         });
         await crdtManager.applyPeerUpdateIfLoaded(update.itemId, update.updateData);
       },
+
+      getCatalogRecords: (sdKeys: string[]): Promise<CatalogRecord[]> =>
+        getCatalogRecords(adapter, sdKeys),
+
+      upsertRecord: (record: CatalogRecord): Promise<void> =>
+        upsertRecord(adapter, record),
 
       requestApproval: (peer: PeerInfo): Promise<boolean> => {
         return new Promise<boolean>((resolve) => {

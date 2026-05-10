@@ -5,6 +5,7 @@ import Foundation
 protocol PeerSyncSession: AnyObject, Sendable {
     func sendMessage(_ data: Data) async throws
     func onMessage(_ handler: @escaping @Sendable (Data) -> Void)
+    func onClose(_ handler: @escaping @Sendable () -> Void)
     func close()
     var closed: Bool { get }
 }
@@ -129,6 +130,8 @@ struct PeerSyncDependencies: Sendable {
     let getStateVector: @Sendable (String, String) async throws -> Data?
     let computeMissingUpdates: @Sendable (String, String, Data) async throws -> [MissingUpdate]
     let applyUpdate: @Sendable (ReceivedUpdate) async throws -> Void
+    let getCatalogRecords: @Sendable ([String]) async throws -> [CatalogRecord]
+    let upsertRecord: @Sendable (CatalogRecord) async throws -> Void
     let requestApproval: @Sendable (PeerInfo) async -> Bool
     let onSessionComplete: (@Sendable (SyncSessionRecord) -> Void)?
     let onProgress: (@Sendable (PeerSyncProgress) -> Void)?
@@ -144,6 +147,8 @@ struct PeerSyncDependencies: Sendable {
         getStateVector: @escaping @Sendable (String, String) async throws -> Data?,
         computeMissingUpdates: @escaping @Sendable (String, String, Data) async throws -> [MissingUpdate],
         applyUpdate: @escaping @Sendable (ReceivedUpdate) async throws -> Void,
+        getCatalogRecords: @escaping @Sendable ([String]) async throws -> [CatalogRecord],
+        upsertRecord: @escaping @Sendable (CatalogRecord) async throws -> Void,
         requestApproval: @escaping @Sendable (PeerInfo) async -> Bool,
         onSessionComplete: (@Sendable (SyncSessionRecord) -> Void)? = nil,
         onProgress: (@Sendable (PeerSyncProgress) -> Void)? = nil
@@ -158,6 +163,8 @@ struct PeerSyncDependencies: Sendable {
         self.getStateVector = getStateVector
         self.computeMissingUpdates = computeMissingUpdates
         self.applyUpdate = applyUpdate
+        self.getCatalogRecords = getCatalogRecords
+        self.upsertRecord = upsertRecord
         self.requestApproval = requestApproval
         self.onSessionComplete = onSessionComplete
         self.onProgress = onProgress
@@ -171,10 +178,104 @@ enum PeerMessageType: String, Codable {
     case approvalResponse = "approval_response"
     case activityEntry = "activity_entry"
     case activityEnd = "activity_end"
+    case recordEntry = "record_entry"
+    case recordsDone = "records_done"
     case stateVectorResponse = "state_vector_response"
     case stateVectorsDone = "state_vectors_done"
     case updateData = "update_data"
     case syncComplete = "sync_complete"
+}
+
+// MARK: - Catalog Record Types (Step 4.5)
+
+struct CatalogProjectState: Codable, Sendable {
+    let id: String
+    let name: String
+    let color: String
+    let isTerminal: Bool
+    let sortOrder: Int
+}
+
+struct CatalogProjectType: Codable, Sendable {
+    let id: String
+    let name: String
+    let icon: String?
+    let sortOrder: Int
+}
+
+enum CatalogRecord: Sendable {
+    struct NotePayload: Codable, Sendable {
+        let id: String; let sdKey: String; let title: String
+        let folderId: String?; let created: Int64; let modified: Int64
+        let deleted: Bool; let pinned: Bool
+        let contentPreview: String?; let contentText: String?
+        let listPosition: String?; let folderListPosition: String?; let headingsJson: String?
+    }
+    struct TaskPayload: Codable, Sendable {
+        let id: String; let sdKey: String; let title: String
+        let folderId: String?; let created: Int64; let modified: Int64
+        let deleted: Bool; let pinned: Bool
+        let contentPreview: String?; let contentText: String?
+        let listPosition: String?; let folderListPosition: String?; let headingsJson: String?
+        let projectId: String; let stateId: String; let priority: Int
+        let typeId: String?; let typeIdsJson: String?
+        let parentTaskId: String?; let position: String?
+        let taskListPosition: String?; let taskFolderListPosition: String?
+        let assigneeId: String?; let taskCreated: Int64; let taskModified: Int64
+    }
+    struct FolderPayload: Codable, Sendable {
+        let id: String; let sdKey: String; let name: String
+        let parentId: String?; let order: Int; let deleted: Bool
+    }
+    struct ProjectPayload: Codable, Sendable {
+        let id: String; let sdKey: String; let name: String
+        let slugPrefix: String; let description: String?; let defaultFolderId: String?
+        let deleted: Bool; let purged: Bool
+        let created: Int64; let modified: Int64; let sortOrder: Int
+        let states: [CatalogProjectState]; let types: [CatalogProjectType]
+    }
+
+    case note(NotePayload)
+    case task(TaskPayload)
+    case folder(FolderPayload)
+    case project(ProjectPayload)
+}
+
+extension CatalogRecord: Codable {
+    private enum TypeKey: String, CodingKey { case itemType }
+
+    init(from decoder: Decoder) throws {
+        let typeContainer = try decoder.container(keyedBy: TypeKey.self)
+        let itemType = try typeContainer.decode(String.self, forKey: .itemType)
+        switch itemType {
+        case "note":    self = .note(try NotePayload(from: decoder))
+        case "task":    self = .task(try TaskPayload(from: decoder))
+        case "folder":  self = .folder(try FolderPayload(from: decoder))
+        case "project": self = .project(try ProjectPayload(from: decoder))
+        default: throw DecodingError.dataCorruptedError(
+            forKey: .itemType, in: typeContainer,
+            debugDescription: "Unknown itemType: \(itemType)"
+        )
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var typeContainer = encoder.container(keyedBy: TypeKey.self)
+        switch self {
+        case .note(let p):
+            try typeContainer.encode("note", forKey: .itemType)
+            try p.encode(to: encoder)
+        case .task(let p):
+            try typeContainer.encode("task", forKey: .itemType)
+            try p.encode(to: encoder)
+        case .folder(let p):
+            try typeContainer.encode("folder", forKey: .itemType)
+            try p.encode(to: encoder)
+        case .project(let p):
+            try typeContainer.encode("project", forKey: .itemType)
+            try p.encode(to: encoder)
+        }
+    }
 }
 
 struct HandshakeMessage: Codable {
@@ -222,8 +323,18 @@ struct UpdateDataMessage: Codable {
     let updateData: String  // base64
 }
 
+struct RecordEntryMessage: Codable {
+    let type: PeerMessageType
+    let record: CatalogRecord
+}
+
+struct RecordsDoneMessage: Codable {
+    let type: PeerMessageType
+}
+
 struct SyncCompleteMessage: Codable {
     let type: PeerMessageType
+    let itemCount: Int
 }
 
 // MARK: - Encoding Helpers

@@ -12,6 +12,7 @@ export interface MPCNativeAddon {
   startBrowsing(sessionId: number): void;
   stopAll(sessionId: number): void;
   sendData(sessionId: number, peerId: string, data: Buffer): void;
+  invitePeer(sessionId: number, peerId: string): void;
   setCallbacks(sessionId: number, callbacks: MPCCallbacks): void;
   destroy(sessionId: number): void;
 }

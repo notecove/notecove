@@ -55,6 +55,7 @@ import {
 } from './components/StorageInspector';
 import { AboutWindow } from './components/AboutWindow';
 import { SyncStatusPanel } from './components/SyncStatusPanel';
+import { SyncNearbyPanel } from './components/SyncNearbyPanel/SyncNearbyPanel';
 import { PrintPreviewWindow } from './components/PrintPreview';
 import { PresentationWindow, SpeakerNotesWindow } from './components/Presentation';
 import { ImportDialog } from './components/ImportDialog';
@@ -113,6 +114,7 @@ function App(): React.ReactElement | null {
     speakerNotesNoteId,
     projectWindowMode,
     projectWindowId,
+    nearbySyncMode,
     initialNoteId,
     initialHeadingId,
     initialFolderId,
@@ -342,6 +344,7 @@ function App(): React.ReactElement | null {
     // Only check in the main window (skip special windows)
     if (
       syncStatusMode ||
+      nearbySyncMode ||
       noteInfoMode ||
       storageInspectorMode ||
       sdPickerMode ||
@@ -388,6 +391,7 @@ function App(): React.ReactElement | null {
     };
   }, [
     syncStatusMode,
+    nearbySyncMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -415,6 +419,7 @@ function App(): React.ReactElement | null {
     // Only in the main window
     if (
       syncStatusMode ||
+      nearbySyncMode ||
       noteInfoMode ||
       storageInspectorMode ||
       sdPickerMode ||
@@ -461,6 +466,7 @@ function App(): React.ReactElement | null {
     };
   }, [
     syncStatusMode,
+    nearbySyncMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -474,6 +480,7 @@ function App(): React.ReactElement | null {
   useEffect(() => {
     if (
       syncStatusMode ||
+      nearbySyncMode ||
       noteInfoMode ||
       storageInspectorMode ||
       sdPickerMode ||
@@ -504,6 +511,7 @@ function App(): React.ReactElement | null {
     return cleanup;
   }, [
     syncStatusMode,
+    nearbySyncMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -554,6 +562,7 @@ function App(): React.ReactElement | null {
       panelSizesLoaded &&
       !hasSignaledReady.current &&
       !syncStatusMode &&
+      !nearbySyncMode &&
       !noteInfoMode &&
       !storageInspectorMode &&
       !sdPickerMode &&
@@ -567,6 +576,7 @@ function App(): React.ReactElement | null {
   }, [
     panelSizesLoaded,
     syncStatusMode,
+    nearbySyncMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -598,6 +608,25 @@ function App(): React.ReactElement | null {
               window.close();
             }}
           />
+        </Box>
+      </ThemeProvider>
+    );
+  }
+
+  // Render sync nearby window (standalone window for peer-to-peer sync)
+  if (nearbySyncMode) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            height: '100vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          <SyncNearbyPanel />
         </Box>
       </ThemeProvider>
     );

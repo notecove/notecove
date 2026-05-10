@@ -1,11 +1,13 @@
 import Foundation
+import os.log
 
-private let activityLookbackMs: Int64 = 30 * 24 * 60 * 60 * 1000
+private let syncLog = OSLog(subsystem: "com.notecove", category: "PeerSync")
 
 /// Async message queue backed by a continuation list.
 private actor MessageQueue {
     private var messages: [Data] = []
-    private var waiters: [CheckedContinuation<Data, Never>] = []
+    private var waiters: [CheckedContinuation<Data?, Never>] = []
+    private var isClosed = false
 
     func push(_ data: Data) {
         if let waiter = waiters.first {
@@ -16,13 +18,21 @@ private actor MessageQueue {
         }
     }
 
-    func receive() async -> Data {
-        if !messages.isEmpty {
-            return messages.removeFirst()
-        }
-        return await withCheckedContinuation { continuation in
+    func close() {
+        isClosed = true
+        for waiter in waiters { waiter.resume(returning: nil) }
+        waiters.removeAll()
+    }
+
+    func receive() async throws -> Data {
+        if isClosed && messages.isEmpty { throw PeerSyncError.sessionClosed }
+        if !messages.isEmpty { return messages.removeFirst() }
+        guard let data = await withCheckedContinuation({ continuation in
             waiters.append(continuation)
+        }) else {
+            throw PeerSyncError.sessionClosed
         }
+        return data
     }
 }
 
@@ -48,6 +58,7 @@ actor PeerSyncCoordinator {
             let record = try await runProtocol(session: session, startedAt: startedAt)
             return .success(record)
         } catch {
+            os_log("[PeerSync] run failed: %{public}@", log: syncLog, type: .error, String(describing: error))
             return .failure(error)
         }
     }
@@ -55,14 +66,19 @@ actor PeerSyncCoordinator {
     // MARK: - Protocol Steps
 
     private func runProtocol(session: any PeerSyncSession, startedAt: Date) async throws -> SyncSessionRecord {
+        os_log("[PeerSync] runProtocol start", log: syncLog, type: .debug)
         let queue = MessageQueue()
         session.onMessage { data in
             Task { await queue.push(data) }
+        }
+        session.onClose {
+            Task { await queue.close() }
         }
 
         deps.onProgress?(PeerSyncProgress.handshaking)
 
         // Step 1: Handshake (send simultaneously)
+        os_log("[PeerSync] step1: sending handshake", log: syncLog, type: .debug)
         let handshake = HandshakeMessage(
             type: .handshake,
             instanceId: deps.instanceId,
@@ -72,9 +88,11 @@ actor PeerSyncCoordinator {
         )
         try await session.sendMessage(PeerMessageEncoding.encode(handshake))
 
+        os_log("[PeerSync] step1: handshake sent, waiting for peer", log: syncLog, type: .debug)
         // Receive peer handshake
-        let peerHandshakeData = await queue.receive()
+        let peerHandshakeData = try await queue.receive()
         let peerHandshake = try PeerMessageEncoding.decode(HandshakeMessage.self, from: peerHandshakeData)
+        os_log("[PeerSync] step1: received peer handshake from %{public}@", log: syncLog, type: .debug, peerHandshake.hostname)
 
         // Step 2: SD key intersection
         let sharedSdKeys = deps.localSdKeys.filter { peerHandshake.sdKeys.contains($0) }
@@ -83,6 +101,7 @@ actor PeerSyncCoordinator {
         }
 
         // Step 3: Trust check + approval
+        os_log("[PeerSync] step3: checking trust for %{public}@", log: syncLog, type: .debug, peerHandshake.instanceId)
         let existingPeer = try await deps.trustedPeers.findByInstanceId(peerHandshake.instanceId)
         let peerInfo = PeerInfo(
             instanceId: peerHandshake.instanceId,
@@ -97,12 +116,15 @@ actor PeerSyncCoordinator {
             localApproved = await deps.requestApproval(peerInfo)
         }
 
+        os_log("[PeerSync] step3: localApproved=%{public}d, sending approval", log: syncLog, type: .debug, localApproved ? 1 : 0)
         let approvalMsg = ApprovalResponseMessage(type: .approvalResponse, approved: localApproved)
         try await session.sendMessage(PeerMessageEncoding.encode(approvalMsg))
+        os_log("[PeerSync] step3: approval sent, waiting for peer approval", log: syncLog, type: .debug)
 
         // Receive peer approval
-        let peerApprovalData = await queue.receive()
+        let peerApprovalData = try await queue.receive()
         let peerApproval = try PeerMessageEncoding.decode(ApprovalResponseMessage.self, from: peerApprovalData)
+        os_log("[PeerSync] step3: peerApproved=%{public}d", log: syncLog, type: .debug, peerApproval.approved ? 1 : 0)
 
         guard localApproved && peerApproval.approved else {
             throw PeerSyncError.declined
@@ -120,10 +142,10 @@ actor PeerSyncCoordinator {
         }
 
         deps.onProgress?(PeerSyncProgress.exchangingLogs)
+        os_log("[PeerSync] step4: starting activity exchange", log: syncLog, type: .debug)
 
-        // Step 4: Activity log exchange
-        let sinceMs = Int64(Date().timeIntervalSince1970 * 1000) - activityLookbackMs
-        let localItems = try await deps.getRecentItems(sharedSdKeys, sinceMs)
+        // Step 4: Full item catalog exchange (no time filter)
+        let localItems = try await deps.getRecentItems(sharedSdKeys, 0)
 
         for item in localItems {
             let entryMsg = ActivityEntryMessage(
@@ -141,7 +163,7 @@ actor PeerSyncCoordinator {
         // Receive peer activity
         var peerItems: [ActivityItem] = []
         while true {
-            let msgData = await queue.receive()
+            let msgData = try await queue.receive()
             let msgType = try PeerMessageEncoding.decodeType(from: msgData)
             if msgType == .activityEnd { break }
             guard msgType == .activityEntry else { throw PeerSyncError.unexpectedMessage }
@@ -154,25 +176,55 @@ actor PeerSyncCoordinator {
             ))
         }
 
+        os_log("[PeerSync] step4: sent %{public}d items, received %{public}d from peer", log: syncLog, type: .debug, localItems.count, peerItems.count)
+        // Step 4.5: Full DB record catalog exchange (both sides send simultaneously)
+        os_log("[PeerSync] step4.5: fetching catalog records", log: syncLog, type: .debug)
+        let localCatalog = try await deps.getCatalogRecords(sharedSdKeys)
+        for record in localCatalog {
+            let recordMsg = RecordEntryMessage(type: .recordEntry, record: record)
+            try await session.sendMessage(PeerMessageEncoding.encode(recordMsg))
+        }
+        let recordsDoneMsg = RecordsDoneMessage(type: .recordsDone)
+        try await session.sendMessage(PeerMessageEncoding.encode(recordsDoneMsg))
+
+        while true {
+            let msgData = try await queue.receive()
+            let msgType = try PeerMessageEncoding.decodeType(from: msgData)
+            if msgType == .recordsDone { break }
+            guard msgType == .recordEntry else { throw PeerSyncError.unexpectedMessage }
+            let entryMsg = try PeerMessageEncoding.decode(RecordEntryMessage.self, from: msgData)
+            try await deps.upsertRecord(entryMsg.record)
+        }
+
         // Step 5: Candidate diff (items where either side is newer or only one side has it)
         var candidateMap: [String: (itemType: String, itemId: String)] = [:]
         let localMap = Dictionary(localItems.map { ($0.itemId, $0) }, uniquingKeysWith: { a, _ in a })
         let peerMap = Dictionary(peerItems.map { ($0.itemId, $0) }, uniquingKeysWith: { a, _ in a })
 
+        // Mirror TypeScript: add item if local doesn't have it OR local timestamp <= peer timestamp
         for (itemId, peerItem) in peerMap {
             if let local = localMap[itemId] {
-                if peerItem.lastModified > local.lastModified {
+                if local.lastModified <= peerItem.lastModified {
                     candidateMap[itemId] = (itemType: peerItem.itemType, itemId: itemId)
                 }
             } else {
                 candidateMap[itemId] = (itemType: peerItem.itemType, itemId: itemId)
             }
         }
-        for (itemId, localItem) in localMap where peerMap[itemId] == nil {
-            candidateMap[itemId] = (itemType: localItem.itemType, itemId: itemId)
+        // Add items where local is newer or equal (local might have updates peer is missing)
+        for (itemId, localItem) in localMap {
+            if let peer = peerMap[itemId] {
+                if peer.lastModified <= localItem.lastModified {
+                    candidateMap[itemId] = (itemType: localItem.itemType, itemId: itemId)
+                }
+            } else {
+                candidateMap[itemId] = (itemType: localItem.itemType, itemId: itemId)
+            }
         }
 
+        os_log("[PeerSync] step4.5: sent %{public}d catalog records, done receiving peer catalog", log: syncLog, type: .debug, localCatalog.count)
         deps.onProgress?(PeerSyncProgress.syncing(candidateCount: candidateMap.count))
+        os_log("[PeerSync] step5: %{public}d candidates", log: syncLog, type: .debug, candidateMap.count)
 
         // Step 6: State vector exchange (send ours, receive theirs)
         for (_, candidate) in candidateMap {
@@ -192,41 +244,56 @@ actor PeerSyncCoordinator {
         // Receive peer state vectors
         var peerStateVectors: [(itemType: String, itemId: String, sv: Data)] = []
         while true {
-            let msgData = await queue.receive()
+            let msgData = try await queue.receive()
             let msgType = try PeerMessageEncoding.decodeType(from: msgData)
             if msgType == .stateVectorsDone { break }
-            guard msgType == .stateVectorResponse else { throw PeerSyncError.unexpectedMessage }
+            guard msgType == .stateVectorResponse else {
+                os_log("[PeerSync] step6: unexpected type %{public}@", log: syncLog, type: .error, msgType.rawValue)
+                throw PeerSyncError.unexpectedMessage
+            }
             let svMsg = try PeerMessageEncoding.decode(StateVectorResponseMessage.self, from: msgData)
             let sv = try PeerMessageEncoding.base64Decode(svMsg.stateVector)
             peerStateVectors.append((itemType: svMsg.itemType, itemId: svMsg.itemId, sv: sv))
         }
 
-        // Step 7: Missing update transfer
-        // Send updates peer is missing
-        for peerSV in peerStateVectors {
-            let missingUpdates = try await deps.computeMissingUpdates(peerSV.itemType, peerSV.itemId, peerSV.sv)
+        os_log("[PeerSync] step7: starting update transfer", log: syncLog, type: .debug)
+        // Step 7: Missing update transfer — send to peer what they're missing.
+        // Build a lookup from peer state vectors. If peer has no state vector for an item
+        // they have nothing — use empty Data so we send our full state.
+        let peerSVMap: [String: Data] = Dictionary(
+            peerStateVectors.map { ("\($0.itemType):\($0.itemId)", $0.sv) },
+            uniquingKeysWith: { a, _ in a }
+        )
+        var updatesSentCount = 0
+        for (_, candidate) in candidateMap {
+            let peerSV = peerSVMap["\(candidate.itemType):\(candidate.itemId)"] ?? Data()
+            let missingUpdates = try await deps.computeMissingUpdates(candidate.itemType, candidate.itemId, peerSV)
             for update in missingUpdates {
                 let updateMsg = UpdateDataMessage(
                     type: .updateData,
-                    itemType: peerSV.itemType,
-                    itemId: peerSV.itemId,
+                    itemType: candidate.itemType,
+                    itemId: candidate.itemId,
                     senderInstanceId: update.senderInstanceId,
                     senderSequence: update.senderSequence,
                     updateData: PeerMessageEncoding.base64Encode(update.updateData)
                 )
                 try await session.sendMessage(PeerMessageEncoding.encode(updateMsg))
+                updatesSentCount += 1
             }
         }
-        let completeMsg = SyncCompleteMessage(type: .syncComplete)
+        let completeMsg = SyncCompleteMessage(type: .syncComplete, itemCount: updatesSentCount)
         try await session.sendMessage(PeerMessageEncoding.encode(completeMsg))
 
         // Receive updates we're missing + apply them
         var itemsExchanged = 0
         while true {
-            let msgData = await queue.receive()
+            let msgData = try await queue.receive()
             let msgType = try PeerMessageEncoding.decodeType(from: msgData)
             if msgType == .syncComplete { break }
-            guard msgType == .updateData else { throw PeerSyncError.unexpectedMessage }
+            guard msgType == .updateData else {
+                os_log("[PeerSync] step7: unexpected type %{public}@", log: syncLog, type: .error, msgType.rawValue)
+                throw PeerSyncError.unexpectedMessage
+            }
             let updateMsg = try PeerMessageEncoding.decode(UpdateDataMessage.self, from: msgData)
             let updateData = try PeerMessageEncoding.base64Decode(updateMsg.updateData)
             let received = ReceivedUpdate(
@@ -252,6 +319,7 @@ actor PeerSyncCoordinator {
         if recentSessions.count > ringBufferCapacity {
             recentSessions = Array(recentSessions.prefix(ringBufferCapacity))
         }
+        os_log("[PeerSync] complete: %{public}d items exchanged with %{public}@", log: syncLog, type: .debug, itemsExchanged, peerHandshake.hostname)
         deps.onSessionComplete?(record)
         return record
     }

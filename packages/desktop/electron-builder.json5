@@ -172,7 +172,14 @@
     "gatekeeperAssess": false,
     "entitlements": "build/entitlements.mac.plist",
     "entitlementsInherit": "build/entitlements.mac.plist",
-    "notarize": true
+    "notarize": true,
+    // Required for MultipeerConnectivity (Nearby Sync) on macOS 12+
+    // NSBonjourServices declares the service type so the OS grants local-network access.
+    // NSLocalNetworkUsageDescription provides the system prompt copy.
+    "extendInfo": {
+      "NSLocalNetworkUsageDescription": "NoteCove uses the local network to sync notes and tasks directly with nearby devices over Wi-Fi or Bluetooth.",
+      "NSBonjourServices": ["_notecove-sync._tcp"]
+    }
   },
   "dmg": {
     // Use the rounded-corner icon for DMG — macOS does not squircle-clip icons

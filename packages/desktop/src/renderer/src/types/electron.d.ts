@@ -8,6 +8,7 @@
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
+import type { NearbySyncState } from '../../../main/ipc/contract';
 import type {
   PollingGroupStoredSettings,
   PollingGroupStatus,
@@ -1707,6 +1708,16 @@ declare global {
           callback: (peerId: string, hostname: string, sharedSdKeys: string[]) => Promise<boolean>
         ) => () => void;
         onSyncStatusChanged: (callback: (isSyncing: boolean) => void) => () => void;
+        // Discovery flow (Sync Nearby UI)
+        startDiscovery: () => Promise<void>;
+        invitePeer: (peerId: string) => Promise<void>;
+        cancelDiscovery: () => Promise<void>;
+        onPeerDiscovered: (callback: (peerId: string, displayName: string) => void) => () => void;
+        onPeerLost: (callback: (peerId: string) => void) => () => void;
+        onNearbyStateChanged: (callback: (state: NearbySyncState) => void) => () => void;
+        // Test-mode mock helpers
+        testMockPeerFound: (peerId: string, displayName: string) => Promise<void>;
+        testMockConnectAndSync: (peerName: string, itemsExchanged: number) => Promise<void>;
       };
     };
   }

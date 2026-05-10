@@ -234,6 +234,17 @@ extension DatabaseManager {
             """)
         }
 
+        migrator.registerMigration("v35_folder_list_position") { db in
+            let noteCols = try db.columns(in: "notes").map(\.name)
+            if !noteCols.contains("folder_list_position") {
+                try db.execute(sql: "ALTER TABLE notes ADD COLUMN folder_list_position TEXT")
+            }
+            let taskCols = try db.columns(in: "tasks").map(\.name)
+            if !taskCols.contains("folder_list_position") {
+                try db.execute(sql: "ALTER TABLE tasks ADD COLUMN folder_list_position TEXT")
+            }
+        }
+
         migrator.registerMigration("v32_tasks_fts_triggers") { db in
             // Backfill tasks_fts from existing task records (tasks are notes with isTask=true
             // in the CRDT, but the SQL join is: tasks.note_id = notes.id)

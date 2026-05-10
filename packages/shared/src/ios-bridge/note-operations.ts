@@ -259,6 +259,29 @@ export function applyMultipleLogFiles(
 }
 
 /**
+ * Get the Yjs state vector for an open note, base64-encoded.
+ * Used by the MPC peer sync protocol to compute what the remote peer is missing.
+ */
+export function getNoteStateVector(noteId: string): string {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) throw new Error(`Note ${noteId} is not open`);
+  const sv = Y.encodeStateVector(noteDoc.doc);
+  return uint8ArrayToBase64(sv);
+}
+
+/**
+ * Compute the Yjs update containing all ops not present in the remote state vector.
+ * Returns base64-encoded update, or empty string if nothing to send.
+ */
+export function getMissingNoteUpdates(noteId: string, remoteStateVectorBase64: string): string {
+  const noteDoc = openNotes.get(noteId);
+  if (!noteDoc) throw new Error(`Note ${noteId} is not open`);
+  const remoteStateVector = base64ToUint8Array(remoteStateVectorBase64);
+  const missing = Y.encodeStateAsUpdate(noteDoc.doc, remoteStateVector);
+  return uint8ArrayToBase64(missing);
+}
+
+/**
  * Get the document state as base64.
  */
 export function getDocumentState(noteId: string): string {

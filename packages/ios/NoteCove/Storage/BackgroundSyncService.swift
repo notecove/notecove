@@ -1041,6 +1041,95 @@ final class BackgroundSyncService: ObservableObject {
         }
     }
 
+    /// After a nearby sync, apply all peer_pending_updates to the local CRDT and DB
+    /// for items that exist on disk. CRDT deltas received during step 7 are authoritative
+    /// (they represent the merged state the desktop had), so applying them immediately
+    /// prevents stale DB state before iCloud delivers the canonical log files.
+    /// Items not yet on disk are skipped — catalog exchange already provided their metadata.
+    func applyAllPeerPendingUpdates() async {
+        let groups: [PeerPendingGroup]
+        do {
+            groups = try dbManager.getAllPeerPendingGroups()
+        } catch {
+            print("[BackgroundSyncService] applyAllPeerPendingUpdates: failed to fetch groups: \(error)")
+            return
+        }
+
+        var seen = Set<String>()
+        var items: [(itemId: String, itemType: String)] = []
+        for group in groups {
+            let key = "\(group.itemType):\(group.itemId)"
+            if seen.insert(key).inserted {
+                items.append((group.itemId, group.itemType))
+            }
+        }
+
+        guard !items.isEmpty else { return }
+        NSLog("[BackgroundSyncService] applyAllPeerPendingUpdates: processing %d item(s)", items.count)
+
+        var applied = 0
+        for (itemId, itemType) in items {
+            guard itemType == "note" || itemType == "task" else { continue }
+
+            do {
+                let updates = try dbManager.fetchPendingUpdates(itemId: itemId, itemType: itemType)
+                guard !updates.isEmpty else { continue }
+                let updateData = updates.map { $0.updateData }
+
+                guard let noteRow = try? dbManager.fetchNote(id: itemId) else { continue }
+                let sdId = noteRow.sdId
+                guard let sdURL = await crdtManager.resolveSDURL(sdId: sdId) else { continue }
+
+                if itemType == "task" {
+                    let result = try await crdtManager.loadTaskInfo(taskId: itemId, sdURL: sdURL, pendingUpdates: updateData)
+                    var task = NCTask(from: result.taskInfo, sdId: sdId)
+                    if let projectId = result.taskInfo.projectId {
+                        let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
+                        if let project = projectRecords.first(where: { $0.id == projectId }) {
+                            var existingIds = (try? dbManager.getTasks(projectId: projectId))?.map { $0.id } ?? []
+                            if !existingIds.contains(itemId) { existingIds.append(itemId) }
+                            if let slug = await crdtManager.computeTaskSlug(taskId: itemId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
+                                task.slugShort = slug.short
+                                task.slugFull = slug.full
+                            }
+                        }
+                    }
+                    try dbManager.saveTask(task, contentText: result.contentText)
+                } else {
+                    let noteResult = try await crdtManager.loadNoteInfo(
+                        noteId: itemId, sdURL: sdURL, sdId: sdId,
+                        saveSnapshot: false, saveFilesystemSnapshot: false,
+                        keepOpen: false, pendingUpdates: updateData
+                    )
+                    let noteInfo = noteResult.noteInfo
+                    let record = NoteRecord(
+                        id: noteInfo.id,
+                        title: noteInfo.title,
+                        sdId: sdId,
+                        folderId: noteInfo.folderId,
+                        created: Int64(noteInfo.createdAt.timeIntervalSince1970 * 1000),
+                        modified: Int64(noteInfo.modifiedAt.timeIntervalSince1970 * 1000),
+                        deleted: noteInfo.deleted,
+                        pinned: noteInfo.pinned,
+                        contentPreview: noteInfo.preview,
+                        contentText: noteInfo.preview,
+                        headingsJson: noteInfo.headingsJson
+                    )
+                    try dbManager.upsertNote(record)
+                }
+                applied += 1
+            } catch CRDTError.fileNotFound(_) {
+                // Item not on disk yet — skip, catalog exchange already provided its metadata
+            } catch {
+                print("[BackgroundSyncService] applyAllPeerPendingUpdates: failed for \(itemType)/\(itemId): \(error)")
+            }
+
+            await Task.yield()
+        }
+
+        NSLog("[BackgroundSyncService] applyAllPeerPendingUpdates: applied %d of %d item(s)", applied, items.count)
+    }
+
     /// Sweep peer_pending_updates at startup using stored DB vector clocks.
     /// Cleans up rows that are already covered by the last-synced vector clock for each item,
     /// without loading any CRDT docs. Non-fatal.

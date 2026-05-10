@@ -44,6 +44,7 @@ export interface MenuDependencies {
     noteId?: string;
     minimal?: boolean;
     syncStatus?: boolean;
+    nearbySync?: boolean;
     noteInfo?: boolean;
     storageInspector?: boolean;
     sdPicker?: boolean;
@@ -557,6 +558,13 @@ export function createMenu(deps: MenuDependencies): void {
     {
       label: 'Tools',
       submenu: [
+        {
+          label: 'Sync Nearby',
+          click: () => {
+            createWindow({ nearbySync: true });
+          },
+        },
+        { type: 'separator' as const },
         {
           id: 'view-history',
           label: 'View History',

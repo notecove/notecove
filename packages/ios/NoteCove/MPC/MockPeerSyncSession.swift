@@ -6,6 +6,7 @@ import Foundation
 /// Messages sent on one are delivered to the other's handler asynchronously.
 final class MockPeerSyncSession: PeerSyncSession, @unchecked Sendable {
     private var handler: (@Sendable (Data) -> Void)?
+    private var closeHandlers: [@Sendable () -> Void] = []
     private weak var peer: MockPeerSyncSession?
     private(set) var closed = false
     private let lock = NSLock()
@@ -22,6 +23,10 @@ final class MockPeerSyncSession: PeerSyncSession, @unchecked Sendable {
         lock.withLock { self.handler = handler }
     }
 
+    func onClose(_ handler: @escaping @Sendable () -> Void) {
+        lock.withLock { closeHandlers.append(handler) }
+    }
+
     func sendMessage(_ data: Data) async throws {
         let isClosed = lock.withLock { closed }
         if isClosed { throw PeerSyncError.sessionClosed }
@@ -33,7 +38,14 @@ final class MockPeerSyncSession: PeerSyncSession, @unchecked Sendable {
     }
 
     func close() {
-        lock.withLock { closed = true }
+        let handlers: [@Sendable () -> Void] = lock.withLock {
+            guard !closed else { return [] }
+            closed = true
+            let h = closeHandlers
+            closeHandlers = []
+            return h
+        }
+        handlers.forEach { $0() }
     }
 }
 
@@ -89,6 +101,10 @@ final class MockDiscoverySession: PeerDiscoverySession, @unchecked Sendable {
 
     func onMessage(_ handler: @escaping @Sendable (Data) -> Void) {
         inner.onMessage(handler)
+    }
+
+    func onClose(_ handler: @escaping @Sendable () -> Void) {
+        inner.onClose(handler)
     }
 
     func sendMessage(_ data: Data) async throws {

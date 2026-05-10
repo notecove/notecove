@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import UIKit
+import GRDB
 
 /// Observable manager for nearby sync state.
 /// Drives NearbySyncSettingsView and mediates between UI and PeerSyncCoordinator.
@@ -27,6 +28,7 @@ final class NearbySyncManager: ObservableObject {
     private var currentDiscovery: (any PeerDiscoverySession)?
     private var connectedPeerName: String = ""
     private var timeoutTask: Task<Void, Never>?
+    private var isProtocolRunning = false
     private let discoveryTimeout: Duration
     private let makeDiscoverySession: @MainActor (String) -> any PeerDiscoverySession
 
@@ -76,16 +78,18 @@ final class NearbySyncManager: ObservableObject {
             },
             onConnected: { [weak self] peerName in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
+                    guard let self, !self.isProtocolRunning else { return }
                     switch self.syncState {
                     case .discovering:
                         // Inbound connection — the other device invited us
                         self.cancelTimeout()
                         self.connectedPeerName = peerName
                         self.syncState = .connecting(peerName: peerName)
+                        self.isProtocolRunning = true
                         Task { await self.runSyncProtocol() }
                     case .connecting:
                         // We invited someone and they accepted
+                        self.isProtocolRunning = true
                         Task { await self.runSyncProtocol() }
                     default:
                         break
@@ -144,6 +148,7 @@ final class NearbySyncManager: ObservableObject {
     // MARK: - Private
 
     private func runSyncProtocol() async {
+        defer { isProtocolRunning = false }
         guard let session = currentDiscovery else { return }
         let peerName = connectedPeerName
 
@@ -156,6 +161,9 @@ final class NearbySyncManager: ObservableObject {
         switch result {
         case .success(let record):
             syncState = .done(peerName: record.peerHostname, itemsExchanged: record.itemsExchanged)
+            Task {
+                await BackgroundSyncService.shared.applyAllPeerPendingUpdates()
+            }
         case .failure(let error):
             if case .awaitingApproval = syncState {
                 // User was shown approval — error means declined or interrupted during approval
@@ -175,10 +183,87 @@ final class NearbySyncManager: ObservableObject {
             localSdKeys: localSdKeys(),
             trustedPeers: DatabaseTrustedPeersPort(),
             peerPendingUpdates: DatabasePeerPendingUpdatesPort(),
-            getRecentItems: { _, _ in [] },
-            getStateVector: { _, _ -> Data? in nil },
-            computeMissingUpdates: { _, _, _ in [] },
-            applyUpdate: { _ in },
+            getRecentItems: { sdKeys, _ in
+                // Full catalog — no time filter
+                let pool = await MainActor.run { DatabaseManager.shared.pool }
+                return (try? await pool.read { db in
+                    let placeholders = sdKeys.map { _ in "?" }.joined(separator: ", ")
+                    let rows = try Row.fetchAll(db, sql: """
+                        SELECT n.id, n.sd_id, n.modified,
+                               CASE WHEN t.note_id IS NOT NULL THEN 1 ELSE 0 END AS is_task
+                        FROM notes n
+                        LEFT JOIN tasks t ON t.note_id = n.id
+                        WHERE n.sd_id IN (\(placeholders))
+                          AND n.deleted = 0
+                        ORDER BY n.modified DESC
+                    """, arguments: StatementArguments(sdKeys))
+                    return rows.map { row in
+                        ActivityItem(
+                            itemType: (row["is_task"] as Int64?) == 1 ? "task" : "note",
+                            itemId: row["id"],
+                            lastModified: row["modified"],
+                            sdKey: row["sd_id"]
+                        )
+                    }
+                }) ?? []
+            },
+            getStateVector: { itemType, itemId in
+                guard itemType == "note" || itemType == "task" else { return nil }
+                let pool = await MainActor.run { DatabaseManager.shared.pool }
+                guard let sdId = try? await pool.read({ db in
+                    try String.fetchOne(db, sql: "SELECT sd_id FROM notes WHERE id = ?", arguments: [itemId])
+                }) else { return nil }
+                guard let sdURL = await CRDTManager.shared.resolveSDURL(sdId: sdId) else { return nil }
+                guard (try? await CRDTManager.shared.loadNoteWithCaching(noteId: itemId, sdURL: sdURL, sdId: sdId)) != nil else {
+                    return nil
+                }
+                let svBase64 = await CRDTManager.shared.getNoteStateVector(noteId: itemId)
+                await CRDTManager.shared.closeNote(noteId: itemId)
+                guard let svBase64 = svBase64, let svData = Data(base64Encoded: svBase64) else { return nil }
+                return svData
+            },
+            computeMissingUpdates: { itemType, itemId, remoteStateVector in
+                guard itemType == "note" || itemType == "task" else { return [] }
+                let pool = await MainActor.run { DatabaseManager.shared.pool }
+                guard let sdId = try? await pool.read({ db in
+                    try String.fetchOne(db, sql: "SELECT sd_id FROM notes WHERE id = ?", arguments: [itemId])
+                }) else { return [] }
+                guard let sdURL = await CRDTManager.shared.resolveSDURL(sdId: sdId) else { return [] }
+                guard (try? await CRDTManager.shared.loadNoteWithCaching(noteId: itemId, sdURL: sdURL, sdId: sdId)) != nil else {
+                    return []
+                }
+                let remoteSVBase64 = remoteStateVector.base64EncodedString()
+                let missingBase64 = await CRDTManager.shared.getMissingNoteUpdates(noteId: itemId, remoteStateVectorBase64: remoteSVBase64)
+                await CRDTManager.shared.closeNote(noteId: itemId)
+                guard let missingBase64 = missingBase64,
+                      let missingData = Data(base64Encoded: missingBase64),
+                      missingData.count > 2 else { return [] }
+                return [MissingUpdate(senderInstanceId: instanceId, senderSequence: 0, updateData: missingData)]
+            },
+            applyUpdate: { update in
+                guard update.itemType == "note" || update.itemType == "task" else { return }
+                let record = PeerPendingUpdateRecord(
+                    id: Base32IdGenerator.generate(),
+                    itemId: update.itemId,
+                    itemType: update.itemType,
+                    senderInstanceId: update.senderInstanceId,
+                    senderSequence: update.senderSequence,
+                    updateData: update.updateData,
+                    receivedAt: Int64(Date().timeIntervalSince1970 * 1000)
+                )
+                try? await MainActor.run { try DatabaseManager.shared.insertPeerPendingUpdate(record: record) }
+                // If the note is currently open in the bridge, apply immediately
+                if await CRDTManager.shared.isNoteOpen(noteId: update.itemId) {
+                    let updateBase64 = update.updateData.base64EncodedString()
+                    await CRDTManager.shared.applyNoteUpdateToBridge(noteId: update.itemId, updateBase64: updateBase64)
+                }
+            },
+            getCatalogRecords: { sdKeys in
+                try await DatabaseManager.shared.getCatalogRecords(sdKeys: sdKeys)
+            },
+            upsertRecord: { record in
+                try await DatabaseManager.shared.upsertPeerCatalogRecord(record)
+            },
             requestApproval: { [weak self] (info: PeerInfo) async -> Bool in
                 guard let self else { return false }
                 return await withCheckedContinuation { continuation in
@@ -209,7 +294,7 @@ final class NearbySyncManager: ObservableObject {
 
     private func localSdKeys() -> [String] {
         (try? DatabaseManager.shared.pool.read { db in
-            try StorageDirRecord.fetchAll(db).compactMap(\.uuid)
+            try StorageDirRecord.fetchAll(db).map(\.id)
         }) ?? []
     }
 
@@ -264,6 +349,15 @@ private struct DatabaseTrustedPeersPort: TrustedPeersPort {
 
 private struct DatabasePeerPendingUpdatesPort: PeerPendingUpdatesPort {
     func insert(_ update: ReceivedUpdate) async throws {
-        // Placeholder — will be implemented in Phase E when CRDT integration is ready
+        let record = PeerPendingUpdateRecord(
+            id: Base32IdGenerator.generate(),
+            itemId: update.itemId,
+            itemType: update.itemType,
+            senderInstanceId: update.senderInstanceId,
+            senderSequence: update.senderSequence,
+            updateData: update.updateData,
+            receivedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        try await MainActor.run { try DatabaseManager.shared.insertPeerPendingUpdate(record: record) }
     }
 }

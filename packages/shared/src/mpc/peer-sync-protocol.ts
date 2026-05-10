@@ -5,7 +5,6 @@ import {
   type ReceivedUpdate,
   type SyncSessionRecord,
   type PeerSyncDependencies,
-  ACTIVITY_LOOKBACK_MS,
 } from './types.js';
 import { encodePeerMessage, decodePeerMessage, encodeBytes, decodeBytes } from './encoding.js';
 
@@ -13,7 +12,8 @@ const RING_BUFFER_SIZE = 5;
 
 class MessageQueue {
   private readonly queue: PeerMessage[] = [];
-  private readonly waiters: Array<(msg: PeerMessage) => void> = [];
+  private readonly waiters: Array<(msg: PeerMessage | null) => void> = [];
+  private closeError: Error | null = null;
 
   push(msg: PeerMessage): void {
     const waiter = this.waiters.shift();
@@ -24,11 +24,27 @@ class MessageQueue {
     }
   }
 
+  close(): void {
+    this.closeError = new Error('Session closed');
+    while (this.waiters.length > 0) {
+      this.waiters.shift()!(null);
+    }
+  }
+
   receive(): Promise<PeerMessage> {
+    if (this.closeError && this.queue.length === 0) {
+      return Promise.reject(this.closeError);
+    }
     const queued = this.queue.shift();
     if (queued) return Promise.resolve(queued);
-    return new Promise((resolve) => {
-      this.waiters.push(resolve);
+    return new Promise((resolve, reject) => {
+      this.waiters.push((msg) => {
+        if (msg === null) {
+          reject(this.closeError ?? new Error('Session closed'));
+        } else {
+          resolve(msg);
+        }
+      });
     });
   }
 }
@@ -56,6 +72,7 @@ export class PeerSyncProtocol {
   async run(session: PeerSyncSession): Promise<void> {
     const queue = new MessageQueue();
     session.onMessage((data) => queue.push(decodePeerMessage(data)));
+    session.onClose(() => queue.close());
 
     const errors: string[] = [];
     let peerInstanceId = '';
@@ -64,6 +81,7 @@ export class PeerSyncProtocol {
 
     try {
       // Step 1: Handshake (both sides send simultaneously)
+      console.log('[MPC proto] sending handshake, localSdKeys=', this.deps.localSdKeys);
       await session.sendMessage(
         encodePeerMessage({
           type: 'handshake',
@@ -73,25 +91,34 @@ export class PeerSyncProtocol {
           appVersion: this.deps.appVersion,
         })
       );
+      console.log('[MPC proto] handshake sent, waiting for remote handshake…');
 
       const remoteHS = await receiveExpected(queue, 'handshake');
       peerInstanceId = remoteHS.instanceId;
       peerHostname = remoteHS.hostname;
+      console.log('[MPC proto] received remote handshake from', remoteHS.hostname, 'sdKeys=', remoteHS.sdKeys);
 
       // Step 2: SD key intersection
       const sharedSdKeys = this.deps.localSdKeys.filter((k) => remoteHS.sdKeys.includes(k));
+      console.log('[MPC proto] sharedSdKeys=', sharedSdKeys);
       if (sharedSdKeys.length === 0) {
+        console.log('[MPC proto] no shared SD keys — closing');
         session.close();
         return;
       }
 
+      this.deps.onProgress?.({ type: 'handshaking' });
+
       // Step 3: Trust check and approval
+      console.log('[MPC proto] checking trust for', remoteHS.instanceId);
       const existingTrust = await this.deps.trustedPeers.findByInstanceId(remoteHS.instanceId);
       let localApproved: boolean;
 
       if (existingTrust) {
+        console.log('[MPC proto] peer already trusted');
         localApproved = true;
       } else {
+        console.log('[MPC proto] unknown peer — requesting approval');
         localApproved = await this.deps.requestApproval({
           instanceId: remoteHS.instanceId,
           hostname: remoteHS.hostname,
@@ -100,13 +127,17 @@ export class PeerSyncProtocol {
         });
       }
 
+      console.log('[MPC proto] localApproved=', localApproved, '— sending approval_response');
       await session.sendMessage(
         encodePeerMessage({ type: 'approval_response', approved: localApproved })
       );
 
+      console.log('[MPC proto] waiting for remote approval_response…');
       const remoteApproval = await receiveExpected(queue, 'approval_response');
+      console.log('[MPC proto] remoteApproval=', remoteApproval.approved);
 
       if (!localApproved || !remoteApproval.approved) {
+        console.log('[MPC proto] approval denied (local=%s remote=%s) — closing', localApproved, remoteApproval.approved);
         session.close();
         return;
       }
@@ -121,9 +152,10 @@ export class PeerSyncProtocol {
         });
       }
 
-      // Step 4: Activity log exchange (both sides send simultaneously)
-      const sinceMs = Date.now() - ACTIVITY_LOOKBACK_MS;
-      const localItems = await this.deps.getRecentItems(sharedSdKeys, sinceMs);
+      this.deps.onProgress?.({ type: 'exchangingLogs' });
+
+      // Step 4: Full item catalog exchange (both sides send simultaneously)
+      const localItems = await this.deps.getRecentItems(sharedSdKeys, 0);
 
       for (const item of localItems) {
         await session.sendMessage(
@@ -150,6 +182,19 @@ export class PeerSyncProtocol {
         });
       }
 
+      // Step 4.5: Full DB record catalog exchange — both sides send simultaneously
+      const localCatalog = await this.deps.getCatalogRecords(sharedSdKeys);
+      for (const record of localCatalog) {
+        await session.sendMessage(encodePeerMessage({ type: 'record_entry', record }));
+      }
+      await session.sendMessage(encodePeerMessage({ type: 'records_done' }));
+
+      while (true) {
+        const msg = await receiveExpected(queue, 'record_entry', 'records_done');
+        if (msg.type === 'records_done') break;
+        await this.deps.upsertRecord(msg.record);
+      }
+
       // Step 5: Candidate diffing
       const localItemMap = new Map<string, ActivityItem>(
         localItems.map((i) => [`${i.itemType}:${i.itemId}`, i])
@@ -161,17 +206,19 @@ export class PeerSyncProtocol {
       const candidateKeys = new Set<string>();
       for (const [key, remoteItem] of remoteItemMap) {
         const local = localItemMap.get(key);
-        if (!local || local.lastModified < remoteItem.lastModified) candidateKeys.add(key);
+        if (!local || local.lastModified <= remoteItem.lastModified) candidateKeys.add(key);
       }
       for (const [key, localItem] of localItemMap) {
         const remote = remoteItemMap.get(key);
-        if (!remote || remote.lastModified < localItem.lastModified) candidateKeys.add(key);
+        if (!remote || remote.lastModified <= localItem.lastModified) candidateKeys.add(key);
       }
 
       const parsedCandidates = [...candidateKeys].map((key) => {
         const [itemType, itemId] = key.split(':') as [string, string];
         return { itemType: itemType as ActivityItem['itemType'], itemId };
       });
+
+      this.deps.onProgress?.({ type: 'syncing', candidateCount: parsedCandidates.length });
 
       // Step 6: State vector exchange — send ours, then receive theirs
       for (const { itemType, itemId } of parsedCandidates) {
@@ -197,10 +244,10 @@ export class PeerSyncProtocol {
       }
 
       // Step 7: Missing update transfer — send to remote what they're missing; receive what we're missing
+      // If remote has no state vector for an item, treat it as empty (they have nothing — send everything).
       const updatesSent: ReceivedUpdate[] = [];
       for (const { itemType, itemId } of parsedCandidates) {
-        const remoteSv = remoteStateVectors.get(`${itemType}:${itemId}`);
-        if (!remoteSv) continue; // remote doesn't have this item's state vector; skip
+        const remoteSv = remoteStateVectors.get(`${itemType}:${itemId}`) ?? new Uint8Array(0);
         const missing = await this.deps.computeMissingUpdates(itemType, itemId, remoteSv);
         for (const update of missing) {
           await session.sendMessage(

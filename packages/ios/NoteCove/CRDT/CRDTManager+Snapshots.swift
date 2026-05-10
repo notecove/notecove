@@ -607,6 +607,12 @@ extension CRDTManager {
     ///   - saveFilesystemSnapshot: If true, also saves a filesystem snapshot (default true). Set false during fullSync when snapshots already exist on disk.
     /// - Returns: NoteInfoResult with metadata and vector clock
     func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool, saveFilesystemSnapshot: Bool = true, keepOpen: Bool = false) async throws -> NoteInfoResult {
+        return try await loadNoteInfo(noteId: noteId, sdURL: sdURL, sdId: sdId, saveSnapshot: saveSnapshot, saveFilesystemSnapshot: saveFilesystemSnapshot, keepOpen: keepOpen, pendingUpdates: [])
+    }
+
+    /// Load note info applying additional CRDT updates on top of disk state.
+    /// `pendingUpdates` are Yjs update payloads applied after loading all cached/disk log files.
+    func loadNoteInfo(noteId: String, sdURL: URL, sdId: String, saveSnapshot: Bool, saveFilesystemSnapshot: Bool = true, keepOpen: Bool = false, pendingUpdates: [Data]) async throws -> NoteInfoResult {
         NSLog("[CRDTManager] loadNoteInfo(%@): starting...", noteId)
         guard isInitialized, let bridge = bridge else {
             NSLog("[CRDTManager] loadNoteInfo(%@): bridge not initialized!", noteId)
@@ -616,6 +622,16 @@ extension CRDTManager {
         // Use shared 3-tier cache loading (DB cache → FS snapshot → incremental logs)
         _ = try await loadNoteWithCaching(noteId: noteId, sdURL: sdURL, sdId: sdId)
         print("[CRDTManager] loadNoteInfo(\(noteId)): note loaded, extracting metadata...")
+
+        // Apply any peer pending updates on top of disk state (e.g. from nearby sync before iCloud delivers files)
+        for updateData in pendingUpdates {
+            let base64 = updateData.base64EncodedString()
+            bridge.invokeMethod("applyUpdate", withArguments: [noteId, base64])
+            if let exception = jsContext?.exception {
+                print("[CRDTManager] loadNoteInfo(\(noteId)): error applying pending update: \(exception)")
+                jsContext?.exception = nil
+            }
+        }
 
         // Extract metadata using the bridge
         guard let result = bridge.invokeMethod("extractNoteMetadata", withArguments: [noteId]) else {

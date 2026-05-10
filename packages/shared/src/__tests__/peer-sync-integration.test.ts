@@ -3,7 +3,7 @@
  * Verifies bidirectional update exchange and peer_pending_updates storage.
  */
 import { PeerSyncProtocol, MockPeerSyncSession } from '../mpc/index.js';
-import type { PeerSyncDependencies, ActivityItem, ReceivedUpdate } from '../mpc/types.js';
+import type { PeerSyncDependencies, ActivityItem, ReceivedUpdate, CatalogRecord } from '../mpc/types.js';
 
 describe('PeerSyncProtocol integration: two in-process instances', () => {
   it('exchanges updates bidirectionally and stores in peer_pending_updates', async () => {
@@ -35,6 +35,8 @@ describe('PeerSyncProtocol integration: two in-process instances', () => {
       applyUpdate: jest.fn().mockImplementation(async (u: ReceivedUpdate) => {
         appliedByA.push(u);
       }),
+      getCatalogRecords: jest.fn().mockResolvedValue([] as CatalogRecord[]),
+      upsertRecord: jest.fn().mockResolvedValue(undefined),
       requestApproval: jest.fn().mockResolvedValue(true),
     };
 
@@ -68,6 +70,8 @@ describe('PeerSyncProtocol integration: two in-process instances', () => {
       applyUpdate: jest.fn().mockImplementation(async (u: ReceivedUpdate) => {
         appliedByB.push(u);
       }),
+      getCatalogRecords: jest.fn().mockResolvedValue([] as CatalogRecord[]),
+      upsertRecord: jest.fn().mockResolvedValue(undefined),
       requestApproval: jest.fn().mockResolvedValue(true),
     };
 

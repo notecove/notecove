@@ -14,10 +14,15 @@ final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
     private var messageHandler: (@Sendable (Data) -> Void)?
+    private var messageBuffer: [Data] = []
+    private var closeHandlers: [@Sendable () -> Void] = []
     private var connectedPeer: MCPeerID?
     private var onConnectedHandler: (@Sendable (String) -> Void)?
     private var onPeerFoundHandler: (@Sendable (DiscoveredPeer) -> Void)?
     private var onPeerLostHandler: (@Sendable (String) -> Void)?
+    /// Peers discovered by the browser, keyed by displayName.
+    /// MCPeerID uses object identity, so we must pass the exact instance from foundPeer:withDiscoveryInfo:.
+    private var discoveredPeers: [String: MCPeerID] = [:]
 
     private(set) var closed = false
     private let lock = NSLock()
@@ -28,11 +33,22 @@ final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate
     }
 
     func onMessage(_ handler: @escaping @Sendable (Data) -> Void) {
-        lock.withLock { messageHandler = handler }
+        let buffered: [Data] = lock.withLock {
+            messageHandler = handler
+            let b = messageBuffer
+            messageBuffer = []
+            return b
+        }
+        for data in buffered { handler(data) }
+    }
+
+    func onClose(_ handler: @escaping @Sendable () -> Void) {
+        lock.withLock { closeHandlers.append(handler) }
     }
 
     func close() {
-        lock.withLock {
+        let handlers: [@Sendable () -> Void] = lock.withLock {
+            guard !closed else { return [] }
             closed = true
             advertiser?.stopAdvertisingPeer()
             browser?.stopBrowsingForPeers()
@@ -40,7 +56,13 @@ final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate
             advertiser = nil
             browser = nil
             mcSession = nil
+            discoveredPeers.removeAll()
+            messageBuffer.removeAll()
+            let h = closeHandlers
+            closeHandlers = []
+            return h
         }
+        handlers.forEach { $0() }
     }
 
     func sendMessage(_ data: Data) async throws {
@@ -86,12 +108,9 @@ final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate
 
     func invitePeer(id: String) {
         guard let session = lock.withLock({ mcSession }),
-              let br = lock.withLock({ browser }) else { return }
-        // Find the discovered MCPeerID matching the given id (displayName)
-        // MCPeerID equality is by identity, so we match by displayName
-        let foundPeer = session.connectedPeers.first { $0.displayName == id }
-            ?? MCPeerID(displayName: id)  // fallback: create by name (MPC will match by session)
-        br.invitePeer(foundPeer, to: session, withContext: nil, timeout: 30)
+              let br = lock.withLock({ browser }),
+              let peer = lock.withLock({ discoveredPeers[id] }) else { return }
+        br.invitePeer(peer, to: session, withContext: nil, timeout: 30)
     }
 
     func stopBrowsing() {
@@ -120,7 +139,11 @@ final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate
     }
 
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        let handler = lock.withLock { messageHandler }
+        let handler: (@Sendable (Data) -> Void)? = lock.withLock {
+            if let h = messageHandler { return h }
+            messageBuffer.append(data)
+            return nil
+        }
         handler?(data)
     }
 
@@ -131,8 +154,13 @@ final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate
     // MARK: - MCNearbyServiceAdvertiserDelegate
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        lock.withLock { connectedPeer = peerID }
-        invitationHandler(true, lock.withLock { mcSession })
+        let (accept, session) = lock.withLock { () -> (Bool, MCSession?) in
+            // Reject duplicate invitations while already connected or closed.
+            guard connectedPeer == nil, !closed else { return (false, nil) }
+            connectedPeer = peerID
+            return (true, mcSession)
+        }
+        invitationHandler(accept, accept ? session : nil)
     }
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
@@ -142,13 +170,14 @@ final class MCPeerSyncSession: NSObject, PeerDiscoverySession, MCSessionDelegate
     // MARK: - MCNearbyServiceBrowserDelegate
 
     func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
-        // Report discovered peer to manager — do NOT auto-invite
+        lock.withLock { discoveredPeers[peerID.displayName] = peerID }
         let peer = DiscoveredPeer(id: peerID.displayName, displayName: peerID.displayName)
         let handler = lock.withLock { onPeerFoundHandler }
         handler?(peer)
     }
 
     func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+        lock.withLock { discoveredPeers.removeValue(forKey: peerID.displayName) }
         let handler = lock.withLock { onPeerLostHandler }
         handler?(peerID.displayName)
     }

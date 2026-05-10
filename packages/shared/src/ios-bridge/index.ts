@@ -66,6 +66,8 @@ const bridge = {
   applyLogFileWithTracking: noteOperations.applyLogFileWithTracking,
   applyMultipleLogFiles: noteOperations.applyMultipleLogFiles,
   getDocumentState: noteOperations.getDocumentState,
+  getNoteStateVector: noteOperations.getNoteStateVector,
+  getMissingNoteUpdates: noteOperations.getMissingNoteUpdates,
   extractTitle: noteOperations.extractTitle,
   extractContent: noteOperations.extractContent,
   extractContentAsHTML: noteOperations.extractContentAsHTML,

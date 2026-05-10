@@ -12,6 +12,13 @@ struct PeerPendingGroup {
 // MARK: - peer_pending_updates Operations
 
 extension DatabaseManager {
+    /// Insert a received peer update into peer_pending_updates.
+    func insertPeerPendingUpdate(record: PeerPendingUpdateRecord) throws {
+        try pool.write { db in
+            try record.insert(db)
+        }
+    }
+
     /// Delete peer_pending_updates rows whose sender_sequence is <= the given threshold.
     /// Called after iCloud delivers a .crdtlog file — rows covered by the new vector clock
     /// are redundant and can be removed.
@@ -47,6 +54,22 @@ extension DatabaseManager {
                     senderInstanceId: $0["sender_instance_id"]
                 )
             }
+        }
+    }
+
+    /// Fetch all pending updates for an item, ordered by sender_sequence ASC.
+    /// Used by the post-nearby-sync sweep to apply CRDT deltas before iCloud delivers canonical files.
+    func fetchPendingUpdates(itemId: String, itemType: String) throws -> [PeerPendingUpdateRecord] {
+        try pool.read { db in
+            try PeerPendingUpdateRecord.fetchAll(
+                db,
+                sql: """
+                    SELECT * FROM peer_pending_updates
+                    WHERE item_id = ? AND item_type = ?
+                    ORDER BY sender_sequence ASC
+                """,
+                arguments: [itemId, itemType]
+            )
         }
     }
 }

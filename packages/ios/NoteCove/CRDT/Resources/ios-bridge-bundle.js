@@ -12382,6 +12382,19 @@ ${err2.toString()}`);
     }
     return totalApplied;
   }
+  function getNoteStateVector(noteId) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) throw new Error(`Note ${noteId} is not open`);
+    const sv = encodeStateVector(noteDoc.doc);
+    return uint8ArrayToBase64(sv);
+  }
+  function getMissingNoteUpdates(noteId, remoteStateVectorBase64) {
+    const noteDoc = openNotes.get(noteId);
+    if (!noteDoc) throw new Error(`Note ${noteId} is not open`);
+    const remoteStateVector = base64ToUint8Array(remoteStateVectorBase64);
+    const missing = encodeStateAsUpdate(noteDoc.doc, remoteStateVector);
+    return uint8ArrayToBase64(missing);
+  }
   function getDocumentState(noteId) {
     const noteDoc = openNotes.get(noteId);
     if (!noteDoc) {
@@ -16854,6 +16867,8 @@ ${err2.toString()}`);
     applyLogFileWithTracking,
     applyMultipleLogFiles,
     getDocumentState,
+    getNoteStateVector,
+    getMissingNoteUpdates,
     extractTitle,
     extractContent,
     extractContentAsHTML,

@@ -75,6 +75,22 @@ extension CRDTManager {
         bridge.invokeMethod("closeNote", withArguments: [noteId])
     }
 
+    /// Get the Yjs state vector for an open note, base64-encoded.
+    func getNoteStateVector(noteId: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getNoteStateVector", withArguments: [noteId]),
+              let sv = result.toString(), !sv.isEmpty, sv != "undefined" else { return nil }
+        return sv
+    }
+
+    /// Compute base64-encoded update containing all ops not in the remote state vector.
+    func getMissingNoteUpdates(noteId: String, remoteStateVectorBase64: String) -> String? {
+        guard isInitialized, let bridge = bridge else { return nil }
+        guard let result = bridge.invokeMethod("getMissingNoteUpdates", withArguments: [noteId, remoteStateVectorBase64]),
+              let update = result.toString(), !update.isEmpty, update != "undefined" else { return nil }
+        return update
+    }
+
     /// Get the full document state for an already-open note.
     /// Used by syncNote to push updates to the editor without a second full load.
     /// - Parameter noteId: The note ID (must be open via loadNoteInfo with keepOpen: true)

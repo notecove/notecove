@@ -43,6 +43,8 @@ func makeDeps(
     stateVector: Data? = nil,
     missingUpdates: [MissingUpdate] = [],
     applied: UnsafeMutablePointer<[ReceivedUpdate]>? = nil,
+    catalogRecords: [CatalogRecord] = [],
+    upserted: UnsafeMutablePointer<[CatalogRecord]>? = nil,
     requestApprovalResult: Bool = true
 ) -> PeerSyncDependencies {
     PeerSyncDependencies(
@@ -57,6 +59,10 @@ func makeDeps(
         computeMissingUpdates: { _, _, _ in missingUpdates },
         applyUpdate: { update in
             applied?.pointee.append(update)
+        },
+        getCatalogRecords: { _ in catalogRecords },
+        upsertRecord: { record in
+            upserted?.pointee.append(record)
         },
         requestApproval: { _ in requestApprovalResult }
     )
@@ -108,6 +114,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in nil },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { _ in approvalCalledA = true; return true }
         )
         let depsB = PeerSyncDependencies(
@@ -119,6 +127,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in nil },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { _ in approvalCalledB = true; return true }
         )
 
@@ -147,6 +157,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in nil },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { info in approvalCalledWith = info; return true }
         )
         let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-A"])
@@ -171,6 +183,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in nil },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { _ in approvalCalledA = true; return true }
         )
         let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-A"], trustedPeers: peersB)
@@ -200,6 +214,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in nil },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { _ in false }
         )
         let peersA = MockTrustedPeers()
@@ -227,6 +243,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in nil },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { _ in false }
         )
 
@@ -288,6 +306,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in Data([0x01]) },
             computeMissingUpdates: { _, _, _ in [] },
             applyUpdate: { u in lock.withLock { appliedUpdates.append(u) } },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { _ in true }
         )
         let depsB = PeerSyncDependencies(
@@ -299,6 +319,8 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             getStateVector: { _, _ in Data([0x01, 0x02]) },
             computeMissingUpdates: { _, _, _ in [MissingUpdate(senderInstanceId: "remote-instance", senderSequence: 1, updateData: remoteUpdate)] },
             applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
             requestApproval: { _ in true }
         )
 
@@ -310,5 +332,92 @@ final class PeerSyncCoordinatorTests: XCTestCase {
             u.senderInstanceId == "remote-instance" && u.senderSequence == 1 &&
             u.updateData == remoteUpdate
         }, "Local side should apply update from remote")
+    }
+
+    // MARK: - Catalog Record Exchange (Step 4.5)
+
+    func testUpsertsCatalogRecordsReceivedFromPeer() async throws {
+        let noteRecord = CatalogRecord.note(CatalogRecord.NotePayload(
+            id: "note-1", sdKey: "sd-A", title: "Hello", folderId: nil,
+            created: 1000, modified: 2000, deleted: false, pinned: false,
+            contentPreview: "p", contentText: "t",
+            listPosition: nil, folderListPosition: nil, headingsJson: nil
+        ))
+
+        var upsertedByA: [CatalogRecord] = []
+        let lock = NSLock()
+
+        let depsA = makeDeps(
+            localSdKeys: ["sd-A"],
+            upserted: withUnsafeMutablePointer(to: &upsertedByA, { $0 })
+        )
+        let depsB = makeDeps(
+            instanceId: "remote-instance",
+            localSdKeys: ["sd-A"],
+            catalogRecords: [noteRecord]
+        )
+
+        await runBothSides(depsA: depsA, depsB: depsB)
+        _ = lock  // suppress unused warning
+
+        XCTAssertEqual(upsertedByA.count, 1, "A should have upserted 1 catalog record from B")
+        if case let .note(p) = upsertedByA.first {
+            XCTAssertEqual(p.id, "note-1")
+            XCTAssertEqual(p.title, "Hello")
+        } else {
+            XCTFail("Expected a note record")
+        }
+    }
+
+    func testCatalogExchangeDoesNotHappenWhenNoSharedSDs() async throws {
+        var upsertCalledA = false
+
+        let depsA = PeerSyncDependencies(
+            instanceId: "local", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in upsertCalledA = true },
+            requestApproval: { _ in true }
+        )
+        let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-DIFFERENT"])
+
+        await runBothSides(depsA: depsA, depsB: depsB)
+
+        XCTAssertFalse(upsertCalledA, "upsertRecord should not be called when no shared SDs")
+    }
+
+    func testCatalogExchangeCalledWithSharedSdKeys() async throws {
+        var getCatalogCalledWithKeys: [String]?
+        let lock = NSLock()
+
+        let depsA = PeerSyncDependencies(
+            instanceId: "local", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A", "sd-B"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            getCatalogRecords: { keys in
+                lock.withLock { getCatalogCalledWithKeys = keys }
+                return []
+            },
+            upsertRecord: { _ in },
+            requestApproval: { _ in true }
+        )
+        // B only knows about sd-A (shared key between A and B)
+        let depsB = makeDeps(instanceId: "remote-instance", localSdKeys: ["sd-A", "sd-C"])
+
+        await runBothSides(depsA: depsA, depsB: depsB)
+
+        let keys = lock.withLock { getCatalogCalledWithKeys }
+        XCTAssertEqual(keys?.sorted(), ["sd-A"], "getCatalogRecords should be called with shared SD keys only")
     }
 }
