@@ -91,4 +91,7 @@ export const mpcApi = {
 
   testMockConnectAndSync: (peerName: string, itemsExchanged: number): Promise<void> =>
     ipcRenderer.invoke('mpc:testMockConnectAndSync', peerName, itemsExchanged) as Promise<void>,
+
+  testMockFireState: (state: NearbySyncState): Promise<void> =>
+    ipcRenderer.invoke('mpc:testMockFireState', state) as Promise<void>,
 };

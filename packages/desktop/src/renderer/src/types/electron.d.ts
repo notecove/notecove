@@ -1719,6 +1719,7 @@ declare global {
         // Test-mode mock helpers
         testMockPeerFound: (peerId: string, displayName: string) => Promise<void>;
         testMockConnectAndSync: (peerName: string, itemsExchanged: number) => Promise<void>;
+        testMockFireState: (state: NearbySyncState) => Promise<void>;
       };
     };
   }

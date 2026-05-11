@@ -104,4 +104,163 @@ test.describe('Sync Nearby window', () => {
       timeout: 5000,
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // Per-state text assertions (uses testMockFireState to step states one-at-a-time)
+  // ---------------------------------------------------------------------------
+
+  const PEER = "Alice's iPhone";
+
+  async function openAndFireState(
+    electronApp: ElectronApplication,
+    page: Page,
+    state: Parameters<typeof window.electronAPI.mpc.testMockFireState>[0]
+  ): Promise<Page> {
+    await waitForAppReady(page);
+    const syncWindow = await openSyncNearbyWindow(electronApp);
+    await expect(syncWindow.locator('[data-testid="sync-nearby-panel"]')).toBeVisible({
+      timeout: 10000,
+    });
+    await syncWindow.evaluate(
+      (s) => window.electronAPI.mpc.testMockFireState(s),
+      state as Record<string, unknown>
+    );
+    return syncWindow;
+  }
+
+  test('shows "Connecting to…" text for connecting state', async ({ electronApp, page }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'connecting',
+      peerName: PEER,
+    });
+    await expect(syncWindow.locator(`text="Connecting to ${PEER}…"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows "Handshaking with…" text for handshaking state', async ({ electronApp, page }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'handshaking',
+      peerName: PEER,
+    });
+    await expect(syncWindow.locator(`text="Handshaking with ${PEER}…"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows "Awaiting approval from…" text for awaitingApproval state', async ({
+    electronApp,
+    page,
+  }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'awaitingApproval',
+      peerName: PEER,
+    });
+    await expect(syncWindow.locator(`text="Awaiting approval from ${PEER}…"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows "Exchanging activity logs with…" text for exchangingLogs state', async ({
+    electronApp,
+    page,
+  }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'exchangingLogs',
+      peerName: PEER,
+    });
+    await expect(syncWindow.locator(`text="Exchanging activity logs with ${PEER}…"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows singular "Syncing 1 item with…" for candidateCount=1', async ({
+    electronApp,
+    page,
+  }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'syncing',
+      peerName: PEER,
+      candidateCount: 1,
+    });
+    await expect(syncWindow.locator(`text="Syncing 1 item with ${PEER}…"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows plural "Syncing N items with…" for candidateCount>1', async ({
+    electronApp,
+    page,
+  }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'syncing',
+      peerName: PEER,
+      candidateCount: 5,
+    });
+    await expect(syncWindow.locator(`text="Syncing 5 items with ${PEER}…"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows "Already up to date with…" when itemsExchanged=0', async ({ electronApp, page }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'done',
+      peerName: PEER,
+      itemsExchanged: 0,
+    });
+    await expect(syncWindow.locator(`text="Already up to date with ${PEER}"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows singular "Synced 1 item with…" when itemsExchanged=1', async ({
+    electronApp,
+    page,
+  }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'done',
+      peerName: PEER,
+      itemsExchanged: 1,
+    });
+    await expect(syncWindow.locator(`text="Synced 1 item with ${PEER}"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows plural "Synced N items with…" when itemsExchanged>1', async ({
+    electronApp,
+    page,
+  }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'done',
+      peerName: PEER,
+      itemsExchanged: 4,
+    });
+    await expect(syncWindow.locator(`text="Synced 4 items with ${PEER}"`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('shows error Alert and Try Again button for failed state', async ({ electronApp, page }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'failed',
+      error: 'Connection timed out',
+    });
+    await expect(syncWindow.locator('text="Connection timed out"')).toBeVisible({ timeout: 5000 });
+    await expect(syncWindow.locator('text="Try Again"')).toBeVisible({ timeout: 3000 });
+  });
+
+  test('cancel from in-progress state returns to idle', async ({ electronApp, page }) => {
+    const syncWindow = await openAndFireState(electronApp, page, {
+      status: 'connecting',
+      peerName: PEER,
+    });
+    await expect(syncWindow.locator(`text="Connecting to ${PEER}…"`)).toBeVisible({
+      timeout: 5000,
+    });
+    await syncWindow.locator('[data-testid="nearby-cancel-btn"]').click();
+    await expect(syncWindow.locator('[data-testid="nearby-status-idle"]')).toBeVisible({
+      timeout: 5000,
+    });
+  });
 });

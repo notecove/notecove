@@ -156,6 +156,10 @@ export class MpcIpcHandler {
           fire();
         }
       );
+
+      ipcMain.handle('mpc:testMockFireState', (_event, state: NearbySyncState) => {
+        this.broadcastNearbyState(state);
+      });
     }
   }
 
@@ -172,6 +176,7 @@ export class MpcIpcHandler {
     if (process.env['TEST_MPC_MOCK'] === '1') {
       ipcMain.removeHandler('mpc:testMockPeerFound');
       ipcMain.removeHandler('mpc:testMockConnectAndSync');
+      ipcMain.removeHandler('mpc:testMockFireState');
     }
     ipcMain.removeAllListeners('mpc:approvalResponse');
   }
