@@ -130,7 +130,7 @@ final class ApplyPeerPendingUpdatesTests: XCTestCase {
         let taskId = try await CRDTManager.shared.createNewTask(projectId: projectId)
 
         // Locate the log files that were written for this task
-        let logsDir = CRDTManager.shared.getTaskLogsDirectory(taskId: taskId, sdURL: tempSDURL)
+        let logsDir = await CRDTManager.shared.getTaskLogsDirectory(taskId: taskId, sdURL: tempSDURL)
         let logFiles = try FileManager.default.contentsOfDirectory(
             at: logsDir, includingPropertiesForKeys: nil)
         guard let firstLog = logFiles.first else {

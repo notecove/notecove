@@ -138,6 +138,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
             // timestamp is at least as new as what's already in the DB. This prevents a stale
             // CRDT load (e.g. from applyAllPeerPendingUpdates with incomplete pending updates)
             // from overwriting fresher data written by the catalog exchange or performTaskUpdate.
+
             // Compute type_ids_json: only store for multi-type tasks; nil for single-type (uses type_id)
             let typeIdsJson: String? = task.typeIds.count > 1
                 ? (try? String(data: JSONEncoder().encode(task.typeIds), encoding: .utf8)) ?? nil

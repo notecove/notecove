@@ -1108,7 +1108,10 @@ final class BackgroundSyncService: ObservableObject {
                         }
                     }
                     try dbManager.saveTask(task, contentText: result.contentText)
-                    cleanupPeerPendingUpdates(itemId: itemId, itemType: itemType, vectorClock: result.vectorClock)
+                    // Disk path: the on-disk CRDT state is now authoritative — delete all pending
+                    // rows for this item, not just those matching the vector clock, because the
+                    // sender_instance_id in a pending row may differ from the CRDT's own clock entries.
+                    try dbManager.deleteAllPeerPendingUpdates(itemId: itemId, itemType: itemType)
                 } else {
                     let noteResult = try await crdtManager.loadNoteInfo(
                         noteId: itemId, sdURL: sdURL, sdId: sdId,
@@ -1130,7 +1133,7 @@ final class BackgroundSyncService: ObservableObject {
                         headingsJson: noteInfo.headingsJson
                     )
                     try dbManager.upsertNote(record)
-                    cleanupPeerPendingUpdates(itemId: itemId, itemType: itemType, vectorClock: noteResult.vectorClock)
+                    try dbManager.deleteAllPeerPendingUpdates(itemId: itemId, itemType: itemType)
                 }
                 applied += 1
             } catch CRDTError.fileNotFound(_) {

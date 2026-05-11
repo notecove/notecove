@@ -39,6 +39,18 @@ extension DatabaseManager {
         }
     }
 
+    /// Delete ALL peer_pending_updates rows for an item.
+    /// Called by applyAllPeerPendingUpdates after a successful disk-path merge: the on-disk
+    /// CRDT state is now authoritative, so all pending rows are redundant.
+    func deleteAllPeerPendingUpdates(itemId: String, itemType: String) throws {
+        try pool.write { db in
+            try db.execute(
+                sql: "DELETE FROM peer_pending_updates WHERE item_id = ? AND item_type = ?",
+                arguments: [itemId, itemType]
+            )
+        }
+    }
+
     /// Return all distinct (itemId, itemType, senderInstanceId) groups in peer_pending_updates.
     /// Used by the startup sweep to enumerate items with pending rows without loading full update data.
     func getAllPeerPendingGroups() throws -> [PeerPendingGroup] {
