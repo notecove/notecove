@@ -715,6 +715,69 @@ extension CRDTManager {
         return NoteInfoResult(noteInfo: noteInfo, vectorClock: vectorClock)
     }
 
+    /// Apply CRDT updates to a fresh empty doc and extract note metadata.
+    /// Used when iCloud hasn't delivered the CRDT log files yet — no disk state, no snapshot.
+    /// Does NOT clean up peer_pending_updates; those rows stay until the CRDT files arrive.
+    func loadNoteInfoFromPendingUpdates(noteId: String, sdId: String, updates: [Data]) async throws -> NoteInfoResult {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        bridge.invokeMethod("createNote", withArguments: [noteId])
+
+        for updateData in updates {
+            let base64 = updateData.base64EncodedString()
+            bridge.invokeMethod("applyUpdate", withArguments: [noteId, base64])
+            if let exception = jsContext?.exception {
+                print("[CRDTManager] loadNoteInfoFromPendingUpdates(\(noteId)): error applying update: \(exception)")
+                jsContext?.exception = nil
+            }
+        }
+
+        guard let result = bridge.invokeMethod("extractNoteMetadata", withArguments: [noteId]) else {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.noteNotOpen(noteId)
+        }
+        if let exception = jsContext?.exception {
+            let message = exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.javaScriptError(message)
+        }
+
+        guard let dict = result.toDictionary() as? [String: Any],
+              let id = dict["id"] as? String,
+              let title = dict["title"] as? String,
+              let preview = dict["preview"] as? String,
+              let created = dict["created"] as? Double,
+              let modified = dict["modified"] as? Double,
+              let deleted = dict["deleted"] as? Bool,
+              let pinned = dict["pinned"] as? Bool else {
+            bridge.invokeMethod("closeNote", withArguments: [noteId])
+            throw CRDTError.javaScriptError("Failed to extract note metadata from pending updates")
+        }
+        let folderId = dict["folderId"] as? String
+        let headingsJson = extractHeadingsJson(noteId: noteId)
+
+        var vectorClock: [String: [String: Any]] = [:]
+        if let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [noteId]),
+           let clockString = clockResult.toString(),
+           !clockString.isEmpty, clockString != "{}",
+           let clockData = clockString.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+            vectorClock = parsed
+        }
+        bridge.invokeMethod("closeNote", withArguments: [noteId])
+
+        let noteInfo = NoteInfo(
+            id: id, title: title, preview: preview, folderId: folderId,
+            createdAt: Date(timeIntervalSince1970: created / 1000),
+            modifiedAt: Date(timeIntervalSince1970: modified / 1000),
+            deleted: deleted, pinned: pinned, headingsJson: headingsJson
+        )
+        return NoteInfoResult(noteInfo: noteInfo, vectorClock: vectorClock)
+    }
+
     /// Save a snapshot for a note that is currently open in the bridge
     /// - Parameters:
     ///   - noteId: The note ID

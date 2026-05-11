@@ -332,7 +332,9 @@ describe('PeerSyncProtocol', () => {
       const calls = onProgress.mock.calls.map((c) => c[0]);
       const syncingCall = calls.find((c) => c.type === 'syncing');
       expect(syncingCall).toBeDefined();
-      expect((syncingCall as Extract<PeerSyncProgress, { type: 'syncing' }>).candidateCount).toBe(2);
+      expect((syncingCall as Extract<PeerSyncProgress, { type: 'syncing' }>).candidateCount).toBe(
+        2
+      );
     });
 
     it('calls onProgress in order: handshaking → exchangingLogs → syncing', async () => {
@@ -340,9 +342,11 @@ describe('PeerSyncProtocol', () => {
       const depsA = makeDeps({
         localSdKeys: ['sd-A'],
         onProgress,
-        getRecentItems: jest.fn().mockResolvedValue([
-          { itemType: 'note', itemId: 'note-1', lastModified: 100, sdKey: 'sd-A' },
-        ]),
+        getRecentItems: jest
+          .fn()
+          .mockResolvedValue([
+            { itemType: 'note', itemId: 'note-1', lastModified: 100, sdKey: 'sd-A' },
+          ]),
         getStateVector: jest.fn().mockResolvedValue(new Uint8Array([1])),
       });
       const depsB = makeDeps({ instanceId: 'remote-instance', localSdKeys: ['sd-A'] });

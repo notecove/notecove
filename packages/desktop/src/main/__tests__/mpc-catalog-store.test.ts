@@ -197,8 +197,20 @@ describe('MPC catalog store', () => {
       });
       const projRecord = proj as Extract<CatalogRecord, { itemType: 'project' }>;
       expect(projRecord.states).toHaveLength(2);
-      expect(projRecord.states).toContainEqual({ id: 's1', name: 'Todo', color: '#aaa', isTerminal: false, sortOrder: 0 });
-      expect(projRecord.states).toContainEqual({ id: 's2', name: 'Done', color: '#bbb', isTerminal: true, sortOrder: 1 });
+      expect(projRecord.states).toContainEqual({
+        id: 's1',
+        name: 'Todo',
+        color: '#aaa',
+        isTerminal: false,
+        sortOrder: 0,
+      });
+      expect(projRecord.states).toContainEqual({
+        id: 's2',
+        name: 'Done',
+        color: '#bbb',
+        isTerminal: true,
+        sortOrder: 1,
+      });
       expect(projRecord.types).toHaveLength(1);
       expect(projRecord.types).toContainEqual({ id: 't1', name: 'Bug', icon: '🐛', sortOrder: 0 });
     });
@@ -397,10 +409,9 @@ describe('MPC catalog store', () => {
 
         await upsertRecord(adapter, { ...projectRecord, modified: 5000 }); // peer 5000 < local 9000
 
-        const proj = await adapter.get<{ name: string }>(
-          'SELECT name FROM projects WHERE id = ?',
-          ['proj-peer-1']
-        );
+        const proj = await adapter.get<{ name: string }>('SELECT name FROM projects WHERE id = ?', [
+          'proj-peer-1',
+        ]);
         expect(proj?.name).toBe('Local Name');
 
         const states = await adapter.all<{ id: string }>(
@@ -484,10 +495,9 @@ describe('MPC catalog store', () => {
 
         await upsertRecord(adapter, taskRecord); // note modified 5000 > 2000, task modified 4500 > 2000
 
-        const note = await adapter.get<{ title: string }>(
-          'SELECT title FROM notes WHERE id = ?',
-          ['task-peer-1']
-        );
+        const note = await adapter.get<{ title: string }>('SELECT title FROM notes WHERE id = ?', [
+          'task-peer-1',
+        ]);
         expect(note?.title).toBe('Peer Task');
 
         const task = await adapter.get<{ priority: number }>(

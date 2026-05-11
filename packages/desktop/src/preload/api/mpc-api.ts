@@ -47,14 +47,15 @@ export const mpcApi = {
   },
 
   // Discovery flow (Sync Nearby UI)
-  startDiscovery: (): Promise<void> =>
-    ipcRenderer.invoke('mpc:startDiscovery') as Promise<void>,
+  getCurrentState: (): Promise<NearbySyncState> =>
+    ipcRenderer.invoke('mpc:getCurrentState') as Promise<NearbySyncState>,
+
+  startDiscovery: (): Promise<void> => ipcRenderer.invoke('mpc:startDiscovery') as Promise<void>,
 
   invitePeer: (peerId: string): Promise<void> =>
     ipcRenderer.invoke('mpc:invitePeer', peerId) as Promise<void>,
 
-  cancelDiscovery: (): Promise<void> =>
-    ipcRenderer.invoke('mpc:cancelDiscovery') as Promise<void>,
+  cancelDiscovery: (): Promise<void> => ipcRenderer.invoke('mpc:cancelDiscovery') as Promise<void>,
 
   onPeerDiscovered: (callback: (peerId: string, displayName: string) => void): (() => void) => {
     const listener = (

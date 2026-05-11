@@ -34,12 +34,18 @@ interface PendingApproval {
 }
 
 function useSyncNearbyState() {
-  const [syncState, setSyncState] = useState<NearbySyncState>({ status: 'discovering' });
+  const [syncState, setSyncState] = useState<NearbySyncState>({ status: 'idle' });
   const [peers, setPeers] = useState<DiscoveredPeer[]>([]);
   const [approval, setApproval] = useState<PendingApproval | null>(null);
 
   useEffect(() => {
-    void window.electronAPI.mpc.startDiscovery();
+    void window.electronAPI.mpc.getCurrentState().then((current) => {
+      setSyncState(current);
+      // Only start a new discovery session if not already mid-sync or done
+      if (current.status === 'idle' || current.status === 'failed') {
+        void window.electronAPI.mpc.startDiscovery();
+      }
+    });
 
     const unsubState = window.electronAPI.mpc.onNearbyStateChanged((state) => {
       console.log('[MPC renderer] onNearbyStateChanged:', JSON.stringify(state));

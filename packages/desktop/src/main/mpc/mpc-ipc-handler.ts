@@ -39,6 +39,8 @@ export class MpcIpcHandler {
 
   private readonly pendingApprovals = new Map<string, (approved: boolean) => void>();
 
+  private currentNearbyState: NearbySyncState = { status: 'idle' };
+
   constructor(private readonly deps: MpcHandlerDeps) {
     this.trustedPeers = new TrustedPeersRepository(deps.adapter);
     this.peerPendingUpdates = new PeerPendingUpdatesRepository(deps.adapter);
@@ -46,6 +48,8 @@ export class MpcIpcHandler {
 
   register(): void {
     ipcMain.handle('mpc:isAvailable', () => MCPeerSyncSession.isAvailable());
+
+    ipcMain.handle('mpc:getCurrentState', () => this.currentNearbyState);
 
     ipcMain.handle('mpc:startSync', () => {
       if (!MCPeerSyncSession.isAvailable()) throw new Error('MPC not available on this platform');
@@ -87,7 +91,11 @@ export class MpcIpcHandler {
           this.deps.broadcastToAll('mpc:peerLost', peerId);
         },
         onConnected: (peerId: string) => {
-          console.log('[MPC] IPC: onConnected ->', peerId, '— broadcasting connecting + starting protocol');
+          console.log(
+            '[MPC] IPC: onConnected ->',
+            peerId,
+            '— broadcasting connecting + starting protocol'
+          );
           this.broadcastNearbyState({ status: 'connecting', peerName: peerId });
           const session = this.discoverySession;
           if (!session) {
@@ -153,6 +161,7 @@ export class MpcIpcHandler {
 
   unregister(): void {
     ipcMain.removeHandler('mpc:isAvailable');
+    ipcMain.removeHandler('mpc:getCurrentState');
     ipcMain.removeHandler('mpc:startSync');
     ipcMain.removeHandler('mpc:stopSync');
     ipcMain.removeHandler('mpc:getTrustedPeers');
@@ -169,6 +178,7 @@ export class MpcIpcHandler {
 
   private broadcastNearbyState(state: NearbySyncState): void {
     console.log('[MPC] broadcastNearbyState:', JSON.stringify(state));
+    this.currentNearbyState = state;
     this.deps.broadcastToAll('mpc:nearbyStateChanged', state);
   }
 
@@ -180,7 +190,12 @@ export class MpcIpcHandler {
     console.log('[MPC] runDiscoveryProtocol: fetching SD keys');
     const deps = this.buildStaticPeerSyncDeps();
     const localSdKeys = await this.fetchLocalSdKeys();
-    console.log('[MPC] runDiscoveryProtocol: localSdKeys=', localSdKeys, 'starting protocol with', peerName);
+    console.log(
+      '[MPC] runDiscoveryProtocol: localSdKeys=',
+      localSdKeys,
+      'starting protocol with',
+      peerName
+    );
     const protocol = new PeerSyncProtocol({
       ...deps,
       localSdKeys,
@@ -194,14 +209,27 @@ export class MpcIpcHandler {
             this.broadcastNearbyState({ status: 'exchangingLogs', peerName });
             break;
           case 'syncing':
-            this.broadcastNearbyState({ status: 'syncing', peerName, candidateCount: progress.candidateCount });
+            this.broadcastNearbyState({
+              status: 'syncing',
+              peerName,
+              candidateCount: progress.candidateCount,
+            });
             break;
         }
       },
       onSessionComplete: (record) => {
-        console.log('[MPC] protocol onSessionComplete: itemsExchanged=', record.itemsExchanged, 'errors=', record.errors);
+        console.log(
+          '[MPC] protocol onSessionComplete: itemsExchanged=',
+          record.itemsExchanged,
+          'errors=',
+          record.errors
+        );
         this.discoverySession = null;
-        this.broadcastNearbyState({ status: 'done', peerName, itemsExchanged: record.itemsExchanged });
+        this.broadcastNearbyState({
+          status: 'done',
+          peerName,
+          itemsExchanged: record.itemsExchanged,
+        });
       },
     });
 
@@ -246,13 +274,26 @@ export class MpcIpcHandler {
               this.broadcastNearbyState({ status: 'exchangingLogs', peerName });
               break;
             case 'syncing':
-              this.broadcastNearbyState({ status: 'syncing', peerName, candidateCount: progress.candidateCount });
+              this.broadcastNearbyState({
+                status: 'syncing',
+                peerName,
+                candidateCount: progress.candidateCount,
+              });
               break;
           }
         };
         mutableDeps.onSessionComplete = (record) => {
-          console.log('[MPC] protocol onSessionComplete: itemsExchanged=', record.itemsExchanged, 'errors=', record.errors);
-          this.broadcastNearbyState({ status: 'done', peerName, itemsExchanged: record.itemsExchanged });
+          console.log(
+            '[MPC] protocol onSessionComplete: itemsExchanged=',
+            record.itemsExchanged,
+            'errors=',
+            record.errors
+          );
+          this.broadcastNearbyState({
+            status: 'done',
+            peerName,
+            itemsExchanged: record.itemsExchanged,
+          });
         };
         await this.protocol.run(session);
       } catch (err) {
@@ -374,8 +415,7 @@ export class MpcIpcHandler {
       getCatalogRecords: (sdKeys: string[]): Promise<CatalogRecord[]> =>
         getCatalogRecords(adapter, sdKeys),
 
-      upsertRecord: (record: CatalogRecord): Promise<void> =>
-        upsertRecord(adapter, record),
+      upsertRecord: (record: CatalogRecord): Promise<void> => upsertRecord(adapter, record),
 
       requestApproval: (peer: PeerInfo): Promise<boolean> => {
         return new Promise<boolean>((resolve) => {

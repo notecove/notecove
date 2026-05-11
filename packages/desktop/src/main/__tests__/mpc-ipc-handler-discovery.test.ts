@@ -51,7 +51,13 @@ jest.mock('@notecove/shared', () => ({
   PeerSyncProtocol: jest.fn().mockImplementation(() => ({
     run: mockProtocolRun,
     getRecentSessions: jest.fn().mockReturnValue([
-      { timestamp: 1000, peerInstanceId: 'remote', peerHostname: 'remote-host', itemsExchanged: 3, errors: [] },
+      {
+        timestamp: 1000,
+        peerInstanceId: 'remote',
+        peerHostname: 'remote-host',
+        itemsExchanged: 3,
+        errors: [],
+      },
     ]),
   })),
 }));

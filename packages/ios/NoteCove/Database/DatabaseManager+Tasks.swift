@@ -134,9 +134,10 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                 try syncNoteTags(db: db, noteId: task.id, tagNames: tagNames)
             }
 
-            // Upsert task record — only update if our data is at least as new as the DB.
-            // The WHERE clause on DO UPDATE prevents stale fullSync writes from clobbering
-            // fresher data written by syncTask or performTaskUpdate cache updates.
+            // Upsert task record — only update task-metadata fields if the incoming modified
+            // timestamp is at least as new as what's already in the DB. This prevents a stale
+            // CRDT load (e.g. from applyAllPeerPendingUpdates with incomplete pending updates)
+            // from overwriting fresher data written by the catalog exchange or performTaskUpdate.
             // Compute type_ids_json: only store for multi-type tasks; nil for single-type (uses type_id)
             let typeIdsJson: String? = task.typeIds.count > 1
                 ? (try? String(data: JSONEncoder().encode(task.typeIds), encoding: .utf8)) ?? nil
@@ -149,14 +150,14 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                                    discovered_from_count)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(note_id) DO UPDATE SET
-                    project_id = excluded.project_id,
-                    state_id = excluded.state_id,
-                    type_id = excluded.type_id,
-                    type_ids_json = excluded.type_ids_json,
-                    priority = excluded.priority,
-                    parent_task_id = excluded.parent_task_id,
-                    assignee_id = excluded.assignee_id,
-                    modified = excluded.modified,
+                    project_id         = CASE WHEN excluded.modified >= tasks.modified THEN excluded.project_id         ELSE tasks.project_id         END,
+                    state_id           = CASE WHEN excluded.modified >= tasks.modified THEN excluded.state_id           ELSE tasks.state_id           END,
+                    type_id            = CASE WHEN excluded.modified >= tasks.modified THEN excluded.type_id            ELSE tasks.type_id            END,
+                    type_ids_json      = CASE WHEN excluded.modified >= tasks.modified THEN excluded.type_ids_json      ELSE tasks.type_ids_json      END,
+                    priority           = CASE WHEN excluded.modified >= tasks.modified THEN excluded.priority           ELSE tasks.priority           END,
+                    parent_task_id     = CASE WHEN excluded.modified >= tasks.modified THEN excluded.parent_task_id     ELSE tasks.parent_task_id     END,
+                    assignee_id        = CASE WHEN excluded.modified >= tasks.modified THEN excluded.assignee_id        ELSE tasks.assignee_id        END,
+                    modified           = CASE WHEN excluded.modified >= tasks.modified THEN excluded.modified           ELSE tasks.modified           END,
                     slug_short = excluded.slug_short,
                     slug_full = excluded.slug_full,
                     child_count = excluded.child_count,

@@ -1709,6 +1709,7 @@ declare global {
         ) => () => void;
         onSyncStatusChanged: (callback: (isSyncing: boolean) => void) => () => void;
         // Discovery flow (Sync Nearby UI)
+        getCurrentState: () => Promise<NearbySyncState>;
         startDiscovery: () => Promise<void>;
         invitePeer: (peerId: string) => Promise<void>;
         cancelDiscovery: () => Promise<void>;

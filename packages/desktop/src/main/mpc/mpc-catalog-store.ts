@@ -1,9 +1,5 @@
 import type { DatabaseAdapter } from '@notecove/shared';
-import type {
-  CatalogRecord,
-  CatalogProjectState,
-  CatalogProjectType,
-} from '@notecove/shared';
+import type { CatalogRecord, CatalogProjectState, CatalogProjectType } from '@notecove/shared';
 
 interface NoteRow {
   id: string;
@@ -247,10 +243,7 @@ export async function getCatalogRecords(
   return records;
 }
 
-export async function upsertRecord(
-  adapter: DatabaseAdapter,
-  record: CatalogRecord
-): Promise<void> {
+export async function upsertRecord(adapter: DatabaseAdapter, record: CatalogRecord): Promise<void> {
   switch (record.itemType) {
     case 'note':
       await upsertNoteRow(adapter, record);

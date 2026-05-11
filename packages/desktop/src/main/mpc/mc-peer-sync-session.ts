@@ -70,7 +70,12 @@ export class MCPeerSyncSession implements PeerSyncSession {
       onConnected: (peerId: string) => {
         console.log('[MPC] JS onConnected:', peerId);
         if (this.connectedPeerId !== null) {
-          console.log('[MPC] JS onConnected: already connected to', this.connectedPeerId, '— ignoring duplicate', peerId);
+          console.log(
+            '[MPC] JS onConnected: already connected to',
+            this.connectedPeerId,
+            '— ignoring duplicate',
+            peerId
+          );
           return;
         }
         this.connectedPeerId = peerId;

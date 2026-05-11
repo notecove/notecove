@@ -457,6 +457,70 @@ extension CRDTManager {
         }
     }
 
+    /// Apply CRDT updates to a fresh empty doc and extract task metadata.
+    /// Used when iCloud hasn't delivered the CRDT log files yet — no disk state.
+    /// Does NOT clean up peer_pending_updates; those rows stay until the CRDT files arrive.
+    func loadTaskInfoFromPendingUpdates(taskId: String, updates: [Data]) throws -> TaskInfoResult {
+        guard isInitialized, let bridge = bridge else {
+            throw CRDTError.bridgeNotInitialized
+        }
+
+        bridge.invokeMethod("createNote", withArguments: [taskId])
+
+        for updateData in updates {
+            let base64 = updateData.base64EncodedString()
+            bridge.invokeMethod("applyUpdate", withArguments: [taskId, base64])
+            if let exception = jsContext?.exception {
+                print("[CRDTManager] loadTaskInfoFromPendingUpdates(\(taskId)): error applying update: \(exception)")
+                jsContext?.exception = nil
+            }
+        }
+
+        guard let result = bridge.invokeMethod("extractTaskInfo", withArguments: [taskId]) else {
+            if let exception = jsContext?.exception {
+                let message = exception.objectForKeyedSubscript("message")?.toString() ?? exception.toString() ?? "unknown"
+                jsContext?.exception = nil
+                bridge.invokeMethod("closeNote", withArguments: [taskId])
+                throw CRDTError.javaScriptError(message)
+            }
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
+            throw CRDTError.noteNotOpen(taskId)
+        }
+        if let exception = jsContext?.exception {
+            let message = exception.objectForKeyedSubscript("message")?.toString() ?? exception.toString() ?? "Unknown error"
+            jsContext?.exception = nil
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
+            throw CRDTError.javaScriptError(message)
+        }
+
+        var vectorClock: [String: [String: Any]] = [:]
+        if let clockResult = bridge.invokeMethod("getVectorClock", withArguments: [taskId]),
+           let clockString = clockResult.toString(),
+           !clockString.isEmpty, clockString != "{}",
+           let clockData = clockString.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: clockData) as? [String: [String: Any]] {
+            vectorClock = parsed
+        }
+
+        var blockerIds: [String] = []
+        var discoveredFromIds: [String] = []
+        if let relResult = bridge.invokeMethod("getTaskRelationships", withArguments: [taskId]),
+           let relDict = relResult.toDictionary() as? [String: Any] {
+            blockerIds = relDict["blockerIds"] as? [String] ?? []
+            discoveredFromIds = relDict["discoveredFromIds"] as? [String] ?? []
+        }
+
+        guard let dict = result.toDictionary() as? [String: Any] else {
+            bridge.invokeMethod("closeNote", withArguments: [taskId])
+            throw CRDTError.javaScriptError("Failed to parse task metadata from pending updates")
+        }
+        bridge.invokeMethod("closeNote", withArguments: [taskId])
+
+        let jsonData = try JSONSerialization.data(withJSONObject: dict)
+        let taskInfo = try JSONDecoder().decode(TaskInfo.self, from: jsonData)
+        return TaskInfoResult(taskInfo: taskInfo, vectorClock: vectorClock, blockerIds: blockerIds, discoveredFromIds: discoveredFromIds, contentText: taskInfo.preview)
+    }
+
     /// List all task IDs in the storage directory
     /// Scans the tasks directory: {SD}/tasks/{first}/{second}/{taskId}/
     /// - Returns: Array of task ID strings

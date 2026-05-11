@@ -162,6 +162,7 @@ export interface IPCCommandContract {
   'mpc:removeTrustedPeer': { params: [instanceId: string]; result: void };
   'mpc:isAvailable': { params: []; result: boolean };
   // Discovery flow (new Sync Nearby UI)
+  'mpc:getCurrentState': { params: []; result: NearbySyncState };
   'mpc:startDiscovery': { params: []; result: void };
   'mpc:invitePeer': { params: [peerId: string]; result: void };
   'mpc:cancelDiscovery': { params: []; result: void };

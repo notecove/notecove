@@ -59,12 +59,12 @@ describe('writeSyncManifest', () => {
     expect(manifest.sdId).toBe('my-sd-id-123');
   });
 
-  it('writes manifest with version 1', async () => {
+  it('writes manifest with version 2', async () => {
     const filePath = await writeSyncManifest(mockDatabase, 'test-sd-id', testDir);
 
     const raw = await fs.readFile(filePath, 'utf-8');
     const manifest = JSON.parse(raw);
-    expect(manifest.version).toBe(1);
+    expect(manifest.version).toBe(2);
   });
 
   it('includes notes from the database', async () => {
@@ -78,14 +78,22 @@ describe('writeSyncManifest', () => {
     expect(manifest.notes).toHaveLength(2);
   });
 
-  it('includes tasks from the database', async () => {
-    mockListTasks.mockResolvedValue([{ id: 'task1' }, { id: 'task2' }]);
+  it('includes tasks from the database with stateId and projectId', async () => {
+    mockListTasks.mockResolvedValue([
+      { id: 'task1', stateId: 'state-a', projectId: 'proj-1' },
+      { id: 'task2', stateId: 'state-b', projectId: 'proj-1' },
+    ]);
 
     const filePath = await writeSyncManifest(mockDatabase, 'test-sd-id', testDir);
 
     const raw = await fs.readFile(filePath, 'utf-8');
     const manifest = JSON.parse(raw);
-    expect(manifest.tasks).toEqual(expect.arrayContaining(['task1', 'task2']));
+    expect(manifest.tasks).toEqual(
+      expect.arrayContaining([
+        { id: 'task1', stateId: 'state-a', projectId: 'proj-1' },
+        { id: 'task2', stateId: 'state-b', projectId: 'proj-1' },
+      ])
+    );
   });
 
   it('includes folders from the database', async () => {

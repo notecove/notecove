@@ -8,14 +8,14 @@
 
 import { promises as fs } from 'fs';
 import { join } from 'path';
-/** Sync diagnostic manifest format (version 1). */
+/** Sync diagnostic manifest format (version 2). */
 interface SyncDiagnosticManifest {
-  version: 1;
+  version: 2;
   platform: 'desktop' | 'ios';
   generatedAt: number;
   sdId: string;
   notes: string[];
-  tasks: string[];
+  tasks: { id: string; stateId: string; projectId: string }[];
   folders: string[];
   projects: string[];
   virtualFolders: string[];
@@ -26,7 +26,11 @@ interface SyncDiagnosticManifest {
 interface ManifestDb {
   getNotesBySd(sdId: string): Promise<{ id: string }[]>;
   getFoldersBySd(sdId: string): Promise<{ id: string }[]>;
-  getTaskRepository(): { listTasks(filter: { sdId: string }): Promise<{ id: string }[]> };
+  getTaskRepository(): {
+    listTasks(filter: {
+      sdId: string;
+    }): Promise<{ id: string; stateId: string; projectId: string }[]>;
+  };
   getProjectRepository(): {
     listProjects(sdId: string, includeDeleted?: boolean): Promise<{ id: string }[]>;
   };
@@ -113,12 +117,14 @@ export async function writeSyncManifest(
   ]);
 
   const manifest: SyncDiagnosticManifest = {
-    version: 1,
+    version: 2,
     platform: 'desktop',
     generatedAt: Date.now(),
     sdId,
     notes: notes.map((n) => n.id).sort(),
-    tasks: tasks.map((t) => t.id).sort(),
+    tasks: tasks
+      .map((t) => ({ id: t.id, stateId: t.stateId, projectId: t.projectId }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
     folders: folders.map((f) => f.id).sort(),
     projects: projects.map((p) => p.id).sort(),
     virtualFolders: virtualFolders.map((vf) => vf.id).sort(),

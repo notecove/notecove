@@ -3,7 +3,12 @@
  * Verifies bidirectional update exchange and peer_pending_updates storage.
  */
 import { PeerSyncProtocol, MockPeerSyncSession } from '../mpc/index.js';
-import type { PeerSyncDependencies, ActivityItem, ReceivedUpdate, CatalogRecord } from '../mpc/types.js';
+import type {
+  PeerSyncDependencies,
+  ActivityItem,
+  ReceivedUpdate,
+  CatalogRecord,
+} from '../mpc/types.js';
 
 describe('PeerSyncProtocol integration: two in-process instances', () => {
   it('exchanges updates bidirectionally and stores in peer_pending_updates', async () => {

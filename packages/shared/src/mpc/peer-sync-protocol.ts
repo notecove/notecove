@@ -96,7 +96,12 @@ export class PeerSyncProtocol {
       const remoteHS = await receiveExpected(queue, 'handshake');
       peerInstanceId = remoteHS.instanceId;
       peerHostname = remoteHS.hostname;
-      console.log('[MPC proto] received remote handshake from', remoteHS.hostname, 'sdKeys=', remoteHS.sdKeys);
+      console.log(
+        '[MPC proto] received remote handshake from',
+        remoteHS.hostname,
+        'sdKeys=',
+        remoteHS.sdKeys
+      );
 
       // Step 2: SD key intersection
       const sharedSdKeys = this.deps.localSdKeys.filter((k) => remoteHS.sdKeys.includes(k));
@@ -137,7 +142,11 @@ export class PeerSyncProtocol {
       console.log('[MPC proto] remoteApproval=', remoteApproval.approved);
 
       if (!localApproved || !remoteApproval.approved) {
-        console.log('[MPC proto] approval denied (local=%s remote=%s) — closing', localApproved, remoteApproval.approved);
+        console.log(
+          '[MPC proto] approval denied (local=%s remote=%s) — closing',
+          localApproved,
+          remoteApproval.approved
+        );
         session.close();
         return;
       }

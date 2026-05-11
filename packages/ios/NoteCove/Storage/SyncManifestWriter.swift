@@ -32,12 +32,12 @@ final class SyncManifestWriter {
         let generatedAt = Int(Date().timeIntervalSince1970 * 1000)
 
         let manifest: [String: Any] = [
-            "version": 1,
+            "version": 2,
             "platform": "ios",
             "generatedAt": generatedAt,
             "sdId": sdId,
             "notes": Array(noteIds).sorted(),
-            "tasks": tasks.map { $0.id },
+            "tasks": tasks.map { ["id": $0.id, "stateId": $0.stateId, "projectId": $0.projectId] },
             "folders": folders.map { $0.id },
             "projects": projects.map { $0.id },
             "virtualFolders": smartFolders.map { $0.id },

@@ -75,7 +75,11 @@ describe('MCPeerSyncSession', () => {
 
   it('throws when sending before a peer connects', async () => {
     const session = new MCPeerSyncSession('test-device');
-    session.startDiscovery({ onPeerFound: jest.fn(), onPeerLost: jest.fn(), onConnected: jest.fn() });
+    session.startDiscovery({
+      onPeerFound: jest.fn(),
+      onPeerLost: jest.fn(),
+      onConnected: jest.fn(),
+    });
 
     await expect(session.sendMessage(new Uint8Array([1]))).rejects.toThrow('No connected peer');
   });
@@ -134,7 +138,11 @@ describe('MCPeerSyncSession', () => {
 
     it('starts advertising and browsing', () => {
       const session = new MCPeerSyncSession('test-device');
-      session.startDiscovery({ onPeerFound: jest.fn(), onPeerLost: jest.fn(), onConnected: jest.fn() });
+      session.startDiscovery({
+        onPeerFound: jest.fn(),
+        onPeerLost: jest.fn(),
+        onConnected: jest.fn(),
+      });
       expect(mockAddon.startAdvertising).toHaveBeenCalledWith(0);
       expect(mockAddon.startBrowsing).toHaveBeenCalledWith(0);
     });
@@ -143,7 +151,11 @@ describe('MCPeerSyncSession', () => {
   describe('invitePeer', () => {
     it('calls native invitePeer with sessionId and peerId', () => {
       const session = new MCPeerSyncSession('test-device');
-      session.startDiscovery({ onPeerFound: jest.fn(), onPeerLost: jest.fn(), onConnected: jest.fn() });
+      session.startDiscovery({
+        onPeerFound: jest.fn(),
+        onPeerLost: jest.fn(),
+        onConnected: jest.fn(),
+      });
       session.invitePeer('peer-abc');
       expect(mockAddon.invitePeer).toHaveBeenCalledWith(0, 'peer-abc');
     });

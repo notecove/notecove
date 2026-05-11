@@ -20,7 +20,11 @@ async function openSyncNearbyWindow(electronApp: ElectronApplication): Promise<P
     if (!toolsMenu?.submenu) throw new Error('Tools menu not found');
     const syncNearby = toolsMenu.submenu.items.find((item) => item.label === 'Sync Nearby');
     if (!syncNearby) throw new Error('Sync Nearby menu item not found');
-    syncNearby.click?.({} as Electron.KeyboardEvent, undefined as unknown as Electron.BrowserWindow, undefined as unknown as Electron.MenuItem);
+    syncNearby.click?.(
+      {} as Electron.KeyboardEvent,
+      undefined as unknown as Electron.BrowserWindow,
+      undefined as unknown as Electron.MenuItem
+    );
   });
   return windowPromise;
 }
@@ -42,9 +46,9 @@ test.describe('Sync Nearby window', () => {
     await expect(syncWindow.locator('[data-testid="sync-nearby-panel"]')).toBeVisible({
       timeout: 10000,
     });
-    await expect(
-      syncWindow.locator('[data-testid="nearby-status-discovering"]')
-    ).toBeVisible({ timeout: 5000 });
+    await expect(syncWindow.locator('[data-testid="nearby-status-discovering"]')).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test('shows discovered peer in list', async ({ electronApp, page }) => {
@@ -96,8 +100,8 @@ test.describe('Sync Nearby window', () => {
     });
 
     await syncWindow.locator('[data-testid="nearby-cancel-btn"]').click();
-    await expect(
-      syncWindow.locator('[data-testid="nearby-status-idle"]')
-    ).toBeVisible({ timeout: 5000 });
+    await expect(syncWindow.locator('[data-testid="nearby-status-idle"]')).toBeVisible({
+      timeout: 5000,
+    });
   });
 });

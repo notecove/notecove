@@ -877,12 +877,16 @@ final class BackgroundSyncService: ObservableObject {
         // Load note info via CRDT manager and save snapshot (for faster future loads).
         // If note is open in editor: keep the doc open so we can get state for editor push
         // without a second full load. Skip snapshot save (editor owns the doc).
-        print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling loadNoteInfo...")
+        // Apply any peer pending updates so deltas from nearby sync are merged in
+        // the moment iCloud delivers this file (rather than waiting for another sync).
+        let pendingNoteUpdates = (try? dbManager.fetchPendingUpdates(itemId: noteId, itemType: "note"))?.map { $0.updateData } ?? []
+        print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling loadNoteInfo (pendingUpdates: \(pendingNoteUpdates.count))...")
         let noteInfoResult = try await crdtManager.loadNoteInfo(
             noteId: noteId, sdURL: sdURL, sdId: sdId,
             saveSnapshot: !isOpenInEditor,
             saveFilesystemSnapshot: saveFilesystemSnapshot,
-            keepOpen: isOpenInEditor
+            keepOpen: isOpenInEditor,
+            pendingUpdates: pendingNoteUpdates
         )
         let noteInfo = noteInfoResult.noteInfo
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): extracted title='\(noteInfo.title)', preview='\(noteInfo.preview.prefix(50))'")
@@ -906,6 +910,9 @@ final class BackgroundSyncService: ObservableObject {
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): calling upsertNote...")
         try dbManager.upsertNote(record)
         print("[\(logTimestamp())] [BackgroundSyncService] syncNote \(noteId): upserted to database")
+
+        // Clean up peer pending updates now incorporated into the CRDT state
+        cleanupPeerPendingUpdates(itemId: noteId, itemType: "note", vectorClock: noteInfoResult.vectorClock)
 
         // Remove from pending/failed sets
         pendingNotes.removeValue(forKey: noteId)
@@ -987,8 +994,10 @@ final class BackgroundSyncService: ObservableObject {
             return TaskSyncResult(synced: false, vectorClock: [:])
         }
 
-        // Load task info via CRDT manager (uses applyLogFileWithTracking for vector clock)
-        let result = try await crdtManager.loadTaskInfo(taskId: taskId)
+        // Load task info, merging any peer pending updates so deltas from nearby sync
+        // are applied the moment iCloud delivers this file.
+        let pendingTaskUpdates = (try? dbManager.fetchPendingUpdates(itemId: taskId, itemType: "task"))?.map { $0.updateData } ?? []
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId, sdURL: sdURL, pendingUpdates: pendingTaskUpdates)
 
         // Get project slug prefix for slug computation
         var task = NCTask(from: result.taskInfo, sdId: sdId)
@@ -1041,11 +1050,14 @@ final class BackgroundSyncService: ObservableObject {
         }
     }
 
-    /// After a nearby sync, apply all peer_pending_updates to the local CRDT and DB
-    /// for items that exist on disk. CRDT deltas received during step 7 are authoritative
-    /// (they represent the merged state the desktop had), so applying them immediately
-    /// prevents stale DB state before iCloud delivers the canonical log files.
-    /// Items not yet on disk are skipped — catalog exchange already provided their metadata.
+    /// After a nearby sync, apply all peer_pending_updates to the local CRDT and DB.
+    ///
+    /// For items with CRDT files on disk: merge pending updates into the loaded CRDT state,
+    /// update the DB, and clean up the pending rows (they're now baked into the CRDT state).
+    ///
+    /// For items not yet on disk (iCloud delayed): apply updates to an empty in-memory doc,
+    /// update the DB so the UI shows the correct state, but keep the pending rows — they will
+    /// be consumed and cleaned up by syncNote/syncTask when iCloud eventually delivers the files.
     func applyAllPeerPendingUpdates() async {
         let groups: [PeerPendingGroup]
         do {
@@ -1071,13 +1083,14 @@ final class BackgroundSyncService: ObservableObject {
         for (itemId, itemType) in items {
             guard itemType == "note" || itemType == "task" else { continue }
 
-            do {
-                let updates = try dbManager.fetchPendingUpdates(itemId: itemId, itemType: itemType)
-                guard !updates.isEmpty else { continue }
-                let updateData = updates.map { $0.updateData }
+            // Fetch updates and DB row outside the do-catch so both branches can use them.
+            guard let updates = try? dbManager.fetchPendingUpdates(itemId: itemId, itemType: itemType),
+                  !updates.isEmpty else { continue }
+            let updateData = updates.map { $0.updateData }
+            guard let noteRow = try? dbManager.fetchNote(id: itemId) else { continue }
+            let sdId = noteRow.sdId
 
-                guard let noteRow = try? dbManager.fetchNote(id: itemId) else { continue }
-                let sdId = noteRow.sdId
+            do {
                 guard let sdURL = await crdtManager.resolveSDURL(sdId: sdId) else { continue }
 
                 if itemType == "task" {
@@ -1095,6 +1108,7 @@ final class BackgroundSyncService: ObservableObject {
                         }
                     }
                     try dbManager.saveTask(task, contentText: result.contentText)
+                    cleanupPeerPendingUpdates(itemId: itemId, itemType: itemType, vectorClock: result.vectorClock)
                 } else {
                     let noteResult = try await crdtManager.loadNoteInfo(
                         noteId: itemId, sdURL: sdURL, sdId: sdId,
@@ -1116,10 +1130,47 @@ final class BackgroundSyncService: ObservableObject {
                         headingsJson: noteInfo.headingsJson
                     )
                     try dbManager.upsertNote(record)
+                    cleanupPeerPendingUpdates(itemId: itemId, itemType: itemType, vectorClock: noteResult.vectorClock)
                 }
                 applied += 1
             } catch CRDTError.fileNotFound(_) {
-                // Item not on disk yet — skip, catalog exchange already provided its metadata
+                // Item not on disk yet — apply updates to an empty in-memory doc so the DB
+                // reflects the peer's state. Keep rows in peer_pending_updates; they'll be
+                // consumed by syncNote/syncTask when iCloud eventually delivers the files.
+                do {
+                    if itemType == "task" {
+                        let result = try await crdtManager.loadTaskInfoFromPendingUpdates(taskId: itemId, updates: updateData)
+                        var task = NCTask(from: result.taskInfo, sdId: sdId)
+                        if let projectId = result.taskInfo.projectId {
+                            let projectRecords = (try? dbManager.getProjects(sdId: sdId)) ?? []
+                            if let project = projectRecords.first(where: { $0.id == projectId }) {
+                                var existingIds = (try? dbManager.getTasks(projectId: projectId))?.map { $0.id } ?? []
+                                if !existingIds.contains(itemId) { existingIds.append(itemId) }
+                                if let slug = await crdtManager.computeTaskSlug(taskId: itemId, projectSlugPrefix: project.slugPrefix, allProjectTaskIds: existingIds) {
+                                    task.slugShort = slug.short
+                                    task.slugFull = slug.full
+                                }
+                            }
+                        }
+                        try dbManager.saveTask(task, contentText: result.contentText)
+                    } else {
+                        let noteResult = try await crdtManager.loadNoteInfoFromPendingUpdates(noteId: itemId, sdId: sdId, updates: updateData)
+                        let noteInfo = noteResult.noteInfo
+                        let record = NoteRecord(
+                            id: noteInfo.id, title: noteInfo.title, sdId: sdId,
+                            folderId: noteInfo.folderId,
+                            created: Int64(noteInfo.createdAt.timeIntervalSince1970 * 1000),
+                            modified: Int64(noteInfo.modifiedAt.timeIntervalSince1970 * 1000),
+                            deleted: noteInfo.deleted, pinned: noteInfo.pinned,
+                            contentPreview: noteInfo.preview, contentText: noteInfo.preview,
+                            headingsJson: noteInfo.headingsJson
+                        )
+                        try dbManager.upsertNote(record)
+                    }
+                    applied += 1
+                } catch {
+                    print("[BackgroundSyncService] applyAllPeerPendingUpdates: failed (no-disk path) for \(itemType)/\(itemId): \(error)")
+                }
             } catch {
                 print("[BackgroundSyncService] applyAllPeerPendingUpdates: failed for \(itemType)/\(itemId): \(error)")
             }
