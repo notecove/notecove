@@ -33,6 +33,8 @@ export class MpcIpcHandler {
   private readonly peerPendingUpdates: PeerPendingUpdatesRepository;
   private protocol: PeerSyncProtocol | null = null;
   private isSyncing = false;
+  /** Currently-running MCPeerSyncSession inside runSyncLoop — tracked so it can be cancelled */
+  private syncLoopSession: MCPeerSyncSession | null = null;
 
   /** Active discovery session for the Sync Nearby UI flow */
   private discoverySession: MCPeerSyncSession | null = null;
@@ -53,6 +55,12 @@ export class MpcIpcHandler {
 
     ipcMain.handle('mpc:startSync', () => {
       if (!MCPeerSyncSession.isAvailable()) throw new Error('MPC not available on this platform');
+      // Stop any active discovery session first — they conflict at the MPC transport layer
+      if (this.discoverySession) {
+        this.discoverySession.close();
+        this.discoverySession = null;
+        this.broadcastNearbyState({ status: 'idle' });
+      }
       if (this.isSyncing) return;
       this.isSyncing = true;
       this.setSyncStatus(true);
@@ -66,6 +74,8 @@ export class MpcIpcHandler {
     ipcMain.handle('mpc:stopSync', () => {
       this.isSyncing = false;
       this.protocol = null;
+      this.syncLoopSession?.close();
+      this.syncLoopSession = null;
       this.setSyncStatus(false);
     });
 
@@ -77,6 +87,16 @@ export class MpcIpcHandler {
 
     // Discovery flow (Sync Nearby UI)
     ipcMain.handle('mpc:startDiscovery', () => {
+      // Stop the background sync loop if running — it conflicts at the MPC transport layer
+      // (two sessions from the same host advertising the same service type confuse remote peers)
+      if (this.isSyncing) {
+        console.log('[MPC] startDiscovery: stopping background sync loop before discovery');
+        this.isSyncing = false;
+        this.protocol = null;
+        this.syncLoopSession?.close();
+        this.syncLoopSession = null;
+        this.setSyncStatus(false);
+      }
       this.discoverySession?.close();
       this.discoverySession = new MCPeerSyncSession(this.deps.hostname);
       this.broadcastNearbyState({ status: 'discovering' });
@@ -262,8 +282,10 @@ export class MpcIpcHandler {
       mutableDeps.localSdKeys = await this.fetchLocalSdKeys();
 
       const session = new MCPeerSyncSession(this.deps.hostname);
+      this.syncLoopSession = session;
       try {
         await session.start();
+        this.syncLoopSession = null;
         if (!this.protocol) {
           session.close();
           break;
@@ -304,6 +326,7 @@ export class MpcIpcHandler {
       } catch (err) {
         console.error('[MPC] Session error:', err);
         if (!session.closed) session.close();
+        this.syncLoopSession = null;
       }
     }
 

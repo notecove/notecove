@@ -32,10 +32,14 @@ const mockSession = {
   startDiscovery: jest.fn((cbs: DiscoveryCallbacks) => {
     capturedDiscoveryCallbacks = cbs;
   }),
+  // start() is used by runSyncLoop — returns a never-resolving promise so the loop stays suspended
+  start: jest.fn().mockReturnValue(new Promise(() => {})),
   invitePeer: jest.fn(),
   close: jest.fn(),
   onMessage: jest.fn(),
+  onClose: jest.fn(),
   sendMessage: jest.fn().mockResolvedValue(undefined),
+  connectedPeerName: null as string | null,
   closed: false,
 };
 
@@ -93,6 +97,11 @@ describe('MpcIpcHandler discovery flow', () => {
     ipcListeners.clear();
     capturedDiscoveryCallbacks = null;
     mockSession.closed = false;
+
+    // Ensure the static isAvailable() returns true so mpc:startSync doesn't throw
+    const mocked = jest.requireMock('../mpc/mc-peer-sync-session.js');
+    const MCPeerSyncSession: jest.Mock & { isAvailable: jest.Mock } = mocked.MCPeerSyncSession;
+    MCPeerSyncSession.isAvailable = jest.fn().mockReturnValue(true);
 
     handler = new MpcIpcHandler(makeDeps());
     handler.register();
@@ -169,6 +178,44 @@ describe('MpcIpcHandler discovery flow', () => {
       await invitePeer(null, 'peer-abc');
 
       expect(mockSession.invitePeer).toHaveBeenCalledWith('peer-abc');
+    });
+  });
+
+  describe('startDiscovery stops runSyncLoop conflict', () => {
+    it('closes syncLoopSession and clears isSyncing when startDiscovery is called while loop is running', async () => {
+      // Start the sync loop
+      const startSync = ipcHandlers.get('mpc:startSync')!;
+      await startSync(null);
+      // runSyncLoop does `await fetchLocalSdKeys()` before creating the session, so we need one
+      // extra microtask flush to let the loop advance past that await and set syncLoopSession.
+      await Promise.resolve();
+
+      // Now syncLoopSession is set and the loop is suspended at `await session.start()`.
+      // startDiscovery should stop the loop and close that session.
+      const startDiscovery = ipcHandlers.get('mpc:startDiscovery')!;
+      await startDiscovery(null);
+
+      // The sync loop session should be closed
+      expect(mockSession.close).toHaveBeenCalled();
+      // A new session (discovery) should have been started
+      expect(mockSession.startDiscovery).toHaveBeenCalled();
+      // syncStatusChanged should have been broadcast to signal loop stopped
+      expect(mockBroadcast).toHaveBeenCalledWith('mpc:syncStatusChanged', false);
+    });
+
+    it('startSync closes active discoverySession before starting', async () => {
+      const startDiscovery = ipcHandlers.get('mpc:startDiscovery')!;
+      await startDiscovery(null);
+
+      // session was created for discovery
+      jest.clearAllMocks();
+      mockSession.closed = false;
+
+      const startSync = ipcHandlers.get('mpc:startSync')!;
+      await startSync(null);
+
+      // discovery session should be closed
+      expect(mockSession.close).toHaveBeenCalled();
     });
   });
 
