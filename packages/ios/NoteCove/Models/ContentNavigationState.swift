@@ -26,4 +26,10 @@ struct ContentNavigationState {
         selectedProjectSdId = nil
         selectedProject = nil
     }
+
+    /// Called by the deep-link handler before navigating to a note, smart-folder, or folder.
+    /// Ensures the detail column switches from TaskListView back to NoteEditorView.
+    mutating func exitProjectsForNavigation() {
+        exitProjects()
+    }
 }

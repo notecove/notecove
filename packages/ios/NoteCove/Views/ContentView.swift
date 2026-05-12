@@ -320,11 +320,19 @@ struct ContentView: View {
             guard let destination else { return }
             appState.pendingDeepLink = nil
             switch destination {
-            case .note(let id):              navigateToNote(id: id)
-            case .task(let id):              navigateToTask(id: id)
-            case .newTask(let projectId):    navigateToNewTask(projectId: projectId)
-            case .smartFolder(let sfId):     navigateToSmartFolder(id: sfId)
-            case .folder(let id, _):         navigateToFolder(id: id)
+            case .note(let id):
+                navState.exitProjectsForNavigation()
+                navigateToNote(id: id)
+            case .task(let id):
+                navigateToTask(id: id)
+            case .newTask(let projectId):
+                navigateToNewTask(projectId: projectId)
+            case .smartFolder(let sfId):
+                navState.exitProjectsForNavigation()
+                navigateToSmartFolder(id: sfId)
+            case .folder(let id, _):
+                navState.exitProjectsForNavigation()
+                navigateToFolder(id: id)
             }
         }
         .sheet(isPresented: $showingSettings) {

@@ -94,4 +94,34 @@ final class NavigationStateTests: XCTestCase {
         XCTAssertNil(state.selectedProjectSdId)
         XCTAssertNil(state.selectedProject)
     }
+
+    // MARK: - exitProjectsForNavigation
+
+    /// Regression: deep-link handler must exit projects mode before navigating to
+    /// a note, smart-folder, or folder — otherwise the detail column stays as
+    /// TaskListView and the destination is never shown (NOTE-fcv).
+    func testExitProjectsForNavigation_whileInProjectsMode_clearsIsShowingProjects() {
+        var state = ContentNavigationState()
+        state.enterProjects(sdId: "sd-1")
+        state.exitProjectsForNavigation()
+        XCTAssertFalse(state.isShowingProjects)
+    }
+
+    func testExitProjectsForNavigation_whileInProjectsMode_clearsSelectedProject() {
+        var state = ContentNavigationState()
+        state.enterProjects(sdId: "sd-1")
+        state.selectedProject = Project(
+            id: "proj-1", sdId: "sd-1", name: "My Project",
+            slugPrefix: "MP", createdAt: Date(), modifiedAt: Date()
+        )
+        state.exitProjectsForNavigation()
+        XCTAssertNil(state.selectedProject)
+    }
+
+    func testExitProjectsForNavigation_whenNotInProjectsMode_remainsFalse() {
+        var state = ContentNavigationState()
+        XCTAssertFalse(state.isShowingProjects)
+        state.exitProjectsForNavigation()
+        XCTAssertFalse(state.isShowingProjects)
+    }
 }

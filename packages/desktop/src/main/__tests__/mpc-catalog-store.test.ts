@@ -182,7 +182,9 @@ describe('MPC catalog store', () => {
       );
 
       const result = await getCatalogRecords(adapter, [SD1]);
-      const proj = result.find((r): r is Extract<CatalogRecord, { itemType: 'project' }> => r.itemType === 'project');
+      const proj = result.find(
+        (r): r is Extract<CatalogRecord, { itemType: 'project' }> => r.itemType === 'project'
+      );
       expect(proj).toBeDefined();
       expect(proj).toMatchObject({
         itemType: 'project',
