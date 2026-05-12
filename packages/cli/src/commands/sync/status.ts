@@ -2,29 +2,6 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 
-export interface TrustedPeerInfo {
-  instanceId: string;
-  deviceName: string;
-  approvedAt: number;
-  sharedSdKeys: string[];
-}
-
-export interface PendingUpdateGroup {
-  itemId: string;
-  itemType: string;
-  count: number;
-  latestReceivedAt: number;
-  senderInstanceIds: string[];
-}
-
-export interface SyncStatusResponse {
-  trustedPeers: TrustedPeerInfo[];
-  pendingUpdates: {
-    total: number;
-    byItem: PendingUpdateGroup[];
-  };
-}
-
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {
     year: 'numeric',

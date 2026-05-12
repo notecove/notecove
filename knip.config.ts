@@ -100,6 +100,12 @@ const config: KnipConfig = {
       entry: ['src/**/__tests__/**/*.ts', 'src/**/*.test.ts'],
     },
 
+    // --- @notecove/mpc-native (C++ native addon — no TS entry points) --------
+    'packages/mpc-native': {
+      ignoreDependencies: ['node-addon-api'], // used by C++ bindings, not TS
+      ignoreBinaries: ['electron-rebuild'], // binary from @electron/rebuild in packages/desktop
+    },
+
     // --- eslint-rules (no package.json) -------------------------------------
     'packages/eslint-rules': {
       entry: ['*.cjs', '__tests__/**/*.{cjs,ts}'],

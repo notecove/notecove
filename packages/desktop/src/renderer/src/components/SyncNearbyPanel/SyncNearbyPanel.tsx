@@ -262,5 +262,3 @@ export const SyncNearbyPanel: React.FC = () => {
     </Box>
   );
 };
-
-export default SyncNearbyPanel;

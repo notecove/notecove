@@ -19,7 +19,7 @@ import type { NearbySyncState } from '../ipc/contract';
 import { TrustedPeersRepository } from '../database/trusted-peers-repository';
 import { PeerPendingUpdatesRepository } from '../database/peer-pending-updates-repository';
 
-export interface MpcHandlerDeps {
+interface MpcHandlerDeps {
   adapter: DatabaseAdapter;
   crdtManager: CRDTManager;
   instanceId: string;
