@@ -180,6 +180,17 @@ struct NoteCoveApp: App {
                     }
                 }
                 .onAppear {
+                    // Test hook: simulate widget cold-launch race by setting pendingDeepLink
+                    // BEFORE restoreAccess() runs. SwiftUI batches the state change and
+                    // processes it after onAppear completes, by which time restoreAccess()'s
+                    // async Task has been queued but not finished — activeDirectory is still nil.
+                    // This reproduces the exact race that causes the widget note-open bug.
+                    if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--deep-link-url=") }),
+                       let url = URL(string: String(arg.dropFirst("--deep-link-url=".count))),
+                       let destination = DeepLinkHandler.parse(url) {
+                        appState.pendingDeepLink = destination
+                    }
+
                     // Restore storage directory access on launch
                     storageManager.restoreAccess()
 

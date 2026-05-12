@@ -310,6 +310,18 @@ struct NoteEditorView: View {
             currentFolderId = note.folderId  // Reset move-tracking state for new note
             loadNote(flushFirst: needsFlush, previousNoteId: oldNoteId, previousSdId: oldSdId)
         }
+        .onChange(of: storageManager.activeDirectory?.id) { _, newId in
+            // Retry loadNote() if storage became available after the initial attempt failed.
+            // On cold launch, restoreAccess() is async — loadNote() may run before activeDirectory
+            // is set and return early at its guard. When activeDirectory transitions nil → non-nil
+            // this fires and retries, so the note loads without user intervention.
+            // Conditions: no content yet, not already loading, no CRDT error (which won't clear
+            // just because storage is ready).
+            guard newId != nil else { return }
+            if yjsStateBase64 == nil && !isLoading && errorMessage == nil {
+                loadNote()
+            }
+        }
         .onDisappear {
             // Cancel any in-progress cloud download wait so it doesn't mutate state after
             // the view is gone.

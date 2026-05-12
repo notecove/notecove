@@ -3289,6 +3289,7 @@
 		D4A1935A269A9D683C65E9BB /* emoji_u1f4f7.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3D3A5D6AB4E1FC4C73821518 /* emoji_u1f4f7.svg */; };
 		D4F2B7EE9857F6A489F8E6CA /* SampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBC635389550CEBBF70056C5 /* SampleData.swift */; };
 		D4FD7011E16C5DE67A4A0366 /* emoji_u1f690.svg in Resources */ = {isa = PBXBuildFile; fileRef = A59D29BB7DBE9F39D7DD9A64 /* emoji_u1f690.svg */; };
+		D51963BE363CF590FAEE8F9B /* WidgetDeepLinkUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83AD0C63231818572E387914 /* WidgetDeepLinkUITests.swift */; };
 		D54D1EFC64ECA4D3EBCF185C /* person in steamy room medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 4E9E2DB4D1B9DF9FF9B08A89 /* person in steamy room medium-dark skin tone.svg */; };
 		D55D21F8A31C3693C002EE96 /* person playing water polo dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 122B965840C3FF1D7452B05B /* person playing water polo dark skin tone.svg */; };
 		D5643DE89E9901279700EACC /* QuickAddWidgetIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A69F36FDC035560888381298 /* QuickAddWidgetIntent.swift */; };
@@ -5984,6 +5985,7 @@
 		83989445E109840CCAF66AF4 /* SmartFolderEditorFilterState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartFolderEditorFilterState.swift; sourceTree = "<group>"; };
 		83A4AA87D20E9781889EC5C6 /* artist medium skin tone.svg */ = {isa = PBXFileReference; path = "artist medium skin tone.svg"; sourceTree = "<group>"; };
 		83A4D84E1D894A368F5CC8B6 /* emoji_u1f939_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f939_200d_2640.svg; sourceTree = "<group>"; };
+		83AD0C63231818572E387914 /* WidgetDeepLinkUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetDeepLinkUITests.swift; sourceTree = "<group>"; };
 		83B4C14CF33387DC427208D7 /* EmbeddingIndexerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddingIndexerTests.swift; sourceTree = "<group>"; };
 		83B53BE1620A5598FD60E177 /* emoji_u1f469_1f9b3_200d_1f3a8.svg */ = {isa = PBXFileReference; path = emoji_u1f469_1f9b3_200d_1f3a8.svg; sourceTree = "<group>"; };
 		83B897E35564C5D8417A2BC9 /* emoji_u1f6a3_1f3fb_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f6a3_1f3fb_200d_2640.svg; sourceTree = "<group>"; };
@@ -11779,6 +11781,7 @@
 				5C665CCF16BEA09457D60538 /* SyncNearbyUITests.swift */,
 				80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */,
 				A5851F875EBCC44732B0ADA4 /* TypePickerUITests.swift */,
+				83AD0C63231818572E387914 /* WidgetDeepLinkUITests.swift */,
 			);
 			path = NoteCoveUITests;
 			sourceTree = "<group>";
@@ -16193,6 +16196,7 @@
 				8770E061B2F05D96A6CFC244 /* SyncNearbyUITests.swift in Sources */,
 				B3FDF21F67258E2757C75503 /* TaskTrackingUITests.swift in Sources */,
 				239436D891C51FF19F725215 /* TypePickerUITests.swift in Sources */,
+				D51963BE363CF590FAEE8F9B /* WidgetDeepLinkUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

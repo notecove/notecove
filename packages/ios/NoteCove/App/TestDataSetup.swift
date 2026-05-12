@@ -370,6 +370,16 @@ class TestDataSetup {
             let noteId2 = try await noteBridge.createNewNote(folderId: workFolderId)
             log("  ✅ Created note 2 in Work folder (\(noteId2))")
 
+            // Write note IDs to /tmp so UITests can open them by deep link without hardcoding.
+            // noteId1 is used by WidgetDeepLinkUITests to simulate a widget cold-launch tap.
+            let noteIds: [String: String] = ["deepLinkTestNoteId": noteId1, "noteId2": noteId2]
+            if let data = try? JSONSerialization.data(withJSONObject: noteIds),
+               let json = String(data: data, encoding: .utf8) {
+                let idsFile = URL(fileURLWithPath: "/tmp/notecove-deep-link-test-ids.json")
+                try? json.write(to: idsFile, atomically: true, encoding: .utf8)
+                log("  ✅ Wrote deep-link test note IDs to \(idsFile.path)")
+            }
+
             // Verify notes are in DB immediately after creation
             if let notesInFolder = try? DatabaseManager.shared.getNotesByFolder(folderId: workFolderId) {
                 log("  🔍 DB check: found \(notesInFolder.count) notes with folder_id=\(workFolderId)")
