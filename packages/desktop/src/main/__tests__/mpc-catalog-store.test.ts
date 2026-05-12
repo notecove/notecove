@@ -197,8 +197,8 @@ describe('MPC catalog store', () => {
         purged: false,
         sortOrder: 1,
       });
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-      const projRecord = proj!;
+      if (!proj || proj.itemType !== 'project') throw new Error('expected project record');
+      const projRecord = proj;
       expect(projRecord.states).toHaveLength(2);
       expect(projRecord.states).toContainEqual({
         id: 's1',
