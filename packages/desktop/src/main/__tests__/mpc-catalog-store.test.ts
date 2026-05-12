@@ -182,7 +182,7 @@ describe('MPC catalog store', () => {
       );
 
       const result = await getCatalogRecords(adapter, [SD1]);
-      const proj = result.find((r) => r.itemType === 'project');
+      const proj = result.find((r): r is Extract<CatalogRecord, { itemType: 'project' }> => r.itemType === 'project');
       expect(proj).toBeDefined();
       expect(proj).toMatchObject({
         itemType: 'project',
@@ -195,7 +195,8 @@ describe('MPC catalog store', () => {
         purged: false,
         sortOrder: 1,
       });
-      const projRecord = proj as Extract<CatalogRecord, { itemType: 'project' }>;
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      const projRecord = proj!;
       expect(projRecord.states).toHaveLength(2);
       expect(projRecord.states).toContainEqual({
         id: 's1',

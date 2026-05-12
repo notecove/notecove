@@ -10,6 +10,12 @@ public struct FindNotesIntent: AppIntent {
     @Parameter(title: "Folder")
     public var folder: FolderEntity?
 
+    public static var parameterSummary: some ParameterSummary {
+        Summary("Find notes matching \(\.$searchQuery)") {
+            \.$folder
+        }
+    }
+
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<[NoteEntity]> & IntentResult {
