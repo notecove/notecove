@@ -338,7 +338,7 @@ static napi_value NSendData(napi_env env, napi_callback_info info) {
     int32_t sid;
     napi_get_value_int32(env, args[0], &sid);
     MPCBridge *bridge = (sid >= 0 && sid < (int)gSessions.size()) ? gSessions[sid] : nil;
-    if (!bridge) return nullptr;
+    if (!bridge) { napi_throw_error(env, nullptr, "MPC: invalid session id"); return nullptr; }
 
     char peerId[256];
     size_t peerLen;
@@ -364,7 +364,7 @@ static napi_value NSetCallbacks(napi_env env, napi_callback_info info) {
     int32_t sid;
     napi_get_value_int32(env, args[0], &sid);
     MPCBridge *bridge = (sid >= 0 && sid < (int)gSessions.size()) ? gSessions[sid] : nil;
-    if (!bridge) return nullptr;
+    if (!bridge) { napi_throw_error(env, nullptr, "MPC: invalid session id"); return nullptr; }
 
     auto makeStringTSFN = [&](const char *prop, const char *resName) -> napi_threadsafe_function {
         napi_value fn;
@@ -401,7 +401,7 @@ static napi_value NInvitePeer(napi_env env, napi_callback_info info) {
     int32_t sid;
     napi_get_value_int32(env, args[0], &sid);
     MPCBridge *bridge = (sid >= 0 && sid < (int)gSessions.size()) ? gSessions[sid] : nil;
-    if (!bridge) return nullptr;
+    if (!bridge) { napi_throw_error(env, nullptr, "MPC: invalid session id"); return nullptr; }
 
     char peerId[256];
     size_t peerLen;

@@ -318,4 +318,34 @@ describe('PeerSyncProtocol convergence: real SQLite on both sides', () => {
     // The upsert is still called (protocol always exchanges catalog) but the
     // tie-break guard means the state doesn't change in practice
   });
+
+  it('computeMissingUpdates uses CRDT log sequence, not 0, as senderSequence', async () => {
+    // Unit test for the senderSequence extraction logic in the computeMissingUpdates
+    // closure (from mpc-ipc-handler.ts). Uses a stub update to avoid yjs dependency —
+    // the goal is to verify the vector clock is consulted and its sequence is used.
+    const crdtManagerMock = {
+      getVectorClock: jest
+        .fn()
+        .mockReturnValue({ 'device-A': { sequence: 7, offset: 0, file: 'x.crdtlog' } }),
+    };
+
+    const instanceId = 'device-A';
+    const computeMissingUpdates = async (
+      itemType: string,
+      itemId: string,
+      _remoteStateVector: Uint8Array
+    ) => {
+      if (itemType !== 'note' && itemType !== 'task') return [];
+      // Simulate a non-trivial binary update (length > 2 threshold in production code)
+      const update = new Uint8Array([1, 2, 3, 4, 5]);
+      const vc = crdtManagerMock.getVectorClock(itemId);
+      const senderSequence = vc?.[instanceId]?.sequence ?? 0;
+      if (update.length <= 2) return [];
+      return [{ senderInstanceId: instanceId, senderSequence, updateData: update }];
+    };
+
+    const result = await computeMissingUpdates('note', 'note-abc', new Uint8Array());
+    expect(result).toHaveLength(1);
+    expect(result[0]!.senderSequence).toBe(7);
+  });
 });

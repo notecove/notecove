@@ -81,6 +81,7 @@ struct TrustedPeer: Sendable {
 struct PeerInfo: Sendable {
     let instanceId: String
     let hostname: String
+    let appVersion: String
     let sharedSdKeys: [String]
 }
 

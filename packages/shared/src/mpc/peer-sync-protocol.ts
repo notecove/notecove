@@ -292,7 +292,7 @@ export class PeerSyncProtocol {
         });
       }
     } catch (err) {
-      errors.push(err instanceof Error ? err.message : String(err));
+      errors.push(err instanceof Error ? (err.stack ?? err.message) : String(err));
     } finally {
       session.close();
       const record: SyncSessionRecord = {

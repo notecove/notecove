@@ -420,6 +420,40 @@ describe('MPC catalog store', () => {
         );
         expect(states.map((s) => s.id)).toContain('local-state');
       });
+
+      it('does not replace states when a concurrent higher-modified write wins the merge', async () => {
+        // Simulate: upsertRecord(modified=100) runs, but between its internal steps a
+        // concurrent write has already set the row to modified=200 (higher priority).
+        // The CASE WHEN guard must prevent the project row from being overwritten AND
+        // the post-INSERT check must skip states/types replacement.
+        await adapter.exec(
+          `INSERT INTO projects (id, sd_id, name, slug_prefix, created, modified, deleted, purged, sort_order)
+           VALUES ('proj-peer-1', ?, 'Concurrent Name', 'PP', 1000, 200, 0, 0, 0)`,
+          [SD1]
+        );
+        await adapter.exec(
+          `INSERT INTO project_states (id, project_id, name, color, is_terminal, sort_order)
+           VALUES ('concurrent-state', 'proj-peer-1', 'Concurrent State', '#999', 0, 0)`
+        );
+
+        // Attempt upsert with lower modified (100 < 200) — should be a no-op
+        await upsertRecord(adapter, { ...projectRecord, modified: 100 });
+
+        const proj = await adapter.get<{ name: string; modified: number }>(
+          'SELECT name, modified FROM projects WHERE id = ?',
+          ['proj-peer-1']
+        );
+        expect(proj?.name).toBe('Concurrent Name');
+        expect(proj?.modified).toBe(200);
+
+        const states = await adapter.all<{ id: string }>(
+          'SELECT id FROM project_states WHERE project_id = ?',
+          ['proj-peer-1']
+        );
+        // Concurrent write's state must be preserved
+        expect(states.map((s) => s.id)).toContain('concurrent-state');
+        expect(states).toHaveLength(1);
+      });
     });
 
     describe('task', () => {

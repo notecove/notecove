@@ -78,7 +78,16 @@ final class NearbySyncManager: ObservableObject {
             },
             onConnected: { [weak self] peerName in
                 Task { @MainActor [weak self] in
-                    guard let self, !self.isProtocolRunning else { return }
+                    guard let self else { return }
+                    guard !self.isProtocolRunning else {
+                        // A second connection arrived while a protocol session is already running.
+                        // Close the session to give the remote peer a clean disconnect signal —
+                        // mixing a new peer's messages into the active MessageQueue would corrupt
+                        // the protocol. Both sides can retry after disconnect.
+                        self.currentDiscovery?.close()
+                        self.currentDiscovery = nil
+                        return
+                    }
                     switch self.syncState {
                     case .discovering:
                         // Inbound connection — the other device invited us
@@ -234,11 +243,21 @@ final class NearbySyncManager: ObservableObject {
                 }
                 let remoteSVBase64 = remoteStateVector.base64EncodedString()
                 let missingBase64 = await CRDTManager.shared.getMissingNoteUpdates(noteId: itemId, remoteStateVectorBase64: remoteSVBase64)
+                let vcJson = await CRDTManager.shared.getVectorClock(noteId: itemId)
                 await CRDTManager.shared.closeNote(noteId: itemId)
                 guard let missingBase64 = missingBase64,
                       let missingData = Data(base64Encoded: missingBase64),
                       missingData.count > 2 else { return [] }
-                return [MissingUpdate(senderInstanceId: instanceId, senderSequence: 0, updateData: missingData)]
+                let senderSeq: Int64
+                if let vcJson,
+                   let vcData = vcJson.data(using: .utf8),
+                   let parsed = try? JSONDecoder().decode([String: VectorClockEntry].self, from: vcData),
+                   let entry = parsed[instanceId] {
+                    senderSeq = Int64(entry.sequence)
+                } else {
+                    senderSeq = 0
+                }
+                return [MissingUpdate(senderInstanceId: instanceId, senderSequence: senderSeq, updateData: missingData)]
             },
             applyUpdate: { update in
                 guard update.itemType == "note" || update.itemType == "task" else { return }

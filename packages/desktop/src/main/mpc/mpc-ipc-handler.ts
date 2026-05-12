@@ -28,6 +28,8 @@ export interface MpcHandlerDeps {
   broadcastToAll(channel: string, ...args: unknown[]): void;
 }
 
+const APPROVAL_TIMEOUT_MS = 30_000;
+
 export class MpcIpcHandler {
   private readonly trustedPeers: TrustedPeersRepository;
   private readonly peerPendingUpdates: PeerPendingUpdatesRepository;
@@ -325,6 +327,10 @@ export class MpcIpcHandler {
         await this.protocol.run(session);
       } catch (err) {
         console.error('[MPC] Session error:', err);
+        this.broadcastNearbyState({
+          status: 'failed',
+          error: err instanceof Error ? err.message : String(err),
+        });
         if (!session.closed) session.close();
         this.syncLoopSession = null;
       }
@@ -413,12 +419,17 @@ export class MpcIpcHandler {
         try {
           const doc = await crdtManager.loadNote(itemId);
           const update = Y.encodeStateAsUpdate(doc, remoteStateVector);
+          // Use the current CRDT log sequence so cleanup only fires once iCloud has
+          // delivered all records this synthesized update encompasses (not on the
+          // first record, which would prematurely evict the row).
+          const vc = crdtManager.getVectorClock(itemId);
+          const senderSequence = vc?.[instanceId]?.sequence ?? 0;
           await crdtManager.unloadNote(itemId);
           if (update.length <= 2) return [];
           return [
             {
               senderInstanceId: instanceId,
-              senderSequence: 0,
+              senderSequence,
               updateData: update,
             },
           ];
@@ -453,7 +464,7 @@ export class MpcIpcHandler {
             resolve(approved);
           };
 
-          const timeoutId = setTimeout(() => resolveOnce(false), 30_000);
+          const timeoutId = setTimeout(() => resolveOnce(false), APPROVAL_TIMEOUT_MS);
           this.pendingApprovals.set(peer.instanceId, resolveOnce);
 
           for (const win of BrowserWindow.getAllWindows()) {

@@ -347,6 +347,8 @@ async function upsertFolderRow(
   adapter: DatabaseAdapter,
   r: Extract<CatalogRecord, { itemType: 'folder' }>
 ): Promise<void> {
+  // Folders have no `modified` timestamp in the schema, so we always take
+  // the incoming record unconditionally (last write wins via CONFLICT replace).
   await adapter.exec(
     `INSERT INTO folders (id, name, sd_id, parent_id, "order", deleted)
      VALUES (?, ?, ?, ?, ?, ?)
@@ -364,29 +366,21 @@ async function upsertProjectRows(
   adapter: DatabaseAdapter,
   r: Extract<CatalogRecord, { itemType: 'project' }>
 ): Promise<void> {
-  // Check if we should update based on modified timestamp
-  const existing = await adapter.get<{ modified: number }>(
-    'SELECT modified FROM projects WHERE id = ?',
-    [r.id]
-  );
-
-  if (existing && existing.modified >= r.modified) return;
-
   await adapter.exec(
     `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id,
                            deleted, purged, created, modified, sort_order)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
-       name              = excluded.name,
-       sd_id             = excluded.sd_id,
-       slug_prefix       = excluded.slug_prefix,
-       description       = excluded.description,
-       default_folder_id = excluded.default_folder_id,
-       deleted           = excluded.deleted,
-       purged            = excluded.purged,
-       created           = excluded.created,
-       modified          = excluded.modified,
-       sort_order        = excluded.sort_order`,
+       name              = CASE WHEN excluded.modified > projects.modified THEN excluded.name              ELSE projects.name              END,
+       sd_id             = CASE WHEN excluded.modified > projects.modified THEN excluded.sd_id             ELSE projects.sd_id             END,
+       slug_prefix       = CASE WHEN excluded.modified > projects.modified THEN excluded.slug_prefix       ELSE projects.slug_prefix       END,
+       description       = CASE WHEN excluded.modified > projects.modified THEN excluded.description       ELSE projects.description       END,
+       default_folder_id = CASE WHEN excluded.modified > projects.modified THEN excluded.default_folder_id ELSE projects.default_folder_id END,
+       deleted           = CASE WHEN excluded.modified > projects.modified THEN excluded.deleted           ELSE projects.deleted           END,
+       purged            = CASE WHEN excluded.modified > projects.modified THEN excluded.purged            ELSE projects.purged            END,
+       created           = CASE WHEN excluded.modified > projects.modified THEN excluded.created           ELSE projects.created           END,
+       modified          = CASE WHEN excluded.modified > projects.modified THEN excluded.modified          ELSE projects.modified          END,
+       sort_order        = CASE WHEN excluded.modified > projects.modified THEN excluded.sort_order        ELSE projects.sort_order        END`,
     [
       r.id,
       r.sdKey,
@@ -402,7 +396,14 @@ async function upsertProjectRows(
     ]
   );
 
-  // Atomically replace states and types
+  // Only replace states/types if our version won the last-write-wins merge
+  const current = await adapter.get<{ modified: number }>(
+    'SELECT modified FROM projects WHERE id = ?',
+    [r.id]
+  );
+  if (!current || current.modified !== r.modified) return;
+
+  // Replace states and types
   await adapter.exec('DELETE FROM project_states WHERE project_id = ?', [r.id]);
   for (const s of r.states) {
     await adapter.exec(

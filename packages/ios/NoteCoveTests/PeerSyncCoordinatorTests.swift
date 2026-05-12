@@ -167,6 +167,38 @@ final class PeerSyncCoordinatorTests: XCTestCase {
         XCTAssertEqual(approvalCalledWith?.instanceId, "remote-instance")
     }
 
+    func testApprovalInfoIncludesRemoteAppVersion() async throws {
+        var approvalCalledWith: PeerInfo?
+        let depsA = PeerSyncDependencies(
+            instanceId: "local", hostname: "local-host", appVersion: "1.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
+            requestApproval: { info in approvalCalledWith = info; return true }
+        )
+        let depsB = PeerSyncDependencies(
+            instanceId: "remote-instance", hostname: "remote-host", appVersion: "2.5.0",
+            localSdKeys: ["sd-A"],
+            trustedPeers: MockTrustedPeers(),
+            peerPendingUpdates: MockPeerPendingUpdates(),
+            getRecentItems: { _, _ in [] },
+            getStateVector: { _, _ in nil },
+            computeMissingUpdates: { _, _, _ in [] },
+            applyUpdate: { _ in },
+            getCatalogRecords: { _ in [] },
+            upsertRecord: { _ in },
+            requestApproval: { _ in true }
+        )
+        await runBothSides(depsA: depsA, depsB: depsB)
+        XCTAssertEqual(approvalCalledWith?.appVersion, "2.5.0")
+    }
+
     func testSkipsApprovalForAlreadyTrustedPeer() async throws {
         let peersA = MockTrustedPeers()
         peersA.preset(TrustedPeer(instanceId: "remote-instance", deviceName: "remote-host", sharedSdKeys: ["sd-A"], approvedAt: 1000))

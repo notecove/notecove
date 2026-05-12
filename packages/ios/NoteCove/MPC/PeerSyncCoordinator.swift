@@ -22,6 +22,7 @@ private actor MessageQueue {
         isClosed = true
         for waiter in waiters { waiter.resume(returning: nil) }
         waiters.removeAll()
+        messages.removeAll()
     }
 
     func receive() async throws -> Data {
@@ -106,6 +107,7 @@ actor PeerSyncCoordinator {
         let peerInfo = PeerInfo(
             instanceId: peerHandshake.instanceId,
             hostname: peerHandshake.hostname,
+            appVersion: peerHandshake.appVersion,
             sharedSdKeys: sharedSdKeys
         )
 

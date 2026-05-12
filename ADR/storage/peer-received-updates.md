@@ -70,6 +70,16 @@ CREATE INDEX peer_pending_updates_by_sender
 
 `sender_sequence` corresponds to the varint-encoded sequence number in the `.crdtlog` binary record header (see `ADR/storage/format-design.md`). It uniquely identifies a record within a sender instance's log for a given item.
 
+### Synthesized Updates and `sender_sequence`
+
+The MPC sync protocol (step 7) sends **synthesized updates** — Yjs state deltas computed on-the-fly via `Y.encodeStateAsUpdate(doc, remoteStateVector)`. These are not tied to a specific `.crdtlog` record; they represent the aggregate of all local changes the remote peer is missing.
+
+When inserting a synthesized update into `peer_pending_updates`, the `sender_sequence` **must be set to the sender's current CRDT log sequence** for the given item — obtained from the vector clock (`getVectorClock` on iOS, `crdtManager.getVectorClock` on Desktop) — **not zero**.
+
+**Why zero is wrong:** The cleanup query deletes rows where `sender_sequence <= :newVectorClockSequence`. If `sender_sequence` is stored as 0 but the receiving device's vector clock is already at sequence N > 0 (because the SD was partially synced before the MPC session), the synthesized-update row would be deleted on the next iCloud CRDT log processing pass — before the update has been confirmed as superseded by iCloud delivery. This causes premature data loss.
+
+**Correct value:** The sender's current vector-clock sequence for that item at the time the MPC session runs. If no vector clock is available (note never opened / not loaded), fall back to 0 — the update will be retained until the vector clock advances past 0, which is safe.
+
 ## Invariants
 
 1. **Immediate application.** Received updates are applied to the in-memory Y.Doc immediately on DB insert, so the UI reflects peer changes without waiting for iCloud.

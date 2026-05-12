@@ -179,6 +179,25 @@ final class NearbySyncManagerTests: XCTestCase {
         fastManager.stopDiscovery()
     }
 
+    // MARK: - Concurrent connection guard (BUG-3)
+
+    func testSecondConnectionWhileProtocolRunningClosesSession() async {
+        manager.startDiscovery()
+
+        // First connection — synchronously sets isProtocolRunning = true within the main-actor task
+        mockSession.simulateConnected(peerName: "MacBook Pro")
+        await Task.yield()
+        await Task.yield()
+
+        // Second connection fires while protocol is already running
+        mockSession.simulateConnected(peerName: "iPhone")
+        await Task.yield()
+        await Task.yield()
+
+        // The session should have been explicitly closed rather than silently dropped
+        XCTAssertTrue(mockSession.closed)
+    }
+
     // MARK: - isSyncing
 
     func testIsSyncingFalseWhenIdle() {

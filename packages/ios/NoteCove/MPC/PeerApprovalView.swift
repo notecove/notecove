@@ -22,6 +22,9 @@ struct PeerApprovalView: View {
                     Text("\(peerInfo.hostname) wants to sync notes and tasks with this device.")
                         .multilineTextAlignment(.center)
                         .foregroundColor(.secondary)
+                    Text("NoteCove \(peerInfo.appVersion)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
 
                 if !peerInfo.sharedSdKeys.isEmpty {

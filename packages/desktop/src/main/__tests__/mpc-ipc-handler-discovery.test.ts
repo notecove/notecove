@@ -79,6 +79,7 @@ function makeDeps() {
     crdtManager: {
       loadNote: jest.fn(),
       unloadNote: jest.fn(),
+      getVectorClock: jest.fn().mockReturnValue(undefined),
       applyPeerUpdateIfLoaded: jest.fn().mockResolvedValue(undefined),
     } as unknown as import('../crdt/types.js').CRDTManager,
     instanceId: 'local-instance',
@@ -216,6 +217,32 @@ describe('MpcIpcHandler discovery flow', () => {
 
       // discovery session should be closed
       expect(mockSession.close).toHaveBeenCalled();
+    });
+  });
+
+  describe('mpc:startSync — error handling', () => {
+    it('broadcasts failed state when protocol.run() rejects', async () => {
+      const errorMessage = 'catalog exchange failed';
+      mockProtocolRun.mockRejectedValueOnce(new Error(errorMessage));
+
+      // First call resolves so the loop can run the protocol; subsequent calls
+      // block forever to prevent the loop from spinning after the error.
+      mockSession.start = jest
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockReturnValue(new Promise<void>(() => {}));
+      mockSession.connectedPeerName = 'remote-peer';
+
+      const startSync = ipcHandlers.get('mpc:startSync')!;
+      await startSync(null);
+
+      // Flush microtasks so the catch block can broadcast the failed state
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockBroadcast).toHaveBeenCalledWith(
+        'mpc:nearbyStateChanged',
+        expect.objectContaining({ status: 'failed', error: errorMessage })
+      );
     });
   });
 
