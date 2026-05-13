@@ -5,7 +5,7 @@
   "main": "build/Release/mpc_addon.node",
   "types": "src/index.d.ts",
   "scripts": {
-    "build": "node-gyp build",
+    "build": "node-gyp rebuild",
     "clean": "node-gyp clean",
     "rebuild:electron": "electron-rebuild -f -w @notecove/mpc-native",
     "rebuild:node": "node-gyp rebuild"

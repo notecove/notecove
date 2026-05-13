@@ -195,24 +195,23 @@ describe('MPC catalog store', () => {
         purged: false,
         sortOrder: 1,
       });
-      const projRecord = proj as Extract<CatalogRecord, { itemType: 'project' }>;
-      expect(projRecord.states).toHaveLength(2);
-      expect(projRecord.states).toContainEqual({
+      expect(proj!.states).toHaveLength(2);
+      expect(proj!.states).toContainEqual({
         id: 's1',
         name: 'Todo',
         color: '#aaa',
         isTerminal: false,
         sortOrder: 0,
       });
-      expect(projRecord.states).toContainEqual({
+      expect(proj!.states).toContainEqual({
         id: 's2',
         name: 'Done',
         color: '#bbb',
         isTerminal: true,
         sortOrder: 1,
       });
-      expect(projRecord.types).toHaveLength(1);
-      expect(projRecord.types).toContainEqual({ id: 't1', name: 'Bug', icon: '🐛', sortOrder: 0 });
+      expect(proj!.types).toHaveLength(1);
+      expect(proj!.types).toContainEqual({ id: 't1', name: 'Bug', icon: '🐛', sortOrder: 0 });
     });
 
     it('returns records from multiple sdKeys', async () => {

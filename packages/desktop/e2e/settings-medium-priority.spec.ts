@@ -106,7 +106,9 @@ test.describe('Settings - Medium Priority Features', () => {
     await expect(darkButtonAfterRestart).toHaveAttribute('aria-pressed', 'true', {
       timeout: 5000,
     });
-  });
+    // Two launchInstance() calls (each up to 120s) plus setup time can exceed the
+    // 90s global timeout, so we give this test its own generous budget.
+  }, 180000);
 
   test('should change body font family and apply to editor', async ({
     launchInstance,

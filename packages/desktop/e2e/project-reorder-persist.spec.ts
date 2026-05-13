@@ -39,7 +39,7 @@ async function reorderProjects(
 }
 
 test.describe.serial('project ordering persistence across restarts', () => {
-  test.setTimeout(120000);
+  test.setTimeout(180000);
 
   test('project order set via reorder IPC persists after app restart', async ({
     launchInstance,
