@@ -1,4 +1,6 @@
 dist-browser/
+.claude/
+private/
 src/changelogs.json
 # Bundled ML model files (downloaded via scripts/download-model.mjs — not checked in)
 resources/models/
