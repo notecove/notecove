@@ -81,6 +81,9 @@ final class DatabaseManager: ObservableObject {
     /// Called by --reset-state tests so that after the DB file is deleted, the stale pool
     /// (which still holds an open FD on the deleted file) is released before re-initialization.
     func reset() {
+        // Close before releasing — drains all reader threads so the file can be safely
+        // deleted immediately after this call without triggering "vnode unlinked" errors.
+        try? dbPool?.close()
         dbPool = nil
         databaseURL = nil
     }

@@ -312,7 +312,8 @@ final class NearbySyncManager: ObservableObject {
     }
 
     private func localSdKeys() -> [String] {
-        (try? DatabaseManager.shared.pool.read { db in
+        guard let pool = DatabaseManager.shared.dbPool else { return [] }
+        return (try? pool.read { db in
             try StorageDirRecord.fetchAll(db).map(\.id)
         }) ?? []
     }

@@ -19,6 +19,7 @@ final class SyncManifestWriterTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        DatabaseManager.shared.reset()
         if let url = testDatabaseURL {
             try? FileManager.default.removeItem(at: url)
         }
@@ -61,11 +62,11 @@ final class SyncManifestWriterTests: XCTestCase {
         XCTAssertEqual(manifest["platform"] as? String, "ios")
     }
 
-    func testManifestHasVersionOne() async throws {
+    func testManifestHasVersionTwo() async throws {
         let filePath = try await writer.write()
 
         let manifest = try loadManifest(from: filePath)
-        XCTAssertEqual(manifest["version"] as? Int, 1)
+        XCTAssertEqual(manifest["version"] as? Int, 2)
     }
 
     func testManifestHasCorrectSdId() async throws {

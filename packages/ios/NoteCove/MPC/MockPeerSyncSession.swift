@@ -3,9 +3,11 @@ import Foundation
 // MARK: - MockPeerSyncSession
 
 /// In-process paired transport for testing.
-/// Messages sent on one are delivered to the other's handler asynchronously.
+/// Messages sent on one side are buffered until the peer registers its onMessage handler,
+/// then delivered asynchronously — matching real MCSession semantics.
 final class MockPeerSyncSession: PeerSyncSession, @unchecked Sendable {
     private var handler: (@Sendable (Data) -> Void)?
+    private var buffered: [Data] = []
     private var closeHandlers: [@Sendable () -> Void] = []
     private weak var peer: MockPeerSyncSession?
     private(set) var closed = false
@@ -20,7 +22,13 @@ final class MockPeerSyncSession: PeerSyncSession, @unchecked Sendable {
     }
 
     func onMessage(_ handler: @escaping @Sendable (Data) -> Void) {
-        lock.withLock { self.handler = handler }
+        let pending: [Data] = lock.withLock {
+            self.handler = handler
+            let p = self.buffered
+            self.buffered = []
+            return p
+        }
+        for msg in pending { handler(msg) }
     }
 
     func onClose(_ handler: @escaping @Sendable () -> Void) {
@@ -30,11 +38,18 @@ final class MockPeerSyncSession: PeerSyncSession, @unchecked Sendable {
     func sendMessage(_ data: Data) async throws {
         let isClosed = lock.withLock { closed }
         if isClosed { throw PeerSyncError.sessionClosed }
-        // Deliver asynchronously so both sides can set up before messages arrive
         await Task.yield()
-        let peer = lock.withLock { self.peer }
-        let peerHandler = peer?.lock.withLock { peer?.handler }
-        peerHandler?(data)
+        guard let peer = lock.withLock({ self.peer }) else { return }
+        peer.deliver(data)
+    }
+
+    private func deliver(_ data: Data) {
+        let h: (@Sendable (Data) -> Void)? = lock.withLock {
+            if let handler = self.handler { return handler }
+            self.buffered.append(data)
+            return nil
+        }
+        if let h { h(data) }
     }
 
     func close() {

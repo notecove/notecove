@@ -98,8 +98,7 @@ function makeDeps(
       add: (tp) => trustedRepo.add(tp),
     },
     peerPendingUpdates: {
-      insert: (u) =>
-        pendingRepo.insert({ id: generateBase32Id(), receivedAt: Date.now(), ...u }),
+      insert: (u) => pendingRepo.insert({ id: generateBase32Id(), receivedAt: Date.now(), ...u }),
     },
     getRecentItems: async () => opts.recentItems,
 

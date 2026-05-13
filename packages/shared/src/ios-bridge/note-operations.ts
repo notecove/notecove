@@ -276,7 +276,11 @@ export function getNoteStateVector(noteId: string): string {
 export function getMissingNoteUpdates(noteId: string, remoteStateVectorBase64: string): string {
   const noteDoc = openNotes.get(noteId);
   if (!noteDoc) throw new Error(`Note ${noteId} is not open`);
-  const remoteStateVector = base64ToUint8Array(remoteStateVectorBase64);
+  // Pass undefined for an empty state vector so Yjs uses its default (encode everything).
+  // Passing new Uint8Array(0) would cause decodeStateVector to throw on the empty buffer.
+  const remoteStateVector = remoteStateVectorBase64
+    ? base64ToUint8Array(remoteStateVectorBase64)
+    : undefined;
   const missing = Y.encodeStateAsUpdate(noteDoc.doc, remoteStateVector);
   return uint8ArrayToBase64(missing);
 }

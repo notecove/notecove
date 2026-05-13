@@ -12391,7 +12391,7 @@ ${err2.toString()}`);
   function getMissingNoteUpdates(noteId, remoteStateVectorBase64) {
     const noteDoc = openNotes.get(noteId);
     if (!noteDoc) throw new Error(`Note ${noteId} is not open`);
-    const remoteStateVector = base64ToUint8Array(remoteStateVectorBase64);
+    const remoteStateVector = remoteStateVectorBase64 ? base64ToUint8Array(remoteStateVectorBase64) : void 0;
     const missing = encodeStateAsUpdate(noteDoc.doc, remoteStateVector);
     return uint8ArrayToBase64(missing);
   }

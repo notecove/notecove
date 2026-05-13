@@ -105,7 +105,8 @@ extension DatabaseManager {
 extension DatabaseManager {
     /// Get an app state value
     func getAppState(key: AppStateKey) throws -> String? {
-        try pool.read { db in
+        guard let dbPool else { return nil }
+        return try dbPool.read { db in
             try AppStateRecord
                 .filter(AppStateRecord.Columns.key == key.rawValue)
                 .fetchOne(db)?
