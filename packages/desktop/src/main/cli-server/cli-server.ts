@@ -7167,16 +7167,22 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    // Bring the app to the foreground and target only the most recently focused main window
-    app.focus({ steal: true });
+    // Bring the app to the foreground and target only the most recently focused main window.
+    // Skip focus/show in headless test mode to prevent stealing OS focus during e2e runs.
+    const isHeadless = process.env['E2E_HEADLESS'] === '1';
+    if (!isHeadless) {
+      app.focus({ steal: true });
+    }
     let target = openFileTargetFn ? openFileTargetFn() : null;
     if (!target) {
       // No main window exists — create one for the import
       target = handlerContext.createWindow();
     }
     if (!target.isDestroyed()) {
-      target.show();
-      target.focus();
+      if (!isHeadless) {
+        target.show();
+        target.focus();
+      }
       target.webContents.send('import:openFile', filePath);
     }
 

@@ -133,7 +133,10 @@ app.on('open-file', (event, filePath) => {
   event.preventDefault();
   if (app.isReady() && BrowserWindow.getAllWindows().length > 0) {
     // App is already up — target only the most recently focused main window.
-    app.focus({ steal: true });
+    const isHeadless = process.env['E2E_HEADLESS'] === '1';
+    if (!isHeadless) {
+      app.focus({ steal: true });
+    }
     const isMain = (win: BrowserWindow) => windowStateManager?.isMainWindow(win) ?? false;
     let target = getTargetMainWindow(lastFocusedMainWindow, isMain);
     if (!target) {
@@ -141,8 +144,10 @@ app.on('open-file', (event, filePath) => {
       target = createWindow();
     }
     if (!target.isDestroyed()) {
-      target.show();
-      target.focus();
+      if (!isHeadless) {
+        target.show();
+        target.focus();
+      }
       target.webContents.send('import:openFile', filePath);
     }
   } else {
