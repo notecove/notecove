@@ -223,6 +223,13 @@ export class MpcIpcHandler {
       'starting protocol with',
       peerName
     );
+    // Test hook: insert a configurable delay before the protocol starts so that
+    // tests with tight timing (e.g. disconnect-mid-protocol) have a reliable window
+    // to cancel the session.  Set TEST_MPC_PROTOCOL_DELAY_MS=<ms> on the instance.
+    const testDelayMs = parseInt(process.env['TEST_MPC_PROTOCOL_DELAY_MS'] ?? '0', 10);
+    if (testDelayMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, testDelayMs));
+    }
     const protocol = new PeerSyncProtocol({
       ...deps,
       localSdKeys,
@@ -252,11 +259,15 @@ export class MpcIpcHandler {
           record.errors
         );
         this.discoverySession = null;
-        this.broadcastNearbyState({
-          status: 'done',
-          peerName,
-          itemsExchanged: record.itemsExchanged,
-        });
+        if (record.errors.length > 0) {
+          this.broadcastNearbyState({ status: 'failed', error: record.errors[0]! });
+        } else {
+          this.broadcastNearbyState({
+            status: 'done',
+            peerName,
+            itemsExchanged: record.itemsExchanged,
+          });
+        }
       },
     });
 
