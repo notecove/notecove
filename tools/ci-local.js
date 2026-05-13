@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 
+if (process.env['nc_canary'] === '1') {
+  console.error('ERROR: agents are not allowed to run ci-local-slow-as-fuck');
+  process.exit(1);
+}
+
 /**
  * Local CI script - runs all checks that would run in CI
  * Run this before merging to main to ensure everything passes

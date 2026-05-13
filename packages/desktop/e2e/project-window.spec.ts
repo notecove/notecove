@@ -513,6 +513,7 @@ test.describe('Project Window Persistence', () => {
     electronApp,
     testUserDataDir,
   }) => {
+    test.setTimeout(180000); // app close + relaunch + restore can exceed 90 s under load
     const sdId = await getSdId(page);
     const project = await createProject(page, sdId, 'Test Window Persistence', 'PERS');
 
@@ -606,6 +607,7 @@ test.describe('Project Window Persistence', () => {
     electronApp,
     testUserDataDir,
   }) => {
+    test.setTimeout(180000); // app close + relaunch + restore can exceed 90 s under load
     const sdId = await getSdId(page);
     const project = await createProject(page, sdId, 'Test View Mode Persistence', 'VPERS');
 

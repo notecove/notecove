@@ -41,6 +41,10 @@ final class TaskDataBridge {
         try await CRDTManager.shared.updateTaskTitle(taskId: taskId, sdId: sdId, title: title)
     }
 
+    func updateTaskDescription(taskId: String, sdId: String, description: String) async throws {
+        try await CRDTManager.shared.updateTaskDescription(taskId: taskId, sdId: sdId, description: description)
+    }
+
     func updateTaskState(taskId: String, sdId: String, stateId: String) async throws {
         try await CRDTManager.shared.updateTaskState(taskId: taskId, sdId: sdId, stateId: stateId)
     }

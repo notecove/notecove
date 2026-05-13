@@ -887,6 +887,19 @@ extension CRDTManager {
         print("[CRDTManager] Updated task \(taskId) title to: \(title)")
     }
 
+    /// Set the task description (body content) as plain text.
+    /// No-op when description is empty. The SQL content preview is updated by the
+    /// caller's subsequent syncTask() call — no separate cacheUpdate needed here.
+    func updateTaskDescription(taskId: String, sdId: String, description: String) async throws {
+        guard !description.isEmpty else { return }
+        try await performTaskUpdate(
+            taskId: taskId, sdId: sdId,
+            bridgeMethod: "replaceNoteContentWithText",
+            arguments: [taskId, description]
+        )
+        print("[CRDTManager] Updated task \(taskId) description (\(description.count) chars)")
+    }
+
     /// Update a task's state (e.g., todo → doing → done)
     /// - Parameters:
     ///   - taskId: The task ID

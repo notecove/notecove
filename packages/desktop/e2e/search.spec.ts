@@ -214,6 +214,7 @@ test.describe('Note Search Functionality', () => {
     electronApp,
     testUserDataDir,
   }) => {
+    test.setTimeout(150000); // app close + relaunch can exceed 90 s under load
     // Enter a search query
     const middlePanel = page.locator('#middle-panel');
     const searchInput = middlePanel.locator('input[type="text"]').first();

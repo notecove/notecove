@@ -13,6 +13,7 @@ struct CreateTaskView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var description = ""
     @State private var selectedPriority: TaskPriority = .medium
     @State private var selectedTypeId: String?
     @State private var selectedParentTaskId: String?
@@ -37,6 +38,14 @@ struct CreateTaskView: View {
                     EmojiTitleTextField(placeholder: "Task Title", text: $title)
                 } header: {
                     Text("Title")
+                }
+
+                Section {
+                    TextEditor(text: $description)
+                        .frame(minHeight: 80)
+                        .accessibilityIdentifier("CreateTaskDescriptionEditor")
+                } header: {
+                    Text("Description (Optional)")
                 }
 
                 Section {
@@ -146,6 +155,7 @@ struct CreateTaskView: View {
             .onAppear {
                 // Reset all form fields so a re-presented sheet always starts clean
                 title = ""
+                description = ""
                 selectedPriority = .medium
                 selectedTypeId = nil
                 selectedParentTaskId = nil
@@ -226,6 +236,11 @@ struct CreateTaskView: View {
 
                 // Set the task title
                 try await taskBridge.updateTaskTitle(taskId: taskId, sdId: activeSD.id, title: title)
+
+                // Set optional description
+                if !description.isEmpty {
+                    try await taskBridge.updateTaskDescription(taskId: taskId, sdId: activeSD.id, description: description)
+                }
 
                 // Set priority if not default
                 if selectedPriority != .medium {

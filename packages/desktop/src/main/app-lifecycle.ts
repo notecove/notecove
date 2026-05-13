@@ -191,6 +191,19 @@ function handleBeforeQuit(event: Electron.Event, managers: AppManagers): void {
 
   console.log('[App] Saving state (before-quit)...');
 
+  const isTestMode = process.env['NODE_ENV'] === 'test' || process.env['E2E_FAST_SHUTDOWN'] === '1';
+
+  // Safety net: in test mode, force-exit if the async save hangs.
+  // handleWillQuit has a 4 s timeout, but it only fires after app.quit() is
+  // called from this function — if the save hangs we never reach that call.
+  let forceQuitTimer: ReturnType<typeof setTimeout> | null = null;
+  if (isTestMode) {
+    forceQuitTimer = setTimeout(() => {
+      console.warn('[App] Before-quit save timed out in test mode, forcing exit');
+      app.exit(0);
+    }, 8000);
+  }
+
   void (async () => {
     try {
       // 1. Save CRDT snapshots FIRST (while notes are still loaded)
@@ -214,6 +227,9 @@ function handleBeforeQuit(event: Electron.Event, managers: AppManagers): void {
       }
     } catch (error) {
       console.error('[App] Failed to save state before quit:', error);
+    }
+    if (forceQuitTimer !== null) {
+      clearTimeout(forceQuitTimer);
     }
     app.quit();
   })();

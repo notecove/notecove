@@ -2699,4 +2699,82 @@ final class TaskTrackingUITests: XCTestCase {
             || titleField.waitForExistence(timeout: 3)
         XCTAssertTrue(sheetAppeared, "Tapping New Task should open a sheet or alert (project picker, task creation, or no-projects alert)")
     }
+
+    // MARK: - NOTE-4c7: allow task description edit on create
+
+    /// TDD: the CreateTaskView must contain a description text editor with the
+    /// accessibility identifier "CreateTaskDescriptionEditor".
+    /// Fails until the description field is added to CreateTaskView.
+    func testCreateTaskViewHasDescriptionEditor() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--reset-state", "--test-onboarding-local-sd"]
+        app.launch()
+
+        try completeOnboarding(app: app)
+        navigateToSidebar(app: app)
+
+        let projectsButton = app.buttons["Projects_All"].isHittable
+            ? app.buttons["Projects_All"]
+            : app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Projects")).firstMatch
+        guard projectsButton.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Projects navigation not found")
+        }
+        projectsButton.tap()
+        sleep(1)
+
+        // Create a project so New Task button is available
+        let createProjectButton = app.navigationBars["Projects"].buttons.matching(
+            NSPredicate(format: "label == 'Create Project' OR label == 'Add'")
+        ).firstMatch
+        guard createProjectButton.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Create Project button not found")
+        }
+        createProjectButton.tap()
+
+        let projectNameField = app.textFields["ProjectNameField"]
+        guard projectNameField.waitForExistence(timeout: 5) else {
+            throw XCTSkip("ProjectNameField not found")
+        }
+        projectNameField.tap()
+        projectNameField.typeText("Description Test Project")
+
+        let confirmCreate = app.navigationBars["New Project"].buttons["Create"]
+        guard confirmCreate.waitForExistence(timeout: 8) else {
+            throw XCTSkip("Create button not found in New Project nav bar")
+        }
+        let enableDeadline = Date().addingTimeInterval(8)
+        while Date() < enableDeadline && !confirmCreate.isEnabled {
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        confirmCreate.tap()
+        sleep(3)
+
+        let projectCell = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Description Test Project")
+        ).firstMatch
+        guard projectCell.waitForExistence(timeout: 10) else {
+            throw XCTSkip("Project cell not found")
+        }
+        projectCell.tap()
+        sleep(1)
+
+        let newTaskButton = app.buttons["New Task"]
+        guard newTaskButton.waitForExistence(timeout: 5) else {
+            throw XCTSkip("New Task button not found")
+        }
+        newTaskButton.tap()
+
+        let taskTitleField = app.textFields["Task Title"]
+        guard taskTitleField.waitForExistence(timeout: 5) else {
+            XCTFail("CreateTaskView did not appear (Task Title field not found)")
+            return
+        }
+
+        // The description editor must exist in the form
+        let descriptionEditor = app.textViews["CreateTaskDescriptionEditor"]
+        XCTAssertTrue(
+            descriptionEditor.waitForExistence(timeout: 3),
+            "CreateTaskView must contain a TextEditor with accessibilityIdentifier 'CreateTaskDescriptionEditor'"
+        )
+    }
 }

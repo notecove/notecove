@@ -358,13 +358,17 @@ test.describe('Profile Picker - Cancel / Quit', () => {
     await launchAppWithProfilePicker();
     await pickerPage.waitForSelector('text=Select Profile', { timeout: 15000 });
 
-    // Close the picker window without selecting a profile (simulates clicking the X button)
+    // Close the picker window without selecting a profile (simulates clicking the X button).
+    // Use evaluate() to close from the main process side — this reliably fires the
+    // BrowserWindow 'closed' event, which page.close() does not always do.
     const exitPromise = new Promise<boolean>((resolve) => {
       electronApp.process().once('exit', () => resolve(true));
     });
-    await pickerPage.close();
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows().forEach((w) => w.close());
+    });
 
-    // App should call app.quit() and exit cleanly, not hang with a splash screen
+    // App should call app.exit(0) and exit cleanly, not hang with a splash screen
     const exited = await Promise.race([
       exitPromise,
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8000)),

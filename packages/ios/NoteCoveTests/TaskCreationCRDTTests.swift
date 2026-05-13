@@ -349,4 +349,78 @@ final class TaskCreationCRDTTests: XCTestCase {
         let nextSeq = await MainActor.run { ActivityLogger.shared.getNextSequenceNumber(forTask: taskId) }
         XCTAssertEqual(nextSeq, 2, "After createNewTask() records seq=1, the next sequence for this task must be 2, not 1 again. Got \(nextSeq).")
     }
+
+    // MARK: - Description tests (NOTE-4c7: allow task description edit on create)
+
+    /// TDD: updateTaskDescription() must set the task body (content Y.XmlFragment) in CRDT.
+    /// Fails until CRDTManager.updateTaskDescription() is implemented.
+    func testUpdateTaskDescriptionSetsContentInCRDT() async throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+        let expectedDescription = "This is the task description."
+
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try await crdtManager.updateTaskDescription(taskId: taskId, sdId: sdId, description: expectedDescription)
+        await crdtManager.closeTask(taskId: taskId)
+
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId)
+        XCTAssertFalse(
+            result.contentText.isEmpty,
+            "contentText must not be empty after updateTaskDescription. Got: '\(result.contentText)'"
+        )
+        XCTAssertTrue(
+            result.contentText.contains(expectedDescription),
+            "contentText must contain the description. Got: '\(result.contentText)'"
+        )
+    }
+
+    /// TDD: updateTaskDescription() with an empty string must be a no-op (no content written).
+    /// Fails until CRDTManager.updateTaskDescription() is implemented.
+    func testUpdateTaskDescriptionIsNoOpWhenEmpty() async throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try await crdtManager.updateTaskDescription(taskId: taskId, sdId: sdId, description: "")
+        await crdtManager.closeTask(taskId: taskId)
+
+        let result = try await crdtManager.loadTaskInfo(taskId: taskId)
+        XCTAssertTrue(
+            result.contentText.isEmpty,
+            "contentText must remain empty when updateTaskDescription is called with an empty string. Got: '\(result.contentText)'"
+        )
+    }
+
+    /// TDD: full create flow with description — verifies DB hasDescription=true after syncTask.
+    /// Fails until CRDTManager.updateTaskDescription() is implemented.
+    func testFullCreateFlowPersistsDescriptionInDatabase() async throws {
+        let projectId = "test-project-\(UUID().uuidString.prefix(8))"
+        let expectedTitle = "Task With Description"
+        let expectedDescription = "Some important details about this task."
+
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Test Project", slugPrefix: "TST",
+            defaultFolderId: nil, createdAt: Date(), modifiedAt: Date(),
+            states: [], types: [], boards: []
+        )
+        try DatabaseManager.shared.saveProject(project)
+
+        let taskId = try await crdtManager.createNewTask(projectId: projectId)
+        _ = try await crdtManager.loadTaskState(taskId: taskId, sdId: sdId)
+        try await crdtManager.updateTaskTitle(taskId: taskId, sdId: sdId, title: expectedTitle)
+        try await crdtManager.updateTaskDescription(taskId: taskId, sdId: sdId, description: expectedDescription)
+        await crdtManager.closeTask(taskId: taskId)
+
+        try await ProjectsSyncManager.shared.syncTask(taskId: taskId, sdId: sdId)
+
+        let record = try DatabaseManager.shared.getTask(id: taskId)
+        XCTAssertNotNil(record, "Task must exist in DB after syncTask")
+        XCTAssertEqual(record?.hasDescription, true,
+                       "hasDescription must be true after syncTask with non-empty description. Got: \(String(describing: record?.hasDescription))")
+        let noteRecord = try DatabaseManager.shared.fetchNote(id: taskId)
+        XCTAssertFalse(
+            (noteRecord?.contentPreview ?? "").isEmpty,
+            "contentPreview must be non-empty after syncTask with description. Got: '\(noteRecord?.contentPreview ?? "nil")'"
+        )
+    }
 }

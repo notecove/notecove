@@ -1013,6 +1013,9 @@ test.describe('Multi-SD Cross-Instance Sync Bugs', () => {
       // Create note "B" in instance 2
       console.log('[Test] Creating note B in instance 2...');
       const createNoteButton2 = inst2.window.locator('[title="Create note"]');
+      // Ensure the editor is stable before capturing the pre-click note ID; in-flight
+      // CRDT sync from instance 1 can temporarily deselect the current note.
+      await waitForEditorReady(inst2.window, { timeout: 10000 });
       const waitForNewB = await captureNoteIdForNewNoteWait(inst2.window);
       await createNoteButton2.click();
       await waitForNewB();
