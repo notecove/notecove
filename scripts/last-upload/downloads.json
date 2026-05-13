@@ -1,23 +1,23 @@
 {
-  "version": "1.0.4",
-  "releaseDate": "2026-04-30T14:57:42.082Z",
-  "baseUrl": "/updates/",
-  "downloads": {
-    "mac-arm64": {
-      "url": "NoteCove-1.0.4-arm64.dmg",
-      "size": 370979252
-    },
-    "mac-x64": {
-      "url": "NoteCove-1.0.4.dmg",
-      "size": 379330575
-    },
-    "linux-x64": {
-      "url": "NoteCove-1.0.4-x86_64.AppImage",
-      "size": 353255178
-    },
-    "win-x64": {
-      "url": "NoteCove Setup 1.0.4.exe",
-      "size": 379762036
+    "version": "1.0.5",
+    "releaseDate": "2026-05-13T16:31:52.010Z",
+    "baseUrl": "/updates/",
+    "downloads": {
+        "mac-arm64": {
+            "url": "NoteCove-1.0.5-arm64.dmg",
+            "size": 371022771
+        },
+        "mac-x64": {
+            "url": "NoteCove-1.0.5.dmg",
+            "size": 379418706
+        },
+        "linux-x64": {
+            "url": "NoteCove-1.0.5-x86_64.AppImage",
+            "size": 696677813
+        },
+        "win-x64": {
+            "url": "NoteCove Setup 1.0.5.exe",
+            "size": 379834469
+        }
     }
-  }
 }
