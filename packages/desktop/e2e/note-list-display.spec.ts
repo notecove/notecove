@@ -360,9 +360,9 @@ test.describe('Note List Display - Search with Link Resolution', () => {
 
     // The snippet should show the linked note's title (without EntityId)
     // Snippets render [[uuid|title]] links as just the title (no brackets)
-    const snippetWithResolvedLink = notesList.getByText('Search Target Note', {
-      exact: false,
-    });
+    const snippetWithResolvedLink = notesList
+      .getByText('Search Target Note', { exact: false })
+      .first();
     await expect(snippetWithResolvedLink).toBeVisible({ timeout: 10000 });
 
     // Verify the EntityId is NOT visible in search results

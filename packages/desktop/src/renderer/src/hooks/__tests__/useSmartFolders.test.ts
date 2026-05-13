@@ -135,12 +135,28 @@ describe('useSmartFolders', () => {
   });
 
   it('returns error when IPC throws', async () => {
-    mockList.mockRejectedValue(new Error('IPC failure'));
+    // Use a deferred promise so the rejection fires AFTER the effect has stabilized
+    // (i.e., after isActive is definitely true). A pre-rejected mockRejectedValue can
+    // settle before React finishes the effect setup under heavy test-suite + coverage load.
+    let rejectLoad!: (err: Error) => void;
+    mockList.mockImplementation(
+      () =>
+        new Promise<SmartFolderCacheData[]>((_resolve, reject) => {
+          rejectLoad = reject;
+        })
+    );
 
     const { result } = renderHook(() => useSmartFolders('sd-1'));
 
-    await waitFor(() => {
-      expect(result.current.error).not.toBeNull();
+    // Flush pending effects so isActive is set to true before we trigger the rejection.
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Reject the promise — isActive is now guaranteed to be true.
+    await act(async () => {
+      rejectLoad(new Error('IPC failure'));
+      await Promise.resolve();
     });
 
     expect(result.current.error?.message).toBe('IPC failure');

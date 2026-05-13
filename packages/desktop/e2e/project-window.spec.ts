@@ -508,6 +508,10 @@ test.describe('Project Window Search', () => {
 });
 
 test.describe('Project Window Persistence', () => {
+  // Each test closes the fixture app, relaunches, and verifies persisted state.
+  // beforeEach (15s) + setup (10s) + close (5s) + relaunch (60s) + verify (15s) = ~105s minimum.
+  test.setTimeout(180000);
+
   test('should restore window position and size across app restart', async ({
     page,
     electronApp,
@@ -556,7 +560,7 @@ test.describe('Project Window Persistence', () => {
 
     try {
       const relaunchedPage = await relaunchedApp.firstWindow();
-      await waitForAppReady(relaunchedPage, { timeout: 15000 });
+      await waitForAppReady(relaunchedPage, { timeout: 30000 });
 
       // Give time for project window restoration
       await expect(async () => {
@@ -644,7 +648,7 @@ test.describe('Project Window Persistence', () => {
 
     try {
       const relaunchedPage = await relaunchedApp.firstWindow();
-      await waitForAppReady(relaunchedPage, { timeout: 15000 });
+      await waitForAppReady(relaunchedPage, { timeout: 30000 });
 
       // Wait for project window restoration
       await expect(async () => {

@@ -78,6 +78,13 @@ node packages/cli/dist-bundle/cli.cjs mcp --package
 cd packages/desktop
 echo ""
 
+# Hide mpc-native binding.gyp — @electron/rebuild detects native modules by
+# scanning for binding.gyp files; mpc-native uses macOS-only frameworks and
+# must not be rebuilt on Linux.
+MPC_GYP="$REPO_ROOT/packages/mpc-native/binding.gyp"
+mv "$MPC_GYP" "${MPC_GYP}.bak"
+trap 'mv "${MPC_GYP}.bak" "$MPC_GYP" 2>/dev/null || true' EXIT
+
 # Step 4: Package for Linux
 echo "Packaging for Linux..."
 if [[ "$NIGHTLY" == true ]]; then
