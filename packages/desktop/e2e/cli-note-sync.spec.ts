@@ -18,7 +18,7 @@
 
 import { test, expect } from './fixtures';
 import { join } from 'path';
-import { mkdtempSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import {
   getFirstSdId,
@@ -354,5 +354,86 @@ test.describe.serial('CLI note mutations replicate via CRDT', () => {
     // writes to CRDT and will replicate to instance 2 via activity log.
     // The CRDT write confirms replication is possible.
     console.log('[Note Test] POST/DELETE /cli/notes/:noteId/history/tags: CRDT writes confirmed');
+  });
+
+  test('CLI PATCH /cli/notes/:noteId (cross-SD folderId) migrates note to target SD and replicates deletion to second instance', async ({
+    launchInstance,
+  }) => {
+    const { inst1, inst2, sdId, socketPath } = await setupInstances(launchInstance, 'cross-sd');
+
+    const secondSdPath = mkdtempSync(join(tmpdir(), 'notecove-cli-note-cross-sd-'));
+    let secondSdId: string;
+
+    try {
+      // Add a second SD to instance 1 only
+      secondSdId = await inst1.window.evaluate(
+        async ({ name, sdPath }: { name: string; sdPath: string }) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const api = window as any;
+          return api.electronAPI.sd.create(name, sdPath) as Promise<string>;
+        },
+        { name: 'Second SD', sdPath: secondSdPath }
+      );
+
+      console.log('[Note Test] Second SD ID:', secondSdId);
+
+      // Create a folder in the second SD
+      const secondSdFolder = await createFolder(inst1.window, secondSdId, 'Cross-SD Target');
+      console.log('[Note Test] Second SD folder:', secondSdFolder.id);
+
+      // Create note in first SD via CLI
+      const createResult = await cliRequest(socketPath, 'POST', '/cli/notes', {
+        sdId,
+        title: 'Cross-SD Migration Test',
+        content: '# Cross-SD Migration Test',
+      });
+      expect(createResult.statusCode).toBe(200);
+      const originalNoteId = (createResult.body as { id: string }).id;
+      console.log('[Note Test] Original note ID:', originalNoteId);
+
+      // Wait for note to appear on instance 2 (confirms CRDT sync works)
+      await expect(async () => {
+        const notes = await listNotes(inst2.window, sdId);
+        expect(notes.find((n) => n.id === originalNoteId && !n.deleted)).toBeTruthy();
+      }).toPass({ timeout: 30000 });
+
+      // CLI: PATCH note with folder from second SD (cross-SD move)
+      const patchResult = await cliRequest(socketPath, 'PATCH', `/cli/notes/${originalNoteId}`, {
+        folderId: secondSdFolder.id,
+      });
+      console.log('[Note Test] Cross-SD PATCH result:', JSON.stringify(patchResult));
+      expect(patchResult.statusCode).toBe(200);
+
+      const newNote = patchResult.body as { id: string; sdId: string; folderId: string | null };
+
+      // New note ID must differ from the original (cross-SD assigns new ID)
+      expect(newNote.id).not.toBe(originalNoteId);
+      expect(newNote.sdId).toBe(secondSdId);
+      expect(newNote.folderId).toBe(secondSdFolder.id);
+
+      const newNoteId = newNote.id;
+      console.log('[Note Test] New note ID after cross-SD move:', newNoteId);
+
+      // Original note must be deleted in SD-A (visible to both instances via sync)
+      await expect(async () => {
+        const notes = await listNotes(inst2.window, sdId);
+        const original = notes.find((n) => n.id === originalNoteId);
+        expect(original?.deleted).toBe(true);
+      }).toPass({ timeout: 60000 });
+
+      // New note must exist in SD-B on instance 1
+      const movedNote = await getNoteById(inst1.window, newNoteId);
+      expect(movedNote).not.toBeNull();
+      expect(movedNote!.deleted).toBe(false);
+      expect(movedNote!.folderId).toBe(secondSdFolder.id);
+
+      console.log('[Note Test] PATCH /cli/notes/:noteId (cross-SD): migration confirmed');
+    } finally {
+      try {
+        rmSync(secondSdPath, { recursive: true, force: true });
+      } catch {
+        // ignore cleanup errors
+      }
+    }
   });
 });

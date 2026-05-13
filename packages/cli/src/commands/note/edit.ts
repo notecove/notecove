@@ -137,6 +137,14 @@ export function createEditCommand() {
           replace: options.replace,
         })) as NoteCache;
 
+        const isCrossSDMove = note.id !== id;
+
+        if (isCrossSDMove) {
+          console.error(
+            chalk.yellow(`Note moved to different storage directory (new ID: ${note.id})`)
+          );
+        }
+
         if (options.json) {
           console.log(JSON.stringify(note, null, 2));
           return;

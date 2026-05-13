@@ -23,7 +23,7 @@ import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 import { parseMediaRef, createMediaRef } from './media-handlers';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
-import { replaceWikilinkId, rewriteWikilinksInFragment } from '../../utils/wikilink-rewriter.js';
+import { rewriteWikilinksForMove } from '../../utils/note-move-helpers.js';
 import { emitLocalEvent } from '../../events/emit-local-event.js';
 
 /**
@@ -573,57 +573,6 @@ async function handleMoveNoteCrossSD(args: {
 // =============================================================================
 // Helper Functions
 // =============================================================================
-
-/**
- * Rewrite [[fromId|...]] wikilinks in all notes that link to fromId,
- * replacing the ID with toId. Updates both the CRDT documents and the
- * DB contentText / note_links index.
- *
- * Called after a cross-SD note migration so backlinks remain functional.
- */
-async function rewriteWikilinksForMove(
-  fromId: string,
-  toId: string,
-  database: SqliteDatabase,
-  crdtManager: HandlerContext['crdtManager'],
-  broadcastToAll: HandlerContext['broadcastToAll']
-): Promise<void> {
-  const linkingNoteIds = await database.getLinksToNote(fromId);
-  if (linkingNoteIds.length === 0) return;
-
-  for (const linkingNoteId of linkingNoteIds) {
-    try {
-      const linkingNote = await database.getNote(linkingNoteId);
-      if (!linkingNote) continue;
-
-      // Rewrite CRDT text nodes (this is the authoritative storage)
-      const wasLoaded = crdtManager.getDocument(linkingNoteId) != null;
-      await crdtManager.loadNote(linkingNoteId, linkingNote.sdId);
-      const noteDoc = crdtManager.getNoteDoc(linkingNoteId);
-
-      if (noteDoc) {
-        noteDoc.doc.transact(() => {
-          rewriteWikilinksInFragment(noteDoc.content, fromId, toId);
-        });
-        crdtManager.markDirty(linkingNoteId);
-      }
-
-      if (!wasLoaded) {
-        await crdtManager.unloadNote(linkingNoteId);
-      }
-
-      // Rewrite DB contentText and update the note_links index
-      const newContentText = replaceWikilinkId(linkingNote.contentText, fromId, toId);
-      await database.upsertNote({ ...linkingNote, contentText: newContentText });
-      await syncNoteIndexes(database, linkingNoteId, newContentText);
-
-      // Notify other windows that this note's content changed
-      broadcastToAll('note.modified', { ...linkingNote, contentText: newContentText });
-    } catch (err) {
-      console.error(`[Migration] Failed to rewrite wikilinks in note ${linkingNoteId}:`, err);
-    }
-  }
-}
 
 /**
  * Rewrite media references in a content fragment from one note ID to another.

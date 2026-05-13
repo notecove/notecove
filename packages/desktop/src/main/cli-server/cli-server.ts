@@ -26,6 +26,7 @@ import {
 } from '../ipc/handlers/task-handlers.js';
 import { CrdtMigrationService } from '../services/crdt-migration-service.js';
 import { rewriteTaskReferencesForMove } from '../utils/task-reference-rewriter.js';
+import { rewriteWikilinksForMove } from '../utils/note-move-helpers.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
@@ -4903,6 +4904,94 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (!isNoteAuthorized(request, note)) {
         reply.code(403).send({ error: 'Not authorized for this note' });
         return;
+      }
+
+      // Cross-SD folder move: if folderId targets a different SD, run migration protocol.
+      // Returns immediately with the new note (new ID); caller detects cross-SD by comparing IDs.
+      if (folderId !== undefined && folderId !== null) {
+        const targetFolder = await db.getFolder(folderId);
+        if (!targetFolder) {
+          reply.code(404).send({ error: `Folder not found: ${folderId}` });
+          return;
+        }
+
+        if (targetFolder.sdId !== note.sdId) {
+          const fsp = await import('fs/promises');
+          const { getDeletionLogger } = handlerContext;
+
+          const migrationService = new CrdtMigrationService(
+            (src, dest) => fsp.cp(src, dest, { recursive: true }),
+            async (filePath, content) => {
+              await fsp.mkdir(path.dirname(filePath), { recursive: true });
+              await fsp.writeFile(filePath, content, 'utf8');
+            },
+            (filePath) =>
+              fsp.access(filePath).then(
+                () => true,
+                () => false
+              ),
+            async (sdId) => {
+              const sd = await database.getStorageDir(sdId);
+              return sd?.path ?? null;
+            },
+            crdtManager,
+            (sdId) => (getDeletionLogger ? getDeletionLogger(sdId) : undefined)
+          );
+
+          const newNoteId = generateBase32Id();
+
+          await migrationService.migrate({
+            itemType: 'note',
+            itemId: note.id,
+            newItemId: newNoteId,
+            sourceSdId: note.sdId,
+            targetSdId: targetFolder.sdId,
+            targetFolderId: folderId,
+            title: note.title,
+          });
+
+          const newNote = await noteRepo.moveNoteToFolderCrossSD(
+            note.id,
+            newNoteId,
+            folderId,
+            targetFolder.sdId
+          );
+
+          const movedTitle = `[Moved] ${note.title}`;
+          const movedModified = Date.now();
+          await database.upsertNote({
+            ...note,
+            deleted: true,
+            title: movedTitle,
+            modified: movedModified,
+          });
+
+          await rewriteWikilinksForMove(note.id, newNoteId, db, crdtManager, broadcastToAll);
+
+          broadcastToAll('note.modified', {
+            noteId: note.id,
+            title: movedTitle,
+            modified: movedModified,
+          });
+          broadcastToAll('note.deleted', note.id);
+          broadcastToAll('note.created', {
+            sdId: targetFolder.sdId,
+            noteId: newNoteId,
+            folderId,
+          });
+          emitLocalEvent(
+            'note.deleted',
+            { type: 'note', id: note.id },
+            { sdId: note.sdId, folderId: note.folderId }
+          );
+          emitLocalEvent(
+            'note.created',
+            { type: 'note', id: newNoteId },
+            { sdId: targetFolder.sdId, folderId }
+          );
+
+          return newNote;
+        }
       }
 
       const now = Date.now();

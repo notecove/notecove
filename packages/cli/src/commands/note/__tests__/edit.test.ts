@@ -595,6 +595,70 @@ describe('note edit command', () => {
     });
   });
 
+  describe('--folder', () => {
+    it('should pass folderId to updateNote', async () => {
+      const mockNote = {
+        id: 'note-fold',
+        title: 'Folder Note',
+        folderId: 'folder-abc',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+      mockClient.updateNote!.mockResolvedValue(mockNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-fold', '--folder', 'folder-abc']);
+
+      expect(mockClient.updateNote).toHaveBeenCalledWith(
+        'note-fold',
+        expect.objectContaining({ folderId: 'folder-abc' })
+      );
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('updated successfully'));
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    it('should print cross-SD warning to stderr when server returns a new note ID', async () => {
+      const newNote = {
+        id: 'note-new-id',
+        title: 'Moved Note',
+        folderId: 'cross-sd-folder',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+      mockClient.updateNote!.mockResolvedValue(newNote);
+
+      await editCommand.parseAsync(['node', 'test', 'note-old-id', '--folder', 'cross-sd-folder']);
+
+      const stderrOutput = consoleErrorSpy.mock.calls.flat().join(' ');
+      expect(stderrOutput).toContain('note-new-id');
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('note-new-id'));
+    });
+
+    it('should include new note ID in --json output for cross-SD move', async () => {
+      const newNote = {
+        id: 'note-new-json',
+        title: 'Moved Note JSON',
+        folderId: 'cross-sd-folder',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+      mockClient.updateNote!.mockResolvedValue(newNote);
+
+      await editCommand.parseAsync([
+        'node',
+        'test',
+        'note-old-json',
+        '--folder',
+        'cross-sd-folder',
+        '--json',
+      ]);
+
+      const jsonOutput = consoleLogSpy.mock.calls.flat().join('');
+      expect(jsonOutput).toContain('"id": "note-new-json"');
+      const stderrOutput = consoleErrorSpy.mock.calls.flat().join(' ');
+      expect(stderrOutput).toContain('note-new-json');
+    });
+  });
+
   describe('ApiError error formatting', () => {
     it('should print clean error message when ApiError is thrown (no JSON wrapper)', async () => {
       mockClient.updateNote!.mockRejectedValue(

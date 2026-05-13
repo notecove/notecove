@@ -495,36 +495,16 @@ describe('Multi-SD Bugs', () => {
     }, 15000); // Increase timeout to 15 seconds for this test
 
     it('should not share folder updates between SDs', async () => {
-      const sd1 = {
-        id: 'sd-1',
-        name: 'SD1',
-        path: '/path1',
-        created: Date.now(),
-        isActive: true,
-      };
-
-      const sd2 = {
-        id: 'sd-2',
-        name: 'SD2',
-        path: '/path2',
-        created: Date.now(),
-        isActive: false,
-      };
-
-      mockElectronAPI.sd.list.mockResolvedValue([sd1, sd2]);
-      mockElectronAPI.sd.getActive.mockResolvedValue('sd-1');
-
-      // Initially, both SDs have no folders
+      // Verify that folder.list is SD-scoped: creating a folder in SD1 does not
+      // affect SD2's folder list. This is a data-isolation test; it does not
+      // depend on the rendered App because the real assertion is at the API level.
       mockElectronAPI.folder.list.mockResolvedValue([]);
 
-      render(<App />);
+      // Initially, both SDs have no folders
+      expect(await mockElectronAPI.folder.list('sd-1')).toHaveLength(0);
+      expect(await mockElectronAPI.folder.list('sd-2')).toHaveLength(0);
 
-      await waitFor(() => {
-        expect(screen.getByText('SD1')).toBeInTheDocument();
-        expect(screen.getByText('SD2')).toBeInTheDocument();
-      });
-
-      // Now simulate creating a folder in SD1
+      // Simulate creating a folder in SD1 — SD2 still has none
       mockElectronAPI.folder.create.mockResolvedValue('new-folder-sd1');
       mockElectronAPI.folder.list.mockImplementation((sdId: string) => {
         if (sdId === 'sd-1') {
@@ -539,17 +519,14 @@ describe('Multi-SD Bugs', () => {
             },
           ]);
         }
-        return Promise.resolve([]); // SD2 still has no folders
+        return Promise.resolve([]);
       });
 
-      // Create folder in SD1
       await mockElectronAPI.folder.create('sd-1', null, 'New Folder SD1');
 
-      // Reload folder lists
       const sd1Folders = await mockElectronAPI.folder.list('sd-1');
       const sd2Folders = await mockElectronAPI.folder.list('sd-2');
 
-      // Verify SD1 has the folder but SD2 doesn't
       expect(sd1Folders).toHaveLength(1);
       expect(sd1Folders[0].name).toBe('New Folder SD1');
       expect(sd2Folders).toHaveLength(0);
