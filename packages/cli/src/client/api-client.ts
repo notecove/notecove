@@ -1217,6 +1217,53 @@ export class APIClient {
     return this.request('GET', query ? `/cli/context/snapshot?${query}` : '/cli/context/snapshot');
   }
 
+  // Smart folder methods
+
+  async listSmartFolders(sdId?: string): Promise<{ smartFolders: Record<string, unknown>[] }> {
+    const path = sdId
+      ? `/cli/smart-folders?sdId=${encodeURIComponent(sdId)}`
+      : '/cli/smart-folders';
+    return this.request('GET', path);
+  }
+
+  async getSmartFolder(id: string): Promise<{ smartFolder: Record<string, unknown> }> {
+    return this.request('GET', `/cli/smart-folders/${encodeURIComponent(id)}`);
+  }
+
+  async createSmartFolder(params: {
+    sdId: string;
+    name: string;
+    icon?: string;
+    filter?: Record<string, unknown>;
+    sort?: Record<string, unknown>;
+  }): Promise<{ smartFolder: Record<string, unknown> }> {
+    return this.request('POST', '/cli/smart-folders', params);
+  }
+
+  async updateSmartFolder(
+    id: string,
+    updates: {
+      name?: string;
+      icon?: string;
+      filter?: Record<string, unknown>;
+      sort?: Record<string, unknown>;
+    }
+  ): Promise<{ success: boolean }> {
+    return this.request('PATCH', `/cli/smart-folders/${encodeURIComponent(id)}`, updates);
+  }
+
+  async deleteSmartFolder(id: string): Promise<{ success: boolean }> {
+    return this.request('DELETE', `/cli/smart-folders/${encodeURIComponent(id)}`);
+  }
+
+  async querySmartFolder(
+    id: string,
+    limit?: number
+  ): Promise<{ results: Record<string, unknown>[] }> {
+    const params = limit !== undefined ? `?limit=${limit}` : '';
+    return this.request('GET', `/cli/smart-folders/${encodeURIComponent(id)}/query${params}`);
+  }
+
   // Nearby sync (MPC) diagnostics
   async getSyncStatus(): Promise<{
     trustedPeers: Array<{

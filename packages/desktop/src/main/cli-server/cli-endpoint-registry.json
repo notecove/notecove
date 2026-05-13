@@ -190,5 +190,23 @@
     "path": "/cli/projects/:slugPrefix/restore",
     "crossMachineTestFile": "cli-project-sync.spec.ts",
     "description": "Restore archived project"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/smart-folders",
+    "crossMachineTestFile": "cli-smart-folder-sync.spec.ts",
+    "description": "Create smart folder"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/smart-folders/:id",
+    "crossMachineTestFile": "cli-smart-folder-sync.spec.ts",
+    "description": "Update smart folder"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/smart-folders/:id",
+    "crossMachineTestFile": "cli-smart-folder-sync.spec.ts",
+    "description": "Delete smart folder"
   }
 ]

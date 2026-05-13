@@ -32,7 +32,17 @@ import type { ProjectCache } from '../database/project-repository';
 import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 import type { FilterConfig, SortConfig } from '@notecove/shared';
-import { buildSmartFolderQuery, AppStateKey } from '@notecove/shared';
+import type { SmartFolder } from '@notecove/shared';
+import {
+  buildSmartFolderQuery,
+  AppStateKey,
+  validateFilterConfig,
+  validateSmartFolderName,
+  isValidSmartFolderIcon,
+  DEFAULT_FILTER_CONFIG,
+  DEFAULT_SORT_CONFIG,
+} from '@notecove/shared';
+import type { SmartFolderCache } from '../database/smart-folder-repository.js';
 import type { SimilarNoteResult } from '../services/semantic-search';
 import {
   extractTextFromFragment,
@@ -7586,6 +7596,407 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         })),
         pendingUpdates: { total, byItem },
       };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // ==========================================================================
+  // Smart Folder endpoints
+  // ==========================================================================
+
+  /**
+   * Resolve tag IDs in a filter to tag names for cross-profile compatibility.
+   * Tag IDs are profile-local; names are stable across profiles.
+   */
+  async function enrichSmartFolderFilter(
+    filter: FilterConfig,
+    db: SqliteDatabase
+  ): Promise<FilterConfig> {
+    if (!filter.tagFilter) return filter;
+
+    const resolveNames = async (ids: string[] | null | undefined): Promise<string[] | null> => {
+      if (!ids || ids.length === 0) return null;
+      const names: string[] = [];
+      for (const id of ids) {
+        const tag = await db.getTag(id);
+        if (tag) names.push(tag.name);
+      }
+      return names.length > 0 ? names : null;
+    };
+
+    const includeTagNames = await resolveNames(filter.tagFilter.includeTagIds);
+    const excludeTagNames = await resolveNames(filter.tagFilter.excludeTagIds);
+
+    return {
+      ...filter,
+      tagFilter: {
+        ...filter.tagFilter,
+        includeTagNames: includeTagNames ?? filter.tagFilter.includeTagNames ?? null,
+        excludeTagNames: excludeTagNames ?? filter.tagFilter.excludeTagNames ?? null,
+      },
+    };
+  }
+
+  // List smart folders (all SDs, or filtered by ?sdId=)
+  fastify.get<{ Querystring: { sdId?: string } }>('/cli/smart-folders', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const sfRepo = db.getSmartFolderRepository();
+      const { sdId } = request.query;
+
+      let smartFolders: SmartFolderCache[];
+      if (sdId) {
+        if (!isSdAuthorized(request, sdId)) {
+          reply.code(403).send({ error: 'Not authorized for this storage directory' });
+          return;
+        }
+        smartFolders = await sfRepo.getSmartFoldersBySd(sdId);
+      } else {
+        const allFolders = await sfRepo.getAllSmartFolders();
+        smartFolders = allFolders.filter((sf) => isSdAuthorized(request, sf.sdId));
+      }
+
+      return { smartFolders };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Get single smart folder
+  fastify.get<{ Params: { id: string } }>('/cli/smart-folders/:id', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const sfRepo = db.getSmartFolderRepository();
+      const { id } = request.params;
+
+      const smartFolder = await sfRepo.getSmartFolder(id);
+      if (!smartFolder) {
+        reply.code(404).send({ error: `Smart folder not found: ${id}` });
+        return;
+      }
+
+      if (!isSdAuthorized(request, smartFolder.sdId)) {
+        reply.code(403).send({ error: 'Not authorized for this storage directory' });
+        return;
+      }
+
+      return { smartFolder };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Create smart folder
+  assertMutatingEndpointInRegistry('POST', '/cli/smart-folders');
+  fastify.post<{
+    Body: {
+      sdId: string;
+      name: string;
+      icon?: string;
+      filter?: FilterConfig;
+      sort?: SortConfig;
+    };
+  }>('/cli/smart-folders', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const {
+        sdId,
+        name,
+        icon = 'folder',
+        filter = DEFAULT_FILTER_CONFIG,
+        sort = DEFAULT_SORT_CONFIG,
+      } = request.body;
+
+      if (!sdId) {
+        reply.code(400).send({ error: 'sdId is required' });
+        return;
+      }
+
+      const nameError = validateSmartFolderName(name ?? '');
+      if (nameError) {
+        reply.code(400).send({ error: nameError });
+        return;
+      }
+
+      if (!isValidSmartFolderIcon(icon)) {
+        reply.code(400).send({
+          error: `Invalid icon "${icon}". Valid icons: folder, star, flag, clock, archive, inbox, tag, bookmark, lightning, filter`,
+        });
+        return;
+      }
+
+      if (!isSdAuthorized(request, sdId)) {
+        reply.code(403).send({ error: 'Not authorized for this storage directory' });
+        return;
+      }
+
+      const filterError = validateFilterConfig(filter);
+      if (filterError) {
+        reply.code(400).send({ error: filterError });
+        return;
+      }
+
+      const enrichedFilter = await enrichSmartFolderFilter(filter, db);
+      const sfDoc = await crdtManager.loadSmartFolderDoc(sdId);
+      const created: SmartFolder = sfDoc.createFolder({
+        name: name.trim(),
+        icon,
+        filter: enrichedFilter,
+        sort,
+        sdId,
+      });
+
+      await crdtManager.syncSmartFoldersToCache(sdId);
+
+      broadcastToAll('smart_folder.updated', {
+        sdId,
+        operation: 'create',
+        smartFolderId: created.id,
+      });
+      emitLocalEvent(
+        'smart_folder.created',
+        { type: 'smart_folder', id: created.id },
+        { sdId, name: created.name }
+      );
+
+      reply.code(201);
+      return { smartFolder: created };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Update smart folder
+  assertMutatingEndpointInRegistry('PATCH', '/cli/smart-folders/:id');
+  fastify.patch<{
+    Params: { id: string };
+    Body: {
+      name?: string;
+      icon?: string;
+      filter?: FilterConfig;
+      sort?: SortConfig;
+    };
+  }>('/cli/smart-folders/:id', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const { id } = request.params;
+      const { name, icon, filter, sort } = request.body;
+
+      if (name === undefined && icon === undefined && filter === undefined && sort === undefined) {
+        reply.code(400).send({ error: 'At least one field must be provided to update' });
+        return;
+      }
+
+      const existing = await db.getSmartFolderRepository().getSmartFolder(id);
+      if (!existing) {
+        reply.code(404).send({ error: `Smart folder not found: ${id}` });
+        return;
+      }
+
+      if (!isSdAuthorized(request, existing.sdId)) {
+        reply.code(403).send({ error: 'Not authorized for this storage directory' });
+        return;
+      }
+
+      if (name !== undefined) {
+        const nameError = validateSmartFolderName(name);
+        if (nameError) {
+          reply.code(400).send({ error: nameError });
+          return;
+        }
+      }
+
+      if (icon !== undefined && !isValidSmartFolderIcon(icon)) {
+        reply.code(400).send({
+          error: `Invalid icon "${icon}". Valid icons: folder, star, flag, clock, archive, inbox, tag, bookmark, lightning, filter`,
+        });
+        return;
+      }
+
+      if (filter !== undefined) {
+        const filterError = validateFilterConfig(filter);
+        if (filterError) {
+          reply.code(400).send({ error: filterError });
+          return;
+        }
+      }
+
+      const updates: {
+        name?: string;
+        icon?: SmartFolder['icon'];
+        filter?: FilterConfig;
+        sort?: SortConfig;
+      } = {};
+      if (name !== undefined) updates.name = name.trim();
+      if (icon !== undefined) updates.icon = icon;
+      if (filter !== undefined) updates.filter = await enrichSmartFolderFilter(filter, db);
+      if (sort !== undefined) updates.sort = sort;
+
+      const sfDoc = await crdtManager.loadSmartFolderDoc(existing.sdId);
+      sfDoc.updateFolder(id, updates);
+      await crdtManager.syncSmartFoldersToCache(existing.sdId);
+
+      broadcastToAll('smart_folder.updated', {
+        sdId: existing.sdId,
+        operation: 'update',
+        smartFolderId: id,
+      });
+      emitLocalEvent(
+        'smart_folder.modified',
+        { type: 'smart_folder', id },
+        { sdId: existing.sdId }
+      );
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Delete smart folder
+  assertMutatingEndpointInRegistry('DELETE', '/cli/smart-folders/:id');
+  fastify.delete<{ Params: { id: string } }>('/cli/smart-folders/:id', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const { id } = request.params;
+
+      const existing = await db.getSmartFolderRepository().getSmartFolder(id);
+      if (!existing) {
+        reply.code(404).send({ error: `Smart folder not found: ${id}` });
+        return;
+      }
+
+      if (!isSdAuthorized(request, existing.sdId)) {
+        reply.code(403).send({ error: 'Not authorized for this storage directory' });
+        return;
+      }
+
+      const sfDoc = await crdtManager.loadSmartFolderDoc(existing.sdId);
+      sfDoc.deleteFolder(id);
+      await crdtManager.syncSmartFoldersToCache(existing.sdId);
+
+      const sfRepo = db.getSmartFolderRepository();
+      await sfRepo.deleteAllItemPositions(id);
+
+      broadcastToAll('smart_folder.updated', {
+        sdId: existing.sdId,
+        operation: 'delete',
+        smartFolderId: id,
+      });
+      emitLocalEvent('smart_folder.deleted', { type: 'smart_folder', id }, { sdId: existing.sdId });
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Query smart folder (run saved filter)
+  fastify.get<{
+    Params: { id: string };
+    Querystring: { limit?: string };
+  }>('/cli/smart-folders/:id/query', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    try {
+      const db = handlerContext.database as SqliteDatabase;
+      const sfRepo = db.getSmartFolderRepository();
+      const { id } = request.params;
+      const limit = request.query.limit ? parseInt(request.query.limit, 10) : undefined;
+
+      const cached = await sfRepo.getSmartFolder(id);
+      if (!cached) {
+        reply.code(404).send({ error: `Smart folder not found: ${id}` });
+        return;
+      }
+
+      if (!isSdAuthorized(request, cached.sdId)) {
+        reply.code(403).send({ error: 'Not authorized for this storage directory' });
+        return;
+      }
+
+      const filter = JSON.parse(cached.filterJson) as FilterConfig;
+      const sort = JSON.parse(cached.sortJson) as SortConfig;
+      const pagination = limit ? { limit, offset: 0 } : undefined;
+
+      const query = buildSmartFolderQuery(id, filter, sort, pagination);
+      const results = await sfRepo.executeQuery(query.sql, query.params);
+
+      return { results };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

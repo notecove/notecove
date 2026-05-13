@@ -653,3 +653,123 @@ describe('APIClient.contextSnapshot', () => {
     expect(opts.path).not.toContain('limit');
   });
 });
+
+describe('APIClient smart folder methods', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('listSmartFolders sends GET /cli/smart-folders', async () => {
+    const folders = [{ id: 'sf-1', sdId: 'sd-1', name: 'Test' }];
+    mockHttpRequest(makeResponse(200, JSON.stringify({ smartFolders: folders })));
+
+    const result = await client.listSmartFolders();
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.method).toBe('GET');
+    expect(opts.path).toBe('/cli/smart-folders');
+    expect(result.smartFolders).toEqual(folders);
+  });
+
+  it('listSmartFolders sends ?sdId= when provided', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ smartFolders: [] })));
+
+    await client.listSmartFolders('sd-42');
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/smart-folders?sdId=sd-42');
+  });
+
+  it('getSmartFolder sends GET /cli/smart-folders/:id', async () => {
+    const folder = { id: 'sf-1', sdId: 'sd-1', name: 'Test' };
+    mockHttpRequest(makeResponse(200, JSON.stringify({ smartFolder: folder })));
+
+    const result = await client.getSmartFolder('sf-1');
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.method).toBe('GET');
+    expect(opts.path).toBe('/cli/smart-folders/sf-1');
+    expect(result.smartFolder).toEqual(folder);
+  });
+
+  it('createSmartFolder sends POST /cli/smart-folders with body', async () => {
+    const created = { id: 'sf-new', name: 'My Folder' };
+    const req = mockHttpRequest(makeResponse(201, JSON.stringify({ smartFolder: created })));
+
+    const result = await client.createSmartFolder({
+      sdId: 'sd-1',
+      name: 'My Folder',
+      icon: 'star',
+      filter: {
+        version: 1,
+        itemTypes: ['note'],
+        folderIds: null,
+        includeSubfolders: true,
+        tagFilter: null,
+        textSearch: null,
+        createdAfter: null,
+        createdBefore: null,
+        modifiedAfter: null,
+        modifiedBefore: null,
+        combineMode: 'and',
+      },
+      sort: { field: 'modified', direction: 'desc' },
+    });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.method).toBe('POST');
+    expect(opts.path).toBe('/cli/smart-folders');
+    const writtenBody = req.write.mock.calls[0][0] as unknown as string;
+    const parsed = JSON.parse(writtenBody) as { name: string };
+    expect(parsed.name).toBe('My Folder');
+    expect(result.smartFolder).toEqual(created);
+  });
+
+  it('updateSmartFolder sends PATCH /cli/smart-folders/:id', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ success: true })));
+
+    await client.updateSmartFolder('sf-1', { name: 'Renamed' });
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.method).toBe('PATCH');
+    expect(opts.path).toBe('/cli/smart-folders/sf-1');
+  });
+
+  it('deleteSmartFolder sends DELETE /cli/smart-folders/:id', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ success: true })));
+
+    await client.deleteSmartFolder('sf-1');
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.method).toBe('DELETE');
+    expect(opts.path).toBe('/cli/smart-folders/sf-1');
+  });
+
+  it('querySmartFolder sends GET /cli/smart-folders/:id/query', async () => {
+    const results = [{ id: 'note-1', title: 'Hello' }];
+    mockHttpRequest(makeResponse(200, JSON.stringify({ results })));
+
+    const result = await client.querySmartFolder('sf-1');
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.method).toBe('GET');
+    expect(opts.path).toBe('/cli/smart-folders/sf-1/query');
+    expect(result.results).toEqual(results);
+  });
+
+  it('querySmartFolder appends ?limit= when provided', async () => {
+    mockHttpRequest(makeResponse(200, JSON.stringify({ results: [] })));
+
+    await client.querySmartFolder('sf-1', 10);
+
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.path).toBe('/cli/smart-folders/sf-1/query?limit=10');
+  });
+});
