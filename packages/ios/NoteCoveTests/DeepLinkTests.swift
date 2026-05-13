@@ -136,4 +136,26 @@ final class DeepLinkTests: XCTestCase {
         let result = DeepLinkHandler.parse(url)
         XCTAssertNil(result)
     }
+
+    // MARK: - New note links
+
+    func testParsesNewNoteURLWithoutFolder() {
+        let url = URL(string: "notecove://new-note")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .newNote(folderId: nil))
+    }
+
+    func testParsesNewNoteURLWithFolder() {
+        let folderId = "abc123folderid"
+        let url = URL(string: "notecove://new-note/\(folderId)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .newNote(folderId: folderId))
+    }
+
+    func testParsesNewNoteURLWithLongFolderId() {
+        let folderId = "7ybhtt4hq5pre4q4d81t7h7qqg"
+        let url = URL(string: "notecove://new-note/\(folderId)")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .newNote(folderId: folderId))
+    }
 }

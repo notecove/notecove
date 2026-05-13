@@ -453,4 +453,10 @@ extension Notification.Name {
 
     /// Posted when smart folders have changed in the database
     static let smartFoldersDidChange = Notification.Name("NoteCove.smartFoldersDidChange")
+
+    /// Posted by StorageDirectoryManager after security-scoped resource access is successfully
+    /// restored (both on cold launch and on every foreground cycle). Use this instead of
+    /// onChange(of: hasAccess) — hasAccess stays true across background/foreground so its
+    /// false→true transition is unreliable.
+    static let storageAccessResumed = Notification.Name("NoteCove.storageAccessResumed")
 }

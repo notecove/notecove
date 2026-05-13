@@ -9,6 +9,8 @@ enum DeepLinkDestination: Equatable {
     case smartFolder(id: String)
     /// Open a folder in the given storage directory.
     case folder(id: String, sdId: String)
+    /// Create a new note, optionally in a specific folder.
+    case newNote(folderId: String?)
 }
 
 /// Parses notecove:// URLs into typed deep link destinations.
@@ -20,6 +22,8 @@ enum DeepLinkDestination: Equatable {
 ///   notecove://new-task/{projectId}            → opens new task form pre-populated with the given project
 ///   notecove://smart-folder/{folderId}         → opens the smart folder view for the given folder
 ///   notecove://folder/{sdId}/{folderId}        → opens the folder in the given storage directory
+///   notecove://new-note                        → creates a new note in the active storage directory
+///   notecove://new-note/{folderId}             → creates a new note in the specified folder
 enum DeepLinkHandler {
     static func parse(_ url: URL) -> DeepLinkDestination? {
         guard url.scheme == "notecove" else { return nil }
@@ -46,6 +50,9 @@ enum DeepLinkHandler {
             let folderId = pathComponents[1]
             guard !sdId.isEmpty, !folderId.isEmpty else { return nil }
             return .folder(id: folderId, sdId: sdId)
+        case "new-note":
+            let folderId = firstComponent.flatMap { $0.isEmpty ? nil : $0 }
+            return .newNote(folderId: folderId)
         default:
             return nil
         }

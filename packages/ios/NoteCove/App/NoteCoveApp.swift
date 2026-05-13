@@ -175,8 +175,12 @@ struct NoteCoveApp: App {
                     handleScenePhaseChange(newPhase)
                 }
                 .onOpenURL { url in
+                    NSLog("[NoteCoveApp] onOpenURL: %@", url.absoluteString)
                     if let destination = DeepLinkHandler.parse(url) {
+                        NSLog("[NoteCoveApp] onOpenURL: parsed destination, setting pendingDeepLink")
                         appState.pendingDeepLink = destination
+                    } else {
+                        NSLog("[NoteCoveApp] onOpenURL: unrecognized URL scheme/format")
                     }
                 }
                 .onAppear {
@@ -251,6 +255,10 @@ class AppState: ObservableObject {
     /// Pending deep link destination to navigate to once the UI is ready.
     /// Set by the URL handler; consumed and cleared by ContentView.
     @Published var pendingDeepLink: DeepLinkDestination? = nil
+
+    /// Pending widget-triggered new-note request. Persists until NoteListView
+    /// is in the hierarchy AND storage is ready, surviving cold-launch delays.
+    @Published var pendingNewNoteRequest: NewNoteRequest? = nil
 
     /// Instance ID for this device (for CRDT vector clocks)
     var instanceId: String {

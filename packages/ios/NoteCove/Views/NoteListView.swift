@@ -21,6 +21,7 @@ struct NoteListView: View {
     @State private var listRefreshTrigger = UUID()  // Forces List re-render when changed
     @State private var searchTask: _Concurrency.Task<Void, Never>?  // For debouncing search
     @State private var isSearchFocused = false  // Controls search field focus
+    @State private var isCreatingNoteFromWidget = false  // Prevents concurrent widget-triggered creates
 
     // Move to folder state
     @State private var noteToMove: Note?
@@ -63,6 +64,7 @@ struct NoteListView: View {
     @State private var allFolderInfos: [FolderInfo] = []
     @State private var storageDirectoryNames: [String: String] = [:]  // sdId -> name
 
+    @EnvironmentObject private var appState: AppState
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
 
     /// Whether we're currently in search mode (searchText is not empty)
@@ -422,6 +424,7 @@ struct NoteListView: View {
         .onAppear {
             startObservingNotes()
             loadFolderData()
+            processPendingNewNoteRequest()
         }
         .onDisappear {
             observationCancellable?.cancel()
@@ -451,6 +454,12 @@ struct NoteListView: View {
             // This ensures we catch changes even if GRDB observation misses them
             refreshNotesFromDatabase()
             refreshSelectedNote()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .storageAccessResumed)) { _ in
+            processPendingNewNoteRequest()
+        }
+        .onChange(of: appState.pendingNewNoteRequest) { _, _ in
+            processPendingNewNoteRequest()
         }
         .sheet(item: $selectedProjectForTask) { project in
             CreateTaskView(project: project) { _ in
@@ -1005,23 +1014,31 @@ struct NoteListView: View {
     }
 
     private func createNewNote() {
-        // Check if we have an active storage directory
-        guard storageManager.activeDirectory != nil else {
-            print("[NoteListView] Cannot create note: no active storage directory")
+        createNewNote(inFolder: folder?.id)
+    }
+
+    private func createNewNote(inFolder targetFolderId: String?) {
+        guard storageManager.hasAccess else {
+            NSLog("[NoteListView] createNewNote: no file-system access yet")
             return
         }
 
+        NSLog("[NoteListView] createNewNote: spawning task folderId=%@", targetFolderId ?? "nil")
         Task { @MainActor in
             do {
                 let noteBridge = NoteDataBridge.shared
 
                 // Initialize if needed
                 if !noteBridge.isInitialized {
+                    NSLog("[NoteListView] createNewNote: initializing CRDT bridge")
                     try await noteBridge.initialize()
+                    NSLog("[NoteListView] createNewNote: CRDT bridge initialized")
                 }
 
-                // Create the new note with the current folder
-                let noteId = try await noteBridge.createNewNote(folderId: folder?.id)
+                NSLog("[NoteListView] createNewNote: calling noteBridge.createNewNote")
+                // Create the new note in the target folder
+                let noteId = try await noteBridge.createNewNote(folderId: targetFolderId)
+                NSLog("[NoteListView] createNewNote: noteId=%@", noteId)
 
                 // Create a Note object for the new note
                 // Use the specified sdId, or fall back to active directory
@@ -1031,13 +1048,13 @@ struct NoteListView: View {
                     sdId: noteSDId,
                     title: "Untitled",
                     preview: "",
-                    folderId: folder?.id,
+                    folderId: targetFolderId,
                     createdAt: Date(),
                     modifiedAt: Date(),
                     isPinned: false
                 )
 
-                // Add to the local notes array
+                // Add to the local notes array so List(selection:) can find it immediately
                 notes.insert(newNote, at: 0)
 
                 // Track as newly created so it opens in edit mode
@@ -1045,14 +1062,63 @@ struct NoteListView: View {
 
                 // Select the new note to open it in the editor
                 selectedNote = newNote
+                NSLog("[NoteListView] createNewNote: selectedNote set to %@, newlyCreatedNoteId=%@", noteId, noteId)
 
                 // Notify that notes have changed
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
 
-                print("[NoteListView] Created new note: \(noteId)")
+                NSLog("[NoteListView] createNewNote: complete, noteId=%@", noteId)
             } catch {
-                print("[NoteListView] Error creating note: \(error)")
+                NSLog("[NoteListView] Error creating note: %@", error.localizedDescription)
+                print("[NoteListView] Error creating note (full): \(error)")
                 errorMessage = "Could not create note"
+            }
+        }
+    }
+
+    /// Processes a widget-triggered new-note request. Does NOT consume the request upfront —
+    /// it is cleared only after the note is successfully created, so a permission failure
+    /// (security-scoped access not yet restored) retries automatically on the next
+    /// .storageAccessResumed notification.
+    private func processPendingNewNoteRequest() {
+        NSLog("[NoteListView] processPendingNewNoteRequest: request=%@, isCreating=%@",
+              appState.pendingNewNoteRequest.map { $0.id.uuidString } ?? "nil",
+              isCreatingNoteFromWidget ? "true" : "false")
+        guard appState.pendingNewNoteRequest != nil else { return }
+        guard !isCreatingNoteFromWidget else { return }
+        isCreatingNoteFromWidget = true
+
+        let request = appState.pendingNewNoteRequest!
+        NSLog("[NoteListView] processPendingNewNoteRequest: attempting createNewNote folderId=%@",
+              request.folderId ?? "nil")
+
+        Task { @MainActor in
+            defer { isCreatingNoteFromWidget = false }
+            do {
+                let noteBridge = NoteDataBridge.shared
+                if !noteBridge.isInitialized {
+                    NSLog("[NoteListView] processPendingNewNoteRequest: initializing CRDT bridge")
+                    try await noteBridge.initialize()
+                }
+                NSLog("[NoteListView] processPendingNewNoteRequest: calling noteBridge.createNewNote")
+                let noteId = try await noteBridge.createNewNote(folderId: request.folderId)
+                NSLog("[NoteListView] processPendingNewNoteRequest: created noteId=%@", noteId)
+
+                // Clear request only on success
+                appState.pendingNewNoteRequest = nil
+
+                let noteSDId = sdId ?? storageManager.activeDirectory?.id ?? "unknown"
+                let newNote = Note(id: noteId, sdId: noteSDId, title: "Untitled", preview: "",
+                                   folderId: request.folderId, createdAt: Date(), modifiedAt: Date(), isPinned: false)
+                notes.insert(newNote, at: 0)
+                newlyCreatedNoteId = noteId
+                selectedNote = newNote
+                NotificationCenter.default.post(name: .notesDidChange, object: nil)
+                NSLog("[NoteListView] processPendingNewNoteRequest: selectedNote set, navigation triggered")
+            } catch {
+                // Don't clear the request — it stays pending for retry on next .storageAccessResumed
+                NSLog("[NoteListView] processPendingNewNoteRequest: attempt failed, will retry: %@",
+                      error.localizedDescription)
             }
         }
     }
@@ -1656,5 +1722,6 @@ struct SearchSnippetView: View {
 #Preview {
     NavigationStack {
         NoteListView(folder: nil, selectedNote: .constant(nil))
+            .environmentObject(AppState())
     }
 }

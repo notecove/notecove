@@ -1,5 +1,13 @@
 import Foundation
 
+/// Carries the target folder ID for a widget-triggered new-note request.
+/// Stored in AppState so it survives cold-launch delays (unlike fire-and-forget notifications).
+/// The UUID ensures repeated taps with the same folder still trigger onChange.
+struct NewNoteRequest: Equatable {
+    let id: UUID = UUID()
+    let folderId: String?
+}
+
 /// Represents a note in the database cache
 struct Note: Identifiable, Hashable, Equatable {
     let id: String

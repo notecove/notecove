@@ -42,6 +42,18 @@ struct WidgetDatabaseReader {
         }
     }
 
+    // MARK: - Folders
+
+    /// Returns all non-deleted folders ordered by `order` ascending.
+    func fetchFolders() throws -> [FolderRecord] {
+        try dbQueue.read { db in
+            try FolderRecord
+                .filter(FolderRecord.Columns.deleted == false)
+                .order(FolderRecord.Columns.order)
+                .fetchAll(db)
+        }
+    }
+
     // MARK: - Smart Folders
 
     /// Returns all non-deleted smart folders ordered by sort_order ascending.

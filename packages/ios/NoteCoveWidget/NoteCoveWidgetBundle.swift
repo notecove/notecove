@@ -51,6 +51,30 @@ struct QuickAddWidget: Widget {
     }
 }
 
+// MARK: - New Note Widget
+
+struct NewNoteWidget: Widget {
+    let kind = "NoteCoveNewNoteWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: kind,
+            intent: NewNoteWidgetIntent.self,
+            provider: NewNoteProvider()
+        ) { entry in
+            NewNoteWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Quick Add Note")
+        .description("Tap to create a new note.")
+        .supportedFamilies([
+            .systemSmall,
+            .accessoryCircular,
+            .accessoryRectangular,
+            .accessoryInline,
+        ])
+    }
+}
+
 // MARK: - Bundle
 
 @main
@@ -58,5 +82,6 @@ struct NoteCoveWidgetBundle: WidgetBundle {
     var body: some Widget {
         SmartFolderWidget()
         QuickAddWidget()
+        NewNoteWidget()
     }
 }

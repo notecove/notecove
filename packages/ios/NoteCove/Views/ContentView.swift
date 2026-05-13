@@ -333,6 +333,8 @@ struct ContentView: View {
             case .folder(let id, _):
                 navState.exitProjectsForNavigation()
                 navigateToFolder(id: id)
+            case .newNote(let folderId):
+                navigateToNewNote(folderId: folderId)
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -557,6 +559,13 @@ struct ContentView: View {
         } catch {
             print("[ContentView] Error resolving project for new task: \(error)")
         }
+    }
+
+    private func navigateToNewNote(folderId: String?) {
+        NSLog("[ContentView] navigateToNewNote folderId=%@", folderId ?? "nil")
+        navState.exitProjectsForNavigation()
+        appState.pendingNewNoteRequest = NewNoteRequest(folderId: folderId)
+        NSLog("[ContentView] navigateToNewNote: pendingNewNoteRequest set id=%@", appState.pendingNewNoteRequest?.id.uuidString ?? "nil")
     }
 
     private func navigateToSmartFolder(id: String) {

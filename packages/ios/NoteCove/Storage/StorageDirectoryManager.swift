@@ -574,6 +574,7 @@ final class StorageDirectoryManager: ObservableObject {
 
         // Configure activity logger, deletion logger, and snapshot manager if we have access
         if restoredAny {
+            NotificationCenter.default.post(name: .storageAccessResumed, object: nil)
             ActivityLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
             DeletionLogger.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
             SnapshotManager.shared.configure(profileId: ProfileID.shared.id, instanceId: InstanceID.shared.id)
@@ -685,8 +686,10 @@ final class StorageDirectoryManager: ObservableObject {
         }
         accessingSDs.removeAll()
 
-        // Don't set hasAccess = false here to avoid UI flash when resuming
-        // hasAccess will be updated by resumeAccess() based on actual resume success/failure
+        // Set hasAccess = false so that onChange(of: hasAccess) fires false→true when resumeAccess()
+        // restores access. The UI flash concern is moot: ContentView's accessErrorView requires
+        // BOTH !hasAccess AND !hasStorageDirectories, and hasStorageDirectories stays true.
+        hasAccess = false
 
         // Stop activity monitoring when releasing access
         ActivityMonitor.shared.stopPolling()
@@ -738,6 +741,10 @@ final class StorageDirectoryManager: ObservableObject {
         hasAccess = resumedAny
         accessError = resumedAny ? nil : .accessDenied
         NSLog("[StorageDirectoryManager] Resume result: hasAccess=%@", resumedAny ? "true" : "false")
+
+        if resumedAny {
+            NotificationCenter.default.post(name: .storageAccessResumed, object: nil)
+        }
 
         // Resume activity monitoring for active SD
         if let activeSD = activeDirectory, let url = activeSD.url {
