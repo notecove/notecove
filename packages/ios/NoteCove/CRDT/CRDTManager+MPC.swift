@@ -66,6 +66,18 @@ extension CRDTManager {
         }
 
         try await MainActor.run { try DatabaseManager.shared.upsertNote(record) }
+
+        // Create note directory structure if it doesn't exist. MPC never writes .crdtlog files
+        // (single-writer invariant), but loadNoteStateForEditor requires the directory to exist.
+        let noteDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
+        if !FileManager.default.fileExists(atPath: noteDir.path) {
+            try? FileManager.default.createDirectory(
+                at: noteDir.appendingPathComponent("logs"),
+                withIntermediateDirectories: true
+            )
+            saveNoteSnapshot(noteId: noteId, sdId: sdId)
+        }
+
         print("[CRDTManager] applyNoteUpdateFromMPC: applied in-memory for \(noteId)")
     }
 }

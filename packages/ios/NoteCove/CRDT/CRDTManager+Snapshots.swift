@@ -52,8 +52,12 @@ extension CRDTManager {
 
         let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
 
-        guard FileManager.default.fileExists(atPath: notesDir.path) else {
-            throw CRDTError.fileNotFound(notesDir.path)
+        if !FileManager.default.fileExists(atPath: notesDir.path) {
+            try? FileManager.default.createDirectory(
+                at: notesDir.appendingPathComponent("logs"),
+                withIntermediateDirectories: true
+            )
+            print("[CRDTManager] Note directory missing for \(noteId), created empty structure")
         }
 
         // Try to load from DB cache first (bridge call — must be main thread)
@@ -110,8 +114,18 @@ extension CRDTManager {
             print("[CRDTManager] No cache for note \(noteId), loading from scratch")
         }
 
-        // Read log files on a background thread (file I/O: enumerate, read, decompress, base64 encode)
+        // Check for pending iCloud downloads before reading log files
         let logsDir = notesDir.appendingPathComponent("logs")
+        if FileManager.default.fileExists(atPath: logsDir.path) {
+            let pendingCount = iCloudFileHelper.pendingDownloadCount(in: logsDir)
+            if pendingCount > 0 {
+                iCloudFileHelper.startDownloadingDirectory(logsDir)
+                bridge.invokeMethod("closeNote", withArguments: [noteId])
+                throw CRDTError.filesDownloading(count: pendingCount)
+            }
+        }
+
+        // Read log files on a background thread (file I/O: enumerate, read, decompress, base64 encode)
         #if DEBUG
         let tLogIO = CFAbsoluteTimeGetCurrent()
         #endif

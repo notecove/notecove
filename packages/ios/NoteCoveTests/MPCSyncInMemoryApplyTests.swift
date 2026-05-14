@@ -254,4 +254,63 @@ final class MPCSyncInMemoryApplyTests: XCTestCase {
         storage.applyDeletions([deletion])
         try await Task.sleep(nanoseconds: 100_000_000)
     }
+
+    // MARK: - Directory creation on MPC sync (regression: "could not load note")
+
+    func testApplyNoteUpdateFromMPCCreatesNoteDirectory() async throws {
+        let noteId = UUID().uuidString
+        let noteDir = makeNoteDir(noteId: noteId)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: noteDir.path),
+                       "Precondition: directory must not exist before MPC apply")
+
+        let peerData = try await makePeerState(noteId: noteId, peerSdId: "peer-sd-id")
+
+        try await crdtManager.applyNoteUpdateFromMPC(
+            noteId: noteId,
+            updateBase64: peerData.base64EncodedString(),
+            sdId: sdId,
+            sdURL: tempSD
+        )
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: noteDir.path),
+                      "Note directory should be created after applyNoteUpdateFromMPC")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: noteDir.appendingPathComponent("logs").path),
+                      "Logs subdirectory should be created")
+
+        // End-to-end: loadNoteStateForEditor must succeed without throwing "could not load note"
+        let state = try await crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+        XCTAssertFalse(state.isEmpty, "loadNoteStateForEditor should return a valid state")
+    }
+
+    // MARK: - loadNoteStateForEditor defensive guard (missing directory)
+
+    func testLoadNoteStateForEditorCreatesDirectoryWhenMissing() async throws {
+        let noteId = "missing-dir-\(UUID().uuidString)"
+        let noteDir = makeNoteDir(noteId: noteId)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: noteDir.path),
+                       "Precondition: directory must not exist")
+
+        // Should not throw — should create the directory and return a valid (empty) state
+        let state = try await crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+        XCTAssertFalse(state.isEmpty, "loadNoteStateForEditor should return a valid state for a missing directory")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: noteDir.path),
+                      "Note directory should be created by loadNoteStateForEditor")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: noteDir.appendingPathComponent("logs").path),
+                      "Logs subdirectory should be created")
+    }
+
+    // MARK: - loadNoteStateForEditor iCloud download check (code-path coverage)
+
+    func testLoadNoteStateForEditorSucceedsWithLocalLogs() async throws {
+        let noteId = "local-logs-\(UUID().uuidString)"
+        let noteDir = makeNoteDir(noteId: noteId)
+        try FileManager.default.createDirectory(
+            at: noteDir.appendingPathComponent("logs"),
+            withIntermediateDirectories: true
+        )
+
+        // With local (non-iCloud) files, no filesDownloading should be thrown
+        let state = try await crdtManager.loadNoteStateForEditor(noteId: noteId, sdId: sdId)
+        XCTAssertFalse(state.isEmpty, "Should load successfully with local logs directory")
+    }
 }
