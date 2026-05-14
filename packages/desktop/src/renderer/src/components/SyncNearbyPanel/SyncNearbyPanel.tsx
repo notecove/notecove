@@ -167,7 +167,8 @@ export const SyncNearbyPanel: React.FC = () => {
         syncState.status === 'handshaking' ||
         syncState.status === 'awaitingApproval' ||
         syncState.status === 'exchangingLogs' ||
-        syncState.status === 'syncing') && (
+        syncState.status === 'syncing' ||
+        syncState.status === 'computing') && (
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <CircularProgress size={18} />
@@ -179,7 +180,13 @@ export const SyncNearbyPanel: React.FC = () => {
               {syncState.status === 'exchangingLogs' &&
                 `Exchanging activity logs with ${syncState.peerName}…`}
               {syncState.status === 'syncing' &&
-                `Syncing ${syncState.candidateCount} item${syncState.candidateCount === 1 ? '' : 's'} with ${syncState.peerName}…`}
+                (syncState.current > 0
+                  ? `Comparing ${syncState.current}/${syncState.candidateCount} items with ${syncState.peerName}…`
+                  : `Checking ${syncState.candidateCount} items with ${syncState.peerName}…`)}
+              {syncState.status === 'computing' &&
+                (syncState.current < syncState.total
+                  ? `Computing ${syncState.current}/${syncState.total} changes with ${syncState.peerName}…`
+                  : `Sending updates to ${syncState.peerName}…`)}
             </Typography>
           </Box>
           <Button

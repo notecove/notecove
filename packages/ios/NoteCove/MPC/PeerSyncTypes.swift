@@ -35,7 +35,8 @@ protocol PeerDiscoverySession: PeerSyncSession {
 enum PeerSyncProgress: Sendable {
     case handshaking
     case exchangingLogs
-    case syncing(candidateCount: Int)
+    case syncing(candidateCount: Int, current: Int)
+    case computing(current: Int, total: Int)
 }
 
 // MARK: - Sync Error
@@ -57,7 +58,8 @@ enum NearbySyncState: Equatable, Sendable {
     case handshaking(peerName: String)
     case awaitingApproval(peerName: String)
     case exchangingLogs(peerName: String)
-    case syncing(peerName: String, candidateCount: Int)
+    case syncing(peerName: String, candidateCount: Int, current: Int)
+    case computing(peerName: String, current: Int, total: Int)
     case done(peerName: String, itemsExchanged: Int)
     case failed(SyncError)
 }
@@ -187,6 +189,7 @@ enum PeerMessageType: String, Codable {
     case stateVectorsDone = "state_vectors_done"
     case stateVectorsBatch = "state_vectors_batch"
     case updateData = "update_data"
+    case updateDataBatch = "update_data_batch"
     case syncComplete = "sync_complete"
 }
 
@@ -363,6 +366,19 @@ struct RecordsDoneMessage: Codable {
 struct RecordsBatchMessage: Codable {
     let type: PeerMessageType
     let records: [CatalogRecord]
+}
+
+struct UpdateDataEntry: Codable, Sendable {
+    let itemType: String
+    let itemId: String
+    let senderInstanceId: String
+    let senderSequence: Int64
+    let updateData: String // base64
+}
+
+struct UpdateDataBatchMessage: Codable {
+    let type: PeerMessageType
+    let updates: [UpdateDataEntry]
 }
 
 struct SyncCompleteMessage: Codable {

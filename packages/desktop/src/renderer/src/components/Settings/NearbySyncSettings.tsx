@@ -45,7 +45,13 @@ function nearbySyncStatusLabel(state: NearbySyncState): string {
     case 'exchangingLogs':
       return `Exchanging activity logs with ${state.peerName}…`;
     case 'syncing':
-      return `Checking ${state.candidateCount} item${state.candidateCount === 1 ? '' : 's'} with ${state.peerName}…`;
+      return state.current > 0
+        ? `Comparing ${state.current}/${state.candidateCount} items with ${state.peerName}…`
+        : `Checking ${state.candidateCount} items with ${state.peerName}…`;
+    case 'computing':
+      return state.current < state.total
+        ? `Computing ${state.current}/${state.total} changes with ${state.peerName}…`
+        : `Sending updates to ${state.peerName}…`;
     default:
       return '';
   }

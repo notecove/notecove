@@ -203,7 +203,8 @@ export type NearbySyncState =
   | { status: 'handshaking'; peerName: string }
   | { status: 'awaitingApproval'; peerName: string }
   | { status: 'exchangingLogs'; peerName: string }
-  | { status: 'syncing'; peerName: string; candidateCount: number }
+  | { status: 'syncing'; peerName: string; candidateCount: number; current: number }
+  | { status: 'computing'; peerName: string; current: number; total: number }
   | { status: 'done'; peerName: string; itemsExchanged: number }
   | { status: 'failed'; error: string };
 

@@ -23,7 +23,9 @@ private actor MessageQueue {
         isClosed = true
         for waiter in waiters { waiter.resume(returning: nil) }
         waiters.removeAll()
-        messages.removeAll()
+        // Do NOT clear messages — let buffered messages be consumed before sessionClosed is thrown.
+        // This prevents losing the peer's final batch message when they disconnect immediately
+        // after sending (the common case at end of sync).
     }
 
     func receive() async throws -> Data {
@@ -230,15 +232,17 @@ actor PeerSyncCoordinator {
         }
 
         os_log("[PeerSync] step4.5: sent %{public}d catalog records, done receiving peer catalog", log: syncLog, type: .debug, localCatalog.count)
-        deps.onProgress?(PeerSyncProgress.syncing(candidateCount: candidateMap.count))
-        os_log("[PeerSync] step5: %{public}d candidates", log: syncLog, type: .debug, candidateMap.count)
+        let candidateCount = candidateMap.count
+        deps.onProgress?(PeerSyncProgress.syncing(candidateCount: candidateCount, current: 0))
+        os_log("[PeerSync] step5: %{public}d candidates", log: syncLog, type: .debug, candidateCount)
 
-        // Step 6: State vector exchange (send ours, receive theirs)
+        // Step 6: State vector exchange (compute ours with progress, send, receive theirs)
         var peerStateVectors: [(itemType: String, itemId: String, sv: Data)] = []
+        let candidates = Array(candidateMap.values)
 
         if negotiatedVersion >= 2 {
             var localVectors: [StateVectorEntryPayload] = []
-            for (_, candidate) in candidateMap {
+            for (i, candidate) in candidates.enumerated() {
                 if let sv = try await deps.getStateVector(candidate.itemType, candidate.itemId) {
                     localVectors.append(StateVectorEntryPayload(
                         itemType: candidate.itemType,
@@ -246,6 +250,7 @@ actor PeerSyncCoordinator {
                         stateVector: PeerMessageEncoding.base64Encode(sv)
                     ))
                 }
+                deps.onProgress?(PeerSyncProgress.syncing(candidateCount: candidateCount, current: i + 1))
             }
             try await session.sendMessage(PeerMessageEncoding.encode(StateVectorsBatchMessage(type: .stateVectorsBatch, vectors: localVectors)))
             let batchData = try await queue.receive()
@@ -281,62 +286,100 @@ actor PeerSyncCoordinator {
             }
         }
 
-        os_log("[PeerSync] step7: starting update transfer", log: syncLog, type: .debug)
-        // Step 7: Missing update transfer — send to peer what they're missing.
-        // Build a lookup from peer state vectors. If peer has no state vector for an item
-        // they have nothing — use empty Data so we send our full state.
+        os_log("[PeerSync] step7: starting update transfer (v%{public}d)", log: syncLog, type: .debug, negotiatedVersion)
         let peerSVMap: [String: Data] = Dictionary(
             peerStateVectors.map { ("\($0.itemType):\($0.itemId)", $0.sv) },
             uniquingKeysWith: { a, _ in a }
         )
-        var updatesSentCount = 0
-        for (_, candidate) in candidateMap {
-            let peerSV = peerSVMap["\(candidate.itemType):\(candidate.itemId)"] ?? Data()
-            let missingUpdates = try await deps.computeMissingUpdates(candidate.itemType, candidate.itemId, peerSV)
-            for update in missingUpdates {
-                let updateMsg = UpdateDataMessage(
-                    type: .updateData,
-                    itemType: candidate.itemType,
-                    itemId: candidate.itemId,
-                    senderInstanceId: update.senderInstanceId,
-                    senderSequence: update.senderSequence,
-                    updateData: PeerMessageEncoding.base64Encode(update.updateData)
-                )
-                try await session.sendMessage(PeerMessageEncoding.encode(updateMsg))
-                updatesSentCount += 1
-            }
-        }
-        let completeMsg = SyncCompleteMessage(type: .syncComplete, itemCount: updatesSentCount)
-        try await session.sendMessage(PeerMessageEncoding.encode(completeMsg))
-
-        // Receive updates we're missing + apply them.
-        // A sessionClosed error here means the peer disconnected after completing their side of
-        // the exchange (race between sync_complete delivery and MCSession disconnect). All updates
-        // were already applied, so treat it as success rather than a failure.
         var itemsExchanged = 0
-        do {
-            while true {
-                let msgData = try await queue.receive()
-                let msgType = try PeerMessageEncoding.decodeType(from: msgData)
-                if msgType == .syncComplete { break }
-                guard msgType == .updateData else {
-                    os_log("[PeerSync] step7: unexpected type %{public}@", log: syncLog, type: .error, msgType.rawValue)
-                    throw PeerSyncError.unexpectedMessage
+
+        if negotiatedVersion >= 2 {
+            // Compute all missing updates with progress, then send as one batch.
+            var allUpdates: [UpdateDataEntry] = []
+            for (i, candidate) in candidates.enumerated() {
+                deps.onProgress?(PeerSyncProgress.computing(current: i, total: candidateCount))
+                let peerSV = peerSVMap["\(candidate.itemType):\(candidate.itemId)"] ?? Data()
+                let missingUpdates = try await deps.computeMissingUpdates(candidate.itemType, candidate.itemId, peerSV)
+                for update in missingUpdates {
+                    allUpdates.append(UpdateDataEntry(
+                        itemType: candidate.itemType,
+                        itemId: candidate.itemId,
+                        senderInstanceId: update.senderInstanceId,
+                        senderSequence: update.senderSequence,
+                        updateData: PeerMessageEncoding.base64Encode(update.updateData)
+                    ))
                 }
-                let updateMsg = try PeerMessageEncoding.decode(UpdateDataMessage.self, from: msgData)
-                let updateData = try PeerMessageEncoding.base64Decode(updateMsg.updateData)
-                let received = ReceivedUpdate(
-                    itemType: updateMsg.itemType,
-                    itemId: updateMsg.itemId,
-                    senderInstanceId: updateMsg.senderInstanceId,
-                    senderSequence: updateMsg.senderSequence,
-                    updateData: updateData
-                )
-                try await deps.applyUpdate(received)
-                itemsExchanged += 1
             }
-        } catch PeerSyncError.sessionClosed {
-            // Peer closed mid-step-7 — sync data already exchanged, treat as success.
+            deps.onProgress?(PeerSyncProgress.computing(current: candidateCount, total: candidateCount))
+            try await session.sendMessage(PeerMessageEncoding.encode(UpdateDataBatchMessage(type: .updateDataBatch, updates: allUpdates)))
+
+            // Receive peer's batch and apply. The queue no longer clears messages on close,
+            // so even if peer disconnects immediately after sending, we read their batch.
+            do {
+                let batchData = try await queue.receive()
+                let batch = try PeerMessageEncoding.decode(UpdateDataBatchMessage.self, from: batchData)
+                for entry in batch.updates {
+                    let updateData = try PeerMessageEncoding.base64Decode(entry.updateData)
+                    try await deps.applyUpdate(ReceivedUpdate(
+                        itemType: entry.itemType,
+                        itemId: entry.itemId,
+                        senderInstanceId: entry.senderInstanceId,
+                        senderSequence: entry.senderSequence,
+                        updateData: updateData
+                    ))
+                }
+                itemsExchanged = allUpdates.count + batch.updates.count
+            } catch PeerSyncError.sessionClosed {
+                // Peer closed before sending their batch — count only what we sent.
+                itemsExchanged = allUpdates.count
+            }
+        } else {
+            // v1: per-item update_data + sync_complete
+            var updatesSentCount = 0
+            for (_, candidate) in candidateMap {
+                let peerSV = peerSVMap["\(candidate.itemType):\(candidate.itemId)"] ?? Data()
+                let missingUpdates = try await deps.computeMissingUpdates(candidate.itemType, candidate.itemId, peerSV)
+                for update in missingUpdates {
+                    let updateMsg = UpdateDataMessage(
+                        type: .updateData,
+                        itemType: candidate.itemType,
+                        itemId: candidate.itemId,
+                        senderInstanceId: update.senderInstanceId,
+                        senderSequence: update.senderSequence,
+                        updateData: PeerMessageEncoding.base64Encode(update.updateData)
+                    )
+                    try await session.sendMessage(PeerMessageEncoding.encode(updateMsg))
+                    updatesSentCount += 1
+                }
+            }
+            try await session.sendMessage(PeerMessageEncoding.encode(SyncCompleteMessage(type: .syncComplete, itemCount: updatesSentCount)))
+            do {
+                while true {
+                    let msgData = try await queue.receive()
+                    let msgType = try PeerMessageEncoding.decodeType(from: msgData)
+                    if msgType == .syncComplete {
+                        let completeMsg = try PeerMessageEncoding.decode(SyncCompleteMessage.self, from: msgData)
+                        itemsExchanged = updatesSentCount + completeMsg.itemCount
+                        break
+                    }
+                    guard msgType == .updateData else {
+                        os_log("[PeerSync] step7: unexpected type %{public}@", log: syncLog, type: .error, msgType.rawValue)
+                        throw PeerSyncError.unexpectedMessage
+                    }
+                    let updateMsg = try PeerMessageEncoding.decode(UpdateDataMessage.self, from: msgData)
+                    let updateData = try PeerMessageEncoding.base64Decode(updateMsg.updateData)
+                    try await deps.applyUpdate(ReceivedUpdate(
+                        itemType: updateMsg.itemType,
+                        itemId: updateMsg.itemId,
+                        senderInstanceId: updateMsg.senderInstanceId,
+                        senderSequence: updateMsg.senderSequence,
+                        updateData: updateData
+                    ))
+                    itemsExchanged += 1
+                }
+            } catch PeerSyncError.sessionClosed {
+                // Peer closed mid-step-7 — treat as success.
+            }
         }
 
         // Record session in ring buffer

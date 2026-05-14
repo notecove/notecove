@@ -105,9 +105,19 @@ struct NearbySyncSettingsView: View {
         case .exchangingLogs(let peerName):
             SyncProgressRow(status: "Exchanging activity logs with \(peerName)…", onCancel: coordinator.stopDiscovery)
 
-        case .syncing(let peerName, let count):
+        case .syncing(let peerName, let count, let current):
             SyncProgressRow(
-                status: "Checking \(count) item\(count == 1 ? "" : "s") with \(peerName)…",
+                status: current > 0
+                    ? "Comparing \(current)/\(count) items with \(peerName)…"
+                    : "Checking \(count) items with \(peerName)…",
+                onCancel: coordinator.stopDiscovery
+            )
+
+        case .computing(let peerName, let current, let total):
+            SyncProgressRow(
+                status: current < total
+                    ? "Computing \(current)/\(total) changes with \(peerName)…"
+                    : "Sending updates to \(peerName)…",
                 onCancel: coordinator.stopDiscovery
             )
 

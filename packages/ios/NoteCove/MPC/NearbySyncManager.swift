@@ -303,8 +303,10 @@ final class NearbySyncManager: ObservableObject {
                         self.syncState = .handshaking(peerName: pn)
                     case .exchangingLogs:
                         self.syncState = .exchangingLogs(peerName: pn)
-                    case .syncing(let count):
-                        self.syncState = .syncing(peerName: pn, candidateCount: count)
+                    case .syncing(let count, let current):
+                        self.syncState = .syncing(peerName: pn, candidateCount: count, current: current)
+                    case .computing(let current, let total):
+                        self.syncState = .computing(peerName: pn, current: current, total: total)
                     }
                 }
             }

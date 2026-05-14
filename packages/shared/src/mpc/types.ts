@@ -178,6 +178,19 @@ export interface RecordsBatchMessage {
   records: CatalogRecord[];
 }
 
+export interface UpdateDataEntry {
+  itemType: PeerSyncItemType;
+  itemId: string;
+  senderInstanceId: string;
+  senderSequence: number;
+  updateData: string; // base64
+}
+
+export interface UpdateDataBatchMessage {
+  type: 'update_data_batch';
+  updates: UpdateDataEntry[];
+}
+
 export type PeerMessage =
   | HandshakeMessage
   | ApprovalResponseMessage
@@ -188,6 +201,7 @@ export type PeerMessage =
   | StateVectorsDoneMessage
   | StateVectorsBatchMessage
   | UpdateDataMessage
+  | UpdateDataBatchMessage
   | SyncCompleteMessage
   | RecordEntryMessage
   | RecordsDoneMessage
@@ -203,7 +217,8 @@ export interface DiscoveredPeer {
 export type PeerSyncProgress =
   | { type: 'handshaking' }
   | { type: 'exchangingLogs' }
-  | { type: 'syncing'; candidateCount: number };
+  | { type: 'syncing'; candidateCount: number; current: number }
+  | { type: 'computing'; current: number; total: number };
 
 // ---- Supporting types ----
 

@@ -165,7 +165,7 @@ export class MpcIpcHandler {
             { status: 'connecting', peerName },
             { status: 'handshaking', peerName },
             { status: 'exchangingLogs', peerName },
-            { status: 'syncing', peerName, candidateCount: itemsExchanged },
+            { status: 'syncing', peerName, candidateCount: itemsExchanged, current: 0 },
             { status: 'done', peerName, itemsExchanged },
           ];
           let i = 0;
@@ -248,6 +248,15 @@ export class MpcIpcHandler {
               status: 'syncing',
               peerName,
               candidateCount: progress.candidateCount,
+              current: progress.current,
+            });
+            break;
+          case 'computing':
+            this.broadcastNearbyState({
+              status: 'computing',
+              peerName,
+              current: progress.current,
+              total: progress.total,
             });
             break;
         }
@@ -319,6 +328,7 @@ export class MpcIpcHandler {
                 status: 'syncing',
                 peerName,
                 candidateCount: progress.candidateCount,
+                current: progress.current,
               });
               break;
           }

@@ -253,16 +253,21 @@ export class PeerSyncProtocol {
         return { itemType: itemType as ActivityItem['itemType'], itemId };
       });
 
-      this.deps.onProgress?.({ type: 'syncing', candidateCount: parsedCandidates.length });
+      const total = parsedCandidates.length;
+      this.deps.onProgress?.({ type: 'syncing', candidateCount: total, current: 0 });
 
-      // Step 6: State vector exchange — send ours, then receive theirs
+      // Step 6: State vector exchange — compute ours (with progress), send, receive theirs
       const remoteStateVectors = new Map<string, Uint8Array>();
 
       if (negotiatedVersion >= 2) {
         const localVectors = [];
-        for (const { itemType, itemId } of parsedCandidates) {
+        for (let i = 0; i < parsedCandidates.length; i++) {
+          const candidate = parsedCandidates[i];
+          if (!candidate) continue;
+          const { itemType, itemId } = candidate;
           const sv = await this.deps.getStateVector(itemType, itemId);
           if (sv) localVectors.push({ itemType, itemId, stateVector: encodeBytes(sv) });
+          this.deps.onProgress?.({ type: 'syncing', candidateCount: total, current: i + 1 });
         }
         await session.sendMessage(
           encodePeerMessage({ type: 'state_vectors_batch', vectors: localVectors })
@@ -296,51 +301,100 @@ export class PeerSyncProtocol {
         }
       }
 
-      // Step 7: Missing update transfer — send to remote what they're missing; receive what we're missing
-      // If remote has no state vector for an item, treat it as empty (they have nothing — send everything).
-      const updatesSent: ReceivedUpdate[] = [];
-      for (const { itemType, itemId } of parsedCandidates) {
-        const remoteSv = remoteStateVectors.get(`${itemType}:${itemId}`) ?? new Uint8Array(0);
-        const missing = await this.deps.computeMissingUpdates(itemType, itemId, remoteSv);
-        for (const update of missing) {
-          await session.sendMessage(
-            encodePeerMessage({
-              type: 'update_data',
-              itemType,
-              itemId,
-              senderInstanceId: update.senderInstanceId,
-              senderSequence: update.senderSequence,
-              updateData: encodeBytes(update.updateData),
-            })
-          );
-          updatesSent.push({ itemType, itemId, ...update });
+      // Step 7: Missing update transfer
+      if (negotiatedVersion >= 2) {
+        // Compute all missing updates with progress, then send as one batch.
+        const allUpdates: Array<{
+          itemType: ActivityItem['itemType'];
+          itemId: string;
+          senderInstanceId: string;
+          senderSequence: number;
+          updateData: Uint8Array;
+        }> = [];
+        for (let i = 0; i < parsedCandidates.length; i++) {
+          this.deps.onProgress?.({ type: 'computing', current: i, total });
+          const candidate = parsedCandidates[i];
+          if (!candidate) continue;
+          const { itemType, itemId } = candidate;
+          const remoteSv = remoteStateVectors.get(`${itemType}:${itemId}`) ?? new Uint8Array(0);
+          const missing = await this.deps.computeMissingUpdates(itemType, itemId, remoteSv);
+          for (const update of missing) allUpdates.push({ itemType, itemId, ...update });
         }
-      }
-      await session.sendMessage(
-        encodePeerMessage({ type: 'sync_complete', itemCount: updatesSent.length })
-      );
+        this.deps.onProgress?.({ type: 'computing', current: total, total });
 
-      // Receive updates from remote and apply them.
-      // A SessionClosedError here means the peer disconnected after completing their side of
-      // the exchange (race between sync_complete delivery and transport close). All updates were
-      // already applied, so treat it as success rather than a failure.
-      try {
-        while (true) {
-          const msg = await receiveExpected(queue, 'update_data', 'sync_complete');
-          if (msg.type === 'sync_complete') {
-            itemsExchanged = msg.itemCount + updatesSent.length;
-            break;
+        await session.sendMessage(
+          encodePeerMessage({
+            type: 'update_data_batch',
+            updates: allUpdates.map((u) => ({
+              itemType: u.itemType,
+              itemId: u.itemId,
+              senderInstanceId: u.senderInstanceId,
+              senderSequence: u.senderSequence,
+              updateData: encodeBytes(u.updateData),
+            })),
+          })
+        );
+
+        // Receive peer's batch and apply. A SessionClosedError means the peer disconnected
+        // after finishing — the queue still holds the message (TypeScript queue doesn't clear
+        // on close), so this is only triggered if the peer truly sent nothing.
+        try {
+          const batchMsg = await receiveExpected(queue, 'update_data_batch');
+          for (const entry of batchMsg.updates) {
+            await this.deps.applyUpdate({
+              itemType: entry.itemType,
+              itemId: entry.itemId,
+              senderInstanceId: entry.senderInstanceId,
+              senderSequence: entry.senderSequence,
+              updateData: decodeBytes(entry.updateData),
+            });
           }
-          await this.deps.applyUpdate({
-            itemType: msg.itemType,
-            itemId: msg.itemId,
-            senderInstanceId: msg.senderInstanceId,
-            senderSequence: msg.senderSequence,
-            updateData: decodeBytes(msg.updateData),
-          });
+          itemsExchanged = allUpdates.length + batchMsg.updates.length;
+        } catch (err) {
+          if (!(err instanceof SessionClosedError)) throw err;
+          itemsExchanged = allUpdates.length;
         }
-      } catch (err) {
-        if (!(err instanceof SessionClosedError)) throw err;
+      } else {
+        // v1: per-item update_data + sync_complete
+        const updatesSent: ReceivedUpdate[] = [];
+        for (const { itemType, itemId } of parsedCandidates) {
+          const remoteSv = remoteStateVectors.get(`${itemType}:${itemId}`) ?? new Uint8Array(0);
+          const missing = await this.deps.computeMissingUpdates(itemType, itemId, remoteSv);
+          for (const update of missing) {
+            await session.sendMessage(
+              encodePeerMessage({
+                type: 'update_data',
+                itemType,
+                itemId,
+                senderInstanceId: update.senderInstanceId,
+                senderSequence: update.senderSequence,
+                updateData: encodeBytes(update.updateData),
+              })
+            );
+            updatesSent.push({ itemType, itemId, ...update });
+          }
+        }
+        await session.sendMessage(
+          encodePeerMessage({ type: 'sync_complete', itemCount: updatesSent.length })
+        );
+        try {
+          while (true) {
+            const msg = await receiveExpected(queue, 'update_data', 'sync_complete');
+            if (msg.type === 'sync_complete') {
+              itemsExchanged = msg.itemCount + updatesSent.length;
+              break;
+            }
+            await this.deps.applyUpdate({
+              itemType: msg.itemType,
+              itemId: msg.itemId,
+              senderInstanceId: msg.senderInstanceId,
+              senderSequence: msg.senderSequence,
+              updateData: decodeBytes(msg.updateData),
+            });
+          }
+        } catch (err) {
+          if (!(err instanceof SessionClosedError)) throw err;
+        }
       }
     } catch (err) {
       errors.push(err instanceof Error ? (err.stack ?? err.message) : String(err));
