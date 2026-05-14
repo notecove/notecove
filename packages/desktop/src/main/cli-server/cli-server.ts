@@ -6951,7 +6951,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             return;
           }
           if (parentResult.sdId !== foundSdId) {
-            reply.code(400).send({ error: 'Cannot move folder to a different storage directory' });
+            const [sourceSd, targetSd] = await Promise.all([
+              database.getStorageDir(foundSdId),
+              database.getStorageDir(parentResult.sdId),
+            ]);
+            const sourceName = sourceSd?.name ?? foundSdId;
+            const targetName = targetSd?.name ?? parentResult.sdId;
+            reply.code(400).send({
+              error: 'Cannot move folder across storage directory boundaries.',
+              context:
+                `  Source SD: ${sourceName}\n  Target SD: ${targetName}\n` +
+                "Use 'folder create' + 'note edit --folder' to migrate contents manually.",
+            });
             return;
           }
         }

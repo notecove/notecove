@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { ApiError } from '../../client/api-client.js';
 import chalk from 'chalk';
 
 interface MoveFolderOptions {
@@ -29,8 +30,15 @@ export function createMoveCommand() {
         console.log(chalk.green('✓ Folder moved'));
         console.log(chalk.dim(`Path: ${result.folder.path}`));
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red('Failed to move folder:'), message);
+        if (err instanceof ApiError) {
+          console.error(chalk.red('Failed to move folder:'), err.message);
+          if (err.context) {
+            console.error(chalk.dim(err.context));
+          }
+        } else {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(chalk.red('Failed to move folder:'), message);
+        }
         process.exit(1);
       }
     });

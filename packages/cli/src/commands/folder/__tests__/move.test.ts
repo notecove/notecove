@@ -1,5 +1,6 @@
 import { createMoveCommand } from '../move';
 import * as utils from '../../../utils/index';
+import { ApiError } from '../../../client/api-client';
 import type { Command } from 'commander';
 
 // Mock dependencies
@@ -121,9 +122,12 @@ describe('folder move command', () => {
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 
-  it('should handle cross-SD error', async () => {
+  it('should handle cross-SD error with SD names in context', async () => {
+    const context =
+      '  Source SD: notecove-20260409\n  Target SD: Desktop Only\n' +
+      "Use 'folder create' + 'note edit --folder' to migrate contents manually.";
     mockClient.moveFolder.mockRejectedValue(
-      new Error('Cannot move folder to a different storage directory')
+      new ApiError('Cannot move folder across storage directory boundaries.', context)
     );
 
     await expect(
@@ -132,7 +136,24 @@ describe('folder move command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(
       expect.anything(),
-      expect.stringContaining('different storage directory')
+      expect.stringContaining('storage directory boundaries')
+    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Source SD'));
+  });
+
+  it('should handle cross-SD ApiError without context', async () => {
+    mockClient.moveFolder.mockRejectedValue(
+      new ApiError('Cannot move folder across storage directory boundaries.')
+    );
+
+    await expect(
+      moveCommand.parseAsync(['node', 'test', 'folder-123', 'other-sd-folder'])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('storage directory boundaries')
     );
   });
 
