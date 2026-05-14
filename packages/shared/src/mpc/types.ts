@@ -15,6 +15,7 @@ export interface HandshakeMessage {
   hostname: string;
   sdKeys: string[];
   appVersion: string;
+  protocolVersion?: number; // absent ⇒ 1
 }
 
 export interface ApprovalResponseMessage {
@@ -34,6 +35,11 @@ export interface ActivityEndMessage {
   type: 'activity_end';
 }
 
+export interface ActivityEntriesBatchMessage {
+  type: 'activity_entries_batch';
+  entries: ActivityItem[];
+}
+
 export interface StateVectorResponseMessage {
   type: 'state_vector_response';
   itemType: PeerSyncItemType;
@@ -43,6 +49,17 @@ export interface StateVectorResponseMessage {
 
 export interface StateVectorsDoneMessage {
   type: 'state_vectors_done';
+}
+
+export interface StateVectorEntry {
+  itemType: PeerSyncItemType;
+  itemId: string;
+  stateVector: string; // base64
+}
+
+export interface StateVectorsBatchMessage {
+  type: 'state_vectors_batch';
+  vectors: StateVectorEntry[];
 }
 
 export interface UpdateDataMessage {
@@ -156,17 +173,25 @@ export interface RecordsDoneMessage {
   type: 'records_done';
 }
 
+export interface RecordsBatchMessage {
+  type: 'records_batch';
+  records: CatalogRecord[];
+}
+
 export type PeerMessage =
   | HandshakeMessage
   | ApprovalResponseMessage
   | ActivityEntryMessage
   | ActivityEndMessage
+  | ActivityEntriesBatchMessage
   | StateVectorResponseMessage
   | StateVectorsDoneMessage
+  | StateVectorsBatchMessage
   | UpdateDataMessage
   | SyncCompleteMessage
   | RecordEntryMessage
-  | RecordsDoneMessage;
+  | RecordsDoneMessage
+  | RecordsBatchMessage;
 
 // ---- Discovery types ----
 

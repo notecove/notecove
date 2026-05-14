@@ -179,10 +179,13 @@ enum PeerMessageType: String, Codable {
     case approvalResponse = "approval_response"
     case activityEntry = "activity_entry"
     case activityEnd = "activity_end"
+    case activityEntriesBatch = "activity_entries_batch"
     case recordEntry = "record_entry"
     case recordsDone = "records_done"
+    case recordsBatch = "records_batch"
     case stateVectorResponse = "state_vector_response"
     case stateVectorsDone = "state_vectors_done"
+    case stateVectorsBatch = "state_vectors_batch"
     case updateData = "update_data"
     case syncComplete = "sync_complete"
 }
@@ -285,6 +288,7 @@ struct HandshakeMessage: Codable {
     let hostname: String
     let appVersion: String
     let sdKeys: [String]
+    let protocolVersion: Int? // nil ⇒ v1
 }
 
 struct ApprovalResponseMessage: Codable {
@@ -304,6 +308,18 @@ struct ActivityEndMessage: Codable {
     let type: PeerMessageType
 }
 
+struct ActivityEntryPayload: Codable, Sendable {
+    let itemType: String
+    let itemId: String
+    let lastModified: Int64
+    let sdKey: String
+}
+
+struct ActivityEntriesBatchMessage: Codable {
+    let type: PeerMessageType
+    let entries: [ActivityEntryPayload]
+}
+
 struct StateVectorResponseMessage: Codable {
     let type: PeerMessageType
     let itemType: String
@@ -313,6 +329,17 @@ struct StateVectorResponseMessage: Codable {
 
 struct StateVectorsDoneMessage: Codable {
     let type: PeerMessageType
+}
+
+struct StateVectorEntryPayload: Codable, Sendable {
+    let itemType: String
+    let itemId: String
+    let stateVector: String // base64
+}
+
+struct StateVectorsBatchMessage: Codable {
+    let type: PeerMessageType
+    let vectors: [StateVectorEntryPayload]
 }
 
 struct UpdateDataMessage: Codable {
@@ -331,6 +358,11 @@ struct RecordEntryMessage: Codable {
 
 struct RecordsDoneMessage: Codable {
     let type: PeerMessageType
+}
+
+struct RecordsBatchMessage: Codable {
+    let type: PeerMessageType
+    let records: [CatalogRecord]
 }
 
 struct SyncCompleteMessage: Codable {

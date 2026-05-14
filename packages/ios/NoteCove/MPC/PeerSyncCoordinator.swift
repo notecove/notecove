@@ -2,6 +2,7 @@ import Foundation
 import os.log
 
 private let syncLog = OSLog(subsystem: "com.notecove", category: "PeerSync")
+private let localProtocolVersion = 2
 
 /// Async message queue backed by a continuation list.
 private actor MessageQueue {
@@ -85,7 +86,8 @@ actor PeerSyncCoordinator {
             instanceId: deps.instanceId,
             hostname: deps.hostname,
             appVersion: deps.appVersion,
-            sdKeys: deps.localSdKeys
+            sdKeys: deps.localSdKeys,
+            protocolVersion: localProtocolVersion
         )
         try await session.sendMessage(PeerMessageEncoding.encode(handshake))
 
@@ -94,6 +96,7 @@ actor PeerSyncCoordinator {
         let peerHandshakeData = try await queue.receive()
         let peerHandshake = try PeerMessageEncoding.decode(HandshakeMessage.self, from: peerHandshakeData)
         os_log("[PeerSync] step1: received peer handshake from %{public}@", log: syncLog, type: .debug, peerHandshake.hostname)
+        let negotiatedVersion = min(localProtocolVersion, peerHandshake.protocolVersion ?? 1)
 
         // Step 2: SD key intersection
         let sharedSdKeys = deps.localSdKeys.filter { peerHandshake.sdKeys.contains($0) }
@@ -144,58 +147,60 @@ actor PeerSyncCoordinator {
         }
 
         deps.onProgress?(PeerSyncProgress.exchangingLogs)
-        os_log("[PeerSync] step4: starting activity exchange", log: syncLog, type: .debug)
+        os_log("[PeerSync] step4: starting activity exchange (v%{public}d)", log: syncLog, type: .debug, negotiatedVersion)
 
         // Step 4: Full item catalog exchange (no time filter)
         let localItems = try await deps.getRecentItems(sharedSdKeys, 0)
-
-        for item in localItems {
-            let entryMsg = ActivityEntryMessage(
-                type: .activityEntry,
-                itemType: item.itemType,
-                itemId: item.itemId,
-                lastModified: item.lastModified,
-                sdKey: item.sdKey
-            )
-            try await session.sendMessage(PeerMessageEncoding.encode(entryMsg))
-        }
-        let endMsg = ActivityEndMessage(type: .activityEnd)
-        try await session.sendMessage(PeerMessageEncoding.encode(endMsg))
-
-        // Receive peer activity
         var peerItems: [ActivityItem] = []
-        while true {
-            let msgData = try await queue.receive()
-            let msgType = try PeerMessageEncoding.decodeType(from: msgData)
-            if msgType == .activityEnd { break }
-            guard msgType == .activityEntry else { throw PeerSyncError.unexpectedMessage }
-            let entry = try PeerMessageEncoding.decode(ActivityEntryMessage.self, from: msgData)
-            peerItems.append(ActivityItem(
-                itemType: entry.itemType,
-                itemId: entry.itemId,
-                lastModified: entry.lastModified,
-                sdKey: entry.sdKey
-            ))
+
+        if negotiatedVersion >= 2 {
+            let entries = localItems.map { ActivityEntryPayload(itemType: $0.itemType, itemId: $0.itemId, lastModified: $0.lastModified, sdKey: $0.sdKey) }
+            try await session.sendMessage(PeerMessageEncoding.encode(ActivityEntriesBatchMessage(type: .activityEntriesBatch, entries: entries)))
+            let batchData = try await queue.receive()
+            let batch = try PeerMessageEncoding.decode(ActivityEntriesBatchMessage.self, from: batchData)
+            peerItems = batch.entries.map { ActivityItem(itemType: $0.itemType, itemId: $0.itemId, lastModified: $0.lastModified, sdKey: $0.sdKey) }
+        } else {
+            for item in localItems {
+                let entryMsg = ActivityEntryMessage(type: .activityEntry, itemType: item.itemType, itemId: item.itemId, lastModified: item.lastModified, sdKey: item.sdKey)
+                try await session.sendMessage(PeerMessageEncoding.encode(entryMsg))
+            }
+            try await session.sendMessage(PeerMessageEncoding.encode(ActivityEndMessage(type: .activityEnd)))
+            while true {
+                let msgData = try await queue.receive()
+                let msgType = try PeerMessageEncoding.decodeType(from: msgData)
+                if msgType == .activityEnd { break }
+                guard msgType == .activityEntry else { throw PeerSyncError.unexpectedMessage }
+                let entry = try PeerMessageEncoding.decode(ActivityEntryMessage.self, from: msgData)
+                peerItems.append(ActivityItem(itemType: entry.itemType, itemId: entry.itemId, lastModified: entry.lastModified, sdKey: entry.sdKey))
+            }
         }
 
         os_log("[PeerSync] step4: sent %{public}d items, received %{public}d from peer", log: syncLog, type: .debug, localItems.count, peerItems.count)
+
         // Step 4.5: Full DB record catalog exchange (both sides send simultaneously)
         os_log("[PeerSync] step4.5: fetching catalog records", log: syncLog, type: .debug)
         let localCatalog = try await deps.getCatalogRecords(sharedSdKeys)
-        for record in localCatalog {
-            let recordMsg = RecordEntryMessage(type: .recordEntry, record: record)
-            try await session.sendMessage(PeerMessageEncoding.encode(recordMsg))
-        }
-        let recordsDoneMsg = RecordsDoneMessage(type: .recordsDone)
-        try await session.sendMessage(PeerMessageEncoding.encode(recordsDoneMsg))
 
-        while true {
-            let msgData = try await queue.receive()
-            let msgType = try PeerMessageEncoding.decodeType(from: msgData)
-            if msgType == .recordsDone { break }
-            guard msgType == .recordEntry else { throw PeerSyncError.unexpectedMessage }
-            let entryMsg = try PeerMessageEncoding.decode(RecordEntryMessage.self, from: msgData)
-            try await deps.upsertRecord(entryMsg.record)
+        if negotiatedVersion >= 2 {
+            try await session.sendMessage(PeerMessageEncoding.encode(RecordsBatchMessage(type: .recordsBatch, records: localCatalog)))
+            let batchData = try await queue.receive()
+            let batch = try PeerMessageEncoding.decode(RecordsBatchMessage.self, from: batchData)
+            for record in batch.records {
+                try await deps.upsertRecord(record)
+            }
+        } else {
+            for record in localCatalog {
+                try await session.sendMessage(PeerMessageEncoding.encode(RecordEntryMessage(type: .recordEntry, record: record)))
+            }
+            try await session.sendMessage(PeerMessageEncoding.encode(RecordsDoneMessage(type: .recordsDone)))
+            while true {
+                let msgData = try await queue.receive()
+                let msgType = try PeerMessageEncoding.decodeType(from: msgData)
+                if msgType == .recordsDone { break }
+                guard msgType == .recordEntry else { throw PeerSyncError.unexpectedMessage }
+                let entryMsg = try PeerMessageEncoding.decode(RecordEntryMessage.self, from: msgData)
+                try await deps.upsertRecord(entryMsg.record)
+            }
         }
 
         // Step 5: Candidate diff (items where either side is newer or only one side has it)
@@ -229,33 +234,51 @@ actor PeerSyncCoordinator {
         os_log("[PeerSync] step5: %{public}d candidates", log: syncLog, type: .debug, candidateMap.count)
 
         // Step 6: State vector exchange (send ours, receive theirs)
-        for (_, candidate) in candidateMap {
-            if let sv = try await deps.getStateVector(candidate.itemType, candidate.itemId) {
-                let svMsg = StateVectorResponseMessage(
-                    type: .stateVectorResponse,
-                    itemType: candidate.itemType,
-                    itemId: candidate.itemId,
-                    stateVector: PeerMessageEncoding.base64Encode(sv)
-                )
-                try await session.sendMessage(PeerMessageEncoding.encode(svMsg))
-            }
-        }
-        let svDoneMsg = StateVectorsDoneMessage(type: .stateVectorsDone)
-        try await session.sendMessage(PeerMessageEncoding.encode(svDoneMsg))
-
-        // Receive peer state vectors
         var peerStateVectors: [(itemType: String, itemId: String, sv: Data)] = []
-        while true {
-            let msgData = try await queue.receive()
-            let msgType = try PeerMessageEncoding.decodeType(from: msgData)
-            if msgType == .stateVectorsDone { break }
-            guard msgType == .stateVectorResponse else {
-                os_log("[PeerSync] step6: unexpected type %{public}@", log: syncLog, type: .error, msgType.rawValue)
-                throw PeerSyncError.unexpectedMessage
+
+        if negotiatedVersion >= 2 {
+            var localVectors: [StateVectorEntryPayload] = []
+            for (_, candidate) in candidateMap {
+                if let sv = try await deps.getStateVector(candidate.itemType, candidate.itemId) {
+                    localVectors.append(StateVectorEntryPayload(
+                        itemType: candidate.itemType,
+                        itemId: candidate.itemId,
+                        stateVector: PeerMessageEncoding.base64Encode(sv)
+                    ))
+                }
             }
-            let svMsg = try PeerMessageEncoding.decode(StateVectorResponseMessage.self, from: msgData)
-            let sv = try PeerMessageEncoding.base64Decode(svMsg.stateVector)
-            peerStateVectors.append((itemType: svMsg.itemType, itemId: svMsg.itemId, sv: sv))
+            try await session.sendMessage(PeerMessageEncoding.encode(StateVectorsBatchMessage(type: .stateVectorsBatch, vectors: localVectors)))
+            let batchData = try await queue.receive()
+            let batch = try PeerMessageEncoding.decode(StateVectorsBatchMessage.self, from: batchData)
+            for entry in batch.vectors {
+                let sv = try PeerMessageEncoding.base64Decode(entry.stateVector)
+                peerStateVectors.append((itemType: entry.itemType, itemId: entry.itemId, sv: sv))
+            }
+        } else {
+            for (_, candidate) in candidateMap {
+                if let sv = try await deps.getStateVector(candidate.itemType, candidate.itemId) {
+                    let svMsg = StateVectorResponseMessage(
+                        type: .stateVectorResponse,
+                        itemType: candidate.itemType,
+                        itemId: candidate.itemId,
+                        stateVector: PeerMessageEncoding.base64Encode(sv)
+                    )
+                    try await session.sendMessage(PeerMessageEncoding.encode(svMsg))
+                }
+            }
+            try await session.sendMessage(PeerMessageEncoding.encode(StateVectorsDoneMessage(type: .stateVectorsDone)))
+            while true {
+                let msgData = try await queue.receive()
+                let msgType = try PeerMessageEncoding.decodeType(from: msgData)
+                if msgType == .stateVectorsDone { break }
+                guard msgType == .stateVectorResponse else {
+                    os_log("[PeerSync] step6: unexpected type %{public}@", log: syncLog, type: .error, msgType.rawValue)
+                    throw PeerSyncError.unexpectedMessage
+                }
+                let svMsg = try PeerMessageEncoding.decode(StateVectorResponseMessage.self, from: msgData)
+                let sv = try PeerMessageEncoding.base64Decode(svMsg.stateVector)
+                peerStateVectors.append((itemType: svMsg.itemType, itemId: svMsg.itemId, sv: sv))
+            }
         }
 
         os_log("[PeerSync] step7: starting update transfer", log: syncLog, type: .debug)

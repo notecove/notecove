@@ -9,6 +9,7 @@ import {
 import { encodePeerMessage, decodePeerMessage, encodeBytes, decodeBytes } from './encoding.js';
 
 const RING_BUFFER_SIZE = 5;
+const LOCAL_PROTOCOL_VERSION = 2;
 
 class SessionClosedError extends Error {
   constructor() {
@@ -95,6 +96,7 @@ export class PeerSyncProtocol {
           hostname: this.deps.hostname,
           sdKeys: this.deps.localSdKeys,
           appVersion: this.deps.appVersion,
+          protocolVersion: LOCAL_PROTOCOL_VERSION,
         })
       );
       console.log('[MPC proto] handshake sent, waiting for remote handshake…');
@@ -102,6 +104,7 @@ export class PeerSyncProtocol {
       const remoteHS = await receiveExpected(queue, 'handshake');
       peerInstanceId = remoteHS.instanceId;
       peerHostname = remoteHS.hostname;
+      const negotiatedVersion = Math.min(LOCAL_PROTOCOL_VERSION, remoteHS.protocolVersion ?? 1);
       console.log(
         '[MPC proto] received remote handshake from',
         remoteHS.hostname,
@@ -171,43 +174,60 @@ export class PeerSyncProtocol {
 
       // Step 4: Full item catalog exchange (both sides send simultaneously)
       const localItems = await this.deps.getRecentItems(sharedSdKeys, 0);
-
-      for (const item of localItems) {
-        await session.sendMessage(
-          encodePeerMessage({
-            type: 'activity_entry',
-            itemType: item.itemType,
-            itemId: item.itemId,
-            lastModified: item.lastModified,
-            sdKey: item.sdKey,
-          })
-        );
-      }
-      await session.sendMessage(encodePeerMessage({ type: 'activity_end' }));
-
       const remoteItems: ActivityItem[] = [];
-      while (true) {
-        const msg = await receiveExpected(queue, 'activity_entry', 'activity_end');
-        if (msg.type === 'activity_end') break;
-        remoteItems.push({
-          itemType: msg.itemType,
-          itemId: msg.itemId,
-          lastModified: msg.lastModified,
-          sdKey: msg.sdKey,
-        });
+
+      if (negotiatedVersion >= 2) {
+        await session.sendMessage(
+          encodePeerMessage({ type: 'activity_entries_batch', entries: localItems })
+        );
+        const batchMsg = await receiveExpected(queue, 'activity_entries_batch');
+        remoteItems.push(...batchMsg.entries);
+      } else {
+        for (const item of localItems) {
+          await session.sendMessage(
+            encodePeerMessage({
+              type: 'activity_entry',
+              itemType: item.itemType,
+              itemId: item.itemId,
+              lastModified: item.lastModified,
+              sdKey: item.sdKey,
+            })
+          );
+        }
+        await session.sendMessage(encodePeerMessage({ type: 'activity_end' }));
+        while (true) {
+          const msg = await receiveExpected(queue, 'activity_entry', 'activity_end');
+          if (msg.type === 'activity_end') break;
+          remoteItems.push({
+            itemType: msg.itemType,
+            itemId: msg.itemId,
+            lastModified: msg.lastModified,
+            sdKey: msg.sdKey,
+          });
+        }
       }
 
       // Step 4.5: Full DB record catalog exchange — both sides send simultaneously
       const localCatalog = await this.deps.getCatalogRecords(sharedSdKeys);
-      for (const record of localCatalog) {
-        await session.sendMessage(encodePeerMessage({ type: 'record_entry', record }));
-      }
-      await session.sendMessage(encodePeerMessage({ type: 'records_done' }));
 
-      while (true) {
-        const msg = await receiveExpected(queue, 'record_entry', 'records_done');
-        if (msg.type === 'records_done') break;
-        await this.deps.upsertRecord(msg.record);
+      if (negotiatedVersion >= 2) {
+        await session.sendMessage(
+          encodePeerMessage({ type: 'records_batch', records: localCatalog })
+        );
+        const batchMsg = await receiveExpected(queue, 'records_batch');
+        for (const record of batchMsg.records) {
+          await this.deps.upsertRecord(record);
+        }
+      } else {
+        for (const record of localCatalog) {
+          await session.sendMessage(encodePeerMessage({ type: 'record_entry', record }));
+        }
+        await session.sendMessage(encodePeerMessage({ type: 'records_done' }));
+        while (true) {
+          const msg = await receiveExpected(queue, 'record_entry', 'records_done');
+          if (msg.type === 'records_done') break;
+          await this.deps.upsertRecord(msg.record);
+        }
       }
 
       // Step 5: Candidate diffing
@@ -236,26 +256,44 @@ export class PeerSyncProtocol {
       this.deps.onProgress?.({ type: 'syncing', candidateCount: parsedCandidates.length });
 
       // Step 6: State vector exchange — send ours, then receive theirs
-      for (const { itemType, itemId } of parsedCandidates) {
-        const sv = await this.deps.getStateVector(itemType, itemId);
-        if (sv) {
-          await session.sendMessage(
-            encodePeerMessage({
-              type: 'state_vector_response',
-              itemType,
-              itemId,
-              stateVector: encodeBytes(sv),
-            })
+      const remoteStateVectors = new Map<string, Uint8Array>();
+
+      if (negotiatedVersion >= 2) {
+        const localVectors = [];
+        for (const { itemType, itemId } of parsedCandidates) {
+          const sv = await this.deps.getStateVector(itemType, itemId);
+          if (sv) localVectors.push({ itemType, itemId, stateVector: encodeBytes(sv) });
+        }
+        await session.sendMessage(
+          encodePeerMessage({ type: 'state_vectors_batch', vectors: localVectors })
+        );
+        const batchMsg = await receiveExpected(queue, 'state_vectors_batch');
+        for (const entry of batchMsg.vectors) {
+          remoteStateVectors.set(
+            `${entry.itemType}:${entry.itemId}`,
+            decodeBytes(entry.stateVector)
           );
         }
-      }
-      await session.sendMessage(encodePeerMessage({ type: 'state_vectors_done' }));
-
-      const remoteStateVectors = new Map<string, Uint8Array>();
-      while (true) {
-        const msg = await receiveExpected(queue, 'state_vector_response', 'state_vectors_done');
-        if (msg.type === 'state_vectors_done') break;
-        remoteStateVectors.set(`${msg.itemType}:${msg.itemId}`, decodeBytes(msg.stateVector));
+      } else {
+        for (const { itemType, itemId } of parsedCandidates) {
+          const sv = await this.deps.getStateVector(itemType, itemId);
+          if (sv) {
+            await session.sendMessage(
+              encodePeerMessage({
+                type: 'state_vector_response',
+                itemType,
+                itemId,
+                stateVector: encodeBytes(sv),
+              })
+            );
+          }
+        }
+        await session.sendMessage(encodePeerMessage({ type: 'state_vectors_done' }));
+        while (true) {
+          const msg = await receiveExpected(queue, 'state_vector_response', 'state_vectors_done');
+          if (msg.type === 'state_vectors_done') break;
+          remoteStateVectors.set(`${msg.itemType}:${msg.itemId}`, decodeBytes(msg.stateVector));
+        }
       }
 
       // Step 7: Missing update transfer — send to remote what they're missing; receive what we're missing
