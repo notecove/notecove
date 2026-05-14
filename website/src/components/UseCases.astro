@@ -61,7 +61,7 @@ const useCases = [
 
     <div class="mt-16 space-y-20">
       {useCases.map((uc, i) => (
-        <div class={`flex flex-col items-center gap-8 lg:flex-row ${i % 2 === 1 ? 'lg:flex-row-reverse' : ''}`}>
+        <article class={`flex flex-col items-center gap-8 lg:flex-row ${i % 2 === 1 ? 'lg:flex-row-reverse' : ''}`}>
           <!-- Text -->
           <div class="flex-1 space-y-4">
             <div class="flex items-center gap-3">
@@ -73,7 +73,7 @@ const useCases = [
           </div>
           <!-- Screenshot -->
           <div class="flex-1">
-            <div class={`overflow-hidden rounded-xl border shadow-lg ${uc.isCli ? 'border-navy-700 bg-navy-900' : uc.isIpad ? 'border-navy-300 bg-navy-100 p-2' : 'border-navy-200 bg-white'}`}>
+            <figure class={`overflow-hidden rounded-xl border shadow-lg ${uc.isCli ? 'border-navy-700 bg-navy-900' : uc.isIpad ? 'border-navy-300 bg-navy-100 p-2' : 'border-navy-200 bg-white'}`}>
               <picture>
                 <source
                   srcset={`/images/screenshots/optimized/${uc.screenshot}-720w.webp 720w, /images/screenshots/optimized/${uc.screenshot}-1080w.webp 1080w`}
@@ -91,9 +91,9 @@ const useCases = [
                   loading="lazy"
                 />
               </picture>
-            </div>
+            </figure>
           </div>
-        </div>
+        </article>
       ))}
     </div>
   </div>

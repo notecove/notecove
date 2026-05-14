@@ -56,15 +56,23 @@ const features = [
 
     <div class="mt-16 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
       {features.map((feature) => (
-        <a href={feature.link} class="group rounded-xl border border-navy-100 bg-white p-6 transition-all hover:border-ocean-200 hover:shadow-lg block no-underline">
+        <article class="group relative rounded-xl border border-navy-100 bg-white p-6 transition-all hover:border-ocean-200 hover:shadow-lg">
           <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-ocean-50 text-ocean-600 transition-colors group-hover:bg-ocean-100">
             <Fragment set:html={feature.icon} />
           </div>
           <h3 class="text-lg font-semibold text-navy-900">{feature.title}</h3>
           <p class="mt-2 text-sm leading-relaxed text-navy-600">{feature.description}</p>
-          <span class="mt-3 inline-block text-sm font-medium text-ocean-600 group-hover:text-ocean-700">Learn more &rarr;</span>
-        </a>
+          <a href={feature.link} class="stretched-link mt-3 inline-block text-sm font-medium text-ocean-600 no-underline group-hover:text-ocean-700">Learn more &rarr;</a>
+        </article>
       ))}
     </div>
   </div>
 </section>
+
+<style>
+  .stretched-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+</style>

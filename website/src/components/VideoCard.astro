@@ -10,12 +10,7 @@ const thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
 ---
 
-<a
-  href={videoUrl}
-  target="_blank"
-  rel="noopener noreferrer"
-  class="group block overflow-hidden rounded-xl border border-navy-100 bg-white no-underline transition-all hover:border-ocean-200 hover:shadow-lg"
->
+<article class="group relative overflow-hidden rounded-xl border border-navy-100 bg-white transition-all hover:border-ocean-200 hover:shadow-lg">
   <div class="relative">
     <img
       src={thumbnailUrl}
@@ -34,7 +29,17 @@ const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
     </div>
   </div>
   <div class="p-4">
-    <h3 class="text-sm font-semibold leading-snug text-navy-900 group-hover:text-ocean-700">{title}</h3>
+    <h3 class="text-sm font-semibold leading-snug text-navy-900 group-hover:text-ocean-700">
+      <a href={videoUrl} target="_blank" rel="noopener noreferrer" class="stretched-link no-underline">{title}</a>
+    </h3>
     {description && <p class="mt-1 text-xs leading-relaxed text-navy-500">{description}</p>}
   </div>
-</a>
+</article>
+
+<style>
+  .stretched-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+</style>
