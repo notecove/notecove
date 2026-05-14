@@ -10,7 +10,8 @@
 
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { getWordAtPos } from '../useEditorContextMenu';
+import { renderHook, act } from '@testing-library/react';
+import { getWordAtPos, useEditorContextMenu } from '../useEditorContextMenu';
 
 // Mock electronAPI
 const mockIsWordMisspelled = jest.fn().mockReturnValue(false);
@@ -21,6 +22,12 @@ beforeAll(() => {
     spellcheckSettings: {
       isWordMisspelled: mockIsWordMisspelled,
       getWordSuggestions: mockGetWordSuggestions,
+      onChanged: jest.fn(() => () => {}),
+      onDictionaryChanged: jest.fn(() => () => {}),
+      addWordToDictionary: jest.fn().mockResolvedValue(undefined),
+      removeWordFromDictionary: jest.fn().mockResolvedValue(undefined),
+      listDictionaryWords: jest.fn().mockResolvedValue([]),
+      ignoreWord: jest.fn().mockResolvedValue(undefined),
     },
   };
 });
@@ -184,5 +191,117 @@ describe('Spell suggestion acceptance', () => {
     editor.chain().focus().setTextSelection({ from: 7, to: 12 }).insertContent('earth').run();
 
     expect(editor.getText()).toBe('Hello earth');
+  });
+});
+
+describe('Dictionary context menu actions', () => {
+  let editor: Editor;
+  const mockAddWordToDictionary = jest.fn().mockResolvedValue(undefined);
+  const mockIgnoreWord = jest.fn().mockResolvedValue(undefined);
+
+  beforeEach(() => {
+    editor = new Editor({
+      extensions: [StarterKit],
+      content: '<p>Hello wrold</p>',
+    });
+    (window as any).electronAPI.spellcheckSettings.addWordToDictionary = mockAddWordToDictionary;
+    (window as any).electronAPI.spellcheckSettings.ignoreWord = mockIgnoreWord;
+    mockIsWordMisspelled.mockImplementation((word: string) => word === 'wrold');
+    mockGetWordSuggestions.mockReturnValue(['world', 'wold']);
+  });
+
+  afterEach(() => {
+    editor.destroy();
+    jest.clearAllMocks();
+  });
+
+  it('UseEditorContextMenuReturn should include handleAddToDictionary', () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    expect(typeof result.current.handleAddToDictionary).toBe('function');
+  });
+
+  it('UseEditorContextMenuReturn should include handleIgnoreWord', () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    expect(typeof result.current.handleIgnoreWord).toBe('function');
+  });
+
+  /** Open the context menu with spellSuggestions populated by mocking posAtCoords */
+  async function openContextMenuOnMisspelledWord(result: {
+    current: ReturnType<typeof useEditorContextMenu>;
+  }): Promise<void> {
+    // posAtCoords calls elementFromPoint which is absent in jsdom — mock it to return
+    // pos 8 which is inside "wrold" (positions 7-12) in the test editor content
+    jest.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 8, inside: -1 });
+
+    act(() => {
+      result.current.handleContextMenu({
+        preventDefault: jest.fn(),
+        clientX: 100,
+        clientY: 100,
+        target: editor.view.dom,
+      } as unknown as React.MouseEvent);
+    });
+    await act(async () => {});
+  }
+
+  it('handleAddToDictionary calls addWordToDictionary IPC with the misspelled word', async () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    await openContextMenuOnMisspelledWord(result);
+
+    await act(async () => {
+      await result.current.handleAddToDictionary();
+    });
+
+    expect(mockAddWordToDictionary).toHaveBeenCalledWith('wrold');
+  });
+
+  it('handleAddToDictionary closes the context menu', async () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    await openContextMenuOnMisspelledWord(result);
+
+    await act(async () => {
+      await result.current.handleAddToDictionary();
+    });
+
+    expect(result.current.contextMenu).toBeNull();
+  });
+
+  it('handleIgnoreWord calls ignoreWord IPC with the misspelled word', async () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    await openContextMenuOnMisspelledWord(result);
+
+    await act(async () => {
+      await result.current.handleIgnoreWord();
+    });
+
+    expect(mockIgnoreWord).toHaveBeenCalledWith('wrold');
+  });
+
+  it('handleIgnoreWord closes the context menu', async () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    await openContextMenuOnMisspelledWord(result);
+
+    await act(async () => {
+      await result.current.handleIgnoreWord();
+    });
+
+    expect(result.current.contextMenu).toBeNull();
+  });
+
+  it('handleAddToDictionary does nothing when spellSuggestions is null', async () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    // No context menu opened, so spellSuggestions is null
+    await act(async () => {
+      await result.current.handleAddToDictionary();
+    });
+    expect(mockAddWordToDictionary).not.toHaveBeenCalled();
+  });
+
+  it('handleIgnoreWord does nothing when spellSuggestions is null', async () => {
+    const { result } = renderHook(() => useEditorContextMenu(editor));
+    await act(async () => {
+      await result.current.handleIgnoreWord();
+    });
+    expect(mockIgnoreWord).not.toHaveBeenCalled();
   });
 });

@@ -134,6 +134,7 @@ jest.mock('../useEditorComments', () => ({
 jest.mock('../useEditorContextMenu', () => ({
   useEditorContextMenu: () => ({
     contextMenu: null,
+    spellSuggestions: null,
     handleContextMenu: jest.fn(),
     handleContextMenuClose: jest.fn(),
     handleContextMenuCut: jest.fn(),
@@ -148,6 +149,9 @@ jest.mock('../useEditorContextMenu', () => ({
     handleContextMenuCopyLink: jest.fn(),
     handleContextMenuEditLink: jest.fn(),
     handleContextMenuRemoveLink: jest.fn(),
+    handleSuggestionAccept: jest.fn(),
+    handleAddToDictionary: jest.fn().mockResolvedValue(undefined),
+    handleIgnoreWord: jest.fn().mockResolvedValue(undefined),
   }),
 }));
 

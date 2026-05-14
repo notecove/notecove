@@ -45,6 +45,7 @@ import { selectProfile } from './app-profile';
 import { registerBasicIPCHandlers } from './app-ipc-setup';
 import { ensureLegalAcceptance } from './legal-acceptance';
 import { registerLegalHandlers } from './ipc/handlers/legal-handlers';
+import { cleanupIgnoredWords } from './ipc/handlers/spellcheck-handlers';
 import { registerCLIAuthHandlers } from './ipc/handlers/cli-auth-handlers';
 import { ProfilePresenceManager } from './profile-presence-manager';
 import { ProfilePresenceReader } from './profile-presence-reader';
@@ -1461,6 +1462,9 @@ void app.whenReady().then(async () => {
       const { session } = await import('electron');
       session.defaultSession.setSpellCheckerEnabled(spellcheckEnabled);
       console.log(`[Init] Spellchecker ${spellcheckEnabled ? 'enabled' : 'disabled'}`);
+
+      // Remove any session-ignored words from the previous session
+      await cleanupIgnoredWords({ database });
     }
 
     // Create default note if none exists

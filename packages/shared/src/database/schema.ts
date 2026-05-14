@@ -224,6 +224,9 @@ export enum AppStateKey {
 
   // Activity log (Temporal Insight Engine)
   ActivityLogRetentionDays = 'activityLogRetentionDays', // 'off' | 'infinite' | number of days (default: 90)
+
+  // Spell check — session-ignored words (cleaned up from Electron's dictionary on next startup)
+  IgnoredWords = 'ignoredWords', // JSON: string[] of session-ignored words
 }
 
 /**

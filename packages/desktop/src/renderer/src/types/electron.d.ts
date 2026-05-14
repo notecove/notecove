@@ -1283,8 +1283,13 @@ declare global {
 
       spellcheckSettings: {
         onChanged: (callback: () => void) => () => void;
+        onDictionaryChanged: (callback: () => void) => () => void;
         isWordMisspelled: (word: string) => boolean;
         getWordSuggestions: (word: string) => string[];
+        addWordToDictionary: (word: string) => Promise<void>;
+        removeWordFromDictionary: (word: string) => Promise<void>;
+        listDictionaryWords: () => Promise<string[]>;
+        ignoreWord: (word: string) => Promise<void>;
       };
 
       featureFlags: {

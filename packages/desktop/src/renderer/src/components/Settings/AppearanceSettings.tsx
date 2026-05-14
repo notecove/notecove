@@ -29,6 +29,7 @@ import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext'
 import { usePomodoroSettings } from '../../contexts/PomodoroSettingsContext';
 import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
+import { DictionaryManagementSection } from './DictionaryManagementSection';
 
 interface AppearanceSettingsProps {
   themePreset: ThemePresetId;
@@ -276,6 +277,12 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           Highlight misspelled words and show spelling suggestions in the right-click menu
         </Typography>
       </Box>
+
+      {spellcheckEnabled && window.electronAPI && (
+        <Box mt={2}>
+          <DictionaryManagementSection />
+        </Box>
+      )}
 
       <Divider sx={{ my: 3 }} />
 

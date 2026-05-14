@@ -248,8 +248,13 @@ const mockElectronAPI = {
   },
   spellcheckSettings: {
     onChanged: jest.fn((_callback: () => void) => () => {}),
+    onDictionaryChanged: jest.fn((_callback: () => void) => () => {}),
     isWordMisspelled: jest.fn().mockReturnValue(false),
     getWordSuggestions: jest.fn().mockReturnValue([]),
+    addWordToDictionary: jest.fn().mockResolvedValue(undefined),
+    removeWordFromDictionary: jest.fn().mockResolvedValue(undefined),
+    listDictionaryWords: jest.fn().mockResolvedValue([]),
+    ignoreWord: jest.fn().mockResolvedValue(undefined),
   },
   app: {
     getInfo: jest.fn().mockResolvedValue({

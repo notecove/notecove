@@ -5,10 +5,6 @@
 import { ipcRenderer, webFrame } from 'electron';
 
 export const spellcheckSettingsApi = {
-  /**
-   * Listen for spellcheck settings changes broadcast from main process.
-   * Called when any window changes the spellcheck setting.
-   */
   onChanged: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
@@ -19,17 +15,37 @@ export const spellcheckSettingsApi = {
     };
   },
 
-  /**
-   * Check if a word is misspelled according to the built-in spellchecker.
-   */
+  onDictionaryChanged: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('spellcheckSettings:dictionaryChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('spellcheckSettings:dictionaryChanged', listener);
+    };
+  },
+
   isWordMisspelled: (word: string): boolean => {
     return webFrame.isWordMisspelled(word);
   },
 
-  /**
-   * Get spelling suggestions for a misspelled word.
-   */
   getWordSuggestions: (word: string): string[] => {
     return webFrame.getWordSuggestions(word);
+  },
+
+  addWordToDictionary: (word: string): Promise<void> => {
+    return ipcRenderer.invoke('spellcheck:addWord', word);
+  },
+
+  removeWordFromDictionary: (word: string): Promise<void> => {
+    return ipcRenderer.invoke('spellcheck:removeWord', word);
+  },
+
+  listDictionaryWords: (): Promise<string[]> => {
+    return ipcRenderer.invoke('spellcheck:listWords');
+  },
+
+  ignoreWord: (word: string): Promise<void> => {
+    return ipcRenderer.invoke('spellcheck:ignoreWord', word);
   },
 };

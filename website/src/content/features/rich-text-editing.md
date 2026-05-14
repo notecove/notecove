@@ -211,6 +211,9 @@ NoteCove highlights misspelled words with red underlines and shows spelling sugg
 - Red squigglies appear under misspelled words
 - Right-click a misspelled word to see suggested corrections
 - Click a suggestion to replace the word
+- **Add to Dictionary** — right-click a misspelled word and choose "Add to Dictionary" to permanently add it so it's never flagged again
+- **Ignore Word** — right-click and choose "Ignore Word" to suppress the squiggle for the current session only (resets on next launch)
+- **Manage your dictionary** — view and remove custom words in **Settings → Appearance → Custom Dictionary**
 - Toggle spellcheck on/off in **Settings → Appearance → Spellcheck**
 
 **iOS:**

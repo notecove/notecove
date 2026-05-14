@@ -51,8 +51,13 @@ const mockElectronAPI = {
     onChanged: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onDictionaryChanged: jest.fn(() => () => {}),
     isWordMisspelled: jest.fn().mockReturnValue(false),
     getWordSuggestions: jest.fn().mockReturnValue([]),
+    addWordToDictionary: jest.fn().mockResolvedValue(undefined),
+    removeWordFromDictionary: jest.fn().mockResolvedValue(undefined),
+    listDictionaryWords: jest.fn().mockResolvedValue([]),
+    ignoreWord: jest.fn().mockResolvedValue(undefined),
   },
   theme: {
     set: jest.fn().mockResolvedValue(undefined),

@@ -1104,6 +1104,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     handlePaste: handleContextMenuPaste,
     handlePasteAsPlainText: handleContextMenuPasteAsPlainText,
     handleSuggestionAccept: handleContextMenuSuggestionAccept,
+    handleAddToDictionary: handleContextMenuAddToDictionary,
+    handleIgnoreWord: handleContextMenuIgnoreWord,
   } = useEditorContextMenu(editor);
 
   // Handle link popovers (view, create, edit links)
@@ -2036,19 +2038,29 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           anchorPosition={{ top: contextMenu.y, left: contextMenu.x }}
         >
           {/* Spell suggestions — shown above clipboard items when right-clicking a misspelled word */}
-          {spellSuggestions &&
-            spellSuggestions.suggestions.length > 0 && [
-              ...spellSuggestions.suggestions.slice(0, 5).map((suggestion) => (
-                <MenuItem
-                  key={suggestion}
-                  onClick={() => handleContextMenuSuggestionAccept(suggestion)}
-                  sx={{ fontWeight: 600 }}
-                >
-                  {suggestion}
-                </MenuItem>
-              )),
-              <Divider key="spell-divider" />,
-            ]}
+          {spellSuggestions && [
+            ...(spellSuggestions.suggestions.length > 0
+              ? spellSuggestions.suggestions.slice(0, 5).map((suggestion) => (
+                  <MenuItem
+                    key={suggestion}
+                    onClick={() => handleContextMenuSuggestionAccept(suggestion)}
+                    sx={{ fontWeight: 600 }}
+                  >
+                    {suggestion}
+                  </MenuItem>
+                ))
+              : []),
+            <MenuItem
+              key="add-to-dictionary"
+              onClick={() => void handleContextMenuAddToDictionary()}
+            >
+              Add to Dictionary
+            </MenuItem>,
+            <MenuItem key="ignore-word" onClick={() => void handleContextMenuIgnoreWord()}>
+              Ignore Word
+            </MenuItem>,
+            <Divider key="spell-divider" />,
+          ]}
           <MenuItem onClick={() => void handleContextMenuCut()}>Cut</MenuItem>
           <MenuItem onClick={() => void handleContextMenuCopy()}>Copy</MenuItem>
           <MenuItem onClick={() => void handleContextMenuPaste()}>Paste</MenuItem>

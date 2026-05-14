@@ -55,6 +55,10 @@ interface UseEditorContextMenuReturn {
   handlePasteAsPlainText: () => Promise<void>;
   /** Accept a spell suggestion, replacing the misspelled word */
   handleSuggestionAccept: (suggestion: string) => void;
+  /** Permanently add the misspelled word to the custom dictionary */
+  handleAddToDictionary: () => Promise<void>;
+  /** Ignore the misspelled word for this session only */
+  handleIgnoreWord: () => Promise<void>;
 }
 
 /**
@@ -224,6 +228,18 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
     [editor, spellSuggestions, handleClose]
   );
 
+  const handleAddToDictionary = useCallback(async () => {
+    if (!spellSuggestions) return;
+    await window.electronAPI?.spellcheckSettings?.addWordToDictionary(spellSuggestions.word);
+    handleClose();
+  }, [spellSuggestions, handleClose]);
+
+  const handleIgnoreWord = useCallback(async () => {
+    if (!spellSuggestions) return;
+    await window.electronAPI?.spellcheckSettings?.ignoreWord(spellSuggestions.word);
+    handleClose();
+  }, [spellSuggestions, handleClose]);
+
   /**
    * Handle context menu Cut operation
    */
@@ -385,5 +401,7 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
     handlePaste,
     handlePasteAsPlainText,
     handleSuggestionAccept,
+    handleAddToDictionary,
+    handleIgnoreWord,
   };
 }

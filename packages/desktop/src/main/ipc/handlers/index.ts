@@ -78,6 +78,7 @@ import {
   registerActivityLogHandlers,
   unregisterActivityLogHandlers,
 } from './activity-log-handlers';
+import { registerSpellcheckHandlers, unregisterSpellcheckHandlers } from './spellcheck-handlers';
 import { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
 import { OcrQueue } from '../../services/ocr-queue';
 import type { SqliteDatabase } from '../../database';
@@ -322,6 +323,7 @@ export class IPCHandlers {
     registerBibtexHandlers(this.ctx);
     registerPomodoroHandlers(this.ctx);
     registerActivityLogHandlers(this.ctx);
+    registerSpellcheckHandlers(this.ctx);
   }
 
   /**
@@ -356,5 +358,6 @@ export class IPCHandlers {
     unregisterBibtexHandlers();
     unregisterPomodoroHandlers();
     unregisterActivityLogHandlers();
+    unregisterSpellcheckHandlers();
   }
 }
