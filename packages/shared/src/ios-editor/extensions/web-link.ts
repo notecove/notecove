@@ -264,6 +264,19 @@ function findLinkDecorations(doc: ProseMirrorNode): DecorationSet {
 
     // Handle chip mode - hide text and show chip widget
     if (displayMode === 'chip') {
+      // Chips render broken in headings — skip decoration, render as plain link
+      const $pos = doc.resolve(pos);
+      let inHeading = false;
+      for (let depth = $pos.depth; depth >= 0; depth--) {
+        if ($pos.node(depth).type.name === 'heading') {
+          inHeading = true;
+          break;
+        }
+      }
+      if (inHeading) {
+        return true;
+      }
+
       // Hide the link text.
       // The 4th arg (spec) must mirror the class so DecorationSet.find() can filter by spec.class.
       decorations.push(
@@ -821,7 +834,9 @@ export const iOSWebLink = Link.extend({
           if (globalPreference === 'none') {
             newDisplayMode = 'link';
           } else if (globalPreference === 'chip') {
-            newDisplayMode = 'chip';
+            // Heading chips render broken, force to link
+            const context = detectLinkContext(newState, pos);
+            newDisplayMode = context === 'heading' ? 'link' : 'chip';
           } else if (globalPreference === 'link') {
             newDisplayMode = 'link';
           } else {
@@ -830,6 +845,8 @@ export const iOSWebLink = Link.extend({
             if (context === 'paragraph') {
               const linkCount = countLinksInParagraph(newState, pos);
               newDisplayMode = linkCount === 1 ? 'unfurl' : 'chip';
+            } else if (context === 'heading') {
+              newDisplayMode = 'link';
             } else if (context === 'code') {
               newDisplayMode = 'link';
             } else {

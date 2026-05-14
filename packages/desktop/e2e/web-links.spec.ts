@@ -1114,3 +1114,66 @@ test.describe('Web Links - Chip cursor navigation', () => {
     expect(xIdx).toBeLessThan(cdIdx);
   });
 });
+
+test.describe('Web Links - Heading context', () => {
+  test('should render links as plain links in headings with chip preference', async ({ page }) => {
+    // Switch to chip display mode (links normally render as chips in all contexts)
+    await page.evaluate(async () => {
+      await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
+    });
+    await page.reload();
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
+    // Create a new note
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    // Create an H2 heading with a URL inside it
+    await page.keyboard.type('## ');
+    await page.keyboard.type('Test https://example.com ');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Heading should NOT contain a chip widget
+    const headingChip = page.locator('.ProseMirror h2 .link-chip');
+    await expect(headingChip).not.toBeVisible({ timeout: 3000 });
+
+    // Heading should contain a regular web link (plain text rendering)
+    const headingLink = page.locator('.ProseMirror h2 a.web-link');
+    await expect(headingLink).toBeVisible({ timeout: 3000 });
+
+    const href = await headingLink.getAttribute('href');
+    expect(href).toBe('https://example.com');
+  });
+
+  test('should render links as chips in paragraph below heading', async ({ page }) => {
+    // Same setup: chip preference, heading link is plain, paragraph link is chip
+    await page.evaluate(async () => {
+      await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
+    });
+    await page.reload();
+    await page.waitForSelector('.ProseMirror', { timeout: 15000 });
+
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    // Create heading with link
+    await page.keyboard.type('## ');
+    await page.keyboard.type('Heading https://example.com ');
+    await page.keyboard.press('Enter');
+    // Now in a paragraph, type a URL
+    await page.keyboard.type('Paragraph https://other.com ');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Heading link should be plain (no chip)
+    await expect(page.locator('.ProseMirror h2 .link-chip')).not.toBeVisible({ timeout: 3000 });
+    await expect(page.locator('.ProseMirror h2 a.web-link')).toBeVisible({ timeout: 3000 });
+
+    // Paragraph link should be a chip
+    await expect(page.locator('.ProseMirror .link-chip')).toBeVisible({ timeout: 5000 });
+  });
+});

@@ -8,7 +8,7 @@
 
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { iOSWebLink } from '../web-link.js';
+import { iOSWebLink, chipPluginKey, setIOSLinkDisplayPreference } from '../web-link.js';
 
 /**
  * Simulate a single character being typed into the editor at the current
@@ -163,5 +163,117 @@ describe('regression: StarterKit without link:false causes duplicate Link extens
     expect(hasLinkMark(buggyEditor)).toBe(true);
 
     buggyEditor.destroy();
+  });
+});
+
+describe('heading link display mode', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    editor = new Editor({
+      extensions: [StarterKit.configure({ undoRedo: false, link: false }), iOSWebLink],
+    });
+  });
+
+  afterEach(() => {
+    editor.destroy();
+  });
+
+  /** Get the displayMode attr from the first link mark, or null */
+  function getFirstLinkDisplayMode(ed: Editor): string | null {
+    let mode: string | null = null;
+    ed.state.doc.descendants((node) => {
+      if (mode) return false;
+      if (node.isText) {
+        const linkMark = node.marks.find((m) => m.type.name === 'link');
+        if (linkMark) {
+          mode = (linkMark.attrs['displayMode'] as string) ?? null;
+        }
+      }
+      return true;
+    });
+    return mode;
+  }
+
+  describe('displayModeBakeInPlugin', () => {
+    it('should assign link display mode to new links in headings', () => {
+      // Use toggleHeading to create a heading, then type a URL inside it
+      editor.commands.setContent('<p></p>');
+      editor.commands.focus('end');
+      editor.commands.toggleHeading({ level: 1 });
+      typeString(editor, 'https://example.com ');
+
+      expect(hasLinkMark(editor)).toBe(true);
+      expect(getFirstLinkDisplayMode(editor)).toBe('link');
+    });
+
+    it('should assign link display mode to new links in headings with global chip preference', () => {
+      setIOSLinkDisplayPreference('chip');
+
+      editor.commands.setContent('<p></p>');
+      editor.commands.focus('end');
+      editor.commands.toggleHeading({ level: 1 });
+      typeString(editor, 'https://example.com ');
+
+      expect(hasLinkMark(editor)).toBe(true);
+      expect(getFirstLinkDisplayMode(editor)).toBe('link');
+
+      // Reset preference
+      setIOSLinkDisplayPreference('unfurl');
+    });
+
+    it('should assign unfurl to new links in paragraphs (non-heading)', () => {
+      editor.commands.setContent('<p></p>');
+      editor.commands.focus('end');
+      typeString(editor, 'https://example.com ');
+
+      expect(hasLinkMark(editor)).toBe(true);
+      // Default preference is 'unfurl', so single paragraph link should get 'unfurl'
+      expect(getFirstLinkDisplayMode(editor)).toBe('unfurl');
+    });
+  });
+
+  describe('findLinkDecorations', () => {
+    it('should skip chip decoration for links in headings', () => {
+      // Programmatically create a heading with a chip link mark
+      const linkMark = editor.schema.marks['link'].create({
+        href: 'https://example.com',
+        displayMode: 'chip',
+      });
+      const headingNode = editor.schema.node('heading', { level: 1 }, [
+        editor.schema.text('Hello ', []),
+        editor.schema.text('link', [linkMark]),
+      ]);
+      editor.view.dispatch(
+        editor.state.tr.replaceWith(0, editor.state.doc.content.size, headingNode)
+      );
+
+      const decoSet = chipPluginKey.getState(editor.state);
+      expect(decoSet).toBeDefined();
+
+      // No decorations — heading context suppresses chips
+      const foundDecos = decoSet!.find();
+      expect(foundDecos.length).toBe(0);
+    });
+
+    it('should still create chip decorations for links in paragraphs', () => {
+      // Programmatically create a paragraph with a chip link mark
+      const linkMark = editor.schema.marks['link'].create({
+        href: 'https://example.com',
+        displayMode: 'chip',
+      });
+      const paraNode = editor.schema.node('paragraph', null, [
+        editor.schema.text('Hello ', []),
+        editor.schema.text('link', [linkMark]),
+      ]);
+      editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, paraNode));
+
+      const decoSet = chipPluginKey.getState(editor.state);
+      expect(decoSet).toBeDefined();
+
+      // Should have 2 decorations: inline hide + widget chip
+      const foundDecos = decoSet!.find();
+      expect(foundDecos.length).toBe(2);
+    });
   });
 });

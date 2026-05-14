@@ -139,8 +139,16 @@ describe('linkContext', () => {
   });
 
   describe('getDefaultDisplayMode', () => {
-    it('should return chip for heading', () => {
-      expect(getDefaultDisplayMode('heading')).toBe('chip');
+    it('should return link for heading', () => {
+      expect(getDefaultDisplayMode('heading')).toBe('link');
+    });
+
+    it('should return link for heading with explicit chip preference', () => {
+      expect(getDefaultDisplayMode('heading', 'chip')).toBe('link');
+    });
+
+    it('should return link for heading with explicit unfurl preference', () => {
+      expect(getDefaultDisplayMode('heading', 'unfurl')).toBe('link');
     });
 
     it('should return chip for list', () => {
@@ -256,12 +264,20 @@ describe('linkContext', () => {
       expect(mode).toBe('unfurl');
     });
 
-    it('should fall back to chip for explicit unfurl in non-paragraph context', () => {
+    it('should fall back to link for explicit unfurl in heading context', () => {
       editor = createEditor('<h1><a href="https://example.com">link</a></h1>');
 
-      // Unfurl in heading should fall back to chip (unfurls only work in paragraphs)
+      // Unfurl in heading should fall back to link (links in headings render as plain links)
       const mode = getEffectiveDisplayMode(editor.state, 1, 'unfurl');
-      expect(mode).toBe('chip');
+      expect(mode).toBe('link');
+    });
+
+    it('should override explicit chip preference in heading context to link', () => {
+      editor = createEditor('<h1><a href="https://example.com">link</a></h1>');
+
+      // Even explicitly chipped links in headings should render as plain links
+      const mode = getEffectiveDisplayMode(editor.state, 1, 'chip');
+      expect(mode).toBe('link');
     });
 
     it('should respect explicit link preference', () => {
@@ -308,7 +324,7 @@ describe('linkContext', () => {
       expect(mode).toBe('chip');
     });
 
-    it('should use chip for link in heading with auto mode', () => {
+    it('should use link for link in heading with auto mode', () => {
       editor = createEditor('<h1>Heading with <a href="https://example.com">link</a></h1>');
 
       const doc = editor.state.doc;
@@ -322,7 +338,7 @@ describe('linkContext', () => {
       });
 
       const mode = getEffectiveDisplayMode(editor.state, linkPos, 'auto');
-      expect(mode).toBe('chip');
+      expect(mode).toBe('link');
     });
 
     it('should use link (no decoration) for code block with auto mode', () => {

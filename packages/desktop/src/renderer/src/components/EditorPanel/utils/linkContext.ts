@@ -2,7 +2,8 @@
  * Link Context Detection Utilities
  *
  * Determines how web links should be displayed based on their context in the document.
- * Links in headings, lists, and blockquotes render as chips.
+ * Links in headings render as plain links (chips render broken in headings).
+ * Links in lists and blockquotes render as chips.
  * Links in paragraphs can render as unfurl cards (unless there are multiple links).
  * Links in code blocks are not decorated.
  */
@@ -99,14 +100,18 @@ export function getDefaultDisplayMode(
   }
 
   // If user wants chips only, return 'chip' for all decorated contexts
+  // Exception: heading links render broken as chips, always use plain links
   if (preference === 'chip') {
+    if (context === 'heading') {
+      return 'link';
+    }
     return 'chip';
   }
 
   // User wants unfurl - use unfurl for paragraphs, chip for structured contexts
   switch (context) {
     case 'heading':
-      return 'chip';
+      return 'link';
     case 'list':
       return 'chip';
     case 'blockquote':
@@ -188,11 +193,21 @@ export function getEffectiveDisplayMode(
   // This ensures existing notes don't change when settings change
   if (perLinkPreference !== 'auto') {
     // Special case: unfurl only works in paragraphs
-    // Fall back to chip for other contexts (lists, headings, etc.)
+    // Fall back to link for headings, chip for other non-paragraph contexts
     if (perLinkPreference === 'unfurl') {
       const context = detectLinkContext(state, pos);
+      if (context === 'heading') {
+        return 'link';
+      }
       if (context !== 'paragraph') {
         return 'chip';
+      }
+    }
+    // Special case: chips render broken in headings, force to link
+    if (perLinkPreference === 'chip') {
+      const context = detectLinkContext(state, pos);
+      if (context === 'heading') {
+        return 'link';
       }
     }
     return perLinkPreference;

@@ -702,13 +702,17 @@ export const WebLink = Link.extend({
           if (globalPreference === 'secure' || globalPreference === 'none') {
             newDisplayMode = 'link';
           } else if (globalPreference === 'chip') {
-            newDisplayMode = 'chip';
+            // Heading chips render broken, force to link
+            const context = detectLinkContext(newState, pos);
+            newDisplayMode = context === 'heading' ? 'link' : 'chip';
           } else {
             // 'unfurl' preference - check context
             const context = detectLinkContext(newState, pos);
             if (context === 'paragraph') {
               const linkCount = countLinksInParagraph(newState, pos);
               newDisplayMode = linkCount === 1 ? 'unfurl' : 'chip';
+            } else if (context === 'heading') {
+              newDisplayMode = 'link';
             } else if (context === 'code') {
               newDisplayMode = 'link';
             } else {
