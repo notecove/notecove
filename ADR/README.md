@@ -43,6 +43,7 @@ ADR/
 | [cross-sd-migration-protocol.md](./architecture/cross-sd-migration-protocol.md)   | Formally-verified protocol for migrating CRDT files when a note/task moves to a different Storage Directory                | Active | architecture, crdt, cross-sd, migration, formal-verification |
 | [ios-desktop-schema-alignment.md](./architecture/ios-desktop-schema-alignment.md) | iOS/Desktop SQLite schema alignment strategy, naming conventions, migration approach, and rollback strategy                | Active | architecture, schema, ios, desktop, database, migration      |
 | [emoji-system.md](./architecture/emoji-system.md)                                 | Emoji shortcode system: registry format, storage as shortcodes, rendering at display time, autocomplete on desktop and iOS | Active | emoji, shortcodes, autocomplete, rendering, desktop, ios     |
+| [agent-legibility.md](./architecture/agent-legibility.md)                         | Website machine-readability for LLMs/AI agents: llms.txt format, JSON-LD, semantic HTML, sitemap, maintenance expectations | Active | website, agent, llms, llms.txt, json-ld, semantic-html, seo  |
 
 ### Integration
 
@@ -118,6 +119,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | Adding, renaming, or removing a core CRDT/replication test                                         | `testing/critical-test-protection.md` (update catalog; understand skip detection scope)                    |
 | Temporal analytics / hot-cold CLI queries                                                          | `integration/temporal-insight-engine.md`                                                                   |
 | Activity Log feature (EventLogSink, EventLogRepository, ActivityLogModal, `notecove activity` CLI) | `integration/activity-log.md` — **read before touching any EventLog\* class or `event_log` table**         |
+| Website, SEO, agent-legibility, or llms.txt/JSON-LD/semantic HTML changes                          | `architecture/agent-legibility.md`                                                                         |
 | UI-only changes                                                                                    | None required (unless they affect IPC calls)                                                               |
 | Simple isolated bug fixes                                                                          | None required                                                                                              |
 | Electron security configuration or fuse hardening                                                  | `security/electron-hardening.md`                                                                           |
@@ -170,6 +172,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-05-14: Added `architecture/agent-legibility.md` (website machine-readability for LLMs/AI agents: llms.txt, JSON-LD, semantic HTML, sitemap)
 - 2026-05-01: Added `storage/peer-received-updates.md` (peer-received updates pattern: MPC holding area in `peer_pending_updates` DB, schema, cleanup mechanism, write invariant exception)
 - 2026-04-28: Superseded `security/entitlements.md` for desktop — license-key/entitlement system removed in v1.0.3, BibTeX now available to all desktop users; iOS retains its own EntitlementService
 - 2026-04-21: Added `security/encryption-at-rest.md` (nonce safety audit: file-by-file write-pattern analysis, invariant, per-file constraints/mitigations)
