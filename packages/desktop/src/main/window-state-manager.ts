@@ -49,7 +49,8 @@ interface TrackedWindow {
     | 'printPreview'
     | 'projectWindow'
     | 'presentation'
-    | 'speakerNotes';
+    | 'speakerNotes'
+    | 'nearbySync';
   noteId?: string | undefined;
   taskId?: string | undefined;
   sdId?: string | undefined;
@@ -107,7 +108,8 @@ export class WindowStateManager {
       | 'printPreview'
       | 'projectWindow'
       | 'presentation'
-      | 'speakerNotes',
+      | 'speakerNotes'
+      | 'nearbySync',
     noteId?: string,
     sdId?: string,
     savedWindowId?: string,
@@ -354,6 +356,8 @@ export class WindowStateManager {
     // on demand and should not be restored on restart.
     'presentation',
     'speakerNotes',
+    // Nearby sync window is ephemeral — opened on demand via Tools menu.
+    'nearbySync',
   ]);
 
   /**

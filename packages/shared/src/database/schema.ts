@@ -276,7 +276,8 @@ export interface WindowState {
     | 'printPreview'
     | 'projectWindow'
     | 'presentation'
-    | 'speakerNotes';
+    | 'speakerNotes'
+    | 'nearbySync';
   noteId?: string | undefined; // For minimal windows, or current note in main
   taskId?: string | undefined; // Current task in main (mutually exclusive with noteId)
   sdId?: string | undefined; // Storage Directory ID for the note

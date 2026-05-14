@@ -156,6 +156,7 @@ export function useWindowMode(): WindowModeState {
           setSpeakerNotesMode(true);
           setSpeakerNotesNoteId(config.noteId);
         }
+        if (config.nearbySync) setNearbySyncMode(true);
         if (config.projectWindow) {
           setProjectWindowMode(true);
           setProjectWindowId(config.projectWindow);

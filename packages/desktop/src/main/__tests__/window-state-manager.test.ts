@@ -157,6 +157,14 @@ describe('WindowStateManager', () => {
       const states = manager.getCurrentState();
       expect(states).toHaveLength(0);
     });
+
+    it('should not include nearbySync windows (transient — not restored on restart)', () => {
+      const win = createMockWindow({ id: 1 });
+      manager.registerWindow(win, 'nearbySync' as Parameters<typeof manager.registerWindow>[1]);
+
+      const states = manager.getCurrentState();
+      expect(states).toHaveLength(0);
+    });
   });
 
   describe('debounced state updates', () => {

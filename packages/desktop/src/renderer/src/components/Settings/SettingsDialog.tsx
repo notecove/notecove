@@ -34,7 +34,6 @@ import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
 import { AttachmentSettings } from './AttachmentSettings';
 import { BibTeXSettings } from './BibTeXSettings';
 import { PomodoroSettings } from './PomodoroSettings';
-import { NearbySyncSettings } from './NearbySyncSettings';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
@@ -233,11 +232,6 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         label: 'Keyboard Shortcuts',
         electronOnly: false,
         component: <KeyboardShortcutsSettings />,
-      },
-      {
-        label: 'Nearby Sync',
-        electronOnly: true,
-        component: <NearbySyncSettings />,
       },
     ],
     [themePreset]

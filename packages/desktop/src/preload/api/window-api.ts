@@ -116,6 +116,8 @@ export interface WindowConfig {
   presentation?: boolean;
   /** Speaker notes window — noteId contains the note whose speaker notes to display */
   speakerNotes?: boolean;
+  /** Nearby sync window — standalone peer-to-peer sync panel */
+  nearbySync?: boolean;
 }
 
 // Create the buffer at preload load time so it captures window:configure

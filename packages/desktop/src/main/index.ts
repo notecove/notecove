@@ -284,11 +284,13 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
           ? 600
           : options?.presentation
             ? 1280
-            : options?.syncStatus || options?.noteInfo
-              ? 900
-              : options?.projectWindow
-                ? 1400
-                : 1200);
+            : options?.nearbySync
+              ? 480
+              : options?.syncStatus || options?.noteInfo
+                ? 900
+                : options?.projectWindow
+                  ? 1400
+                  : 1200);
   const h =
     options?.bounds?.height ??
     (options?.about
@@ -299,11 +301,13 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
           ? 400
           : options?.presentation
             ? 800
-            : options?.syncStatus || options?.noteInfo
-              ? 600
-              : options?.projectWindow
-                ? 900
-                : 800);
+            : options?.nearbySync
+              ? 580
+              : options?.syncStatus || options?.noteInfo
+                ? 600
+                : options?.projectWindow
+                  ? 900
+                  : 800);
   win.setSize(w, h);
   if (options?.bounds?.x !== undefined && options?.bounds?.y !== undefined) {
     win.setPosition(options.bounds.x, options.bounds.y);
@@ -329,15 +333,17 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
               ? 'sdPicker'
               : options?.printPreview
                 ? 'printPreview'
-                : options?.presentation
-                  ? 'presentation'
-                  : options?.speakerNotes
-                    ? 'speakerNotes'
-                    : options?.projectWindow
-                      ? 'projectWindow'
-                      : options?.minimal
-                        ? 'minimal'
-                        : 'main';
+                : options?.nearbySync
+                  ? 'nearbySync'
+                  : options?.presentation
+                    ? 'presentation'
+                    : options?.speakerNotes
+                      ? 'speakerNotes'
+                      : options?.projectWindow
+                        ? 'projectWindow'
+                        : options?.minimal
+                          ? 'minimal'
+                          : 'main';
 
   let windowId: string | undefined;
   if (windowStateManager) {
@@ -372,6 +378,7 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
     ...(options?.printPreview !== undefined && { printPreview: options.printPreview }),
     ...(options?.presentation !== undefined && { presentation: options.presentation }),
     ...(options?.speakerNotes !== undefined && { speakerNotes: options.speakerNotes }),
+    ...(options?.nearbySync !== undefined && { nearbySync: options.nearbySync }),
     ...(options?.projectWindow !== undefined && { projectWindow: options.projectWindow }),
   };
   win.webContents.send('window:configure', config);
@@ -416,7 +423,8 @@ function isMainWindowOptions(options?: CreateWindowOptions): boolean {
     !options?.printPreview &&
     !options?.projectWindow &&
     !options?.presentation &&
-    !options?.speakerNotes
+    !options?.speakerNotes &&
+    !options?.nearbySync
   );
 }
 
