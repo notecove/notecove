@@ -107,7 +107,7 @@ struct NearbySyncSettingsView: View {
 
         case .syncing(let peerName, let count):
             SyncProgressRow(
-                status: "Syncing \(count) item\(count == 1 ? "" : "s") with \(peerName)…",
+                status: "Checking \(count) item\(count == 1 ? "" : "s") with \(peerName)…",
                 onCancel: coordinator.stopDiscovery
             )
 

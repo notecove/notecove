@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { TrustedPeer } from '@notecove/shared';
+import type { NearbySyncState } from '../../../../main/ipc/contract';
 import {
   Box,
   Typography,
@@ -31,6 +32,25 @@ function formatDate(ms: number): string {
   });
 }
 
+function nearbySyncStatusLabel(state: NearbySyncState): string {
+  switch (state.status) {
+    case 'discovering':
+      return 'Scanning for nearby devices…';
+    case 'connecting':
+      return `Connecting to ${state.peerName}…`;
+    case 'handshaking':
+      return `Handshaking with ${state.peerName}…`;
+    case 'awaitingApproval':
+      return `Awaiting approval from ${state.peerName}…`;
+    case 'exchangingLogs':
+      return `Exchanging activity logs with ${state.peerName}…`;
+    case 'syncing':
+      return `Checking ${state.candidateCount} item${state.candidateCount === 1 ? '' : 's'} with ${state.peerName}…`;
+    default:
+      return '';
+  }
+}
+
 interface ApprovalRequest {
   peerId: string;
   hostname: string;
@@ -41,7 +61,7 @@ interface ApprovalRequest {
 
 export const NearbySyncSettings: React.FC = () => {
   const [available, setAvailable] = useState<boolean | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncState, setSyncState] = useState<NearbySyncState>({ status: 'idle' });
   const [trustedPeers, setTrustedPeers] = useState<TrustedPeer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,13 +94,16 @@ export const NearbySyncSettings: React.FC = () => {
         setAvailable(avail);
         await loadPeers();
 
-        const offSyncStatus = window.electronAPI.mpc.onSyncStatusChanged((syncing) => {
-          setIsSyncing(syncing);
-          if (!syncing) {
+        const initialState = await window.electronAPI.mpc.getCurrentState();
+        setSyncState(initialState);
+
+        const offNearbyState = window.electronAPI.mpc.onNearbyStateChanged((state) => {
+          setSyncState(state);
+          if (state.status === 'idle' || state.status === 'done') {
             void loadPeers();
           }
         });
-        cleanupFns.push(offSyncStatus);
+        cleanupFns.push(offNearbyState);
 
         const offApproval = window.electronAPI.mpc.onRequestApproval(
           (peerId, hostname, sharedSdKeys) => {
@@ -205,18 +228,38 @@ export const NearbySyncSettings: React.FC = () => {
       )}
 
       <Box sx={{ mb: 3 }}>
-        {isSyncing ? (
+        {syncState.status === 'idle' ? (
+          <Button variant="contained" onClick={() => void handleStartSync()}>
+            Start Nearby Sync
+          </Button>
+        ) : syncState.status === 'done' ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Typography variant="body2">
+              {syncState.itemsExchanged === 0
+                ? `Already up to date with ${syncState.peerName}`
+                : `Synced ${syncState.itemsExchanged} item${syncState.itemsExchanged === 1 ? '' : 's'} with ${syncState.peerName}`}
+            </Typography>
+            <Button variant="outlined" size="small" onClick={() => void handleStopSync()}>
+              Done
+            </Button>
+          </Box>
+        ) : syncState.status === 'failed' ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Typography variant="body2" color="error">
+              {syncState.error}
+            </Typography>
+            <Button variant="outlined" size="small" onClick={() => void handleStopSync()}>
+              Dismiss
+            </Button>
+          </Box>
+        ) : (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <CircularProgress size={20} />
-            <Typography variant="body2">Scanning for nearby devices…</Typography>
+            <Typography variant="body2">{nearbySyncStatusLabel(syncState)}</Typography>
             <Button variant="outlined" size="small" onClick={() => void handleStopSync()}>
               Stop
             </Button>
           </Box>
-        ) : (
-          <Button variant="contained" onClick={() => void handleStartSync()}>
-            Start Nearby Sync
-          </Button>
         )}
       </Box>
 

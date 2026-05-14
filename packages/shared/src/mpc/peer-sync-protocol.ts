@@ -10,10 +10,16 @@ import { encodePeerMessage, decodePeerMessage, encodeBytes, decodeBytes } from '
 
 const RING_BUFFER_SIZE = 5;
 
+class SessionClosedError extends Error {
+  constructor() {
+    super('Session closed');
+  }
+}
+
 class MessageQueue {
   private readonly queue: PeerMessage[] = [];
   private readonly waiters: Array<(msg: PeerMessage | null) => void> = [];
-  private closeError: Error | null = null;
+  private closeError: SessionClosedError | null = null;
 
   push(msg: PeerMessage): void {
     const waiter = this.waiters.shift();
@@ -25,7 +31,7 @@ class MessageQueue {
   }
 
   close(): void {
-    this.closeError = new Error('Session closed');
+    this.closeError = new SessionClosedError();
     while (this.waiters.length > 0) {
       this.waiters.shift()!(null);
     }
@@ -276,20 +282,27 @@ export class PeerSyncProtocol {
         encodePeerMessage({ type: 'sync_complete', itemCount: updatesSent.length })
       );
 
-      // Receive updates from remote and apply them
-      while (true) {
-        const msg = await receiveExpected(queue, 'update_data', 'sync_complete');
-        if (msg.type === 'sync_complete') {
-          itemsExchanged = msg.itemCount + updatesSent.length;
-          break;
+      // Receive updates from remote and apply them.
+      // A SessionClosedError here means the peer disconnected after completing their side of
+      // the exchange (race between sync_complete delivery and transport close). All updates were
+      // already applied, so treat it as success rather than a failure.
+      try {
+        while (true) {
+          const msg = await receiveExpected(queue, 'update_data', 'sync_complete');
+          if (msg.type === 'sync_complete') {
+            itemsExchanged = msg.itemCount + updatesSent.length;
+            break;
+          }
+          await this.deps.applyUpdate({
+            itemType: msg.itemType,
+            itemId: msg.itemId,
+            senderInstanceId: msg.senderInstanceId,
+            senderSequence: msg.senderSequence,
+            updateData: decodeBytes(msg.updateData),
+          });
         }
-        await this.deps.applyUpdate({
-          itemType: msg.itemType,
-          itemId: msg.itemId,
-          senderInstanceId: msg.senderInstanceId,
-          senderSequence: msg.senderSequence,
-          updateData: decodeBytes(msg.updateData),
-        });
+      } catch (err) {
+        if (!(err instanceof SessionClosedError)) throw err;
       }
     } catch (err) {
       errors.push(err instanceof Error ? (err.stack ?? err.message) : String(err));

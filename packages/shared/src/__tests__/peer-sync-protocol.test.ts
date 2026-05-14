@@ -1,6 +1,7 @@
-import { PeerSyncProtocol, MockPeerSyncSession } from '../mpc/index.js';
+import { PeerSyncProtocol, MockPeerSyncSession, decodePeerMessage } from '../mpc/index.js';
 import type {
   PeerSyncDependencies,
+  PeerSyncSession,
   ActivityItem,
   CatalogRecord,
   ReceivedUpdate,
@@ -524,6 +525,98 @@ describe('PeerSyncProtocol', () => {
 
       expect(depsA.getCatalogRecords).not.toHaveBeenCalled();
       expect(depsB.getCatalogRecords).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('session close race condition (step 7)', () => {
+    it('treats session-closed in step 7 receive loop as success (no errors recorded)', async () => {
+      // Simulate the race where the remote's transport closes before its sync_complete is
+      // delivered. On real MCSession (iOS), mcSession.disconnect() fires the .notConnected
+      // callback which clears the in-flight message buffer, so the waiting side never receives
+      // sync_complete. The protocol should treat this as success rather than an error.
+      let aClosed = false;
+      let aCloseHandlers: Array<() => void> = [];
+      let aMessageHandler: ((d: Uint8Array) => void) | null = null;
+      let bCloseHandlers: Array<() => void> = [];
+      let bMessageHandler: ((d: Uint8Array) => void) | null = null;
+
+      const sessionA: PeerSyncSession = {
+        onMessage: (h) => {
+          aMessageHandler = h;
+        },
+        onClose: (h) => {
+          aCloseHandlers.push(h);
+        },
+        close() {
+          if (aClosed) return;
+          aClosed = true;
+          aCloseHandlers.forEach((h) => h());
+        },
+        async sendMessage(data) {
+          await Promise.resolve();
+          if (!aClosed) bMessageHandler?.(data);
+        },
+      };
+
+      const sessionB: PeerSyncSession = {
+        onMessage: (h) => {
+          bMessageHandler = h;
+        },
+        onClose: (h) => {
+          bCloseHandlers.push(h);
+        },
+        close() {
+          bCloseHandlers.forEach((h) => h());
+        },
+        async sendMessage(data) {
+          const decoded = decodePeerMessage(data);
+          if (decoded.type === 'sync_complete') {
+            // Drop sync_complete; fire A's close instead — simulates the buffer clear that
+            // MCSession does on disconnect before the message is delivered to the peer.
+            await Promise.resolve();
+            await Promise.resolve();
+            sessionA.close();
+            return;
+          }
+          await Promise.resolve();
+          aMessageHandler?.(data);
+        },
+      };
+
+      const depsA = makeDeps({
+        localSdKeys: ['sd-A'],
+        getRecentItems: jest
+          .fn()
+          .mockResolvedValue([
+            { itemType: 'note', itemId: 'note-1', lastModified: 100, sdKey: 'sd-A' },
+          ]),
+        getStateVector: jest.fn().mockResolvedValue(new Uint8Array([1])),
+        computeMissingUpdates: jest.fn().mockResolvedValue([]),
+      });
+      const depsB = makeDeps({
+        instanceId: 'remote-instance',
+        localSdKeys: ['sd-A'],
+        getRecentItems: jest
+          .fn()
+          .mockResolvedValue([
+            { itemType: 'note', itemId: 'note-1', lastModified: 200, sdKey: 'sd-A' },
+          ]),
+        getStateVector: jest.fn().mockResolvedValue(new Uint8Array([1, 2])),
+        computeMissingUpdates: jest.fn().mockResolvedValue([
+          {
+            senderInstanceId: 'remote-instance',
+            senderSequence: 1,
+            updateData: new Uint8Array([0xab]),
+          },
+        ]),
+      });
+
+      const protoA = new PeerSyncProtocol(depsA);
+      const protoB = new PeerSyncProtocol(depsB);
+      await Promise.all([protoA.run(sessionA), protoB.run(sessionB)]);
+
+      const record = protoA.getRecentSessions()[0]!;
+      expect(record.errors).toHaveLength(0);
     });
   });
 });

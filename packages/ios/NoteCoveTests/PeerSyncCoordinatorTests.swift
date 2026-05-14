@@ -78,6 +78,38 @@ func runBothSides(depsA: PeerSyncDependencies, depsB: PeerSyncDependencies) asyn
     }
 }
 
+/// Wraps a MockPeerSyncSession and intercepts outgoing sync_complete messages.
+/// Instead of delivering sync_complete to the peer, it closes the peer's session.
+/// This deterministically simulates the MCSession race where the peer disconnects
+/// before delivering their sync_complete (e.g. mcSession.disconnect() drops buffered frames).
+final class SyncCompleteDropperSession: PeerSyncSession, @unchecked Sendable {
+    private let inner: MockPeerSyncSession
+    private let peerToClose: MockPeerSyncSession
+
+    var closed: Bool { inner.closed }
+
+    init(inner: MockPeerSyncSession, peerToClose: MockPeerSyncSession) {
+        self.inner = inner
+        self.peerToClose = peerToClose
+    }
+
+    func onMessage(_ handler: @escaping @Sendable (Data) -> Void) { inner.onMessage(handler) }
+    func onClose(_ handler: @escaping @Sendable () -> Void) { inner.onClose(handler) }
+    func close() { inner.close() }
+
+    func sendMessage(_ data: Data) async throws {
+        let msgType = try? PeerMessageEncoding.decodeType(from: data)
+        if msgType == .syncComplete {
+            // Yield so the peer can enter its step-7 receive loop, then close it
+            // instead of delivering the message — triggering sessionClosed on the peer.
+            await Task.yield()
+            peerToClose.close()
+        } else {
+            try await inner.sendMessage(data)
+        }
+    }
+}
+
 // MARK: - Tests
 
 final class PeerSyncCoordinatorTests: XCTestCase {
@@ -451,5 +483,54 @@ final class PeerSyncCoordinatorTests: XCTestCase {
 
         let keys = lock.withLock { getCatalogCalledWithKeys }
         XCTAssertEqual(keys?.sorted(), ["sd-A"], "getCatalogRecords should be called with shared SD keys only")
+    }
+
+    // MARK: - Session Close Race Condition (Step 7)
+
+    func testSessionClosedInStep7TreatedAsSuccess() async throws {
+        // Regression: when B finishes sending its updates and closes, MCSession fires
+        // session(_:peer:didChange:) → .notConnected on A before A receives B's sync_complete.
+        // A's MessageQueue.close() is called (clearing the buffer), so A's step-7 receive()
+        // throws sessionClosed. This should be treated as success since the data was exchanged.
+        //
+        // SyncCompleteDropperSession simulates this deterministically: B's sendMessage(sync_complete)
+        // closes A's session instead of delivering the message, ensuring A always hits sessionClosed.
+        let depsA = makeDeps(
+            instanceId: "local-instance",
+            localSdKeys: ["sd-A"],
+            recentItems: [ActivityItem(itemType: "note", itemId: "note-1", lastModified: 100, sdKey: "sd-A")],
+            stateVector: Data([0x01])
+        )
+        let depsB = makeDeps(
+            instanceId: "remote-instance",
+            localSdKeys: ["sd-A"],
+            recentItems: [ActivityItem(itemType: "note", itemId: "note-1", lastModified: 200, sdKey: "sd-A")],
+            stateVector: Data([0x01, 0x02]),
+            missingUpdates: [MissingUpdate(senderInstanceId: "remote-instance", senderSequence: 1, updateData: Data([0xAB, 0xCD]))]
+        )
+
+        let (innerA, innerB) = MockPeerSyncSession.createPair()
+        let sessionA = innerA
+        // B's session intercepts sync_complete and closes A instead of delivering the message
+        let sessionB = SyncCompleteDropperSession(inner: innerB, peerToClose: innerA)
+
+        let coordA = PeerSyncCoordinator(deps: depsA)
+        let coordB = PeerSyncCoordinator(deps: depsB)
+
+        var resultA: Result<SyncSessionRecord, Error>?
+        var resultB: Result<SyncSessionRecord, Error>?
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { resultA = await coordA.run(session: sessionA) }
+            group.addTask { resultB = await coordB.run(session: sessionB) }
+        }
+
+        switch resultA! {
+        case .success: break
+        case .failure(let e): XCTFail("Side A failed: \(e) — expected success when peer closes mid-step-7")
+        }
+        switch resultB! {
+        case .success: break
+        case .failure(let e): XCTFail("Side B failed: \(e)")
+        }
     }
 }

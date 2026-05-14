@@ -79,6 +79,7 @@ export class MpcIpcHandler {
       this.syncLoopSession?.close();
       this.syncLoopSession = null;
       this.setSyncStatus(false);
+      this.broadcastNearbyState({ status: 'idle' });
     });
 
     ipcMain.handle('mpc:getTrustedPeers', () => this.trustedPeers.listAll());
@@ -347,6 +348,7 @@ export class MpcIpcHandler {
       }
     }
 
+    this.broadcastNearbyState({ status: 'idle' });
     this.setSyncStatus(false);
   }
 
