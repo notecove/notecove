@@ -11,6 +11,7 @@ import type { UpdateInfo, UpdateDownloadProgress } from '../ipc/contract';
 // Create a mock autoUpdater that behaves like electron-updater's
 const mockAutoUpdater = Object.assign(new EventEmitter(), {
   checkForUpdates: jest.fn().mockResolvedValue(undefined),
+  downloadUpdate: jest.fn().mockResolvedValue(undefined),
   quitAndInstall: jest.fn(),
   autoDownload: true,
   autoInstallOnAppQuit: true,
@@ -90,7 +91,9 @@ describe('AutoUpdateService', () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     mockAutoUpdater.removeAllListeners();
+    mockAutoUpdater.autoDownload = true; // reset before each test; constructor will set it
     mockAutoUpdater.checkForUpdates.mockResolvedValue(undefined);
+    mockAutoUpdater.downloadUpdate.mockResolvedValue(undefined);
     service = new AutoUpdateService(mockLogger);
   });
 
@@ -110,6 +113,10 @@ describe('AutoUpdateService', () => {
 
     it('should force channel to latest so nightly builds do not look for nightly-mac.yml', () => {
       expect(mockAutoUpdater.channel).toBe('latest');
+    });
+
+    it('should disable autoDownload so the service controls download timing', () => {
+      expect(mockAutoUpdater.autoDownload).toBe(false);
     });
   });
 
@@ -410,6 +417,12 @@ describe('AutoUpdateService', () => {
   describe('version guard', () => {
     let guardedService: AutoUpdateService;
 
+    beforeEach(() => {
+      // Dispose outer service so only guardedService listens to mockAutoUpdater in each test.
+      // Without this, both services respond to emitted events and downloadUpdate counts double.
+      service.dispose();
+    });
+
     afterEach(() => {
       guardedService?.dispose();
     });
@@ -481,6 +494,26 @@ describe('AutoUpdateService', () => {
 
       expect(availableListener).toHaveBeenCalled();
     });
+
+    it('triggers downloadUpdate when a genuine update is accepted', async () => {
+      guardedService = new AutoUpdateService(mockLogger, '1.0.1');
+
+      const check = guardedService.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '1.0.2' });
+      await check;
+
+      expect(mockAutoUpdater.downloadUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not trigger downloadUpdate when secondary guard blocks same-base nightly update', async () => {
+      guardedService = new AutoUpdateService(mockLogger, '1.0.1-nightly.20250328');
+
+      const check = guardedService.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '1.0.1' });
+      await check;
+
+      expect(mockAutoUpdater.downloadUpdate).not.toHaveBeenCalled();
+    });
   });
 
   describe('linux non-AppImage behavior', () => {
@@ -518,10 +551,21 @@ describe('AutoUpdateService', () => {
       expect(service.state).toBe('idle');
     });
 
-    it('should disable auto-download on Linux non-AppImage', () => {
+    it('autoDownload is disabled (global behavior, Linux non-AppImage verified)', () => {
       service.dispose();
       service = new AutoUpdateService(mockLogger);
       expect(mockAutoUpdater.autoDownload).toBe(false);
+    });
+
+    it('does not call downloadUpdate for Linux non-AppImage (manual download only)', async () => {
+      service.dispose();
+      service = new AutoUpdateService(mockLogger);
+
+      const check = service.checkForUpdates();
+      mockAutoUpdater.emit('update-available', { version: '0.4.0' });
+      await check;
+
+      expect(mockAutoUpdater.downloadUpdate).not.toHaveBeenCalled();
     });
   });
 });

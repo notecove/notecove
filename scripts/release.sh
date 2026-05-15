@@ -114,7 +114,13 @@ echo "  Building electron-vite..."
 # NOTECOVE_RELEASE=true tells gen-build-info.js (run by prebuild) to write
 # isNightly:false. The tag isn't created until Mode 3, so git --exact-match
 # would otherwise mark every release build as a nightly.
-NOTECOVE_RELEASE=true pnpm build
+# For --nightly builds we do NOT set this — gen-build-info detects the absence
+# of a tag and correctly writes isNightly:true, which disables the auto-updater.
+if [[ "$NIGHTLY" == false ]]; then
+  NOTECOVE_RELEASE=true pnpm build
+else
+  pnpm build
+fi
 
 echo "  Building CLI bundle..."
 pnpm build:cli

@@ -70,7 +70,10 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
     this.currentVersion = currentVersion;
 
     // Configure autoUpdater
-    autoUpdater.autoDownload = true;
+    // Disable auto-download so we control when downloads start — this lets our guards
+    // (version comparison, Linux non-AppImage check) fully cancel unwanted downloads
+    // rather than only suppressing the notification while a download runs in the background.
+    autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
     // Force channel to 'latest' so nightly builds (which have a pre-release version
     // like 0.3.11-nightly.20250328) don't cause electron-updater to look for
@@ -84,13 +87,6 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
       error: (msg: unknown) => this.logger.error(`[electron-updater] ${String(msg)}`),
       debug: (msg: unknown) => this.logger.debug?.(`[electron-updater] ${String(msg)}`),
     };
-
-    // On Linux, disable auto-download if not running from AppImage
-    // (DEB/RPM users can't auto-update — they need to download manually)
-    if (process.platform === 'linux' && !process.env['APPIMAGE']) {
-      autoUpdater.autoDownload = false;
-      this.logger.info('[AutoUpdate] Linux non-AppImage detected — auto-download disabled');
-    }
 
     // Bind event handlers — map electron-updater types to our contract types
     this.boundOnUpdateAvailable = (info: ElectronUpdateInfo) => {
@@ -120,6 +116,9 @@ export class AutoUpdateService extends EventEmitter implements IAutoUpdateServic
       this._state = 'downloading';
       this.logger.info(`[AutoUpdate] Update available: v${info.version}`);
       this.emit('update-available', toUpdateInfo(info));
+      // Trigger the download manually — autoDownload is false so electron-updater
+      // won't start it on its own. Errors are handled by the registered 'error' listener.
+      void autoUpdater.downloadUpdate().catch(() => {});
     };
 
     this.boundOnUpdateNotAvailable = (info: ElectronUpdateInfo) => {
