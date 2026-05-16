@@ -414,10 +414,11 @@ test.describe.serial('CLI note mutations replicate via CRDT', () => {
       const newNoteId = newNote.id;
       console.log('[Note Test] New note ID after cross-SD move:', newNoteId);
 
-      // Original note must be deleted in SD-A (visible to both instances via sync)
+      // Original note must be deleted in SD-A (visible to both instances via sync).
+      // note:list filters out deleted notes (deleted=0 in SQL), so use getNoteById
+      // which queries by ID without the deleted filter.
       await expect(async () => {
-        const notes = await listNotes(inst2.window, sdId);
-        const original = notes.find((n) => n.id === originalNoteId);
+        const original = await getNoteById(inst2.window, originalNoteId);
         expect(original?.deleted).toBe(true);
       }).toPass({ timeout: 60000 });
 

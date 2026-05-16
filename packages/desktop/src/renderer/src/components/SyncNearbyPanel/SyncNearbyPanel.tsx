@@ -182,7 +182,7 @@ export const SyncNearbyPanel: React.FC = () => {
               {syncState.status === 'syncing' &&
                 (syncState.current > 0
                   ? `Comparing ${syncState.current}/${syncState.candidateCount} items with ${syncState.peerName}…`
-                  : `Checking ${syncState.candidateCount} items with ${syncState.peerName}…`)}
+                  : `Checking ${syncState.candidateCount} item${syncState.candidateCount === 1 ? '' : 's'} with ${syncState.peerName}…`)}
               {syncState.status === 'computing' &&
                 (syncState.current < syncState.total
                   ? `Computing ${syncState.current}/${syncState.total} changes with ${syncState.peerName}…`

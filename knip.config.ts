@@ -75,6 +75,7 @@ const config: KnipConfig = {
         'src/main/migrate/**',
         'src/main/cli-integration/**',
         'src/main/import/**',
+        'src/renderer/src/components/Settings/NearbySyncSettings.tsx',
       ],
       ignoreDependencies: [
         // Transitively required by @notecove/shared (markdown/frontmatter.ts imports it).
@@ -102,8 +103,8 @@ const config: KnipConfig = {
 
     // --- @notecove/mpc-native (C++ native addon — no TS entry points) --------
     'packages/mpc-native': {
-      ignoreDependencies: ['node-addon-api', 'node-gyp'], // used by C++ bindings, not TS
-      ignoreBinaries: ['electron-rebuild', 'node-gyp'], // node-gyp used in build scripts; electron-rebuild from @electron/rebuild in packages/desktop
+      ignoreDependencies: ['node-addon-api'], // used by C++ bindings, not TS
+      ignoreBinaries: ['electron-rebuild'], // electron-rebuild from @electron/rebuild in packages/desktop
     },
 
     // --- eslint-rules (no package.json) -------------------------------------

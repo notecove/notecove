@@ -174,7 +174,7 @@ test.describe('Sync Nearby window', () => {
     });
   });
 
-  test('shows singular "Syncing 1 item with…" for candidateCount=1', async ({
+  test('shows singular "Checking 1 item with…" for candidateCount=1', async ({
     electronApp,
     page,
   }) => {
@@ -183,12 +183,12 @@ test.describe('Sync Nearby window', () => {
       peerName: PEER,
       candidateCount: 1,
     });
-    await expect(syncWindow.locator(`text="Syncing 1 item with ${PEER}…"`)).toBeVisible({
+    await expect(syncWindow.locator(`text="Checking 1 item with ${PEER}…"`)).toBeVisible({
       timeout: 5000,
     });
   });
 
-  test('shows plural "Syncing N items with…" for candidateCount>1', async ({
+  test('shows plural "Checking N items with…" for candidateCount>1', async ({
     electronApp,
     page,
   }) => {
@@ -197,7 +197,7 @@ test.describe('Sync Nearby window', () => {
       peerName: PEER,
       candidateCount: 5,
     });
-    await expect(syncWindow.locator(`text="Syncing 5 items with ${PEER}…"`)).toBeVisible({
+    await expect(syncWindow.locator(`text="Checking 5 items with ${PEER}…"`)).toBeVisible({
       timeout: 5000,
     });
   });
