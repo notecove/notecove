@@ -13,9 +13,7 @@ public struct GetNoteContentIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<String> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let fmt = format?.contentFormat ?? .markdown
         let content = try await service.getNoteContent(id: note.id, format: fmt)
         return .result(value: content)

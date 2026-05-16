@@ -1,40 +1,40 @@
 import AppIntents
 import Foundation
 
-// MARK: - ProjectEntity
+// MARK: - WidgetProjectEntity
 
 /// An AppEntity representing a single project, for use in widget configuration.
-struct ProjectEntity: AppEntity {
+struct WidgetProjectEntity: AppEntity {
     let id: String
     let name: String
 
     nonisolated(unsafe) static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Project")
-    nonisolated(unsafe) static var defaultQuery = ProjectIntentQuery()
+    nonisolated(unsafe) static var defaultQuery = WidgetProjectQuery()
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: LocalizedStringResource(stringLiteral: name))
     }
 }
 
-// MARK: - ProjectIntentQuery
+// MARK: - WidgetProjectQuery
 
-struct ProjectIntentQuery: EntityQuery {
+struct WidgetProjectQuery: EntityQuery {
 
-    func entities(for identifiers: [String]) async throws -> [ProjectEntity] {
+    func entities(for identifiers: [String]) async throws -> [WidgetProjectEntity] {
         guard let url = findDatabaseURL() else { return [] }
         return try fetchEntities(from: url).filter { identifiers.contains($0.id) }
     }
 
-    func suggestedEntities() async throws -> [ProjectEntity] {
+    func suggestedEntities() async throws -> [WidgetProjectEntity] {
         guard let url = findDatabaseURL() else { return [] }
         return try fetchEntities(from: url)
     }
 
     /// Testable entry point: fetch entities from an explicit database URL.
-    func fetchEntities(from databaseURL: URL) throws -> [ProjectEntity] {
+    func fetchEntities(from databaseURL: URL) throws -> [WidgetProjectEntity] {
         let reader = try WidgetDatabaseReader(databaseURL: databaseURL)
         return try reader.fetchProjects().map {
-            ProjectEntity(id: $0.id, name: $0.name)
+            WidgetProjectEntity(id: $0.id, name: $0.name)
         }
     }
 

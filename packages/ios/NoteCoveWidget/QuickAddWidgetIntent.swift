@@ -8,7 +8,7 @@ struct QuickAddWidgetIntent: WidgetConfigurationIntent {
     nonisolated(unsafe) static var description = IntentDescription("Choose a project to create tasks in.")
 
     @Parameter(title: "Project")
-    var project: ProjectEntity?
+    var project: WidgetProjectEntity?
 
     init() {}
 }

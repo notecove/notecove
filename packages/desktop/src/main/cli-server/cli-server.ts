@@ -3794,6 +3794,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   fastify.get<{
     Querystring: {
       folderId?: string;
+      title?: string;
       limit?: string;
       offset?: string;
     };
@@ -3803,7 +3804,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { folderId, limit = '50', offset = '0' } = request.query;
+    const { folderId, title, limit = '50', offset = '0' } = request.query;
 
     // Require notes access
     if (!hasNotesAccess(request)) {
@@ -3829,8 +3830,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Filter by scope (SD and folder authorization)
       const authorizedNotes = allNotes.filter((n) => isNoteAuthorized(request, n));
 
+      // Apply optional title filter (case-insensitive substring match)
+      const titleFilteredNotes = title
+        ? authorizedNotes.filter((n) => n.title.toLowerCase().includes(title.toLowerCase()))
+        : authorizedNotes;
+
       // Apply pagination
-      const paginatedNotes = authorizedNotes.slice(offsetNum, offsetNum + limitNum);
+      const paginatedNotes = titleFilteredNotes.slice(offsetNum, offsetNum + limitNum);
 
       return { notes: paginatedNotes };
     } catch (error: unknown) {

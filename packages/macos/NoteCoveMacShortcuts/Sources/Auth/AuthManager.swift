@@ -1,5 +1,8 @@
 import Foundation
 import Security
+import os.log
+
+private let authLogger = Logger(subsystem: "io.notecove.NoteCoveMacShortcuts", category: "Auth")
 
 /// Errors from the auth flow.
 public enum AuthError: Error {
@@ -79,18 +82,36 @@ public final class AuthManager: Sendable {
 
     /// Initiates the auth handshake with the Electron desktop app.
     /// On success, saves the returned credentials to Keychain.
-    public func performAuth(client: CLIAPIClient) async throws {
+    /// - Parameter profileId: The profileId from the running instance registry (InstanceInfo),
+    ///   used when saving credentials. The desktop response does not include profileId.
+    public func performAuth(client: CLIAPIClient, profileId: String) async throws {
+        // Desktop response: { approved: bool, sharedSecret: string, resolvedScope: object }
         struct AuthResponse: Decodable {
             let sharedSecret: String
-            let profileId: String
         }
 
-        let body: [String: Any] = ["scope": "full"]
+        // Send a proper CLIAccessScope object — full access for the macOS Shortcuts companion.
+        // Previously sent {"scope": "full"} (a string), which broke when scope validation
+        // (commit 5371d075) was added: validateAndResolveScope throws a TypeError on a
+        // non-object input, silently swallowed by startCompanion's catch {}.
+        let scope: [String: Any] = [
+            "projects": ["mode": "all", "allowedSlugs": [String]()],
+            "storage": ["mode": "all"],
+            "sdAdmin": true
+        ]
+        let body: [String: Any] = [
+            "scope": scope,
+            "cwd": "macOS Shortcuts Companion"
+        ]
         let headers = ["Content-Type": "application/json"]
         let bodyData = try JSONSerialization.data(withJSONObject: body)
         let response = try await client.transport.send(
             method: "POST", path: "/cli/auth", headers: headers, body: bodyData
         )
+
+        authLogger.info("performAuth: status=\(response.statusCode), bodyLen=\(response.body.count)")
+        let hexPrefix = response.body.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
+        authLogger.info("performAuth: body[0..15]=\(hexPrefix, privacy: .public)")
 
         if response.statusCode == 403 { throw AuthError.denied }
         if response.statusCode < 200 || response.statusCode >= 300 {
@@ -99,10 +120,14 @@ public final class AuthManager: Sendable {
 
         do {
             let auth = try JSONDecoder().decode(AuthResponse.self, from: response.body)
-            try saveCredentials(profileId: auth.profileId, sharedSecret: auth.sharedSecret)
+            authLogger.info("performAuth: decoded sharedSecret ok, saving credentials")
+            try saveCredentials(profileId: profileId, sharedSecret: auth.sharedSecret)
+            authLogger.info("performAuth: credentials saved successfully")
         } catch let error as AuthError {
+            authLogger.error("performAuth: AuthError \(error)")
             throw error
         } catch {
+            authLogger.error("performAuth: non-auth error \(error)")
             throw CLIAPIError.decodingError(underlying: error)
         }
     }

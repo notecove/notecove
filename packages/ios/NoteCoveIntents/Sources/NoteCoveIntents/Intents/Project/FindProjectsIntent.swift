@@ -7,9 +7,7 @@ public struct FindProjectsIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<[ProjectEntity]> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let projects = try await service.findProjects()
         return .result(value: projects.map { ProjectEntity(from: $0) })
     }

@@ -41,11 +41,11 @@ final class CLIIntentServiceTests: XCTestCase {
         XCTAssertEqual(content, "# T")
     }
 
-    func test_findNotes_withQuery_usesQueryParam() async throws {
+    func test_findNotes_withQuery_usesTitleParam() async throws {
         transport.reset(json: ["notes": [makeRawNote()]])
         _ = try await service.findNotes(query: "search term", folderId: nil, storageDirectoryId: nil)
         let path = transport.lastRequest!.path
-        XCTAssertTrue(path.contains("q=search"), "Expected search param in: \(path)")
+        XCTAssertTrue(path.contains("title=search"), "Expected title param in: \(path)")
     }
 
     func test_findNotes_withoutQuery_listsAll() async throws {

@@ -1,10 +1,10 @@
 import AppIntents
 import Foundation
 
-// MARK: - FolderEntity
+// MARK: - WidgetFolderEntity
 
 /// An AppEntity representing a single folder, for use in widget configuration.
-struct FolderEntity: AppEntity {
+struct WidgetFolderEntity: AppEntity {
     let id: String
     /// The folder's own name (used in the widget face).
     let name: String
@@ -12,29 +12,29 @@ struct FolderEntity: AppEntity {
     let path: String
 
     nonisolated(unsafe) static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "Folder")
-    nonisolated(unsafe) static var defaultQuery = FolderIntentQuery()
+    nonisolated(unsafe) static var defaultQuery = WidgetFolderQuery()
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: LocalizedStringResource(stringLiteral: path))
     }
 }
 
-// MARK: - FolderIntentQuery
+// MARK: - WidgetFolderQuery
 
-struct FolderIntentQuery: EntityQuery {
+struct WidgetFolderQuery: EntityQuery {
 
-    func entities(for identifiers: [String]) async throws -> [FolderEntity] {
+    func entities(for identifiers: [String]) async throws -> [WidgetFolderEntity] {
         guard let url = findDatabaseURL() else { return [] }
         return try fetchEntities(from: url).filter { identifiers.contains($0.id) }
     }
 
-    func suggestedEntities() async throws -> [FolderEntity] {
+    func suggestedEntities() async throws -> [WidgetFolderEntity] {
         guard let url = findDatabaseURL() else { return [] }
         return try fetchEntities(from: url)
     }
 
     /// Testable entry point: fetch entities from an explicit database URL.
-    func fetchEntities(from databaseURL: URL) throws -> [FolderEntity] {
+    func fetchEntities(from databaseURL: URL) throws -> [WidgetFolderEntity] {
         let reader = try WidgetDatabaseReader(databaseURL: databaseURL)
         let records = try reader.fetchFolders()
         let byId = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
@@ -52,7 +52,7 @@ struct FolderIntentQuery: EntityQuery {
         }
 
         return records
-            .map { FolderEntity(id: $0.id, name: $0.name, path: buildPath(for: $0)) }
+            .map { WidgetFolderEntity(id: $0.id, name: $0.name, path: buildPath(for: $0)) }
             .sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
     }
 

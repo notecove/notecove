@@ -18,9 +18,7 @@ public struct GetReadyTasksIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<[TaskEntity]> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let tasks = try await service.getReadyTasks(
             projectId: project?.id,
             minPriority: minPriority,

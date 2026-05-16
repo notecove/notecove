@@ -8,7 +8,7 @@ struct NewNoteWidgetIntent: WidgetConfigurationIntent {
     nonisolated(unsafe) static var description = IntentDescription("Choose a folder to create notes in.")
 
     @Parameter(title: "Folder")
-    var folder: FolderEntity?
+    var folder: WidgetFolderEntity?
 
     init() {}
 }

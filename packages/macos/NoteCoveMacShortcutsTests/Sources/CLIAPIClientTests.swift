@@ -177,13 +177,15 @@ final class CLIAPIClientTests: XCTestCase {
         XCTAssertEqual(req.path, "/cli/notes")
     }
 
-    func test_searchNotes_includesQueryParam() async throws {
+    func test_searchNotesByTitle_includesTitleParam() async throws {
         transport.reset(json: ["notes": [makeNote()]])
-        _ = try await client.searchNotes(query: "hello", folderId: nil)
+        _ = try await client.searchNotesByTitle(title: "hello", folderId: nil)
         let req = transport.lastRequest!
         XCTAssertEqual(req.method, "GET")
-        XCTAssertTrue(req.path.contains("q=hello") || req.path.contains("query=hello"),
-                      "Expected query param in path: \(req.path)")
+        XCTAssertTrue(req.path.contains("title=hello"),
+                      "Expected title param in path: \(req.path)")
+        XCTAssertTrue(req.path.contains("limit=10000"),
+                      "Expected high limit in path: \(req.path)")
     }
 
     func test_setPinned_sendsCorrectBody() async throws {

@@ -13,9 +13,7 @@ public struct AddCommentIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<CommentEntity> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let result = try await service.addComment(taskId: task.id, content: commentText)
         return .result(value: CommentEntity(from: result))
     }

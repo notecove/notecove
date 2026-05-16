@@ -15,9 +15,7 @@ public struct MoveNoteToFolderIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<NoteEntity> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let result = try await service.moveNote(
             id: note.id,
             toFolderId: folder.id,

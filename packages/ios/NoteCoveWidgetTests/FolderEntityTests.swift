@@ -2,7 +2,7 @@ import XCTest
 import GRDB
 @testable import NoteCoveWidget
 
-/// Tests for FolderEntity and FolderIntentQuery.
+/// Tests for WidgetFolderEntity and WidgetFolderQuery.
 final class FolderEntityTests: XCTestCase {
 
     var tempDir: URL!
@@ -55,32 +55,32 @@ final class FolderEntityTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    // MARK: - FolderEntity
+    // MARK: - WidgetFolderEntity
 
     func testEntityProperties() {
-        let entity = FolderEntity(id: "f1", name: "Work", path: "Work")
+        let entity = WidgetFolderEntity(id: "f1", name: "Work", path: "Work")
         XCTAssertEqual(entity.id, "f1")
         XCTAssertEqual(entity.name, "Work")
         XCTAssertEqual(entity.path, "Work")
     }
 
-    // MARK: - FolderIntentQuery
+    // MARK: - WidgetFolderQuery
 
     func testQueryFetchesEntitiesFromDatabase() throws {
-        let query = FolderIntentQuery()
+        let query = WidgetFolderQuery()
         let entities = try query.fetchEntities(from: dbURL)
         // 3 non-deleted folders: f1 Work, f2 Personal, f4 Work/Projects
         XCTAssertEqual(entities.count, 3)
     }
 
     func testQueryExcludesDeletedFolders() throws {
-        let query = FolderIntentQuery()
+        let query = WidgetFolderQuery()
         let entities = try query.fetchEntities(from: dbURL)
         XCTAssertFalse(entities.contains(where: { $0.id == "f3" }), "Deleted folder should be excluded")
     }
 
     func testQuerySortedAlphabeticallyByPath() throws {
-        let query = FolderIntentQuery()
+        let query = WidgetFolderQuery()
         let entities = try query.fetchEntities(from: dbURL)
         // Alphabetical by path: "Personal", "Work", "Work / Projects"
         XCTAssertEqual(entities[0].path, "Personal")
@@ -89,7 +89,7 @@ final class FolderEntityTests: XCTestCase {
     }
 
     func testNestedFolderShowsFullPath() throws {
-        let query = FolderIntentQuery()
+        let query = WidgetFolderQuery()
         let entities = try query.fetchEntities(from: dbURL)
         let projects = entities.first(where: { $0.id == "f4" })
         XCTAssertNotNil(projects)
@@ -99,7 +99,7 @@ final class FolderEntityTests: XCTestCase {
 
     func testQueryThrowsForMissingDatabase() {
         let missingURL = tempDir.appendingPathComponent("nonexistent.db")
-        let query = FolderIntentQuery()
+        let query = WidgetFolderQuery()
         XCTAssertThrowsError(try query.fetchEntities(from: missingURL))
     }
 
@@ -110,7 +110,7 @@ final class FolderEntityTests: XCTestCase {
         }
         pool.releaseMemory()
 
-        let query = FolderIntentQuery()
+        let query = WidgetFolderQuery()
         let entities = try query.fetchEntities(from: dbURL)
         XCTAssertEqual(entities.count, 0)
     }

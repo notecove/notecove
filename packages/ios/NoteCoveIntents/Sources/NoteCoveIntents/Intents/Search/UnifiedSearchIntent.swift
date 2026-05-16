@@ -19,9 +19,7 @@ public struct UnifiedSearchIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<[SearchResultEntity]> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let filter = typeFilter?.searchTypeFilter ?? .all
         let items = try await service.unifiedSearch(
             query: searchQuery,

@@ -31,7 +31,7 @@ public final class CLIIntentService: IntentServiceProtocol, @unchecked Sendable 
                           storageDirectoryId: String?) async throws -> [NoteResult] {
         let notes: [CLINoteResponse]
         if let q = query, !q.isEmpty {
-            notes = try await client.searchNotes(query: q, folderId: folderId)
+            notes = try await client.searchNotesByTitle(title: q, folderId: folderId)
         } else {
             notes = try await client.getNotes(folderId: folderId, sdId: storageDirectoryId)
         }
@@ -43,9 +43,8 @@ public final class CLIIntentService: IntentServiceProtocol, @unchecked Sendable 
 
     public func findNotesByTitle(title: String, folderId: String?,
                                  storageDirectoryId: String?) async throws -> [NoteResult] {
-        let notes = try await client.searchNotes(query: title, folderId: folderId)
+        let notes = try await client.searchNotesByTitle(title: title, folderId: folderId)
         return notes.compactMap { n -> NoteResult? in
-            guard n.title.localizedCaseInsensitiveContains(title) else { return nil }
             if let sd = storageDirectoryId, n.sdId != sd { return nil }
             return NoteResult(from: n)
         }

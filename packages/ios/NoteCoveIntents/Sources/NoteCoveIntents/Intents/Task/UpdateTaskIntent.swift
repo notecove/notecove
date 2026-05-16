@@ -25,9 +25,7 @@ public struct UpdateTaskIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<TaskEntity> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let fmt = contentFormat?.contentFormat ?? .plainText
         let result = try await service.updateTask(
             id: task.id,

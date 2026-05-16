@@ -19,9 +19,7 @@ public struct FindNoteByTitleIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<[NoteEntity]> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let notes = try await service.findNotesByTitle(
             title: title,
             folderId: folder?.id,

@@ -86,19 +86,18 @@ public final class NWConnectionTransport: HTTPTransport, @unchecked Sendable {
     }
 
     private static func parseHTTPResponse(_ data: Data) -> Result<HTTPTransportResponse, Error> {
-        guard let raw = String(data: data, encoding: .utf8) else {
+        // Search for \r\n\r\n in raw bytes to avoid String/Data index translation bugs.
+        let separator = Data([0x0d, 0x0a, 0x0d, 0x0a])
+        guard let separatorRange = data.range(of: separator) else {
             return .failure(CLIAPIError.transportError(underlying: URLError(.badServerResponse)))
         }
-        // Split headers and body on \r\n\r\n
-        guard let headerEnd = raw.range(of: "\r\n\r\n") else {
-            return .failure(CLIAPIError.transportError(underlying: URLError(.badServerResponse)))
-        }
-        let headerPart = String(raw[..<headerEnd.lowerBound])
-        let bodyStart = data.index(data.startIndex, offsetBy: raw.distance(from: raw.startIndex, to: headerEnd.upperBound))
-        let bodyData = Data(data[bodyStart...])
+        let headerData = data[..<separatorRange.lowerBound]
+        let bodyData = Data(data[separatorRange.upperBound...])
 
-        // Parse status line
-        let statusLine = headerPart.components(separatedBy: "\r\n").first ?? ""
+        guard let headerString = String(data: headerData, encoding: .utf8) else {
+            return .failure(CLIAPIError.transportError(underlying: URLError(.badServerResponse)))
+        }
+        let statusLine = headerString.components(separatedBy: "\r\n").first ?? ""
         let parts = statusLine.components(separatedBy: " ")
         guard parts.count >= 2, let statusCode = Int(parts[1]) else {
             return .failure(CLIAPIError.transportError(underlying: URLError(.badServerResponse)))

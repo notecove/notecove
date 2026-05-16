@@ -19,9 +19,7 @@ public struct FindNotesIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<[NoteEntity]> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let notes = try await service.findNotes(
             query: searchQuery,
             folderId: folder?.id,

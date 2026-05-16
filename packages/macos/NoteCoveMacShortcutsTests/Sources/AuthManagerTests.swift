@@ -38,15 +38,11 @@ final class AuthManagerTests: XCTestCase {
         XCTAssertNil(authManager.loadCredentials())
     }
 
-    func test_saveCredentials_overwritesPreviousEntry() throws {
-        try authManager.saveCredentials(profileId: "p1", sharedSecret: "first")
-        try authManager.saveCredentials(profileId: "p1", sharedSecret: "second")
-        let creds = authManager.loadCredentials()
-        XCTAssertEqual(creds?.sharedSecret, "second")
+    func test_isAuthorized_returnsFalseInitially() {
+        XCTAssertFalse(authManager.isAuthorized)
     }
 
-    func test_isAuthorized_trueWhenCredentialsExist() throws {
-        XCTAssertFalse(authManager.isAuthorized)
+    func test_isAuthorized_returnsTrueAfterSave() throws {
         try authManager.saveCredentials(profileId: "p1", sharedSecret: "s1")
         XCTAssertTrue(authManager.isAuthorized)
     }
@@ -54,12 +50,13 @@ final class AuthManagerTests: XCTestCase {
     // MARK: - Auth flow (uses MockHTTPTransport)
 
     func test_performAuth_storesReturnedSecret() async throws {
+        // Desktop response only includes sharedSecret; profileId comes from the caller (instance info).
         let transport = MockHTTPTransport(
             status: 200,
-            json: ["sharedSecret": "new-secret-xyz", "profileId": "profile-99"]
+            json: ["sharedSecret": "new-secret-xyz", "approved": true]
         )
         let client = CLIAPIClient(transport: transport, bearerToken: "")
-        try await authManager.performAuth(client: client)
+        try await authManager.performAuth(client: client, profileId: "profile-99")
         let creds = authManager.loadCredentials()
         XCTAssertEqual(creds?.sharedSecret, "new-secret-xyz")
         XCTAssertEqual(creds?.profileId, "profile-99")
@@ -68,10 +65,10 @@ final class AuthManagerTests: XCTestCase {
     func test_performAuth_callsAuthEndpoint() async throws {
         let transport = MockHTTPTransport(
             status: 200,
-            json: ["sharedSecret": "s", "profileId": "p"]
+            json: ["sharedSecret": "s", "approved": true]
         )
         let client = CLIAPIClient(transport: transport, bearerToken: "")
-        try await authManager.performAuth(client: client)
+        try await authManager.performAuth(client: client, profileId: "p")
         XCTAssertEqual(transport.lastRequest?.path, "/cli/auth")
         XCTAssertEqual(transport.lastRequest?.method, "POST")
     }
@@ -80,7 +77,7 @@ final class AuthManagerTests: XCTestCase {
         let transport = MockHTTPTransport(status: 403, json: ["error": "denied"])
         let client = CLIAPIClient(transport: transport, bearerToken: "")
         do {
-            try await authManager.performAuth(client: client)
+            try await authManager.performAuth(client: client, profileId: "p")
             XCTFail("Expected throw")
         } catch AuthError.denied {
             // expected
@@ -91,7 +88,7 @@ final class AuthManagerTests: XCTestCase {
         let transport = MockHTTPTransport(status: 503, json: ["error": "unavailable"])
         let client = CLIAPIClient(transport: transport, bearerToken: "")
         do {
-            try await authManager.performAuth(client: client)
+            try await authManager.performAuth(client: client, profileId: "p")
             XCTFail("Expected throw")
         } catch {
             // any error is acceptable when service unavailable

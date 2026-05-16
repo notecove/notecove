@@ -13,9 +13,7 @@ public struct CreateFolderIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<FolderEntity> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let result = try await service.createFolder(
             name: name,
             parentFolderId: parentFolder?.id,

@@ -20,6 +20,7 @@
 		7F50E44BD5A460D06BE0D44E /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C08C93CC50C8E7C2E7A2FB /* AuthManager.swift */; };
 		B3A550565976016D829463CA /* CLIIntentServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07A1806633D99FAFCD11917E /* CLIIntentServiceTests.swift */; };
 		BE390E4AE50ECD668EC72B6C /* NoteCoveIntents in Frameworks */ = {isa = PBXBuildFile; productRef = 1BDC005B125955CB4923D410 /* NoteCoveIntents */; };
+		CBF3853E5534D2F8D3C20CCC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B86BA65871446A0699C037C6 /* Assets.xcassets */; };
 		CCD7CB65C34F2B4E2B2CF618 /* CLIAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C2F3161150F92D18374108 /* CLIAPIClientTests.swift */; };
 		F8E38F6D6382D2A76235E1B6 /* NWConnectionTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA651BBFD57B72FFA9D6D411 /* NWConnectionTransport.swift */; };
 /* End PBXBuildFile section */
@@ -48,6 +49,7 @@
 		76885BE578EE12C584B2D984 /* NoteCoveMacShortcutsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NoteCoveMacShortcutsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		849DEEC8F622210F7617E662 /* NoteCoveShortcutsMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveShortcutsMac.swift; sourceTree = "<group>"; };
 		B694CD58B24EB5C707007743 /* NoteCoveMacShortcuts.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NoteCoveMacShortcuts.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B86BA65871446A0699C037C6 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BA7FD6BC976683018B4069D8 /* PlaceholderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderTests.swift; sourceTree = "<group>"; };
 		C821608F6D37F771B9B50C5C /* InstanceDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceDiscovery.swift; sourceTree = "<group>"; };
 		EA651BBFD57B72FFA9D6D411 /* NWConnectionTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWConnectionTransport.swift; sourceTree = "<group>"; };
@@ -96,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				6CF53AF6F4C5B68A5520D723 /* Sources */,
+				B86BA65871446A0699C037C6 /* Assets.xcassets */,
 			);
 			path = NoteCoveMacShortcuts;
 			sourceTree = "<group>";
@@ -184,6 +187,7 @@
 			buildPhases = (
 				86ADA28B2E9D24765D9C8168 /* Sources */,
 				4CA5B5FB05D4592BB24F631F /* Frameworks */,
+				3344AA45357BEEE7A6023C01 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -245,7 +249,7 @@
 			mainGroup = C2148FF31D7A2CFF7689B626;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "../ios/NoteCoveIntents" */,
+				D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "NoteCoveIntents" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5E8BBBD3E8AC0DDADE8B0D83 /* Products */;
@@ -257,6 +261,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		3344AA45357BEEE7A6023C01 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CBF3853E5534D2F8D3C20CCC /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		86ADA28B2E9D24765D9C8168 /* Sources */ = {
@@ -531,7 +546,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "../ios/NoteCoveIntents" */ = {
+		D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "NoteCoveIntents" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../ios/NoteCoveIntents;
 		};

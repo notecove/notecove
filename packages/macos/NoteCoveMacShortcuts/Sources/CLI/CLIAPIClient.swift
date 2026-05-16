@@ -69,8 +69,11 @@ public struct CLIAPIClient: Sendable {
         return list.notes
     }
 
-    public func searchNotes(query: String, folderId: String?) async throws -> [CLINoteResponse] {
-        var params = ["q=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)"]
+    public func searchNotesByTitle(title: String, folderId: String?) async throws -> [CLINoteResponse] {
+        var params = [
+            "title=\(title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? title)",
+            "limit=10000"
+        ]
         if let v = folderId { params.append("folderId=\(v)") }
         let path = "/cli/notes?\(params.joined(separator: "&"))"
         let list: CLINotesListResponse = try await request(method: "GET", path: path)

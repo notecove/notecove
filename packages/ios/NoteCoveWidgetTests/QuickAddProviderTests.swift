@@ -63,7 +63,7 @@ final class QuickAddProviderTests: XCTestCase {
 
     func testBuildEntryWithConfiguredProject() throws {
         var intent = QuickAddWidgetIntent()
-        intent.project = ProjectEntity(id: "p1", name: "My Project")
+        intent.project = WidgetProjectEntity(id: "p1", name: "My Project")
 
         let provider = QuickAddProvider()
         let entry = try provider.buildEntry(from: dbURL, intent: intent)
@@ -82,7 +82,7 @@ final class QuickAddProviderTests: XCTestCase {
 
     func testBuildEntryWithUnknownProjectId() throws {
         var intent = QuickAddWidgetIntent()
-        intent.project = ProjectEntity(id: "nonexistent", name: "Gone Project")
+        intent.project = WidgetProjectEntity(id: "nonexistent", name: "Gone Project")
 
         let provider = QuickAddProvider()
         let entry = try provider.buildEntry(from: dbURL, intent: intent)

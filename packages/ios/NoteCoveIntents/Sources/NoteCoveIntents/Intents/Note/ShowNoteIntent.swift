@@ -11,9 +11,7 @@ public struct ShowNoteIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         try await service.navigateToNote(id: note.id)
         return .result()
     }

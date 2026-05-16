@@ -58,7 +58,7 @@ final class NewNoteProviderTests: XCTestCase {
 
     func testBuildEntryWithConfiguredFolder() throws {
         var intent = NewNoteWidgetIntent()
-        intent.folder = FolderEntity(id: "f1", name: "Work", path: "Work")
+        intent.folder = WidgetFolderEntity(id: "f1", name: "Work", path: "Work")
 
         let provider = NewNoteProvider()
         let entry = try provider.buildEntry(from: dbURL, intent: intent)
@@ -77,7 +77,7 @@ final class NewNoteProviderTests: XCTestCase {
 
     func testBuildEntryWithUnknownFolderId() throws {
         var intent = NewNoteWidgetIntent()
-        intent.folder = FolderEntity(id: "nonexistent", name: "Gone", path: "Gone")
+        intent.folder = WidgetFolderEntity(id: "nonexistent", name: "Gone", path: "Gone")
 
         let provider = NewNoteProvider()
         let entry = try provider.buildEntry(from: dbURL, intent: intent)

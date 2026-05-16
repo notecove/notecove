@@ -2,7 +2,7 @@ import XCTest
 import GRDB
 @testable import NoteCoveWidget
 
-/// Tests for ProjectEntity and ProjectIntentQuery.
+/// Tests for WidgetProjectEntity and WidgetProjectQuery.
 final class ProjectEntityTests: XCTestCase {
 
     var tempDir: URL!
@@ -49,18 +49,18 @@ final class ProjectEntityTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    // MARK: - ProjectEntity
+    // MARK: - WidgetProjectEntity
 
     func testEntityProperties() {
-        let entity = ProjectEntity(id: "p1", name: "My Project")
+        let entity = WidgetProjectEntity(id: "p1", name: "My Project")
         XCTAssertEqual(entity.id, "p1")
         XCTAssertEqual(entity.name, "My Project")
     }
 
-    // MARK: - ProjectIntentQuery
+    // MARK: - WidgetProjectQuery
 
     func testQueryFetchesEntitiesFromDatabase() throws {
-        let query = ProjectIntentQuery()
+        let query = WidgetProjectQuery()
         let entities = try query.fetchEntities(from: dbURL)
         XCTAssertEqual(entities.count, 2)
         XCTAssertEqual(entities[0].id, "p1")
@@ -76,7 +76,7 @@ final class ProjectEntityTests: XCTestCase {
         }
         pool.releaseMemory()
 
-        let query = ProjectIntentQuery()
+        let query = WidgetProjectQuery()
         let entities = try query.fetchEntities(from: dbURL)
         XCTAssertEqual(entities.count, 1)
         XCTAssertEqual(entities[0].id, "p2")
@@ -84,7 +84,7 @@ final class ProjectEntityTests: XCTestCase {
 
     func testQueryThrowsForMissingDatabase() {
         let missingURL = tempDir.appendingPathComponent("nonexistent.db")
-        let query = ProjectIntentQuery()
+        let query = WidgetProjectQuery()
         XCTAssertThrowsError(try query.fetchEntities(from: missingURL))
     }
 }

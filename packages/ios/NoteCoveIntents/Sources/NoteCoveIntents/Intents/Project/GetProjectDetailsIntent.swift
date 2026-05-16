@@ -10,9 +10,7 @@ public struct GetProjectDetailsIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some ReturnsValue<ProjectEntity> & IntentResult {
-        guard let service = IntentDependencies.service else {
-            throw IntentError.serviceUnavailable
-        }
+        let service = try await IntentDependencies.resolveService()
         let result = try await service.getProject(id: project.id)
         return .result(value: ProjectEntity(from: result))
     }
