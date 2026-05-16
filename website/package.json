@@ -1,6 +1,6 @@
 {
   "name": "@notecove/website",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "private": true,
   "description": "NoteCove marketing website and documentation",
   "type": "module",
