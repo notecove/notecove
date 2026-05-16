@@ -96,6 +96,10 @@ If you have multiple storage locations (Dropbox, iCloud, etc.), actions that cre
 
 Cross-location moves are not supported — a note can only be moved to a folder within the same storage location.
 
+## Examples
+
+- **[Link to notes from anywhere on macOS](/docs/tutorials/link-notes-with-mac-shortcuts)** — build a "Make NoteCove Link" shortcut that generates shareable links to notes by title, and a "Find Note" shortcut that opens them. Paste links into Calendar, Mail, or any app.
+
 ## Tips
 
 - **Get Ready Tasks** is the fastest way to start your day: it surfaces tasks with no blockers, filtered by priority.
