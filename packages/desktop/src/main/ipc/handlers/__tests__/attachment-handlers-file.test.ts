@@ -23,11 +23,23 @@ jest.mock('../../../services/file-attachment-storage');
 // Mock NodeFileSystemAdapter
 jest.mock('../../../storage/node-fs-adapter');
 
+// Mock fs/promises for stat calls
+jest.mock('fs/promises', () => ({
+  stat: jest.fn(),
+  readFile: jest.fn(),
+  writeFile: jest.fn(),
+  mkdir: jest.fn(),
+  copyFile: jest.fn(),
+}));
+
 // Import after mocks are set up
 import { registerAttachmentHandlers, unregisterAttachmentHandlers } from '../attachment-handlers';
-import { ipcMain } from 'electron';
+import { ipcMain, dialog } from 'electron';
+import * as fs from 'fs/promises';
 
 const mockIpcMain = ipcMain as jest.Mocked<typeof ipcMain>;
+const mockDialog = dialog as jest.Mocked<typeof dialog>;
+const mockFs = fs as jest.Mocked<typeof fs>;
 
 describe('File Attachment IPC Handlers', () => {
   let mockContext: HandlerContext;
@@ -46,6 +58,9 @@ describe('File Attachment IPC Handlers', () => {
 
     mockContext = {
       database: mockDatabase,
+      configManager: {
+        getFileSizeSettings: jest.fn().mockResolvedValue({ warnMB: 100, maxMB: 500 }),
+      },
     } as unknown as HandlerContext;
 
     mockActivityLogger = {
@@ -137,6 +152,84 @@ describe('File Attachment IPC Handlers', () => {
       await handler(null, 'attach-123');
 
       expect(mockDeleteFile).toHaveBeenCalledWith('attach-123');
+    });
+  });
+
+  describe('MIME type detection', () => {
+    function getHandler(channel: string) {
+      registerAttachmentHandlers(mockContext, getActivityLogger);
+      const calls = (mockIpcMain.handle as jest.Mock).mock.calls as [
+        string,
+        (...args: unknown[]) => unknown,
+      ][];
+      const call = calls.find(([ch]) => ch === channel);
+      if (!call) throw new Error(`${channel} handler not registered`);
+      return call[1];
+    }
+
+    // Capture the storeFile mock so we can assert on the arguments it received
+    let mockStoreFile: jest.Mock;
+
+    beforeEach(async () => {
+      // Mock fs.stat to return a small file (1 KB)
+      mockFs.stat.mockResolvedValue({ size: 1024 } as ReturnType<typeof fs.stat> extends Promise<
+        infer T
+      >
+        ? T
+        : never);
+
+      mockStoreFile = jest.fn().mockResolvedValue({
+        attachmentId: 'test-attach-id',
+        filename: 'test.md',
+        metadataFilename: 'test-attach-id.meta.json',
+        mimeType: 'text/markdown',
+        size: 1024,
+      });
+
+      const { FileAttachmentStorage } = await import('../../../services/file-attachment-storage');
+      const MockStorage = FileAttachmentStorage as jest.MockedClass<typeof FileAttachmentStorage>;
+      MockStorage.mockImplementation(
+        () =>
+          ({ storeFile: mockStoreFile }) as unknown as InstanceType<typeof FileAttachmentStorage>
+      );
+    });
+
+    it('handlePickAndAddFile: .md file should pass mimeType text/markdown to storeFile', async () => {
+      mockDialog.showOpenDialog.mockResolvedValue({
+        canceled: false,
+        filePaths: ['/Users/test/document.md'],
+      });
+
+      const handler = getHandler('attachment:pickAndAddFile') as (
+        event: null,
+        itemType: 'note' | 'task',
+        itemId: string,
+        sdId: string
+      ) => Promise<unknown>;
+
+      await handler(null, 'note', 'note-abc', 'sd-123');
+
+      expect(mockStoreFile).toHaveBeenCalledWith(
+        expect.objectContaining({ mimeType: 'text/markdown' })
+      );
+    });
+
+    it('handleAddFile: .md file with empty mimeType should pass mimeType text/markdown to storeFile', async () => {
+      const handler = getHandler('attachment:addFile') as (
+        event: null,
+        itemType: 'note' | 'task',
+        itemId: string,
+        sdId: string,
+        filePath: string,
+        mimeType: string
+      ) => Promise<unknown>;
+
+      // Pass empty mimeType to trigger extension-based fallback
+      await handler(null, 'note', 'note-abc', 'sd-123', '/Users/test/document.md', '');
+
+      expect(mockStoreFile).toHaveBeenCalledWith(
+        expect.objectContaining({ mimeType: 'text/markdown' })
+      );
     });
   });
 });

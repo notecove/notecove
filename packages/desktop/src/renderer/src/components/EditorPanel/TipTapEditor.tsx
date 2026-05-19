@@ -1683,6 +1683,11 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       console.log('[TipTapEditor] Inserted file from toolbar button:', fileData.filename);
     } catch (err) {
       console.error('[TipTapEditor] Failed to pick and insert file:', err);
+      const message =
+        err instanceof Error && err.message.startsWith('FILE_TOO_LARGE')
+          ? err.message.replace('FILE_TOO_LARGE: ', '')
+          : 'Could not attach file. Please try again.';
+      window.alert(message);
     }
   };
 

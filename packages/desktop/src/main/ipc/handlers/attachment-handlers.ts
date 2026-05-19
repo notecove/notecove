@@ -19,6 +19,7 @@ import {
   ImageStorage,
   MediaStorage,
   SyncDirectoryStructure,
+  EXTENSION_TO_MIME_TYPE,
   type AttachmentMetadata,
   type AttachmentInfo,
   type AttachmentItemType,
@@ -1065,8 +1066,7 @@ function handleAddFile(
     let resolvedMimeType = mimeType;
     if (!resolvedMimeType) {
       const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
-      const { getMimeTypeFromExtension } = await import('@notecove/shared');
-      resolvedMimeType = getMimeTypeFromExtension(`.${ext}`) ?? 'application/octet-stream';
+      resolvedMimeType = EXTENSION_TO_MIME_TYPE[`.${ext}`] ?? 'application/octet-stream';
     }
 
     const fileService = new FileAttachmentStorage(database, getActivityLogger);
@@ -1133,8 +1133,7 @@ function handlePickAndAddFile(
 
     // Derive MIME type from extension
     const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
-    const { getMimeTypeFromExtension } = await import('@notecove/shared');
-    const mimeType = getMimeTypeFromExtension(`.${ext}`) ?? 'application/octet-stream';
+    const mimeType = EXTENSION_TO_MIME_TYPE[`.${ext}`] ?? 'application/octet-stream';
 
     const fileService = new FileAttachmentStorage(database, getActivityLogger);
 
