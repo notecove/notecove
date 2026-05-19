@@ -22,7 +22,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 /**
  * File type from the service
  */
-export type InspectorFileType =
+type InspectorFileType =
   | 'crdtlog'
   | 'snapshot'
   | 'activity'

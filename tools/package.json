@@ -8,8 +8,8 @@
     "test": "jest --config jest.config.cjs"
   },
   "dependencies": {
-    "better-sqlite3": "^12.5.0",
-    "yjs": "^13.6.27"
+    "better-sqlite3": "^12.10.0",
+    "yjs": "^13.6.30"
   },
   "devDependencies": {
     "jest": "^29.7.0"

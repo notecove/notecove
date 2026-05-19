@@ -6,18 +6,18 @@ interface FolderAccessConfig {
   inheritSubfolders: boolean;
 }
 
-export interface ProjectAccess {
+interface ProjectAccess {
   mode: 'all' | 'allowlist';
   allowedSlugs: string[];
 }
 
-export interface StorageAccess {
+interface StorageAccess {
   mode: 'none' | 'sd-scoped' | 'folder-scoped' | 'all';
   allowedSdIds?: string[];
   folderAccess?: FolderAccessConfig;
 }
 
-export interface EventsAccess {
+interface EventsAccess {
   /** Whether this token may subscribe to the SSE /events stream */
   subscribe: boolean;
 }

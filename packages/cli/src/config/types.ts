@@ -1,7 +1,7 @@
 /**
  * CLI access scope - mirrors server-side CLIAccessScope
  */
-export interface CLIProjectAccess {
+interface CLIProjectAccess {
   mode: 'all' | 'allowlist';
   allowedSlugs: string[];
 }
@@ -12,7 +12,7 @@ interface CLIFolderAccessConfig {
   inheritSubfolders: boolean;
 }
 
-export interface CLIStorageAccess {
+interface CLIStorageAccess {
   mode: 'none' | 'sd-scoped' | 'folder-scoped' | 'all';
   allowedSdIds?: string[];
   folderAccess?: CLIFolderAccessConfig;

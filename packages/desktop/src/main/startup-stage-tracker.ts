@@ -22,7 +22,7 @@ export interface StartupState {
   appVersion?: string;
 }
 
-export interface StartupTimingStage {
+interface StartupTimingStage {
   id: string;
   label: string;
   startedAtMs: number;

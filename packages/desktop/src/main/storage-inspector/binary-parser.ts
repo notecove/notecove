@@ -18,7 +18,7 @@ import {
  * Field types for color coding in hex viewer
  * Matches FIELD_COLORS in HexViewer.tsx
  */
-export type FieldType =
+type FieldType =
   | 'magic'
   | 'version'
   | 'timestamp'
@@ -45,7 +45,7 @@ export interface ParsedFieldWithOffsets {
 /**
  * Parsed log record with byte offsets
  */
-export interface ParsedLogRecord {
+interface ParsedLogRecord {
   index: number;
   timestamp: number;
   sequence: number;
@@ -69,7 +69,7 @@ export interface ParsedCrdtLogResult {
 /**
  * Vector clock entry with byte offsets
  */
-export interface ParsedVectorClockEntry {
+interface ParsedVectorClockEntry {
   instanceId: string;
   sequence: number;
   offset: number;

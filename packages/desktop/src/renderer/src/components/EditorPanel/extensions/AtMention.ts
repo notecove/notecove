@@ -22,7 +22,7 @@ import {
   type DateKeywordItem,
 } from '@notecove/shared/mention-utils';
 
-export interface UserItem {
+interface UserItem {
   id: string;
   type: 'user';
   profileId: string;
@@ -30,13 +30,13 @@ export interface UserItem {
   displayName: string;
 }
 
-export interface HintItem {
+interface HintItem {
   id: string;
   type: 'hint';
   message: string;
 }
 
-export interface ReferenceItem {
+interface ReferenceItem {
   id: string;
   type: 'reference';
   citekey: string;

@@ -29,29 +29,29 @@ import type { OcrQueue } from '../../services/ocr-queue';
 /**
  * Callback type for getting deletion logger by SD
  */
-export type GetDeletionLoggerFn = (sdId: string) => DeletionLogger | undefined;
+type GetDeletionLoggerFn = (sdId: string) => DeletionLogger | undefined;
 
 /**
  * Callback type for getting sync status
  */
-export type GetSyncStatusFn = () => SyncStatus;
+type GetSyncStatusFn = () => SyncStatus;
 
 /**
  * Callback type for user settings changes
  * Called when Username or UserHandle changes so profile presence can be updated
  */
-export type OnUserSettingsChangedFn = (key: string, value: string) => Promise<void>;
+type OnUserSettingsChangedFn = (key: string, value: string) => Promise<void>;
 
 /**
  * Callback type for getting polling group status
  */
-export type GetPollingGroupStatusFn = () => PollingGroupStatus | null;
+type GetPollingGroupStatusFn = () => PollingGroupStatus | null;
 
 /**
  * Callback type for recording a recent edit to a note
  * This is used to add notes to the polling group for sync prioritization
  */
-export type RecordRecentEditFn = (noteId: string, sdId: string) => void;
+type RecordRecentEditFn = (noteId: string, sdId: string) => void;
 
 /**
  * Active sync entry - a note currently being synced
@@ -64,24 +64,24 @@ export interface ActiveSyncEntry {
 /**
  * Callback type for getting active syncs (notes with detected changes being loaded)
  */
-export type GetActiveSyncsFn = () => ActiveSyncEntry[];
+type GetActiveSyncsFn = () => ActiveSyncEntry[];
 
 /**
  * Function type for creating windows
  * Returns the created BrowserWindow
  */
-export type CreateWindowFn = (options?: WindowManagerCreateOptions) => BrowserWindow;
+type CreateWindowFn = (options?: WindowManagerCreateOptions) => BrowserWindow;
 
 /**
  * Callback when a storage directory is created
  */
-export type OnStorageDirCreatedFn = (sdId: string, sdPath: string) => Promise<void>;
+type OnStorageDirCreatedFn = (sdId: string, sdPath: string) => Promise<void>;
 
 /**
  * Callback when a storage directory is deleted
  * Used to clean up watchers, sync state, and cached presence data
  */
-export type OnStorageDirDeletedFn = (
+type OnStorageDirDeletedFn = (
   sdId: string,
   projects: { id: string; name: string }[]
 ) => Promise<void>;

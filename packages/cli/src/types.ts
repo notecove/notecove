@@ -2,12 +2,12 @@
  * CLI-specific types for API responses
  */
 
-export interface TaskSlug {
+interface TaskSlug {
   short: string;
   full: string;
 }
 
-export interface TaskState {
+interface TaskState {
   id: string;
   name: string;
   color: string;
@@ -77,7 +77,7 @@ export interface ShowTaskOptions {
   json?: boolean;
 }
 
-export interface CommentReplyResponse {
+interface CommentReplyResponse {
   id: string;
   threadId: string;
   authorId: string;
@@ -104,7 +104,7 @@ export interface CommentThreadResponse {
   replies: CommentReplyResponse[];
 }
 
-export interface StateConfig {
+interface StateConfig {
   id: string;
   name: string;
   color: string;
@@ -112,7 +112,7 @@ export interface StateConfig {
   order: number;
 }
 
-export interface TypeConfig {
+interface TypeConfig {
   id: string;
   name: string;
   icon?: string;

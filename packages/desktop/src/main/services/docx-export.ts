@@ -46,7 +46,7 @@ import type { JSONContent } from '@tiptap/core';
 // Inter-note link pattern: [[uuid]] or [[note-id]] or [[note-id#heading-id]]
 const LINK_PATTERN = /\[\[([^\]#]+)(?:#([^\]]+))?\]\]/g;
 
-export type NoteTitleLookup = (noteId: string) => string | undefined;
+type NoteTitleLookup = (noteId: string) => string | undefined;
 
 interface ResolvedImage {
   data: Buffer | Uint8Array;
@@ -55,7 +55,7 @@ interface ResolvedImage {
   height: number;
 }
 
-export type ImageResolver = (sdId: string, mediaRef: string) => Promise<ResolvedImage | null>;
+type ImageResolver = (sdId: string, mediaRef: string) => Promise<ResolvedImage | null>;
 
 export interface DocxExportOptions {
   noteTitleLookup?: NoteTitleLookup;

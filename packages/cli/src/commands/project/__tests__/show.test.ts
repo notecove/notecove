@@ -69,9 +69,6 @@ describe('project show command', () => {
 
   describe('--json output', () => {
     it('includes description field when present', async () => {
-      showCommand.setOptionValue('json', true);
-      showCommand.setOptionValue('jsonFormat', undefined);
-
       await showCommand.parseAsync(['node', 'test', 'TEST', '--json']);
 
       const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
@@ -81,8 +78,6 @@ describe('project show command', () => {
 
     it('includes description as null when not set', async () => {
       mockClient.getProject.mockResolvedValue({ ...mockProject, description: null });
-      showCommand.setOptionValue('json', true);
-      showCommand.setOptionValue('jsonFormat', undefined);
 
       await showCommand.parseAsync(['node', 'test', 'TEST', '--json']);
 
@@ -94,9 +89,6 @@ describe('project show command', () => {
 
   describe('human output', () => {
     it('shows description when present', async () => {
-      showCommand.setOptionValue('json', undefined);
-      showCommand.setOptionValue('jsonFormat', undefined);
-
       await showCommand.parseAsync(['node', 'test', 'TEST']);
 
       const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
@@ -105,8 +97,6 @@ describe('project show command', () => {
 
     it('does not show description line when null', async () => {
       mockClient.getProject.mockResolvedValue({ ...mockProject, description: null });
-      showCommand.setOptionValue('json', undefined);
-      showCommand.setOptionValue('jsonFormat', undefined);
 
       await showCommand.parseAsync(['node', 'test', 'TEST']);
 
@@ -118,9 +108,6 @@ describe('project show command', () => {
 
   describe('error handling', () => {
     it('exits with error when no slug prefix provided', async () => {
-      showCommand.setOptionValue('json', undefined);
-      showCommand.setOptionValue('jsonFormat', undefined);
-
       await expect(showCommand.parseAsync(['node', 'test'])).rejects.toThrow('process.exit called');
 
       expect(processExitSpy).toHaveBeenCalledWith(1);
@@ -128,8 +115,6 @@ describe('project show command', () => {
 
     it('prints error and exits if getProject fails', async () => {
       mockClient.getProject.mockRejectedValue(new Error('Project not found'));
-      showCommand.setOptionValue('json', undefined);
-      showCommand.setOptionValue('jsonFormat', undefined);
 
       await expect(showCommand.parseAsync(['node', 'test', 'TEST'])).rejects.toThrow(
         'process.exit called'

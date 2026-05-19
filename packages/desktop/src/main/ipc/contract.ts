@@ -208,7 +208,7 @@ export type NearbySyncState =
   | { status: 'done'; peerName: string; itemsExchanged: number }
   | { status: 'failed'; error: string };
 
-export interface IPCEventContract {
+interface IPCEventContract {
   // --- Auto-update events ---
   'update:checking': [];
   'update:available': [info: UpdateInfo];

@@ -76,6 +76,9 @@ const config: KnipConfig = {
         'src/main/cli-integration/**',
         'src/main/import/**',
         'src/renderer/src/components/Settings/NearbySyncSettings.tsx',
+        // knip can't trace imports through .d.ts re-exports; these .ts files
+        // are consumed via electron.d.ts → ./electron chain
+        'src/renderer/src/types/electron/*.ts',
       ],
       ignoreDependencies: [
         // Transitively required by @notecove/shared (markdown/frontmatter.ts imports it).

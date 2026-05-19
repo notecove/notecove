@@ -88,9 +88,6 @@ describe('project list command', () => {
 
   describe('--json output', () => {
     it('includes description field when present', async () => {
-      listCommand.setOptionValue('json', true);
-      listCommand.setOptionValue('jsonFormat', undefined);
-
       await listCommand.parseAsync(['node', 'test', '--json']);
 
       const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
@@ -99,9 +96,6 @@ describe('project list command', () => {
     });
 
     it('includes description as null when not set', async () => {
-      listCommand.setOptionValue('json', true);
-      listCommand.setOptionValue('jsonFormat', undefined);
-
       await listCommand.parseAsync(['node', 'test', '--json']);
 
       const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
@@ -112,9 +106,6 @@ describe('project list command', () => {
 
   describe('human output', () => {
     it('shows description when present', async () => {
-      listCommand.setOptionValue('json', undefined);
-      listCommand.setOptionValue('jsonFormat', undefined);
-
       await listCommand.parseAsync(['node', 'test']);
 
       const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
@@ -124,8 +115,6 @@ describe('project list command', () => {
     it('does not show description line when null', async () => {
       // Only test with the no-description project
       mockClient.listProjects.mockResolvedValue([mockProjects[1]]);
-      listCommand.setOptionValue('json', undefined);
-      listCommand.setOptionValue('jsonFormat', undefined);
 
       await listCommand.parseAsync(['node', 'test']);
 
@@ -138,8 +127,6 @@ describe('project list command', () => {
   describe('error handling', () => {
     it('prints error and exits if listProjects fails', async () => {
       mockClient.listProjects.mockRejectedValue(new Error('Connection refused'));
-      listCommand.setOptionValue('json', undefined);
-      listCommand.setOptionValue('jsonFormat', undefined);
 
       await expect(listCommand.parseAsync(['node', 'test'])).rejects.toThrow('process.exit called');
 

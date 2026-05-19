@@ -13,7 +13,7 @@ import type { UpdateOrigin } from './update-origin.js';
 /**
  * Event types for comment changes detected by CRDT observers
  */
-export type CommentChangeEventType =
+type CommentChangeEventType =
   | 'thread-add'
   | 'thread-update'
   | 'thread-delete'

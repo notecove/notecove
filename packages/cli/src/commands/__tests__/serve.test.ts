@@ -680,7 +680,7 @@ describe('print-only --with-auth output', () => {
   it('includes base64 config and omits notecove init when --with-auth', async () => {
     // runPrintOnly is not exported, but we can test via serveCommand.parseAsync
     // Since listInstances is mocked, this will work
-    await serveCommand.parseAsync(['node', 'serve', '--with-auth'], { from: 'user' });
+    await serveCommand.parseAsync(['--with-auth'], { from: 'user' });
 
     // Should contain base64 (config copy step)
     expect(output).toContain('base64');
@@ -691,7 +691,7 @@ describe('print-only --with-auth output', () => {
   });
 
   it('includes backup instruction when --with-auth', async () => {
-    await serveCommand.parseAsync(['node', 'serve', '--with-auth'], { from: 'user' });
+    await serveCommand.parseAsync(['--with-auth'], { from: 'user' });
 
     expect(output).toContain('.notecove.bak');
   });
