@@ -298,6 +298,58 @@ describe('link-extractor', () => {
     });
   });
 
+  describe('extractLinks with heading links', () => {
+    it('should extract note ID from full UUID heading link', () => {
+      const text = `See [[${FULL_UUID}#h_abc12xyz|My Note]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(FULL_UUID);
+    });
+
+    it('should extract note ID from compact UUID heading link', () => {
+      const text = `See [[${COMPACT_UUID}#h_abc12xyz|My Note]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(COMPACT_UUID);
+    });
+
+    it('should extract note ID from Base32 ID heading link', () => {
+      const text = `See [[${BASE32_ID}#h_abc12xyz|My Note]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(BASE32_ID);
+    });
+
+    it('should not extract anything from same-note heading link', () => {
+      const text = `Jump to [[#h_abc12xyz|Section]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(0);
+    });
+
+    it('should deduplicate when same note is linked with and without heading', () => {
+      const text = `See [[${FULL_UUID}|My Note]] and [[${FULL_UUID}#h_abc12xyz|Same Note Heading]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(FULL_UUID);
+    });
+
+    it('should extract both regular and heading links to different notes', () => {
+      const OTHER_UUID = '660e8400-e29b-41d4-a716-446655440111';
+      const text = `See [[${FULL_UUID}|Note A]] and [[${OTHER_UUID}#h_abc12xyz|Note B heading]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(2);
+      expect(links).toContain(FULL_UUID);
+      expect(links).toContain(OTHER_UUID);
+    });
+
+    it('should normalize UUID to lowercase in heading links', () => {
+      const text = `[[550E8400-E29B-41D4-A716-446655440000#h_abc12xyz|Uppercase]]`;
+      const links = extractLinks(text);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toBe(FULL_UUID);
+    });
+  });
+
   describe('hasLinks', () => {
     it('should return true for text with links', () => {
       const text = `Check this [[${FULL_UUID}|My Note]]`;
@@ -327,6 +379,16 @@ describe('link-extractor', () => {
         [[660e8400-e29b-41d4-a716-446655440111|Note B]]
       `;
       expect(hasLinks(text)).toBe(true);
+    });
+
+    it('should return true for text with only a heading link', () => {
+      const text = `See [[${FULL_UUID}#h_abc12xyz|My Note]]`;
+      expect(hasLinks(text)).toBe(true);
+    });
+
+    it('should return false for text with only a same-note heading link', () => {
+      const text = `Jump to [[#h_abc12xyz|Section]]`;
+      expect(hasLinks(text)).toBe(false);
     });
   });
 

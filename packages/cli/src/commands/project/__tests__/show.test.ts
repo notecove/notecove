@@ -43,6 +43,11 @@ describe('project show command', () => {
   let processExitSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    // Commander accumulates _optionValues across parseAsync calls on the same singleton.
+    // Reset to prevent option leakage between tests (e.g., --json from one test bleeding into the next).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (showCommand as any)._optionValues = {};
+
     mockClient = createMockAPIClient({
       getProject: jest.fn().mockResolvedValue(mockProject),
     });

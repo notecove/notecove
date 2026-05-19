@@ -3,7 +3,6 @@
   "compilerOptions": {
     "module": "CommonJS",
     "moduleResolution": "node",
-    "ignoreDeprecations": "6.0",
     "outDir": "./dist/cjs",
     "declaration": false,
     "declarationMap": false

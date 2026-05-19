@@ -6,7 +6,6 @@
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
     "moduleResolution": "bundler",
-    "ignoreDeprecations": "6.0",
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,

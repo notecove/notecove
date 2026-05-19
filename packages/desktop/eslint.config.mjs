@@ -96,7 +96,7 @@ export default tseslint.config(
       'react-hooks/gating': 'off',
       // Architectural boundary enforcement (ADR/architecture/data-flow.md)
       // Renderer must not import from main process code
-      'boundaries/dependencies': [
+      'boundaries/element-types': [
         'error',
         {
           default: 'allow',

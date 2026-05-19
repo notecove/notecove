@@ -5,7 +5,13 @@
 
 import { promises as fs } from 'fs';
 import { join, basename, extname } from 'path';
-import { SCHEMA_SQL, SCHEMA_VERSION, extractTags, generateBase32Id } from '@notecove/shared';
+import {
+  SCHEMA_SQL,
+  SCHEMA_VERSION,
+  extractTags,
+  extractLinks,
+  generateBase32Id,
+} from '@notecove/shared';
 import type { DatabaseAdapter, SchemaVersionRecord } from '@notecove/shared';
 
 export class SchemaRepository {
@@ -410,6 +416,11 @@ export class SchemaRepository {
     // Migration v48 -> v49: Add trusted_peers table for MPC peer trust
     if (fromVersion < 49) {
       await this.migrateToVersion49();
+    }
+
+    // Migration v49 -> v50: Backfill note_links for heading-anchored links
+    if (fromVersion < 50) {
+      await this.migrateToVersion50();
     }
   }
 
@@ -1473,6 +1484,38 @@ export class SchemaRepository {
 
     await this.recordVersion(49, 'Added trusted_peers table for MPC peer sync trust');
     console.log('[Database] Migration to v49 complete');
+  }
+
+  /**
+   * Migration v49 -> v50:
+   * - Backfill note_links for notes that contain [[id#heading|title]] links,
+   *   which were previously ignored by extractLinks() and therefore never indexed.
+   */
+  private async migrateToVersion50(): Promise<void> {
+    console.log('[Database] Migrating to v50: Backfilling note_links for heading-anchored links');
+
+    // Heuristic: only process notes whose content contains '#h_' (heading link prefix)
+    const notes = await this.adapter.all<{ id: string; content_text: string }>(
+      `SELECT id, content_text FROM notes WHERE deleted = 0 AND content_text LIKE '%#h_%'`
+    );
+
+    let backfilled = 0;
+    for (const note of notes) {
+      const targetIds = extractLinks(note.content_text);
+      for (const targetId of targetIds) {
+        // INSERT OR IGNORE is idempotent and skips if the FK target doesn't exist
+        await this.adapter.exec(
+          'INSERT OR IGNORE INTO note_links (source_note_id, target_note_id) VALUES (?, ?)',
+          [note.id, targetId]
+        );
+        backfilled++;
+      }
+    }
+
+    await this.recordVersion(50, 'Backfilled note_links for heading-anchored inter-note links');
+    console.log(
+      `[Database] Migration to v50 complete — processed ${notes.length} note(s), inserted up to ${backfilled} link(s)`
+    );
   }
 
   // ===========================================================================

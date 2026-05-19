@@ -182,6 +182,20 @@ export function extractLinks(text: string): EntityId[] {
     noteIds.add(normalizedId);
   }
 
+  // Also extract note IDs from [[id#heading|title]] format.
+  // LINK_PATTERN won't match these because '#' breaks the ID pattern.
+  // match[1] is the note ID; absent for same-note [[#heading|title]] links, which we skip.
+  const headingRegex = new RegExp(
+    LINK_WITH_HEADING_PATTERN.source,
+    LINK_WITH_HEADING_PATTERN.flags
+  );
+  while ((match = headingRegex.exec(text)) !== null) {
+    const id = match[1];
+    if (!id) continue; // same-note heading link — no inter-note target
+    const normalizedId = isFullUuidFormat(id) ? id.toLowerCase() : id;
+    noteIds.add(normalizedId);
+  }
+
   return Array.from(noteIds);
 }
 
@@ -196,7 +210,19 @@ export function hasLinks(text: string): boolean {
   }
 
   const regex = new RegExp(LINK_PATTERN.source, LINK_PATTERN.flags);
-  return regex.test(text);
+  if (regex.test(text)) return true;
+
+  // Also check for [[id#heading|title]] inter-note heading links.
+  // Skip same-note [[#heading|title]] links (match[1] absent).
+  const headingRegex = new RegExp(
+    LINK_WITH_HEADING_PATTERN.source,
+    LINK_WITH_HEADING_PATTERN.flags
+  );
+  let match;
+  while ((match = headingRegex.exec(text)) !== null) {
+    if (match[1]) return true;
+  }
+  return false;
 }
 
 /**
