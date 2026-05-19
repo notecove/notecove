@@ -118,7 +118,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
   const currentProjectIds = useMemo<string[]>(() => {
     if (value.task?.statesByProject) return Object.keys(value.task.statesByProject);
     return value.task?.projectIds ?? [];
-  }, [value.task?.statesByProject, value.task?.projectIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value.task?.statesByProject, value.task?.projectIds]);
 
   // Load states and types for currently-selected projects
   useEffect(() => {

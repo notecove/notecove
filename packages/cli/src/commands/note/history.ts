@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call */
 import { Command } from 'commander';
 import { createTwoFilesPatch } from 'diff';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
@@ -128,7 +127,7 @@ export function createNoteHistoryCommand(): Command {
 
         let tagsCache: TagRecord[] | undefined;
         const getTags = async (): Promise<TagRecord[]> => {
-          if (!tagsCache) tagsCache = (await client.getNoteHistoryTags(noteId)) as TagRecord[];
+          if (!tagsCache) tagsCache = await client.getNoteHistoryTags(noteId);
           return tagsCache;
         };
 

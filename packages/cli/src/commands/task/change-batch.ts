@@ -35,7 +35,8 @@ export function validateBatchFile(filePath: string): BatchOperation[] {
     parsed = JSON.parse(raw);
   } catch (err) {
     throw new Error(
-      `Invalid JSON in batch file: ${err instanceof Error ? err.message : String(err)}`
+      `Invalid JSON in batch file: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
     );
   }
 

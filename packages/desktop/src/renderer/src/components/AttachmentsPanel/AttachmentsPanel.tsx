@@ -75,7 +75,7 @@ export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({ noteId, sdId
     try {
       setLoading(true);
       const items = await window.electronAPI.attachment.listNoteAttachments('note', noteId, sdId);
-      setAttachments(items as AttachmentEntry[]);
+      setAttachments(items);
     } catch (err) {
       console.error('[AttachmentsPanel] Failed to load attachments:', err);
       setAttachments([]);

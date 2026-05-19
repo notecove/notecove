@@ -82,7 +82,7 @@ function buildMockContext(options: { forTask?: boolean } = {}) {
 
   // Track what was passed to addCommentThread/addReply so we can reflect it back
   // from getCommentThread/getReplies — simulating pass-through CRDT behavior.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   let capturedThread: any = {
     // Pre-populate so that reply endpoints can find the existing thread
     id: threadId,
@@ -100,17 +100,16 @@ function buildMockContext(options: { forTask?: boolean } = {}) {
     resolvedBy: null,
     resolvedAt: null,
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   let capturedReply: any = null;
 
   const noteDoc = {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     addCommentThread: jest.fn().mockImplementation((data: any) => {
       capturedThread = { ...data, id: threadId };
       return threadId;
     }),
     getCommentThread: jest.fn().mockImplementation(() => capturedThread),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     addReply: jest.fn().mockImplementation((_tid: string, data: any) => {
       capturedReply = { ...data, id: replyId };
       return replyId;

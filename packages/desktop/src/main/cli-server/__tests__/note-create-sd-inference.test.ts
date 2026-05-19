@@ -197,7 +197,7 @@ describe('POST /cli/notes — SD inference', () => {
         folders: [],
       });
       // Override getActiveStorageDir to return sd-b to prove it's NOT used
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       (ctx.database as unknown as { getActiveStorageDir: jest.Mock }).getActiveStorageDir = jest
         .fn()
         .mockResolvedValue(sdB);

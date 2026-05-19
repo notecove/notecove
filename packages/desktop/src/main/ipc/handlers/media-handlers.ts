@@ -610,7 +610,7 @@ function handleMediaDownloadAndSaveForNote(
 
     let imageData: Uint8Array;
     let mimeType: string | null = null;
-    let filename: string = 'image';
+    let filename: string;
 
     // Handle file:// URLs by reading from local filesystem
     if (url.startsWith('file://')) {

@@ -14,10 +14,8 @@ import { ThemeProvider, createTheme } from '@mui/material';
 
 // ── mocks ──────────────────────────────────────────────────────────────────
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockGetEditorExtensions = jest.fn<unknown[], any[]>(() => []);
 jest.mock('../getEditorExtensions', () => ({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getEditorExtensions: (...args: any[]) => mockGetEditorExtensions(...args),
 }));
 
@@ -162,7 +160,7 @@ function getLastCallbacks() {
   const calls = mockGetEditorExtensions.mock.calls;
   if (calls.length === 0) throw new Error('getEditorExtensions was not called');
   // second argument is the callbacks object
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   return (calls[calls.length - 1] as any[])[1] as Record<string, unknown>;
 }
 

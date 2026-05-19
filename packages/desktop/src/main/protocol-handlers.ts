@@ -85,7 +85,7 @@ export function setupProtocolHandlers(isPathAllowed?: PathValidator): void {
         // Create read stream for the requested range
         const stream = fs.createReadStream(filePath, { start, end });
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         return new Response(stream as any, {
           status: 206, // Partial Content
           headers: {
@@ -100,7 +100,7 @@ export function setupProtocolHandlers(isPathAllowed?: PathValidator): void {
       // No range request - send entire file
       const stream = fs.createReadStream(filePath);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return new Response(stream as any, {
         status: 200,
         headers: {

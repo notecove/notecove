@@ -100,7 +100,7 @@ export class SnapshotReader {
       }
 
       const path = fs.joinPath(snapshotDir, filename);
-      let size = 0;
+      let size: number;
       try {
         const stat = await fs.stat(path);
         size = stat.size;

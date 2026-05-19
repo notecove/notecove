@@ -325,7 +325,7 @@ export const HistoryDiffView: React.FC<HistoryDiffViewProps> = ({
       setDiff(null);
       try {
         const result = await window.electronAPI.history.computeDiff(noteId, pointA, pointB);
-        setDiff(result as unknown as DiffResult);
+        setDiff(result);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to compute diff');
       } finally {

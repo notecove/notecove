@@ -21,7 +21,7 @@ async function getSharp(): Promise<void> {
   if (!sharpFactory) {
     try {
       const mod = await import('sharp');
-      sharpFactory = mod.default as unknown as SharpFactory;
+      sharpFactory = mod.default;
     } catch (err) {
       sharpLoadError = err instanceof Error ? err : new Error(String(err));
       console.error('[ThumbnailGenerator] Failed to load sharp:', sharpLoadError.message);

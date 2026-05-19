@@ -183,7 +183,7 @@ export const Emoji = Extension.create<EmojiOptions>({
               }
 
               popup = createFloatingPopup({
-                getReferenceClientRect: props.clientRect as () => DOMRect,
+                getReferenceClientRect: props.clientRect,
                 content: component.element,
               });
             },
@@ -195,7 +195,7 @@ export const Emoji = Extension.create<EmojiOptions>({
                 return;
               }
 
-              popup?.setReferenceClientRect(props.clientRect as () => DOMRect);
+              popup?.setReferenceClientRect(props.clientRect);
             },
 
             onKeyDown(props) {

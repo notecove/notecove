@@ -91,7 +91,7 @@ export const NotecoveVideo = Node.create<NotecoveVideoOptions>({
   addOptions(): NotecoveVideoOptions {
     return {
       HTMLAttributes: {},
-      getItemType: () => 'note' as 'note' | 'task',
+      getItemType: () => 'note',
       getItemId: () => null,
     };
   },

@@ -71,7 +71,7 @@ export function SemanticIndexStatusDialog({
         window.electronAPI.tools.embeddingStats(),
         window.electronAPI.appState.get('semanticSearchEnabled'),
       ]);
-      setStats(result as EmbeddingStats);
+      setStats(result);
       setSemanticEnabled(enabledRaw === 'true');
     } catch (err) {
       setStatsError(err instanceof Error ? err.message : 'Failed to load stats');

@@ -25,7 +25,7 @@ export function createShowCommand() {
         }
 
         const icon = sf.icon ? `${sf.icon as string} ` : '';
-        console.log(`${icon}${chalk.bold(sf.name as string)}`);
+        console.log(`${icon}${chalk.bold(sf.name)}`);
         console.log(chalk.dim(`ID:   ${sf.id as string}`));
         console.log(chalk.dim(`SD:   ${sf.sdId as string}`));
 

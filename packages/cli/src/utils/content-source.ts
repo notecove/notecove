@@ -9,7 +9,7 @@ import { Readable } from 'stream';
  */
 export async function readContentFromPath(
   filePath: string,
-  stdin: Readable = process.stdin as Readable
+  stdin: Readable = process.stdin
 ): Promise<string> {
   if (filePath === '-') {
     const chunks: Buffer[] = [];

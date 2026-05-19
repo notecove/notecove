@@ -1355,7 +1355,7 @@ function handleGetPendingDois(ctx: HandlerContext) {
     const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
     const attachmentsDir = mediaStorage.getItemMediaPath(itemType, itemId);
 
-    let files: string[] = [];
+    let files: string[];
     try {
       files = await fs.readdir(attachmentsDir);
     } catch {

@@ -1167,7 +1167,7 @@ describe('createActivitySyncCallbacks - source: sync events', () => {
       sdPath: '/test/sd',
       crdtManager: crdtManager as never,
       database: database as never,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       eventBus: eventBus as any,
     };
 
@@ -1229,7 +1229,7 @@ describe('createActivitySyncCallbacks - source: sync events', () => {
       sdPath: '/test/sd',
       crdtManager: crdtManager as never,
       database: database as never,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       eventBus: eventBus as any,
     };
 

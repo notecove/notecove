@@ -34,7 +34,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Need Y.js undo plugin key for undo group separation
+
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { EMOTICON_RULES } from '@notecove/shared';
 

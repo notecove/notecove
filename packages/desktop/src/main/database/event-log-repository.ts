@@ -163,7 +163,7 @@ export class EventLogRepository {
 }
 
 function rowToEvent(row: Row): NotecoveEvent {
-  let payload: Record<string, unknown> = {};
+  let payload: Record<string, unknown>;
   try {
     payload = row.payload_json ? (JSON.parse(row.payload_json) as Record<string, unknown>) : {};
   } catch {

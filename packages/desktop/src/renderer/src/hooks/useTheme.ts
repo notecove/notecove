@@ -49,7 +49,7 @@ export function useTheme(): ThemeState {
           // Migrate from legacy themeMode
           const legacyMode = await window.electronAPI.appState.get(AppStateKey.ThemeMode);
           if (legacyMode === 'dark' || legacyMode === 'light') {
-            const migratedId = migrateThemeModeToPreset(legacyMode as string);
+            const migratedId = migrateThemeModeToPreset(legacyMode);
             setThemePresetState(getPresetById(migratedId));
           }
           // else: keep default (light)
@@ -70,9 +70,9 @@ export function useTheme(): ThemeState {
   // Listen for theme change broadcasts from main process
   useEffect(() => {
     const cleanup = window.electronAPI.theme.onChanged((presetId) => {
-      if (VALID_PRESET_IDS.includes(presetId as string)) {
+      if (VALID_PRESET_IDS.includes(presetId)) {
         themeFromBroadcastRef.current = true;
-        setThemePresetState(getPresetById(presetId as ThemePresetId));
+        setThemePresetState(getPresetById(presetId));
       }
     });
 

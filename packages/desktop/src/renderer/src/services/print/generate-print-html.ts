@@ -717,7 +717,7 @@ function renderLinkMark(text: string, attrs?: Record<string, unknown>): string {
   }
 
   // Extract domain for chip display
-  let domain = '';
+  let domain: string;
   try {
     const url = new URL(href);
     domain = url.hostname.replace(/^www\./, '');

@@ -375,7 +375,7 @@ function App(): React.ReactElement | null {
           return;
         }
 
-        const entries = getChangelogsSince(allChangelogs as ChangelogEntry[], lastSeenVersion);
+        const entries = getChangelogsSince(allChangelogs, lastSeenVersion);
         if (entries.length > 0) {
           setWhatsNewEntries(entries);
           setWhatsNewOpen(true);

@@ -13,8 +13,6 @@
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -146,7 +144,7 @@ export class VideoStorageService {
         view.set(buffer);
 
         // Create MP4BoxBuffer with fileStart property
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+
         const mp4boxBuffer: MP4BoxBuffer = (MP4Box as any).MP4BoxBuffer.fromArrayBuffer(
           arrayBuffer,
           0

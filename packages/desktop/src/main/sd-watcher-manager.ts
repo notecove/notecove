@@ -736,7 +736,7 @@ export class SDWatcherManager {
         // Projects (singleton per SD)
         // The concrete desktop Database has getProjectsSyncStateRepository()
         // but the shared Database interface doesn't expose it
-        /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
+        /* eslint-disable @typescript-eslint/no-explicit-any */
         const dbAny = db as any;
         const projectsState =
           typeof dbAny.getProjectsSyncStateRepository === 'function'
@@ -744,7 +744,7 @@ export class SDWatcherManager {
                 vectorClock: string;
               } | null)
             : null;
-        /* eslint-enable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
+        /* eslint-enable @typescript-eslint/no-explicit-any */
         if (projectsState?.vectorClock) {
           try {
             const vc = JSON.parse(projectsState.vectorClock) as Record<string, number>;
@@ -920,7 +920,7 @@ export class SDWatcherManager {
 
     // Register the activity logger with CRDT Manager
     // Type assertion needed due to TypeScript module resolution quirk between dist and src
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     crdtManager.setActivityLogger(sdId, activityLogger as any);
 
     // Store logger for periodic compaction

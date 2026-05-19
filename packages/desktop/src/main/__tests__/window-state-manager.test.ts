@@ -4,8 +4,6 @@
  * Tests window state tracking, debouncing, and persistence.
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-
 import { WindowStateManager } from '../window-state-manager';
 import type { WindowState } from '@notecove/shared';
 import type { BrowserWindow, Rectangle } from 'electron';

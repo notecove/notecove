@@ -116,7 +116,7 @@ export const Mathematics = Extension.create<MathematicsOptions>({
   name: 'Mathematics',
 
   addOptions() {
-    return {} as MathematicsOptions;
+    return {};
   },
 
   addExtensions() {

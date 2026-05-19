@@ -24,7 +24,7 @@ export class TaskLinkRepository {
         error instanceof Error
           ? error.message
           : error && typeof error === 'object' && 'message' in error
-            ? String((error as { message: unknown }).message)
+            ? String(error.message)
             : String(error);
 
       if (errorMessage.includes('FOREIGN KEY constraint failed')) {

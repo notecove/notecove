@@ -120,7 +120,7 @@ export class OcrQueue {
 
     const pdfPath = path.join(attachmentsDir, `${attachmentId}.pdf`);
 
-    let extractedText = '';
+    let extractedText: string;
     try {
       const ocrFallback = getPlatformOcrFallback();
       const result = await extractPdfText(pdfPath, ocrFallback ? { ocrFallback } : {});
@@ -184,7 +184,7 @@ export class OcrQueue {
    * contents, and update the note's attachment_text for FTS indexing.
    */
   private async aggregateAndUpdateNote(noteId: string, attachmentsDir: string): Promise<void> {
-    let entries: string[] = [];
+    let entries: string[];
     try {
       entries = await fs.readdir(attachmentsDir);
     } catch {
@@ -224,7 +224,7 @@ export class OcrQueue {
     let count = 0;
     const notesRoot = path.join(sdPath, 'notes');
 
-    let shardDirs: string[] = [];
+    let shardDirs: string[];
     try {
       shardDirs = await fs.readdir(notesRoot);
     } catch {
@@ -233,7 +233,7 @@ export class OcrQueue {
 
     for (const shard1 of shardDirs) {
       const shard1Path = path.join(notesRoot, shard1);
-      let shard2Dirs: string[] = [];
+      let shard2Dirs: string[];
       try {
         shard2Dirs = await fs.readdir(shard1Path);
       } catch {
@@ -242,7 +242,7 @@ export class OcrQueue {
 
       for (const shard2 of shard2Dirs) {
         const shard2Path = path.join(shard1Path, shard2);
-        let noteDirs: string[] = [];
+        let noteDirs: string[];
         try {
           noteDirs = await fs.readdir(shard2Path);
         } catch {
@@ -251,7 +251,7 @@ export class OcrQueue {
 
         for (const noteId of noteDirs) {
           const attachmentsDir = path.join(shard2Path, noteId, 'attachments');
-          let attachmentFiles: string[] = [];
+          let attachmentFiles: string[];
           try {
             attachmentFiles = await fs.readdir(attachmentsDir);
           } catch {

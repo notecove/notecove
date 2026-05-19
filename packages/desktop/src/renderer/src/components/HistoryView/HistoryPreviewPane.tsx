@@ -88,7 +88,7 @@ interface HistoryPreviewPaneProps {
 
 function docToJson(doc: Y.Doc): JSONContent {
   const fragment = doc.getXmlFragment('content');
-  return xmlFragmentToJson(fragment) as JSONContent;
+  return xmlFragmentToJson(fragment);
 }
 
 /** Walk all text nodes in a JSONContent tree and collect task/note link IDs. */

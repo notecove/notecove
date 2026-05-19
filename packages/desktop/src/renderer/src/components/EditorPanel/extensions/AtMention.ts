@@ -211,7 +211,7 @@ export const AtMention = Extension.create<AtMentionOptions>({
               }
 
               popup = createFloatingPopup({
-                getReferenceClientRect: props.clientRect as () => DOMRect,
+                getReferenceClientRect: props.clientRect,
                 content: component.element,
               });
             },
@@ -223,7 +223,7 @@ export const AtMention = Extension.create<AtMentionOptions>({
                 return;
               }
 
-              popup?.setReferenceClientRect(props.clientRect as () => DOMRect);
+              popup?.setReferenceClientRect(props.clientRect);
             },
 
             onKeyDown(props) {

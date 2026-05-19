@@ -105,7 +105,7 @@ export function useEditorStateRestoration(
     };
 
     void loadSavedState();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     // pendingHeadingId intentionally omitted: re-running on heading nav would reset restoration
   }, [noteId, isLoading, getSavedState, getSavedNoteEditorState]);
 

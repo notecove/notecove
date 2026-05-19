@@ -93,7 +93,7 @@ export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
               }
 
               popup = createFloatingPopup({
-                getReferenceClientRect: props.clientRect as () => DOMRect,
+                getReferenceClientRect: props.clientRect,
                 content: component.element,
               });
             },
@@ -105,7 +105,7 @@ export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
                 return;
               }
 
-              popup?.setReferenceClientRect(props.clientRect as () => DOMRect);
+              popup?.setReferenceClientRect(props.clientRect);
             },
 
             onKeyDown(props) {

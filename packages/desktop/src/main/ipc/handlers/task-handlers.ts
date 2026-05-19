@@ -143,7 +143,8 @@ export async function withTaskCrdt(
       error instanceof Error ? error : undefined
     );
     throw new Error(
-      `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+      `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
     );
   }
 }
@@ -499,7 +500,8 @@ function handleUpdateTask(ctx: HandlerContext) {
       // and will be lost when we unload. The SQL update is the source of truth
       // until CRDT save succeeds.
       throw new Error(
-        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
       );
     }
 
@@ -994,11 +996,7 @@ async function handleMoveTaskToProjectCrossSD(args: {
 
   // Rewrite all SQL-layer references from X to Y (note links, task body links,
   // task_relationships, parent_task_id).
-  await rewriteTaskReferencesForMove(
-    existingTask.id,
-    newTaskId,
-    database as unknown as { getAdapter(): import('@notecove/shared').DatabaseAdapter }
-  );
+  await rewriteTaskReferencesForMove(existingTask.id, newTaskId, database);
 
   // Rewrite CRDT content for notes and task bodies that link to the old task ID.
   // Pass database so note_task_links gets re-indexed after each rewrite.
@@ -1388,7 +1386,8 @@ function handleAddBlocker(ctx: HandlerContext) {
         error instanceof Error ? error : undefined
       );
       throw new Error(
-        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
       );
     }
 
@@ -1454,7 +1453,8 @@ function handleRemoveBlocker(ctx: HandlerContext) {
         error instanceof Error ? error : undefined
       );
       throw new Error(
-        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
       );
     }
 
@@ -1538,7 +1538,8 @@ function handleAddDiscoveredFrom(ctx: HandlerContext) {
         error instanceof Error ? error : undefined
       );
       throw new Error(
-        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
       );
     }
 
@@ -1595,7 +1596,8 @@ function handleRemoveDiscoveredFrom(ctx: HandlerContext) {
         error instanceof Error ? error : undefined
       );
       throw new Error(
-        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to save task CRDT: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
       );
     }
 

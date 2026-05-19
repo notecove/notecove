@@ -588,7 +588,8 @@ export class APIClient {
       data = (await fsPromises.readFile(filePath)).toString('base64');
     } catch (err) {
       throw new Error(
-        `Could not read file: ${filePath} — ${(err as NodeJS.ErrnoException).message}`
+        `Could not read file: ${filePath} — ${(err as NodeJS.ErrnoException).message}`,
+        { cause: err }
       );
     }
     return this.request('POST', `/cli/notes/${noteId}/attachments`, { filename, mimeType, data });
@@ -627,7 +628,8 @@ export class APIClient {
       data = (await fsPromises.readFile(filePath)).toString('base64');
     } catch (err) {
       throw new Error(
-        `Could not read file: ${filePath} — ${(err as NodeJS.ErrnoException).message}`
+        `Could not read file: ${filePath} — ${(err as NodeJS.ErrnoException).message}`,
+        { cause: err }
       );
     }
     return this.request('POST', `/cli/tasks/${taskId}/attachments`, { filename, mimeType, data });

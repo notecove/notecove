@@ -172,7 +172,7 @@ async function importNote(
 
   // Populate note_tags, note_links, and note_task_links from content text.
   // Without this, tag-filtered smart folder queries return 0 results for discovered notes.
-  await syncNoteIndexes(database as SqliteDatabase, noteId, contentText);
+  await syncNoteIndexes(database, noteId, contentText);
 
   await crdtManager.saveImportSnapshot(sdId, noteId, doc, vectorClock, isTask);
 

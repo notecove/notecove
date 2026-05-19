@@ -117,7 +117,7 @@ export const NotecoveFile = Node.create<NotecoveFileOptions>({
   addOptions(): NotecoveFileOptions {
     return {
       HTMLAttributes: {},
-      getItemType: () => 'note' as 'note' | 'task',
+      getItemType: () => 'note',
       getItemId: () => null,
     };
   },

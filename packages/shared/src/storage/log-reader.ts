@@ -114,7 +114,7 @@ export class LogReader {
       }
 
       const path = fs.joinPath(logDir, filename);
-      let size = 0;
+      let size: number;
       try {
         const stat = await fs.stat(path);
         size = stat.size;

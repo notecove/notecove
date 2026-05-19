@@ -119,7 +119,6 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
   useEffect(() => {
     if (!open || !initialFilePath) return;
     void scanSource(initialFilePath);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialFilePath]);
 
   // Load all folders (multi-SD) and pre-select active SD when dialog opens

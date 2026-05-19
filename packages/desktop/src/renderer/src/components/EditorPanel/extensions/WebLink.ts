@@ -269,7 +269,7 @@ export const WebLink = Link.extend({
        * Determines how the link should be rendered (chip, unfurl, or plain link)
        */
       displayMode: {
-        default: 'auto' as WebLinkDisplayMode,
+        default: 'auto',
         parseHTML: (element: HTMLElement) =>
           (element.getAttribute('data-display-mode') as WebLinkDisplayMode | null) ?? 'auto',
         renderHTML: (attributes: { displayMode?: WebLinkDisplayMode }) => {

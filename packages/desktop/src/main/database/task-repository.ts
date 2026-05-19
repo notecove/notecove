@@ -1644,7 +1644,7 @@ export class TaskRepository {
             stateId: task.stateId,
             stateName: task.stateName,
             stateColor: task.stateColor,
-            priority: task.priority as 1 | 2 | 3 | 4 | 5,
+            priority: task.priority,
             folderId: task.folderId,
             created: task.created,
             modified: task.modified,

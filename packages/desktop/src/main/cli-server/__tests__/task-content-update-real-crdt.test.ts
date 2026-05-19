@@ -126,7 +126,7 @@ describe('PUT /cli/tasks/:taskId/content — real CRDT round-trip (disk persiste
     const fsAdapter = new NodeFileSystemAdapter();
     storageManager = new AppendLogManager(fsAdapter, mockSyncDb, profileId, instanceId);
     storageManager.registerSD(sdId, sdPath);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
     crdtManager = new CRDTManagerImpl(storageManager as any, database);
 
     // Initialize the task CRDT (required before content can be read/written)

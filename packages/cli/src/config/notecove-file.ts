@@ -80,7 +80,9 @@ export function findNotecoveConfig(): { path: string; config: NotecoveConfig } |
       return { path: _explicitConfigPath, config: hydrateConfig(file) };
     } catch (err) {
       if (err instanceof SyntaxError) {
-        throw new Error(`Invalid ${CONFIG_FILENAME} at ${_explicitConfigPath}: ${err.message}`);
+        throw new Error(`Invalid ${CONFIG_FILENAME} at ${_explicitConfigPath}: ${err.message}`, {
+          cause: err,
+        });
       }
       throw err;
     }
@@ -97,7 +99,9 @@ export function findNotecoveConfig(): { path: string; config: NotecoveConfig } |
       return { path: explicit, config: hydrateConfig(file) };
     } catch (err) {
       if (err instanceof SyntaxError) {
-        throw new Error(`Invalid ${CONFIG_FILENAME} at ${explicit}: ${err.message}`);
+        throw new Error(`Invalid ${CONFIG_FILENAME} at ${explicit}: ${err.message}`, {
+          cause: err,
+        });
       }
       throw err;
     }
@@ -119,7 +123,9 @@ export function findNotecoveConfig(): { path: string; config: NotecoveConfig } |
         return { path: configPath, config: hydrateConfig(file) };
       } catch (err) {
         if (err instanceof SyntaxError) {
-          throw new Error(`Invalid ${CONFIG_FILENAME} at ${configPath}: ${err.message}`);
+          throw new Error(`Invalid ${CONFIG_FILENAME} at ${configPath}: ${err.message}`, {
+            cause: err,
+          });
         }
         throw err;
       }
@@ -144,7 +150,9 @@ export function findNotecoveConfig(): { path: string; config: NotecoveConfig } |
         return { path: fbPath, config: hydrateConfig(file) };
       } catch (err) {
         if (err instanceof SyntaxError) {
-          throw new Error(`Invalid ${CONFIG_FILENAME} at ${fbPath}: ${err.message}`);
+          throw new Error(`Invalid ${CONFIG_FILENAME} at ${fbPath}: ${err.message}`, {
+            cause: err,
+          });
         }
         throw err;
       }

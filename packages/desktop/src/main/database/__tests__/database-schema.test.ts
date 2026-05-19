@@ -5,8 +5,6 @@
  * Extracted from database.test.ts for modularity.
  */
 
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-
 import { createTestDatabase, cleanupTestDatabase, type TestDatabaseContext } from './test-utils';
 
 describe('SqliteDatabase - Schema', () => {

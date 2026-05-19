@@ -93,7 +93,7 @@ function handlePowerResume(managers: AppManagers): void {
   console.log('[PowerMonitor] System resumed from sleep, triggering activity and deletion sync...');
 
   // Sync all storage directories - activity sync
-  /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
+
   for (const [sdId, activitySync] of (
     managers.sdWatcherManager?.getActivitySyncs() ?? new Map()
   ).entries()) {
@@ -108,7 +108,7 @@ function handlePowerResume(managers: AppManagers): void {
 
         if (affectedNotes.size > 0) {
           const noteIds = Array.from(affectedNotes);
-          /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
+
           safeBroadcast('note:externalUpdate', {
             operation: 'sync-resume',
             noteIds,
@@ -121,7 +121,7 @@ function handlePowerResume(managers: AppManagers): void {
   }
 
   // Sync all storage directories - deletion sync
-  /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
+
   for (const [sdId, deletionSync] of (
     managers.sdWatcherManager?.getDeletionSyncs() ?? new Map()
   ).entries()) {
@@ -133,7 +133,6 @@ function handlePowerResume(managers: AppManagers): void {
           `[PowerMonitor] SD ${sdId} deletion sync complete, deleted notes:`,
           Array.from(deletedNotes)
         );
-        /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument */
       } catch (error) {
         console.error(`[PowerMonitor] Failed to sync deletions for SD ${sdId}:`, error);
       }

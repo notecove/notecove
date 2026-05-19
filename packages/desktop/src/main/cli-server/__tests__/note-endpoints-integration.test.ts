@@ -84,7 +84,7 @@ describe('Note Endpoints Integration (Phase 9.1.6)', () => {
     const fsAdapter = new NodeFileSystemAdapter();
     storageManager = new AppendLogManager(fsAdapter, mockDb, profileId, instanceId);
     storageManager.registerSD(sdId, sdPath);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
     crdtManager = new CRDTManagerImpl(storageManager as any, database);
   });
 

@@ -252,7 +252,6 @@ function makeEditorWithSearch(html: string) {
 }
 
 function getSearchStorage(editor: Editor): SearchStorage {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (editor.storage as any).searchAndReplace as SearchStorage;
 }
 

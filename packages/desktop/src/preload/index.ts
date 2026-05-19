@@ -213,7 +213,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 // Set window.__NOTECOVE_PROFILE__ for DevTools inspection
 void ipcRenderer.invoke('profile:getInfo').then(
   (info: unknown) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__NOTECOVE_PROFILE__ = info;
   },
   (err: unknown) => {
@@ -222,7 +222,7 @@ void ipcRenderer.invoke('profile:getInfo').then(
 );
 
 // Set window.__NOTECOVE_OEMBED_DEBUG__ for oEmbed debugging from console
-// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).__NOTECOVE_OEMBED_DEBUG__ = {
   // Test a URL
   async unfurl(url: string) {

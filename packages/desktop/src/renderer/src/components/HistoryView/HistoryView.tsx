@@ -341,7 +341,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   }}
                   onTagClick={(tag, session) => {
                     // Select the session and jump scrubber to the tag's historical point
-                    setSelectedSession(session as unknown as HistorySessionLocal);
+                    setSelectedSession(session);
                     setSelectedBatch(null);
                     setDiffPoints(null);
                     setJumpToTimestamp(tag.historyTimestamp ?? tag.createdAt);

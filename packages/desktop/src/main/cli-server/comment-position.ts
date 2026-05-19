@@ -10,7 +10,6 @@
  * - Current: magic byte 0xCA prefix + Y.js RelativePosition payload
  */
 
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- needs Yjs types for main process
 import * as Y from 'yjs';
 import type { CommentReplyCache } from '@notecove/shared';
 import { BLOCK_NODE_NAMES, ATTACHMENT_PLACEHOLDERS } from '@notecove/shared';

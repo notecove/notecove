@@ -424,7 +424,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
     };
 
     void loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- expandedFolderIds.length and onExpandedChange
+
     // are intentionally excluded: they're only used for initial expansion (when length === 0),
     // and including them causes full IPC reloads on every folder expand/collapse, resetting scroll.
   }, [sdId, refreshTrigger, isMultiSDMode]);

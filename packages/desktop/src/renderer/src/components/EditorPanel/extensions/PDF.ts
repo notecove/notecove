@@ -86,7 +86,7 @@ export const NotecovePDF = Node.create<NotecovePDFOptions>({
   addOptions(): NotecovePDFOptions {
     return {
       HTMLAttributes: {},
-      getItemType: () => 'note' as 'note' | 'task',
+      getItemType: () => 'note',
       getItemId: () => null,
     };
   },

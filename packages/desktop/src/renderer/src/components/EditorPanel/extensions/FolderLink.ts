@@ -338,7 +338,7 @@ export const FolderLinkExtension = Extension.create<FolderLinkOptions>({
               }
 
               popup = createFloatingPopup({
-                getReferenceClientRect: props.clientRect as () => DOMRect,
+                getReferenceClientRect: props.clientRect,
                 content: component.element,
               });
             },
@@ -350,7 +350,7 @@ export const FolderLinkExtension = Extension.create<FolderLinkOptions>({
                 return;
               }
 
-              popup?.setReferenceClientRect(props.clientRect as () => DOMRect);
+              popup?.setReferenceClientRect(props.clientRect);
             },
 
             onKeyDown(props: { event: KeyboardEvent }) {

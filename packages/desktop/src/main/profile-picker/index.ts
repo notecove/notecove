@@ -311,7 +311,9 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
           } catch (err: unknown) {
             const e = err as NodeJS.ErrnoException;
             if (e.code === 'EEXIST') {
-              throw new Error(`A folder named "${trimmedName}" already exists at that location`);
+              throw new Error(`A folder named "${trimmedName}" already exists at that location`, {
+                cause: err,
+              });
             }
             throw err;
           }

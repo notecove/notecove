@@ -17,7 +17,7 @@ import { EmojiAutoreplace } from '../EmojiAutoreplace';
  */
 function typeChar(editor: Editor, char: string): void {
   const { from, to } = editor.state.selection;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const handled = (editor.view as any).someProp('handleTextInput', (f: any) =>
     f(editor.view, from, to, char)
   );

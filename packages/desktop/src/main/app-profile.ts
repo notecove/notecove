@@ -52,8 +52,8 @@ export async function selectProfile(
         // Return the profile without UI dialogs or locks
         // In test mode we don't need locking since tests manage their own isolation
         const fsAdapter = new NodeFileSystemAdapter();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-        const dummyLock = new ProfileLock(fsAdapter as any);
+
+        const dummyLock = new ProfileLock(fsAdapter);
 
         const result: ProfileSelectionResult = {
           profileId: profile.id,
@@ -271,8 +271,8 @@ export async function selectProfile(
 
   // Acquire profile lock to ensure single-instance per profile
   const fsAdapter = new NodeFileSystemAdapter();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument
-  const profileLock = new ProfileLock(fsAdapter as any);
+
+  const profileLock = new ProfileLock(fsAdapter);
   const profileDataDir = profileStorage.getProfileDataDir(selectedProfileId);
   const lockAcquired = await profileLock.acquire(profileDataDir);
 

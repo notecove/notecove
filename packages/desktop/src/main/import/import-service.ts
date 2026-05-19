@@ -218,7 +218,7 @@ export class ImportService {
           const noteDoc = this.crdtManager.getNoteDoc(noteId);
           if (!noteDoc) continue;
 
-          const prosemirrorJson = xmlFragmentToJson(noteDoc.content) as unknown as ProseMirrorNode;
+          const prosemirrorJson = xmlFragmentToJson(noteDoc.content);
           const contentText = this.extractPlainText(prosemirrorJson);
 
           // Extract all wikilink titles from this note's content
@@ -264,7 +264,7 @@ export class ImportService {
 
             // Convert CRDT content to ProseMirror JSON
             const fragment = noteDoc.content;
-            const prosemirrorJson = xmlFragmentToJson(fragment) as unknown as ProseMirrorNode;
+            const prosemirrorJson = xmlFragmentToJson(fragment);
 
             // Check if this note has any wikilink markers to resolve
             const contentText = this.extractPlainText(prosemirrorJson);
@@ -276,7 +276,7 @@ export class ImportService {
             const getNoteContent = (targetNoteId: string): ProseMirrorNode | null => {
               const targetDoc = this.crdtManager.getNoteDoc(targetNoteId);
               if (!targetDoc) return null;
-              return xmlFragmentToJson(targetDoc.content) as unknown as ProseMirrorNode;
+              return xmlFragmentToJson(targetDoc.content);
             };
 
             // Resolve wikilinks

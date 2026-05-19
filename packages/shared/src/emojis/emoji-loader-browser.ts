@@ -45,7 +45,8 @@ export async function loadUnicodeEmojisFromUrl(
   } catch (error) {
     console.error('[EmojiLoader] Failed to load Unicode emojis from URL:', error);
     throw new Error(
-      `Failed to load Unicode emojis from URL: ${error instanceof Error ? error.message : String(error)}`
+      `Failed to load Unicode emojis from URL: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
     );
   }
 }

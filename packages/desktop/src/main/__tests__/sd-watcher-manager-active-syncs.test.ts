@@ -433,7 +433,7 @@ describe('SDWatcherManager Active Sync Tracking', () => {
       };
 
       // Inject mock activity sync into manager internals
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       (manager as any).sdActivitySyncs.set('sd1', slowActivitySync);
 
       // Start two concurrent calls before the first one resolves
@@ -466,7 +466,6 @@ describe('SDWatcherManager Active Sync Tracking', () => {
         waitForPendingSyncs: jest.fn().mockResolvedValue(undefined),
       };
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (manager as any).sdActivitySyncs.set('sd1', fastActivitySync);
 
       // Sequential calls should both execute
@@ -501,9 +500,8 @@ describe('SDWatcherManager Active Sync Tracking', () => {
         waitForPendingSyncs: jest.fn().mockResolvedValue(undefined),
       };
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (manager as any).sdActivitySyncs.set('sd1', sd1Sync);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       (manager as any).sdActivitySyncs.set('sd2', sd2Sync);
 
       const call1 = (manager as any).runActivitySyncForSD('sd1') as Promise<Set<string>>;

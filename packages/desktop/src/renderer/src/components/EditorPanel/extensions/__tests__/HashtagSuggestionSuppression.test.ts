@@ -49,7 +49,6 @@ describe('Hashtag suggestion suppression on load', () => {
       content: '',
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((editor.storage as any)['hashtag'].userHasTypedSinceLoad).toBe(false);
   });
 
@@ -62,7 +61,6 @@ describe('Hashtag suggestion suppression on load', () => {
     // Move cursor to end (simulating cursor restoration, e.g. from useEditorStateRestoration)
     editor.commands.setTextSelection(editor.state.doc.content.size - 1);
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((editor.storage as any)['hashtag'].userHasTypedSinceLoad).toBe(false);
   });
 
@@ -75,7 +73,6 @@ describe('Hashtag suggestion suppression on load', () => {
     // Simulate user typing
     editor.commands.insertContent('#');
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((editor.storage as any)['hashtag'].userHasTypedSinceLoad).toBe(true);
   });
 
@@ -93,7 +90,7 @@ describe('Hashtag suggestion suppression on load', () => {
     editor.view.dispatch(tr);
 
     // The flag must stay false — Yjs sync is not user typing
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     expect((editor.storage as any)['hashtag'].userHasTypedSinceLoad).toBe(false);
   });
 

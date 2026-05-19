@@ -381,7 +381,7 @@ export class MpcIpcHandler {
           await this.peerPendingUpdates.insert({
             id: generateBase32Id(),
             itemId: update.itemId,
-            itemType: update.itemType as 'note' | 'task' | 'folder' | 'project',
+            itemType: update.itemType,
             senderInstanceId: update.senderInstanceId,
             senderSequence: update.senderSequence,
             updateData: update.updateData,
@@ -411,7 +411,7 @@ export class MpcIpcHandler {
           [...sdKeys, sinceMs]
         );
         return rows.map((r) => ({
-          itemType: (r.is_task ? 'task' : 'note') as ActivityItem['itemType'],
+          itemType: r.is_task ? 'task' : 'note',
           itemId: r.id,
           lastModified: r.modified,
           sdKey: r.sd_id,
@@ -465,7 +465,7 @@ export class MpcIpcHandler {
         await this.peerPendingUpdates.insert({
           id: generateBase32Id(),
           itemId: update.itemId,
-          itemType: update.itemType as 'note' | 'task' | 'folder' | 'project',
+          itemType: update.itemType,
           senderInstanceId: update.senderInstanceId,
           senderSequence: update.senderSequence,
           updateData: update.updateData,

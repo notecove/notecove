@@ -6,9 +6,9 @@
  * than async alternatives in Node.js.
  */
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-require-imports
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const BetterSqlite3 = require('better-sqlite3');
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-require-imports
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const sqliteVec = require('sqlite-vec');
 import type { DatabaseAdapter } from '@notecove/shared';
 import type BetterSqlite3Type from 'better-sqlite3';
@@ -52,7 +52,7 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
   // eslint-disable-next-line @typescript-eslint/require-await
   async initialize(): Promise<void> {
     // better-sqlite3 is synchronous, so we just wrap in Promise
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+
     this.db = new BetterSqlite3(this.dbPath, {
       // Required for sqlite-vec extension loading. The extension is bundled
       // with the app (not user-supplied), so this is safe.
@@ -67,7 +67,7 @@ export class BetterSqliteAdapter implements DatabaseAdapter {
     // like app.asar/node_modules/... — but db.loadExtension() calls dlopen(), a
     // native syscall that bypasses Electron's ASAR interception. We remap the path
     // to app.asar.unpacked/ where the actual file lives on disk.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+
     const rawVecPath: string = sqliteVec.getLoadablePath() as string;
     const vecPath = rawVecPath.replace(/\.asar([/\\])/, '.asar.unpacked$1');
     this.db.loadExtension(vecPath);

@@ -142,7 +142,7 @@ export class ConfigManager {
     config.featureFlags = {
       ...config.featureFlags,
       [flag as unknown as string]: enabled,
-    } as Partial<FeatureFlagConfig>;
+    };
     await this.save(config);
   }
 

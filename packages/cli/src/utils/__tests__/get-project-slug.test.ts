@@ -30,7 +30,7 @@ describe('getProjectSlug', () => {
     originalExit = process.exit;
     mockExit = jest.fn((code?: number) => {
       throw new Error(`process.exit(${code})`);
-    }) as unknown as jest.Mock;
+    });
     process.exit = mockExit as never;
     jest.spyOn(console, 'error').mockImplementation(() => {});
   });

@@ -153,7 +153,6 @@ export class CrdtMigrationService {
       docWithClientId.clientID = MIGRATION_CLIENT_ID;
       const beforeMeta = noteDoc.getMetadata();
       console.log(
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
         `[Migration] Before updateMetadata: title=${beforeMeta.title}, modified=${beforeMeta.modified}, sdId=${beforeMeta.sdId}, clientID=${docWithClientId.clientID}`
       );
       noteDoc.updateMetadata({

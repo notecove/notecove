@@ -497,7 +497,7 @@ function emitLocalEvent(
     source: 'local',
     item: item ?? { type: 'task', id: '' },
     payload,
-  } as NotecoveEvent);
+  });
 }
 
 /**
@@ -1859,11 +1859,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         );
 
         // Rewrite all SQL-layer references from X to Y.
-        await rewriteTaskReferencesForMove(
-          existingTask.id,
-          newTaskId,
-          database as unknown as { getAdapter(): import('@notecove/shared').DatabaseAdapter }
-        );
+        await rewriteTaskReferencesForMove(existingTask.id, newTaskId, database);
 
         // Rewrite CRDT content for notes and task bodies that link to the old task ID.
         await rewriteTaskLinksInCrdts(

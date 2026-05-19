@@ -357,7 +357,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
           doi: result.doi,
           url: result.url,
           // CrossRefResult.type values are identical to ReferenceTypeValue
-          type: result.type as import('../../types/electron/reference-types').ReferenceTypeValue,
+          type: result.type,
           tags: [],
           sourceFile: '',
         });

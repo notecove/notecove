@@ -180,12 +180,11 @@ describe('NoteCove Table Extension', () => {
 
     it('should toggle header row', () => {
       // Initially has header row
-      let html = editor.getHTML();
+      const html = editor.getHTML();
       expect(html).toContain('<th');
 
       // Toggle off
       editor.commands.toggleHeaderRow();
-      html = editor.getHTML();
       // After toggling, first row should be td not th
       // Note: The behavior depends on TipTap implementation
     });

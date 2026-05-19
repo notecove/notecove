@@ -108,7 +108,7 @@ async function main(): Promise<void> {
     startTime: Date.now(),
   };
 
-  let idMap: IdMigrationMap | null = null;
+  let idMap: IdMigrationMap | null;
 
   try {
     // Phase 1: Create ID mapping (Base64 → Base32)

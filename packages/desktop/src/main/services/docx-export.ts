@@ -34,7 +34,6 @@ import {
   BorderStyle,
   WidthType,
   AlignmentType,
-  type FileChild,
   type ParagraphChild,
   type IRunOptions,
   LevelFormat,
@@ -119,7 +118,7 @@ export async function convertToDocx(
     },
     sections: [
       {
-        children: children as FileChild[],
+        children: children,
       },
     ],
   });

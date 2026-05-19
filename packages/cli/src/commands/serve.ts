@@ -190,7 +190,7 @@ export function buildRemoteConfigJson(config: NotecoveConfig, overrides?: ScopeO
 
   if (overrides?.noSdAdmin) {
     const { sdAdmin: _, ...rest } = scope;
-    scope = rest as typeof scope;
+    scope = rest;
   }
 
   return JSON.stringify(

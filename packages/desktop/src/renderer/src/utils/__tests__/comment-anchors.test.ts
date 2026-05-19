@@ -1,4 +1,3 @@
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- test needs Yjs
 import * as Y from 'yjs';
 import {
   encodeRelativeAnchor,

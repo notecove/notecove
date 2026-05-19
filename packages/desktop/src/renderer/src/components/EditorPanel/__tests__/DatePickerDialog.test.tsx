@@ -17,14 +17,11 @@ const FROZEN_NOW = new Date('2025-01-15T12:00:00').getTime();
 const RealDate = Date;
 
 beforeAll(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (global as any).Date = class FakeDate extends RealDate {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     constructor(...args: any[]) {
       if (args.length === 0) {
         super(FROZEN_NOW);
       } else {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         super(...(args as [any]));
       }
     }
@@ -35,7 +32,6 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (global as any).Date = RealDate;
 });
 

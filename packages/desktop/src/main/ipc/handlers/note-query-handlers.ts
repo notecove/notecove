@@ -356,7 +356,7 @@ function handleGetNoteInfo(ctx: HandlerContext) {
       return count;
     };
 
-    let contentText = '';
+    let contentText: string;
     let paragraphCount = 0;
     let characterCount = 0;
     let wordCount = 0;

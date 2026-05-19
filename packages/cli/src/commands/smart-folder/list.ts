@@ -31,9 +31,7 @@ export function createListCommand() {
 
         for (const sf of result.smartFolders) {
           const icon = sf.icon ? `${sf.icon as string} ` : '';
-          console.log(
-            `${icon}${chalk.bold(sf.name as string)} ${chalk.dim(`(${sf.id as string})`)}`
-          );
+          console.log(`${icon}${chalk.bold(sf.name)} ${chalk.dim(`(${sf.id as string})`)}`);
           console.log(chalk.dim(`  SD: ${sf.sdId as string}`));
         }
       } catch (err) {

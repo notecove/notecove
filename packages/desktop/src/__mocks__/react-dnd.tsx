@@ -14,7 +14,6 @@ export const useDrag = (): [{ isDragging: boolean }, (el: any) => void, (el: any
   () => {},
 ];
 export const useDrop = (): [
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   { isOver: boolean; canDrop: boolean },
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (el: any) => void,

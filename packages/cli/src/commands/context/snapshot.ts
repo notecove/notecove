@@ -95,7 +95,7 @@ export function createSnapshotCommand() {
         for (const item of hot) titleMap.set(item.id, item.title);
 
         if (hot.length > 0) {
-          const { hotDays } = snapshot.window as { hotDays: number; coldDays: number };
+          const { hotDays } = snapshot.window;
           console.log(chalk.bold(`\n## Hot Items — last ${hotDays} days\n`));
           for (const item of hot) {
             console.log(formatHotItem(item, titleMap));
@@ -103,7 +103,7 @@ export function createSnapshotCommand() {
         }
 
         if (cold.length > 0) {
-          const { coldDays } = snapshot.window as { hotDays: number; coldDays: number };
+          const { coldDays } = snapshot.window;
           console.log(chalk.bold(`\n## Cold Items — idle ${coldDays}+ days\n`));
           for (const item of cold) {
             console.log(formatColdItem(item));

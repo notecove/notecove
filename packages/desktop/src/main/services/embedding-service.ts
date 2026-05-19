@@ -136,12 +136,11 @@ async function getExtractor(): Promise<
     env.localModelPath = resolveModelsPath();
     env.allowRemoteModels = false;
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     extractorPipeline = await pipeline('feature-extraction', MODEL_NAME, {
       dtype: 'q8',
     });
   }
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+
   return extractorPipeline;
 }
 
@@ -150,9 +149,9 @@ async function getExtractor(): Promise<
  */
 export async function embedText(text: string): Promise<Float32Array> {
   const model = await getExtractor();
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
+
   const output = await model(text, { pooling: 'mean', normalize: true });
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+
   const data: number[] = Array.from(output.data ?? output);
   return new Float32Array(data);
 }

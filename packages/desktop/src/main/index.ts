@@ -848,8 +848,8 @@ void app.whenReady().then(async () => {
     const fsAdapter = new NodeFileSystemAdapter();
 
     // Initialize SD marker for dev/prod safety checks
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    sdMarker = new SDMarker(fsAdapter as any);
+
+    sdMarker = new SDMarker(fsAdapter);
     const isDevBuild = !app.isPackaged;
     const currentSDType: SDType = isDevBuild ? 'dev' : 'prod';
 
@@ -1194,27 +1194,18 @@ void app.whenReady().then(async () => {
     // Initialize ProfilePresenceManager for writing presence files to SDs
     // This enables the Stale Sync UI to show meaningful device/user names
     const platform = process.platform as 'darwin' | 'win32' | 'linux';
-    profilePresenceManager = new ProfilePresenceManager(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fsAdapter as any,
-      database,
-      {
-        profileId: selectedProfileId ?? instanceId,
-        instanceId: instanceId,
-        profileName: selectedProfileName ?? 'Default',
-        hostname: os.hostname(),
-        platform,
-        appVersion: app.getVersion(),
-      }
-    );
+    profilePresenceManager = new ProfilePresenceManager(fsAdapter, database, {
+      profileId: selectedProfileId ?? instanceId,
+      instanceId: instanceId,
+      profileName: selectedProfileName ?? 'Default',
+      hostname: os.hostname(),
+      platform,
+      appVersion: app.getVersion(),
+    });
 
     // Initialize ProfilePresenceReader for reading and caching presence files from SDs
     // This is used to show meaningful device names for sync operations
-    profilePresenceReader = new ProfilePresenceReader(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fsAdapter as any,
-      database
-    );
+    profilePresenceReader = new ProfilePresenceReader(fsAdapter, database);
 
     // Initialize SD Watcher Manager
     sdWatcherManager = new SDWatcherManager(profilePresenceReader);

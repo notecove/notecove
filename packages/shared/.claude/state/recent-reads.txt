@@ -1,0 +1,4 @@
+1779156503:/Users/drew/devel/notecove-2/packages/shared/src/emojis/emoji-loader-browser.ts
+1779156504:/Users/drew/devel/notecove-2/packages/shared/src/storage/log-reader.ts
+1779156504:/Users/drew/devel/notecove-2/packages/shared/src/storage/snapshot-reader.ts
+1779156807:/Users/drew/devel/notecove-2/packages/desktop/tsconfig.json

@@ -76,7 +76,7 @@ export async function populateWelcomeContent(
     // CRITICAL: Wrap in transaction to ensure proper Y.js parent references
     const doc = fragment.doc;
     if (!doc) {
-      throw new Error('Y.XmlFragment must be part of a Y.Doc');
+      throw new Error('Y.XmlFragment must be part of a Y.Doc', { cause: error });
     }
     doc.transact(() => {
       const heading = new Y.XmlElement('heading');

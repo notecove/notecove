@@ -172,7 +172,7 @@ export function useNoteSync(
       yDoc.off('update', updateHandler);
       updateHandlerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     // isLoadingRef intentionally omitted: it's a ref (stable object), .current is always fresh
   }, [editor, yDoc, noteId, pendingUpdatesRef, updateHandlerRef]);
 
@@ -397,7 +397,7 @@ export function useNoteSync(
       // Tell main process we're done with this note
       void window.electronAPI.note.unload(noteId);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     // isNewlyCreated and onNoteLoaded are intentionally omitted: both are accessed via
     // refs (isNewlyCreatedRef, onNoteLoadedRef) so they never trigger the cleanup.
     // Including isNewlyCreated would fire unloadNote when it transitions true→false,

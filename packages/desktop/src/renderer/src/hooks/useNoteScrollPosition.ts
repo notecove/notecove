@@ -69,7 +69,7 @@ async function loadCache(): Promise<void> {
   cacheLoading = true;
 
   try {
-    const saved = await window.electronAPI.appState.get(AppStateKey.NoteScrollPositions as string);
+    const saved = await window.electronAPI.appState.get(AppStateKey.NoteScrollPositions);
     if (saved) {
       const parsed: unknown = JSON.parse(saved);
       const loadedState = migrateOldFormat(parsed);
@@ -104,7 +104,7 @@ async function saveCache(): Promise<void> {
     }
 
     await window.electronAPI.appState.set(
-      AppStateKey.NoteScrollPositions as string,
+      AppStateKey.NoteScrollPositions,
       JSON.stringify(editorStateCache)
     );
   } catch (error: unknown) {

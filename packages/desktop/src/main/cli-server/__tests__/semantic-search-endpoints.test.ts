@@ -358,7 +358,7 @@ describe('POST /cli/search/advanced', () => {
       },
     });
     // Override getStates for this test
-    // eslint-disable-next-line @typescript-eslint/unbound-method
+
     jest.mocked(projectRepo.getStates).mockResolvedValue([{ id: 'state-id-1', name: 'Doing' }]);
     setCLIServerContext(ctx);
 

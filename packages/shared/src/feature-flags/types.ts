@@ -22,7 +22,7 @@ export type FeatureFlagConfig = {
  * Default values for all feature flags.
  * These can be overridden by user preferences stored in config.
  */
-export const DEFAULT_FEATURE_FLAGS: FeatureFlagConfig = {} as FeatureFlagConfig;
+export const DEFAULT_FEATURE_FLAGS: FeatureFlagConfig = {};
 
 /**
  * Human-readable metadata for each feature flag
@@ -36,10 +36,7 @@ export interface FeatureFlagMetadata {
 /**
  * Metadata for all feature flags
  */
-export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {} as Record<
-  FeatureFlag,
-  FeatureFlagMetadata
->;
+export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {};
 
 /**
  * Get all feature flag names

@@ -152,7 +152,7 @@ export class IPCHandlers {
       bibTeXWatcher,
       openedEventDebouncer,
       ocrQueue: this.ocrQueue,
-    } as HandlerContext;
+    };
 
     // Register all handlers
     this.registerHandlers();

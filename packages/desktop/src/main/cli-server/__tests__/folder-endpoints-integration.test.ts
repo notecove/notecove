@@ -72,7 +72,7 @@ describe('Folder Endpoints Integration (Phase 9.3)', () => {
     const fsAdapter = new NodeFileSystemAdapter();
     storageManager = new AppendLogManager(fsAdapter, mockDb, profileId, instanceId);
     storageManager.registerSD(sdId, sdPath);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
     crdtManager = new CRDTManagerImpl(storageManager as any, database);
   });
 

@@ -145,7 +145,6 @@ function NotesEditor({ nodes }: { nodes: JSONContent[] }): React.ReactElement {
     if (editor && !editor.isDestroyed) {
       editor.commands.setContent({ type: 'doc', content: nodes });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nodes, editor]);
 
   return (
