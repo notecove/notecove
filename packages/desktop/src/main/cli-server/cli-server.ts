@@ -81,6 +81,8 @@ import {
   isBlockedExtension,
 } from '@notecove/shared';
 import { syncNoteIndexes } from '../sync-note-indexes.js';
+import { convertToDocx } from '../services/docx-export.js';
+import { Packer } from 'docx';
 import {
   getSmartFolderMembership,
   emitSmartFolderMembershipDelta,
@@ -697,6 +699,63 @@ export function assertMutatingEndpointInRegistry(method: string, path: string): 
         `Add it to packages/desktop/src/main/cli-server/cli-endpoint-registry.json ` +
         `with a crossMachineTestFile entry pointing to an E2E sync test.`
     );
+  }
+}
+
+/**
+ * Resolve a notecoveImage mediaRef to raw bytes and dimensions for DOCX export.
+ * Supports the new ordinal format (notes_{itemId}_{ordinal} / tasks_{taskId}_{ordinal}).
+ * Returns null for unrecognised formats or missing files (converter shows [Image] placeholder).
+ */
+async function resolveMediaImage(
+  sdPath: string,
+  mediaRef: string,
+  logger: HandlerContext['logger']
+): Promise<{ data: Buffer; mimeType: string; width: number; height: number } | null> {
+  try {
+    const ordinalMatch = mediaRef.match(/^(notes|tasks)_([a-zA-Z0-9]+)_(\d+)$/);
+    if (!ordinalMatch) return null;
+
+    const itemTypeStr = ordinalMatch[1]!;
+    const itemId = ordinalMatch[2]!;
+    const ordinal = ordinalMatch[3]!;
+    const shard1 = itemId.charAt(0);
+    const shard2 = itemId.charAt(1);
+
+    const attachmentsDir = path.join(sdPath, itemTypeStr, shard1, shard2, itemId, 'attachments');
+
+    let extension = '';
+    let mimeType = 'image/png';
+    try {
+      const metaRaw = await fsPromises.readFile(
+        path.join(attachmentsDir, `${ordinal}.meta.json`),
+        'utf-8'
+      );
+      const meta = JSON.parse(metaRaw) as { filename: string; mimeType?: string };
+      extension = path.extname(meta.filename).slice(1);
+      if (meta.mimeType) mimeType = meta.mimeType;
+    } catch {
+      return null;
+    }
+
+    let data: Buffer;
+    try {
+      data = await fsPromises.readFile(path.join(attachmentsDir, `${ordinal}.${extension}`));
+    } catch {
+      return null;
+    }
+
+    try {
+      const sharpModule = await import('sharp');
+      const sharpFn = sharpModule.default;
+      const metadata = await sharpFn(data).metadata();
+      return { data, mimeType, width: metadata.width ?? 100, height: metadata.height ?? 100 };
+    } catch {
+      return { data, mimeType, width: 100, height: 100 };
+    }
+  } catch (err) {
+    logger.error('[Export] Failed to resolve image', err instanceof Error ? err : undefined);
+    return null;
   }
 }
 
@@ -4330,6 +4389,84 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const headings = await noteRepo.getHeadingsForNote(noteId);
     return { headings };
+  });
+
+  // Export a note to DOCX (read-only — not a mutating endpoint, not in cli-endpoint-registry)
+  fastify.get<{
+    Params: { noteId: string };
+  }>('/cli/notes/:noteId/export/docx', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    if (!hasNotesAccess(request)) {
+      reply.code(403).send({ error: 'Notes access not authorized' });
+      return;
+    }
+
+    const { noteId } = request.params;
+    const { database, crdtManager, storageManager } = handlerContext;
+    const noteRepo = (database as SqliteDatabase).getNoteRepository();
+    const taskRepo = (database as SqliteDatabase).getTaskRepository();
+
+    const note = await noteRepo.getNote(noteId);
+    if (!note) {
+      reply.code(404).send({ error: 'Note not found' });
+      return;
+    }
+
+    const task = await taskRepo.getTask(noteId);
+    if (task) {
+      reply.code(404).send({ error: 'Note not found' });
+      return;
+    }
+
+    if (!isNoteAuthorized(request, note)) {
+      reply.code(403).send({ error: 'Not authorized for this note' });
+      return;
+    }
+
+    try {
+      await crdtManager.loadNote(noteId, note.sdId, false);
+      const doc = crdtManager.getDocument(noteId);
+
+      if (!doc) {
+        reply.code(500).send({ error: 'Could not load note content' });
+        return;
+      }
+
+      const contentFragment = doc.getXmlFragment('content');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const jsonContent = xmlFragmentToJson(contentFragment) as any;
+
+      const resolveImage = async (imgSdId: string, mediaRef: string) => {
+        const imgSdPath = storageManager.getSDPath(imgSdId);
+        return resolveMediaImage(imgSdPath, mediaRef, handlerContext!.logger);
+      };
+
+      const docxDoc = await convertToDocx(jsonContent, {
+        title: note.title || 'Untitled',
+        resolveImage,
+      });
+
+      const buffer = Buffer.from(await Packer.toBuffer(docxDoc));
+
+      reply.header(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      );
+      reply.header('Content-Length', buffer.length);
+      reply.send(buffer);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      handlerContext.logger.error(
+        `[Export] Failed to export note ${noteId} to DOCX`,
+        error instanceof Error ? error : undefined
+      );
+      reply.code(500).send({ error: message });
+      return;
+    }
   });
 
   // List attachments for a note

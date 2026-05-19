@@ -89,6 +89,8 @@ describe('project list command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (listCommand as any)._optionValues = {};
   });
 
   describe('--json output', () => {

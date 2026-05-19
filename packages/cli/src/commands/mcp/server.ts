@@ -96,7 +96,18 @@ Run ["agent-instructions", "--json"] for the full link format reference.
   ["folder", "list", "--json"]
   ["search", "my query", "--json"]
   ["task", "comments", "list", "NOTE-abc", "--project", "NOTE"]
-  ["note", "comments", "reply", "<note-id>", "<thread-id>", "My reply"]`;
+  ["note", "comments", "reply", "<note-id>", "<thread-id>", "My reply"]
+
+## Exporting notes
+
+  ["note", "export", "--format", "docx", "<note-id>", "--output", "/path/to/out.docx"]
+    Exports a single note to DOCX and writes it to a file. Prints {"saved": "/absolute/path"} on success.
+
+  ["note", "export", "--format", "docx", "--folder", "<folder-id>", "--output-dir", "/path/to/dir"]
+    Batch-exports all notes in a folder to DOCX files. Prints {"exported": N, "errors": [...]} on completion.
+
+IMPORTANT: Without --output, bytes are streamed to stdout — not useful via MCP. Always pass --output
+(single note) or --output-dir (batch) so output is written to a file you can reference afterward.`;
 
 /**
  * Creates and configures the MCP server with the notecove passthrough tool.

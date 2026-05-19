@@ -70,6 +70,8 @@ describe('project show command', () => {
     consoleLogSpy.mockRestore();
     consoleErrorSpy.mockRestore();
     processExitSpy.mockRestore();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (showCommand as any)._optionValues = {};
   });
 
   describe('--json output', () => {
