@@ -8,6 +8,21 @@ order: 1
 
 Download NoteCove from [notecove.io/download](/download) and install it like any desktop application.
 
+### Install via Homebrew (macOS)
+
+If you use [Homebrew](https://brew.sh), you can install and update NoteCove from the terminal:
+
+```sh
+brew tap notecove/notecove
+brew install --cask notecove
+```
+
+Future updates are then a single command:
+
+```sh
+brew upgrade --cask notecove
+```
+
 ### System requirements
 
 | Platform | Minimum version            |

@@ -128,6 +128,15 @@ file_size() {
   fi
 }
 
+# Helper: compute sha256 of a local file
+sha256_file() {
+  if [[ "$(uname)" == "Darwin" ]]; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    sha256sum "$1" | awk '{print $1}'
+  fi
+}
+
 # Build download entries from actual files in the release directory
 DOWNLOADS_JSON="{"
 DOWNLOADS_JSON+="\"version\":\"$VERSION\","
@@ -152,6 +161,21 @@ if [[ -f "$DMG_X64" ]]; then
   DOWNLOADS_JSON+="\"mac-x64\":{\"url\":\"$(basename "$DMG_X64")\",\"size\":$(file_size "$DMG_X64")}"
   FIRST_ENTRY=false
 fi
+
+# Compute sha256 for Homebrew cask (from local files before upload)
+MAC_ARM64_SHA256=""
+MAC_X64_SHA256=""
+if [[ -f "$DMG_ARM64" ]]; then
+  echo "Computing sha256 for arm64 DMG (for Homebrew cask)..."
+  MAC_ARM64_SHA256="$(sha256_file "$DMG_ARM64")"
+  echo "  arm64 sha256: $MAC_ARM64_SHA256"
+fi
+if [[ -f "$DMG_X64" ]]; then
+  echo "Computing sha256 for x64 DMG (for Homebrew cask)..."
+  MAC_X64_SHA256="$(sha256_file "$DMG_X64")"
+  echo "  x64   sha256: $MAC_X64_SHA256"
+fi
+echo ""
 
 # macOS universal DMG
 DMG_UNIVERSAL="$RELEASE_DIR/NoteCove-${VERSION}-universal.dmg"
@@ -272,6 +296,16 @@ echo "  Updated: $LAST_UPLOAD_DIR"
 echo ""
 echo "  REMINDER: commit scripts/last-upload/ to record this release:"
 echo "    git add scripts/last-upload/ && git commit -m 'chore: update last-upload manifests for v$VERSION'"
+
+# --- Update Homebrew cask in tap repo ---
+if [[ -n "$MAC_ARM64_SHA256" && -n "$MAC_X64_SHA256" ]]; then
+  echo ""
+  echo "Updating Homebrew cask..."
+  "$REPO_ROOT/scripts/update-homebrew-cask.sh" "$VERSION" "$MAC_ARM64_SHA256" "$MAC_X64_SHA256"
+else
+  echo ""
+  echo "Skipping Homebrew cask update (no macOS DMG artifacts found)."
+fi
 
 echo ""
 echo "=== Upload complete ==="
