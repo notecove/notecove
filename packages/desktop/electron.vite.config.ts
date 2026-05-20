@@ -1,6 +1,6 @@
 import { resolve } from 'path';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 
@@ -143,18 +143,14 @@ export default defineConfig({
     define: {
       __BUILD_INFO__: JSON.stringify(buildInfo),
     },
-    // electron-builder 26.x has a pnpm dep-traversal bug that silently drops
-    // some transitive deps from the asar (e.g. chokidar→is-extglob,
-    // electron-updater→debug→ms, markdown-it→mdurl). Bundling these inline
-    // sidesteps the broken require chain. Native modules stay external —
-    // they can't be bundled because their .node binaries live in
-    // app.asar.unpacked.
-    plugins: [
-      externalizeDepsPlugin({
-        exclude: ['bonjour-service', 'chokidar', 'electron-updater'],
-      }),
-    ],
     build: {
+      // electron-builder 26.x has a pnpm dep-traversal bug that silently drops
+      // some transitive deps from the asar (e.g. chokidar→is-extglob,
+      // electron-updater→debug→ms, markdown-it→mdurl). Bundling these inline
+      // sidesteps the broken require chain. Native modules stay external —
+      // they can't be bundled because their .node binaries live in
+      // app.asar.unpacked.
+      externalizeDeps: { exclude: ['bonjour-service', 'chokidar', 'electron-updater'] },
       outDir: 'dist-electron/main',
       rollupOptions: {
         // Force-external native modules and chokidar's optional fsevents
@@ -176,7 +172,6 @@ export default defineConfig({
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin()],
     build: {
       outDir: 'dist-electron/preload',
       rollupOptions: {

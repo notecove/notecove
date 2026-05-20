@@ -106,6 +106,23 @@ describe('EditorToolbar', () => {
     });
   });
 
+  describe('handles uninitialized editor state', () => {
+    it('does not crash when editor can() throws during early initialization', () => {
+      // Reproduces: "Cannot read properties of null (reading 'can')" thrown from
+      // inside Editor.can() when commandManager is not yet set up (TipTap 3.x).
+      // e.state.selection CAN be truthy while commandManager is still null —
+      // hasState alone is insufficient; the selector must catch throws from e.can().
+      const editor = createMockEditor({
+        // state has a selection (hasState = true), but can() still throws
+        state: { selection: {} } as unknown as Editor['state'],
+        can: jest.fn().mockImplementation(() => {
+          throw new TypeError("Cannot read properties of null (reading 'can')");
+        }),
+      });
+      expect(() => render(<EditorToolbar editor={editor} />)).not.toThrow();
+    });
+  });
+
   describe('code block button', () => {
     it('renders code block button with correct tooltip', () => {
       const editor = createMockEditor();

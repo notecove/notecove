@@ -137,7 +137,7 @@ Files in `app.asar.unpacked` — `.node`, `.dylib`, `.so`, `.dll`, `sharp`, `@im
 
 ## CVE-2024-46992
 
-CVE-2024-46992 describes an ASAR integrity bypass on Windows in certain fuse configurations. It was patched in Electron 32.x/33.x/34.x. NoteCove ships Electron 39.x — **not affected**.
+CVE-2024-46992 describes an ASAR integrity bypass on Windows in certain fuse configurations. It was patched in Electron 32.x/33.x/34.x. NoteCove ships Electron 41.x — **not affected**.
 
 Action: no mitigation required beyond keeping Electron up to date.
 

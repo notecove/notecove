@@ -206,13 +206,63 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
         isBlockquote: e.isActive('blockquote'),
         isCodeBlock: e.isActive('codeBlock'),
         isTable: e.isActive('table'),
-        canUndo: e.can().undo(),
-        canRedo: e.can().redo(),
-        // Table operations (require full editor state)
-        canAddRow: hasState && canAddRow(e),
-        canAddColumn: hasState && canAddColumn(e),
-        canDeleteRow: hasState && canDeleteRow(e),
-        canDeleteColumn: hasState && canDeleteColumn(e),
+        // e.can() throws when commandManager is null during TipTap 3.x initialization
+        // even when e.state.selection is already set — wrap in try/catch as the guard
+        canUndo:
+          hasState &&
+          (() => {
+            try {
+              return e.can().undo();
+            } catch {
+              return false;
+            }
+          })(),
+        canRedo:
+          hasState &&
+          (() => {
+            try {
+              return e.can().redo();
+            } catch {
+              return false;
+            }
+          })(),
+        // Table operations (require full editor state, guard same as e.can())
+        canAddRow:
+          hasState &&
+          (() => {
+            try {
+              return canAddRow(e);
+            } catch {
+              return false;
+            }
+          })(),
+        canAddColumn:
+          hasState &&
+          (() => {
+            try {
+              return canAddColumn(e);
+            } catch {
+              return false;
+            }
+          })(),
+        canDeleteRow:
+          hasState &&
+          (() => {
+            try {
+              return canDeleteRow(e);
+            } catch {
+              return false;
+            }
+          })(),
+        canDeleteColumn:
+          hasState &&
+          (() => {
+            try {
+              return canDeleteColumn(e);
+            } catch {
+              return false;
+            }
+          })(),
       };
     },
   });
