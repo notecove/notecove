@@ -21,24 +21,29 @@ const mockCollapse = jest.fn();
 const mockResize = jest.fn();
 
 // Mock react-resizable-panels so we can capture expand/collapse calls via the
-// imperative handle. The side panel (task-side-panel) passes a ref; the main
-// panel (task-main) does not. useImperativeHandle is a no-op for null refs.
+// imperative handle. The side panel (task-side-panel) passes a panelRef prop;
+// the main panel (task-main) does not.
+// In v4, Panel is not a forwardRef — it accepts a panelRef prop directly.
 jest.mock('react-resizable-panels', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ReactModule = require('react') as typeof import('react');
   return {
-    PanelGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    Panel: ReactModule.forwardRef(
-      ({ children }: { children: React.ReactNode }, ref: React.Ref<unknown>) => {
-        ReactModule.useImperativeHandle(ref, () => ({
-          expand: mockExpand,
-          collapse: mockCollapse,
-          resize: mockResize,
-        }));
-        return <div>{children}</div>;
-      }
-    ),
-    PanelResizeHandle: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Group: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Panel: ({
+      children,
+      panelRef,
+    }: {
+      children: React.ReactNode;
+      panelRef?: React.Ref<unknown>;
+    }) => {
+      ReactModule.useImperativeHandle(panelRef, () => ({
+        expand: mockExpand,
+        collapse: mockCollapse,
+        resize: mockResize,
+      }));
+      return <div>{children}</div>;
+    },
+    Separator: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   };
 });
 
