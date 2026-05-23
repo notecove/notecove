@@ -123,6 +123,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
 
   return (
     <Paper
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
       ref={drop as unknown as React.Ref<HTMLDivElement>}
       elevation={0}
       data-testid={`kanban-column-${column.stateId || column.id}`}

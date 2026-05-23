@@ -15,7 +15,8 @@ struct CreateTaskView: View {
     @State private var title = ""
     @State private var description = ""
     @State private var selectedPriority: TaskPriority = .medium
-    @State private var selectedTypeId: String?
+    @State private var selectedTypeIds: [String] = []
+    @State private var showingTypePicker = false
     @State private var selectedParentTaskId: String?
     @State private var selectedFolderId: String?
     @State private var selectedStateId: String?
@@ -82,11 +83,27 @@ struct CreateTaskView: View {
 
                 if !capturedTypes.isEmpty {
                     Section {
-                        Picker("Type", selection: $selectedTypeId) {
-                            Text("None").tag(nil as String?)
-                            ForEach(capturedTypes) { type in
-                                Label(type.name, systemImage: iconIdToSFSymbol(type.icon))
-                                    .tag(type.id as String?)
+                        Button {
+                            showingTypePicker = true
+                        } label: {
+                            HStack {
+                                Text("Type")
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                let selectedNames = selectedTypeIds.compactMap { id in
+                                    capturedTypes.first { $0.id == id }?.name
+                                }
+                                Text(selectedNames.isEmpty ? "None" : selectedNames.joined(separator: ", "))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("TypePicker")
+                        .sheet(isPresented: $showingTypePicker) {
+                            TypeMultiSelectSheet(
+                                types: capturedTypes,
+                                selectedTypeIds: selectedTypeIds
+                            ) { newTypeIds in
+                                selectedTypeIds = newTypeIds
                             }
                         }
                     } header: {
@@ -157,7 +174,8 @@ struct CreateTaskView: View {
                 title = ""
                 description = ""
                 selectedPriority = .medium
-                selectedTypeId = nil
+                selectedTypeIds = []
+                showingTypePicker = false
                 selectedParentTaskId = nil
                 selectedStateId = project.states.first(where: { !$0.isTerminal })?.id
                 selectedFolderId = nil
@@ -247,9 +265,9 @@ struct CreateTaskView: View {
                     try await taskBridge.updateTaskPriority(taskId: taskId, sdId: activeSD.id, priority: selectedPriority.rawValue)
                 }
 
-                // Set type if selected
-                if let typeId = selectedTypeId {
-                    try await taskBridge.updateTaskType(taskId: taskId, sdId: activeSD.id, typeId: typeId)
+                // Set types if selected (supports multiple types)
+                if !selectedTypeIds.isEmpty {
+                    try await taskBridge.updateTaskTypes(taskId: taskId, sdId: activeSD.id, typeIds: selectedTypeIds)
                 }
 
                 // Set parent if selected

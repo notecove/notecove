@@ -2,29 +2,16 @@ import XCTest
 
 /// UI tests for the type picker in CreateTaskView.
 ///
-/// ## Bug Description
-/// After selecting a type in the New Task dialog, the picker row displays a type
-/// from a DIFFERENT project instead of the one the user actually selected.
+/// ## Feature Description
+/// The New Task form uses a multi-type sheet (TypeMultiSelectSheet) for type selection,
+/// matching the pattern already used in TaskDetailView. The user taps a "Type" row
+/// button, a sheet titled "Select Type" appears, and they can toggle one or more
+/// task types before tapping Done.
 ///
-/// Example: select "Medical" → picker shows "Chore" (from a different project).
-///
-/// ## Root Cause (confirmed)
-/// `sheet(isPresented:)` passes `project` as a live closure reference.
-/// When `refreshProject()` fires mid-session and swaps `@State project` to a
-/// different project's data, `CreateTaskView` gets re-rendered with the wrong
-/// project's types. The picker's selected-value label then shows a type from
-/// the wrong project.
-///
-/// ## Fix
-/// Switch `TaskListView` to `sheet(item:)` which captures the project value at
-/// tap-time and holds it stable for the sheet's lifetime.
-///
-/// ## Test Strategy
-/// Navigate to any project that has types. Open New Task. Read the type options
-/// from the picker (the options shown ARE the project's types). Select one.
-/// Verify the picker row then shows exactly the chosen option — not something
-/// from a different project. The bug manifests by showing a type not in the
-/// original options list.
+/// ## Tests
+/// - `testTypePickerShowsSelectedTypeAfterSelection` — single type selection works
+/// - `testTypePickerShowsOnlyCurrentProjectTypes` — no cross-project type leakage
+/// - `testCreateTaskWithMultipleTypes` — multiple types can be selected simultaneously
 final class TypePickerUITests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -49,7 +36,6 @@ final class TypePickerUITests: XCTestCase {
 
     /// Navigate to the sidebar (needed on iPhone where the sidebar starts collapsed).
     private func navigateToSidebar(app: XCUIApplication) {
-        // Strategy 1: If "All Notes and Tasks" nav bar is showing, tap its back button.
         let allNotesNavBar = app.navigationBars["All Notes and Tasks"]
         if allNotesNavBar.waitForExistence(timeout: 5) {
             let backButton = allNotesNavBar.buttons.firstMatch
@@ -59,13 +45,11 @@ final class TypePickerUITests: XCTestCase {
                 return
             }
         }
-        // Strategy 2: look for a "Folders" back button in any navigation bar.
         let foldersButton = app.buttons.matching(NSPredicate(format: "label == 'Folders'")).firstMatch
         if foldersButton.waitForExistence(timeout: 2) && foldersButton.isHittable {
             foldersButton.tap()
             sleep(2)
         }
-        // Strategy 3: try any back button in any nav bar.
         let anyNavBar = app.navigationBars.firstMatch
         if anyNavBar.waitForExistence(timeout: 2) {
             let firstButton = anyNavBar.buttons.firstMatch
@@ -78,7 +62,6 @@ final class TypePickerUITests: XCTestCase {
     }
 
     /// Tap the Projects button in the sidebar.
-    /// Returns false if the button is not found.
     private func tapProjectsButton(app: XCUIApplication) -> Bool {
         var projectsButton = app.buttons["Projects_All"]
         if !projectsButton.waitForExistence(timeout: 3) {
@@ -90,23 +73,6 @@ final class TypePickerUITests: XCTestCase {
         return true
     }
 
-    /// Navigate to the Nth project in the project list.
-    /// Returns the project cell that was tapped, or nil if not found.
-    @discardableResult
-    private func navigateToNthProject(index: Int, app: XCUIApplication) -> XCUIElement? {
-        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) { return nil }
-        navigateToSidebar(app: app)
-        guard tapProjectsButton(app: app) else { return nil }
-
-        let projectCells = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ProjectCell_'"))
-        guard projectCells.count > index else { return nil }
-        let cell = projectCells.element(boundBy: index)
-        guard cell.waitForExistence(timeout: 3) else { return nil }
-        cell.tap()
-        sleep(1)
-        return cell
-    }
-
     /// Open the New Task sheet. Returns true if it opened.
     private func openNewTaskSheet(app: XCUIApplication) -> Bool {
         let newTaskButton = app.buttons["New Task"]
@@ -115,47 +81,39 @@ final class TypePickerUITests: XCTestCase {
         return app.navigationBars["New Task"].waitForExistence(timeout: 3)
     }
 
-    // MARK: - Tests
-
-    /// Regression test: after selecting a type in the New Task picker, the picker
-    /// row must show EXACTLY the type the user selected — not a type from a different project.
-    ///
-    /// Algorithm:
-    ///   1. Navigate to a project that has types.
-    ///   2. Open New Task, tap the Type picker.
-    ///   3. Record ALL visible type options (these are this project's types).
-    ///   4. Select the first non-None option.
-    ///   5. Assert the picker row's displayed value matches the option that was selected.
-    ///   6. Assert the displayed value is in the set of options from step 3.
-    ///      If the bug is present, the displayed value will NOT be in this set.
-    func testTypePickerShowsSelectedTypeAfterSelection() throws {
-        let app = launchApp()
-
-        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
-            throw XCTSkip("No storage directory configured")
+    /// Tap the Type row button in New Task to open TypeMultiSelectSheet.
+    /// Returns true if the "Select Type" sheet appeared.
+    private func openTypeSheet(app: XCUIApplication) -> Bool {
+        let typeButton = app.buttons.matching(NSPredicate(format: "identifier == 'TypePicker'")).firstMatch
+        guard typeButton.waitForExistence(timeout: 3) else {
+            NSLog("[TypePickerUITests] TypePicker button not found")
+            return false
         }
+        typeButton.tap()
+        sleep(1)
+        return app.navigationBars["Select Type"].waitForExistence(timeout: 3)
+    }
 
-        // Find a project with a Type picker (has types configured).
-        // Try several projects until we find one with types.
-        var foundProjectWithTypes = false
-        var typeOptions: [String] = []
-        var selectedTypeName: String = ""
+    /// Dismiss the type sheet by tapping Done. Returns true if New Task sheet is back.
+    private func dismissTypeSheet(app: XCUIApplication) -> Bool {
+        let doneButton = app.navigationBars["Select Type"].buttons["Done"]
+        guard doneButton.waitForExistence(timeout: 3) else { return false }
+        doneButton.tap()
+        sleep(1)
+        return app.navigationBars["New Task"].waitForExistence(timeout: 3)
+    }
 
+    /// Navigate to a project that has types configured. Returns the type names found in
+    /// TypeMultiSelectSheet (excluding "None"), or nil if no such project found.
+    private func navigateToProjectWithTypes(app: XCUIApplication) -> [String]? {
         navigateToSidebar(app: app)
-        guard tapProjectsButton(app: app) else {
-            throw XCTSkip("Projects section not found")
-        }
+        guard tapProjectsButton(app: app) else { return nil }
 
         let projectCells = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ProjectCell_'"))
         let projectCount = projectCells.count
-        guard projectCount > 0 else {
-            throw XCTSkip("No projects found")
-        }
-
-        NSLog("[TypePickerUITests] Found \(projectCount) project cells")
+        guard projectCount > 0 else { return nil }
 
         for projectIndex in 0..<min(projectCount, 5) {
-            // Go back to project list if needed
             if !app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ProjectCell_'")).firstMatch.exists {
                 navigateToSidebar(app: app)
                 guard tapProjectsButton(app: app) else { break }
@@ -165,167 +123,114 @@ final class TypePickerUITests: XCTestCase {
                 .element(boundBy: projectIndex)
             guard cell.waitForExistence(timeout: 2) else { continue }
 
-            let projectLabel = cell.label
-            NSLog("[TypePickerUITests] Trying project \(projectIndex): '\(projectLabel)'")
+            NSLog("[TypePickerUITests] Trying project \(projectIndex): '\(cell.label)'")
             cell.tap()
             sleep(1)
 
-            // Try to open New Task
             guard openNewTaskSheet(app: app) else {
-                NSLog("[TypePickerUITests] No 'New Task' button for project \(projectIndex)")
-                // Go back to project list
-                if let backButton = app.navigationBars.firstMatch.buttons.firstMatch as XCUIElement?,
-                   backButton.exists {
-                    backButton.tap()
-                    sleep(1)
-                }
+                let backButton = app.navigationBars.firstMatch.buttons.firstMatch
+                if backButton.exists { backButton.tap(); sleep(1) }
                 continue
             }
 
-            // Check if Type picker exists
-            let typePickerRow = app.buttons.matching(
-                NSPredicate(format: "label BEGINSWITH 'Type'")
-            ).firstMatch
-
-            guard typePickerRow.waitForExistence(timeout: 2) else {
-                NSLog("[TypePickerUITests] No Type picker for project \(projectIndex) — no types configured")
-                app.navigationBars["New Task"].buttons["Cancel"].tap()
-                sleep(1)
-                continue
-            }
-
-            NSLog("[TypePickerUITests] Found Type picker for project \(projectIndex), tapping it")
-            typePickerRow.tap()
-            sleep(1)
-
-            // Collect all type option buttons that appeared (menu style picker)
-            // The menu shows the type names as buttons; "None" is always first
-            let allButtons = app.buttons.allElementsBoundByIndex.map { $0.label }
-            NSLog("[TypePickerUITests] Buttons after picker tap: \(allButtons)")
-
-            // Find type options: buttons that appeared after tapping the picker.
-            // The "None" option + project types show as standalone buttons.
-            // Heuristic: they're short strings that don't contain "," (unlike "Type, None" row)
-            let pickerOptions = allButtons.filter { label in
-                !label.isEmpty
-                && !label.contains(",")
-                && label != "Cancel"
-                && label != "Create"
-                && label != "New Task"
-                && label != "Maximize"
-                && label != "Settings"
-                && label != "Sync"
-                && label != "Projects"
-                && label != "List"
-                && label != "Board"
-                && label != "All"
-                && label != "shift"
-                && label != "return"
-                && !label.hasPrefix("ProjectCell_")
-            }
-            NSLog("[TypePickerUITests] Picker options: \(pickerOptions)")
-
-            // Find the first non-None option
-            let nonNoneOptions = pickerOptions.filter { $0 != "None" }
-            guard !nonNoneOptions.isEmpty else {
-                NSLog("[TypePickerUITests] No non-None types for project \(projectIndex)")
-                // Dismiss picker menu by tapping somewhere else
-                app.navigationBars["New Task"].tap()
-                sleep(1)
-                app.navigationBars["New Task"].buttons["Cancel"].tap()
-                sleep(1)
-                continue
-            }
-
-            typeOptions = pickerOptions
-            selectedTypeName = nonNoneOptions[0]
-            NSLog("[TypePickerUITests] Selecting type: '\(selectedTypeName)'")
-
-            // Select the type
-            let typeButton = app.buttons.matching(
-                NSPredicate(format: "label == '\(selectedTypeName)'")
-            ).firstMatch
+            // Check if TypePicker row exists (only present when project has types)
+            let typeButton = app.buttons.matching(NSPredicate(format: "identifier == 'TypePicker'")).firstMatch
             guard typeButton.waitForExistence(timeout: 2) else {
-                NSLog("[TypePickerUITests] Type button '\(selectedTypeName)' not found")
+                NSLog("[TypePickerUITests] No TypePicker for project \(projectIndex) — no types configured")
                 app.navigationBars["New Task"].buttons["Cancel"].tap()
                 sleep(1)
                 continue
             }
-            typeButton.tap()
-            sleep(1)
 
-            foundProjectWithTypes = true
-            break
+            // Open the sheet to collect available type names
+            guard openTypeSheet(app: app) else {
+                app.navigationBars["New Task"].buttons["Cancel"].tap()
+                sleep(1)
+                continue
+            }
+
+            // Collect type buttons (exclude "None", "Cancel", "Done", system names)
+            let allButtons = app.buttons.allElementsBoundByIndex.map { $0.label }
+            NSLog("[TypePickerUITests] Type sheet buttons: \(allButtons)")
+            let typeNames = allButtons.filter { label in
+                !label.isEmpty
+                && label != "None"
+                && label != "Cancel"
+                && label != "Done"
+                && label != "Delete"
+            }
+
+            guard typeNames.count >= 1 else {
+                NSLog("[TypePickerUITests] No type options found in sheet for project \(projectIndex)")
+                _ = dismissTypeSheet(app: app)
+                app.navigationBars["New Task"].buttons["Cancel"].tap()
+                sleep(1)
+                continue
+            }
+
+            NSLog("[TypePickerUITests] Found types: \(typeNames)")
+            // Leave the sheet open and return — caller will interact with it
+            return typeNames
+        }
+        return nil
+    }
+
+    // MARK: - Tests
+
+    /// Regression test: after selecting a type in the New Task type sheet, the Type
+    /// row must show exactly the type the user selected.
+    ///
+    /// Flow: Open New Task → tap TypePicker → TypeMultiSelectSheet appears →
+    ///       select a type → tap Done → verify Type row shows selected type name.
+    func testTypePickerShowsSelectedTypeAfterSelection() throws {
+        let app = launchApp()
+
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("No storage directory configured")
         }
 
-        guard foundProjectWithTypes else {
+        guard let typeNames = navigateToProjectWithTypes(app: app) else {
             throw XCTSkip("No project with types found — add types to a project to enable this test")
         }
 
-        // -----------------------------------------------------------------------
-        // ASSERTIONS: the picker row must now show exactly what was selected.
-        // -----------------------------------------------------------------------
+        // Sheet is already open from navigateToProjectWithTypes; select first type
+        let selectedTypeName = typeNames[0]
+        NSLog("[TypePickerUITests] Selecting type: '\(selectedTypeName)'")
 
-        guard app.navigationBars["New Task"].waitForExistence(timeout: 3) else {
-            XCTFail("New Task sheet should still be visible after type selection")
+        let typeButton = app.buttons.matching(
+            NSPredicate(format: "label == '\(selectedTypeName)'")
+        ).firstMatch
+        guard typeButton.waitForExistence(timeout: 2) else {
+            throw XCTSkip("Type button '\(selectedTypeName)' not found in sheet")
+        }
+        typeButton.tap()
+        sleep(1)
+
+        // Tap Done to close the sheet
+        guard dismissTypeSheet(app: app) else {
+            XCTFail("New Task sheet should be visible after tapping Done")
             return
         }
 
-        // The Type picker row is a button. Its label format varies by iOS version:
-        // - iOS < 26: "Type, <selected value>" (SwiftUI Form Picker label)
-        // - iOS 26: may show as "Type" or "Type\n<selected value>"
-        // Try matching "Type," prefix first, then fall back to "Type" prefix.
-        let typeRowByComma = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Type,'")).firstMatch
-        let typeRowByPrefix = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Type'")).firstMatch
-        let typeRow: XCUIElement
-        if typeRowByComma.waitForExistence(timeout: 3) {
-            typeRow = typeRowByComma
-        } else if typeRowByPrefix.waitForExistence(timeout: 1) {
-            typeRow = typeRowByPrefix
-        } else {
-            XCTFail("Type picker row disappeared after selection")
+        // Verify the TypePicker row now shows the selected type name
+        let typePickerButton = app.buttons.matching(NSPredicate(format: "identifier == 'TypePicker'")).firstMatch
+        guard typePickerButton.waitForExistence(timeout: 3) else {
+            XCTFail("TypePicker button disappeared after type selection")
             return
         }
 
-        let typeRowLabel = typeRow.label
-        NSLog("[TypePickerUITests] Type picker row label after selection: '\(typeRowLabel)'")
+        let buttonLabel = typePickerButton.label
+        NSLog("[TypePickerUITests] TypePicker button label after selection: '\(buttonLabel)'")
 
-        // The label format is "Type, <selected value>" (SwiftUI Form Picker button label)
-        // or just "Type" in newer iOS versions — extract the displayed value.
-        let displayedValue: String
-        if typeRowLabel.contains(", ") {
-            displayedValue = typeRowLabel
-                .components(separatedBy: ", ")
-                .dropFirst()
-                .joined(separator: ", ")
-                .trimmingCharacters(in: .whitespaces)
-        } else {
-            // iOS 26+: the selected value may be shown as a separate static text sibling
-            // Fall back to just checking the selected type appears somewhere in the sheet
-            displayedValue = selectedTypeName  // assume it's correct if row is present
-        }
-        NSLog("[TypePickerUITests] Displayed value: '\(displayedValue)'")
-
-        // PRIMARY ASSERTION: displayed value must match what was selected
-        XCTAssertEqual(
-            displayedValue, selectedTypeName,
-            "Picker row shows '\(displayedValue)' but user selected '\(selectedTypeName)'. Bug: wrong project's type is displayed."
-        )
-
-        // SECONDARY ASSERTION: displayed value must be from this project's types (not a different project's type)
-        // If the bug is active, displayedValue will be a type from another project — NOT in typeOptions.
         XCTAssertTrue(
-            typeOptions.contains(displayedValue),
-            "'\(displayedValue)' is not in this project's type list \(typeOptions). This means a type from a DIFFERENT project is being displayed — the core bug."
+            buttonLabel.contains(selectedTypeName),
+            "TypePicker button should show '\(selectedTypeName)' but label is '\(buttonLabel)'"
         )
 
         app.navigationBars["New Task"].buttons["Cancel"].tap()
     }
 
-    /// Supplemental test: the type picker list must only contain this project's types.
-    /// Navigates to a project with types and verifies that types from OTHER projects
-    /// do NOT appear in the picker.
-    ///
+    /// Supplemental test: the type sheet must only contain this project's types.
     /// Uses `--create-test-data` to set up two projects with known, non-overlapping types.
     func testTypePickerShowsOnlyCurrentProjectTypes() throws {
         let app = launchAppWithTestData()
@@ -339,11 +244,10 @@ final class TypePickerUITests: XCTestCase {
             throw XCTSkip("Projects section not found")
         }
 
-        // Find "Test Project Alpha" by label
+        // Find "Test Project Alpha"
         let alphaPredicate = NSPredicate(format: "label CONTAINS[c] 'Test Project Alpha'")
         var alphaCell = app.buttons.matching(alphaPredicate).firstMatch
         if !alphaCell.waitForExistence(timeout: 3) {
-            // Scroll down to find it (test data accumulates across runs)
             for _ in 0..<8 {
                 app.swipeUp()
                 if alphaCell.waitForExistence(timeout: 1) { break }
@@ -360,38 +264,97 @@ final class TypePickerUITests: XCTestCase {
             throw XCTSkip("Could not open New Task sheet for Test Project Alpha")
         }
 
-        let typePickerRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Type'")).firstMatch
-        guard typePickerRow.waitForExistence(timeout: 2) else {
-            throw XCTSkip("No Type picker for Test Project Alpha — types may not have synced yet")
+        guard openTypeSheet(app: app) else {
+            throw XCTSkip("No TypePicker for Test Project Alpha — types may not have synced yet")
         }
 
-        typePickerRow.tap()
-        sleep(1)
-
         let allButtonLabels = app.buttons.allElementsBoundByIndex.map { $0.label }
-        NSLog("[TypePickerUITests] Picker buttons for Alpha: \(allButtonLabels)")
+        NSLog("[TypePickerUITests] Type sheet buttons for Alpha: \(allButtonLabels)")
 
-        // Alpha has "Alpha Bug" and "Alpha Feature"; Beta has "Beta Task" and "Beta Chore"
+        // Beta's types must NOT appear in Alpha's sheet
         let hasBetaTask = allButtonLabels.contains { $0.contains("Beta Task") }
         let hasBetaChore = allButtonLabels.contains { $0.contains("Beta Chore") }
 
-        XCTAssertFalse(hasBetaTask, "Beta Task (from Test Project Beta) must NOT appear in Alpha's type picker")
-        XCTAssertFalse(hasBetaChore, "Beta Chore (from Test Project Beta) must NOT appear in Alpha's type picker")
+        XCTAssertFalse(hasBetaTask, "Beta Task (from Test Project Beta) must NOT appear in Alpha's type sheet")
+        XCTAssertFalse(hasBetaChore, "Beta Chore (from Test Project Beta) must NOT appear in Alpha's type sheet")
 
         let hasAlphaBug = allButtonLabels.contains { $0.contains("Alpha Bug") }
         let hasAlphaFeature = allButtonLabels.contains { $0.contains("Alpha Feature") }
 
         if hasAlphaBug || hasAlphaFeature {
-            // Alpha's types are visible — verify no cross-project contamination
-            XCTAssertTrue(hasAlphaBug, "Alpha Bug should be in the type picker for Test Project Alpha")
-            XCTAssertTrue(hasAlphaFeature, "Alpha Feature should be in the type picker for Test Project Alpha")
+            XCTAssertTrue(hasAlphaBug, "Alpha Bug should be in the type sheet for Test Project Alpha")
+            XCTAssertTrue(hasAlphaFeature, "Alpha Feature should be in the type sheet for Test Project Alpha")
         } else {
-            NSLog("[TypePickerUITests] Alpha Bug/Feature not visible (may be scrolled or not yet synced) — skipping Alpha-specific assertions")
+            NSLog("[TypePickerUITests] Alpha types not visible (may be scrolled or not yet synced)")
         }
 
         // Dismiss
-        app.navigationBars["New Task"].tap()
+        _ = dismissTypeSheet(app: app)
+        app.navigationBars["New Task"].buttons["Cancel"].tap()
+    }
+
+    /// New test: two types can be selected simultaneously in the Create Task type sheet.
+    ///
+    /// Flow: Open New Task → tap TypePicker → select type1 → select type2 → Done →
+    ///       verify TypePicker row shows both type names.
+    func testCreateTaskWithMultipleTypes() throws {
+        let app = launchApp()
+
+        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) {
+            throw XCTSkip("No storage directory configured")
+        }
+
+        guard let typeNames = navigateToProjectWithTypes(app: app) else {
+            throw XCTSkip("No project with types found — add types to a project to enable this test")
+        }
+
+        guard typeNames.count >= 2 else {
+            throw XCTSkip("Need at least 2 types to test multi-selection — project only has \(typeNames.count)")
+        }
+
+        // Sheet is already open; select two types
+        let firstName = typeNames[0]
+        let secondName = typeNames[1]
+        NSLog("[TypePickerUITests] Selecting types: '\(firstName)' and '\(secondName)'")
+
+        let firstButton = app.buttons.matching(NSPredicate(format: "label == '\(firstName)'")).firstMatch
+        guard firstButton.waitForExistence(timeout: 2) else {
+            throw XCTSkip("Type button '\(firstName)' not found")
+        }
+        firstButton.tap()
         sleep(1)
+
+        let secondButton = app.buttons.matching(NSPredicate(format: "label == '\(secondName)'")).firstMatch
+        guard secondButton.waitForExistence(timeout: 2) else {
+            throw XCTSkip("Type button '\(secondName)' not found")
+        }
+        secondButton.tap()
+        sleep(1)
+
+        guard dismissTypeSheet(app: app) else {
+            XCTFail("New Task sheet should be visible after tapping Done")
+            return
+        }
+
+        // Verify the TypePicker row shows both selected type names
+        let typePickerButton = app.buttons.matching(NSPredicate(format: "identifier == 'TypePicker'")).firstMatch
+        guard typePickerButton.waitForExistence(timeout: 3) else {
+            XCTFail("TypePicker button disappeared after multi-type selection")
+            return
+        }
+
+        let buttonLabel = typePickerButton.label
+        NSLog("[TypePickerUITests] TypePicker button label after multi-select: '\(buttonLabel)'")
+
+        XCTAssertTrue(
+            buttonLabel.contains(firstName),
+            "TypePicker should show first type '\(firstName)' but label is '\(buttonLabel)'"
+        )
+        XCTAssertTrue(
+            buttonLabel.contains(secondName),
+            "TypePicker should show second type '\(secondName)' but label is '\(buttonLabel)'"
+        )
+
         app.navigationBars["New Task"].buttons["Cancel"].tap()
     }
 }
