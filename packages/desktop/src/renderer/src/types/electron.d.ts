@@ -1350,6 +1350,12 @@ declare global {
           color?: string | null;
           parentTaskId?: string | null;
         }) => Promise<TaskCache>;
+        /**
+         * Duplicate a task. Returns the newly created TaskCache.
+         * Title: "Copy of X" for normal tasks; strips "TEMPLATE: " prefix for template tasks.
+         * Relationships (blockers, discovered-from) are NOT copied.
+         */
+        duplicate: (taskId: string) => Promise<TaskCache>;
         get: (taskId: string) => Promise<TaskCache | null>;
         findByIdPrefix: (partialId: string, limit?: number) => Promise<TaskCache[]>;
         getBySlug: (

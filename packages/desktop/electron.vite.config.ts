@@ -157,7 +157,52 @@ export default defineConfig({
         // (its .node binary can't be bundled — would load via dlopen with the
         // wrong arch slice). All other transitives reached from the bundled
         // entries get inlined.
-        external: ['fsevents'],
+        //
+        // @napi-rs/canvas is a special case: pdfjs-dist/legacy/build/pdf.mjs is
+        // an ESM-only file that can't be require()'d, so Rollup bundles its
+        // content into the main chunk. That pulls in @napi-rs/canvas/js-binding.js
+        // whose platform-specific require() calls get hoisted to the top level by
+        // Rollup — causing the x64 binary to be dlopen()'d on arm64 machines
+        // (producing an arch-mismatch UnhandledPromiseRejectionWarning).
+        // Keeping @napi-rs/canvas and its platform packages external ensures
+        // Node resolves them from disk at runtime (where process.arch is checked
+        // correctly by js-binding.js) rather than at bundle-hoist time.
+        //
+        // NOTE: Must use an array (not a function) here. electron-vite's
+        // externalizeDepsPlugin uses mergeConfig which concatenates arrays but
+        // replaces functions — a function would override the plugin's deps list
+        // and un-externalize everything else (like pdfjs-dist).
+        //
+        // We externalize only the PLATFORM-SPECIFIC packages, not @napi-rs/canvas
+        // itself. The main package (index.js + js-binding.js) is intentionally
+        // bundled so it's inlined into the chunk and resolvable at runtime.
+        // The platform packages (@napi-rs/canvas-darwin-arm64 etc.) are direct
+        // dependencies of the desktop package, so they ARE installed and resolvable
+        // from node_modules at runtime. Keeping them external means CommonJS plugin
+        // does NOT hoist require('@napi-rs/canvas-darwin-x64') to the top level —
+        // it stays inside the if (process.arch === 'x64') branch where it belongs.
+        //
+        // @napi-rs/canvas (the main package, not platform-specific) must ALSO be a
+        // direct dependency in package.json (optionalDependencies). Even though its
+        // JS code is bundled inline, pdfjs-dist uses
+        //   process.getBuiltinModule("module").createRequire(__filename)("@napi-rs/canvas")
+        // at module initialization to load the canvas polyfills (DOMMatrix etc.).
+        // This is a pure Node.js runtime require that bypasses Rollup entirely — it
+        // resolves @napi-rs/canvas by walking up node_modules from the chunk path.
+        // If @napi-rs/canvas is not installed as a direct dep, this runtime require
+        // fails, DOMMatrix is never polyfilled, and pdfjs-dist crashes at the
+        // top-level `new DOMMatrix()` call.
+        external: [
+          'fsevents',
+          // @mongodb-js/zstd must be explicit: despite being in package.json
+          // dependencies (which externalizeDepsPlugin should handle), it slips
+          // through in Vite 6 SSR mode and gets bundled. When bundled, the
+          // @rollup/plugin-commonjs wraps its native binary in a getAugmentedNamespace
+          // ESM wrapper so zstd2.compress is undefined — causing promisify(zstd2.compress)
+          // to throw ERR_INVALID_ARG_TYPE at module init time.
+          '@mongodb-js/zstd',
+          /^@napi-rs\/canvas-/,
+        ],
         input: {
           // Use bootstrap as entry point to fix cwd issues on macOS Finder launch
           index: resolve(__dirname, 'src/main/bootstrap.ts'),

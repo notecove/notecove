@@ -394,6 +394,40 @@ Pin important tasks to keep them at the top of any list. Pinning works across al
 - **Kanban boards**: Pinned tasks float to the top within each column
 - **Cross-instance sync**: Pin state syncs across all devices via CRDT
 
+## Duplicating Tasks
+
+Right-click any task and select **Duplicate** to create an exact copy. The duplicate is placed as a sibling (same folder, project, and parent task).
+
+### Title Behavior
+
+- **Normal tasks**: The duplicate is titled `"Copy of <original title>"`. If the task already starts with "Copy of", no additional prefix is added.
+- **Template tasks**: If the original title starts with `TEMPLATE: `, that prefix is stripped and the remainder becomes the new title — without any "Copy of" prefix. This lets you maintain a template task and spin off clean copies.
+
+### What Is Copied
+
+| Field           | Behavior                                   |
+| --------------- | ------------------------------------------ |
+| Title           | "Copy of …" (or template prefix stripped)  |
+| State           | Copied from original                       |
+| Priority        | Copied from original                       |
+| Type            | Copied from original                       |
+| Parent task     | Copied (sibling of original)               |
+| Folder          | Copied (same folder)                       |
+| Description     | Copied (full rich-text content)            |
+| Pinned          | **Not copied** — duplicate starts unpinned |
+| Blockers        | **Not copied** — cleared                   |
+| Discovered-from | **Not copied** — cleared                   |
+
+After duplication, NoteCove navigates to the new task automatically.
+
+### Batch Duplicate
+
+With multiple tasks selected (see [Task Multiselect](#task-multiselect-desktop)), right-click and choose **"Duplicate N tasks"** to duplicate all at once.
+
+### Task Templates
+
+The `TEMPLATE: ` prefix is a lightweight templating convention. Name a task `TEMPLATE: Sprint Planning` and duplicate it each sprint — the copy is called `Sprint Planning`, ready to use without any renaming.
+
 ## Task Multiselect (Desktop)
 
 Select multiple tasks at once to perform batch operations.
@@ -413,6 +447,7 @@ Select multiple tasks at once to perform batch operations.
 
 Right-click on any selected task to see batch options:
 
+- **Duplicate N tasks**: Create copies of all selected tasks (see [Duplicating Tasks](#duplicating-tasks))
 - **Delete N tasks**: Permanently delete all selected tasks (with confirmation dialog)
 - **Move N tasks to...**: Move all selected tasks to a different folder
 

@@ -109,6 +109,7 @@ interface TaskContextMenuProps {
   selectedCount: number; // 0 for single task, >0 for multi-select
   onClose: () => void;
   onTogglePin: () => void;
+  onDuplicate?: () => void;
   onMoveTo: () => void;
   onMoveToProject: () => void;
   onDelete: () => void;
@@ -125,6 +126,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
   selectedCount,
   onClose,
   onTogglePin,
+  onDuplicate,
   onMoveTo,
   onMoveToProject,
   onDelete,
@@ -147,6 +149,11 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
             ? 'Unpin'
             : 'Pin'}
       </MenuItem>
+      {onDuplicate && (
+        <MenuItem onClick={onDuplicate}>
+          {selectedCount > 0 ? `Duplicate ${selectedCount} tasks` : 'Duplicate'}
+        </MenuItem>
+      )}
       <MenuItem onClick={onMoveTo}>
         {selectedCount > 0 ? `Move ${selectedCount} tasks to folder...` : 'Move to folder...'}
       </MenuItem>

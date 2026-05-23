@@ -74,9 +74,17 @@ Right-click a task → **Move to Project...**. NoteCove maps states and types by
 
 Right-click → **Pin** to keep a task at the top of any list or Kanban column. Pin state syncs across devices.
 
+## Duplicate a task
+
+Right-click → **Duplicate**. The copy is placed as a sibling with `"Copy of …"` prepended to the title. Description, state, priority, and type are all copied; blockers and pin state are not.
+
+## Use task templates
+
+Name any task with the `TEMPLATE: ` prefix (e.g. `TEMPLATE: Sprint Planning`). When you duplicate it, the prefix is stripped — the copy is named `Sprint Planning`, ready to use immediately. The original template stays in place for the next time.
+
 ## Multiselect (desktop)
 
 - `Cmd/Ctrl+Click` to toggle individual tasks into the selection
 - `Shift+Click` to select a range
-- Right-click the selection for batch operations: delete or move to folder
+- Right-click the selection for batch operations: duplicate, delete, or move to folder
 - Drag any selected task to a folder to move all selected tasks

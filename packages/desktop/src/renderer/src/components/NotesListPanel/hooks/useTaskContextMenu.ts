@@ -28,6 +28,11 @@ interface UseTaskContextMenuOptions {
   selectedTaskIds: Set<string>;
   /** Setter for selectedTaskIds */
   setSelectedTaskIds: React.Dispatch<React.SetStateAction<Set<string>>>;
+  /**
+   * Called with the first newly-created task ID after a successful duplicate.
+   * Used to navigate to the duplicate in the current panel.
+   */
+  onTaskSelect?: (taskId: string) => void;
 }
 
 interface TaskContextMenuState {
@@ -41,6 +46,7 @@ export function useTaskContextMenu({
   setError,
   selectedTaskIds,
   setSelectedTaskIds,
+  onTaskSelect,
 }: UseTaskContextMenuOptions) {
   // Task context menu state
   const [taskContextMenu, setTaskContextMenu] = useState<TaskContextMenuState | null>(null);
@@ -109,6 +115,38 @@ export function useTaskContextMenu({
         setError(err instanceof Error ? err.message : 'Failed to toggle pin');
       });
   }, [taskContextMenu, handleTaskContextMenuClose, setError, selectedTaskIds, setSelectedTaskIds]);
+
+  // Handle duplicate task from menu (supports batch for multi-select)
+  const handleDuplicateTaskFromMenu = useCallback(() => {
+    if (!taskContextMenu) return;
+
+    const { taskId } = taskContextMenu;
+    handleTaskContextMenuClose();
+
+    const taskIds = selectedTaskIds.size > 0 ? Array.from(selectedTaskIds) : [taskId];
+
+    Promise.all(taskIds.map((id) => window.electronAPI.task.duplicate(id)))
+      .then((newTasks) => {
+        console.log('[useTaskContextMenu] Task(s) duplicated:', taskIds);
+        // Navigate to the first duplicated task
+        const firstNew = newTasks[0];
+        if (firstNew) {
+          onTaskSelect?.(firstNew.id);
+        }
+        setSelectedTaskIds(new Set());
+      })
+      .catch((err: unknown) => {
+        console.error('[useTaskContextMenu] Failed to duplicate task(s):', err);
+        setError(err instanceof Error ? err.message : 'Failed to duplicate task(s)');
+      });
+  }, [
+    taskContextMenu,
+    handleTaskContextMenuClose,
+    selectedTaskIds,
+    setSelectedTaskIds,
+    onTaskSelect,
+    setError,
+  ]);
 
   // Handle delete task from menu
   const handleDeleteTaskFromMenu = useCallback(() => {
@@ -299,6 +337,9 @@ export function useTaskContextMenu({
 
     // Pin toggle
     handleTogglePinFromMenu,
+
+    // Duplicate
+    handleDuplicateTaskFromMenu,
 
     // Delete dialog
     taskDeleteDialogOpen,

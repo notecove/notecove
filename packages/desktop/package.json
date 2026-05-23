@@ -117,6 +117,7 @@
     "@img/sharp-linux-x64": "0.34.5",
     "@img/sharp-win32-ia32": "0.34.5",
     "@img/sharp-win32-x64": "0.34.5",
+    "@napi-rs/canvas": "0.1.100",
     "@napi-rs/canvas-darwin-arm64": "0.1.100",
     "@napi-rs/canvas-darwin-x64": "0.1.100",
     "@napi-rs/canvas-linux-arm64-gnu": "0.1.100",

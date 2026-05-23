@@ -674,6 +674,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleTaskContextMenu,
     handleTaskContextMenuClose,
     handleTogglePinFromMenu: handleToggleTaskPinFromMenu,
+    handleDuplicateTaskFromMenu,
     handleOpenInNewWindowFromTaskMenu,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
@@ -689,7 +690,17 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     taskToMoveToProject,
     handleMoveTaskToProjectFromMenu,
     handleCloseMoveToProjectDialog,
-  } = useTaskContextMenu({ tasks, setError, selectedTaskIds, setSelectedTaskIds });
+  } = useTaskContextMenu({
+    tasks,
+    setError,
+    selectedTaskIds,
+    setSelectedTaskIds,
+    onTaskSelect: (taskId: string) => {
+      onNoteSelect(null);
+      clearNoteSelection();
+      onTaskSelect?.(taskId);
+    },
+  });
 
   // Export progress dialog state
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
@@ -1525,6 +1536,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         selectedCount={selectedTaskIds.size}
         onClose={handleTaskContextMenuClose}
         onTogglePin={handleToggleTaskPinFromMenu}
+        onDuplicate={handleDuplicateTaskFromMenu}
         onMoveTo={() => void handleMoveTaskFromMenu()}
         onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}

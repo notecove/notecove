@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { dirname } from 'path';
+import { dirname, join } from 'path';
 import type { HandlerContext } from './types';
 import type {
   EntityId,
@@ -149,12 +149,36 @@ export async function withTaskCrdt(
   }
 }
 
+// =============================================================================
+// Task Duplicate Helpers
+// =============================================================================
+
+/**
+ * Compute the title for a duplicated task.
+ *
+ * Rules:
+ *   - If the original starts with "TEMPLATE: ", strip that prefix (template use case).
+ *   - If the result already starts with "Copy of ", return it as-is (no double-prefix).
+ *   - Otherwise, prepend "Copy of ".
+ */
+export function computeDuplicateTitle(originalTitle: string): string {
+  const TEMPLATE_PREFIX = 'TEMPLATE: ';
+  if (originalTitle.startsWith(TEMPLATE_PREFIX)) {
+    return originalTitle.slice(TEMPLATE_PREFIX.length);
+  }
+  if (originalTitle.startsWith('Copy of ')) {
+    return originalTitle;
+  }
+  return `Copy of ${originalTitle}`;
+}
+
 /**
  * Register all task IPC handlers
  */
 export function registerTaskHandlers(ctx: HandlerContext): void {
   // Task CRUD
   ipcMain.handle('task:create', handleCreateTask(ctx));
+  ipcMain.handle('task:duplicate', handleDuplicateTask(ctx));
   ipcMain.handle('task:get', handleGetTask(ctx));
   ipcMain.handle('task:getBySlug', handleGetTaskBySlug(ctx));
   ipcMain.handle('task:update', handleUpdateTask(ctx));
@@ -205,6 +229,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
  */
 export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:create');
+  ipcMain.removeHandler('task:duplicate');
   ipcMain.removeHandler('task:get');
   ipcMain.removeHandler('task:getBySlug');
   ipcMain.removeHandler('task:update');
@@ -292,6 +317,156 @@ function handleCreateTask(ctx: HandlerContext) {
     await broadcastSlugChanges(taskRepo, task.projectId, task.id, broadcastToAll);
 
     return task;
+  };
+}
+
+/**
+ * Duplicate an existing task.
+ *
+ * Creates a new task that is a copy of the source, placed as a sibling
+ * (same folder, project, and parent task). The CRDT content (description)
+ * is copied from the source via a filesystem copy, then metadata is
+ * re-initialized with the new task's identity.
+ *
+ * Title rules:
+ *   - "TEMPLATE: Foo" → "Foo"  (template use case: strip prefix)
+ *   - "Foo"           → "Copy of Foo"
+ *   - "Copy of Foo"   → "Copy of Foo"  (no double-prefix)
+ *
+ * Relationships (blockers, discovered-from) are NOT copied — the duplicate
+ * starts fresh. Board positions are also cleared.
+ */
+function handleDuplicateTask(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sourceTaskId: EntityId): Promise<TaskCache> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const taskRepo = getTaskRepo(ctx);
+
+    // 1. Load source task
+    const sourceTask = await taskRepo.getTask(sourceTaskId);
+    if (!sourceTask) {
+      throw new Error(`Task not found: ${sourceTaskId}`);
+    }
+
+    // 2. Compute title
+    const newTitle = computeDuplicateTitle(sourceTask.title);
+
+    // 3. Prepare new task creation (generates new ID, resolves position, validates project)
+    const input: CreateTaskInput = {
+      title: newTitle,
+      projectId: sourceTask.projectId,
+      stateId: sourceTask.stateId,
+      priority: sourceTask.priority,
+      typeIds: sourceTask.typeIds ?? [],
+      ...(sourceTask.folderId != null ? { folderId: sourceTask.folderId } : {}),
+      ...(sourceTask.typeId != null ? { typeId: sourceTask.typeId } : {}),
+      ...(sourceTask.parentTaskId != null ? { parentTaskId: sourceTask.parentTaskId } : {}),
+      ...(sourceTask.assigneeId != null ? { assigneeId: sourceTask.assigneeId } : {}),
+      // content deliberately omitted — description body comes from CRDT copy below
+    };
+    const prepared = await taskRepo.prepareTaskCreation(input);
+
+    // 4. Create task subdirectories on the filesystem
+    const sd = await ctx.database.getStorageDir(prepared.sdId);
+    if (sd) {
+      const fsAdapter = new NodeFileSystemAdapter();
+      const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+        id: sd.id,
+        path: sd.path,
+        label: sd.name,
+      });
+      await sdStructure.initializeTask(prepared.id);
+    }
+
+    // 5. Copy CRDT directory from source to new task to preserve description body.
+    //    We do a filesystem copy (same pattern as note:duplicate) rather than
+    //    Y.applyUpdate(), which is unsafe for multi-client documents.
+    const fsp = await import('fs/promises');
+    if (sd) {
+      const sourceSd = await ctx.database.getStorageDir(sourceTask.sdId);
+      if (sourceSd) {
+        const sourceCrdtDir = join(sourceSd.path, getShardedPath('tasks', sourceTaskId));
+        const destCrdtDir = join(sd.path, getShardedPath('tasks', prepared.id));
+        try {
+          await fsp.cp(sourceCrdtDir, destCrdtDir, { recursive: true });
+        } catch {
+          // Source CRDT dir may not exist for new tasks — proceed; metadata init below
+          // will create a fresh document.
+        }
+      }
+    }
+
+    // 6. Load new CRDT and re-initialize metadata (overlays correct identity on top of
+    //    the copied state — LWW semantics ensure new values win).
+    await crdtManager.loadNote(prepared.id, prepared.sdId, true);
+    const noteDoc = crdtManager.getNoteDoc(prepared.id);
+    if (noteDoc) {
+      const now = Date.now();
+      noteDoc.initializeNote({
+        id: prepared.id,
+        created: prepared.created,
+        modified: now,
+        sdId: prepared.sdId,
+        folderId: prepared.folderId,
+        deleted: false,
+        pinned: false,
+        isTask: true,
+        title: prepared.title,
+        projectId: prepared.projectId,
+        stateId: prepared.stateId,
+        priority: prepared.priority,
+        typeId: prepared.typeId,
+        typeIds: prepared.typeIds,
+        parentTaskId: prepared.parentTaskId,
+        boardPositions: null,
+        listPosition: prepared.listPosition,
+        folderListPosition: null,
+        assigneeId: prepared.assigneeId,
+      });
+    } else {
+      ctx.logger.error(`[Task:duplicate] Failed to get NoteDoc for ${prepared.id.substring(0, 8)}`);
+    }
+
+    try {
+      await crdtManager.unloadNote(prepared.id);
+    } catch (error) {
+      ctx.logger.error(
+        `[Task:duplicate] CRDT save failed for ${prepared.id.substring(0, 8)}`,
+        error instanceof Error ? error : undefined
+      );
+      throw new Error(
+        `Failed to save duplicated task CRDT: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
+      );
+    }
+
+    // 7. Write SQL record (CRDT is already on disk at this point)
+    const newTask = await taskRepo.insertPreparedTask(prepared);
+
+    // 8. Broadcast creation event
+    broadcastToAll('task.created', {
+      task: newTask,
+      projectId: newTask.projectId,
+      folderId: newTask.folderId,
+    });
+    emitLocalEvent(
+      ctx.eventBus,
+      'task.created',
+      { type: 'task', id: newTask.id, slug: newTask.slug?.full },
+      { title: newTask.title, projectId: newTask.projectId, folderId: newTask.folderId }
+    );
+
+    // 9. If this task has a parent, broadcast update for parent (childCount changed)
+    if (newTask.parentTaskId) {
+      const parentTask = await taskRepo.getTask(newTask.parentTaskId);
+      if (parentTask) {
+        broadcastToAll('task:updated', { task: parentTask });
+      }
+    }
+
+    // 10. Broadcast slug updates for other tasks in the project
+    await broadcastSlugChanges(taskRepo, newTask.projectId, newTask.id, broadcastToAll);
+
+    return newTask;
   };
 }
 

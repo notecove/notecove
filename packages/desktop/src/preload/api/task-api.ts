@@ -68,6 +68,16 @@ export const taskApi = {
   create: (input: CreateTaskInput): Promise<TaskCache> =>
     ipcRenderer.invoke('task:create', input) as Promise<TaskCache>,
 
+  /**
+   * Duplicate a task. Returns the newly created TaskCache.
+   *
+   * The duplicate is placed as a sibling (same folder, project, parent task).
+   * Title: "Copy of X" for normal tasks; strips "TEMPLATE: " prefix for template tasks.
+   * Relationships (blockers, discovered-from) are NOT copied.
+   */
+  duplicate: (taskId: EntityId): Promise<TaskCache> =>
+    ipcRenderer.invoke('task:duplicate', taskId) as Promise<TaskCache>,
+
   get: (taskId: EntityId): Promise<TaskCache | null> =>
     ipcRenderer.invoke('task:get', taskId) as Promise<TaskCache | null>,
 

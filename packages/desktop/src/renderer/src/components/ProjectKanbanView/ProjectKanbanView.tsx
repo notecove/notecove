@@ -134,6 +134,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     handleTaskContextMenuClose,
     handleTogglePinFromMenu,
     handleOpenInNewWindowFromTaskMenu,
+    handleDuplicateTaskFromMenu,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
     handleConfirmTaskDelete,
@@ -153,6 +154,9 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     setError,
     selectedTaskIds,
     setSelectedTaskIds,
+    onTaskSelect: (taskId: string) => {
+      onTaskSelect(taskId);
+    },
   });
 
   console.log(
@@ -731,6 +735,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         selectedCount={selectedTaskIds.size}
         onClose={handleTaskContextMenuClose}
         onTogglePin={handleTogglePinFromMenu}
+        onDuplicate={handleDuplicateTaskFromMenu}
         onMoveTo={() => void handleMoveTaskFromMenu()}
         onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}
