@@ -550,8 +550,6 @@ export function createMenu(deps: MenuDependencies): void {
           },
         },
         { type: 'separator' },
-        { role: 'reload' },
-        { role: 'forceReload' },
         { role: 'toggleDevTools' },
       ],
     },

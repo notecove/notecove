@@ -69,6 +69,24 @@ function findMenuItem(
   return undefined;
 }
 
+// Helper: find a menu item by role, searching recursively
+function findMenuItemByRole(
+  items: MenuItemConstructorOptions[],
+  role: MenuItemConstructorOptions['role']
+): MenuItemConstructorOptions | undefined {
+  for (const item of items) {
+    if (item.role === role) return item;
+    if (item.submenu && Array.isArray(item.submenu)) {
+      const found = findMenuItemByRole(
+        item.submenu as unknown as MenuItemConstructorOptions[],
+        role
+      );
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
 function makeDestroyedWindow(): {
   webContents: { send: jest.Mock };
   isDestroyed: jest.Mock;
@@ -189,5 +207,32 @@ describe('menu click handlers — destroyed mainWindow', () => {
       expect(focusedWindow.webContents.send).toHaveBeenCalledWith('menu:new-folder');
       expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('View menu — reload shortcut roles', () => {
+  beforeEach(() => {
+    capturedTemplate = [];
+    mockFocusedWindow = null;
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+    createMenu(makeBaseDeps());
+  });
+
+  it('does NOT include the reload role (Cmd+R must not trigger a page reload)', () => {
+    expect(findMenuItemByRole(capturedTemplate, 'reload')).toBeUndefined();
+  });
+
+  it('does NOT include the forceReload role (Shift+Cmd+R must not trigger a page reload)', () => {
+    expect(findMenuItemByRole(capturedTemplate, 'forceReload')).toBeUndefined();
+  });
+
+  it('still includes the toggleDevTools role', () => {
+    expect(findMenuItemByRole(capturedTemplate, 'toggleDevTools')).toBeDefined();
   });
 });
