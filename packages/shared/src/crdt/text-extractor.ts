@@ -6,8 +6,6 @@
  */
 
 import * as Y from 'yjs';
-import { TASK_LINK_PATTERN } from '../utils/task-link-patterns.js';
-import { LINK_PATTERN, NOTE_LINK_PATTERN } from '../utils/link-extractor.js';
 
 /**
  * Extract plain text from an XmlText node without formatting tags.
@@ -145,19 +143,12 @@ export function extractSnippet(text: string, maxLength = 200, skipTitle = true):
   // Join and truncate
   let content = nonEmptyLines.join('\n');
 
-  // Clean up task link syntax [[T:id|title]] -> title
-  const taskLinkRegex = new RegExp(TASK_LINK_PATTERN.source, 'gi');
-  content = content.replace(taskLinkRegex, (_match: string, _id: string, title: string) => title);
-
-  // Clean up note link syntax [[id|title]] -> title
-  const noteLinkRegex = new RegExp(LINK_PATTERN.source, 'gi');
-  content = content.replace(noteLinkRegex, (_match: string, _id: string, title: string) => title);
-
-  // Clean up [[N:id|title]] note link alias -> title
-  const noteLinkAliasRegex = new RegExp(NOTE_LINK_PATTERN.source, 'gi');
+  // Strip all link syntax [[prefix|title]] -> title.
+  // Matches any [[...|title]] pattern regardless of prefix (T:, N:, F:, bare ID,
+  // heading anchors, etc.) so that future link types are handled automatically.
   content = content.replace(
-    noteLinkAliasRegex,
-    (_match: string, _id: string, title: string) => title
+    /\[\[[^\]|]*\|([^\]]+(?:\][^\]]+)*)\]\]/gi,
+    (_match: string, title: string) => title
   );
 
   return content.substring(0, maxLength);

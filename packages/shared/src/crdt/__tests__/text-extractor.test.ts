@@ -439,6 +439,38 @@ describe('extractSnippet', () => {
     expect(snippet).toBe('Task A and Note B');
   });
 
+  it('should replace folder links [[F:id|path]] with path text', () => {
+    const text = 'Title\nSee [[F:ctw05knh008hm1b92cyevmd8az|Claude/my-feature]] here';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('See Claude/my-feature here');
+  });
+
+  it('should replace [[f:id|path]] folder links (lowercase prefix) with path text', () => {
+    const text = 'Title\nFiles in [[f:ctw05knh008hm1b92cyevmd8az|Work/Projects]]';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('Files in Work/Projects');
+  });
+
+  it('should replace note links with heading anchors [[id#h_abc|title]] with title text', () => {
+    const text =
+      'Title\nSee [[550e8400-e29b-41d4-a716-446655440000#h_ab1cd2ef|Section Title]] for more';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('See Section Title for more');
+  });
+
+  it('should replace same-note heading links [[#h_abc|title]] with title text', () => {
+    const text = 'Title\nJump to [[#h_ab1cd2ef|My Heading]] now';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('Jump to My Heading now');
+  });
+
+  it('should replace all link types in a mixed snippet', () => {
+    const text =
+      'Title\n[[T:7zjn42r72k7cgzy589m7jy7f7f|Task A]], [[550e8400-e29b-41d4-a716-446655440000|Note B]], [[N:01jf2b3c4d5e6f7g8h9i0j1k2m|Note C]], [[F:ctw05knh008hm1b92cyevmd8az|Folder D]]';
+    const snippet = extractSnippet(text, 200);
+    expect(snippet).toBe('Task A, Note B, Note C, Folder D');
+  });
+
   it('should not skip first line when skipTitle is false (task content)', () => {
     const text = '[[550e8400-e29b-41d4-a716-446655440000|Some Note]]';
     const snippet = extractSnippet(text, 200, false);
