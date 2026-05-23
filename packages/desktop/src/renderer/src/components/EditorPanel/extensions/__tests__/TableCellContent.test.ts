@@ -30,9 +30,7 @@ const mockElectronAPI = {
     }),
   },
 };
-(global as unknown as { window: { electronAPI: typeof mockElectronAPI } }).window = {
-  electronAPI: mockElectronAPI,
-};
+Object.assign(window, { electronAPI: mockElectronAPI });
 
 describe('Rich Text in Table Cells', () => {
   let editor: Editor;

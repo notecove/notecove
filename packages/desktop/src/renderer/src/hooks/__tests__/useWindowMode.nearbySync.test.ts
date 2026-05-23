@@ -29,17 +29,11 @@ function setUrlParams(params: Record<string, string>): void {
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
-  Object.defineProperty(window, 'location', {
-    writable: true,
-    value: new URL(url.toString()),
-  });
+  window.history.pushState(null, '', url.search || '/');
 }
 
 function clearUrlParams(): void {
-  Object.defineProperty(window, 'location', {
-    writable: true,
-    value: new URL('http://localhost/'),
-  });
+  window.history.pushState(null, '', '/');
 }
 
 describe('useWindowMode — nearbySync URL param', () => {

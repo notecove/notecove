@@ -262,7 +262,8 @@ describe('TaskLink Extension', () => {
 
       const widget = editor.view.dom.querySelector('.task-link') as HTMLElement;
       expect(widget.textContent).toContain('Active');
-      expect(widget.style.borderColor).toBe('#ff0000');
+      // jsdom normalizes inline color values to rgb(); accept either form
+      expect(['#ff0000', 'rgb(255, 0, 0)']).toContain(widget.style.borderColor);
     });
 
     it('should not update tasks with a different stateId', async () => {

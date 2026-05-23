@@ -7,9 +7,6 @@ import '@testing-library/jest-dom';
 import { NoteDragLayer } from '../NoteDragLayer';
 import * as reactDnd from 'react-dnd';
 
-// Mock react-dnd
-jest.mock('react-dnd');
-
 describe('NoteDragLayer', () => {
   beforeEach(() => {
     jest.clearAllMocks();

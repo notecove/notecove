@@ -2,7 +2,7 @@
  * KanbanBoard Component Tests
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -713,12 +713,11 @@ describe('KanbanBoard', () => {
         </DndWrapper>
       );
 
-      // Wait for async tag load
-      await screen.findByText('Urgent Task');
-
-      // Column counts: "Urgent" = 1, "All Others" = 1
-      const counts = screen.getAllByText(/^[0-2]$/);
-      expect(counts.map((c) => c.textContent)).toEqual(['1', '1']);
+      // Wait for async tag load and column counts to stabilize
+      await waitFor(() => {
+        const counts = screen.getAllByText(/^[0-2]$/);
+        expect(counts.map((c) => c.textContent)).toEqual(['1', '1']);
+      });
     });
   });
 

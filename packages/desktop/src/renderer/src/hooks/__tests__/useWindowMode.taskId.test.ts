@@ -31,17 +31,11 @@ Object.defineProperty(window, 'electronAPI', {
 function setUrlParam(name: string, value: string): void {
   const url = new URL(window.location.href);
   url.searchParams.set(name, value);
-  Object.defineProperty(window, 'location', {
-    writable: true,
-    value: new URL(url.toString()),
-  });
+  window.history.pushState(null, '', url.search || '/');
 }
 
 function clearUrlParams(): void {
-  Object.defineProperty(window, 'location', {
-    writable: true,
-    value: new URL('http://localhost/'),
-  });
+  window.history.pushState(null, '', '/');
 }
 
 describe('useWindowMode — taskId URL param', () => {

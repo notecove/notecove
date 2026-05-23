@@ -18,9 +18,9 @@ export const useDrop = (): [
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (el: any) => void,
 ] => [{ isOver: false, canDrop: false }, () => {}];
-export const useDragLayer = () => ({
+export const useDragLayer = jest.fn(() => ({
   item: null,
   itemType: null,
   currentOffset: null,
   isDragging: false,
-});
+}));

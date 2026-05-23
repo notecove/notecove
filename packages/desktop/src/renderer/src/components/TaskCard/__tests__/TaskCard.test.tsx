@@ -173,8 +173,8 @@ describe('TaskCard', () => {
     render(<TaskCard task={task} selected />);
 
     const container = screen.getByTestId(`task-card-${task.id}`);
-    // Should have primary.main border color when selected
-    expect(container).toHaveStyle('border-color: #1976d2');
+    // Should have primary.main border color when selected (check top border; jsdom reports border-color as 4-side longhand)
+    expect(container).toHaveStyle('border-top-color: #1976d2');
   });
 
   it('renders slug in monospace font', () => {

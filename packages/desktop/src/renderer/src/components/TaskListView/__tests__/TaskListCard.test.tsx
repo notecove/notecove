@@ -157,7 +157,7 @@ describe('TaskListCard', () => {
   it('applies selected styling when selected', () => {
     render(<TaskListCard {...defaultProps} isSelected={true} />);
     const container = screen.getByTestId('task-card');
-    expect(container).toHaveStyle('border-color: #1976d2');
+    expect(container).toHaveStyle('border-top-color: #1976d2');
   });
 
   it('applies reduced opacity for completed tasks', () => {

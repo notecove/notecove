@@ -981,21 +981,7 @@ describe('App', () => {
 
     it('should load panel sizes from windowState when available', async () => {
       // Mock URL with windowId parameter
-      const originalLocation = window.location;
-      Object.defineProperty(window, 'location', {
-        value: {
-          href: originalLocation.href,
-          origin: originalLocation.origin,
-          protocol: originalLocation.protocol,
-          host: originalLocation.host,
-          hostname: originalLocation.hostname,
-          port: originalLocation.port,
-          pathname: originalLocation.pathname,
-          search: '?windowId=test-window-123',
-          hash: '',
-        },
-        writable: true,
-      });
+      window.history.pushState(null, '', '?windowId=test-window-123');
 
       // Set up windowState to return saved panel layout
       mockElectronAPI.windowState.getSavedState.mockResolvedValue({
@@ -1015,21 +1001,12 @@ describe('App', () => {
       });
 
       // Restore location
-      Object.defineProperty(window, 'location', {
-        value: originalLocation,
-        writable: true,
-      });
+      window.history.pushState(null, '', '/');
     });
 
     it('should render with default sizes when no windowId is present', async () => {
       // Ensure no windowId in URL
-      Object.defineProperty(window, 'location', {
-        value: {
-          search: '',
-          hash: '',
-        },
-        writable: true,
-      });
+      window.history.pushState(null, '', '/');
 
       const { container } = render(<App />);
 
@@ -1363,21 +1340,7 @@ describe('App', () => {
       window.close = mockClose;
 
       // Set up URL with minimal=true parameter
-      const originalLocation = window.location;
-      Object.defineProperty(window, 'location', {
-        value: {
-          href: originalLocation.href,
-          origin: originalLocation.origin,
-          protocol: originalLocation.protocol,
-          host: originalLocation.host,
-          hostname: originalLocation.hostname,
-          port: originalLocation.port,
-          pathname: originalLocation.pathname,
-          hash: originalLocation.hash,
-          search: '?minimal=true&noteId=minimal-note',
-        },
-        writable: true,
-      });
+      window.history.pushState(null, '', '?minimal=true&noteId=minimal-note');
 
       // Capture ALL note.onDeleted callbacks
       const noteDeletedCallbacks: ((noteId: string) => void)[] = [];
@@ -1426,10 +1389,7 @@ describe('App', () => {
 
       // Restore
       window.close = originalClose;
-      Object.defineProperty(window, 'location', {
-        value: originalLocation,
-        writable: true,
-      });
+      window.history.pushState(null, '', '/');
     });
 
     it('should not auto-select when deleted note is not the selected note', async () => {
@@ -1553,21 +1513,7 @@ describe('App', () => {
 
     it('should NOT set note title in document.title when in project window mode', async () => {
       // Set up URL for project window mode (state-based: URL parsing useEffect sets projectWindowMode)
-      const originalLocation = window.location;
-      Object.defineProperty(window, 'location', {
-        value: {
-          href: originalLocation.href,
-          origin: originalLocation.origin,
-          protocol: originalLocation.protocol,
-          host: originalLocation.host,
-          hostname: originalLocation.hostname,
-          port: originalLocation.port,
-          pathname: originalLocation.pathname,
-          search: '?projectWindow=project-123',
-          hash: '',
-        },
-        writable: true,
-      });
+      window.history.pushState(null, '', '?projectWindow=project-123');
 
       // Mock a saved note ID that should NOT be loaded in project window mode
       mockElectronAPI.appState.get.mockImplementation((key: string) => {
@@ -1601,29 +1547,12 @@ describe('App', () => {
       expect(document.title).not.toContain('socials');
 
       // Restore location
-      Object.defineProperty(window, 'location', {
-        value: originalLocation,
-        writable: true,
-      });
+      window.history.pushState(null, '', '/');
     });
 
     it('should set document.title with project name when in project window mode', async () => {
       // Set up URL for project window mode
-      const originalLocation = window.location;
-      Object.defineProperty(window, 'location', {
-        value: {
-          href: originalLocation.href,
-          origin: originalLocation.origin,
-          protocol: originalLocation.protocol,
-          host: originalLocation.host,
-          hostname: originalLocation.hostname,
-          port: originalLocation.port,
-          pathname: originalLocation.pathname,
-          search: '?projectWindow=project-123',
-          hash: '',
-        },
-        writable: true,
-      });
+      window.history.pushState(null, '', '?projectWindow=project-123');
 
       // Mock project data
       mockElectronAPI.project.get.mockResolvedValue({
@@ -1653,29 +1582,12 @@ describe('App', () => {
       });
 
       // Restore location
-      Object.defineProperty(window, 'location', {
-        value: originalLocation,
-        writable: true,
-      });
+      window.history.pushState(null, '', '/');
     });
 
     it('should include DEV prefix in project window title for dev builds', async () => {
       // Set up URL for project window mode
-      const originalLocation = window.location;
-      Object.defineProperty(window, 'location', {
-        value: {
-          href: originalLocation.href,
-          origin: originalLocation.origin,
-          protocol: originalLocation.protocol,
-          host: originalLocation.host,
-          hostname: originalLocation.hostname,
-          port: originalLocation.port,
-          pathname: originalLocation.pathname,
-          search: '?projectWindow=project-123',
-          hash: '',
-        },
-        writable: true,
-      });
+      window.history.pushState(null, '', '?projectWindow=project-123');
 
       // Mock project data
       mockElectronAPI.project.get.mockResolvedValue({
@@ -1705,10 +1617,7 @@ describe('App', () => {
       });
 
       // Restore location
-      Object.defineProperty(window, 'location', {
-        value: originalLocation,
-        writable: true,
-      });
+      window.history.pushState(null, '', '/');
     });
   });
 
@@ -1718,21 +1627,7 @@ describe('App', () => {
     });
 
     it('uses light theme for PrintPreviewWindow even when app is in dark mode', async () => {
-      const originalLocation = window.location;
-      Object.defineProperty(window, 'location', {
-        value: {
-          href: originalLocation.href,
-          origin: originalLocation.origin,
-          protocol: originalLocation.protocol,
-          host: originalLocation.host,
-          hostname: originalLocation.hostname,
-          port: originalLocation.port,
-          pathname: originalLocation.pathname,
-          search: '?printPreview=true&noteId=test-print-note-id',
-          hash: '',
-        },
-        writable: true,
-      });
+      window.history.pushState(null, '', '?printPreview=true&noteId=test-print-note-id');
 
       // Simulate dark mode active
       mockElectronAPI.appState.get.mockImplementation((key: string) => {
@@ -1758,10 +1653,7 @@ describe('App', () => {
         expect(lastPrintPreviewThemeMode).toBe('light');
       });
 
-      Object.defineProperty(window, 'location', {
-        value: originalLocation,
-        writable: true,
-      });
+      window.history.pushState(null, '', '/');
     });
   });
 

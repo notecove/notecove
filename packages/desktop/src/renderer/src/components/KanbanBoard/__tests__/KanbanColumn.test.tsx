@@ -237,7 +237,7 @@ describe('KanbanColumn', () => {
 
     // Multi-selected task should show as selected (highlighted border)
     const selectedCard = screen.getByTestId(`task-card-${MOCK_UUIDS.task1}`);
-    expect(selectedCard).toHaveStyle('border-color: #1976d2');
+    expect(selectedCard).toHaveStyle('border-top-color: #1976d2');
   });
 
   it('restores task list scrollTop after drag-and-drop', () => {
@@ -290,7 +290,7 @@ describe('KanbanColumn', () => {
 
     // The selected task card should have selected styling
     const selectedCard = screen.getByTestId(`task-card-${MOCK_UUIDS.task1}`);
-    expect(selectedCard).toHaveStyle('border-color: #1976d2');
+    expect(selectedCard).toHaveStyle('border-top-color: #1976d2');
   });
 });
 
