@@ -11141,36 +11141,6 @@ ${err2.toString()}`);
     return text2;
   }
 
-  // src/utils/task-link-patterns.ts
-  var TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|([^\]]+(?:\][^\]]+)*)\]\]/g;
-
-  // src/utils/link-extractor.ts
-  var ID_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})";
-  var HEADING_PATTERN = "h_[A-Za-z0-9_-]{8}";
-  var TITLE_PATTERN = "[^\\]]+(?:\\][^\\]])*";
-  var LINK_PATTERN = new RegExp(
-    `\\[\\[(?<![Tt]:)(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
-    "gi"
-  );
-  var LINK_WITH_HEADING_PATTERN = new RegExp(
-    `\\[\\[(?:(${ID_PATTERN}))?(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`,
-    "gi"
-  );
-  var NOTE_LINK_PATTERN = new RegExp(
-    `\\[\\[[Nn]:(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
-    "gi"
-  );
-  var NEAR_MISS_ID_PATTERN_NO_DASH = "([A-Za-z0-9_]{1,21}|[A-Za-z0-9_]{23,25}|[A-Za-z0-9_]{27,})";
-  var NEAR_MISS_ID_PATTERN_WITH_DASH = "([A-Za-z0-9_-]{1,21}|[A-Za-z0-9_-]{23,25}|[A-Za-z0-9_-]{27,})";
-  var LINK_NEAR_MISS_PATTERN = new RegExp(
-    `\\[\\[(?<![TtNn]:)${NEAR_MISS_ID_PATTERN_NO_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
-    "gi"
-  );
-  var NOTE_LINK_NEAR_MISS_PATTERN = new RegExp(
-    `\\[\\[[Nn]:${NEAR_MISS_ID_PATTERN_WITH_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
-    "gi"
-  );
-
   // src/crdt/text-extractor.ts
   function extractPlainTextFromXmlText2(xmlText) {
     const delta = xmlText.toDelta();
@@ -11240,14 +11210,9 @@ ${err2.toString()}`);
     const contentLines = skipTitle ? lines.slice(1) : lines;
     const nonEmptyLines = contentLines.filter((line) => line.trim().length > 0);
     let content = nonEmptyLines.join("\n");
-    const taskLinkRegex = new RegExp(TASK_LINK_PATTERN.source, "gi");
-    content = content.replace(taskLinkRegex, (_match, _id, title) => title);
-    const noteLinkRegex = new RegExp(LINK_PATTERN.source, "gi");
-    content = content.replace(noteLinkRegex, (_match, _id, title) => title);
-    const noteLinkAliasRegex = new RegExp(NOTE_LINK_PATTERN.source, "gi");
     content = content.replace(
-      noteLinkAliasRegex,
-      (_match, _id, title) => title
+      /\[\[[^\]|]*\|([^\]]+(?:\][^\]]+)*)\]\]/gi,
+      (_match, title) => title
     );
     return content.substring(0, maxLength);
   }
@@ -13767,6 +13732,33 @@ ${err2.toString()}`);
     openProjectsDocs.delete(sdId);
     projectsVectorClocks.delete(sdId);
   }
+
+  // src/utils/link-extractor.ts
+  var ID_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})";
+  var HEADING_PATTERN = "h_[A-Za-z0-9_-]{8}";
+  var TITLE_PATTERN = "[^\\]]+(?:\\][^\\]])*";
+  var LINK_PATTERN = new RegExp(
+    `\\[\\[(?<![Tt]:)(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
+  var LINK_WITH_HEADING_PATTERN = new RegExp(
+    `\\[\\[(?:(${ID_PATTERN}))?(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
+  var NOTE_LINK_PATTERN = new RegExp(
+    `\\[\\[[Nn]:(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
+  var NEAR_MISS_ID_PATTERN_NO_DASH = "([A-Za-z0-9_]{1,21}|[A-Za-z0-9_]{23,25}|[A-Za-z0-9_]{27,})";
+  var NEAR_MISS_ID_PATTERN_WITH_DASH = "([A-Za-z0-9_-]{1,21}|[A-Za-z0-9_-]{23,25}|[A-Za-z0-9_-]{27,})";
+  var LINK_NEAR_MISS_PATTERN = new RegExp(
+    `\\[\\[(?<![TtNn]:)${NEAR_MISS_ID_PATTERN_NO_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
+  var NOTE_LINK_NEAR_MISS_PATTERN = new RegExp(
+    `\\[\\[[Nn]:${NEAR_MISS_ID_PATTERN_WITH_DASH}\\|(${TITLE_PATTERN})\\]\\]`,
+    "gi"
+  );
 
   // src/utils/task-slug.ts
   var MIN_UNIQUE_PREFIX_LENGTH = 3;
