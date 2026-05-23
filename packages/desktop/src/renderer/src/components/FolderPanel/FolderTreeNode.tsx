@@ -25,7 +25,7 @@ export interface FolderTreeNodeProps {
   node: NodeModel;
   depth: number;
   isDropTarget: boolean;
-  handleRef: React.RefObject<HTMLDivElement>;
+  handleRef: React.RefObject<HTMLDivElement | null>;
   onToggle: () => void;
   // State from parent
   selectedFolderId?: string | null | undefined;
