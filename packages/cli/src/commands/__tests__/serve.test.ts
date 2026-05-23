@@ -5,11 +5,13 @@
  * - Print-only mode (no --ssh): generates correct SSH command, registry JSON, and init instructions
  * - SSH-automated mode (--ssh): spawns correct SSH process, handles platform detection, cleanup
  */
+import * as childProcess from 'child_process';
 import * as instanceRegistry from '@notecove/shared/constants/instance-registry';
 import * as utils from '../../utils/index';
 import {
   buildRegistryJson,
   buildSSHArgs,
+  checkAutosshAvailable,
   getRemotePaths,
   parseSSHOpts,
   getRemoteConfigPath,
@@ -21,6 +23,11 @@ import {
   parseSetupOutput,
   serveCommand,
 } from '../serve';
+
+jest.mock('child_process', () => ({
+  ...jest.requireActual<typeof childProcess>('child_process'),
+  spawnSync: jest.fn(),
+}));
 
 jest.mock('@notecove/shared/constants/instance-registry', () => ({
   listInstances: jest.fn(),
@@ -247,6 +254,33 @@ describe('buildSSHArgs', () => {
     // host is second-to-last, remote shell command is last
     expect(args[args.length - 2]).toBe('user@remotehost');
   });
+
+  it('includes -o ServerAliveInterval=30 for keepalive detection', () => {
+    const args = buildSSHArgs({
+      sshHost: 'user@remotehost',
+      localSocket,
+      remoteSocket,
+      regDir,
+      regFile,
+      registryJsonTemplate: '{"pid":%s}',
+      extraSSHOpts: [],
+    });
+    expect(args).toContain('-o');
+    expect(args).toContain('ServerAliveInterval=30');
+  });
+
+  it('includes -o ServerAliveCountMax=3 for keepalive detection', () => {
+    const args = buildSSHArgs({
+      sshHost: 'user@remotehost',
+      localSocket,
+      remoteSocket,
+      regDir,
+      regFile,
+      registryJsonTemplate: '{"pid":%s}',
+      extraSSHOpts: [],
+    });
+    expect(args).toContain('ServerAliveCountMax=3');
+  });
 });
 
 // ─── parseSSHOpts ──────────────────────────────────────────────────────────
@@ -269,6 +303,41 @@ describe('parseSSHOpts', () => {
       '-o',
       'StrictHostKeyChecking no',
     ]);
+  });
+});
+
+// ─── checkAutosshAvailable ────────────────────────────────────────────────
+
+describe('checkAutosshAvailable', () => {
+  const mockSpawnSync = childProcess.spawnSync as jest.Mock;
+
+  beforeEach(() => {
+    mockSpawnSync.mockClear();
+  });
+
+  it('returns true when autossh is on PATH (spawnSync exit status 0)', () => {
+    mockSpawnSync.mockReturnValue({ status: 0 });
+    expect(checkAutosshAvailable()).toBe(true);
+  });
+
+  it('returns false when autossh is not on PATH (spawnSync exit status 1)', () => {
+    mockSpawnSync.mockReturnValue({ status: 1 });
+    expect(checkAutosshAvailable()).toBe(false);
+  });
+
+  it('returns false when spawnSync errors (e.g., which not found)', () => {
+    mockSpawnSync.mockReturnValue({ status: null, error: new Error('ENOENT') });
+    expect(checkAutosshAvailable()).toBe(false);
+  });
+
+  it('calls spawnSync with which and autossh', () => {
+    mockSpawnSync.mockReturnValue({ status: 0 });
+    checkAutosshAvailable();
+    expect(mockSpawnSync).toHaveBeenCalledWith(
+      'which',
+      ['autossh'],
+      expect.objectContaining({ stdio: 'ignore' })
+    );
   });
 });
 
@@ -523,6 +592,16 @@ describe('serveCommand flag wiring', () => {
   it('--tasks-project help text clarifies restriction semantics', () => {
     const opt = serveCommand.options.find((o) => o.long === '--tasks-project');
     expect(opt?.description).toMatch(/restrict/i);
+  });
+
+  it('has --reconnect-attempts option to limit reconnect loops', () => {
+    const optNames = serveCommand.options.map((o) => o.long);
+    expect(optNames).toContain('--reconnect-attempts');
+  });
+
+  it('--reconnect-attempts default is 0 (infinite)', () => {
+    const opt = serveCommand.options.find((o) => o.long === '--reconnect-attempts');
+    expect(opt?.defaultValue).toBe(0);
   });
 });
 

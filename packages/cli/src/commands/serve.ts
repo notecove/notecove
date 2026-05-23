@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { mkdtempSync, rmSync, readFileSync } from 'fs';
 import os from 'os';
 import path from 'path';
@@ -106,7 +106,17 @@ export function buildSSHArgs(opts: SSHArgsOptions): string[] {
     `exec tail -f /dev/null`,
   ].join('; ');
 
-  return [...extraSSHOpts, '-R', `${remoteSocket}:${localSocket}`, sshHost, remoteCmd];
+  return [
+    ...extraSSHOpts,
+    '-o',
+    'ServerAliveInterval=30',
+    '-o',
+    'ServerAliveCountMax=3',
+    '-R',
+    `${remoteSocket}:${localSocket}`,
+    sshHost,
+    remoteCmd,
+  ];
 }
 
 /**
@@ -137,6 +147,15 @@ export function parseSSHOpts(opts: string | undefined): string[] {
   }
   if (current.length > 0) tokens.push(current);
   return tokens;
+}
+
+/**
+ * Returns true if `autossh` is available on PATH.
+ * Synchronous — `which` is a fast probe and doesn't warrant async machinery.
+ */
+export function checkAutosshAvailable(): boolean {
+  const result = spawnSync('which', ['autossh'], { stdio: 'ignore' });
+  return result.status === 0;
 }
 
 // ─── Auth-copy helpers (exported for testing) ─────────────────────────────
@@ -523,7 +542,13 @@ async function runPrintOnly(auth?: AuthOptions): Promise<void> {
 
 async function runSSHMode(
   sshHost: string,
-  options: { sshOpts?: string; installCli?: boolean; force?: boolean; auth?: AuthOptions }
+  options: {
+    sshOpts?: string;
+    installCli?: boolean;
+    force?: boolean;
+    auth?: AuthOptions;
+    reconnectAttempts?: number;
+  }
 ): Promise<void> {
   const { config } = getConfigOrFail();
   const instance = await findLocalInstance(config.profileId);
@@ -591,6 +616,12 @@ async function runSSHMode(
   const remoteConfigPath = options.auth ? getRemoteConfigPath(homeDir) : undefined;
 
   const registryJsonTemplate = buildRegistryJson(instance, remote.socketPath);
+
+  // autossh manages its own reconnection — strip ControlMaster opts so a stale
+  // local socket doesn't interfere with autossh's reconnect attempts.
+  const hasAutossh = checkAutosshAvailable();
+  const tunnelExtraOpts = hasAutossh ? userSSHOpts : extraSSHOpts;
+
   const sshArgs = buildSSHArgs({
     sshHost,
     localSocket: instance.socketPath,
@@ -598,14 +629,26 @@ async function runSSHMode(
     regDir: remote.registryDir,
     regFile: remote.registryFile,
     registryJsonTemplate,
-    extraSSHOpts,
+    extraSSHOpts: tunnelExtraOpts,
   });
 
+  const spawnTunnel = (): ReturnType<typeof spawn> => {
+    if (hasAutossh) {
+      return spawn('autossh', ['-M', '0', ...sshArgs], {
+        stdio: ['ignore', 'ignore', 'inherit'],
+        env: { ...process.env, AUTOSSH_GATETIME: '0' },
+      });
+    }
+    return spawn('ssh', sshArgs, { stdio: ['ignore', 'ignore', 'inherit'] });
+  };
+
   console.log(chalk.green(`\nConnecting to ${sshHost} (${platform})...`));
+  if (hasAutossh) console.log(chalk.dim('(using autossh for automatic reconnection)'));
 
-  const sshProc = spawn('ssh', sshArgs, { stdio: ['ignore', 'ignore', 'inherit'] });
+  let currentProc = spawnTunnel();
 
-  // Give SSH a moment to establish the connection and write the registry
+  // Give the tunnel a moment to establish the connection and write the registry.
+  // Exit immediately if it dies before the window elapses.
   await new Promise<void>((resolve, reject) => {
     let settled = false;
     const timer = setTimeout(() => {
@@ -613,7 +656,7 @@ async function runSSHMode(
       resolve();
     }, 2000);
 
-    sshProc.on('error', (err) => {
+    currentProc.on('error', (err) => {
       if (!settled) {
         clearTimeout(timer);
         settled = true;
@@ -621,7 +664,7 @@ async function runSSHMode(
       }
     });
 
-    sshProc.on('close', (code) => {
+    currentProc.on('close', (code) => {
       if (!settled) {
         clearTimeout(timer);
         settled = true;
@@ -652,61 +695,114 @@ async function runSSHMode(
 
   console.log(chalk.dim('\nPress Ctrl+C to stop the tunnel.\n'));
 
-  // Stay alive until interrupted
-  await new Promise<void>((resolve) => {
-    const cleanup = async () => {
-      console.log(chalk.dim('\nShutting down tunnel...'));
-      sshProc.kill('SIGTERM');
+  // ── Keep alive ─────────────────────────────────────────────────────────────
 
-      // Best-effort: remove registry file on remote
+  let stopping = false;
+  let abortReconnectDelay: (() => void) | null = null;
+
+  const sigintHandler = () => {
+    stopping = true;
+    currentProc.kill('SIGTERM');
+    abortReconnectDelay?.();
+  };
+  process.once('SIGINT', sigintHandler);
+  process.once('SIGTERM', sigintHandler);
+
+  const doRemoteCleanup = async () => {
+    console.log(chalk.dim('\nShutting down tunnel...'));
+
+    // Best-effort: remove registry file on remote
+    try {
+      const rmProc = spawn('ssh', [...extraSSHOpts, sshHost, `rm -f '${remote.registryFile}'`], {
+        stdio: 'ignore',
+      });
+      await new Promise<void>((res) => rmProc.on('close', () => res()));
+    } catch {
+      // ignore
+    }
+
+    // Best-effort: restore auth config backup on remote
+    if (remoteConfigPath) {
       try {
-        const rmProc = spawn('ssh', [...extraSSHOpts, sshHost, `rm -f '${remote.registryFile}'`], {
+        const cleanupCmd = buildConfigCleanupCommand(remoteConfigPath);
+        const cleanProc = spawn('ssh', [...extraSSHOpts, sshHost, cleanupCmd], {
           stdio: 'ignore',
         });
-        await new Promise<void>((res) => rmProc.on('close', () => res()));
-      } catch {
-        // ignore cleanup errors
-      }
-
-      // Best-effort: clean up auth config on remote (restore backup if it existed)
-      if (remoteConfigPath) {
-        try {
-          const cleanupCmd = buildConfigCleanupCommand(remoteConfigPath);
-          const cleanProc = spawn('ssh', [...extraSSHOpts, sshHost, cleanupCmd], {
-            stdio: 'ignore',
-          });
-          await new Promise<void>((res) => cleanProc.on('close', () => res()));
-        } catch {
-          // ignore cleanup errors
-        }
-      }
-
-      // Close the ControlMaster connection and remove its temp directory
-      try {
-        const exitProc = spawn('ssh', [...userSSHOpts, '-S', cmSocket, '-O', 'exit', sshHost], {
-          stdio: 'ignore',
-        });
-        await new Promise<void>((res) => exitProc.on('close', () => res()));
-      } catch {
-        // ignore cleanup errors
-      }
-      try {
-        rmSync(cmDir, { recursive: true, force: true });
+        await new Promise<void>((res) => cleanProc.on('close', () => res()));
       } catch {
         // ignore
       }
+    }
 
-      resolve();
-    };
+    // Close ControlMaster and remove its temp directory
+    try {
+      const exitProc = spawn('ssh', [...userSSHOpts, '-S', cmSocket, '-O', 'exit', sshHost], {
+        stdio: 'ignore',
+      });
+      await new Promise<void>((res) => exitProc.on('close', () => res()));
+    } catch {
+      // ignore
+    }
+    try {
+      rmSync(cmDir, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  };
 
-    process.once('SIGINT', () => void cleanup());
-    process.once('SIGTERM', () => void cleanup());
-
-    sshProc.on('close', () => {
-      console.log(chalk.yellow('\nSSH connection closed.'));
-      resolve();
+  if (hasAutossh) {
+    // autossh handles reconnection internally — wait for exit or Ctrl+C
+    await new Promise<void>((resolve) => {
+      currentProc.on('close', () => {
+        if (!stopping) console.log(chalk.yellow('\nautossh exited.'));
+        resolve();
+      });
     });
-  });
+  } else {
+    // JS reconnect loop
+    const maxAttempts = options.reconnectAttempts ?? 0;
+    let reconnectCount = 0;
+
+    while (!stopping) {
+      await new Promise<void>((resolve) => {
+        currentProc.on('close', resolve);
+      });
+
+      if (stopping) break;
+
+      reconnectCount++;
+      if (maxAttempts > 0 && reconnectCount > maxAttempts) {
+        console.log(
+          chalk.red(
+            `\n[notecove serve] Max reconnect attempts (${maxAttempts}) reached. Giving up.`
+          )
+        );
+        break;
+      }
+
+      console.log(chalk.yellow('[notecove serve] tunnel dropped — reconnecting...'));
+
+      // 2s delay before respawning; Ctrl+C aborts it immediately
+      await new Promise<void>((res) => {
+        const timer = setTimeout(res, 2000);
+        abortReconnectDelay = () => {
+          clearTimeout(timer);
+          res();
+        };
+      });
+      abortReconnectDelay = null;
+
+      if (stopping) break;
+
+      currentProc = spawnTunnel();
+    }
+  }
+
+  // Remove SIGINT/SIGTERM listeners if they haven't fired (e.g. autossh exited naturally)
+  process.removeListener('SIGINT', sigintHandler);
+  process.removeListener('SIGTERM', sigintHandler);
+
+  await doRemoteCleanup();
 }
 
 // ─── Command definition ────────────────────────────────────────────────────
@@ -735,6 +831,12 @@ export const serveCommand = new Command('serve')
     '--no-sd-admin',
     'Strip SD admin permission from the remote config (requires --with-auth)'
   )
+  .option(
+    '--reconnect-attempts <n>',
+    'Max SSH reconnect attempts before giving up (0 = infinite)',
+    (v: string) => parseInt(v, 10),
+    0
+  )
   .action(
     async (options: {
       ssh?: string;
@@ -745,6 +847,7 @@ export const serveCommand = new Command('serve')
       tasksProject?: string[];
       notes?: boolean; // commander inverts --no-notes to options.notes = false
       sdAdmin?: boolean; // commander inverts --no-sd-admin to options.sdAdmin = false
+      reconnectAttempts?: number;
     }) => {
       try {
         if (options.installCli && !options.ssh) {
@@ -780,6 +883,7 @@ export const serveCommand = new Command('serve')
             installCli: options.installCli,
             force: options.force,
             auth: authOptions,
+            reconnectAttempts: options.reconnectAttempts ?? 0,
           });
         } else {
           await runPrintOnly(authOptions);
