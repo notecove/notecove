@@ -145,18 +145,20 @@ export default defineConfig({
     },
     build: {
       // electron-builder 26.x has a pnpm dep-traversal bug that silently drops
-      // some transitive deps from the asar (e.g. chokidar→is-extglob,
-      // electron-updater→debug→ms, markdown-it→mdurl). Bundling these inline
-      // sidesteps the broken require chain. Native modules stay external —
-      // they can't be bundled because their .node binaries live in
-      // app.asar.unpacked.
+      // some transitive deps from the asar (e.g. electron-updater→debug→ms,
+      // markdown-it→mdurl). Bundling these inline sidesteps the broken require
+      // chain. Native modules stay external — they can't be bundled because
+      // their .node binaries live in app.asar.unpacked.
+      //
+      // chokidar is also bundled inline: v5 is ESM-only, so Rollup handles the
+      // ESM→CJS transformation transparently when bundling into the main process.
       externalizeDeps: { exclude: ['bonjour-service', 'chokidar', 'electron-updater'] },
       outDir: 'dist-electron/main',
       rollupOptions: {
-        // Force-external native modules and chokidar's optional fsevents
-        // (its .node binary can't be bundled — would load via dlopen with the
-        // wrong arch slice). All other transitives reached from the bundled
-        // entries get inlined.
+        // Force-external native modules. fsevents was previously chokidar's
+        // optional native dep; chokidar v5 no longer uses it, but the entry is
+        // kept as a safety net for any other package that might reference it.
+        // All other transitives reached from the bundled entries get inlined.
         //
         // @napi-rs/canvas is a special case: pdfjs-dist/legacy/build/pdf.mjs is
         // an ESM-only file that can't be require()'d, so Rollup bundles its
