@@ -7,6 +7,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Box, Skeleton, Typography, IconButton, Tooltip } from '@mui/material';
 import {
+  ArrowBack as ArrowBackIcon,
+  ArrowForward as ArrowForwardIcon,
   Home as HomeIcon,
   ChevronRight as ChevronRightIcon,
   PushPin as PushPinIcon,
@@ -22,6 +24,14 @@ interface NoteBreadcrumbProps {
   noteTitle?: string | null | undefined;
   noteFolderId?: string | null | undefined;
   noteSdId?: string | null | undefined;
+  /** Whether the back button should be enabled */
+  canGoBack?: boolean | undefined;
+  /** Whether the forward button should be enabled */
+  canGoForward?: boolean | undefined;
+  /** Called when the user clicks the back button */
+  onGoBack?: (() => void) | undefined;
+  /** Called when the user clicks the forward button */
+  onGoForward?: (() => void) | undefined;
 }
 
 interface FolderInfo {
@@ -35,6 +45,10 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
   noteTitle,
   noteFolderId,
   noteSdId,
+  canGoBack = false,
+  canGoForward = false,
+  onGoBack,
+  onGoForward,
 }) => {
   const [sdName, setSdName] = useState<string>('');
   const [folderPath, setFolderPath] = useState<{ name: string; id: string }[]>([]);
@@ -162,6 +176,35 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
             flexShrink: 0,
           }}
         >
+          {/* Back/Forward navigation buttons — always leftmost */}
+          <Tooltip title="Go Back">
+            <span>
+              <IconButton
+                size="small"
+                onClick={onGoBack}
+                disabled={!canGoBack}
+                aria-label="Go Back"
+                data-testid="nav-back-button"
+                sx={{ mr: 0.25 }}
+              >
+                <ArrowBackIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="Go Forward">
+            <span>
+              <IconButton
+                size="small"
+                onClick={onGoForward}
+                disabled={!canGoForward}
+                aria-label="Go Forward"
+                data-testid="nav-forward-button"
+                sx={{ mr: 0.5 }}
+              >
+                <ArrowForwardIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </span>
+          </Tooltip>
           <Tooltip title={outlineTocVisible ? 'Hide outline' : 'Show outline'}>
             <IconButton
               size="small"
@@ -204,6 +247,36 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
         flexShrink: 0,
       }}
     >
+      {/* Back/Forward navigation buttons — always leftmost */}
+      <Tooltip title="Go Back">
+        <span>
+          <IconButton
+            size="small"
+            onClick={onGoBack}
+            disabled={!canGoBack}
+            aria-label="Go Back"
+            data-testid="nav-back-button"
+            sx={{ mr: 0.25 }}
+          >
+            <ArrowBackIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip title="Go Forward">
+        <span>
+          <IconButton
+            size="small"
+            onClick={onGoForward}
+            disabled={!canGoForward}
+            aria-label="Go Forward"
+            data-testid="nav-forward-button"
+            sx={{ mr: 0.5 }}
+          >
+            <ArrowForwardIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </span>
+      </Tooltip>
+
       {/* Outline toggle — always on the left so it's near the panel it controls */}
       <Tooltip title={outlineTocVisible ? 'Hide outline' : 'Show outline'}>
         <IconButton

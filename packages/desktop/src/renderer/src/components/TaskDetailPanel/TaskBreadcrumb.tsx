@@ -3,16 +3,30 @@
  *
  * Displays the folder path for a task: SD Name / Folder / Path
  * Similar to NoteBreadcrumb but without title or action buttons.
+ * Includes back/forward navigation buttons on the left.
  */
 
 import React, { useEffect, useState } from 'react';
-import { Box, Typography } from '@mui/material';
-import { Home as HomeIcon, ChevronRight as ChevronRightIcon } from '@mui/icons-material';
+import { Box, IconButton, Tooltip, Typography } from '@mui/material';
+import {
+  ArrowBack as ArrowBackIcon,
+  ArrowForward as ArrowForwardIcon,
+  ChevronRight as ChevronRightIcon,
+  Home as HomeIcon,
+} from '@mui/icons-material';
 import { IS_MINIMAL_WINDOW } from '../../hooks/useWindowMode';
 
 interface TaskBreadcrumbProps {
   sdId: string | undefined;
   folderId: string | null;
+  /** Whether the back button should be enabled */
+  canGoBack?: boolean | undefined;
+  /** Whether the forward button should be enabled */
+  canGoForward?: boolean | undefined;
+  /** Called when the user clicks the back button */
+  onGoBack?: (() => void) | undefined;
+  /** Called when the user clicks the forward button */
+  onGoForward?: (() => void) | undefined;
 }
 
 interface FolderInfo {
@@ -21,7 +35,14 @@ interface FolderInfo {
   parentId: string | null;
 }
 
-export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({ sdId, folderId }) => {
+export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({
+  sdId,
+  folderId,
+  canGoBack = false,
+  canGoForward = false,
+  onGoBack,
+  onGoForward,
+}) => {
   const [sdName, setSdName] = useState<string>('');
   const [folderPath, setFolderPath] = useState<{ name: string; id: string }[]>([]);
 
@@ -80,6 +101,7 @@ export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({ sdId, folderId }
 
   return (
     <Box
+      data-testid="task-breadcrumb"
       sx={{
         display: 'flex',
         alignItems: 'center',
@@ -92,6 +114,36 @@ export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({ sdId, folderId }
         flexShrink: 0,
       }}
     >
+      {/* Back/Forward navigation buttons — always leftmost */}
+      <Tooltip title="Go Back">
+        <span>
+          <IconButton
+            size="small"
+            onClick={onGoBack}
+            disabled={!canGoBack}
+            aria-label="Go Back"
+            data-testid="nav-back-button"
+            sx={{ mr: 0.25 }}
+          >
+            <ArrowBackIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip title="Go Forward">
+        <span>
+          <IconButton
+            size="small"
+            onClick={onGoForward}
+            disabled={!canGoForward}
+            aria-label="Go Forward"
+            data-testid="nav-forward-button"
+            sx={{ mr: 0.5 }}
+          >
+            <ArrowForwardIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </span>
+      </Tooltip>
+
       {/* SD Name */}
       {sdName && (
         <>

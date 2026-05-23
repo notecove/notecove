@@ -218,6 +218,12 @@ const mockElectronAPI = {
     onViewActivityLog: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onNavigateBack: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onNavigateForward: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onPrint: jest.fn(() => () => {
       /* unsubscribe */
     }),

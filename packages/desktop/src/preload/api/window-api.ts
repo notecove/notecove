@@ -553,6 +553,24 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:viewActivityLog', listener);
     };
   },
+  onNavigateBack: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:navigate-back', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:navigate-back', listener);
+    };
+  },
+  onNavigateForward: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:navigate-forward', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:navigate-forward', listener);
+    };
+  },
   /** Enable or disable a named menu item (by its `id` in the menu template). */
   setEnabled: (id: string, enabled: boolean): void => {
     ipcRenderer.send('menu:setEnabled', id, enabled);

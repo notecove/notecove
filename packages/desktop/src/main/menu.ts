@@ -554,6 +554,25 @@ export function createMenu(deps: MenuDependencies): void {
       ],
     },
     {
+      label: 'Navigate',
+      submenu: [
+        {
+          label: 'Go Back',
+          accelerator: 'CmdOrCtrl+[',
+          click: () => {
+            safeBroadcast('menu:navigate-back');
+          },
+        },
+        {
+          label: 'Go Forward',
+          accelerator: 'CmdOrCtrl+]',
+          click: () => {
+            safeBroadcast('menu:navigate-forward');
+          },
+        },
+      ],
+    },
+    {
       label: 'Tools',
       submenu: [
         {

@@ -63,6 +63,14 @@ interface EditorPanelProps {
   onTaskClick?: ((taskId: string) => void) | undefined;
   /** Called when the user clicks "Set up BibTeX file" in the DOI suggestion banner */
   onOpenBibTeXSettings?: () => void;
+  /** Whether the back button should be enabled */
+  canGoBack?: boolean | undefined;
+  /** Whether the forward button should be enabled */
+  canGoForward?: boolean | undefined;
+  /** Called when the user clicks the back button */
+  onGoBack?: (() => void) | undefined;
+  /** Called when the user clicks the forward button */
+  onGoForward?: (() => void) | undefined;
 }
 
 export const EditorPanel: React.FC<EditorPanelProps> = ({
@@ -88,6 +96,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   noteSdId,
   onTaskClick,
   onOpenBibTeXSettings,
+  canGoBack,
+  canGoForward,
+  onGoBack,
+  onGoForward,
 }) => {
   const theme = useTheme();
   const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
@@ -413,6 +425,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 noteTitle={noteTitle}
                 noteFolderId={noteFolderId}
                 noteSdId={noteSdId}
+                canGoBack={canGoBack}
+                canGoForward={canGoForward}
+                onGoBack={onGoBack}
+                onGoForward={onGoForward}
               />
               {/* Show banner for deleted notes */}
               {isNoteDeleted && (

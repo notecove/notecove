@@ -157,6 +157,8 @@ const mockElectronAPI = {
     onFeatureFlags: jest.fn(() => () => {}),
     onSemanticIndexStatus: jest.fn(() => () => {}),
     onViewActivityLog: jest.fn(() => () => {}),
+    onNavigateBack: jest.fn(() => () => {}),
+    onNavigateForward: jest.fn(() => () => {}),
     onPrint: jest.fn(() => () => {}),
     onPresent: jest.fn(() => () => {}),
     onCliInstall: jest.fn(() => () => {}),

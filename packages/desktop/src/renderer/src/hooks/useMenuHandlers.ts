@@ -34,6 +34,10 @@ interface MenuHandlerDeps {
   setReferenceLibraryOpen: Dispatch<SetStateAction<boolean>>;
   setActivityLogOpen: Dispatch<SetStateAction<boolean>>;
   bibtexEntitled: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  goBack: () => void;
+  goForward: () => void;
 }
 
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
@@ -63,6 +67,10 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setReferenceLibraryOpen,
     setActivityLogOpen,
     bibtexEntitled,
+    canGoBack,
+    canGoForward,
+    goBack,
+    goForward,
   } = deps;
 
   // Refs so IPC listener effects don't re-run on every note switch.
@@ -71,6 +79,10 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
   const selectedNoteIdRef = useRef(selectedNoteId);
   const selectedNoteSdIdRef = useRef(selectedNoteSdId);
   const selectedTaskIdRef = useRef(selectedTaskId);
+  const canGoBackRef = useRef(canGoBack);
+  const canGoForwardRef = useRef(canGoForward);
+  const goBackRef = useRef(goBack);
+  const goForwardRef = useRef(goForward);
   useEffect(() => {
     bibtexEntitledRef.current = bibtexEntitled;
   }, [bibtexEntitled]);
@@ -83,6 +95,18 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
   useEffect(() => {
     selectedTaskIdRef.current = selectedTaskId;
   }, [selectedTaskId]);
+  useEffect(() => {
+    canGoBackRef.current = canGoBack;
+  }, [canGoBack]);
+  useEffect(() => {
+    canGoForwardRef.current = canGoForward;
+  }, [canGoForward]);
+  useEffect(() => {
+    goBackRef.current = goBack;
+  }, [goBack]);
+  useEffect(() => {
+    goForwardRef.current = goForward;
+  }, [goForward]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -153,6 +177,30 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
           } else {
             setSearchPanelOpen(true);
           }
+        }
+      }
+      // Cmd+[ / Ctrl+[ — Go Back
+      if (
+        event.key === '[' &&
+        !event.shiftKey &&
+        !event.altKey &&
+        (event.metaKey || event.ctrlKey)
+      ) {
+        event.preventDefault();
+        if (canGoBackRef.current) {
+          goBackRef.current();
+        }
+      }
+      // Cmd+] / Ctrl+] — Go Forward
+      if (
+        event.key === ']' &&
+        !event.shiftKey &&
+        !event.altKey &&
+        (event.metaKey || event.ctrlKey)
+      ) {
+        event.preventDefault();
+        if (canGoForwardRef.current) {
+          goForwardRef.current();
         }
       }
     };
@@ -411,6 +459,18 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setActivityLogOpen(true);
     });
 
+    // Navigate Back / Forward (menu items)
+    const cleanupNavigateBack = window.electronAPI.menu.onNavigateBack(() => {
+      if (canGoBackRef.current) {
+        goBackRef.current();
+      }
+    });
+    const cleanupNavigateForward = window.electronAPI.menu.onNavigateForward(() => {
+      if (canGoForwardRef.current) {
+        goForwardRef.current();
+      }
+    });
+
     // CLI Integration
     const cleanupCliInstall = window.electronAPI.menu.onCliInstall(() => {
       setCliDialogMode('install');
@@ -482,6 +542,8 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupAdvancedSearch();
       cleanupSemanticIndexStatus();
       cleanupActivityLog();
+      cleanupNavigateBack();
+      cleanupNavigateForward();
     };
   }, [
     setSearchPanelOpen,

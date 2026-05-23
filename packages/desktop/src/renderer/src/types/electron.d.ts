@@ -589,6 +589,8 @@ declare global {
         onCliStatus: (callback: () => void) => () => void;
         onKeyboardShortcuts: (callback: () => void) => () => void;
         onViewActivityLog: (callback: () => void) => () => void;
+        onNavigateBack: (callback: () => void) => () => void;
+        onNavigateForward: (callback: () => void) => () => void;
         /** Enable or disable a named menu item by its id in the menu template. */
         setEnabled: (id: string, enabled: boolean) => void;
         /** Notify main process of selected item type to update "View History" label. */

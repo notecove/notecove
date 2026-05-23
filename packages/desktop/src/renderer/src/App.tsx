@@ -175,6 +175,10 @@ function App(): React.ReactElement | null {
     handleNoteLoaded,
     handleTagSelect,
     handleClearTagFilters,
+    canGoBack,
+    canGoForward,
+    goBack,
+    goForward,
   } = useSelectionState({
     minimalMode,
     projectWindowMode,
@@ -267,6 +271,10 @@ function App(): React.ReactElement | null {
     setReferenceLibraryOpen,
     setActivityLogOpen,
     bibtexEntitled: true,
+    canGoBack,
+    canGoForward,
+    goBack,
+    goForward,
   });
 
   // Handle "Open With" from macOS Finder: pull any pending file on startup, and
@@ -810,6 +818,10 @@ function App(): React.ReactElement | null {
                               onBacklinksPanelClose={() => {
                                 setBacklinksPanelOpen(false);
                               }}
+                              canGoBack={canGoBack}
+                              canGoForward={canGoForward}
+                              onGoBack={goBack}
+                              onGoForward={goForward}
                             />
                           ) : (
                             <EditorPanel
@@ -853,6 +865,10 @@ function App(): React.ReactElement | null {
                                 setSettingsInitialTab('BibTeX');
                                 setSettingsOpen(true);
                               }}
+                              canGoBack={canGoBack}
+                              canGoForward={canGoForward}
+                              onGoBack={goBack}
+                              onGoForward={goForward}
                             />
                           )}
                         </Box>
@@ -1014,6 +1030,10 @@ function App(): React.ReactElement | null {
                                           onBacklinksPanelClose={() => {
                                             setBacklinksPanelOpen(false);
                                           }}
+                                          canGoBack={canGoBack}
+                                          canGoForward={canGoForward}
+                                          onGoBack={goBack}
+                                          onGoForward={goForward}
                                         />
                                       ) : (
                                         <EditorPanel
@@ -1057,6 +1077,10 @@ function App(): React.ReactElement | null {
                                             setSettingsInitialTab('BibTeX');
                                             setSettingsOpen(true);
                                           }}
+                                          canGoBack={canGoBack}
+                                          canGoForward={canGoForward}
+                                          onGoBack={goBack}
+                                          onGoForward={goForward}
                                         />
                                       )
                                     }

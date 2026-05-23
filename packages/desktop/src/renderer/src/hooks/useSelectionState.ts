@@ -9,6 +9,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { AppStateKey } from '@notecove/shared';
 import { IS_PROJECT_WINDOW, IS_MINIMAL_WINDOW } from './useWindowMode';
 import { pickNextNote } from '../utils/pickNextNote';
+import { useNavigationHistory } from './useNavigationHistory';
 
 interface SelectionStateResult {
   selectedNoteId: string | null;
@@ -50,6 +51,10 @@ interface SelectionStateResult {
   handleNoteLoaded: () => void;
   handleTagSelect: (tagId: string) => void;
   handleClearTagFilters: () => void;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  goBack: () => void;
+  goForward: () => void;
 }
 
 export interface SelectionStateConfig {
@@ -96,6 +101,64 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   );
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [initialImportFilePath, setInitialImportFilePath] = useState<string | null>(null);
+
+  // Navigation history (browser-style back/forward)
+  const {
+    canGoBack,
+    canGoForward,
+    isEmpty: historyIsEmpty,
+    push: pushHistory,
+    goBack: historyGoBack,
+    goForward: historyGoForward,
+  } = useNavigationHistory();
+
+  // Flag set synchronously before a goBack/goForward setState call so that the
+  // selection-change handlers don't double-push the entry being restored.
+  const navigatingHistoryRef = useRef(false);
+
+  // Seed the history with the initial selection.
+  // Uses `historyIsEmpty` as a gate (becomes false after first push, so this
+  // never double-pushes). Deps include selectedNoteId/selectedTaskId so that
+  // pool windows — which start blank and receive the real note via
+  // window:configure — still seed when the selection arrives after mount.
+  useEffect(() => {
+    if (!historyIsEmpty) return;
+    if (selectedNoteId) {
+      pushHistory({ type: 'note', id: selectedNoteId });
+    } else if (selectedTaskId) {
+      pushHistory({ type: 'task', id: selectedTaskId });
+    }
+  }, [historyIsEmpty, selectedNoteId, selectedTaskId, pushHistory]);
+
+  const goBack = useCallback(() => {
+    const entry = historyGoBack();
+    if (!entry) return;
+    navigatingHistoryRef.current = true;
+    if (entry.type === 'note') {
+      setSelectedNoteId(entry.id);
+      setSelectedTaskId(null);
+      setPendingHeadingId(entry.headingId);
+    } else {
+      setSelectedTaskId(entry.id);
+      setSelectedNoteId(null);
+    }
+    navigatingHistoryRef.current = false;
+  }, [historyGoBack]);
+
+  const goForward = useCallback(() => {
+    const entry = historyGoForward();
+    if (!entry) return;
+    navigatingHistoryRef.current = true;
+    if (entry.type === 'note') {
+      setSelectedNoteId(entry.id);
+      setSelectedTaskId(null);
+      setPendingHeadingId(entry.headingId);
+    } else {
+      setSelectedTaskId(entry.id);
+      setSelectedNoteId(null);
+    }
+    navigatingHistoryRef.current = false;
+  }, [historyGoForward]);
 
   // Expose setSearchPanelOpen for E2E tests
   useEffect(() => {
@@ -448,27 +511,45 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     });
   }, [selectedNoteId]);
 
-  const handleNavigateToNote = useCallback((noteId: string, headingId?: string) => {
-    setSelectedNoteId(noteId);
-    setSelectedTaskId(null);
-    setPendingHeadingId(headingId);
-  }, []);
-
-  const handleNoteSelect = useCallback((noteId: string | null) => {
-    setSelectedNoteId(noteId);
-    if (noteId) {
+  const handleNavigateToNote = useCallback(
+    (noteId: string, headingId?: string) => {
+      if (!navigatingHistoryRef.current) {
+        pushHistory({ type: 'note', id: noteId, headingId });
+      }
+      setSelectedNoteId(noteId);
       setSelectedTaskId(null);
-      window.electronAPI.note.signalOpened(noteId);
-    }
-  }, []);
+      setPendingHeadingId(headingId);
+    },
+    [pushHistory]
+  );
 
-  const handleTaskSelect = useCallback((taskId: string | null) => {
-    setSelectedTaskId(taskId);
-    if (taskId) {
-      setSelectedNoteId(null);
-      window.electronAPI.task.signalOpened(taskId);
-    }
-  }, []);
+  const handleNoteSelect = useCallback(
+    (noteId: string | null) => {
+      if (noteId && !navigatingHistoryRef.current) {
+        pushHistory({ type: 'note', id: noteId });
+      }
+      setSelectedNoteId(noteId);
+      if (noteId) {
+        setSelectedTaskId(null);
+        window.electronAPI.note.signalOpened(noteId);
+      }
+    },
+    [pushHistory]
+  );
+
+  const handleTaskSelect = useCallback(
+    (taskId: string | null) => {
+      if (taskId && !navigatingHistoryRef.current) {
+        pushHistory({ type: 'task', id: taskId });
+      }
+      setSelectedTaskId(taskId);
+      if (taskId) {
+        setSelectedNoteId(null);
+        window.electronAPI.task.signalOpened(taskId);
+      }
+    },
+    [pushHistory]
+  );
 
   const handleTagSelect = useCallback((tagId: string) => {
     setTagFilters((prev) => {
@@ -531,5 +612,9 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     handleNoteLoaded,
     handleTagSelect,
     handleClearTagFilters,
+    canGoBack,
+    canGoForward,
+    goBack,
+    goForward,
   };
 }

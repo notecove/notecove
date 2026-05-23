@@ -54,6 +54,14 @@ interface TaskDetailPanelProps {
   showBacklinksPanel?: boolean;
   /** Callback when the backlinks panel should close */
   onBacklinksPanelClose?: () => void;
+  /** Whether the back button should be enabled */
+  canGoBack?: boolean | undefined;
+  /** Whether the forward button should be enabled */
+  canGoForward?: boolean | undefined;
+  /** Called when the user clicks the back button */
+  onGoBack?: (() => void) | undefined;
+  /** Called when the user clicks the forward button */
+  onGoForward?: (() => void) | undefined;
 }
 
 export function TaskDetailPanel({
@@ -67,6 +75,10 @@ export function TaskDetailPanel({
   onHistoryPanelClose,
   showBacklinksPanel = false,
   onBacklinksPanelClose,
+  canGoBack,
+  canGoForward,
+  onGoBack,
+  onGoForward,
 }: TaskDetailPanelProps) {
   const theme = useTheme();
   // Search term state managed locally (matching EditorPanel's pattern)
@@ -180,7 +192,14 @@ export function TaskDetailPanel({
         position: 'relative',
       }}
     >
-      <TaskBreadcrumb sdId={task.sdId} folderId={task.folderId} />
+      <TaskBreadcrumb
+        sdId={task.sdId}
+        folderId={task.folderId}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        onGoBack={onGoBack}
+        onGoForward={onGoForward}
+      />
 
       <TaskDetailHeader
         task={task}
