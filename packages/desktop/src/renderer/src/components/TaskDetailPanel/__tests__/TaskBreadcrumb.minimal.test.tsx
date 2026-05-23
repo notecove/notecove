@@ -12,6 +12,7 @@ import '@testing-library/jest-dom';
 jest.mock('../../../hooks/useWindowMode', () => ({
   IS_MINIMAL_WINDOW: true,
   IS_PROJECT_WINDOW: false,
+  IS_POOLED_WINDOW: false,
 }));
 
 import { TaskBreadcrumb } from '../TaskBreadcrumb';

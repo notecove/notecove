@@ -14,7 +14,7 @@ import {
   Toc as TocIcon,
 } from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
-import { IS_MINIMAL_WINDOW } from '../../hooks/useWindowMode';
+import { IS_MINIMAL_WINDOW, IS_POOLED_WINDOW } from '../../hooks/useWindowMode';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
 
 interface NoteBreadcrumbProps {
@@ -141,8 +141,48 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
     return cleanup;
   }, [outlineTocVisible, setOutlineTocVisible]);
 
-  // Don't render if no note is selected
+  // Don't render if no note is selected — except in minimal/pooled windows where the
+  // breadcrumb bar should always be present. In those contexts noteId can be transiently
+  // null (pool window waiting for window:configure, or brief state commit race), so we
+  // show a skeleton rather than hiding the bar entirely.
   if (!noteId) {
+    if (IS_MINIMAL_WINDOW || IS_POOLED_WINDOW) {
+      return (
+        <Box
+          data-testid="note-breadcrumb"
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            px: 2,
+            py: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+            backgroundColor: 'background.paper',
+            minHeight: 40,
+            flexShrink: 0,
+          }}
+        >
+          <Tooltip title={outlineTocVisible ? 'Hide outline' : 'Show outline'}>
+            <IconButton
+              size="small"
+              onClick={() => setOutlineTocVisible(!outlineTocVisible)}
+              color={outlineTocVisible ? 'primary' : 'default'}
+              aria-label={outlineTocVisible ? 'Hide outline' : 'Show outline'}
+              sx={{ mr: 0.5 }}
+            >
+              <TocIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+          <Skeleton
+            data-testid="breadcrumb-skeleton"
+            variant="text"
+            width={200}
+            height={20}
+            sx={{ borderRadius: 1 }}
+          />
+        </Box>
+      );
+    }
     return null;
   }
 

@@ -31,7 +31,7 @@ const INITIAL_PROJECT_WINDOW_ID = getUrlParam('projectWindow');
 export const IS_PROJECT_WINDOW = !!INITIAL_PROJECT_WINDOW_ID;
 export const IS_MINIMAL_WINDOW = getUrlParam('minimal') === 'true';
 /** True when this window was pre-warmed by the pool and hasn't received window:configure yet. */
-const IS_POOLED_WINDOW = getUrlParam('pooled') === 'true';
+export const IS_POOLED_WINDOW = getUrlParam('pooled') === 'true';
 const INITIAL_NOTE_ID_FROM_URL = getUrlParam('noteId');
 const INITIAL_TASK_ID_FROM_URL = getUrlParam('taskId');
 const INITIAL_HEADING_ID_FROM_URL = getUrlParam('headingId');

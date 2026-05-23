@@ -12,6 +12,7 @@ import '@testing-library/jest-dom';
 jest.mock('../../../hooks/useWindowMode', () => ({
   IS_MINIMAL_WINDOW: true,
   IS_PROJECT_WINDOW: false,
+  IS_POOLED_WINDOW: false,
 }));
 
 import { NoteBreadcrumb } from '../NoteBreadcrumb';
@@ -49,6 +50,18 @@ beforeEach(() => {
 });
 
 describe('NoteBreadcrumb in minimal window mode', () => {
+  describe('when noteId is null (transient state before selectedNoteId is committed)', () => {
+    it('renders the breadcrumb container rather than null', () => {
+      const { container } = render(<NoteBreadcrumb noteId={null} />);
+      expect(container.firstChild).not.toBeNull();
+    });
+
+    it('renders a visible skeleton', () => {
+      render(<NoteBreadcrumb noteId={null} />);
+      expect(screen.getByTestId('breadcrumb-skeleton')).toBeInTheDocument();
+    });
+  });
+
   it('still renders folder names in the breadcrumb', async () => {
     render(
       <NoteBreadcrumb
