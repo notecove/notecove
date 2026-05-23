@@ -49,7 +49,7 @@ interface UseNotesListFilteringReturn {
   /** Ref to searchQuery (for use in event handlers without deps) */
   searchQueryRef: React.MutableRefObject<string>;
   /** Ref for the search input element */
-  searchInputRef: React.RefObject<HTMLInputElement>;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
   /** Search timeout ref for debouncing */
   searchTimeoutRef: React.MutableRefObject<NodeJS.Timeout | null>;
   /** Tasks from search results (separate from folder tasks) */

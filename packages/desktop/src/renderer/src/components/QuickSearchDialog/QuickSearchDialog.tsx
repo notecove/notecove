@@ -5,7 +5,7 @@
  * Shows recently opened and recently modified items when the search field is empty.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type JSX } from 'react';
 import {
   Dialog,
   TextField,

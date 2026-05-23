@@ -5,7 +5,7 @@
  * Shows the full folder path (SD / Parent / Folder) for each suggestion.
  */
 
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react';
 import {
   Paper,
   List,
@@ -55,96 +55,95 @@ function FolderItemContent({ item }: { item: FolderSuggestionItem }): React.Reac
   );
 }
 
-export const FolderSuggestionList = forwardRef<FolderSuggestionListRef, FolderSuggestionListProps>(
-  (props, ref) => {
-    const [selectedIndex, setSelectedIndex] = useState(0);
+export function FolderSuggestionList({
+  ref,
+  ...props
+}: FolderSuggestionListProps & { ref?: Ref<FolderSuggestionListRef> }) {
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
-    useEffect(() => {
-      setSelectedIndex(0);
-    }, [props.items]);
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [props.items]);
 
-    const selectItem = (index: number): void => {
-      const item = props.items[index];
-      if (item) {
-        props.command(item);
-      }
-    };
-
-    const upHandler = (): void => {
-      setSelectedIndex((prev) => (prev + props.items.length - 1) % props.items.length);
-    };
-
-    const downHandler = (): void => {
-      setSelectedIndex((prev) => (prev + 1) % props.items.length);
-    };
-
-    const enterHandler = (): void => {
-      selectItem(selectedIndex);
-    };
-
-    useImperativeHandle(ref, () => ({
-      onKeyDown: ({ event }): boolean => {
-        if (props.items.length === 0) {
-          return false;
-        }
-
-        if (event.key === 'ArrowUp') {
-          upHandler();
-          return true;
-        }
-
-        if (event.key === 'ArrowDown') {
-          downHandler();
-          return true;
-        }
-
-        if (event.key === 'Enter') {
-          enterHandler();
-          return true;
-        }
-
-        return false;
-      },
-    }));
-
-    if (props.items.length === 0) {
-      return (
-        <Paper elevation={3} sx={{ padding: 2, minWidth: '200px' }}>
-          No folders found
-        </Paper>
-      );
+  const selectItem = (index: number): void => {
+    const item = props.items[index];
+    if (item) {
+      props.command(item);
     }
+  };
 
+  const upHandler = (): void => {
+    setSelectedIndex((prev) => (prev + props.items.length - 1) % props.items.length);
+  };
+
+  const downHandler = (): void => {
+    setSelectedIndex((prev) => (prev + 1) % props.items.length);
+  };
+
+  const enterHandler = (): void => {
+    selectItem(selectedIndex);
+  };
+
+  useImperativeHandle(ref, () => ({
+    onKeyDown: ({ event }): boolean => {
+      if (props.items.length === 0) {
+        return false;
+      }
+
+      if (event.key === 'ArrowUp') {
+        upHandler();
+        return true;
+      }
+
+      if (event.key === 'ArrowDown') {
+        downHandler();
+        return true;
+      }
+
+      if (event.key === 'Enter') {
+        enterHandler();
+        return true;
+      }
+
+      return false;
+    },
+  }));
+
+  if (props.items.length === 0) {
     return (
-      <Paper
-        elevation={3}
-        role="listbox"
-        aria-label="Folder suggestions"
-        sx={{ maxHeight: '300px', overflow: 'auto', minWidth: '350px' }}
-      >
-        <List dense disablePadding>
-          {props.items.map((item, index) => (
-            <ListItem
-              key={item.id}
-              disablePadding
-              role="option"
-              aria-selected={index === selectedIndex}
-            >
-              <ListItemButton
-                selected={index === selectedIndex}
-                onClick={() => {
-                  selectItem(index);
-                }}
-                sx={{ py: 0.5, px: 2 }}
-              >
-                <ListItemText primary={<FolderItemContent item={item} />} />
-              </ListItemButton>
-            </ListItem>
-          ))}
-        </List>
+      <Paper elevation={3} sx={{ padding: 2, minWidth: '200px' }}>
+        No folders found
       </Paper>
     );
   }
-);
 
-FolderSuggestionList.displayName = 'FolderSuggestionList';
+  return (
+    <Paper
+      elevation={3}
+      role="listbox"
+      aria-label="Folder suggestions"
+      sx={{ maxHeight: '300px', overflow: 'auto', minWidth: '350px' }}
+    >
+      <List dense disablePadding>
+        {props.items.map((item, index) => (
+          <ListItem
+            key={item.id}
+            disablePadding
+            role="option"
+            aria-selected={index === selectedIndex}
+          >
+            <ListItemButton
+              selected={index === selectedIndex}
+              onClick={() => {
+                selectItem(index);
+              }}
+              sx={{ py: 0.5, px: 2 }}
+            >
+              <ListItemText primary={<FolderItemContent item={item} />} />
+            </ListItemButton>
+          </ListItem>
+        ))}
+      </List>
+    </Paper>
+  );
+}

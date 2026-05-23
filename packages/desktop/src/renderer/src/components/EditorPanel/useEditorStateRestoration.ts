@@ -31,7 +31,7 @@ export function useEditorStateRestoration(
   noteId: string | null,
   editor: Editor | null,
   isLoading: boolean,
-  editorContainerRef: RefObject<HTMLDivElement>,
+  editorContainerRef: RefObject<HTMLDivElement | null>,
   pendingHeadingId?: string,
   skipWindowStateReport = false
 ): void {

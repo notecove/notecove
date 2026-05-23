@@ -5,6 +5,7 @@
  * Shows task details with state coloring and an "Open Task" button.
  */
 
+import type { JSX } from 'react';
 import { Box, Typography, Button, CircularProgress, Chip, Divider } from '@mui/material';
 import { EmojiText } from '../EmojiText/EmojiText';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';

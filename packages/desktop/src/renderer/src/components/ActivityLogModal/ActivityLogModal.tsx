@@ -5,7 +5,7 @@
  * Opened via Tools > Advanced > Activity Log.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type JSX } from 'react';
 import {
   Box,
   TextField,

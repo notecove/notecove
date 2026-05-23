@@ -9,7 +9,7 @@
  * - "Re-index All" button to trigger a full background re-index
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type JSX } from 'react';
 import {
   Dialog,
   DialogTitle,

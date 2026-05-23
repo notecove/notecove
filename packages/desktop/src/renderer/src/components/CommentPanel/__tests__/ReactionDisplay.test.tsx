@@ -150,12 +150,14 @@ describe('ReactionDisplay', () => {
       expect(window.electronAPI.user.getCurrentProfile).toHaveBeenCalled();
     });
 
+    // Wait for the chip to appear, then click it outside waitFor to avoid repeated side-effects
+    let reactionChip: HTMLElement | undefined;
     await waitFor(() => {
       const chips = screen.getAllByRole('button');
-      const reactionChip = chips.find((c) => c.textContent?.includes('1'));
+      reactionChip = chips.find((c) => c.textContent?.includes('1'));
       expect(reactionChip).toBeDefined();
-      fireEvent.click(reactionChip!);
     });
+    fireEvent.click(reactionChip!);
 
     await waitFor(() => {
       expect(mockRemoveReaction).toHaveBeenCalledWith('note-1', 'thread-1', 'my-reaction');

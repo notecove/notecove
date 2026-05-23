@@ -11,7 +11,7 @@
  *  - "Edit" on a smart folder context menu (edit mode)
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type JSX } from 'react';
 import {
   Dialog,
   DialogTitle,

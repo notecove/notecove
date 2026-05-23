@@ -62,7 +62,7 @@ function getImageMimeType(file: File): string | null {
  */
 export function useEditorImages(
   editor: Editor | null,
-  editorContainerRef: RefObject<HTMLDivElement>,
+  editorContainerRef: RefObject<HTMLDivElement | null>,
   noteId?: string | null
 ): void {
   // DOM-level drop handler for image files

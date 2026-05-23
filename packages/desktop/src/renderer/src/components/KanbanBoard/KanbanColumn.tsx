@@ -123,7 +123,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
 
   return (
     <Paper
-      ref={drop}
+      ref={drop as unknown as React.Ref<HTMLDivElement>}
       elevation={0}
       data-testid={`kanban-column-${column.stateId || column.id}`}
       sx={{

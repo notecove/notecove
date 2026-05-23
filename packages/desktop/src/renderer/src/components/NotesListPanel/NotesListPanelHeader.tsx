@@ -50,7 +50,7 @@ interface NotesListPanelHeaderProps {
   searchQuery: string;
   creating: boolean;
   // Refs
-  searchInputRef: RefObject<HTMLInputElement>;
+  searchInputRef: RefObject<HTMLInputElement | null>;
   // Callbacks
   onViewFilterChange: (value: ViewFilter) => void;
   onDateFilterChange: (value: DateFilter) => void;

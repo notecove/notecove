@@ -358,7 +358,7 @@ function renderNode(
         5: 'clamp(0.9rem, 1.8vw, 1.4rem)',
         6: 'clamp(0.85rem, 1.6vw, 1.2rem)',
       };
-      const Tag = `h${level}` as keyof JSX.IntrinsicElements;
+      const Tag = `h${level}` as keyof React.JSX.IntrinsicElements;
       return (
         <Tag
           key={key}

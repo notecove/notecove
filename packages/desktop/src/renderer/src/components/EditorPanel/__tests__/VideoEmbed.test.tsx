@@ -33,8 +33,8 @@ describe('VideoEmbed', () => {
     it('renders thumbnail with play button initially', () => {
       render(<VideoEmbed {...defaultProps} />);
 
-      // Should show thumbnail
-      const thumbnail = screen.getByRole('img');
+      // Should show thumbnail (alt text is derived from title)
+      const thumbnail = screen.getByRole('img', { name: /thumbnail/i });
       expect(thumbnail).toHaveAttribute('src', defaultProps.thumbnailUrl);
 
       // Should have play button (MUI uses SVG with title)

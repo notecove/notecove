@@ -9,7 +9,7 @@
  * Uses TipTap's suggestion API for autocomplete functionality.
  */
 
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react';
 import {
   Paper,
   List,
@@ -149,160 +149,159 @@ function EntireNoteItemContent({ item }: { item: EntireNoteSuggestionItem }): Re
   );
 }
 
-export const LinkSuggestionList = forwardRef<LinkSuggestionListRef, LinkSuggestionListProps>(
-  (props, ref) => {
-    const [selectedIndex, setSelectedIndex] = useState(0);
+export function LinkSuggestionList({
+  ref,
+  ...props
+}: LinkSuggestionListProps & { ref?: Ref<LinkSuggestionListRef> }) {
+  const [selectedIndex, setSelectedIndex] = useState(0);
 
-    // Reset selected index when items change
-    useEffect(() => {
-      setSelectedIndex(0);
-    }, [props.items]);
+  // Reset selected index when items change
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [props.items]);
 
-    // Determine if we're showing headings (all items are headings)
-    const isHeadingMode = props.items.length > 0 && props.items.every(isHeadingItem);
+  // Determine if we're showing headings (all items are headings)
+  const isHeadingMode = props.items.length > 0 && props.items.every(isHeadingItem);
 
-    // Detect duplicate titles for note items to show additional differentiators
-    const titleCounts = new Map<string, number>();
-    props.items.forEach((item) => {
-      if (isNoteItem(item)) {
-        const title = item.title ? item.title.toLowerCase() : 'untitled';
-        titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
-      }
-    });
-
-    const hasDuplicateTitle = (item: NoteSuggestionItem): boolean => {
+  // Detect duplicate titles for note items to show additional differentiators
+  const titleCounts = new Map<string, number>();
+  props.items.forEach((item) => {
+    if (isNoteItem(item)) {
       const title = item.title ? item.title.toLowerCase() : 'untitled';
-      return (titleCounts.get(title) ?? 0) > 1;
-    };
-
-    // Keyboard navigation
-    const selectItem = (index: number): void => {
-      const item = props.items[index];
-      if (item) {
-        props.command(item);
-      }
-    };
-
-    const upHandler = (): void => {
-      setSelectedIndex((selectedIndex + props.items.length - 1) % props.items.length);
-    };
-
-    const downHandler = (): void => {
-      setSelectedIndex((selectedIndex + 1) % props.items.length);
-    };
-
-    const enterHandler = (): void => {
-      selectItem(selectedIndex);
-    };
-
-    useImperativeHandle(ref, () => ({
-      onKeyDown: ({ event }): boolean => {
-        // If there are no items, don't handle any keys (let default behavior work)
-        if (props.items.length === 0) {
-          return false;
-        }
-
-        if (event.key === 'ArrowUp') {
-          upHandler();
-          return true;
-        }
-
-        if (event.key === 'ArrowDown') {
-          downHandler();
-          return true;
-        }
-
-        if (event.key === 'Enter') {
-          enterHandler();
-          return true;
-        }
-
-        return false;
-      },
-    }));
-
-    // Show message if no items
-    if (props.items.length === 0) {
-      return (
-        <Paper
-          elevation={3}
-          sx={{
-            padding: 2,
-            minWidth: '200px',
-          }}
-        >
-          {isHeadingMode ? 'No headings found' : 'No notes found'}
-        </Paper>
-      );
+      titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
     }
+  });
 
-    // For heading mode, show the note title as a header
-    const headingModeNoteTitle = isHeadingMode
-      ? (props.items[0] as HeadingSuggestionItem).noteTitle
-      : null;
+  const hasDuplicateTitle = (item: NoteSuggestionItem): boolean => {
+    const title = item.title ? item.title.toLowerCase() : 'untitled';
+    return (titleCounts.get(title) ?? 0) > 1;
+  };
 
+  // Keyboard navigation
+  const selectItem = (index: number): void => {
+    const item = props.items[index];
+    if (item) {
+      props.command(item);
+    }
+  };
+
+  const upHandler = (): void => {
+    setSelectedIndex((selectedIndex + props.items.length - 1) % props.items.length);
+  };
+
+  const downHandler = (): void => {
+    setSelectedIndex((selectedIndex + 1) % props.items.length);
+  };
+
+  const enterHandler = (): void => {
+    selectItem(selectedIndex);
+  };
+
+  useImperativeHandle(ref, () => ({
+    onKeyDown: ({ event }): boolean => {
+      // If there are no items, don't handle any keys (let default behavior work)
+      if (props.items.length === 0) {
+        return false;
+      }
+
+      if (event.key === 'ArrowUp') {
+        upHandler();
+        return true;
+      }
+
+      if (event.key === 'ArrowDown') {
+        downHandler();
+        return true;
+      }
+
+      if (event.key === 'Enter') {
+        enterHandler();
+        return true;
+      }
+
+      return false;
+    },
+  }));
+
+  // Show message if no items
+  if (props.items.length === 0) {
     return (
       <Paper
         elevation={3}
-        role="listbox"
-        aria-label="Link suggestions"
         sx={{
-          maxHeight: '300px',
-          overflow: 'auto',
-          minWidth: '300px',
+          padding: 2,
+          minWidth: '200px',
         }}
       >
-        {headingModeNoteTitle && (
-          <Box
-            sx={{
-              px: 2,
-              py: 1,
-              borderBottom: 1,
-              borderColor: 'divider',
-              backgroundColor: 'action.hover',
-            }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              Headings in &quot;{headingModeNoteTitle}&quot;
-            </Typography>
-          </Box>
-        )}
-        <List dense disablePadding>
-          {props.items.map((item, index) => (
-            <ListItem
-              key={`${item.type}-${item.id}`}
-              disablePadding
-              role="option"
-              aria-selected={index === selectedIndex}
-            >
-              <ListItemButton
-                selected={index === selectedIndex}
-                onClick={() => {
-                  selectItem(index);
-                }}
-                sx={{
-                  py: 0.5,
-                  px: 2,
-                }}
-              >
-                <ListItemText
-                  primary={
-                    isHeadingItem(item) ? (
-                      <HeadingItemContent item={item} />
-                    ) : isEntireNoteItem(item) ? (
-                      <EntireNoteItemContent item={item} />
-                    ) : isNoteItem(item) ? (
-                      <NoteItemContent item={item} hasDuplicate={hasDuplicateTitle(item)} />
-                    ) : null
-                  }
-                />
-              </ListItemButton>
-            </ListItem>
-          ))}
-        </List>
+        {isHeadingMode ? 'No headings found' : 'No notes found'}
       </Paper>
     );
   }
-);
 
-LinkSuggestionList.displayName = 'LinkSuggestionList';
+  // For heading mode, show the note title as a header
+  const headingModeNoteTitle = isHeadingMode
+    ? (props.items[0] as HeadingSuggestionItem).noteTitle
+    : null;
+
+  return (
+    <Paper
+      elevation={3}
+      role="listbox"
+      aria-label="Link suggestions"
+      sx={{
+        maxHeight: '300px',
+        overflow: 'auto',
+        minWidth: '300px',
+      }}
+    >
+      {headingModeNoteTitle && (
+        <Box
+          sx={{
+            px: 2,
+            py: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+            backgroundColor: 'action.hover',
+          }}
+        >
+          <Typography variant="caption" color="text.secondary">
+            Headings in &quot;{headingModeNoteTitle}&quot;
+          </Typography>
+        </Box>
+      )}
+      <List dense disablePadding>
+        {props.items.map((item, index) => (
+          <ListItem
+            key={`${item.type}-${item.id}`}
+            disablePadding
+            role="option"
+            aria-selected={index === selectedIndex}
+          >
+            <ListItemButton
+              selected={index === selectedIndex}
+              onClick={() => {
+                selectItem(index);
+              }}
+              sx={{
+                py: 0.5,
+                px: 2,
+              }}
+            >
+              <ListItemText
+                primary={
+                  isHeadingItem(item) ? (
+                    <HeadingItemContent item={item} />
+                  ) : isEntireNoteItem(item) ? (
+                    <EntireNoteItemContent item={item} />
+                  ) : isNoteItem(item) ? (
+                    <NoteItemContent item={item} hasDuplicate={hasDuplicateTitle(item)} />
+                  ) : null
+                }
+              />
+            </ListItemButton>
+          </ListItem>
+        ))}
+      </List>
+    </Paper>
+  );
+}

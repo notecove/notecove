@@ -258,7 +258,7 @@ export const VideoEmbed: React.FC<VideoEmbedProps> = ({
               <Box
                 component="img"
                 src={thumbnailUrl}
-                alt=""
+                alt={title ? `${title} thumbnail` : 'Video thumbnail'}
                 sx={{
                   position: 'absolute',
                   top: 0,

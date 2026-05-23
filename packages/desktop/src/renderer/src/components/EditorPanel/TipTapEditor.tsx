@@ -12,7 +12,7 @@ import {
   useMemo,
   useCallback,
   useImperativeHandle,
-  forwardRef,
+  type Ref,
 } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { Editor } from '@tiptap/core';
@@ -175,37 +175,35 @@ interface TipTapEditorProps {
   onAttachmentsPanelClick?: () => void;
 }
 
-export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(function TipTapEditor(
-  {
-    noteId,
-    readOnly = false,
-    isNewlyCreated = false,
-    onNoteLoaded,
-    onTitleChange,
-    showSearchPanel = false,
-    onSearchPanelClose,
-    onNavigateToNote,
-    searchTerm = '',
-    onSearchTermChange,
-    selectedThreadId,
-    onCommentClick,
-    onEditorBodyClick,
-    onAddComment,
-    onViewComments,
-    hideCommentButtons = false,
-    pendingHeadingId,
-    onTaskClick,
-    onEditorReady,
-    skipWindowStateReport = false,
-    stickyToolbar = false,
-    onHeadingsChange,
-    onDOIDetected,
-    showCitekeyDecoration = false,
-    itemType = 'note',
-    onAttachmentsPanelClick,
-  },
-  ref
-) {
+export function TipTapEditor({
+  ref,
+  noteId,
+  readOnly = false,
+  isNewlyCreated = false,
+  onNoteLoaded,
+  onTitleChange,
+  showSearchPanel = false,
+  onSearchPanelClose,
+  onNavigateToNote,
+  searchTerm = '',
+  onSearchTermChange,
+  selectedThreadId,
+  onCommentClick,
+  onEditorBodyClick,
+  onAddComment,
+  onViewComments,
+  hideCommentButtons = false,
+  pendingHeadingId,
+  onTaskClick,
+  onEditorReady,
+  skipWindowStateReport = false,
+  stickyToolbar = false,
+  onHeadingsChange,
+  onDOIDetected,
+  showCitekeyDecoration = false,
+  itemType = 'note',
+  onAttachmentsPanelClick,
+}: TipTapEditorProps & { ref?: Ref<TipTapEditorHandle> }) {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
   const { fontFamilyCss } = useFontSettings();
@@ -2096,4 +2094,4 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       )}
     </Box>
   );
-});
+}

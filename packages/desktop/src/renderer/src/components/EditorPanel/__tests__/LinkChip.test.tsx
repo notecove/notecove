@@ -42,11 +42,11 @@ describe('LinkChip', () => {
 
     it('renders favicon when provided', () => {
       const faviconUrl = 'data:image/png;base64,abc123';
-      render(<LinkChip {...defaultProps} favicon={faviconUrl} />);
+      const { container } = render(<LinkChip {...defaultProps} favicon={faviconUrl} />);
 
-      const img = screen.getByRole('img', { hidden: true });
+      // Favicon uses alt="" (decorative), query by class rather than ARIA role
+      const img = container.querySelector('.link-chip-favicon');
       expect(img).toHaveAttribute('src', faviconUrl);
-      expect(img).toHaveClass('link-chip-favicon');
     });
 
     it('renders default link icon when no favicon', () => {
@@ -200,9 +200,13 @@ describe('LinkChip', () => {
     });
 
     it('favicon image has aria-hidden', () => {
-      render(<LinkChip {...defaultProps} favicon="data:image/png;base64,test" />);
+      const { container } = render(
+        <LinkChip {...defaultProps} favicon="data:image/png;base64,test" />
+      );
 
-      expect(screen.getByRole('img', { hidden: true })).toHaveAttribute('aria-hidden', 'true');
+      // Favicon uses alt="" (decorative), query by class rather than ARIA role
+      const img = container.querySelector('.link-chip-favicon');
+      expect(img).toHaveAttribute('aria-hidden', 'true');
     });
   });
 });
