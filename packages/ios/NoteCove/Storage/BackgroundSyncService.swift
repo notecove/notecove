@@ -1800,9 +1800,6 @@ final class BackgroundSyncService: ObservableObject {
         if syncedTasks {
             NotificationCenter.default.post(name: .tasksDidChange, object: nil)
         }
-        if syncedFolders {
-            NotificationCenter.default.post(name: .foldersDidChange, object: nil)
-        }
         if syncedSmartFolders {
             NotificationCenter.default.post(name: .smartFoldersDidChange, object: nil)
         }
@@ -2082,9 +2079,6 @@ final class BackgroundSyncService: ObservableObject {
         }
         if syncedTasks {
             NotificationCenter.default.post(name: .tasksDidChange, object: nil)
-        }
-        if syncedFolders {
-            NotificationCenter.default.post(name: .foldersDidChange, object: nil)
         }
         if syncedProjects {
             NotificationCenter.default.post(name: .notesDidChange, object: nil)

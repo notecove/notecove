@@ -112,10 +112,8 @@ class TestDataSetup {
         try? await BackgroundSyncService.shared.fullSync()
         log("Second fullSync completed")
 
-        // Notify UI to reload — post both foldersDidChange and notesDidChange
-        // so both FolderTreeView and NoteListView refresh from the updated DB.
-        NotificationCenter.default.post(name: .foldersDidChange, object: nil)
-        log("Posted foldersDidChange notification")
+        // Notify UI to reload — FolderTreeView now uses GRDB observation so no
+        // foldersDidChange post is needed; NoteListView still uses notesDidChange.
         NotificationCenter.default.post(name: .notesDidChange, object: nil)
         log("Posted notesDidChange notification")
 
@@ -339,8 +337,7 @@ class TestDataSetup {
 
         await folderBridge.closeFolderTree(sdId: sdId)
 
-        // Notify FolderTreeView to reload from the updated DB
-        NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+        // FolderTreeView uses GRDB observation — DB write above triggers automatic reload.
 
         log("✅ Test folders created")
         return workId

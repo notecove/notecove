@@ -1,5 +1,6 @@
 import XCTest
 import JavaScriptCore
+import GRDB
 @testable import NoteCove
 
 /// End-to-end tests for folder operations
@@ -552,5 +553,117 @@ final class FolderOperationsTests: XCTestCase {
         let deletedFolder = allFolders.first { $0.id == folderId }
         XCTAssertNotNil(deletedFolder, "Deleted folder should be in DB with deleted=true")
         XCTAssertTrue(deletedFolder?.deleted ?? false, "Folder should be marked as deleted in DB")
+    }
+
+    // MARK: - GRDB Observation Tests
+    // These tests verify that DatabaseManager.observeFolders() correctly fires when
+    // folder mutations are made via FolderDataBridge. This is the mechanism used by
+    // FolderTreeView's reactive folder list (after the GRDB observation refactor).
+
+    func testObserveFolders_FiresWhenFolderCreated() async throws {
+        let dbManager = DatabaseManager.shared
+        let observation = dbManager.observeFolders(sdId: sdId)
+
+        nonisolated(unsafe) var firedFolders: [[FolderRecord]] = []
+        let firstFire = expectation(description: "Initial observation fires")
+        let secondFire = expectation(description: "Observation fires after folder creation")
+
+        let cancellable = observation.start(
+            in: dbManager.pool,
+            scheduling: .immediate,
+            onError: { error in XCTFail("Observation error: \(error)") },
+            onChange: { folders in
+                firedFolders.append(folders)
+                if firedFolders.count == 1 { firstFire.fulfill() }
+                if firedFolders.count == 2 { secondFire.fulfill() }
+            }
+        )
+        defer { cancellable.cancel() }
+
+        // Wait for initial empty observation
+        await fulfillment(of: [firstFire], timeout: 1.0)
+        XCTAssertTrue(firedFolders[0].isEmpty, "Initial observation should have 0 folders")
+
+        // Create a folder — should trigger a second observation callback
+        try await FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        let folderId = try await FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "Observed Folder")
+        await FolderDataBridge.shared.closeFolderTree(sdId: sdId)
+
+        await fulfillment(of: [secondFire], timeout: 2.0)
+        XCTAssertEqual(firedFolders[1].count, 1, "Observation should have 1 folder after create")
+        XCTAssertEqual(firedFolders[1].first?.id, folderId)
+        XCTAssertEqual(firedFolders[1].first?.name, "Observed Folder")
+    }
+
+    func testObserveFolders_FiresWhenFolderRenamed() async throws {
+        // Create folder before starting observation so rename triggers the second fire
+        try await FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        let folderId = try await FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "Original")
+        await FolderDataBridge.shared.closeFolderTree(sdId: sdId)
+
+        let dbManager = DatabaseManager.shared
+        let observation = dbManager.observeFolders(sdId: sdId)
+
+        nonisolated(unsafe) var lastFolders: [FolderRecord] = []
+        nonisolated(unsafe) var fireCount = 0
+        let renamedFire = expectation(description: "Observation fires with renamed folder")
+
+        let cancellable = observation.start(
+            in: dbManager.pool,
+            scheduling: .immediate,
+            onError: { error in XCTFail("Observation error: \(error)") },
+            onChange: { folders in
+                fireCount += 1
+                lastFolders = folders
+                if fireCount == 2 { renamedFire.fulfill() }
+            }
+        )
+        defer { cancellable.cancel() }
+
+        // Rename — should trigger observation
+        try await FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        try await FolderDataBridge.shared.renameFolder(sdId: sdId, folderId: folderId, newName: "Renamed")
+        await FolderDataBridge.shared.closeFolderTree(sdId: sdId)
+
+        await fulfillment(of: [renamedFire], timeout: 2.0)
+        XCTAssertEqual(lastFolders.first?.id, folderId)
+        XCTAssertEqual(lastFolders.first?.name, "Renamed", "Observation should reflect renamed folder")
+    }
+
+    func testObserveFolders_FiresWhenFolderDeleted() async throws {
+        // Create folder before starting observation so deletion triggers the second fire
+        try await FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        let folderId = try await FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "To Observe Delete")
+        await FolderDataBridge.shared.closeFolderTree(sdId: sdId)
+
+        let dbManager = DatabaseManager.shared
+        let observation = dbManager.observeFolders(sdId: sdId)
+
+        nonisolated(unsafe) var lastFolders: [FolderRecord] = []
+        nonisolated(unsafe) var fireCount = 0
+        let deletedFire = expectation(description: "Observation fires after folder deletion")
+
+        let cancellable = observation.start(
+            in: dbManager.pool,
+            scheduling: .immediate,
+            onError: { error in XCTFail("Observation error: \(error)") },
+            onChange: { folders in
+                fireCount += 1
+                lastFolders = folders
+                if fireCount == 2 { deletedFire.fulfill() }
+            }
+        )
+        defer { cancellable.cancel() }
+
+        // Delete — observation should fire with the folder absent
+        try await FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        _ = try await FolderDataBridge.shared.deleteFolder(sdId: sdId, folderId: folderId)
+        await FolderDataBridge.shared.closeFolderTree(sdId: sdId)
+
+        await fulfillment(of: [deletedFire], timeout: 2.0)
+        XCTAssertTrue(
+            lastFolders.allSatisfy { $0.id != folderId },
+            "Observation should not include the deleted folder"
+        )
     }
 }

@@ -153,11 +153,8 @@ final class SyncMonitor: ObservableObject {
             }
         }
 
-        // Post folder changes notification if any SD had folder changes
-        if hadFolderChanges {
-            print("[SyncMonitor] Detected folder changes, posting notification")
-            NotificationCenter.default.post(name: .foldersDidChange, object: nil)
-        }
+        // Note: folder changes are handled reactively via GRDB ValueObservation in
+        // FolderTreeView and FolderStore — no notification post needed here.
 
         // Retry any pending downloads
         if totalNewNotes > 0 || totalModifiedNotes > 0 {
@@ -436,9 +433,6 @@ extension Notification.Name {
     /// Posted when a note is synced from another instance
     /// userInfo contains: ["noteId": String]
     static let noteDidSyncFromOtherInstance = Notification.Name("NoteCove.noteDidSyncFromOtherInstance")
-
-    /// Posted when folders have changed (from another instance)
-    static let foldersDidChange = Notification.Name("NoteCove.foldersDidChange")
 
     /// Posted when tasks have changed in the database (general notification)
     static let tasksDidChange = Notification.Name("NoteCove.tasksDidChange")

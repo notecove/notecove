@@ -97,6 +97,8 @@ struct NoteCoveApp: App {
         do {
             try dbManager.setupDatabase(at: dbURL)
             NSLog("[NoteCoveApp] Database initialized at %@", dbURL.path)
+            // Start reactive GRDB observation for FolderStore now that the DB is ready
+            FolderStore.shared.setupObservation()
             Task.detached(priority: .background) {
                 try? await EmbeddingIndexer.shared.indexMissingNotes()
             }

@@ -1,3 +1,4 @@
+import GRDB
 import SwiftUI
 
 
@@ -56,6 +57,7 @@ struct FolderTreeView: View {
     @State private var folders: [Folder] = []
     @State private var expandedSDs: Set<String> = []  // Which SDs are expanded
     @State private var expandedFolders: Set<String> = []
+    @State private var folderObservationCancellable: AnyDatabaseCancellable?
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var isLoading = false
@@ -217,7 +219,7 @@ struct FolderTreeView: View {
             }
         }
         .onAppear {
-            loadAllFolders()
+            startObservingFolders()
             loadDeletedNoteCount()
             loadTagCounts()
             // Expand all SDs by default
@@ -229,14 +231,12 @@ struct FolderTreeView: View {
             }
         }
         .onChange(of: storageManager.registeredDirectories.count) { _, _ in
-            loadAllFolders()
+            // Restart observation when SDs are added/removed so new SD headers appear immediately
+            startObservingFolders()
             // Expand any new SDs
             for sd in storageManager.registeredDirectories {
                 expandedSDs.insert(sd.id)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .foldersDidChange)) { _ in
-            loadAllFolders()
         }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             loadDeletedNoteCount()
@@ -508,6 +508,27 @@ struct FolderTreeView: View {
         let name = newFolderName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
 
+        // Optimistically add the new folder immediately so the sidebar responds at once.
+        // The real folder (with its persisted ID) will replace this entry when the GRDB
+        // observation fires after FolderDataBridge completes its CRDT pipeline.
+        let optimisticId = "optimistic-\(UUID().uuidString)"
+        let optimisticParentId = parentForNewFolder?.id
+        let nextOrder = folders.filter { $0.sdId == sdId && $0.parentId == optimisticParentId }.count
+        let optimisticFolder = Folder(
+            id: optimisticId,
+            sdId: sdId,
+            name: name,
+            parentId: optimisticParentId,
+            order: nextOrder
+        )
+        folders.append(optimisticFolder)
+        FolderStore.shared.update(folders: folders)
+
+        // Expand the parent immediately if creating a subfolder.
+        if let parentId = optimisticParentId {
+            expandedFolders.insert(parentId)
+        }
+
         Task { @MainActor in
             do {
                 let folderBridge = FolderDataBridge.shared
@@ -518,24 +539,19 @@ struct FolderTreeView: View {
                 // Create the folder
                 _ = try await folderBridge.createFolder(
                     sdId: sdId,
-                    parentId: parentForNewFolder?.id,
+                    parentId: optimisticParentId,
                     name: name
                 )
 
                 // Close the folder tree
                 await folderBridge.closeFolderTree(sdId: sdId)
 
-                // If parent folder exists, expand it to show the new folder
-                if let parentId = parentForNewFolder?.id {
-                    expandedFolders.insert(parentId)
-                }
-
-                // Reload folders
-                loadAllFolders()
-
-                // Post notification for other views
-                NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+                // GRDB observation fires and replaces self.folders with the real DB record,
+                // removing the optimistic placeholder automatically.
             } catch {
+                // Roll back: remove the optimistic entry so the sidebar stays consistent.
+                folders.removeAll { $0.id == optimisticId }
+                FolderStore.shared.update(folders: folders)
                 print("[FolderTreeView] Error creating folder: \(error)")
                 errorMessage = "Failed to create folder"
             }
@@ -561,11 +577,7 @@ struct FolderTreeView: View {
                 // Close the folder tree
                 await folderBridge.closeFolderTree(sdId: sdId)
 
-                // Reload folders
-                loadAllFolders()
-
-                // Post notification for other views
-                NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+                // GRDB observation will automatically fire when the DB is updated by FolderDataBridge
             } catch {
                 print("[FolderTreeView] Error renaming folder: \(error)")
                 errorMessage = "Failed to rename folder"
@@ -610,15 +622,13 @@ struct FolderTreeView: View {
                     selection = .allNotes
                 }
 
-                // Reload folders
-                loadAllFolders()
-
-                // Post notification for other views
-                NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+                // GRDB observation will automatically fire when the DB is updated by FolderDataBridge
                 NotificationCenter.default.post(name: .notesDidChange, object: nil)
             } catch {
-                // Restore correct state — folder was optimistically removed before the Task
-                loadAllFolders()
+                // Restore correct state — folder was optimistically removed before the Task.
+                // The delete failed so the DB still has the folder. Restart observation to
+                // deliver the current DB state immediately, restoring the optimistically-removed folder.
+                startObservingFolders()
                 print("[FolderTreeView] Error deleting folder: \(error)")
                 errorMessage = "Failed to delete folder"
             }
@@ -646,11 +656,7 @@ struct FolderTreeView: View {
                     expandedFolders.insert(parentId)
                 }
 
-                // Reload folders
-                loadAllFolders()
-
-                // Post notification for other views
-                NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+                // GRDB observation will automatically fire when the DB is updated by FolderDataBridge
             } catch {
                 print("[FolderTreeView] Error moving folder: \(error)")
                 errorMessage = "Failed to move folder"
@@ -681,11 +687,7 @@ struct FolderTreeView: View {
                 // Close the folder tree
                 await folderBridge.closeFolderTree(sdId: sdId)
 
-                // Reload folders
-                loadAllFolders()
-
-                // Post notification for other views
-                NotificationCenter.default.post(name: .foldersDidChange, object: nil)
+                // GRDB observation will automatically fire when the DB is updated by FolderDataBridge
             } catch {
                 print("[FolderTreeView] Error reordering folder: \(error)")
                 errorMessage = "Failed to reorder folder"
@@ -704,8 +706,8 @@ struct FolderTreeView: View {
             selection = .allNotes
         }
 
-        // Reload folders (will exclude the removed SD)
-        loadAllFolders()
+        // Restart observation so the removed SD's folders are excluded
+        startObservingFolders()
     }
 
     // MARK: - Folder Loading
@@ -731,38 +733,52 @@ struct FolderTreeView: View {
         }
     }
 
-    private func loadAllFolders() {
-        Task { @MainActor in
-            // Load folders from database (populated by BackgroundSyncService)
-            // Per Storage Tenets #8: "The UI should only read from the database"
-            let dbManager = DatabaseManager.shared
-            guard dbManager.isInitialized else {
-                print("[FolderTreeView] Database not initialized")
-                folders = []
-                isLoading = false
-                return
-            }
+    /// Start (or restart) GRDB observation of the folders table.
+    /// The observation fires immediately with the current DB state, then again
+    /// whenever any DB write touches the folders table (local mutations, sync, etc.).
+    /// This replaces the old loadAllFolders() + foldersDidChange notification pattern.
+    private func startObservingFolders() {
+        // Cancel any existing observation before starting a new one
+        folderObservationCancellable?.cancel()
 
-            isLoading = true
-            errorMessage = nil
+        let dbManager = DatabaseManager.shared
+        guard dbManager.isInitialized else {
+            print("[FolderTreeView] Database not initialized, deferring folder observation")
+            return
+        }
 
-            var allFolders: [Folder] = []
-            for sd in storageManager.registeredDirectories {
-                do {
-                    let folderRecords = try dbManager.fetchFolders(sdId: sd.id)
-                    allFolders.append(contentsOf: folderRecords.map { Folder(from: $0) })
-                } catch {
-                    print("[FolderTreeView] Error loading folders for SD \(sd.id): \(error)")
+        isLoading = true
+        errorMessage = nil
+
+        let observation = dbManager.observeFolders()
+        folderObservationCancellable = observation.start(
+            in: dbManager.pool,
+            scheduling: .immediate,
+            onError: { [self] error in
+                // .immediate scheduling delivers callbacks on the main queue.
+                // Use assumeIsolated to update @State synchronously without an
+                // async Task hop, which would delay the UI update.
+                MainActor.assumeIsolated {
+                    print("[FolderTreeView] GRDB folder observation error: \(error)")
+                    self.errorMessage = "Could not load folders"
+                    self.isLoading = false
+                }
+            },
+            onChange: { [self] folderRecords in
+                // .immediate scheduling delivers callbacks on the main queue.
+                // Use assumeIsolated to update @State synchronously — no Task hop —
+                // so the sidebar reflects the DB change in the same render cycle,
+                // even while a createFolder/renameFolder Task is still suspended.
+                MainActor.assumeIsolated {
+                    let allFolders = folderRecords.map { Folder(from: $0) }
+                    self.folders = allFolders
+                    self.isLoading = false
+                    // Keep FolderStore in sync so NoteListView/NoteEditorView can read
+                    // the already-loaded list without an extra DB round-trip.
+                    FolderStore.shared.update(folders: allFolders)
                 }
             }
-
-            folders = allFolders
-            isLoading = false
-
-            // Keep FolderStore in sync so NoteListView / NoteEditorView can read
-            // the already-loaded list without an extra DB round-trip.
-            FolderStore.shared.update(folders: allFolders)
-        }
+        )
     }
 
     // MARK: - Projects
