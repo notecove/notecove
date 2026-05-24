@@ -235,8 +235,10 @@ test.describe('Board Column Editing', () => {
 
     const projectWindow = await selectProject(page, electronApp, 'Board Edit Cols');
 
-    // Get the initial column count
+    // Wait for the board to finish loading (columns are created asynchronously by
+    // ProjectKanbanView when boards are first initialised for a new project).
     const initialColumns = projectWindow.locator('[data-testid^="kanban-column-"]');
+    await expect(initialColumns.first()).toBeVisible({ timeout: 10000 });
     const initialCount = await initialColumns.count();
     expect(initialCount).toBeGreaterThan(0);
 

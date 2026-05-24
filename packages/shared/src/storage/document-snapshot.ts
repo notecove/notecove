@@ -205,6 +205,14 @@ export class DocumentSnapshot {
       const expectedSequence = current ? current.sequence + 1 : 1;
 
       if (sequence !== expectedSequence) {
+        // Race condition defence: syncFromOtherInstances may have already advanced
+        // the vector clock to this exact sequence by reading the just-written CRDT log
+        // from disk before handleUpdate had a chance to call recordExternalUpdate.
+        // In that case the on-disk and in-memory state are already consistent;
+        // accept the duplicate notification silently rather than breaking the lock chain.
+        if (current && sequence === current.sequence) {
+          return; // Already at this sequence — benign race with syncFromOtherInstances
+        }
         throw new Error(
           `Sequence violation for instance ${instanceId}: expected ${expectedSequence}, got ${sequence}`
         );

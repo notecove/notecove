@@ -1377,10 +1377,27 @@ export class CRDTManagerImpl implements CRDTManager {
         }
       }
 
-      // Update our vector clock to match what's in storage
-      // This is important even if there were no updates (in case files were compacted)
-      // Use updateVectorClock() to update just the vector clock without touching the doc
-      state.snapshot.updateVectorClock(loadResult.vectorClock);
+      // Update our vector clock to match what's in storage.
+      // IMPORTANT: Preserve the current instance's in-memory entry.
+      // handleUpdate / executeApplyUpdate own that entry; letting syncFromOtherInstances
+      // overwrite it with the on-disk value creates a race: if handleUpdate already wrote
+      // seq=N to the CRDT log but hasn't yet called recordExternalUpdate, this read would
+      // set the in-memory clock to seq=N; then recordExternalUpdate(seq=N) would see
+      // expectedSequence = N+1 and throw a spurious sequence violation.
+      const currentInstanceId = this.storageManager.getInstanceId();
+      const currentVc = state.snapshot.getVectorClock();
+      const mergedVc: Record<string, { sequence: number; offset: number; file: string }> = {
+        ...loadResult.vectorClock,
+      };
+      const inMemoryEntry = currentVc[currentInstanceId];
+      if (inMemoryEntry !== undefined) {
+        // Preserve the higher of the two (in-memory wins in a running process)
+        mergedVc[currentInstanceId] = inMemoryEntry;
+      } else {
+        // No in-memory entry yet — remove the disk entry so handleUpdate can set it fresh
+        delete mergedVc[currentInstanceId];
+      }
+      state.snapshot.updateVectorClock(mergedVc);
 
       // Save DB snapshot with updated state and vector clock
       const { state: snapshotState, vectorClock } = await state.snapshot.getSnapshot();

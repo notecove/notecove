@@ -40,6 +40,66 @@ import {
   deleteSmartFolder,
 } from './cross-machine-sync-helpers';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { readdirSync, statSync, readFileSync, existsSync } from 'fs';
+import { join } from 'path';
+
+function dumpStorageDirState(storageDir: string, noteId: string): void {
+  console.log(`\n[DEBUG] StorageDir state for note ${noteId.substring(0, 8)}...`);
+  try {
+    // Find activity dir
+    const activityDir = join(storageDir, 'activity');
+    if (existsSync(activityDir)) {
+      const actFiles = readdirSync(activityDir);
+      console.log(`[DEBUG] Activity dir files: ${actFiles.join(', ')}`);
+      for (const f of actFiles) {
+        try {
+          const content = readFileSync(join(activityDir, f), 'utf8');
+          const lines = content.trim().split('\n').filter(Boolean);
+          const noteLines = lines.filter((l) => l.includes(noteId));
+          console.log(`[DEBUG] ${f}: ${lines.length} total lines, ${noteLines.length} for note`);
+          noteLines.forEach((l) => console.log(`[DEBUG]   -> ${l}`));
+        } catch {}
+      }
+    } else {
+      console.log(`[DEBUG] No activity dir found at ${activityDir}`);
+    }
+
+    // Find CRDT log for the note (sharded: notes/XX/YY/noteId/logs/)
+    const notesDir = join(storageDir, 'notes');
+    if (existsSync(notesDir)) {
+      const findNoteDir = (dir: string, targetId: string): string | null => {
+        try {
+          const entries = readdirSync(dir);
+          for (const e of entries) {
+            const fullPath = join(dir, e);
+            if (e === targetId) return fullPath;
+            if (statSync(fullPath).isDirectory()) {
+              const found = findNoteDir(fullPath, targetId);
+              if (found) return found;
+            }
+          }
+        } catch {}
+        return null;
+      };
+      const noteDir = findNoteDir(notesDir, noteId);
+      if (noteDir) {
+        const logsDir = join(noteDir, 'logs');
+        if (existsSync(logsDir)) {
+          const logFiles = readdirSync(logsDir);
+          console.log(`[DEBUG] CRDT log files for note: ${logFiles.join(', ')}`);
+        } else {
+          console.log(`[DEBUG] No logs dir for note at ${logsDir}`);
+        }
+      } else {
+        console.log(`[DEBUG] Note dir not found in ${notesDir}`);
+      }
+    } else {
+      console.log(`[DEBUG] No notes dir found at ${notesDir}`);
+    }
+  } catch (err) {
+    console.log(`[DEBUG] Error dumping state: ${err}`);
+  }
+}
 
 // ==================== Folder Conflicts ====================
 
@@ -164,16 +224,41 @@ test.describe.serial('note concurrent conflicts', () => {
     await moveNote(window1, note.id, folder.id);
     await deleteNote(window2, note.id);
 
-    await expect(async () => {
-      const n1 = (await listNotes(window1, sdId)).find((n) => n.id === note.id);
-      const n2 = (await listNotes(window2, sdId)).find((n) => n.id === note.id);
+    // Give async writes a moment to flush to disk before we start polling
+    await new Promise((r) => setTimeout(r, 500));
+    dumpStorageDirState(storageDir, note.id);
 
-      const n1Active = n1 !== undefined && !n1.deleted;
-      const n2Active = n2 !== undefined && !n2.deleted;
-      expect(n1Active).toBe(n2Active);
-    }).toPass({ timeout: 60000 });
+    let lastN1Active = true;
+    let lastN2Active = false;
+    let iterCount = 0;
+    try {
+      await expect(async () => {
+        iterCount++;
+        const n1 = (await listNotes(window1, sdId)).find((n) => n.id === note.id);
+        const n2 = (await listNotes(window2, sdId)).find((n) => n.id === note.id);
+
+        lastN1Active = n1 !== undefined && !n1.deleted;
+        lastN2Active = n2 !== undefined && !n2.deleted;
+
+        if (iterCount % 50 === 0) {
+          console.log(
+            `[DEBUG] iter=${iterCount} n1Active=${lastN1Active} n2Active=${lastN2Active}`
+          );
+          dumpStorageDirState(storageDir, note.id);
+        }
+
+        expect(lastN1Active).toBe(lastN2Active);
+      }).toPass({ timeout: 60000 });
+    } catch (err) {
+      console.log(
+        `[DEBUG] TIMEOUT after ${iterCount} iterations. n1Active=${lastN1Active} n2Active=${lastN2Active}`
+      );
+      dumpStorageDirState(storageDir, note.id);
+      throw err;
+    }
 
     console.log('[Conflict] Note move vs delete converged');
+    console.log(`[Conflict] Final state: n1Active=${lastN1Active}, n2Active=${lastN2Active}`);
   });
 
   test('simultaneous folder move: A moves to X, B moves to Y → converge', async ({

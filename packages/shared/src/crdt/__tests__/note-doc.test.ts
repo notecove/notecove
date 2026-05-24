@@ -113,6 +113,22 @@ describe('NoteDoc', () => {
 
       noteDoc.destroy();
     });
+
+    it('should clear folderId when marking deleted (move-vs-delete CRDT convergence)', () => {
+      // If instance A moves a note (sets folderId) and instance B deletes it
+      // concurrently, after CRDT merge both operations are present. markDeleted
+      // must clear folderId so both instances converge to the same state.
+      const noteDoc = new NoteDoc(noteId);
+      noteDoc.initializeNote({ ...mockMetadata, folderId: 'folder-456' as EntityId });
+
+      noteDoc.markDeleted();
+
+      const meta = noteDoc.getMetadata();
+      expect(meta.deleted).toBe(true);
+      expect(meta.folderId).toBeNull();
+
+      noteDoc.destroy();
+    });
   });
 
   describe('CRDT synchronization', () => {

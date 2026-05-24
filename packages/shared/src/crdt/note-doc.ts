@@ -141,11 +141,16 @@ export class NoteDoc {
   }
 
   /**
-   * Mark note as deleted (soft delete)
+   * Mark note as deleted (soft delete).
+   *
+   * Also clears folderId so that a concurrent move-vs-delete conflict converges
+   * correctly: both CRDT documents end up with deleted=true and folderId=null,
+   * rather than diverging because one has a non-null folderId from the move op.
    */
   markDeleted(): void {
     this.updateMetadata({
       deleted: true,
+      folderId: null,
       modified: Date.now(),
     });
   }

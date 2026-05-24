@@ -421,6 +421,27 @@ describe('DocumentSnapshot', () => {
       );
     });
 
+    it('should silently accept a duplicate sequence (race condition with syncFromOtherInstances)', async () => {
+      // Simulates the race where syncFromOtherInstances reads the just-written CRDT log
+      // and calls updateVectorClock(seq=1) before handleUpdate calls recordExternalUpdate(seq=1).
+      const snapshot = DocumentSnapshot.createEmpty();
+
+      // Simulate syncFromOtherInstances advancing the clock to seq=1
+      snapshot.updateVectorClock({ 'inst-1': { sequence: 1, offset: 100, file: 'test.log' } });
+
+      // handleUpdate now calls recordExternalUpdate with seq=1 — should NOT throw
+      await expect(
+        snapshot.recordExternalUpdate('inst-1', 1, 100, 'test.log')
+      ).resolves.toBeUndefined();
+
+      // Clock should still be at seq=1
+      expect(snapshot.getVectorClock()['inst-1']!.sequence).toBe(1);
+
+      // Subsequent seq=2 should work normally
+      await snapshot.recordExternalUpdate('inst-1', 2, 150, 'test.log');
+      expect(snapshot.getVectorClock()['inst-1']!.sequence).toBe(2);
+    });
+
     it('should chain operations sequentially', async () => {
       const snapshot = DocumentSnapshot.createEmpty();
 

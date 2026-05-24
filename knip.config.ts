@@ -13,12 +13,6 @@ const config: KnipConfig = {
       ignore: [
         'src/suggestions/**', // WIP — not yet wired into the package exports
       ],
-      ignoreDependencies: [
-        // knip misreads `@jest-environment jsdom` docblock comments as import
-        // dependencies. These are legitimate devDependencies used at runtime by Jest.
-        'jsdom',
-        'jest-environment-jsdom',
-      ],
       entry: [
         // package.json exports are auto-detected; add what isn't in exports:
         // iOS editor bundle — built separately for WebView, not in package.json exports
@@ -95,6 +89,13 @@ const config: KnipConfig = {
         // Parked for upcoming work — see commit c8cf2ca3.
         '@fastify/merge-json-schemas',
         'json-schema-ref-resolver',
+        // Sharp's transitive runtime dependencies — not imported directly in TS source,
+        // but required by sharp at runtime (sharp.js loads @img/colour, libvips.js loads
+        // detect-libc + semver). Listed as direct deps so electron-builder bundles them
+        // into the packaged app. See packages/desktop/src/main/thumbnail/__tests__/sharp-loading.test.ts.
+        'detect-libc',
+        'semver',
+        '@img/colour',
       ],
     },
 
