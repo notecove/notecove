@@ -2,3 +2,8 @@
 1779156504:/Users/drew/devel/notecove-2/packages/shared/src/storage/log-reader.ts
 1779156504:/Users/drew/devel/notecove-2/packages/shared/src/storage/snapshot-reader.ts
 1779156807:/Users/drew/devel/notecove-2/packages/desktop/tsconfig.json
+1779577898:/Users/drew/devel/notecove-1/packages/shared/src/crdt/note-doc.ts
+1779580480:/Users/drew/devel/notecove-1/packages/desktop/e2e/fixtures.ts
+1779580515:/Users/drew/devel/notecove-1/packages/desktop/e2e/cross-machine-sync-helpers.ts
+1779580516:/Users/drew/devel/notecove-1/packages/desktop/src/main/index.ts
+1779580787:/Users/drew/devel/notecove-1/packages/shared/src/storage/append-log-manager.ts
