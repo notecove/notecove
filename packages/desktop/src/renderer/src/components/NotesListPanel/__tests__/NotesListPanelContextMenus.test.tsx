@@ -28,6 +28,7 @@ describe('NoteContextMenu', () => {
     onDelete: noop,
     onExport: noop,
     onOpenInNewWindow: noop,
+    onCopyId: noop,
   };
 
   it('shows "Open in new window" for a single note', () => {
@@ -51,6 +52,28 @@ describe('NoteContextMenu', () => {
     render(<NoteContextMenu {...baseProps} isRecentlyDeletedFolder={true} />);
     expect(screen.getByText('Open in new window')).toBeInTheDocument();
   });
+
+  it('shows "Copy Note ID" for a single note (selectedCount === 0)', () => {
+    render(<NoteContextMenu {...baseProps} selectedCount={0} />);
+    expect(screen.getByText('Copy Note ID')).toBeInTheDocument();
+  });
+
+  it('does not show "Copy Note ID" for multi-select', () => {
+    render(<NoteContextMenu {...baseProps} selectedCount={3} />);
+    expect(screen.queryByText('Copy Note ID')).not.toBeInTheDocument();
+  });
+
+  it('does not show "Copy Note ID" in recently-deleted folder', () => {
+    render(<NoteContextMenu {...baseProps} isRecentlyDeletedFolder={true} />);
+    expect(screen.queryByText('Copy Note ID')).not.toBeInTheDocument();
+  });
+
+  it('calls onCopyId when "Copy Note ID" is clicked', () => {
+    const onCopyId = jest.fn();
+    render(<NoteContextMenu {...baseProps} selectedCount={0} onCopyId={onCopyId} />);
+    fireEvent.click(screen.getByText('Copy Note ID'));
+    expect(onCopyId).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('TaskContextMenu', () => {
@@ -66,6 +89,7 @@ describe('TaskContextMenu', () => {
     onMoveToProject: noop,
     onDelete: noop,
     onOpenInNewWindow: noop,
+    onCopySlug: noop,
   };
 
   it('shows "Open in new window" for a single task', () => {
@@ -105,5 +129,22 @@ describe('TaskContextMenu', () => {
   it('does not show "Focus on subtree" for multi-select', () => {
     render(<TaskContextMenu {...baseProps} selectedCount={2} onFocusSubtree={noop} />);
     expect(screen.queryByText('Focus on subtree')).not.toBeInTheDocument();
+  });
+
+  it('shows "Copy Task ID" for a single task (selectedCount === 0)', () => {
+    render(<TaskContextMenu {...baseProps} selectedCount={0} />);
+    expect(screen.getByText('Copy Task ID')).toBeInTheDocument();
+  });
+
+  it('does not show "Copy Task ID" for multi-select', () => {
+    render(<TaskContextMenu {...baseProps} selectedCount={2} />);
+    expect(screen.queryByText('Copy Task ID')).not.toBeInTheDocument();
+  });
+
+  it('calls onCopySlug when "Copy Task ID" is clicked', () => {
+    const onCopySlug = jest.fn();
+    render(<TaskContextMenu {...baseProps} selectedCount={0} onCopySlug={onCopySlug} />);
+    fireEvent.click(screen.getByText('Copy Task ID'));
+    expect(onCopySlug).toHaveBeenCalledTimes(1);
   });
 });

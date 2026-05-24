@@ -326,6 +326,15 @@ export function useTaskContextMenu({
     });
   }, [taskContextMenu, selectedTaskIds, handleTaskContextMenuClose]);
 
+  // Copy task slug (e.g. "NOTE-095") to clipboard
+  const handleCopyTaskSlug = useCallback(async () => {
+    if (!taskContextMenu) return;
+    const task = tasks.find((t) => t.id === taskContextMenu.taskId);
+    if (!task) return;
+    handleTaskContextMenuClose();
+    await navigator.clipboard.writeText(task.slug.short);
+  }, [taskContextMenu, tasks, handleTaskContextMenuClose]);
+
   return {
     // Context menu state
     taskContextMenu,
@@ -334,6 +343,9 @@ export function useTaskContextMenu({
 
     // Open in new window
     handleOpenInNewWindowFromTaskMenu,
+
+    // Copy task slug
+    handleCopyTaskSlug,
 
     // Pin toggle
     handleTogglePinFromMenu,

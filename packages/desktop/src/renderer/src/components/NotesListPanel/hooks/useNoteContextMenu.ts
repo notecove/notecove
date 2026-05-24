@@ -468,6 +468,14 @@ export function useNoteContextMenu({
     });
   }, [contextMenu, selectedNoteIds, handleContextMenuClose]);
 
+  // Copy note id to clipboard
+  const handleCopyNoteId = useCallback(async () => {
+    if (!contextMenu) return;
+    const { noteId } = contextMenu;
+    handleContextMenuClose();
+    await navigator.clipboard.writeText(noteId);
+  }, [contextMenu, handleContextMenuClose]);
+
   return {
     // Context menu state
     contextMenu,
@@ -521,5 +529,8 @@ export function useNoteContextMenu({
 
     // Open in new window
     handleOpenInNewWindowFromMenu,
+
+    // Copy note id
+    handleCopyNoteId,
   };
 }

@@ -317,6 +317,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
     handleDeleteConfirm,
     handleDeleteCancel,
     handleMoveToTopLevel,
+    handleCopyFolderId,
   } = useFolderContextMenu({
     folders,
     activeSdId,
@@ -815,6 +816,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
         onRename={handleRenameClick}
         onMoveToTopLevel={() => void handleMoveToTopLevel()}
         onDelete={() => void handleDeleteClick()}
+        onCopyId={() => void handleCopyFolderId()}
       />
 
       <TrashContextMenu

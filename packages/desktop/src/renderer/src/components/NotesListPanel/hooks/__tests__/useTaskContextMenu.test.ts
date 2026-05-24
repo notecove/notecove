@@ -9,6 +9,14 @@ import { useTaskContextMenu } from '../useTaskContextMenu';
 import type { TaskCache } from '../../../../types/electron';
 import { setWindowElectronAPI } from '../../../../__tests__/test-utils';
 
+// Mock clipboard API
+const mockWriteText = jest.fn().mockResolvedValue(undefined);
+Object.defineProperty(navigator, 'clipboard', {
+  value: { writeText: mockWriteText },
+  writable: true,
+  configurable: true,
+});
+
 // Mock electronAPI
 const mockDelete = jest.fn().mockResolvedValue(undefined);
 const mockMove = jest.fn().mockResolvedValue(undefined);
@@ -56,6 +64,12 @@ function mockTask(id: string, overrides: Partial<TaskCache> = {}): TaskCache {
     modified: Date.now(),
     created: Date.now(),
     isTerminal: false,
+    slug: {
+      full: `TST-${id}:rest`,
+      short: `TST-${id}`,
+      uniquePrefix: id,
+      rest: 'rest',
+    },
     ...overrides,
   } as TaskCache;
 }
@@ -274,6 +288,73 @@ describe('useTaskContextMenu', () => {
       // Should only move task-1
       expect(mockMove).toHaveBeenCalledTimes(1);
       expect(mockMove).toHaveBeenCalledWith('task-1', 'folder-new');
+    });
+  });
+
+  describe('handleCopyTaskSlug', () => {
+    it('copies the task slug.short to clipboard', async () => {
+      const selectedTaskIds = new Set<string>();
+      const { result } = renderHook(() =>
+        useTaskContextMenu({
+          tasks,
+          setError,
+          selectedTaskIds,
+          setSelectedTaskIds,
+        })
+      );
+
+      // Open context menu on task-2
+      act(() => {
+        result.current.handleTaskContextMenu(makeMouseEvent(), 'task-2');
+      });
+
+      await act(async () => {
+        await result.current.handleCopyTaskSlug();
+      });
+
+      expect(mockWriteText).toHaveBeenCalledTimes(1);
+      expect(mockWriteText).toHaveBeenCalledWith('TST-task-2');
+    });
+
+    it('closes the context menu after copying', async () => {
+      const selectedTaskIds = new Set<string>();
+      const { result } = renderHook(() =>
+        useTaskContextMenu({
+          tasks,
+          setError,
+          selectedTaskIds,
+          setSelectedTaskIds,
+        })
+      );
+
+      act(() => {
+        result.current.handleTaskContextMenu(makeMouseEvent(), 'task-1');
+      });
+      expect(result.current.taskContextMenu).not.toBeNull();
+
+      await act(async () => {
+        await result.current.handleCopyTaskSlug();
+      });
+
+      expect(result.current.taskContextMenu).toBeNull();
+    });
+
+    it('does nothing when no context menu is open', async () => {
+      const selectedTaskIds = new Set<string>();
+      const { result } = renderHook(() =>
+        useTaskContextMenu({
+          tasks,
+          setError,
+          selectedTaskIds,
+          setSelectedTaskIds,
+        })
+      );
+
+      await act(async () => {
+        await result.current.handleCopyTaskSlug();
+      });
+
+      expect(mockWriteText).not.toHaveBeenCalled();
     });
   });
 });

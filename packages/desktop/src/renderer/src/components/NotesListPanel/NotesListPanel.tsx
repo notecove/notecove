@@ -676,6 +676,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleTogglePinFromMenu: handleToggleTaskPinFromMenu,
     handleDuplicateTaskFromMenu,
     handleOpenInNewWindowFromTaskMenu,
+    handleCopyTaskSlug,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
     handleConfirmTaskDelete,
@@ -740,6 +741,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleConfirmCrossSDMove,
     handleCancelCrossSDMove,
     handleOpenInNewWindowFromMenu,
+    handleCopyNoteId,
   } = useNoteContextMenu({
     notes,
     selectedNoteIds,
@@ -1526,6 +1528,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onDelete={handleDeleteFromMenu}
         onExport={() => void handleExportFromMenu()}
         onOpenInNewWindow={handleOpenInNewWindowFromMenu}
+        onCopyId={() => void handleCopyNoteId()}
       />
 
       <TaskContextMenu
@@ -1541,6 +1544,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}
         onOpenInNewWindow={handleOpenInNewWindowFromTaskMenu}
+        onCopySlug={() => void handleCopyTaskSlug()}
       />
 
       {/* Confirmation Dialogs */}

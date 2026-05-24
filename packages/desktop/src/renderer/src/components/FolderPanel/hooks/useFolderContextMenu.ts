@@ -62,6 +62,9 @@ interface UseFolderContextMenuReturn {
 
   // Move to top level
   handleMoveToTopLevel: () => Promise<void>;
+
+  // Copy folder id
+  handleCopyFolderId: () => Promise<void>;
 }
 
 const initialRenameDialog: RenameDialogState = {
@@ -233,6 +236,14 @@ export function useFolderContextMenu({
     }
   }, [contextMenu, folders]);
 
+  // Copy folder id to clipboard
+  const handleCopyFolderId = useCallback(async (): Promise<void> => {
+    if (!contextMenu) return;
+    const { folderId } = contextMenu;
+    handleCloseContextMenu();
+    await navigator.clipboard.writeText(folderId);
+  }, [contextMenu, handleCloseContextMenu]);
+
   return {
     // Context menu
     contextMenu,
@@ -254,5 +265,8 @@ export function useFolderContextMenu({
 
     // Move to top level
     handleMoveToTopLevel,
+
+    // Copy folder id
+    handleCopyFolderId,
   };
 }
