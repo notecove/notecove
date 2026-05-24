@@ -11,12 +11,14 @@ export default {
       'ts-jest',
       {
         useESM: true,
+        tsconfig: { ignoreDeprecations: '6.0' },
       },
     ],
     '^.+\\.js$': [
       'ts-jest',
       {
         useESM: true,
+        tsconfig: { ignoreDeprecations: '6.0' },
       },
     ],
   },

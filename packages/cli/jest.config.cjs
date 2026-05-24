@@ -18,7 +18,7 @@ module.exports = {
   },
   transformIgnorePatterns: ['node_modules/(?!(\\.pnpm|chalk|fractional-indexing)/)'],
   transform: {
-    '^.+\\.tsx?$': ['ts-jest', { useESM: true }],
-    '^.+\\.js$': ['ts-jest', { useESM: true }],
+    '^.+\\.tsx?$': ['ts-jest', { useESM: true, tsconfig: { ignoreDeprecations: '6.0' } }],
+    '^.+\\.js$': ['ts-jest', { useESM: true, tsconfig: { ignoreDeprecations: '6.0' } }],
   },
 };
