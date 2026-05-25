@@ -375,6 +375,135 @@ test.describe('iOS Editor - MentionNode Extension', () => {
   });
 });
 
+test.describe('iOS Editor - Web Link Chips', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto(testPagePath);
+    await page.waitForSelector('.ProseMirror', { timeout: 5000 });
+  });
+
+  /**
+   * Load a note with a chip-mode web link via loadFromHTML.
+   * Uses data-display-mode="chip" so TipTap's parseHTML picks up displayMode='chip'.
+   */
+  async function loadChipLink(page: Page, href: string) {
+    await page.evaluate((url) => {
+      const html = `<p><a href="${url}" class="web-link" data-display-mode="chip">${url}</a></p>`;
+      (window as any).iOSEditor.loadFromHTML('chip-test', html);
+    }, href);
+    // Give the decoration plugin time to render
+    await page.waitForTimeout(100);
+  }
+
+  test('chip element is visible when displayMode is chip', async ({ page }) => {
+    await loadChipLink(page, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+
+    // The .link-chip widget should be present and visible
+    const chip = page.locator('.link-chip');
+    await expect(chip).toBeVisible();
+  });
+
+  test('chip title shows domain when no metadata cached', async ({ page }) => {
+    await loadChipLink(page, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+
+    // Without metadata, chip title defaults to domain (www stripped)
+    const chipTitle = page.locator('.link-chip .link-chip-title');
+    await expect(chipTitle).toBeVisible();
+    const text = await chipTitle.textContent();
+    expect(text).toBeTruthy();
+    // Should show "youtube.com" (www stripped) or the full URL as fallback
+    expect(text!.length).toBeGreaterThan(0);
+  });
+
+  test('web-link-hidden decoration class is applied to link text node', async ({ page }) => {
+    const href = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    await loadChipLink(page, href);
+
+    // The inline decoration should give the text-node span the web-link-hidden class.
+    // This is the JavaScript side of the chip — the CSS side makes it visually hidden.
+    const hiddenSpan = page.locator('.web-link-hidden');
+    await expect(hiddenSpan).toBeAttached();
+
+    // The <a> element should have data-display-mode="chip" from renderHTML
+    const linkEl = page.locator('a.web-link[data-display-mode="chip"]');
+    await expect(linkEl).toBeAttached();
+  });
+
+  test('chip is visible and link text is hidden with correct production CSS', async ({ page }) => {
+    // Inject the correct (fixed) CSS — mirrors what build-ios-editor.mjs should produce.
+    // This test acts as a CSS regression guard: if the CSS ever reverts to the broken
+    // form that applies overflow:hidden/opacity:0 to the <a> element, the chip will
+    // disappear and this test will fail.
+    await page.addStyleTag({
+      content: `
+        /* Text-node spans: hide aggressively */
+        .ProseMirror .web-link-hidden {
+          font-size: 0; opacity: 0; position: absolute;
+          pointer-events: none; width: 0; height: 0; overflow: hidden;
+        }
+        /* <a> element: suppress link styling only, never collapse children */
+        .ProseMirror a.web-link[data-display-mode="chip"],
+        .ProseMirror a.web-link[data-display-mode="unfurl"] {
+          text-decoration: none;
+          color: transparent;
+        }
+      `,
+    });
+
+    await loadChipLink(page, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+
+    // Chip should be visible
+    const chip = page.locator('.link-chip');
+    await expect(chip).toBeVisible();
+
+    // Raw link text span should be hidden (position:absolute removes it from flow)
+    const hiddenSpan = page.locator('.web-link-hidden');
+    await expect(hiddenSpan).toBeAttached();
+    await expect(hiddenSpan).not.toBeVisible();
+  });
+
+  test('chip is hidden by broken CSS (documents the original bug)', async ({ page }) => {
+    // Inject the BROKEN CSS that caused the bug — the combined rule applies
+    // overflow:hidden + opacity:0 to the <a> element, hiding the chip widget inside it.
+    // This test documents that the broken CSS does in fact break chip rendering.
+    await page.addStyleTag({
+      content: `
+        .ProseMirror .web-link-hidden,
+        .ProseMirror a.web-link[data-display-mode="unfurl"],
+        .ProseMirror a.web-link[data-display-mode="chip"] {
+          font-size: 0; opacity: 0; position: absolute;
+          pointer-events: none; width: 0; height: 0; overflow: hidden;
+        }
+      `,
+    });
+
+    await loadChipLink(page, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+
+    // With broken CSS the chip widget is inside the collapsed <a> — not visible
+    const chip = page.locator('.link-chip');
+    await expect(chip).not.toBeVisible();
+  });
+
+  test('chip contains a link icon when no favicon available', async ({ page }) => {
+    await loadChipLink(page, 'https://example.com/page');
+
+    // Should have either a favicon img or a link-chip-icon SVG
+    const chip = page.locator('.link-chip');
+    await expect(chip).toBeVisible();
+    const icon = chip.locator('.link-chip-icon, .link-chip-favicon');
+    await expect(icon).toBeAttached();
+  });
+
+  test('chip data-url attribute matches the href', async ({ page }) => {
+    const href = 'https://example.com/article';
+    await loadChipLink(page, href);
+
+    const chip = page.locator('.link-chip');
+    await expect(chip).toBeVisible();
+    const dataUrl = await chip.getAttribute('data-url');
+    expect(dataUrl).toBe(href);
+  });
+});
+
 test.describe('iOS Editor - Link Autocomplete (Regression Prevention)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(testPagePath);

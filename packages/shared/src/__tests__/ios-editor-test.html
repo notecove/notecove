@@ -107,9 +107,11 @@
 
     <script>
         // Mock Swift bridge for testing
+        // NOTE: Must use 'noteCove' — production WKWebView registers as 'noteCove',
+        // not 'tiptap'. Using the wrong name causes all postToSwift calls to silently fail.
         window.webkit = {
             messageHandlers: {
-                tiptap: {
+                noteCove: {
                     postMessage: function(message) {
                         console.log('[Mock Swift Bridge]', message);
 
@@ -118,6 +120,28 @@
                             window.swiftMessages = [];
                         }
                         window.swiftMessages.push(message);
+
+                        // Auto-respond to fetchChipMetadata with domain-based fallback
+                        // so chip rendering tests work without a real Swift process.
+                        if (message.action === 'fetchChipMetadata' && message.requestId) {
+                            setTimeout(function() {
+                                if (window.iOSEditor) {
+                                    window.iOSEditor.setChipMetadata(message.requestId, null);
+                                }
+                            }, 0);
+                        }
+
+                        // Auto-respond to getMentionUsers with empty array.
+                        // Without a response the mention extension waits 500ms per query,
+                        // which causes a race condition in tests (popup re-appears after
+                        // item selection because the async items() Promise resolves late).
+                        if (message.action === 'getMentionUsers' && message.requestId) {
+                            setTimeout(function() {
+                                if (window.iOSEditor) {
+                                    window.iOSEditor.handleMentionUsersResult(message.requestId, []);
+                                }
+                            }, 0);
+                        }
                     }
                 }
             }

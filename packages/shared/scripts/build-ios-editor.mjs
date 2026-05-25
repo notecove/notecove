@@ -366,10 +366,8 @@ ${katexCss}
       }
     }
 
-    /* Hidden web links (when displayed as chip or unfurl) */
-    .ProseMirror .web-link-hidden,
-    .ProseMirror a.web-link[data-display-mode="unfurl"],
-    .ProseMirror a.web-link[data-display-mode="chip"] {
+    /* Hidden web links: text-node spans are removed from flow entirely */
+    .ProseMirror .web-link-hidden {
       font-size: 0;
       opacity: 0;
       position: absolute;
@@ -377,6 +375,16 @@ ${katexCss}
       width: 0;
       height: 0;
       overflow: hidden;
+    }
+
+    /* Suppress <a> element styling for chip/unfurl modes.
+       Do NOT use opacity/overflow/height on the <a> itself — the .link-chip
+       widget is placed inside the <a> by ProseMirror's Decoration.widget, so
+       collapsing the <a> hides the chip too. */
+    .ProseMirror a.web-link[data-display-mode="chip"],
+    .ProseMirror a.web-link[data-display-mode="unfurl"] {
+      text-decoration: none;
+      color: transparent;
     }
 
     /* Link chips - compact inline badges */
@@ -418,6 +426,101 @@ ${katexCss}
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    /* Task link chips ([[T:id|Title]]) */
+    .ProseMirror .task-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid;
+      border-color: var(--task-state-color, var(--border-color, #e0e0e0));
+      background-color: rgba(0, 122, 255, 0.08);
+      font-size: 13px;
+      line-height: 1.4;
+      cursor: pointer;
+      white-space: nowrap;
+      vertical-align: baseline;
+      margin: 0 1px;
+    }
+    .ProseMirror .task-link-slug {
+      font-family: 'SF Mono', Menlo, Monaco, monospace;
+      font-size: 11px;
+      opacity: 0.7;
+      margin-right: 4px;
+    }
+    .ProseMirror .task-link-state {
+      font-size: 11px;
+      opacity: 0.8;
+      margin-right: 4px;
+    }
+    .ProseMirror .task-link-state-terminal {
+      text-decoration: line-through;
+      opacity: 0.6;
+    }
+    .ProseMirror .task-link-loading {
+      opacity: 0.7;
+      font-style: italic;
+    }
+    .ProseMirror .task-link-broken {
+      border-color: #ff3b30;
+      color: #ff3b30;
+      background-color: rgba(255, 59, 48, 0.05);
+      cursor: not-allowed;
+    }
+    .ProseMirror .task-link-hidden {
+      font-size: 0;
+      opacity: 0;
+      position: absolute;
+      pointer-events: none;
+    }
+
+    /* Folder link chips ([[F:id|path]]) */
+    .ProseMirror .folder-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border-color, #e0e0e0);
+      background-color: rgba(88, 86, 214, 0.08);
+      color: #5856d6;
+      font-size: 13px;
+      line-height: 1.4;
+      cursor: pointer;
+      white-space: nowrap;
+      vertical-align: baseline;
+      margin: 0 1px;
+    }
+    @media (prefers-color-scheme: dark) {
+      .ProseMirror .folder-link {
+        background-color: rgba(88, 86, 214, 0.15);
+        color: #af52de;
+      }
+    }
+    .ProseMirror .folder-link:active {
+      background-color: rgba(88, 86, 214, 0.2);
+    }
+    .ProseMirror .folder-link-icon {
+      margin-right: 4px;
+      font-size: 12px;
+      opacity: 0.8;
+    }
+    .ProseMirror .folder-link-loading {
+      opacity: 0.7;
+      font-style: italic;
+    }
+    .ProseMirror .folder-link--broken {
+      border-color: #ff3b30;
+      color: #ff3b30;
+      background-color: rgba(255, 59, 48, 0.05);
+      cursor: not-allowed;
+    }
+    .ProseMirror .folder-link-hidden {
+      font-size: 0;
+      opacity: 0;
+      position: absolute;
+      pointer-events: none;
     }
 
     /* oEmbed Unfurl Cards */

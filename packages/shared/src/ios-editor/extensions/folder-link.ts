@@ -16,64 +16,6 @@ import { FOLDER_LINK_PATTERN, parseFolderLink } from '../../utils/folder-link-pa
 import { postToSwift, swiftRequest } from '../swift-bridge.js';
 
 /**
- * Inject folder link CSS into the document head at runtime.
- */
-let cssInjected = false;
-function injectFolderLinkCSS(): void {
-  if (cssInjected || typeof document === 'undefined') return;
-  cssInjected = true;
-  const style = document.createElement('style');
-  style.textContent = `
-    .ProseMirror .folder-link {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 4px;
-      border: 1px solid var(--border-color, #e0e0e0);
-      background-color: rgba(88, 86, 214, 0.08);
-      color: #5856d6;
-      font-size: 13px;
-      line-height: 1.4;
-      cursor: pointer;
-      white-space: nowrap;
-      vertical-align: baseline;
-      margin: 0 1px;
-    }
-    @media (prefers-color-scheme: dark) {
-      .ProseMirror .folder-link {
-        background-color: rgba(88, 86, 214, 0.15);
-        color: #af52de;
-      }
-    }
-    .ProseMirror .folder-link:active {
-      background-color: rgba(88, 86, 214, 0.2);
-    }
-    .ProseMirror .folder-link-icon {
-      margin-right: 4px;
-      font-size: 12px;
-      opacity: 0.8;
-    }
-    .ProseMirror .folder-link-loading {
-      opacity: 0.7;
-      font-style: italic;
-    }
-    .ProseMirror .folder-link--broken {
-      border-color: #ff3b30;
-      color: #ff3b30;
-      background-color: rgba(255, 59, 48, 0.05);
-      cursor: not-allowed;
-    }
-    .ProseMirror .folder-link-hidden {
-      font-size: 0;
-      opacity: 0;
-      position: absolute;
-      pointer-events: none;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-/**
  * Folder data returned from Swift for rendering chips.
  */
 export interface FolderLinkData {
@@ -185,7 +127,6 @@ async function fetchFolderData(folderId: string): Promise<void> {
  * Find all folder links in the document and create decorations.
  */
 export function findAndDecorateFolderLinks(doc: ProseMirrorNode): DecorationSet {
-  injectFolderLinkCSS();
   const decorations: Decoration[] = [];
   const regex = new RegExp(FOLDER_LINK_PATTERN.source, FOLDER_LINK_PATTERN.flags);
 

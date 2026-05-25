@@ -7,3 +7,14 @@
 1779580515:/Users/drew/devel/notecove-1/packages/desktop/e2e/cross-machine-sync-helpers.ts
 1779580516:/Users/drew/devel/notecove-1/packages/desktop/src/main/index.ts
 1779580787:/Users/drew/devel/notecove-1/packages/shared/src/storage/append-log-manager.ts
+1779718704:/Users/drew/devel/notecove-2/packages/ios/NoteCove/Editor/Resources/ios-editor.html
+1779718707:/Users/drew/devel/notecove-2/packages/shared/src/ios-editor/extensions/task-link.ts
+1779718710:/Users/drew/devel/notecove-2/packages/shared/src/ios-editor/extensions/folder-link.ts
+1779718714:/Users/drew/devel/notecove-2/packages/shared/scripts/build-ios-editor.mjs
+1779718716:/Users/drew/devel/notecove-2/packages/shared/scripts/build-ios-editor.mjs
+1779718741:/Users/drew/devel/notecove-2/packages/shared/src/ios-editor/extensions/task-link.ts
+1779718748:/Users/drew/devel/notecove-2/packages/shared/src/ios-editor/extensions/task-link.ts
+1779718769:/Users/drew/devel/notecove-2/packages/shared/src/ios-editor/extensions/folder-link.ts
+1779718857:/Users/drew/devel/notecove-2/packages/shared/src/__tests__/ios-editor.e2e.test.ts
+1779718863:/Users/drew/devel/notecove-2/packages/shared/src/ios-editor/extensions/mention.ts
+1779718885:/Users/drew/devel/notecove-2/packages/shared/src/ios-editor/extensions/mention.ts

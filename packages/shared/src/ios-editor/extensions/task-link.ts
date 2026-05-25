@@ -17,67 +17,6 @@ import { TASK_LINK_PATTERN, parseTaskLink } from '../../utils/task-link-patterns
 import { postToSwift, swiftRequest } from '../swift-bridge.js';
 
 /**
- * Inject task link CSS into the document head at runtime.
- * We do this from JS because the ios-editor.html file is reformatted by Prettier
- * which strips CSS it can't parse (e.g. color-mix()).
- */
-let cssInjected = false;
-function injectTaskLinkCSS(): void {
-  if (cssInjected || typeof document === 'undefined') return;
-  cssInjected = true;
-  const style = document.createElement('style');
-  style.textContent = `
-    .ProseMirror .task-link {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 4px;
-      border: 1px solid;
-      border-color: var(--task-state-color, var(--border-color, #e0e0e0));
-      background-color: rgba(0, 122, 255, 0.08);
-      font-size: 13px;
-      line-height: 1.4;
-      cursor: pointer;
-      white-space: nowrap;
-      vertical-align: baseline;
-      margin: 0 1px;
-    }
-    .ProseMirror .task-link-slug {
-      font-family: 'SF Mono', Menlo, Monaco, monospace;
-      font-size: 11px;
-      opacity: 0.7;
-      margin-right: 4px;
-    }
-    .ProseMirror .task-link-state {
-      font-size: 11px;
-      opacity: 0.8;
-      margin-right: 4px;
-    }
-    .ProseMirror .task-link-state-terminal {
-      text-decoration: line-through;
-      opacity: 0.6;
-    }
-    .ProseMirror .task-link-loading {
-      opacity: 0.7;
-      font-style: italic;
-    }
-    .ProseMirror .task-link-broken {
-      border-color: #ff3b30;
-      color: #ff3b30;
-      background-color: rgba(255, 59, 48, 0.05);
-      cursor: not-allowed;
-    }
-    .ProseMirror .task-link-hidden {
-      font-size: 0;
-      opacity: 0;
-      position: absolute;
-      pointer-events: none;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-/**
  * Task data returned from Swift for rendering chips
  */
 export interface TaskLinkData {
@@ -237,7 +176,6 @@ async function fetchTaskData(taskId: string): Promise<void> {
  * Find all task links in the document and create decorations
  */
 export function findAndDecorateTaskLinks(doc: ProseMirrorNode): DecorationSet {
-  injectTaskLinkCSS();
   const decorations: Decoration[] = [];
   const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
 
