@@ -1459,7 +1459,7 @@ export function TipTapEditor({
             itemType = 'Task';
           }
 
-          if (itemData) {
+          if (itemData && !editor.isDestroyed) {
             // Include the editor content JSON as well
             const editorJSON = editor.getJSON();
             const fullItemData = {

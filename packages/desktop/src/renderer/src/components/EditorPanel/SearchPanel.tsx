@@ -189,7 +189,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   // Cleanup: clear editor highlights when component unmounts
   useEffect(() => {
     return () => {
-      if (editor) {
+      if (editor && !editor.isDestroyed) {
         editor.commands.setSearchTerm('');
       }
     };
