@@ -13,10 +13,9 @@
 import React, { useRef, useEffect } from 'react';
 import {
   Panel,
-  Group,
-  Separator,
-  type PanelImperativeHandle,
-  type Layout,
+  PanelGroup,
+  PanelResizeHandle,
+  type ImperativePanelHandle,
 } from 'react-resizable-panels';
 import { Box, useTheme } from '@mui/material';
 
@@ -42,23 +41,17 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
   middlePaneCollapsed = false,
 }) => {
   const theme = useTheme();
-  const leftPanelRef = useRef<PanelImperativeHandle | null>(null);
-  const middlePanelRef = useRef<PanelImperativeHandle | null>(null);
+  const leftPanelRef = useRef<ImperativePanelHandle>(null);
+  const middlePanelRef = useRef<ImperativePanelHandle>(null);
 
   // Default sizes: [25, 25, 50]
   const leftSize = initialSizes?.[0] ?? 25;
   const middleSize = initialSizes?.[1] ?? 25;
   const rightSize = initialSizes?.[2] ?? 50;
 
-  // v4 delivers layout as {[panelId]: percentage}; convert to number[] for
-  // backward compatibility with usePanelLayout (which stores/restores number[]).
-  const handleLayoutChanged = (layout: Layout): void => {
+  const handleLayoutChanged = (layout: number[]): void => {
     if (onLayoutChange) {
-      onLayoutChange([
-        layout['left-panel'] ?? leftSize,
-        layout['middle-panel'] ?? middleSize,
-        layout['right-panel'] ?? rightSize,
-      ]);
+      onLayoutChange([layout[0] ?? leftSize, layout[1] ?? middleSize, layout[2] ?? rightSize]);
     }
   };
 
@@ -96,28 +89,16 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
         overflow: 'hidden',
       }}
     >
-      <Group
-        orientation="horizontal"
-        defaultLayout={
-          initialSizes
-            ? {
-                'left-panel': leftSize,
-                'middle-panel': middleSize,
-                'right-panel': rightSize,
-              }
-            : undefined
-        }
-        onLayoutChanged={handleLayoutChanged}
-      >
+      <PanelGroup direction="horizontal" onLayout={handleLayoutChanged}>
         {/* Left Panel - Folder/Tags Navigation */}
         <Panel
-          panelRef={leftPanelRef}
+          ref={leftPanelRef}
           id="left-panel"
-          defaultSize="25"
-          minSize="0"
-          maxSize="40"
+          defaultSize={leftSize}
+          minSize={0}
+          maxSize={40}
           collapsible={true}
-          collapsedSize="0"
+          collapsedSize={0}
         >
           <Box
             component="nav"
@@ -134,7 +115,7 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
         </Panel>
 
         {/* Resize Handle */}
-        <Separator>
+        <PanelResizeHandle>
           <Box
             sx={{
               width: '4px',
@@ -149,17 +130,17 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
               },
             }}
           />
-        </Separator>
+        </PanelResizeHandle>
 
         {/* Middle Panel - Notes List */}
         <Panel
-          panelRef={middlePanelRef}
+          ref={middlePanelRef}
           id="middle-panel"
-          defaultSize="25"
-          minSize="0"
-          maxSize="50"
+          defaultSize={middleSize}
+          minSize={0}
+          maxSize={50}
           collapsible={true}
-          collapsedSize="0"
+          collapsedSize={0}
         >
           <Box
             sx={{
@@ -174,7 +155,7 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
         </Panel>
 
         {/* Resize Handle */}
-        <Separator>
+        <PanelResizeHandle>
           <Box
             sx={{
               width: '4px',
@@ -189,10 +170,10 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
               },
             }}
           />
-        </Separator>
+        </PanelResizeHandle>
 
         {/* Right Panel - Editor */}
-        <Panel id="right-panel" defaultSize="50" minSize="30">
+        <Panel id="right-panel" defaultSize={rightSize} minSize={30}>
           <Box
             component="main"
             id="main-editor"
@@ -206,7 +187,7 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
             {rightPanel}
           </Box>
         </Panel>
-      </Group>
+      </PanelGroup>
     </Box>
   );
 };

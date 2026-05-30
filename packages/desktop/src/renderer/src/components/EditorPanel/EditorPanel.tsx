@@ -10,10 +10,9 @@ import { Alert, Box, Button, useTheme } from '@mui/material';
 import { invalidateCitekeyCache } from './extensions/CitekeyDecoration';
 import {
   Panel,
-  Group,
-  Separator,
-  type PanelImperativeHandle,
-  type Layout,
+  PanelGroup,
+  PanelResizeHandle,
+  type ImperativePanelHandle,
 } from 'react-resizable-panels';
 import { TipTapEditor, type TipTapEditorHandle } from './TipTapEditor';
 import { OutlineTocPanel } from './OutlineTocPanel';
@@ -123,7 +122,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // Selected comment thread ID (for highlighting in editor and panel)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   // Side panel ref for programmatic expand/collapse (shared by comments and backlinks)
-  const sidePanelRef = useRef<PanelImperativeHandle | null>(null);
+  const sidePanelRef = useRef<ImperativePanelHandle>(null);
   // TipTapEditor imperative handle for scrolling to headings
   const tiptapEditorRef = useRef<TipTapEditorHandle>(null);
   // Headings extracted from the editor content (drives the TOC panel)
@@ -273,8 +272,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
 
     if (sidePanelOpen) {
       panel.expand();
-      // v4: numeric resize() means pixels; pass string for percentage
-      panel.resize(String(savedPanelSize));
+      panel.resize(savedPanelSize);
     } else {
       panel.collapse();
     }
@@ -321,10 +319,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     [handleTitleChange]
   );
 
-  // Save panel size when it changes.
-  // v4 onLayoutChanged delivers {[panelId]: percentage} after drag completes.
-  const handlePanelResize = (layout: Layout) => {
-    const sideSize = layout['side-panel'];
+  // Save side panel size when layout changes. Side panel is at index 1.
+  const handlePanelResize = (layout: number[]) => {
+    const sideSize = layout[1];
     if (sideSize && sideSize > 0) {
       setSavedPanelSize(sideSize);
       localStorage.setItem(SIDE_PANEL_STORAGE_KEY, sideSize.toString());
@@ -415,9 +412,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
           position: 'relative',
         }}
       >
-        <Group orientation="horizontal" onLayoutChanged={handlePanelResize}>
+        <PanelGroup direction="horizontal" onLayout={handlePanelResize}>
           {/* Editor Panel */}
-          <Panel id="editor-panel" minSize="40">
+          <Panel id="editor-panel" minSize={40}>
             <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
               {/* Breadcrumb path */}
               <NoteBreadcrumb
@@ -542,7 +539,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
           </Panel>
 
           {/* Resize Handle - only visible when side panel is open */}
-          <Separator>
+          <PanelResizeHandle>
             <Box
               sx={{
                 width: '4px',
@@ -557,17 +554,17 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 },
               }}
             />
-          </Separator>
+          </PanelResizeHandle>
 
           {/* Side Panel (Comment or Backlinks) */}
           <Panel
             id="side-panel"
-            panelRef={sidePanelRef}
-            defaultSize="0"
-            minSize="0"
-            maxSize="50"
+            ref={sidePanelRef}
+            defaultSize={0}
+            minSize={0}
+            maxSize={50}
             collapsible={true}
-            collapsedSize="0"
+            collapsedSize={0}
           >
             <Box
               sx={{
@@ -615,7 +612,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               )}
             </Box>
           </Panel>
-        </Group>
+        </PanelGroup>
 
         {/* History full-window overlay */}
         {showHistoryPanel && selectedNoteId && (

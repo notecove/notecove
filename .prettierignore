@@ -4,6 +4,7 @@ build
 .build
 coverage
 node_modules
+.pnpm-store
 .turbo
 **/.vitepress/cache
 *.min.js

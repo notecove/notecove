@@ -250,7 +250,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
 
   // All nodes need handleRef for @minoru/react-dnd-treeview drag-and-drop to work
   return (
-    <div ref={handleRef}>
+    <div ref={handleRef as React.RefObject<HTMLDivElement>}>
       <DroppableFolderNode
         folderId={nodeId}
         folderSdId={nodeSdId}

@@ -9,10 +9,9 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
 import {
   Panel,
-  Group,
-  Separator,
-  type PanelImperativeHandle,
-  type Layout,
+  PanelGroup,
+  PanelResizeHandle,
+  type ImperativePanelHandle,
 } from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
 import {
@@ -86,7 +85,7 @@ export function TaskDetailPanel({
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
   // Side panel (backlinks) ref and saved size
-  const sidePanelRef = useRef<PanelImperativeHandle | null>(null);
+  const sidePanelRef = useRef<ImperativePanelHandle>(null);
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
     const saved = localStorage.getItem('notecove-comment-panel-size');
     return saved ? parseFloat(saved) : 40;
@@ -121,8 +120,7 @@ export function TaskDetailPanel({
     const panel = sidePanelRef.current;
     if (!panel) return;
     if (showBacklinksPanel) {
-      // v4: numeric resize() means pixels; pass string for percentage
-      panel.resize(String(savedPanelSize));
+      panel.resize(savedPanelSize);
     } else {
       panel.collapse();
     }
@@ -228,12 +226,11 @@ export function TaskDetailPanel({
       )}
 
       {/* Main content + optional backlinks side panel */}
-      {/* v4: onLayoutChanged fires once after drag completes; layout is {[panelId]: percentage} */}
-      <Group
-        orientation="horizontal"
+      <PanelGroup
+        direction="horizontal"
         style={{ flex: 1, minHeight: 0 }}
-        onLayoutChanged={(layout: Layout) => {
-          const sideSize = layout['task-side-panel'];
+        onLayout={(layout: number[]) => {
+          const sideSize = layout[1];
           if (sideSize && sideSize > 0) {
             setSavedPanelSize(sideSize);
             localStorage.setItem('notecove-comment-panel-size', sideSize.toString());
@@ -318,7 +315,7 @@ export function TaskDetailPanel({
         </Panel>
 
         {/* Resize handle - only visible when side panel is open */}
-        <Separator>
+        <PanelResizeHandle>
           <Box
             sx={{
               width: '4px',
@@ -333,15 +330,15 @@ export function TaskDetailPanel({
               },
             }}
           />
-        </Separator>
+        </PanelResizeHandle>
 
         {/* Backlinks side panel */}
         <Panel
           id="task-side-panel"
-          panelRef={sidePanelRef}
-          defaultSize={showBacklinksPanel ? String(savedPanelSize) : '0'}
-          minSize="0"
-          maxSize="50"
+          ref={sidePanelRef}
+          defaultSize={showBacklinksPanel ? savedPanelSize : 0}
+          minSize={0}
+          maxSize={50}
           collapsible
         >
           <Box
@@ -368,7 +365,7 @@ export function TaskDetailPanel({
             )}
           </Box>
         </Panel>
-      </Group>
+      </PanelGroup>
 
       {/* History full-window overlay */}
       {showHistoryPanel && (
