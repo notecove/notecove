@@ -13,6 +13,10 @@ import {
 
 // Mock electron with handler registry
 /* eslint-disable @typescript-eslint/no-require-imports */
+const mockNotificationShow = jest.fn();
+const MockNotification = jest.fn().mockImplementation(() => ({ show: mockNotificationShow }));
+(MockNotification as any).isSupported = jest.fn(() => true);
+
 jest.mock('electron', () => ({
   ipcMain: require('./test-utils').createMockIpcMain(),
   BrowserWindow: {
@@ -21,6 +25,7 @@ jest.mock('electron', () => ({
   app: {
     getPath: jest.fn((name: string) => `/mock/${name}`),
   },
+  Notification: MockNotification,
 }));
 
 import {
@@ -89,6 +94,41 @@ describe('Pomodoro IPC Handlers', () => {
       await invokeHandler('pomodoro:getSessions', mockEvent, 'test-sd');
 
       expect(mocks.database.getSessions).toHaveBeenCalledWith('test-sd', 100);
+    });
+  });
+
+  describe('pomodoro:showNotification', () => {
+    beforeEach(() => {
+      MockNotification.mockClear();
+      mockNotificationShow.mockClear();
+      (MockNotification as any).isSupported.mockClear();
+      (MockNotification as any).isSupported.mockReturnValue(true);
+    });
+
+    it('creates and shows a Notification with the given title and body', async () => {
+      const mockEvent = {} as any;
+
+      await invokeHandler(
+        'pomodoro:showNotification',
+        mockEvent,
+        'NoteCove',
+        'Work session complete!'
+      );
+
+      expect(MockNotification).toHaveBeenCalledWith({
+        title: 'NoteCove',
+        body: 'Work session complete!',
+      });
+      expect(mockNotificationShow).toHaveBeenCalled();
+    });
+
+    it('does nothing when Notification.isSupported returns false', async () => {
+      (MockNotification as any).isSupported.mockReturnValueOnce(false);
+      const mockEvent = {} as any;
+
+      await invokeHandler('pomodoro:showNotification', mockEvent, 'NoteCove', 'Test');
+
+      expect(MockNotification).not.toHaveBeenCalled();
     });
   });
 });

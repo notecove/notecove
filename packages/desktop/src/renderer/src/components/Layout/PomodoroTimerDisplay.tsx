@@ -84,8 +84,13 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
   onNextPhase,
   onReset,
 }) => {
-  const { pomodoroEnabled, workDuration, shortBreakDuration, longBreakDuration } =
-    usePomodoroSettings();
+  const {
+    pomodoroEnabled,
+    workDuration,
+    shortBreakDuration,
+    longBreakDuration,
+    pomodoroChipPulseEnabled,
+  } = usePomodoroSettings();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -121,6 +126,7 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
 
   const isActive = timerState === 'running' || timerState === 'paused';
   const isCompleted = timerState === 'completed';
+  const isPulsing = isCompleted && pomodoroChipPulseEnabled;
 
   return (
     <>
@@ -134,6 +140,7 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
           component="button"
           ref={buttonRef}
           onClick={handleOpen}
+          data-pulsing={isPulsing ? 'true' : undefined}
           sx={{
             display: 'flex',
             alignItems: 'center',
@@ -148,6 +155,13 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
             '&:hover': { backgroundColor: 'action.hover' },
             fontSize: '0.75rem',
             fontFamily: 'monospace',
+            ...(isPulsing && {
+              '@keyframes pomodoro-pulse': {
+                '0%, 100%': { opacity: 1 },
+                '50%': { opacity: 0.4 },
+              },
+              animation: 'pomodoro-pulse 1s ease-in-out infinite',
+            }),
           }}
         >
           <TimerOutlinedIcon sx={{ fontSize: 14 }} />

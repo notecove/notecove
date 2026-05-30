@@ -11,4 +11,7 @@ export const pomodoroApi = {
 
   getSessions: (sdId: string, limit?: number): Promise<PomodoroSession[]> =>
     ipcRenderer.invoke('pomodoro:getSessions', sdId, limit) as Promise<PomodoroSession[]>,
+
+  showNotification: (title: string, body: string): Promise<void> =>
+    ipcRenderer.invoke('pomodoro:showNotification', title, body) as Promise<void>,
 };

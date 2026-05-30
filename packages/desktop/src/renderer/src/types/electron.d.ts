@@ -1698,6 +1698,7 @@ declare global {
       pomodoro: {
         saveSession: (session: PomodoroSession) => Promise<void>;
         getSessions: (sdId: string, limit?: number) => Promise<PomodoroSession[]>;
+        showNotification: (title: string, body: string) => Promise<void>;
       };
 
       license: {

@@ -18,10 +18,16 @@ const defaultContextValue: PomodoroSettingsContextValue = {
   workDuration: 25,
   shortBreakDuration: 5,
   longBreakDuration: 15,
+  pomodoroSoundEnabled: false,
+  pomodoroOsNotificationEnabled: false,
+  pomodoroChipPulseEnabled: false,
   setPomodoroEnabled: jest.fn().mockResolvedValue(undefined),
   setWorkDuration: jest.fn().mockResolvedValue(undefined),
   setShortBreakDuration: jest.fn().mockResolvedValue(undefined),
   setLongBreakDuration: jest.fn().mockResolvedValue(undefined),
+  setPomodoroSoundEnabled: jest.fn().mockResolvedValue(undefined),
+  setPomodoroOsNotificationEnabled: jest.fn().mockResolvedValue(undefined),
+  setPomodoroChipPulseEnabled: jest.fn().mockResolvedValue(undefined),
   isLoading: false,
 };
 

@@ -4,7 +4,7 @@
  * IPC handlers for Pomodoro timer operations: saveSession, getSessions
  */
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, Notification, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { PomodoroSession } from '@notecove/shared';
 
@@ -14,6 +14,7 @@ import type { PomodoroSession } from '@notecove/shared';
 export function registerPomodoroHandlers(ctx: HandlerContext): void {
   ipcMain.handle('pomodoro:saveSession', handleSaveSession(ctx));
   ipcMain.handle('pomodoro:getSessions', handleGetSessions(ctx));
+  ipcMain.handle('pomodoro:showNotification', handleShowNotification());
 }
 
 /**
@@ -22,6 +23,7 @@ export function registerPomodoroHandlers(ctx: HandlerContext): void {
 export function unregisterPomodoroHandlers(): void {
   ipcMain.removeHandler('pomodoro:saveSession');
   ipcMain.removeHandler('pomodoro:getSessions');
+  ipcMain.removeHandler('pomodoro:showNotification');
 }
 
 // =============================================================================
@@ -37,5 +39,12 @@ function handleSaveSession(ctx: HandlerContext) {
 function handleGetSessions(ctx: HandlerContext) {
   return (_event: IpcMainInvokeEvent, sdId: string, limit?: number): Promise<PomodoroSession[]> => {
     return ctx.database.getSessions(sdId, limit ?? 100);
+  };
+}
+
+function handleShowNotification() {
+  return (_event: IpcMainInvokeEvent, title: string, body: string): void => {
+    if (!Notification.isSupported()) return;
+    new Notification({ title, body }).show();
   };
 }

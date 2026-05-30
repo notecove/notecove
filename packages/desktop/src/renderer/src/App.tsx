@@ -19,6 +19,8 @@ import { PomodoroTimerDisplay } from './components/Layout/PomodoroTimerDisplay';
 import { PomodoroTimerNotification } from './components/Layout/PomodoroTimerNotification';
 import { usePomodoroTimer } from './hooks/usePomodoroTimer';
 import type { PomodoroPhase } from './hooks/usePomodoroTimer';
+import { playCompletionSound } from './utils/pomodoroSound';
+import { isElectron } from './utils/platform';
 import { LeftSidebar } from './components/LeftSidebar/LeftSidebar';
 import { NotesListPanel } from './components/NotesListPanel/NotesListPanel';
 import { NoteDragLayer } from './components/NotesListPanel/NoteDragLayer';
@@ -39,7 +41,7 @@ import { CheckboxSettingsProvider, CheckboxSettingsSync } from './contexts/Check
 import { FontSettingsProvider } from './contexts/FontSettingsContext';
 import { SpellcheckSettingsProvider } from './contexts/SpellcheckSettingsContext';
 import { WordCountSettingsProvider } from './contexts/WordCountSettingsContext';
-import { PomodoroSettingsProvider } from './contexts/PomodoroSettingsContext';
+import { PomodoroSettingsProvider, usePomodoroSettings } from './contexts/PomodoroSettingsContext';
 import { OutlineTocSettingsProvider } from './contexts/OutlineTocSettingsContext';
 import { SemanticSearchSettingsProvider } from './contexts/SemanticSearchSettingsContext';
 import { ProfileModeProvider } from './contexts/ProfileModeContext';
@@ -88,6 +90,23 @@ import { ReferenceLibraryDialog } from './components/ReferenceLibrary/ReferenceL
 
 const DIDJA_KNOW_DISABLED_KEY = 'didjaKnow:disabled';
 const DIDJA_KNOW_ORDER_KEY = 'didjaKnow:order';
+
+/**
+ * Syncs notification settings from PomodoroSettingsContext into refs held by the outer App.
+ * Needed because usePomodoroTimer is called outside PomodoroSettingsProvider.
+ */
+function PomodoroNotificationBridge({
+  soundRef,
+  osNotifRef,
+}: {
+  soundRef: React.MutableRefObject<boolean>;
+  osNotifRef: React.MutableRefObject<boolean>;
+}): null {
+  const { pomodoroSoundEnabled, pomodoroOsNotificationEnabled } = usePomodoroSettings();
+  soundRef.current = pomodoroSoundEnabled;
+  osNotifRef.current = pomodoroOsNotificationEnabled;
+  return null;
+}
 
 function App(): React.ReactElement | null {
   // Get windowId for per-window panel state
@@ -222,12 +241,31 @@ function App(): React.ReactElement | null {
   const [pomodoroCompletedPhase, setPomodoroCompletedPhase] = useState<PomodoroPhase>('work');
   const [pomodoroCompletedWords, setPomodoroCompletedWords] = useState(0);
 
+  // Refs hold notification settings synced from inside PomodoroSettingsProvider via bridge component
+  const pomodoroSoundEnabledRef = useRef(false);
+  const pomodoroOsNotifEnabledRef = useRef(false);
+
   const pomodoroTimer = usePomodoroTimer({
     sdId: activeSdId ?? null,
     onPhaseComplete: (phase, wordsTyped) => {
       setPomodoroCompletedPhase(phase);
       setPomodoroCompletedWords(wordsTyped);
       setPomodoroNotifOpen(true);
+      if (pomodoroSoundEnabledRef.current) {
+        playCompletionSound();
+      }
+      if (pomodoroOsNotifEnabledRef.current && isElectron()) {
+        const title = 'NoteCove';
+        const body =
+          phase === 'work'
+            ? wordsTyped > 0
+              ? `Work session complete! You typed ${wordsTyped} word${wordsTyped === 1 ? '' : 's'}.`
+              : 'Work session complete!'
+            : phase === 'short_break'
+              ? 'Short break over — ready to work?'
+              : 'Long break over — ready to work?';
+        void window.electronAPI.pomodoro.showNotification(title, body);
+      }
     },
   });
 
@@ -784,6 +822,10 @@ function App(): React.ReactElement | null {
         <FontSettingsProvider>
           <SpellcheckSettingsProvider>
             <PomodoroSettingsProvider>
+              <PomodoroNotificationBridge
+                soundRef={pomodoroSoundEnabledRef}
+                osNotifRef={pomodoroOsNotifEnabledRef}
+              />
               <WordCountSettingsProvider>
                 <OutlineTocSettingsProvider>
                   <SemanticSearchSettingsProvider>
@@ -943,6 +985,10 @@ function App(): React.ReactElement | null {
         <FontSettingsProvider>
           <SpellcheckSettingsProvider>
             <PomodoroSettingsProvider>
+              <PomodoroNotificationBridge
+                soundRef={pomodoroSoundEnabledRef}
+                osNotifRef={pomodoroOsNotifEnabledRef}
+              />
               <WordCountSettingsProvider>
                 <OutlineTocSettingsProvider>
                   <SemanticSearchSettingsProvider>

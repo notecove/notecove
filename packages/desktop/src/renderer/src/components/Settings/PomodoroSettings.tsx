@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Box, Typography, TextField } from '@mui/material';
+import { Box, Typography, TextField, FormGroup, FormControlLabel, Switch } from '@mui/material';
 import { usePomodoroSettings } from '../../contexts/PomodoroSettingsContext';
 
 export const PomodoroSettings: React.FC = () => {
@@ -13,9 +13,15 @@ export const PomodoroSettings: React.FC = () => {
     workDuration,
     shortBreakDuration,
     longBreakDuration,
+    pomodoroSoundEnabled,
+    pomodoroOsNotificationEnabled,
+    pomodoroChipPulseEnabled,
     setWorkDuration,
     setShortBreakDuration,
     setLongBreakDuration,
+    setPomodoroSoundEnabled,
+    setPomodoroOsNotificationEnabled,
+    setPomodoroChipPulseEnabled,
     isLoading,
   } = usePomodoroSettings();
 
@@ -85,6 +91,48 @@ export const PomodoroSettings: React.FC = () => {
           />
         </Box>
       </Box>
+
+      <Typography variant="subtitle2" mt={3} mb={1}>
+        Notifications
+      </Typography>
+
+      <FormGroup>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={pomodoroSoundEnabled}
+              onChange={(e) => void setPomodoroSoundEnabled(e.target.checked)}
+              disabled={isLoading}
+              size="small"
+            />
+          }
+          label={<Typography variant="body2">Play sound when timer completes</Typography>}
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={pomodoroOsNotificationEnabled}
+              onChange={(e) => void setPomodoroOsNotificationEnabled(e.target.checked)}
+              disabled={isLoading}
+              size="small"
+            />
+          }
+          label={
+            <Typography variant="body2">Show system notification when timer completes</Typography>
+          }
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={pomodoroChipPulseEnabled}
+              onChange={(e) => void setPomodoroChipPulseEnabled(e.target.checked)}
+              disabled={isLoading}
+              size="small"
+            />
+          }
+          label={<Typography variant="body2">Flash timer chip when session ends</Typography>}
+        />
+      </FormGroup>
     </Box>
   );
 };
