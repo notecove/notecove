@@ -13738,6 +13738,13 @@ ${err2.toString()}`);
     projectsVectorClocks.delete(sdId);
   }
 
+  // src/utils/web-link-utils.ts
+  var APP_LINK_SCHEMES = ["shortcuts"];
+  var _appSchemeAlts = APP_LINK_SCHEMES.map((s) => `${s}://`).join("|");
+  var MARKDOWN_LINK_PATTERN = new RegExp(
+    `\\[([^\\[\\]]+)\\]\\(((?:https?://|${_appSchemeAlts})[^\\s<>]*)\\)`
+  );
+
   // src/utils/link-extractor.ts
   var ID_PATTERN = "(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{26}|[A-Za-z0-9_-]{22})";
   var HEADING_PATTERN = "h_[A-Za-z0-9_-]{8}";
