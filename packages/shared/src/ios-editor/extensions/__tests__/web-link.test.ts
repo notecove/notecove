@@ -153,23 +153,18 @@ describe('iOSWebLink autolink behavior', () => {
 });
 
 describe('regression: StarterKit without link:false causes duplicate Link extension', () => {
-  it('bare domain gets auto-linked when StarterKit link is not disabled', () => {
-    // This test documents the bug: StarterKit's default Link extension
-    // has shouldAutoLink: t => !!t, which accepts bare domains.
-    // When loaded alongside iOSWebLink, the duplicate autolink plugin
-    // creates links for bare domains.
+  it('TipTap warns on duplicate Link extensions when StarterKit link is not disabled', () => {
+    // TipTap 3.14.0+ emits a console.warn for duplicate extension names.
+    // This confirms that StarterKit must be configured with link: false when using iOSWebLink.
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const buggyEditor = new Editor({
       extensions: [StarterKit.configure({ undoRedo: false }), iOSWebLink],
     });
-
-    buggyEditor.commands.setContent('<p></p>');
-    buggyEditor.commands.focus('end');
-    typeString(buggyEditor, 'notecove.io ');
-
-    // With two Link extensions, bare domain IS linked (the bug)
-    expect(hasLinkMark(buggyEditor)).toBe(true);
-
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Duplicate extension names found')
+    );
     buggyEditor.destroy();
+    warnSpy.mockRestore();
   });
 });
 

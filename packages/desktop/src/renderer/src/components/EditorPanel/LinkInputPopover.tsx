@@ -7,6 +7,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Paper, TextField, IconButton, InputAdornment } from '@mui/material';
+import { isAllowedAppSchemeUrl } from '@notecove/shared';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 
@@ -54,9 +55,11 @@ export const LinkInputPopover: React.FC<LinkInputPopoverProps> = ({
   const handleSubmit = useCallback(() => {
     const trimmedUrl = url.trim();
     if (trimmedUrl) {
-      // Auto-add https:// if no protocol specified
+      // Auto-add https:// if no protocol specified (but preserve allowed app schemes)
       const finalUrl =
-        trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://')
+        trimmedUrl.startsWith('http://') ||
+        trimmedUrl.startsWith('https://') ||
+        isAllowedAppSchemeUrl(trimmedUrl)
           ? trimmedUrl
           : `https://${trimmedUrl}`;
       console.log('[LinkInputPopover] Submitting URL:', finalUrl);

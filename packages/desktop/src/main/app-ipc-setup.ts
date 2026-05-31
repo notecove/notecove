@@ -7,6 +7,7 @@
 
 import { ipcMain, shell, clipboard } from 'electron';
 import * as path from 'path';
+import { isAllowedAppSchemeUrl } from '@notecove/shared';
 import { getProfileStorage } from './profile-picker';
 
 // Session-level: track which webContents ID claimed the startup tip.
@@ -70,8 +71,12 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
       throw new Error(`Invalid URL: ${url}`);
     }
     const scheme = parsedUrl.protocol.toLowerCase();
-    if (scheme !== 'http:' && scheme !== 'https:') {
-      throw new Error(`Blocked URL scheme: ${scheme}. Only http: and https: are allowed.`);
+    const isWebScheme = scheme === 'http:' || scheme === 'https:';
+    const isAppScheme = isAllowedAppSchemeUrl(url);
+    if (!isWebScheme && !isAppScheme) {
+      throw new Error(
+        `Blocked URL scheme: ${scheme}. Only http:, https:, and allowed app schemes are permitted.`
+      );
     }
     await shell.openExternal(url);
   });

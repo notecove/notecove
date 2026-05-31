@@ -33,7 +33,7 @@ jest.mock('react-resizable-panels', () => {
       panelRef,
     }: {
       children: React.ReactNode;
-      panelRef?: React.Ref<unknown>;
+      panelRef?: React.RefObject<unknown>;
     }) => {
       ReactModule.useImperativeHandle(panelRef, () => ({
         expand: mockExpand,
@@ -42,6 +42,7 @@ jest.mock('react-resizable-panels', () => {
       }));
       return <div>{children}</div>;
     },
+    usePanelRef: () => ReactModule.useRef(null),
   };
 });
 

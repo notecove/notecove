@@ -8,15 +8,16 @@
 
 import type { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
+import { isAllowedAppSchemeUrl } from '@notecove/shared';
 
 /**
- * Check if a string is a single URL (http/https only).
+ * Check if a string is a single linkable URL (http/https or allowed app scheme).
  * Trims whitespace before checking.
  */
 export function isUrl(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  return /^https?:\/\/\S+$/.test(trimmed);
+  return /^https?:\/\/\S+$/.test(trimmed) || isAllowedAppSchemeUrl(trimmed);
 }
 
 /**

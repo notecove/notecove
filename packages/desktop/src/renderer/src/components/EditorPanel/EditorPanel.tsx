@@ -12,7 +12,7 @@ import {
   Panel,
   Group,
   Separator,
-  type PanelImperativeHandle,
+  usePanelRef,
   type Layout,
 } from 'react-resizable-panels';
 import { TipTapEditor, type TipTapEditorHandle } from './TipTapEditor';
@@ -123,7 +123,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // Selected comment thread ID (for highlighting in editor and panel)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   // Side panel ref for programmatic expand/collapse (shared by comments and backlinks)
-  const sidePanelRef = useRef<PanelImperativeHandle>(null);
+  const sidePanelRef = usePanelRef();
   // TipTapEditor imperative handle for scrolling to headings
   const tiptapEditorRef = useRef<TipTapEditorHandle>(null);
   // Headings extracted from the editor content (drives the TOC panel)

@@ -10,12 +10,12 @@
  * can be expanded by dragging the resize handle.
  */
 
-import React, { useRef, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import {
   Panel,
   Group,
   Separator,
-  type PanelImperativeHandle,
+  usePanelRef,
   type Layout,
 } from 'react-resizable-panels';
 import { Box, useTheme } from '@mui/material';
@@ -42,8 +42,8 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
   middlePaneCollapsed = false,
 }) => {
   const theme = useTheme();
-  const leftPanelRef = useRef<PanelImperativeHandle>(null);
-  const middlePanelRef = useRef<PanelImperativeHandle>(null);
+  const leftPanelRef = usePanelRef();
+  const middlePanelRef = usePanelRef();
 
   // Default sizes: [25, 25, 50]
   const leftSize = initialSizes?.[0] ?? 25;

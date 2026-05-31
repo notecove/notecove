@@ -69,7 +69,7 @@ import {
 import { useScrollToCommentMark } from './useScrollToCommentMark';
 import { useTaskLinkPreview } from './useTaskLinkPreview';
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
-import { applyLinkToSelectionFromView } from './utils/pasteUrlOverSelection';
+import { applyLinkToSelectionFromView, isUrl } from './utils/pasteUrlOverSelection';
 import { ImageLightbox } from './ImageLightbox';
 import { PDFViewerWrapper, openPDFViewer } from './PDFViewerWrapper';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
@@ -540,13 +540,35 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         const clipboardData = event.clipboardData;
         if (!clipboardData) return false;
 
+        const pastedText = clipboardData.getData('text/plain');
+
         // When text is selected and a URL is pasted, turn the selected text
         // into a link instead of replacing it with a chip/unfurl
         if (!view.state.selection.empty) {
-          const pastedText = clipboardData.getData('text/plain');
           if (pastedText && applyLinkToSelectionFromView(view, pastedText)) {
             event.preventDefault();
             return true;
+          }
+        }
+
+        // When nothing is selected and an app-scheme URL is pasted (e.g. shortcuts://),
+        // insert it as linked text. TipTap's built-in linkOnPaste only handles http/https
+        // via linkifyjs, so non-web schemes need explicit handling here.
+        if (view.state.selection.empty && pastedText && isUrl(pastedText.trim())) {
+          const url = pastedText.trim();
+          // Only intercept for non-http/https schemes — http/https are handled by linkOnPaste
+          if (!url.startsWith('http://') && !url.startsWith('https://')) {
+            const { state, dispatch } = view;
+            const { from } = state.selection;
+            const linkMarkType = state.schema.marks['link'];
+            if (linkMarkType) {
+              const mark = linkMarkType.create({ href: url });
+              const textNode = state.schema.text(url, [mark]);
+              const tr = state.tr.insert(from, textNode);
+              dispatch(tr);
+              event.preventDefault();
+              return true;
+            }
           }
         }
 

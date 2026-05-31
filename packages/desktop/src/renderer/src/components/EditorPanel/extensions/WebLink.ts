@@ -18,10 +18,10 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { InputRule } from '@tiptap/core';
 import type { Node as PMNode, Mark } from '@tiptap/pm/model';
+import { isAllowedAppSchemeUrl, APP_LINK_SCHEMES } from '@notecove/shared';
 import { createWebLinkChipPlugin, webLinkChipPluginKey } from './WebLinkChipPlugin';
 import { detectLinkContext, countLinksInParagraph } from '../utils/linkContext';
 import { getCurrentLinkDisplayPreference } from '../../../contexts/LinkDisplayPreferenceContext';
-import { isAllowedAppSchemeUrl, APP_LINK_SCHEMES } from '@notecove/shared';
 
 // Debug logging enabled in development mode
 // Check for Vite's import.meta.env or fallback to process.env for Jest
@@ -43,7 +43,10 @@ const DEBUG: boolean =
  * the regex matches [text](url) followed by a space.
  */
 // eslint-disable-next-line no-useless-escape
-const MARKDOWN_LINK_REGEX = /\[([^\[\]]+)\]\((https?:\/\/[^\s<>]*)\) $/;
+const _appAlts = APP_LINK_SCHEMES.map((s) => `${s}://`).join('|');
+const MARKDOWN_LINK_REGEX = new RegExp(
+  `\\[([^\\[\\]]+)\\]\\(((?:https?://|${_appAlts})[^\\s<>]*) $`
+);
 
 /**
  * Balance parentheses in a URL by trimming trailing ) if unbalanced
@@ -290,7 +293,7 @@ export const WebLink = Link.extend({
     return {
       // Optional chaining required here - without it, the app fails to render (blank window bug)
       ...this.parent?.(),
-      // Only allow http, https, and app-scheme protocols
+      // Allow http, https, and explicitly allowlisted app schemes
       protocols: ['http', 'https', ...APP_LINK_SCHEMES],
       // Default protocol for URLs without a scheme
       defaultProtocol: 'https',
@@ -298,7 +301,7 @@ export const WebLink = Link.extend({
       enableClickSelection: false,
       // Auto-detect URLs when typing (on space/enter)
       autolink: true,
-      // Only auto-link URLs that have a scheme (http:// or https://)
+      // Only auto-link URLs that have an explicit scheme (http://, https://, or allowed app scheme)
       // This prevents bare domains like "foo.bar" or "localhost" from being linked
       shouldAutoLink: (url: string) => {
         return (
@@ -490,7 +493,11 @@ export const WebLink = Link.extend({
         debugLog(`Markdown link detected: text="${linkText}", url="${url}"`);
 
         // Validate URL
-        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        if (
+          !url.startsWith('http://') &&
+          !url.startsWith('https://') &&
+          !isAllowedAppSchemeUrl(url)
+        ) {
           debugLog('Invalid URL protocol, skipping');
           return null;
         }

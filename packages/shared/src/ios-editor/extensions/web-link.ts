@@ -1016,7 +1016,11 @@ export const iOSWebLink = Link.extend({
           });
 
           // Only accept pasted text that is a valid URL with explicit scheme
-          if (!textContent || !isValidWebUrl(textContent.trim())) {
+          const trimmedText = textContent.trim();
+          if (
+            !trimmedText ||
+            (!isValidWebUrl(trimmedText) && !isAllowedAppSchemeUrl(trimmedText))
+          ) {
             return false;
           }
 

@@ -5,13 +5,13 @@
  * Displays task metadata, editor, relationships, and comments.
  */
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
 import {
   Panel,
   Group,
   Separator,
-  type PanelImperativeHandle,
+  usePanelRef,
   type Layout,
 } from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
@@ -86,7 +86,7 @@ export function TaskDetailPanel({
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
   // Side panel (backlinks) ref and saved size
-  const sidePanelRef = useRef<PanelImperativeHandle>(null);
+  const sidePanelRef = usePanelRef();
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
     const saved = localStorage.getItem('notecove-comment-panel-size');
     return saved ? parseFloat(saved) : 40;

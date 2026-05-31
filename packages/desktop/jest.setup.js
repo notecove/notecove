@@ -81,6 +81,7 @@ jest.mock('react-resizable-panels', () => {
     Group: ({ children }) => React.createElement('div', { 'data-testid': 'panel-group' }, children),
     Separator: ({ children }) =>
       React.createElement('div', { 'data-testid': 'resize-handle' }, children),
+    usePanelRef: () => ({ current: null }),
   };
 });
 

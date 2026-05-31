@@ -1177,3 +1177,60 @@ test.describe('Web Links - Heading context', () => {
     await expect(page.locator('.ProseMirror .link-chip')).toBeVisible({ timeout: 5000 });
   });
 });
+
+test.describe('Web Links - App Scheme URLs (shortcuts://)', () => {
+  test('should auto-detect shortcuts:// URLs when typing and pressing space', async ({ page }) => {
+    await page.click('button[title="Create note"]');
+
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    await page.keyboard.type('Run shortcut shortcuts://run?name=MyShortcut ');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    const linkElement = page.locator('.ProseMirror a.web-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
+
+    const href = await linkElement.getAttribute('href');
+    expect(href).toBe('shortcuts://run?name=MyShortcut');
+  });
+
+  test('should auto-detect shortcuts:// URLs when typing and pressing enter', async ({ page }) => {
+    await page.click('button[title="Create note"]');
+
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    await page.keyboard.type('shortcuts://run?name=TestShortcut');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    const linkElement = page.locator('.ProseMirror a.web-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
+
+    const href = await linkElement.getAttribute('href');
+    expect(href).toBe('shortcuts://run?name=TestShortcut');
+  });
+
+  test('should convert markdown [text](shortcuts://...) syntax to a link', async ({ page }) => {
+    await page.click('button[title="Create note"]');
+
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+
+    await page.keyboard.type('[Run shortcut](shortcuts://run?name=MyShortcut) ');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    const linkElement = page.locator('.ProseMirror a.web-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
+
+    const href = await linkElement.getAttribute('href');
+    expect(href).toBe('shortcuts://run?name=MyShortcut');
+
+    const linkText = await linkElement.textContent();
+    expect(linkText).toBe('Run shortcut');
+  });
+});

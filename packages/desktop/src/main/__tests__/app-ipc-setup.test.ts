@@ -77,6 +77,19 @@ describe('registerBasicIPCHandlers', () => {
       expect(shell.openExternal).not.toHaveBeenCalled();
     });
 
+    it('should allow shortcuts:// URLs', async () => {
+      registerBasicIPCHandlers(mockDeps);
+
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const openExternalHandler = handlers.find(
+        (call: unknown[]) => call[0] === 'shell:openExternal'
+      );
+      const handler = openExternalHandler![1] as (event: unknown, url: string) => Promise<void>;
+      const shortcutsUrl = 'shortcuts://run?name=MyShortcut';
+      await handler({}, shortcutsUrl);
+      expect(shell.openExternal).toHaveBeenCalledWith(shortcutsUrl);
+    });
+
     it('should reject javascript: URLs', async () => {
       registerBasicIPCHandlers(mockDeps);
 
