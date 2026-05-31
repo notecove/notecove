@@ -105,6 +105,8 @@ import { SplashWindow } from './splash-window';
 import { createOpenFileHandler } from './open-file-handler';
 import { tryRouteFileToRunningInstance } from './open-with-router';
 import { MpcIpcHandler } from './mpc/mpc-ipc-handler';
+import { hasPendingShares, processPendingShares } from './incoming-share-handler';
+import { emitLocalEvent } from './events/emit-local-event';
 
 // Build info is injected at bundle time by electron.vite.config.ts via Vite define().
 // See tools/gen-build-info.js and src/main/env.d.ts for details.
@@ -116,6 +118,12 @@ app.setName('NoteCove');
 
 // Register custom protocols (must be done before app is ready)
 registerProtocolHandlers();
+
+// Register notecove:// URL scheme so the macOS share extension can open the app
+// Must be called before app is ready (per Electron docs)
+if (process.platform === 'darwin') {
+  app.setAsDefaultProtocolClient('notecove');
+}
 
 // Register window-all-closed handler early (before app.whenReady)
 // so it's active during the profile picker → main window transition
@@ -157,6 +165,17 @@ app.on('open-file', (event, filePath) => {
   }
 });
 
+// Handle notecove:// URLs opened by the macOS share extension (or any external source).
+// Must be registered before app.whenReady so we never miss a URL during startup.
+if (process.platform === 'darwin') {
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (url === 'notecove://incoming-share') {
+      void processIncomingShares();
+    }
+  });
+}
+
 // Disable crash reporter dialogs in test mode to prevent blocking e2e tests
 if (process.env['NODE_ENV'] === 'test') {
   app.commandLine.appendSwitch('disable-breakpad');
@@ -194,6 +213,19 @@ if (process.platform === 'darwin' && process.env['NODE_ENV'] === 'test') {
 }
 
 let mainWindow: BrowserWindow | null = null;
+
+// Set by whenReady() once database + crdtManager are available.
+// Called by the open-url handler and app.activate to process pending shares.
+let processPendingSharesFn: (() => Promise<void>) | null = null;
+
+async function processIncomingShares(): Promise<void> {
+  if (processPendingSharesFn) {
+    await processPendingSharesFn();
+  } else if (hasPendingShares()) {
+    // App not ready yet — the whenReady path will call it after setup
+    console.log('[IncomingShare] Deferred — app not initialized yet');
+  }
+}
 let lastFocusedMainWindow: BrowserWindow | null = null;
 let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
@@ -1984,7 +2016,37 @@ void app.whenReady().then(async () => {
       if (BrowserWindow.getAllWindows().length === 0) {
         createWindow();
       }
+      // Process any pending shares (e.g. user switches to NoteCove after sharing)
+      if (process.platform === 'darwin') {
+        void processIncomingShares();
+      }
     });
+
+    // Wire up the share processor now that database + crdtManager are ready.
+    // Also handle any share that was queued before this point.
+    if (process.platform === 'darwin' && database && crdtManager) {
+      const db = database;
+      const crdt = crdtManager;
+      processPendingSharesFn = async () => {
+        const noteIds = await processPendingShares(db, crdt);
+        const lastNoteId = noteIds[noteIds.length - 1];
+        if (lastNoteId && mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.focus();
+          // Emit note.opened so the renderer navigates to the new note
+          const eventBus = ipcHandlers?.getContext()?.eventBus;
+          if (eventBus) {
+            emitLocalEvent(
+              eventBus,
+              'note.opened',
+              { type: 'note', id: lastNoteId },
+              { openSource: 'share' }
+            );
+          }
+        }
+      };
+      // Process any share that came in before we were ready
+      void processIncomingShares();
+    }
   } catch (error) {
     console.error('Failed to initialize app:', error);
     app.quit();

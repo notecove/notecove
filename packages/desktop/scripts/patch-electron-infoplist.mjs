@@ -73,3 +73,33 @@ if (!readString('NSLocalNetworkUsageDescription')) {
 } else {
   console.log('[patch-electron-infoplist] NSLocalNetworkUsageDescription already set.');
 }
+
+// Patch CFBundleURLTypes so notecove:// deep links (from the share extension)
+// reach the dev Electron binary. Uses PlistBuddy because the value is a nested
+// array-of-dicts that `defaults write` can't express cleanly. Idempotent.
+const plistBuddy = '/usr/libexec/PlistBuddy';
+function plistBuddyOk(cmd) {
+  try {
+    execFileSync(plistBuddy, ['-c', cmd, plist], { stdio: 'pipe' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+// PlistBuddy "Print" fails if the key doesn't exist — use that to detect presence.
+const hasUrlTypes = plistBuddyOk('Print :CFBundleURLTypes');
+if (!hasUrlTypes) {
+  const ok =
+    plistBuddyOk('Add :CFBundleURLTypes array') &&
+    plistBuddyOk('Add :CFBundleURLTypes:0 dict') &&
+    plistBuddyOk('Add :CFBundleURLTypes:0:CFBundleURLName string com.notecove.desktop') &&
+    plistBuddyOk('Add :CFBundleURLTypes:0:CFBundleURLSchemes array') &&
+    plistBuddyOk('Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string notecove');
+  console.log(
+    ok
+      ? '[patch-electron-infoplist] Added CFBundleURLTypes (notecove://).'
+      : '[patch-electron-infoplist] WARNING: failed to add CFBundleURLTypes.'
+  );
+} else {
+  console.log('[patch-electron-infoplist] CFBundleURLTypes already set.');
+}

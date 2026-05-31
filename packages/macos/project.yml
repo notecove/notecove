@@ -8,6 +8,9 @@ options:
 packages:
   NoteCoveIntents:
     path: ../ios/NoteCoveIntents
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    version: 7.0.0
 
 targets:
   NoteCoveMacShortcuts:
@@ -41,6 +44,40 @@ targets:
         ENABLE_TESTABILITY: YES
     dependencies:
       - package: NoteCoveIntents
+
+  NoteCoveShareExtension:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - NoteCoveShareExtension/Sources
+    entitlements:
+      path: NoteCoveShareExtension/NoteCoveShareExtension.entitlements
+      properties:
+        com.apple.security.get-task-allow: true
+    info:
+      path: NoteCoveShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: NoteCove
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.notecove.desktop.share
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 29MP97KQH3
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - package: GRDB
 
   NoteCoveMacShortcutsTests:
     type: bundle.unit-test

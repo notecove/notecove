@@ -8,9 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		099B3D1ECBA25333BC472B16 /* CLIAPIClientTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50849459A6835358469D7E5D /* CLIAPIClientTypes.swift */; };
+		118058217665A4921B7A76E4 /* MacShareDatabaseReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88FCD72CAEBE3F10EA4F1A86 /* MacShareDatabaseReader.swift */; };
+		1A391642A8C896755056FA31 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7AD6AB3A8E294701A5FBDA /* ShareViewController.swift */; };
 		263A444AEB93E2837EE99CD3 /* NoteCoveMacShortcutsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65FAA783AE5AC46E0874A83E /* NoteCoveMacShortcutsApp.swift */; };
 		29EBDC30705BD490BF518EB3 /* NoteCoveIntents in Frameworks */ = {isa = PBXBuildFile; productRef = 9F186BB145FFAD47FD9BAF1A /* NoteCoveIntents */; };
 		4374AEA936ADCEAD4B407265 /* CLIIntentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 457322F99ACA729A0F61E200 /* CLIIntentService.swift */; };
+		46B075C527D500D1D2F23099 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C887ABE80DC004ECB37EA35D /* GRDB */; };
+		471F6038015B47B7F399CE3E /* ShareContentParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAE92B5F063FB7E4550A505E /* ShareContentParser.swift */; };
 		54CCDE95E21B2D4CB628898D /* PlaceholderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA7FD6BC976683018B4069D8 /* PlaceholderTests.swift */; };
 		5CC48AE913BE71AA81E2F2EE /* CLIAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D16030C55CA6FC95AC3D910 /* CLIAPIClient.swift */; };
 		648B444DCE4E53785A734021 /* HTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2974441CCE82703F23FADEFA /* HTTPTransport.swift */; };
@@ -18,9 +22,11 @@
 		6E1CD441093BF64216D4F2EA /* NoteCoveShortcutsMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 849DEEC8F622210F7617E662 /* NoteCoveShortcutsMac.swift */; };
 		756B56E1CD83F1DBBFD12787 /* InstanceDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = C821608F6D37F771B9B50C5C /* InstanceDiscovery.swift */; };
 		7F50E44BD5A460D06BE0D44E /* AuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C08C93CC50C8E7C2E7A2FB /* AuthManager.swift */; };
+		85FF049112926084F077DF1D /* ShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7F1C06EC54EB66ECBD92ACA /* ShareView.swift */; };
+		A7C9C58C65F1CFA0EDE5CE5B /* PendingShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB17234B8AB007B8E488237D /* PendingShare.swift */; };
+		B392D48FC6E91558C0018058 /* MacPendingShareWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 760AF0F00C6E6EAD90E2DD2E /* MacPendingShareWriter.swift */; };
 		B3A550565976016D829463CA /* CLIIntentServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07A1806633D99FAFCD11917E /* CLIIntentServiceTests.swift */; };
 		BE390E4AE50ECD668EC72B6C /* NoteCoveIntents in Frameworks */ = {isa = PBXBuildFile; productRef = 1BDC005B125955CB4923D410 /* NoteCoveIntents */; };
-		CBF3853E5534D2F8D3C20CCC /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B86BA65871446A0699C037C6 /* Assets.xcassets */; };
 		CCD7CB65C34F2B4E2B2CF618 /* CLIAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C2F3161150F92D18374108 /* CLIAPIClientTests.swift */; };
 		F8E38F6D6382D2A76235E1B6 /* NWConnectionTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA651BBFD57B72FFA9D6D411 /* NWConnectionTransport.swift */; };
 /* End PBXBuildFile section */
@@ -39,19 +45,25 @@
 		01C08C93CC50C8E7C2E7A2FB /* AuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManager.swift; sourceTree = "<group>"; };
 		07A1806633D99FAFCD11917E /* CLIIntentServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIIntentServiceTests.swift; sourceTree = "<group>"; };
 		2974441CCE82703F23FADEFA /* HTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPTransport.swift; sourceTree = "<group>"; };
+		2F3CF02776A577933FF276D8 /* NoteCoveShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NoteCoveShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		457322F99ACA729A0F61E200 /* CLIIntentService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIIntentService.swift; sourceTree = "<group>"; };
 		45C2F3161150F92D18374108 /* CLIAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIAPIClientTests.swift; sourceTree = "<group>"; };
 		50849459A6835358469D7E5D /* CLIAPIClientTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIAPIClientTypes.swift; sourceTree = "<group>"; };
 		516D616639392744DE757EBE /* AuthManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManagerTests.swift; sourceTree = "<group>"; };
 		65FAA783AE5AC46E0874A83E /* NoteCoveMacShortcutsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveMacShortcutsApp.swift; sourceTree = "<group>"; };
 		6D16030C55CA6FC95AC3D910 /* CLIAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIAPIClient.swift; sourceTree = "<group>"; };
+		6D7AD6AB3A8E294701A5FBDA /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		76006A740F5BDC1733D4BFDB /* NoteCoveIntents */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NoteCoveIntents; path = ../ios/NoteCoveIntents; sourceTree = SOURCE_ROOT; };
+		760AF0F00C6E6EAD90E2DD2E /* MacPendingShareWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPendingShareWriter.swift; sourceTree = "<group>"; };
 		76885BE578EE12C584B2D984 /* NoteCoveMacShortcutsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NoteCoveMacShortcutsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		849DEEC8F622210F7617E662 /* NoteCoveShortcutsMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveShortcutsMac.swift; sourceTree = "<group>"; };
+		88FCD72CAEBE3F10EA4F1A86 /* MacShareDatabaseReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacShareDatabaseReader.swift; sourceTree = "<group>"; };
+		AB17234B8AB007B8E488237D /* PendingShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingShare.swift; sourceTree = "<group>"; };
 		B694CD58B24EB5C707007743 /* NoteCoveMacShortcuts.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NoteCoveMacShortcuts.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		B86BA65871446A0699C037C6 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BA7FD6BC976683018B4069D8 /* PlaceholderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderTests.swift; sourceTree = "<group>"; };
+		C7F1C06EC54EB66ECBD92ACA /* ShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareView.swift; sourceTree = "<group>"; };
 		C821608F6D37F771B9B50C5C /* InstanceDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceDiscovery.swift; sourceTree = "<group>"; };
+		DAE92B5F063FB7E4550A505E /* ShareContentParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareContentParser.swift; sourceTree = "<group>"; };
 		EA651BBFD57B72FFA9D6D411 /* NWConnectionTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NWConnectionTransport.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -69,6 +81,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				BE390E4AE50ECD668EC72B6C /* NoteCoveIntents in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E266264EA98C16864D4B7C13 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				46B075C527D500D1D2F23099 /* GRDB in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -98,7 +118,6 @@
 			isa = PBXGroup;
 			children = (
 				6CF53AF6F4C5B68A5520D723 /* Sources */,
-				B86BA65871446A0699C037C6 /* Assets.xcassets */,
 			);
 			path = NoteCoveMacShortcuts;
 			sourceTree = "<group>";
@@ -120,6 +139,7 @@
 			children = (
 				B694CD58B24EB5C707007743 /* NoteCoveMacShortcuts.app */,
 				76885BE578EE12C584B2D984 /* NoteCoveMacShortcutsTests.xctest */,
+				2F3CF02776A577933FF276D8 /* NoteCoveShareExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -160,14 +180,36 @@
 			path = NoteCoveMacShortcutsTests;
 			sourceTree = "<group>";
 		};
+		773D32DF9893D01A40C69F9F /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				760AF0F00C6E6EAD90E2DD2E /* MacPendingShareWriter.swift */,
+				88FCD72CAEBE3F10EA4F1A86 /* MacShareDatabaseReader.swift */,
+				AB17234B8AB007B8E488237D /* PendingShare.swift */,
+				DAE92B5F063FB7E4550A505E /* ShareContentParser.swift */,
+				C7F1C06EC54EB66ECBD92ACA /* ShareView.swift */,
+				6D7AD6AB3A8E294701A5FBDA /* ShareViewController.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
 		C2148FF31D7A2CFF7689B626 = {
 			isa = PBXGroup;
 			children = (
 				49203094B43A00143DFB98FD /* NoteCoveMacShortcuts */,
 				764A9B2E0452F18D88CED5D5 /* NoteCoveMacShortcutsTests */,
+				F78CE3ED297ADCFF3E1E2BE2 /* NoteCoveShareExtension */,
 				304790FEDEF9ED651D3A48EF /* Packages */,
 				5E8BBBD3E8AC0DDADE8B0D83 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		F78CE3ED297ADCFF3E1E2BE2 /* NoteCoveShareExtension */ = {
+			isa = PBXGroup;
+			children = (
+				773D32DF9893D01A40C69F9F /* Sources */,
+			);
+			path = NoteCoveShareExtension;
 			sourceTree = "<group>";
 		};
 		FAF4D41C430B0FDB49EC1A34 /* Auth */ = {
@@ -181,13 +223,31 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A1B7913BE4DF47719B066139 /* NoteCoveShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9DBAC683F805E463DB42E19B /* Build configuration list for PBXNativeTarget "NoteCoveShareExtension" */;
+			buildPhases = (
+				10B78222DCA1652B99CD63D8 /* Sources */,
+				E266264EA98C16864D4B7C13 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NoteCoveShareExtension;
+			packageProductDependencies = (
+				C887ABE80DC004ECB37EA35D /* GRDB */,
+			);
+			productName = NoteCoveShareExtension;
+			productReference = 2F3CF02776A577933FF276D8 /* NoteCoveShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		E63A8354585614ACF4CD354F /* NoteCoveMacShortcuts */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5B5EF99856F7ED0ADADAB369 /* Build configuration list for PBXNativeTarget "NoteCoveMacShortcuts" */;
 			buildPhases = (
 				86ADA28B2E9D24765D9C8168 /* Sources */,
 				4CA5B5FB05D4592BB24F631F /* Frameworks */,
-				3344AA45357BEEE7A6023C01 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -230,6 +290,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					A1B7913BE4DF47719B066139 = {
+						DevelopmentTeam = 29MP97KQH3;
+						ProvisioningStyle = Automatic;
+					};
 					E63A8354585614ACF4CD354F = {
 						DevelopmentTeam = 29MP97KQH3;
 						ProvisioningStyle = Automatic;
@@ -249,7 +313,8 @@
 			mainGroup = C2148FF31D7A2CFF7689B626;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "NoteCoveIntents" */,
+				9D22D0A0EC86700BE34FE665 /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+				D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "../ios/NoteCoveIntents" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5E8BBBD3E8AC0DDADE8B0D83 /* Products */;
@@ -258,22 +323,25 @@
 			targets = (
 				E63A8354585614ACF4CD354F /* NoteCoveMacShortcuts */,
 				F4ED6830F4882A1740144B1F /* NoteCoveMacShortcutsTests */,
+				A1B7913BE4DF47719B066139 /* NoteCoveShareExtension */,
 			);
 		};
 /* End PBXProject section */
 
-/* Begin PBXResourcesBuildPhase section */
-		3344AA45357BEEE7A6023C01 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
+/* Begin PBXSourcesBuildPhase section */
+		10B78222DCA1652B99CD63D8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CBF3853E5534D2F8D3C20CCC /* Assets.xcassets in Resources */,
+				B392D48FC6E91558C0018058 /* MacPendingShareWriter.swift in Sources */,
+				118058217665A4921B7A76E4 /* MacShareDatabaseReader.swift in Sources */,
+				A7C9C58C65F1CFA0EDE5CE5B /* PendingShare.swift in Sources */,
+				471F6038015B47B7F399CE3E /* ShareContentParser.swift in Sources */,
+				85FF049112926084F077DF1D /* ShareView.swift in Sources */,
+				1A391642A8C896755056FA31 /* ShareViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-/* End PBXResourcesBuildPhase section */
-
-/* Begin PBXSourcesBuildPhase section */
 		86ADA28B2E9D24765D9C8168 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -472,6 +540,48 @@
 			};
 			name = Debug;
 		};
+		8ADA78CCF06C6F34D7C45FF2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NoteCoveShareExtension/NoteCoveShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 29MP97KQH3;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = NoteCoveShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.notecove.desktop.share;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.9;
+			};
+			name = Release;
+		};
+		9B27C84BA0371702FA384B7E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NoteCoveShareExtension/NoteCoveShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 29MP97KQH3;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = NoteCoveShareExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.notecove.desktop.share;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.9;
+			};
+			name = Debug;
+		};
 		CBA23BDE2D313BEA9BD61EB1 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -525,6 +635,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		9DBAC683F805E463DB42E19B /* Build configuration list for PBXNativeTarget "NoteCoveShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9B27C84BA0371702FA384B7E /* Debug */,
+				8ADA78CCF06C6F34D7C45FF2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		C906D736FED432758BC8F878 /* Build configuration list for PBXNativeTarget "NoteCoveMacShortcutsTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -546,11 +665,22 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "NoteCoveIntents" */ = {
+		D762DAA44B63F855E1D1FB10 /* XCLocalSwiftPackageReference "../ios/NoteCoveIntents" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../ios/NoteCoveIntents;
 		};
 /* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		9D22D0A0EC86700BE34FE665 /* XCRemoteSwiftPackageReference "GRDB.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/groue/GRDB.swift";
+			requirement = {
+				kind = exactVersion;
+				version = 7.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		1BDC005B125955CB4923D410 /* NoteCoveIntents */ = {
@@ -560,6 +690,11 @@
 		9F186BB145FFAD47FD9BAF1A /* NoteCoveIntents */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NoteCoveIntents;
+		};
+		C887ABE80DC004ECB37EA35D /* GRDB */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9D22D0A0EC86700BE34FE665 /* XCRemoteSwiftPackageReference "GRDB.swift" */;
+			productName = GRDB;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

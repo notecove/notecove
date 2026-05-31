@@ -176,9 +176,26 @@
     // Required for MultipeerConnectivity (Nearby Sync) on macOS 12+
     // NSBonjourServices declares the service type so the OS grants local-network access.
     // NSLocalNetworkUsageDescription provides the system prompt copy.
+    "extraFiles": [
+      {
+        // macOS Share Extension — must live in Contents/PlugIns so the system
+        // discovers it as a share-services extension. Built via
+        // scripts/build-mac-share-extension.sh into resources/.
+        "from": "resources/NoteCoveShareExtension.appex",
+        "to": "PlugIns/NoteCoveShareExtension.appex",
+        "filter": ["**/*"]
+      }
+    ],
     "extendInfo": {
       "NSLocalNetworkUsageDescription": "NoteCove uses the local network to sync notes and tasks directly with nearby devices over Wi-Fi or Bluetooth.",
-      "NSBonjourServices": ["_notecove-sync._tcp"]
+      "NSBonjourServices": ["_notecove-sync._tcp"],
+      // Register notecove:// so the share extension can open the app
+      "CFBundleURLTypes": [
+        {
+          "CFBundleURLName": "com.notecove.desktop",
+          "CFBundleURLSchemes": ["notecove"]
+        }
+      ]
     }
   },
   "dmg": {

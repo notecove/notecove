@@ -8,3 +8,6 @@ resources/models/
 resources/tesseract-data/
 # Compiled Swift binaries (built via scripts/build-ocr-binary.sh — not checked in)
 bin/ocr-macos
+# Built macOS companion apps/extensions (built via scripts/build-mac-*.sh — not checked in)
+resources/NoteCoveMacShortcuts.app/
+resources/NoteCoveShareExtension.appex/
