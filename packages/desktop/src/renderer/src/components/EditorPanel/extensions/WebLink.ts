@@ -21,6 +21,7 @@ import type { Node as PMNode, Mark } from '@tiptap/pm/model';
 import { createWebLinkChipPlugin, webLinkChipPluginKey } from './WebLinkChipPlugin';
 import { detectLinkContext, countLinksInParagraph } from '../utils/linkContext';
 import { getCurrentLinkDisplayPreference } from '../../../contexts/LinkDisplayPreferenceContext';
+import { isAllowedAppSchemeUrl, APP_LINK_SCHEMES } from '@notecove/shared';
 
 // Debug logging enabled in development mode
 // Check for Vite's import.meta.env or fallback to process.env for Jest
@@ -289,8 +290,8 @@ export const WebLink = Link.extend({
     return {
       // Optional chaining required here - without it, the app fails to render (blank window bug)
       ...this.parent?.(),
-      // Only allow http and https protocols
-      protocols: ['http', 'https'],
+      // Only allow http, https, and app-scheme protocols
+      protocols: ['http', 'https', ...APP_LINK_SCHEMES],
       // Default protocol for URLs without a scheme
       defaultProtocol: 'https',
       // Don't select whole link on click
@@ -300,7 +301,9 @@ export const WebLink = Link.extend({
       // Only auto-link URLs that have a scheme (http:// or https://)
       // This prevents bare domains like "foo.bar" or "localhost" from being linked
       shouldAutoLink: (url: string) => {
-        return url.startsWith('http://') || url.startsWith('https://');
+        return (
+          url.startsWith('http://') || url.startsWith('https://') || isAllowedAppSchemeUrl(url)
+        );
       },
       // Auto-link when pasting URLs
       linkOnPaste: true,

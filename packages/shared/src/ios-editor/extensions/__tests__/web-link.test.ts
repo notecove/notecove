@@ -91,6 +91,13 @@ describe('iOSWebLink autolink behavior', () => {
       expect(shouldAutoLink('http://example.com')).toBe(true);
       expect(shouldAutoLink('https://www.example.com/path?q=1')).toBe(true);
     });
+
+    it('should accept shortcuts:// URLs', () => {
+      const linkExtension = editor.extensionManager.extensions.find((ext) => ext.name === 'link');
+      const shouldAutoLink = linkExtension?.options.shouldAutoLink as (url: string) => boolean;
+      expect(shouldAutoLink('shortcuts://run?name=MyShortcut')).toBe(true);
+      expect(shouldAutoLink('shortcuts://')).toBe(true);
+    });
   });
 
   describe('typing autolink', () => {

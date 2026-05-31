@@ -19,16 +19,35 @@
 export const WEB_LINK_PATTERN = /https?:\/\/[^\s<>]+/gi;
 
 /**
+ * Allowlist of non-web URL schemes that NoteCove treats as valid linkable URLs.
+ * Adding a new scheme here is the only change needed to support it everywhere.
+ */
+export const APP_LINK_SCHEMES = ['shortcuts'] as const;
+
+/**
+ * Check if a string is an allowed app-scheme URL (e.g. shortcuts://)
+ */
+export function isAllowedAppSchemeUrl(url: string): boolean {
+  if (url === null || url === undefined || typeof url !== 'string' || url.length === 0) {
+    return false;
+  }
+  return APP_LINK_SCHEMES.some((scheme) => url.startsWith(`${scheme}://`));
+}
+
+/**
  * Regex pattern for matching markdown-style links: [text](url)
  *
  * Captures:
  * - Group 1: Link text (anything except [ and ])
- * - Group 2: URL (must start with http:// or https://)
+ * - Group 2: URL (http://, https://, or any allowed app scheme)
  *
  * Note: This pattern handles URLs with parentheses (like Wikipedia) by matching
  * greedily. Use balanceUrlParentheses() to clean up trailing unbalanced parens.
  */
-export const MARKDOWN_LINK_PATTERN = /\[([^[\]]+)\]\((https?:\/\/[^\s<>]*)\)/;
+const _appSchemeAlts = APP_LINK_SCHEMES.map((s) => `${s}://`).join('|');
+export const MARKDOWN_LINK_PATTERN = new RegExp(
+  `\\[([^\\[\\]]+)\\]\\(((?:https?://|${_appSchemeAlts})[^\\s<>]*)\\)`
+);
 
 /**
  * Balance parentheses in a URL by trimming trailing ) if unbalanced
@@ -332,8 +351,12 @@ export function detectUrlFromSelection(selection: string): string | null {
     return null;
   }
 
-  // If already has http:// or https://, return as-is
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+  // If already has http://, https://, or an allowed app scheme, return as-is
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    isAllowedAppSchemeUrl(trimmed)
+  ) {
     return trimmed;
   }
 

@@ -653,6 +653,7 @@ export class APIClient {
       folderId: string | null;
       modified: number;
       sdId: string;
+      slug?: { full: string; short: string; uniquePrefix: string; rest: string };
     }>
   > {
     const params = new URLSearchParams();
@@ -673,6 +674,7 @@ export class APIClient {
         folderId: string | null;
         modified: number;
         sdId: string;
+        slug?: { full: string; short: string; uniquePrefix: string; rest: string };
       }>;
     }>('GET', `/cli/search?${queryString}`);
 

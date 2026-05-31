@@ -190,10 +190,17 @@ function formatAdvancedResults(results: Record<string, unknown>[], showScore: bo
     const type = result.item_type as string | undefined;
     const typeLabel = type === 'task' ? chalk.green('[Task]') : chalk.blue('[Note]');
     const id = typeof result.id === 'string' ? result.id : '';
-    const shortId = id.substring(0, 8);
+    const slug =
+      type === 'task' &&
+      typeof result.slug === 'object' &&
+      result.slug !== null &&
+      typeof (result.slug as Record<string, unknown>).full === 'string'
+        ? (result.slug as Record<string, unknown>).full
+        : null;
+    const displayId = slug ?? id;
     const title = typeof result.title === 'string' ? result.title : '(untitled)';
 
-    let line = `${typeLabel} ${chalk.cyan(shortId)}  ${chalk.bold(title)}`;
+    let line = `${typeLabel} ${chalk.cyan(displayId)}  ${chalk.bold(title)}`;
     if (showScore && result.score !== undefined) {
       const score = Number(result.score);
       line += chalk.dim(` (score: ${score.toFixed(3)})`);
@@ -352,11 +359,10 @@ export function createSearchCommand(): Command {
               const typeLabel =
                 result.type === 'note' ? chalk.blue('[Note]') : chalk.green('[Task]');
 
-              // Truncate ID for display
-              const shortId = result.id.substring(0, 8);
+              const displayId =
+                result.type === 'task' ? (result.slug?.full ?? result.id) : result.id;
 
-              // Title line
-              console.log(`${typeLabel} ${chalk.cyan(shortId)}  ${chalk.bold(result.title)}`);
+              console.log(`${typeLabel} ${chalk.cyan(displayId)}  ${chalk.bold(result.title)}`);
 
               // Snippet (indented, dimmed)
               if (result.snippet) {

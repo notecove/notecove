@@ -132,6 +132,18 @@ describe('WebLink Extension', () => {
       expect(shouldAutoLink('http://example.com')).toBe(true);
       expect(shouldAutoLink('https://www.example.com/path?q=1')).toBe(true);
     });
+
+    it('shouldAutoLink should accept shortcuts:// URLs', () => {
+      const linkExtension = editor.extensionManager.extensions.find((ext) => ext.name === 'link');
+      const shouldAutoLink = linkExtension?.options.shouldAutoLink as (url: string) => boolean;
+      expect(shouldAutoLink('shortcuts://run?name=MyShortcut')).toBe(true);
+      expect(shouldAutoLink('shortcuts://')).toBe(true);
+    });
+
+    it('protocols should include shortcuts', () => {
+      const linkExtension = editor.extensionManager.extensions.find((ext) => ext.name === 'link');
+      expect(linkExtension?.options.protocols).toContain('shortcuts');
+    });
   });
 
   describe('displayMode attribute', () => {

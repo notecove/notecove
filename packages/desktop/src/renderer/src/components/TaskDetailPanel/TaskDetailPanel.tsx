@@ -7,12 +7,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
-import {
-  Panel,
-  PanelGroup,
-  PanelResizeHandle,
-  type ImperativePanelHandle,
-} from 'react-resizable-panels';
+import { Panel, Group, Separator, type PanelImperativeHandle } from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
 import {
   useTask,
@@ -85,7 +80,7 @@ export function TaskDetailPanel({
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
   // Side panel (backlinks) ref and saved size
-  const sidePanelRef = useRef<ImperativePanelHandle>(null);
+  const sidePanelRef = useRef<PanelImperativeHandle>(null);
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
     const saved = localStorage.getItem('notecove-comment-panel-size');
     return saved ? parseFloat(saved) : 40;
@@ -110,17 +105,17 @@ export function TaskDetailPanel({
   // This effect handles toggling while viewing a task (showBacklinksPanel
   // changes without a remount).  The initial-mount case is handled by
   // `defaultSize` on the Panel, which sets the correct layout when the
-  // PanelGroup first initialises after loading completes.
+  // Group first initialises after loading completes.
   //
   // `loading` is in the dep array so the effect re-runs when the loading
-  // spinner is replaced by the PanelGroup: during loading sidePanelRef is
+  // spinner is replaced by the Group: during loading sidePanelRef is
   // null (Panel not in the tree), so the effect returns early; once loading
   // completes the Panel mounts and the ref becomes valid.
   useEffect(() => {
     const panel = sidePanelRef.current;
     if (!panel) return;
     if (showBacklinksPanel) {
-      panel.resize(savedPanelSize);
+      panel.resize(`${savedPanelSize}%`);
     } else {
       panel.collapse();
     }
@@ -226,11 +221,11 @@ export function TaskDetailPanel({
       )}
 
       {/* Main content + optional backlinks side panel */}
-      <PanelGroup
-        direction="horizontal"
+      <Group
+        orientation="horizontal"
         style={{ flex: 1, minHeight: 0 }}
-        onLayout={(layout: number[]) => {
-          const sideSize = layout[1];
+        onLayoutChanged={(layout: Record<string, number>) => {
+          const sideSize = layout['task-side-panel'];
           if (sideSize && sideSize > 0) {
             setSavedPanelSize(sideSize);
             localStorage.setItem('notecove-comment-panel-size', sideSize.toString());
@@ -315,7 +310,7 @@ export function TaskDetailPanel({
         </Panel>
 
         {/* Resize handle - only visible when side panel is open */}
-        <PanelResizeHandle>
+        <Separator>
           <Box
             sx={{
               width: '4px',
@@ -330,12 +325,12 @@ export function TaskDetailPanel({
               },
             }}
           />
-        </PanelResizeHandle>
+        </Separator>
 
         {/* Backlinks side panel */}
         <Panel
           id="task-side-panel"
-          ref={sidePanelRef}
+          panelRef={sidePanelRef}
           defaultSize={showBacklinksPanel ? savedPanelSize : 0}
           minSize={0}
           maxSize={50}
@@ -365,7 +360,7 @@ export function TaskDetailPanel({
             )}
           </Box>
         </Panel>
-      </PanelGroup>
+      </Group>
 
       {/* History full-window overlay */}
       {showHistoryPanel && (

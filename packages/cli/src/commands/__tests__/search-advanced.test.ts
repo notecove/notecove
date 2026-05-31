@@ -375,4 +375,36 @@ describe('search command — advanced flags', () => {
     expect(options.limit).toBe(10);
     expect(options.offset).toBe(20);
   });
+
+  // ─── Full ID display ───────────────────────────────────────────────────────
+
+  it('shows full note ID (not truncated to 8 chars) in advanced search text output', async () => {
+    const fullNoteId = 'abcdef0123456789abcdef01';
+    mockClient.searchAdvanced.mockResolvedValue({
+      results: [makeAdvancedResult(fullNoteId, 'My Note')],
+    });
+
+    await cmd.parseAsync(['node', 'test', 'query', '--semantic']);
+
+    const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
+    expect(output).toContain(fullNoteId);
+  });
+
+  it('shows full task slug (not raw ID) in advanced search text output', async () => {
+    const taskId = 'abcdef0123456789abcdef01';
+    const taskSlug = {
+      full: 'TEST-abc:def0123456789abcdef01',
+      short: 'TEST-abc',
+      uniquePrefix: 'abc',
+      rest: 'def0123456789abcdef01',
+    };
+    mockClient.searchAdvanced.mockResolvedValue({
+      results: [makeAdvancedResult(taskId, 'My Task', { item_type: 'task', slug: taskSlug })],
+    });
+
+    await cmd.parseAsync(['node', 'test', 'query', '--semantic']);
+
+    const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
+    expect(output).toContain(taskSlug.full);
+  });
 });

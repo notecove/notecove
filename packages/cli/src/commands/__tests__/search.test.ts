@@ -217,4 +217,55 @@ describe('search command', () => {
       .join('\n');
     expect(output).not.toMatch(/limit reached/i);
   });
+
+  // ─── Full ID display ───────────────────────────────────────────────────────
+
+  it('shows full note ID (not truncated to 8 chars) in text output', async () => {
+    const cmd = createSearchCommand();
+    const fullNoteId = 'abcdef0123456789abcdef01';
+    mockClient.search.mockResolvedValue([
+      {
+        id: fullNoteId,
+        type: 'note' as const,
+        title: 'My Note',
+        snippet: 'snippet',
+        folderId: null,
+        modified: Date.now(),
+        sdId: 'sd-1',
+      },
+    ]);
+
+    await cmd.parseAsync(['node', 'test', 'query']);
+
+    const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
+    expect(output).toContain(fullNoteId);
+  });
+
+  it('shows full task slug (not truncated raw ID) in text output', async () => {
+    const cmd = createSearchCommand();
+    const taskId = 'abcdef0123456789abcdef01';
+    const taskSlug = {
+      full: 'TEST-abc:def0123456789abcdef01',
+      short: 'TEST-abc',
+      uniquePrefix: 'abc',
+      rest: 'def0123456789abcdef01',
+    };
+    mockClient.search.mockResolvedValue([
+      {
+        id: taskId,
+        type: 'task' as const,
+        title: 'My Task',
+        snippet: 'snippet',
+        folderId: null,
+        modified: Date.now(),
+        sdId: 'sd-1',
+        slug: taskSlug,
+      },
+    ]);
+
+    await cmd.parseAsync(['node', 'test', 'query']);
+
+    const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
+    expect(output).toContain(taskSlug.full);
+  });
 });

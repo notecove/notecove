@@ -170,4 +170,30 @@ describe('note similar command', () => {
 
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
+
+  // ─── Full ID display ───────────────────────────────────────────────────────
+
+  it('shows full note ID in result (not truncated to 8 chars)', async () => {
+    const fullNoteId = 'abcdef0123456789abcdef01';
+    mockClient.findSimilarNotes.mockResolvedValue({
+      results: [makeSimilarResult(fullNoteId, 'Some Note', 0.9)],
+    });
+
+    await cmd.parseAsync(['node', 'test', 'src-note-id']);
+
+    const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
+    expect(output).toContain(fullNoteId);
+  });
+
+  it('shows full source note ID in header (not truncated to 8 chars)', async () => {
+    const fullNoteId = 'abcdef0123456789abcdef01';
+    mockClient.findSimilarNotes.mockResolvedValue({
+      results: [makeSimilarResult('result-note-1', 'Result', 0.9)],
+    });
+
+    await cmd.parseAsync(['node', 'test', fullNoteId]);
+
+    const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
+    expect(output).toContain(fullNoteId);
+  });
 });

@@ -27,7 +27,7 @@ function formatSimilarResults(results: SimilarNoteResult[]): void {
     if (result.task) {
       console.log(chalk.dim(`   Task: ${result.task.slug}`));
     } else {
-      console.log(chalk.dim(`   ID: ${result.noteId.substring(0, 8)}`));
+      console.log(chalk.dim(`   ID: ${result.noteId}`));
     }
 
     if (result.heading) {
@@ -67,7 +67,7 @@ export function createNoteSimilarCommand(): Command {
           return;
         }
 
-        console.log(chalk.bold(`\nSimilar to note ${noteId.substring(0, 8)}:\n`));
+        console.log(chalk.bold(`\nSimilar to note ${noteId}:\n`));
         formatSimilarResults(results);
         console.log(chalk.dim(`Showing ${results.length} result(s)`));
       } catch (error: unknown) {

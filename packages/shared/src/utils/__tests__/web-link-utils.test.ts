@@ -7,8 +7,10 @@
 import {
   WEB_LINK_PATTERN,
   MARKDOWN_LINK_PATTERN,
+  APP_LINK_SCHEMES,
   extractWebLinks,
   isValidWebUrl,
+  isAllowedAppSchemeUrl,
   balanceUrlParentheses,
   detectUrlFromSelection,
   hasWebLinks,
@@ -64,6 +66,51 @@ describe('WEB_LINK_PATTERN', () => {
   });
 });
 
+describe('APP_LINK_SCHEMES', () => {
+  it('should be an array', () => {
+    expect(Array.isArray(APP_LINK_SCHEMES)).toBe(true);
+  });
+
+  it('should include shortcuts', () => {
+    expect(APP_LINK_SCHEMES).toContain('shortcuts');
+  });
+});
+
+describe('isAllowedAppSchemeUrl', () => {
+  it('should return true for shortcuts:// URL', () => {
+    expect(isAllowedAppSchemeUrl('shortcuts://run?name=MyShortcut')).toBe(true);
+  });
+
+  it('should return true for shortcuts:// URL with no path', () => {
+    expect(isAllowedAppSchemeUrl('shortcuts://')).toBe(true);
+  });
+
+  it('should return false for http URL', () => {
+    expect(isAllowedAppSchemeUrl('http://example.com')).toBe(false);
+  });
+
+  it('should return false for https URL', () => {
+    expect(isAllowedAppSchemeUrl('https://example.com')).toBe(false);
+  });
+
+  it('should return false for ftp URL', () => {
+    expect(isAllowedAppSchemeUrl('ftp://example.com')).toBe(false);
+  });
+
+  it('should return false for plain text', () => {
+    expect(isAllowedAppSchemeUrl('not a url')).toBe(false);
+  });
+
+  it('should return false for empty string', () => {
+    expect(isAllowedAppSchemeUrl('')).toBe(false);
+  });
+
+  it('should return false for null/undefined', () => {
+    expect(isAllowedAppSchemeUrl(null as unknown as string)).toBe(false);
+    expect(isAllowedAppSchemeUrl(undefined as unknown as string)).toBe(false);
+  });
+});
+
 describe('MARKDOWN_LINK_PATTERN', () => {
   it('should match markdown links with http URL', () => {
     const text = 'Click [here](http://example.com) for more';
@@ -100,6 +147,14 @@ describe('MARKDOWN_LINK_PATTERN', () => {
     const text = '[File](ftp://example.com/file.txt)';
     const match = text.match(MARKDOWN_LINK_PATTERN);
     expect(match).toBeNull();
+  });
+
+  it('should match markdown links with shortcuts:// URL', () => {
+    const text = '[Run shortcut](shortcuts://run?name=MyShortcut)';
+    const match = text.match(MARKDOWN_LINK_PATTERN);
+    expect(match).not.toBeNull();
+    expect(match![1]).toBe('Run shortcut');
+    expect(match![2]).toBe('shortcuts://run?name=MyShortcut');
   });
 });
 
@@ -317,6 +372,18 @@ describe('getUrlRanges', () => {
 });
 
 describe('detectUrlFromSelection', () => {
+  describe('app scheme URLs', () => {
+    it('should return shortcuts:// URL as-is', () => {
+      expect(detectUrlFromSelection('shortcuts://run?name=MyShortcut')).toBe(
+        'shortcuts://run?name=MyShortcut'
+      );
+    });
+
+    it('should return shortcuts:// URL with no path as-is', () => {
+      expect(detectUrlFromSelection('shortcuts://')).toBe('shortcuts://');
+    });
+  });
+
   describe('full URLs with scheme', () => {
     it('should return http URL as-is', () => {
       expect(detectUrlFromSelection('http://example.com')).toBe('http://example.com');

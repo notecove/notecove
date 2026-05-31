@@ -32,7 +32,7 @@ function formatSimilarResults(results: SimilarNoteResult[]): void {
     if (result.task) {
       console.log(chalk.dim(`   Task: ${result.task.slug}`));
     } else {
-      console.log(chalk.dim(`   ID: ${result.noteId.substring(0, 8)}`));
+      console.log(chalk.dim(`   ID: ${result.noteId}`));
     }
 
     if (result.heading) {

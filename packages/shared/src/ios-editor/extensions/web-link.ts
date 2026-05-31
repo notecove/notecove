@@ -13,7 +13,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Link from '@tiptap/extension-link';
 import { postToSwift } from '../swift-bridge.js';
 import { generateRequestId } from '../utils.js';
-import { isValidWebUrl } from '../../utils/web-link-utils.js';
+import { isValidWebUrl, isAllowedAppSchemeUrl } from '../../utils/web-link-utils.js';
 
 // Store editor reference for handling metadata responses
 let editorInstance: any = null;
@@ -422,7 +422,9 @@ export const iOSWebLink = Link.extend({
       shouldAutoLink: (url: string) => {
         // Only auto-link URLs with an explicit scheme — bare domains (e.g. notecove.io)
         // must not be linkified automatically.
-        return url.startsWith('http://') || url.startsWith('https://');
+        return (
+          url.startsWith('http://') || url.startsWith('https://') || isAllowedAppSchemeUrl(url)
+        );
       },
       openOnClick: false,
       autolink: true, // Automatically convert URLs to links on typing

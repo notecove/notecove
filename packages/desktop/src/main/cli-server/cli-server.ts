@@ -42,6 +42,8 @@ import {
   isValidSmartFolderIcon,
   DEFAULT_FILTER_CONFIG,
   DEFAULT_SORT_CONFIG,
+  formatTaskSlug,
+  MIN_UNIQUE_PREFIX_LENGTH,
 } from '@notecove/shared';
 import type { SmartFolderCache } from '../database/smart-folder-repository.js';
 import type { SimilarNoteResult } from '../services/semantic-search';
@@ -6360,15 +6362,24 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           return isNoteAuthorized(request, { sdId: r.sdId, folderId: r.folderId });
         });
 
-        results = authorizedResults.slice(offset, offset + limit).map((r) => ({
-          id: r.type === 'note' ? r.noteId : r.taskId,
-          type: r.type,
-          title: r.title,
-          snippet: r.snippet,
-          folderId: r.folderId,
-          modified: r.modified,
-          sdId: r.sdId,
-        }));
+        results = authorizedResults.slice(offset, offset + limit).map((r) => {
+          const base = {
+            id: r.type === 'note' ? r.noteId : r.taskId,
+            type: r.type,
+            title: r.title,
+            snippet: r.snippet,
+            folderId: r.folderId,
+            modified: r.modified,
+            sdId: r.sdId,
+          };
+          if (r.type === 'task') {
+            return {
+              ...base,
+              slug: formatTaskSlug(r.projectSlugPrefix, r.taskId, MIN_UNIQUE_PREFIX_LENGTH),
+            };
+          }
+          return base;
+        });
       } else if (type === 'notes') {
         // Require notes access for note search
         if (!hasNotesAccess(request)) {
@@ -6415,6 +6426,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
               folderId: r.folderId,
               modified: r.modified,
               sdId: r.sdId,
+              slug: formatTaskSlug(r.projectSlugPrefix, r.taskId, MIN_UNIQUE_PREFIX_LENGTH),
             };
           });
       }
@@ -7599,7 +7611,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         });
       });
 
-      return { results: authorized.slice(offset, offset + limit) };
+      const paginatedResults = authorized.slice(offset, offset + limit).map((row) => {
+        const itemType = row['item_type'] as string;
+        if (itemType === 'task') {
+          const taskId = row['id'] as string;
+          const projectSlugPrefix = row['project_slug_prefix'] as string | null;
+          if (projectSlugPrefix) {
+            return {
+              ...row,
+              slug: formatTaskSlug(projectSlugPrefix, taskId, MIN_UNIQUE_PREFIX_LENGTH),
+            };
+          }
+        }
+        return row;
+      });
+      return { results: paginatedResults };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

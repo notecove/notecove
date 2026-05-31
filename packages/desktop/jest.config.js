@@ -51,6 +51,8 @@ module.exports = {
     '.*changelogs\\.json$': '<rootDir>/src/__mocks__/changelogs.json',
     // Mock chokidar (its readdirp dep fails in Jest's jsdom environment)
     '^chokidar$': '<rootDir>/src/__mocks__/chokidar.ts',
+    // Mock jose (ESM-only JWT library, incompatible with Jest CJS mode)
+    '^jose$': '<rootDir>/src/__mocks__/jose.ts',
     // Mock pdfjs-dist legacy build (ESM module using import.meta, incompatible with Jest/CJS)
     // Tests that need real PDF extraction behavior override this mock with jest.mock()
     '^pdfjs-dist/legacy/build/pdf\\.mjs$': '<rootDir>/src/__mocks__/pdfjs-dist-legacy.ts',
