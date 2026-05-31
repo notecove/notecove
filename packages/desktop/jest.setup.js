@@ -71,13 +71,12 @@ jest.mock('react-i18next', () => ({
   },
 }));
 
-// Mock react-resizable-panels (v4 API: Group, Panel, Separator)
+// Mock react-resizable-panels (v4 API). v4 exports Group, Panel, Separator.
+// Panel accepts panelRef prop (not React ref). Tests that need the imperative handle
+// should override this with a per-file jest.mock().
 jest.mock('react-resizable-panels', () => {
   const React = require('react');
   return {
-    // Panel still accepts a panelRef prop in v4 (no longer forwardRef),
-    // but the global mock doesn't need to wire it up — tests that need
-    // the imperative handle override this with a per-file jest.mock().
     Panel: ({ children }) => React.createElement('div', { 'data-testid': 'panel' }, children),
     Group: ({ children }) => React.createElement('div', { 'data-testid': 'panel-group' }, children),
     Separator: ({ children }) =>

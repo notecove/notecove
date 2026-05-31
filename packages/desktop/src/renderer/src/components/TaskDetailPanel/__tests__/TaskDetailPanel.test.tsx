@@ -20,15 +20,14 @@ const mockExpand = jest.fn();
 const mockCollapse = jest.fn();
 const mockResize = jest.fn();
 
-// Mock react-resizable-panels so we can capture expand/collapse calls via the
-// imperative handle. The side panel (task-side-panel) passes a panelRef prop;
-// the main panel (task-main) does not.
-// In v4, Panel is not a forwardRef — it accepts a panelRef prop directly.
+// Mock react-resizable-panels (v4 API). Panel accepts panelRef as a regular prop.
 jest.mock('react-resizable-panels', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ReactModule = require('react') as typeof import('react');
+  const SimpleDiv = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
   return {
-    Group: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Group: SimpleDiv,
+    Separator: SimpleDiv,
     Panel: ({
       children,
       panelRef,
@@ -43,7 +42,6 @@ jest.mock('react-resizable-panels', () => {
       }));
       return <div>{children}</div>;
     },
-    Separator: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   };
 });
 

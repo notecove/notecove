@@ -7,7 +7,7 @@
  * Uses TipTap's suggestion API for autocomplete functionality.
  */
 
-import { useEffect, useImperativeHandle, useState, type Ref } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import {
   Paper,
   List,
@@ -92,112 +92,111 @@ function TaskItemContent({ item }: { item: TaskSuggestionItem }): React.ReactEle
   );
 }
 
-export function TaskSuggestionList({
-  ref,
-  ...props
-}: TaskSuggestionListProps & { ref?: Ref<TaskSuggestionListRef> }) {
-  const [selectedIndex, setSelectedIndex] = useState(0);
+export const TaskSuggestionList = forwardRef<TaskSuggestionListRef, TaskSuggestionListProps>(
+  function TaskSuggestionList(props, ref) {
+    const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Reset selected index when items change
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [props.items]);
+    // Reset selected index when items change
+    useEffect(() => {
+      setSelectedIndex(0);
+    }, [props.items]);
 
-  // Keyboard navigation
-  const selectItem = (index: number): void => {
-    const item = props.items[index];
-    if (item) {
-      props.command(item);
-    }
-  };
+    // Keyboard navigation
+    const selectItem = (index: number): void => {
+      const item = props.items[index];
+      if (item) {
+        props.command(item);
+      }
+    };
 
-  const upHandler = (): void => {
-    setSelectedIndex((prev) => (prev + props.items.length - 1) % props.items.length);
-  };
+    const upHandler = (): void => {
+      setSelectedIndex((prev) => (prev + props.items.length - 1) % props.items.length);
+    };
 
-  const downHandler = (): void => {
-    setSelectedIndex((prev) => (prev + 1) % props.items.length);
-  };
+    const downHandler = (): void => {
+      setSelectedIndex((prev) => (prev + 1) % props.items.length);
+    };
 
-  const enterHandler = (): void => {
-    selectItem(selectedIndex);
-  };
+    const enterHandler = (): void => {
+      selectItem(selectedIndex);
+    };
 
-  useImperativeHandle(ref, () => ({
-    onKeyDown: ({ event }): boolean => {
-      // If there are no items, don't handle any keys (let default behavior work)
-      if (props.items.length === 0) {
+    useImperativeHandle(ref, () => ({
+      onKeyDown: ({ event }): boolean => {
+        // If there are no items, don't handle any keys (let default behavior work)
+        if (props.items.length === 0) {
+          return false;
+        }
+
+        if (event.key === 'ArrowUp') {
+          upHandler();
+          return true;
+        }
+
+        if (event.key === 'ArrowDown') {
+          downHandler();
+          return true;
+        }
+
+        if (event.key === 'Enter') {
+          enterHandler();
+          return true;
+        }
+
         return false;
-      }
+      },
+    }));
 
-      if (event.key === 'ArrowUp') {
-        upHandler();
-        return true;
-      }
+    // Show message if no items
+    if (props.items.length === 0) {
+      return (
+        <Paper
+          elevation={3}
+          sx={{
+            padding: 2,
+            minWidth: '200px',
+          }}
+        >
+          No tasks found
+        </Paper>
+      );
+    }
 
-      if (event.key === 'ArrowDown') {
-        downHandler();
-        return true;
-      }
-
-      if (event.key === 'Enter') {
-        enterHandler();
-        return true;
-      }
-
-      return false;
-    },
-  }));
-
-  // Show message if no items
-  if (props.items.length === 0) {
     return (
       <Paper
         elevation={3}
+        role="listbox"
+        aria-label="Task suggestions"
         sx={{
-          padding: 2,
-          minWidth: '200px',
+          maxHeight: '300px',
+          overflow: 'auto',
+          minWidth: '350px',
         }}
       >
-        No tasks found
+        <List dense disablePadding>
+          {props.items.map((item, index) => (
+            <ListItem
+              key={item.id}
+              disablePadding
+              role="option"
+              aria-selected={index === selectedIndex}
+            >
+              <ListItemButton
+                selected={index === selectedIndex}
+                onClick={() => {
+                  selectItem(index);
+                }}
+                sx={{
+                  py: 0.5,
+                  px: 2,
+                }}
+              >
+                <ListItemText primary={<TaskItemContent item={item} />} />
+              </ListItemButton>
+            </ListItem>
+          ))}
+        </List>
       </Paper>
     );
   }
-
-  return (
-    <Paper
-      elevation={3}
-      role="listbox"
-      aria-label="Task suggestions"
-      sx={{
-        maxHeight: '300px',
-        overflow: 'auto',
-        minWidth: '350px',
-      }}
-    >
-      <List dense disablePadding>
-        {props.items.map((item, index) => (
-          <ListItem
-            key={item.id}
-            disablePadding
-            role="option"
-            aria-selected={index === selectedIndex}
-          >
-            <ListItemButton
-              selected={index === selectedIndex}
-              onClick={() => {
-                selectItem(index);
-              }}
-              sx={{
-                py: 0.5,
-                px: 2,
-              }}
-            >
-              <ListItemText primary={<TaskItemContent item={item} />} />
-            </ListItemButton>
-          </ListItem>
-        ))}
-      </List>
-    </Paper>
-  );
-}
+);

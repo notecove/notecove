@@ -8,7 +8,13 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Alert, Box, Button, useTheme } from '@mui/material';
 import { invalidateCitekeyCache } from './extensions/CitekeyDecoration';
-import { Panel, Group, Separator, type PanelImperativeHandle } from 'react-resizable-panels';
+import {
+  Panel,
+  Group,
+  Separator,
+  type PanelImperativeHandle,
+  type Layout,
+} from 'react-resizable-panels';
 import { TipTapEditor, type TipTapEditorHandle } from './TipTapEditor';
 import { OutlineTocPanel } from './OutlineTocPanel';
 import { HistoryView } from '../HistoryView';
@@ -314,8 +320,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     [handleTitleChange]
   );
 
-  // Save side panel size when layout changes. Side panel is at index 1.
-  const handlePanelResize = (layout: Record<string, number>) => {
+  // Save side panel size when layout changes. Side panel id is "side-panel".
+  const handlePanelResize = (layout: Layout) => {
     const sideSize = layout['side-panel'];
     if (sideSize && sideSize > 0) {
       setSavedPanelSize(sideSize);
@@ -380,7 +386,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       ref={containerRef}
       sx={{ height: '100%', display: 'flex', flexDirection: 'row', position: 'relative' }}
     >
-      {/* Outline TOC — fixed-width sidebar, outside PanelGroup */}
+      {/* Outline TOC — fixed-width sidebar, outside Group */}
       {showToc && (
         <Box
           sx={{

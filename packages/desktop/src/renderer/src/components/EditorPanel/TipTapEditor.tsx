@@ -6,13 +6,13 @@
  */
 
 import {
+  forwardRef,
   useEffect,
   useState,
   useRef,
   useMemo,
   useCallback,
   useImperativeHandle,
-  type Ref,
 } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { Editor } from '@tiptap/core';
@@ -175,35 +175,37 @@ interface TipTapEditorProps {
   onAttachmentsPanelClick?: () => void;
 }
 
-export function TipTapEditor({
-  ref,
-  noteId,
-  readOnly = false,
-  isNewlyCreated = false,
-  onNoteLoaded,
-  onTitleChange,
-  showSearchPanel = false,
-  onSearchPanelClose,
-  onNavigateToNote,
-  searchTerm = '',
-  onSearchTermChange,
-  selectedThreadId,
-  onCommentClick,
-  onEditorBodyClick,
-  onAddComment,
-  onViewComments,
-  hideCommentButtons = false,
-  pendingHeadingId,
-  onTaskClick,
-  onEditorReady,
-  skipWindowStateReport = false,
-  stickyToolbar = false,
-  onHeadingsChange,
-  onDOIDetected,
-  showCitekeyDecoration = false,
-  itemType = 'note',
-  onAttachmentsPanelClick,
-}: TipTapEditorProps & { ref?: Ref<TipTapEditorHandle> }) {
+export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(function TipTapEditor(
+  {
+    noteId,
+    readOnly = false,
+    isNewlyCreated = false,
+    onNoteLoaded,
+    onTitleChange,
+    showSearchPanel = false,
+    onSearchPanelClose,
+    onNavigateToNote,
+    searchTerm = '',
+    onSearchTermChange,
+    selectedThreadId,
+    onCommentClick,
+    onEditorBodyClick,
+    onAddComment,
+    onViewComments,
+    hideCommentButtons = false,
+    pendingHeadingId,
+    onTaskClick,
+    onEditorReady,
+    skipWindowStateReport = false,
+    stickyToolbar = false,
+    onHeadingsChange,
+    onDOIDetected,
+    showCitekeyDecoration = false,
+    itemType = 'note',
+    onAttachmentsPanelClick,
+  }: TipTapEditorProps,
+  ref
+) {
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
   const { fontFamilyCss } = useFontSettings();
@@ -1931,6 +1933,7 @@ export function TipTapEditor({
           onClose={onSearchPanelClose}
           searchTerm={searchTerm}
           onSearchTermChange={onSearchTermChange}
+          scrollContainerRef={editorContainerRef}
         />
       )}
       {/* Image lightbox - renders via portal */}
@@ -2094,4 +2097,4 @@ export function TipTapEditor({
       )}
     </Box>
   );
-}
+});

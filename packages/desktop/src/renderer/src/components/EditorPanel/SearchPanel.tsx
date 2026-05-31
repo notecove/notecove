@@ -28,6 +28,12 @@ interface SearchPanelProps {
   searchTerm: string;
   /** Callback to update the lifted search term state */
   onSearchTermChange: (term: string) => void;
+  /**
+   * The scroll container that holds the editor content. When provided,
+   * find-in-note scrolls only this container (avoiding breadcrumb scroll-off).
+   * Falls back to scrollIntoView when omitted (e.g. TaskDetailPanel usage).
+   */
+  scrollContainerRef?: React.RefObject<HTMLElement | null>;
 }
 
 interface SearchAndReplaceStorage {
@@ -46,13 +52,27 @@ function getSearchStorage(editor: Editor): SearchAndReplaceStorage | undefined {
 // Plain text matches use .search-result-current; link chip matches (task links,
 // inter-note links) use .link-search-result-current on a hidden span whose next
 // sibling is the visible chip — scroll that sibling instead.
-function scrollToSearchMatch(): void {
+//
+// When container is provided, scrolls only that element directly — preventing
+// native scrollIntoView from walking up the DOM and scrolling outer containers
+// (which would push the breadcrumb bar off screen on long notes).
+export function scrollToSearchMatch(container?: HTMLElement | null): void {
   let el: Element | null = document.querySelector('.search-result-current');
   if (!el) {
     const hiddenLink = document.querySelector('.link-search-result-current');
     el = hiddenLink?.nextElementSibling ?? null;
   }
-  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (!el) return;
+
+  if (container) {
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const relativeTop = elRect.top - containerRect.top + container.scrollTop;
+    const centeredScrollTop = relativeTop - containerRect.height / 2 + elRect.height / 2;
+    container.scrollTo({ top: Math.max(0, centeredScrollTop), behavior: 'smooth' });
+  } else {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 }
 
 export const SearchPanel: React.FC<SearchPanelProps> = ({
@@ -60,6 +80,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   onClose,
   searchTerm,
   onSearchTermChange,
+  scrollContainerRef,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [replaceTerm, setReplaceTerm] = useState('');
@@ -91,17 +112,17 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
     // Scroll to first match when search term changes
     if (results.length > 0) {
-      setTimeout(() => scrollToSearchMatch(), 100);
+      setTimeout(() => scrollToSearchMatch(scrollContainerRef?.current), 100);
     }
-  }, [editor, searchTerm, caseSensitive]);
+  }, [editor, searchTerm, caseSensitive, scrollContainerRef]);
 
   // Helper function to scroll to current match
   const scrollToCurrentMatch = useCallback(() => {
     if (!editor) return;
 
     // Wait a tick for the DOM to update with the new .search-result-current class
-    setTimeout(() => scrollToSearchMatch(), 50);
-  }, [editor]);
+    setTimeout(() => scrollToSearchMatch(scrollContainerRef?.current), 50);
+  }, [editor, scrollContainerRef]);
 
   const handleNext = useCallback(() => {
     if (!editor || !searchTerm) return;

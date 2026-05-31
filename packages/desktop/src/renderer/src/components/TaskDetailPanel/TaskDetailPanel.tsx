@@ -7,7 +7,13 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
-import { Panel, Group, Separator, type PanelImperativeHandle } from 'react-resizable-panels';
+import {
+  Panel,
+  Group,
+  Separator,
+  type PanelImperativeHandle,
+  type Layout,
+} from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
 import {
   useTask,
@@ -224,7 +230,7 @@ export function TaskDetailPanel({
       <Group
         orientation="horizontal"
         style={{ flex: 1, minHeight: 0 }}
-        onLayoutChanged={(layout: Record<string, number>) => {
+        onLayoutChanged={(layout: Layout) => {
           const sideSize = layout['task-side-panel'];
           if (sideSize && sideSize > 0) {
             setSavedPanelSize(sideSize);
