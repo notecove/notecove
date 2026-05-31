@@ -81,6 +81,11 @@ struct ContentView: View {
             if storageManager.hasAccess && needsInitialSync && appState.hasCompletedOnboarding {
                 startInitialSync()
             }
+            // Process any pending shares that were written by the share extension but whose
+            // notecove://incoming-share URL was not delivered (e.g. cold-launch timing).
+            Task {
+                await processIncomingShare()
+            }
         }
     }
 
@@ -335,6 +340,10 @@ struct ContentView: View {
                 navigateToFolder(id: id)
             case .newNote(let folderId):
                 navigateToNewNote(folderId: folderId)
+            case .incomingShare:
+                Task {
+                    await processIncomingShare()
+                }
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -566,6 +575,18 @@ struct ContentView: View {
         navState.exitProjectsForNavigation()
         appState.pendingNewNoteRequest = NewNoteRequest(folderId: folderId)
         NSLog("[ContentView] navigateToNewNote: pendingNewNoteRequest set id=%@", appState.pendingNewNoteRequest?.id.uuidString ?? "nil")
+    }
+
+    /// Processes the next pending incoming share and navigates to the created note.
+    private func processIncomingShare() async {
+        let handler = IncomingShareHandler(intentService: IntentService.shared)
+        do {
+            if let noteId = try await handler.processAll() {
+                appState.pendingDeepLink = .note(id: noteId)
+            }
+        } catch {
+            NSLog("[ContentView] processIncomingShare error: %@", error.localizedDescription)
+        }
     }
 
     private func navigateToSmartFolder(id: String) {

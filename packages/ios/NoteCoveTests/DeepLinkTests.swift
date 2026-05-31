@@ -158,4 +158,19 @@ final class DeepLinkTests: XCTestCase {
         let result = DeepLinkHandler.parse(url)
         XCTAssertEqual(result, .newNote(folderId: folderId))
     }
+
+    // MARK: - Incoming share links
+
+    func testParsesIncomingShareURL() {
+        let url = URL(string: "notecove://incoming-share")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .incomingShare)
+    }
+
+    func testIncomingShareIgnoresPathComponents() {
+        // Extra path components are ignored — the presence of incoming-share host is enough
+        let url = URL(string: "notecove://incoming-share/extra")!
+        let result = DeepLinkHandler.parse(url)
+        XCTAssertEqual(result, .incomingShare)
+    }
 }

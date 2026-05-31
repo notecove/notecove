@@ -11,6 +11,8 @@ enum DeepLinkDestination: Equatable {
     case folder(id: String, sdId: String)
     /// Create a new note, optionally in a specific folder.
     case newNote(folderId: String?)
+    /// Process a pending incoming share written by the share extension.
+    case incomingShare
 }
 
 /// Parses notecove:// URLs into typed deep link destinations.
@@ -24,6 +26,7 @@ enum DeepLinkDestination: Equatable {
 ///   notecove://folder/{sdId}/{folderId}        → opens the folder in the given storage directory
 ///   notecove://new-note                        → creates a new note in the active storage directory
 ///   notecove://new-note/{folderId}             → creates a new note in the specified folder
+///   notecove://incoming-share                  → process pending share written by the share extension
 enum DeepLinkHandler {
     static func parse(_ url: URL) -> DeepLinkDestination? {
         guard url.scheme == "notecove" else { return nil }
@@ -53,6 +56,8 @@ enum DeepLinkHandler {
         case "new-note":
             let folderId = firstComponent.flatMap { $0.isEmpty ? nil : $0 }
             return .newNote(folderId: folderId)
+        case "incoming-share":
+            return .incomingShare
         default:
             return nil
         }
