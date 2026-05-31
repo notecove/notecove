@@ -4,6 +4,7 @@ import SwiftUI
 /// Entry point for the NoteCove Share Extension.
 /// Hosts the SwiftUI ShareView via UIHostingController.
 @MainActor
+@objc(ShareViewController)
 class ShareViewController: UIViewController {
 
     private var hostingController: UIViewController?
