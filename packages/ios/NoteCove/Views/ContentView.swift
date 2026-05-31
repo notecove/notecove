@@ -81,10 +81,13 @@ struct ContentView: View {
             if storageManager.hasAccess && needsInitialSync && appState.hasCompletedOnboarding {
                 startInitialSync()
             }
-            // Process any pending shares that were written by the share extension but whose
-            // notecove://incoming-share URL was not delivered (e.g. cold-launch timing).
-            Task {
-                await processIncomingShare()
+            // Process any pending shares — but only if storage is already accessible.
+            // Calling this during startup (before restoreAccess() completes) would trigger
+            // ensureAccessForIntents() → a second restoreAccess() → duplicate SD registration.
+            // The handleScenePhaseChange(.active) path handles the case where storage
+            // becomes available after onAppear.
+            if storageManager.hasAccess {
+                Task { await processIncomingShare() }
             }
         }
     }

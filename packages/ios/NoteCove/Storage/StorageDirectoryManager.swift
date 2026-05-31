@@ -539,6 +539,12 @@ final class StorageDirectoryManager: ObservableObject {
             NSLog("[Startup] Restored SD: %@ (%@)", result.info.id, result.info.name)
             #endif
             accessingSDs.insert(result.info.id)
+            // Guard against duplicate entries if restoreAccess() was called concurrently
+            // (e.g. ensureAccessForIntents() racing with the startup restore).
+            guard !registeredDirectories.contains(where: { $0.id == result.info.id }) else {
+                NSLog("[StorageDirectoryManager] Skipping duplicate SD in restoreAccess: %@", result.info.id)
+                continue
+            }
             registeredDirectories.append(result.info)
 
             if result.isActive {
