@@ -59,6 +59,7 @@ export interface MenuDependencies {
     bounds?: { x: number; y: number; width: number; height: number };
     isMaximized?: boolean;
     isFullScreen?: boolean;
+    standalone?: boolean;
   }) => BrowserWindow;
   /** Called after theme preset is saved and broadcast, so main process can update cached window background color */
   onThemeChanged?: (presetId: string) => void;
@@ -268,7 +269,7 @@ export function createMenu(deps: MenuDependencies): void {
           label: 'New Window',
           accelerator: isMac ? 'Cmd+Shift+W' : 'Ctrl+Shift+W',
           click: () => {
-            createWindow();
+            createWindow({ standalone: true });
           },
         },
         { type: 'separator' },
@@ -872,6 +873,24 @@ export function createMenu(deps: MenuDependencies): void {
               { role: 'window' as const },
             ]
           : [{ role: 'close' as const }]),
+        ...(isMac
+          ? [
+              { type: 'separator' as const },
+              {
+                label: 'New Tab',
+                accelerator: 'CmdOrCtrl+T',
+                click: () => {
+                  const focusedWindow = BrowserWindow.getFocusedWindow();
+                  if (focusedWindow) {
+                    const newWin = createWindow({ standalone: false });
+                    focusedWindow.addTabbedWindow(newWin);
+                  } else {
+                    createWindow({ standalone: false });
+                  }
+                },
+              },
+            ]
+          : []),
         { type: 'separator' as const },
         {
           label: 'Start Fresh...',

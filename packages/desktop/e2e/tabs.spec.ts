@@ -1,0 +1,210 @@
+/**
+ * E2E tests for browser-like tab support (macOS native tabs)
+ *
+ * Each macOS native tab is a separate BrowserWindow in Electron.
+ * We use `app.windows().length` to count tabs.
+ */
+
+import { _electron as electron } from '@playwright/test';
+import { test, expect } from './fixtures';
+import { waitForAppReady, waitForNoteCreated } from './utils/e2e-wait-helpers';
+import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
+
+test.describe('Browser tabs (macOS native tabs)', () => {
+  test.skip(process.platform !== 'darwin', 'Tabs are macOS-only');
+
+  test('window.newTab() opens a new window', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tabs-new-tab',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    const initialWindowCount = app.windows().length;
+    const windowPromise = app.waitForEvent('window', { timeout: 10000 });
+
+    // Invoke via preload API — fails (RED) until window:newTab is implemented
+    await window.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (window as any).electronAPI.window.newTab();
+    });
+
+    await windowPromise;
+
+    expect(app.windows().length).toBe(initialWindowCount + 1);
+  });
+
+  test('Cmd+T accelerator opens a new tab', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tabs-cmd-t',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    const initialWindowCount = app.windows().length;
+    const windowPromise = app.waitForEvent('window', { timeout: 10000 });
+
+    // Press Cmd+T — triggers the "New Tab" menu accelerator
+    await window.keyboard.press('Meta+t');
+
+    await windowPromise;
+
+    expect(app.windows().length).toBe(initialWindowCount + 1);
+  });
+
+  test('double-clicking a note opens a new full-window tab (not minimal window)', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tabs-note-dblclick',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    // Create a note
+    const createButton = window.locator('#middle-panel button[title="Create note"]');
+    await createButton.click();
+    await waitForNoteCreated(window);
+
+    const initialWindowCount = app.windows().length;
+    const windowPromise = app.waitForEvent('window', { timeout: 10000 });
+
+    const notesList = window.locator('#middle-panel [data-testid="notes-list"]');
+    const firstNote = notesList.locator('[data-testid="note-list-item"]').first();
+    await firstNote.dblclick();
+
+    const newPage = await windowPromise;
+
+    expect(app.windows().length).toBe(initialWindowCount + 1);
+
+    // New window should be a full main window (has three-panel layout), not minimal
+    // Minimal windows have data-testid="minimal-window"; main windows don't
+    await expect(newPage.locator('[data-testid="minimal-window"]')).not.toBeVisible({
+      timeout: 5000,
+    });
+    await expect(newPage.locator('#middle-panel')).toBeVisible({ timeout: 10000 });
+  });
+
+  test('context menu "Open in new tab" opens a new full-window tab', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tabs-note-ctx-menu',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    const createButton = window.locator('#middle-panel button[title="Create note"]');
+    await createButton.click();
+    await waitForNoteCreated(window);
+
+    const initialWindowCount = app.windows().length;
+    const windowPromise = app.waitForEvent('window', { timeout: 10000 });
+
+    const notesList = window.locator('#middle-panel [data-testid="notes-list"]');
+    const firstNote = notesList.locator('[data-testid="note-list-item"]').first();
+    await firstNote.click({ button: 'right' });
+
+    // Fails (RED) until "Open in new tab" menu item is added
+    const menuItem = window.locator('li[role="menuitem"]', { hasText: 'Open in new tab' });
+    await expect(menuItem).toBeVisible({ timeout: 3000 });
+    await menuItem.click();
+
+    await windowPromise;
+
+    expect(app.windows().length).toBe(initialWindowCount + 1);
+  });
+
+  test('tabs are restored after app restart', async ({ launchInstance, storageDir }) => {
+    const { app, window, userDataDir } = await launchInstance({
+      storageDir,
+      name: 'tabs-persistence',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    // Open two additional tabs
+    await window.evaluate(() => (window as any).electronAPI.window.newTab());
+    await app.waitForEvent('window', { timeout: 10000 });
+    await window.evaluate(() => (window as any).electronAPI.window.newTab());
+    await app.waitForEvent('window', { timeout: 10000 });
+
+    const tabCountBeforeRestart = app.windows().length;
+    expect(tabCountBeforeRestart).toBeGreaterThanOrEqual(3);
+
+    // Quit and relaunch with the same userDataDir
+    try {
+      await Promise.race([
+        app.close(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
+      ]);
+    } catch {
+      // ignore close errors
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    clearMacOSSavedState();
+
+    // Relaunch — fails (RED) until tab persistence is implemented
+    const restarted = await electron.launch({
+      args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, NODE_ENV: 'test', E2E_HEADLESS: '1', INSTANCE_ID: 'tabs-persistence' },
+      timeout: 60000,
+    });
+
+    try {
+      const restoredWindow = await restarted.firstWindow({ timeout: 60000 });
+      await waitForAppReady(restoredWindow);
+
+      // All tabs should be restored
+      expect(restarted.windows().length).toBe(tabCountBeforeRestart);
+    } finally {
+      await restarted.close().catch(() => {});
+    }
+  });
+
+  test('opening a project window creates a new tab', async ({ launchInstance, storageDir }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tabs-project',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    // Create a project via IPC
+    const sdId = await window.evaluate(async () => {
+      const dirs = await (window as any).electronAPI.sd.list();
+      return (dirs as any[])[0]?.id as string;
+    });
+    const project = await window.evaluate(
+      async ({ sdId }) => {
+        return (window as any).electronAPI.project.create({
+          name: 'Tab Test Project',
+          slugPrefix: 'TTP',
+          sdId,
+        });
+      },
+      { sdId }
+    );
+
+    const initialWindowCount = app.windows().length;
+    const windowPromise = app.waitForEvent('window', { timeout: 10000 });
+
+    // Open the project window — fails (RED) until tabbingIdentifier is added
+    await window.evaluate(
+      async ({ projectId }) => {
+        return (window as any).electronAPI.project.openWindow(projectId);
+      },
+      { projectId: (project as any).id }
+    );
+
+    await windowPromise;
+
+    expect(app.windows().length).toBe(initialWindowCount + 1);
+  });
+});

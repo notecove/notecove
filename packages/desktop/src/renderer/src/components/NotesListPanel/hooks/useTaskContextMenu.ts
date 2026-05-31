@@ -326,6 +326,19 @@ export function useTaskContextMenu({
     });
   }, [taskContextMenu, selectedTaskIds, handleTaskContextMenuClose]);
 
+  // Handle "Open in new tab" from context menu (macOS only)
+  const handleOpenInNewTabFromTaskMenu = useCallback(() => {
+    if (!taskContextMenu) return;
+    const taskIds =
+      selectedTaskIds.size > 0 && selectedTaskIds.has(taskContextMenu.taskId)
+        ? Array.from(selectedTaskIds)
+        : [taskContextMenu.taskId];
+    handleTaskContextMenuClose();
+    taskIds.forEach((id) => {
+      void window.electronAPI.window.openTaskInNewTab(id);
+    });
+  }, [taskContextMenu, selectedTaskIds, handleTaskContextMenuClose]);
+
   // Copy task slug (e.g. "NOTE-095") to clipboard
   const handleCopyTaskSlug = useCallback(async () => {
     if (!taskContextMenu) return;
@@ -341,8 +354,9 @@ export function useTaskContextMenu({
     handleTaskContextMenu,
     handleTaskContextMenuClose,
 
-    // Open in new window
+    // Open in new window / tab
     handleOpenInNewWindowFromTaskMenu,
+    handleOpenInNewTabFromTaskMenu,
 
     // Copy task slug
     handleCopyTaskSlug,

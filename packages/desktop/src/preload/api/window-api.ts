@@ -244,6 +244,29 @@ export const windowApi = {
       success: boolean;
       error?: string;
     }>,
+  /**
+   * Open a new tab (macOS only). Creates a new full main window and groups it
+   * as a native tab alongside the calling window.
+   */
+  newTab: (): Promise<void> => ipcRenderer.invoke('window:newTab') as Promise<void>,
+  /**
+   * Open a note in a new tab (macOS). Creates a full main window pre-navigated
+   * to the note and groups it as a native tab alongside the calling window.
+   */
+  openNoteInNewTab: (noteId: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openNoteInNewTab', noteId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
+  /**
+   * Open a task in a new tab (macOS). Creates a full main window pre-navigated
+   * to the task and groups it as a native tab alongside the calling window.
+   */
+  openTaskInNewTab: (taskId: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openTaskInNewTab', taskId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
 };
 
 export const menuApi = {

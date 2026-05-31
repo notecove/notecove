@@ -124,6 +124,17 @@ export interface IPCCommandContract {
   'update:check': { params: []; result: void };
   'update:install': { params: []; result: void };
 
+  // --- Tab management (macOS) ---
+  'window:newTab': { params: []; result: void };
+  'window:openNoteInNewTab': {
+    params: [noteId: string];
+    result: { success: boolean; error?: string };
+  };
+  'window:openTaskInNewTab': {
+    params: [taskId: string];
+    result: { success: boolean; error?: string };
+  };
+
   // --- Presentation Mode ---
   'window:openPresentation': {
     params: [noteId: string];

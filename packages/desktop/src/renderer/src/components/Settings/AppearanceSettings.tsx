@@ -8,7 +8,7 @@
  * - Word count display toggles
  */
 
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Typography,
@@ -21,15 +21,18 @@ import {
   MenuItem,
   type SelectChangeEvent,
 } from '@mui/material';
+import { AppStateKey, FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
 import { useWordCountSettings, type NumberFormat } from '../../contexts/WordCountSettingsContext';
 import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
 import { usePomodoroSettings } from '../../contexts/PomodoroSettingsContext';
-import { FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { THEME_PRESETS, type ThemePresetId } from '../../themePresets';
 import { DictionaryManagementSection } from './DictionaryManagementSection';
+import { IS_MAC } from '../../utils/platform';
+
+const isMac = IS_MAC;
 
 interface AppearanceSettingsProps {
   themePreset: ThemePresetId;
@@ -77,6 +80,20 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
     setShowOutlineToc,
     isLoading: outlineTocLoading,
   } = useOutlineTocSettings();
+
+  // openIn preference (tab vs window) — macOS only
+  const [openInTab, setOpenInTab] = useState(true);
+  useEffect(() => {
+    if (!isMac) return;
+    void window.electronAPI.appState.get(AppStateKey.OpenIn).then((val) => {
+      setOpenInTab(val !== 'window');
+    });
+  }, []);
+  const handleOpenInTabToggle = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const useTab = event.target.checked;
+    setOpenInTab(useTab);
+    await window.electronAPI.appState.set(AppStateKey.OpenIn, useTab ? 'tab' : 'window');
+  }, []);
 
   const handleOutlineTocToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     void setShowOutlineToc(event.target.checked);
@@ -501,6 +518,27 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           toggled per-session with the button in the note header.
         </Typography>
       </Box>
+
+      {isMac && (
+        <>
+          <Divider />
+          <Box>
+            <Typography variant="subtitle2" gutterBottom>
+              Window Behavior
+            </Typography>
+            <FormControlLabel
+              control={
+                <Switch checked={openInTab} onChange={(e) => void handleOpenInTabToggle(e)} />
+              }
+              label="Open notes and tasks in a new tab"
+            />
+            <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+              When enabled, double-clicking a note or task opens it in a new tab. When disabled, a
+              new minimal window is used instead. Right-click for both options.
+            </Typography>
+          </Box>
+        </>
+      )}
     </Box>
   );
 };

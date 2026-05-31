@@ -468,6 +468,19 @@ export function useNoteContextMenu({
     });
   }, [contextMenu, selectedNoteIds, handleContextMenuClose]);
 
+  // Handle "Open in new tab" from context menu (macOS only)
+  const handleOpenInNewTabFromMenu = useCallback(() => {
+    if (!contextMenu) return;
+    const noteIds =
+      selectedNoteIds.size > 0 && selectedNoteIds.has(contextMenu.noteId)
+        ? Array.from(selectedNoteIds)
+        : [contextMenu.noteId];
+    handleContextMenuClose();
+    noteIds.forEach((id) => {
+      void window.electronAPI.window.openNoteInNewTab(id);
+    });
+  }, [contextMenu, selectedNoteIds, handleContextMenuClose]);
+
   // Copy note id to clipboard
   const handleCopyNoteId = useCallback(async () => {
     if (!contextMenu) return;
@@ -527,8 +540,9 @@ export function useNoteContextMenu({
     handleConfirmCrossSDMove,
     handleCancelCrossSDMove,
 
-    // Open in new window
+    // Open in new window / tab
     handleOpenInNewWindowFromMenu,
+    handleOpenInNewTabFromMenu,
 
     // Copy note id
     handleCopyNoteId,

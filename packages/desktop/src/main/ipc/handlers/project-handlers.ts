@@ -5,7 +5,7 @@
  * state configuration, and type configuration.
  */
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import * as Y from 'yjs';
 import type { HandlerContext } from './types';
 import type {
@@ -1072,7 +1072,7 @@ function handleSetFieldVisibility(ctx: HandlerContext) {
 // =============================================================================
 
 function handleOpenProjectWindow(ctx: HandlerContext) {
-  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<void> => {
+  return async (event: IpcMainInvokeEvent, projectId: EntityId): Promise<void> => {
     const { projectWindowManager, createWindow } = ctx;
 
     if (!projectWindowManager) {
@@ -1082,7 +1082,7 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
     // Check if window already exists
     const existingWindow = projectWindowManager.getProjectWindow(projectId);
     if (existingWindow) {
-      // Focus existing window
+      // Focus existing window (brings the tab to front if it's a tab)
       existingWindow.focus();
       return;
     }
@@ -1095,13 +1095,21 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
     }
 
     // Create new project window
-    const window = createWindow({
+    const projectWin = createWindow({
       projectWindow: projectId,
       projectName: project.name,
     });
 
     // Register with ProjectWindowManager
-    projectWindowManager.openProjectWindow(projectId, window);
+    projectWindowManager.openProjectWindow(projectId, projectWin);
+
+    // On macOS, group the new project window as a native tab of the sender window
+    if (process.platform === 'darwin') {
+      const senderWindow = BrowserWindow.fromWebContents(event.sender);
+      if (senderWindow && !senderWindow.isDestroyed()) {
+        senderWindow.addTabbedWindow(projectWin);
+      }
+    }
 
     // Notify all windows that a project window was opened
     ctx.broadcastToAll('project:windowOpened', { projectId });
@@ -1113,7 +1121,7 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
  */
 function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
   return async (
-    _event: IpcMainInvokeEvent,
+    event: IpcMainInvokeEvent,
     projectId: EntityId,
     taskId: EntityId
   ): Promise<void> => {
@@ -1142,6 +1150,14 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
 
       // Register with ProjectWindowManager
       projectWindowManager.openProjectWindow(projectId, window);
+
+      // On macOS, group the new project window as a native tab of the sender window
+      if (process.platform === 'darwin') {
+        const senderWindow = BrowserWindow.fromWebContents(event.sender);
+        if (senderWindow && !senderWindow.isDestroyed()) {
+          senderWindow.addTabbedWindow(window);
+        }
+      }
 
       // Notify all windows that a project window was opened
       ctx.broadcastToAll('project:windowOpened', { projectId });

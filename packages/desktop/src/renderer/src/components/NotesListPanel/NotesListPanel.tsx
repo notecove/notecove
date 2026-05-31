@@ -20,7 +20,8 @@ import {
 import { DeleteNoteDialog, DeleteTaskDialog, PermanentDeleteDialog } from './NotesListPanelDialogs';
 import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
 import { DraggableNoteItem } from './DraggableNoteItem';
-import { getFolderPathForNote, formatTaskSlug } from '@notecove/shared';
+import { getFolderPathForNote, formatTaskSlug, AppStateKey } from '@notecove/shared';
+import { isElectron, IS_MAC } from '../../utils/platform';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
 import { FolderPickerDialog } from '../FolderPickerDialog';
@@ -619,18 +620,36 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     [clearTaskSelection, rawHandleNoteClick]
   );
 
-  // Double-click on note: select it in current window and open in a new minimal window
+  // Double-click on note: open in new tab (default) or new minimal window based on openIn preference
   const handleNoteDoubleClick = useCallback(
     (noteId: string) => {
       onNoteSelect(noteId);
-      void window.electronAPI.window.openNoteInNewWindow(noteId);
+      if (!isElectron()) return;
+      void (async () => {
+        const openIn = IS_MAC
+          ? await window.electronAPI.appState.get(AppStateKey.OpenIn)
+          : 'window';
+        if (openIn === 'window') {
+          void window.electronAPI.window.openNoteInNewWindow(noteId);
+        } else {
+          void window.electronAPI.window.openNoteInNewTab(noteId);
+        }
+      })();
     },
     [onNoteSelect]
   );
 
-  // Double-click on task: select it in current window and open in a new minimal window
+  // Double-click on task: open in new tab (default) or new minimal window based on openIn preference
   const handleTaskDoubleClick = useCallback((taskId: string) => {
-    void window.electronAPI.window.openTaskInNewWindow(taskId);
+    if (!isElectron()) return;
+    void (async () => {
+      const openIn = IS_MAC ? await window.electronAPI.appState.get(AppStateKey.OpenIn) : 'window';
+      if (openIn === 'window') {
+        void window.electronAPI.window.openTaskInNewWindow(taskId);
+      } else {
+        void window.electronAPI.window.openTaskInNewTab(taskId);
+      }
+    })();
   }, []);
 
   // Convenience: clear all selection (notes + tasks)
@@ -676,6 +695,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleTogglePinFromMenu: handleToggleTaskPinFromMenu,
     handleDuplicateTaskFromMenu,
     handleOpenInNewWindowFromTaskMenu,
+    handleOpenInNewTabFromTaskMenu,
     handleCopyTaskSlug,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
@@ -741,6 +761,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     handleConfirmCrossSDMove,
     handleCancelCrossSDMove,
     handleOpenInNewWindowFromMenu,
+    handleOpenInNewTabFromMenu,
     handleCopyNoteId,
   } = useNoteContextMenu({
     notes,
@@ -1528,6 +1549,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onDelete={handleDeleteFromMenu}
         onExport={() => void handleExportFromMenu()}
         onOpenInNewWindow={handleOpenInNewWindowFromMenu}
+        onOpenInNewTab={handleOpenInNewTabFromMenu}
         onCopyId={() => void handleCopyNoteId()}
       />
 
@@ -1544,6 +1566,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         onMoveToProject={handleMoveTaskToProjectFromMenu}
         onDelete={handleDeleteTaskFromMenu}
         onOpenInNewWindow={handleOpenInNewWindowFromTaskMenu}
+        onOpenInNewTab={handleOpenInNewTabFromTaskMenu}
         onCopySlug={() => void handleCopyTaskSlug()}
       />
 

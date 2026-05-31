@@ -63,6 +63,12 @@ export interface CreateWindowOptions {
   headingId?: string;
   taskId?: string;
   folderId?: string;
+  /**
+   * When true, the window will NOT be grouped with other main windows via
+   * tabbingIdentifier. Use for "New Window" (standalone) vs "New Tab".
+   * Has no effect on non-macOS platforms.
+   */
+  standalone?: boolean;
   minimal?: boolean;
   syncStatus?: boolean;
   noteInfo?: boolean;
@@ -231,6 +237,27 @@ export function createWindow(
   }
   if (options?.bounds?.y !== undefined) {
     windowOptions.y = options.bounds.y;
+  }
+
+  // On macOS, set tabbingIdentifier so main and project windows participate in
+  // the native tab group. "New Window" (standalone: true) gets a unique identifier
+  // so macOS won't auto-group it. Utility windows (presentation, about, etc.) are
+  // excluded from the tab group.
+  const isTabgroupWindow =
+    !options?.minimal &&
+    !options?.syncStatus &&
+    !options?.noteInfo &&
+    !options?.storageInspector &&
+    !options?.sdPicker &&
+    !options?.about &&
+    !options?.printPreview &&
+    !options?.presentation &&
+    !options?.speakerNotes &&
+    !options?.nearbySync;
+  if (process.platform === 'darwin' && isTabgroupWindow) {
+    windowOptions.tabbingIdentifier = options?.standalone
+      ? `notecove-standalone-${Math.random().toString(36).slice(2)}`
+      : 'notecove-main';
   }
 
   const newWindow = new BrowserWindow(windowOptions);
@@ -580,6 +607,44 @@ export async function restoreWindows(
       // Log error but continue trying to restore other windows
       console.error(`[WindowState] Failed to restore window ${state.id}:`, windowError);
     }
+  }
+
+  // On macOS, restore tab groupings using addTabbedWindow().
+  // Group saved states by tabGroupId, sort each group by tabIndex, then
+  // call addTabbedWindow() on the first window for each subsequent window.
+  if (process.platform === 'darwin' && windowStateManager) {
+    const groups = new Map<string, { id: string; tabIndex: number }[]>();
+    for (const state of savedStates) {
+      if (state.tabGroupId) {
+        const group = groups.get(state.tabGroupId) ?? [];
+        group.push({ id: state.id, tabIndex: state.tabIndex ?? 0 });
+        groups.set(state.tabGroupId, group);
+      }
+    }
+
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      group.sort((a, b) => a.tabIndex - b.tabIndex);
+
+      const anchorEntry = group[0];
+      if (!anchorEntry) continue;
+      const anchorWin = windowStateManager.getWindowById(anchorEntry.id);
+      if (!anchorWin) continue;
+
+      for (let i = 1; i < group.length; i++) {
+        const entry = group[i];
+        if (!entry) continue;
+        const win = windowStateManager.getWindowById(entry.id);
+        if (win) {
+          try {
+            anchorWin.addTabbedWindow(win);
+          } catch (tabError) {
+            console.warn(`[WindowState] Failed to group tab for window ${entry.id}:`, tabError);
+          }
+        }
+      }
+    }
+    console.log(`[WindowState] Restored ${groups.size} tab group(s)`);
   }
 
   console.log(

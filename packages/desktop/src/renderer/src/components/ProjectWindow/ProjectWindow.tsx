@@ -7,6 +7,8 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box } from '@mui/material';
+import { AppStateKey } from '@notecove/shared';
+import { IS_MAC } from '../../utils/platform';
 import { ProjectKanbanView } from '../ProjectKanbanView';
 import { TaskListView } from '../TaskListView';
 import { TaskDetailPanel } from '../TaskDetailPanel';
@@ -83,7 +85,14 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
 
   const handleTaskDoubleClick = useCallback((taskId: string) => {
     setSelectedTaskId(taskId);
-    void window.electronAPI.window.openTaskInNewWindow(taskId);
+    void (async () => {
+      const openIn = IS_MAC ? await window.electronAPI.appState.get(AppStateKey.OpenIn) : 'window';
+      if (openIn === 'window') {
+        void window.electronAPI.window.openTaskInNewWindow(taskId);
+      } else {
+        void window.electronAPI.window.openTaskInNewTab(taskId);
+      }
+    })();
   }, []);
 
   const handleViewModeToggle = useCallback(() => {

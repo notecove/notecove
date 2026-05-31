@@ -496,6 +496,9 @@ const mockElectronAPI = {
     openJSONViewer: jest.fn().mockResolvedValue({ success: true }),
     openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
     openTaskInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+    openNoteInNewTab: jest.fn().mockResolvedValue({ success: true }),
+    openTaskInNewTab: jest.fn().mockResolvedValue({ success: true }),
+    newTab: jest.fn().mockResolvedValue(undefined),
   },
 };
 

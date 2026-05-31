@@ -37,6 +37,9 @@ export function registerWindowHandlers(ctx: HandlerContext): void {
     ipcMain.handle('window:openSpeakerNotes', handleOpenSpeakerNotesWindow(ctx));
     ipcMain.handle('window:openNoteInNewWindow', handleOpenNoteInNewWindow(ctx));
     ipcMain.handle('window:openTaskInNewWindow', handleOpenTaskInNewWindow(ctx));
+    ipcMain.handle('window:newTab', handleNewTab(ctx));
+    ipcMain.handle('window:openNoteInNewTab', handleOpenNoteInNewTab(ctx));
+    ipcMain.handle('window:openTaskInNewTab', handleOpenTaskInNewTab(ctx));
   }
   ipcMain.handle('window:presentationSlideChanged', handlePresentationSlideChanged());
   ipcMain.handle('window:getPresentationCurrentSlide', handleGetPresentationCurrentSlide());
@@ -56,6 +59,9 @@ export function unregisterWindowHandlers(): void {
   ipcMain.removeHandler('window:openSpeakerNotes');
   ipcMain.removeHandler('window:openNoteInNewWindow');
   ipcMain.removeHandler('window:openTaskInNewWindow');
+  ipcMain.removeHandler('window:newTab');
+  ipcMain.removeHandler('window:openNoteInNewTab');
+  ipcMain.removeHandler('window:openTaskInNewTab');
   ipcMain.removeHandler('window:presentationSlideChanged');
   ipcMain.removeHandler('window:getPresentationCurrentSlide');
   ipcMain.removeHandler('window:openJSONViewer');
@@ -65,6 +71,74 @@ export function unregisterWindowHandlers(): void {
 // =============================================================================
 // Handler Factories
 // =============================================================================
+
+function handleNewTab(ctx: HandlerContext) {
+  return async (event: IpcMainInvokeEvent): Promise<void> => {
+    const { createWindowFn } = ctx;
+    if (!createWindowFn) return;
+
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    const newWindow = createWindowFn({ standalone: false });
+
+    // On macOS, explicitly group the new window as a tab of the sender window.
+    // addTabbedWindow() forces tab grouping regardless of the user's system
+    // "Prefer tabs" preference.
+    if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
+      senderWindow.addTabbedWindow(newWindow);
+    }
+  };
+}
+
+function handleOpenNoteInNewTab(ctx: HandlerContext) {
+  return async (
+    event: IpcMainInvokeEvent,
+    noteId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const { database, createWindowFn } = ctx;
+
+    const note = await database.getNote(noteId);
+    if (!note) {
+      return { success: false, error: 'Note not found' };
+    }
+
+    if (!createWindowFn) return { success: false, error: 'No window factory' };
+
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    // Create a full main window (not minimal) pre-navigated to the note via URL param
+    const newWindow = createWindowFn({ noteId });
+
+    if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
+      senderWindow.addTabbedWindow(newWindow);
+    }
+
+    return { success: true };
+  };
+}
+
+function handleOpenTaskInNewTab(ctx: HandlerContext) {
+  return async (
+    event: IpcMainInvokeEvent,
+    taskId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const { createWindowFn } = ctx;
+
+    const task = await (ctx.database as SqliteDatabase).getTaskRepository().getTask(taskId);
+    if (!task) {
+      return { success: false, error: 'Task not found' };
+    }
+
+    if (!createWindowFn) return { success: false, error: 'No window factory' };
+
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    const newWindow = createWindowFn({ taskId });
+
+    if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
+      senderWindow.addTabbedWindow(newWindow);
+    }
+
+    return { success: true };
+  };
+}
 
 function handleCreateWindow(ctx: HandlerContext) {
   return async (

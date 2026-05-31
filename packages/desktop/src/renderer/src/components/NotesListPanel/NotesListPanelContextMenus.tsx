@@ -7,7 +7,9 @@
 
 import { type FC } from 'react';
 import { Menu, MenuItem } from '@mui/material';
-import { isElectron } from '../../utils/platform';
+import { isElectron, IS_MAC } from '../../utils/platform';
+
+const isMac = IS_MAC;
 
 // ============================================================================
 // Note Context Menu
@@ -30,6 +32,7 @@ interface NoteContextMenuProps {
   onDelete: () => void;
   onExport: () => void;
   onOpenInNewWindow: () => void;
+  onOpenInNewTab?: () => void;
   onCopyId: () => void;
 }
 
@@ -50,6 +53,7 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
   onDelete,
   onExport,
   onOpenInNewWindow,
+  onOpenInNewTab,
   onCopyId,
 }) => {
   if (!open) return null;
@@ -88,6 +92,11 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
                 : 'Export to Markdown'}
             </MenuItem>
           )}
+          {isMac && onOpenInNewTab && (
+            <MenuItem onClick={onOpenInNewTab}>
+              {selectedCount > 0 ? `Open ${selectedCount} notes in new tabs` : 'Open in new tab'}
+            </MenuItem>
+          )}
           <MenuItem onClick={onOpenInNewWindow}>
             {selectedCount > 0
               ? `Open ${selectedCount} notes in new windows`
@@ -117,6 +126,7 @@ interface TaskContextMenuProps {
   onMoveToProject: () => void;
   onDelete: () => void;
   onOpenInNewWindow: () => void;
+  onOpenInNewTab?: () => void;
   onCopySlug: () => void;
   /** When provided, renders a "Focus on subtree" item in the menu */
   onFocusSubtree?: () => void;
@@ -135,6 +145,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
   onMoveToProject,
   onDelete,
   onOpenInNewWindow,
+  onOpenInNewTab,
   onCopySlug,
   onFocusSubtree,
 }) => {
@@ -168,6 +179,11 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
       <MenuItem onClick={onDelete}>
         {selectedCount > 0 ? `Delete ${selectedCount} tasks` : 'Delete'}
       </MenuItem>
+      {isMac && onOpenInNewTab && (
+        <MenuItem onClick={onOpenInNewTab}>
+          {selectedCount > 0 ? `Open ${selectedCount} tasks in new tabs` : 'Open in new tab'}
+        </MenuItem>
+      )}
       <MenuItem onClick={onOpenInNewWindow}>
         {selectedCount > 0 ? `Open ${selectedCount} tasks in new windows` : 'Open in new window'}
       </MenuItem>

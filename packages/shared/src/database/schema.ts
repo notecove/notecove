@@ -227,6 +227,9 @@ export enum AppStateKey {
 
   // Spell check — session-ignored words (cleaned up from Electron's dictionary on next startup)
   IgnoredWords = 'ignoredWords', // JSON: string[] of session-ignored words
+
+  // Tab behavior (macOS only)
+  OpenIn = 'openIn', // 'tab' | 'window' — whether double-click/open actions use a new tab or new window (default: 'tab')
 }
 
 /**
@@ -290,6 +293,10 @@ export interface WindowState {
   isFullScreen: boolean;
   editorState?: EditorState | undefined; // Scroll/cursor position
   panelLayout?: PanelLayoutState | undefined; // Panel sizes and visibility
+  /** Shared ID for all windows in the same native tab group (macOS only). Undefined = standalone. */
+  tabGroupId?: string | undefined;
+  /** Position within the tab group (0 = leftmost tab, ascending). */
+  tabIndex?: number | undefined;
 }
 
 /**

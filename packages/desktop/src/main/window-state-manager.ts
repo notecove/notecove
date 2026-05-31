@@ -152,6 +152,15 @@ export class WindowStateManager {
   }
 
   /**
+   * Get the BrowserWindow for a given window ID, or undefined if not found/destroyed.
+   */
+  getWindowById(windowId: string): BrowserWindow | undefined {
+    const tracked = this.windows.get(windowId);
+    if (!tracked || tracked.window.isDestroyed()) return undefined;
+    return tracked.window;
+  }
+
+  /**
    * Check if a BrowserWindow is registered as a main-type window.
    */
   isMainWindow(win: BrowserWindow): boolean {
@@ -361,9 +370,65 @@ export class WindowStateManager {
   ]);
 
   /**
-   * Get current state of all tracked windows
+   * Get current state of all tracked windows.
+   * On macOS, queries native tab groupings via getTabbedWindows() so that tab
+   * arrangements survive app restart regardless of how the user rearranged tabs
+   * (including native drag-tear-off and drag-merge operations).
    */
   getCurrentState(): WindowState[] {
+    // Build a map from BrowserWindow → windowId for reverse lookup
+    const windowToId = new Map<BrowserWindow, string>();
+    for (const [id, tracked] of this.windows.entries()) {
+      if (!tracked.window.isDestroyed()) {
+        windowToId.set(tracked.window, id);
+      }
+    }
+
+    // On macOS, compute tab group assignments by querying each window's tab group.
+    // getTabbedWindows() returns all OTHER windows in the same tab group.
+    // We assign a shared UUID (tabGroupId) to each group and track tab order.
+    const tabGroupIds = new Map<string, string>(); // windowId → tabGroupId
+    const tabIndexes = new Map<string, number>(); // windowId → tabIndex
+
+    if (process.platform === 'darwin') {
+      const seen = new Set<string>();
+      for (const [id, tracked] of this.windows.entries()) {
+        if (tracked.window.isDestroyed() || seen.has(id)) continue;
+
+        // getTabbedWindows() is available since Electron 14 but may not be in
+        // the type definitions for this version — cast to access it.
+        const win = tracked.window as BrowserWindow & {
+          getTabbedWindows?: () => BrowserWindow[];
+        };
+        const siblings = win.getTabbedWindows?.() ?? [];
+
+        if (siblings.length === 0) {
+          // No siblings — standalone window, no tab group
+          seen.add(id);
+          continue;
+        }
+
+        // All windows in this group: this window + its siblings
+        const groupWins = [tracked.window, ...siblings];
+        const groupIds = groupWins
+          .map((w) => windowToId.get(w))
+          .filter((wid): wid is string => !!wid);
+
+        // Check if any window in the group already has a tabGroupId assigned
+        let groupId = groupIds.map((wid) => tabGroupIds.get(wid)).find(Boolean);
+        if (!groupId) {
+          groupId = randomUUID();
+        }
+
+        const resolvedGroupId = groupId;
+        groupIds.forEach((wid, idx) => {
+          tabGroupIds.set(wid, resolvedGroupId);
+          tabIndexes.set(wid, idx);
+          seen.add(wid);
+        });
+      }
+    }
+
     const states: WindowState[] = [];
 
     for (const tracked of this.windows.values()) {
@@ -395,6 +460,8 @@ export class WindowStateManager {
         isFullScreen: tracked.window.isFullScreen(),
         editorState: tracked.editorState,
         panelLayout: tracked.panelLayout,
+        tabGroupId: tabGroupIds.get(tracked.windowId),
+        tabIndex: tabIndexes.get(tracked.windowId),
       };
 
       states.push(state);

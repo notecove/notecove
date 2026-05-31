@@ -6,6 +6,13 @@
  */
 
 /**
+ * True when running on macOS — safe to call in the renderer (does not use `process`).
+ * Uses the User-Agent string, which Electron populates with the real OS info.
+ */
+export const IS_MAC =
+  typeof navigator !== 'undefined' && navigator.userAgent.toLowerCase().includes('mac os');
+
+/**
  * Check if running in Electron environment
  */
 export function isElectron(): boolean {
