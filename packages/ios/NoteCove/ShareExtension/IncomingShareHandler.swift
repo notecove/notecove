@@ -40,6 +40,19 @@ struct IncomingShareHandler {
         return noteId
     }
 
+    /// Returns true if there is at least one pending share file waiting to be processed.
+    /// Cheap synchronous check; safe to call from any context.
+    static func hasPendingShares() -> Bool {
+        let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+        ) ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let sharesDir = container.appendingPathComponent("pending-shares")
+        guard FileManager.default.fileExists(atPath: sharesDir.path),
+              let files = try? FileManager.default.contentsOfDirectory(atPath: sharesDir.path)
+        else { return false }
+        return files.contains { $0.hasSuffix(".json") }
+    }
+
     /// Processes all pending shares (handles rapid multiple shares).
     /// Returns the last created note ID (for navigation), or nil if none.
     func processAll() async throws -> String? {

@@ -52,11 +52,13 @@ class ShareViewController: UIViewController {
     private func save(pendingShare: PendingShare, images: [UIImage]) {
         do {
             try PendingShareWriter.write(pendingShare: pendingShare, images: images)
-            // Open the main app to process the pending share
-            let url = URL(string: "notecove://incoming-share")!
-            extensionContext?.open(url, completionHandler: { [weak self] _ in
+            // Show the checkmark for 1.5s, then dismiss.
+            // The main app processes the pending share via scenePhase .active or next launch.
+            // Do NOT call extensionContext?.open(url) here — it causes the extension to bounce
+            // back to the source app with no feedback, and is unreliable when the app isn't running.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
-            })
+            }
         } catch {
             NSLog("[ShareExtension] Failed to write pending share: %@", error.localizedDescription)
             extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)

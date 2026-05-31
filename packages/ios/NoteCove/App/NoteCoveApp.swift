@@ -229,6 +229,14 @@ struct NoteCoveApp: App {
             }
             // Reload widget timelines so they reflect current data
             WidgetCenter.shared.reloadTimelines(ofKind: "NoteCoveSmartFolderWidget")
+            // Process any pending shares written by the share extension.
+            // Only fires when files are actually waiting — avoids interfering with
+            // other deep links set by onOpenURL on the same activation cycle.
+            Task { @MainActor in
+                guard appState.hasCompletedOnboarding,
+                      IncomingShareHandler.hasPendingShares() else { return }
+                appState.pendingDeepLink = .incomingShare
+            }
         case .inactive:
             // Keep access during brief inactive periods
             break

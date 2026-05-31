@@ -46,7 +46,7 @@ struct ShareDatabaseReader {
             try FolderRecord
                 .filter(FolderRecord.Columns.deleted == false)
                 .filter(FolderRecord.Columns.sdId == sdId)
-                .order(FolderRecord.Columns.order)
+                .order(FolderRecord.Columns.order, FolderRecord.Columns.name)
                 .fetchAll(db)
         }
     }

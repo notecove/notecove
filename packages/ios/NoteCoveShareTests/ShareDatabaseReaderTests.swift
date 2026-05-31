@@ -59,6 +59,26 @@ final class ShareDatabaseReaderTests: XCTestCase {
         XCTAssertEqual(folders[0].name, "Active")
     }
 
+    func testFetchFoldersSortedByOrderThenName() throws {
+        // Same order value — should fall back to alphabetical
+        try insertFolder(id: "fz", name: "Zebra",  sdId: "sd1", order: 0)
+        try insertFolder(id: "fa", name: "Alpha",  sdId: "sd1", order: 0)
+        try insertFolder(id: "fm", name: "Middle", sdId: "sd1", order: 0)
+        let reader = try ShareDatabaseReader(databaseURL: dbURL)
+        let folders = try reader.fetchFolders(sdId: "sd1")
+        XCTAssertEqual(folders.map { $0.name }, ["Alpha", "Middle", "Zebra"])
+    }
+
+    func testFetchFoldersPrimaryOrderRespected() throws {
+        // Different order values — should use order first
+        try insertFolder(id: "f1", name: "Third",  sdId: "sd1", order: 3)
+        try insertFolder(id: "f2", name: "First",  sdId: "sd1", order: 1)
+        try insertFolder(id: "f3", name: "Second", sdId: "sd1", order: 2)
+        let reader = try ShareDatabaseReader(databaseURL: dbURL)
+        let folders = try reader.fetchFolders(sdId: "sd1")
+        XCTAssertEqual(folders.map { $0.name }, ["First", "Second", "Third"])
+    }
+
     func testThrowsWhenDatabaseNotFound() {
         let badURL = tempDir.appendingPathComponent("nonexistent.db")
         XCTAssertThrowsError(try ShareDatabaseReader(databaseURL: badURL))
@@ -105,13 +125,13 @@ final class ShareDatabaseReaderTests: XCTestCase {
         }
     }
 
-    private func insertFolder(id: String, name: String, sdId: String, deleted: Bool = false) throws {
+    private func insertFolder(id: String, name: String, sdId: String, deleted: Bool = false, order: Int = 0) throws {
         let pool = try DatabasePool(path: dbURL.path)
         try pool.write { db in
             try db.execute(sql: """
                 INSERT INTO folders (id, name, sd_id, "order", created, modified, deleted)
-                VALUES (?, ?, ?, 0, 0, 0, ?)
-            """, arguments: [id, name, sdId, deleted ? 1 : 0])
+                VALUES (?, ?, ?, ?, 0, 0, ?)
+            """, arguments: [id, name, sdId, order, deleted ? 1 : 0])
         }
     }
 }

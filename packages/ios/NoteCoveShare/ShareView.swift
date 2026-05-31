@@ -17,6 +17,7 @@ final class ShareViewModel: ObservableObject {
     @Published var folders: [FolderRecord] = []
     @Published var isLoading: Bool = true
     @Published var errorMessage: String? = nil
+    @Published var isSaved: Bool = false
 
     let content: SharedContent
 
@@ -68,7 +69,9 @@ struct ShareView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if viewModel.isLoading {
+                if viewModel.isSaved {
+                    savedView
+                } else if viewModel.isLoading {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = viewModel.errorMessage {
@@ -77,16 +80,18 @@ struct ShareView: View {
                     formView
                 }
             }
-            .navigationTitle("Save to NoteCove")
+            .navigationTitle(viewModel.isSaved ? "" : "Save to NoteCove")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: onCancel)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { performSave() }
-                        .disabled(viewModel.selectedSdId.isEmpty || viewModel.isLoading)
-                        .tint(ncTeal)
+                if !viewModel.isSaved {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", action: onCancel)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { performSave() }
+                            .disabled(viewModel.selectedSdId.isEmpty || viewModel.isLoading)
+                            .tint(ncTeal)
+                    }
                 }
             }
         }
@@ -157,6 +162,20 @@ struct ShareView: View {
         }
     }
 
+    private var savedView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 52))
+                .foregroundStyle(ncTeal)
+            Text("Saved to NoteCove")
+                .font(.headline)
+            Text("Open NoteCove to view your note.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func errorView(message: String) -> some View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle")
@@ -185,6 +204,7 @@ struct ShareView: View {
             sdId: viewModel.selectedSdId,
             stagedImageIds: []
         )
+        viewModel.isSaved = true
         onSave(pendingShare, viewModel.content.images)
     }
 }
