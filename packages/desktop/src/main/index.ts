@@ -990,7 +990,15 @@ void app.whenReady().then(async () => {
     // and silently continuing produces a stale instance-registry entry that
     // makes every CLI invocation fail with a cryptic ENOENT.
     const socketPath = getSocketPath(instanceId);
-    cliServer = await createCLIServer({ socketPath });
+    // Size the CLI server's request body limit from the configured max attachment
+    // size so CLI uploads aren't capped at Fastify's 1 MiB default. The handler
+    // still enforces the live configured limit on each request; raising the limit
+    // at runtime requires a restart for larger uploads (surfaced in settings).
+    const cliFileSizeSettings = await configManager?.getFileSizeSettings();
+    cliServer = await createCLIServer({
+      socketPath,
+      maxFileSizeMB: cliFileSizeSettings?.maxMB,
+    });
     console.log(`[CLI Server] Started on ${socketPath}`);
 
     // Register this instance in the registry

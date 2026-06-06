@@ -204,6 +204,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('settings:getFileSizes') as Promise<{ warnMB: number; maxMB: number }>,
     set: (settings: { warnMB?: number; maxMB?: number }): Promise<void> =>
       ipcRenderer.invoke('settings:setFileSizes', settings) as Promise<void>,
+    // maxMB the running CLI server's body limit was sized for (fixed at startup),
+    // or null if not running. Used to warn when a restart is needed.
+    getCliServerMaxMB: (): Promise<number | null> =>
+      ipcRenderer.invoke('settings:getCliServerMaxMB') as Promise<number | null>,
   },
 
   // Internal testing operations (only available in NODE_ENV=test)

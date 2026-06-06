@@ -81,6 +81,14 @@ Content-Type: application/json
 
 The `sharedSecret` is a random token issued by the desktop app when `notecove init` is approved.
 
+### Attachment uploads and the request body limit
+
+Attachment uploads (`POST /cli/notes/:noteId/attachments`, `POST /cli/tasks/:taskId/attachments`) send the file base64-encoded inside the JSON body. Fastify's default body limit is 1 MiB, which would reject anything larger, so the CLI server sizes its `bodyLimit` from the configured **maximum file size** (settings panel → Attachments → "Maximum file size", default 500 MB):
+
+- The limit is computed by `computeBodyLimitBytes(maxMB)` (`cli-server.ts`): `ceil(maxMB * 1024 * 1024 * 1.4) + 1 MiB`. The 1.4× factor covers base64 inflation (~1.33×) plus a margin for the JSON envelope, so any file at or below `maxMB` always reaches the handler.
+- The `bodyLimit` is **fixed when the server is created** (at app startup). The active value is recorded via `cli-server-state.ts` (`getActiveCliServerMaxMB()`) and exposed to the renderer over the `settings:getCliServerMaxMB` IPC. The settings dialog shows a "restart required" hint when the user raises the maximum above the running server's value. Lowering it needs no restart.
+- Each upload handler additionally enforces the **live** configured `maxMB` against the decoded file size (before any disk write) and rejects oversized files with HTTP **413** and a `FILE_TOO_LARGE: …` message. This is the real gate (e.g. after the max is lowered at runtime); the `bodyLimit` is only a coarse safety net. The CLI surfaces the message and exits non-zero. Only the hard maximum is enforced — the "warning threshold" setting is not applied to CLI uploads.
+
 ## CLI Configuration (`.notecove`)
 
 The CLI reads a `.notecove` JSON file (v2 format), searching from the current directory up to `~`. This file stores:

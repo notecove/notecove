@@ -1,4 +1,4 @@
-import Fastify, { FastifyInstance } from 'fastify';
+import Fastify, { FastifyInstance, FastifyReply } from 'fastify';
 import { CLI_MUTATING_ENDPOINTS } from './cli-endpoint-registry.js';
 import type { NotecoveEvent } from '../events/event-types.js';
 import * as Y from 'yjs';
@@ -8,6 +8,8 @@ import path from 'path';
 import os from 'os';
 import { app, BrowserWindow } from 'electron';
 import { FileAttachmentStorage } from '../services/file-attachment-storage.js';
+import { FILE_SIZE_DEFAULTS } from '../config/manager.js';
+import { setActiveCliServerMaxMB } from './cli-server-state.js';
 import {
   getCLIAuthorization,
   touchCLIAuthorizationLastUsed,
@@ -112,10 +114,49 @@ declare module 'fastify' {
 
 interface CLIServerOptions {
   socketPath: string;
+  /**
+   * Maximum attachment file size (MB) the server should accept, used to size the
+   * Fastify request body limit. Defaults to {@link FILE_SIZE_DEFAULTS.maxMB}.
+   * Fixed at server creation; raising the configured limit at runtime requires a
+   * restart for the larger size to be accepted (the handler still enforces the
+   * live configured limit on every request).
+   */
+  maxFileSizeMB?: number;
+}
+
+/**
+ * Compute the Fastify `bodyLimit` (in bytes) for a given maximum attachment size
+ * in MB. Attachments are sent base64-encoded inside a JSON body, which inflates
+ * the payload ~1.33x; we apply a 1.4x factor plus a 1 MiB margin for the JSON
+ * envelope so that any file at or below `maxMB` always reaches the handler (which
+ * emits the friendly FILE_TOO_LARGE error for slightly-over files). Fastify
+ * buffers the whole body in memory; at the default 500 MB max this is ~700 MB,
+ * which is acceptable for a localhost single-user CLI socket.
+ */
+export function computeBodyLimitBytes(maxMB: number): number {
+  return Math.ceil(maxMB * 1024 * 1024 * 1.4) + 1024 * 1024;
 }
 
 // Context is set after server creation when IPCHandlers is initialized
 let handlerContext: HandlerContext | null = null;
+
+/**
+ * Reject an attachment upload with HTTP 413 if the decoded file exceeds the
+ * live configured max attachment size (settings panel "Maximum file size").
+ * Returns true if the request was rejected — the caller must then return.
+ */
+async function rejectIfOverMaxFileSize(fileData: Buffer, reply: FastifyReply): Promise<boolean> {
+  if (!handlerContext) return false;
+  const { maxMB } = await handlerContext.configManager.getFileSizeSettings();
+  const sizeMB = fileData.length / (1024 * 1024);
+  if (sizeMB > maxMB) {
+    reply.code(413).send({
+      error: `FILE_TOO_LARGE: File exceeds the ${maxMB} MB limit (${sizeMB.toFixed(1)} MB)`,
+    });
+    return true;
+  }
+  return false;
+}
 
 // Callback to get the target main window for file-open operations.
 // Set by index.ts after server creation.
@@ -766,8 +807,14 @@ async function resolveMediaImage(
  */
 export async function createCLIServer(options: CLIServerOptions): Promise<FastifyInstance> {
   const { socketPath } = options;
+  const maxMB = options.maxFileSizeMB ?? FILE_SIZE_DEFAULTS.maxMB;
+  setActiveCliServerMaxMB(maxMB);
   const fastify = Fastify({
     logger: false,
+    // Size the body limit from the configured max attachment size so the CLI can
+    // upload large files (the default 1 MiB would reject anything bigger). See
+    // computeBodyLimitBytes for the base64 overhead rationale.
+    bodyLimit: computeBodyLimitBytes(maxMB),
   });
 
   // Auth middleware - validates shared secret for all routes except /cli/auth
@@ -1676,6 +1723,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const fileData = Buffer.from(base64Data, 'base64');
+      if (await rejectIfOverMaxFileSize(fileData, reply)) return;
       const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'nc-attach-'));
       const tmpFile = path.join(tmpDir, filename);
       try {
@@ -4700,6 +4748,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const fileData = Buffer.from(base64Data, 'base64');
+      if (await rejectIfOverMaxFileSize(fileData, reply)) return;
       const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'nc-attach-'));
       const tmpFile = path.join(tmpDir, filename);
       try {

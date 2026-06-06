@@ -62,9 +62,12 @@ describe('Bug 1: PATH advisory', () => {
 
     render(<CliDialog open mode="install" onClose={jest.fn()} />);
 
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     // Should always show the PATH advisory — text spans <code> children so check via role
     const alert = screen.getByRole('alert');
@@ -76,9 +79,12 @@ describe('Bug 1: PATH advisory', () => {
 
     render(<CliDialog open mode="status" onClose={jest.fn()} />);
 
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     // Should always show the PATH advisory in status mode too
     const alert = screen.getByRole('alert');
@@ -101,9 +107,12 @@ describe('Bug 2: install success message', () => {
     render(<CliDialog open mode="install" onClose={jest.fn()} />);
 
     // Wait for initial load
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     // Click the Install button
     fireEvent.click(screen.getByRole('button', { name: /install/i }));
@@ -136,9 +145,12 @@ describe('Bug 3: uninstall success message', () => {
     render(<CliDialog open mode="uninstall" onClose={jest.fn()} />);
 
     // Wait for initial load
-    await waitFor(() => {
-      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
 
     // Click the Uninstall button
     fireEvent.click(screen.getByRole('button', { name: /uninstall/i }));

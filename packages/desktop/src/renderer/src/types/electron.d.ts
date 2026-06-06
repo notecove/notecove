@@ -1696,6 +1696,11 @@ declare global {
       fileSizeSettings: {
         get: () => Promise<{ warnMB: number; maxMB: number }>;
         set: (settings: { warnMB?: number; maxMB?: number }) => Promise<void>;
+        /**
+         * The maxMB the running CLI server's body limit was sized for (fixed at
+         * startup), or null if not running. Used to warn when a restart is needed.
+         */
+        getCliServerMaxMB: () => Promise<number | null>;
       };
 
       pomodoro: {

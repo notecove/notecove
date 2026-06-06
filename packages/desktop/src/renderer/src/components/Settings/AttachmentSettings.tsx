@@ -17,13 +17,19 @@ export const AttachmentSettings: React.FC = () => {
   const [maxMB, setMaxMB] = useState<number>(DEFAULT_MAX_MB);
   const [loading, setLoading] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
+  // maxMB the running CLI server's body limit was sized for (fixed at startup).
+  const [cliServerMaxMB, setCliServerMaxMB] = useState<number | null>(null);
 
   useEffect(() => {
     const load = async (): Promise<void> => {
       try {
-        const settings = await window.electronAPI.fileSizeSettings.get();
+        const [settings, activeCliMaxMB] = await Promise.all([
+          window.electronAPI.fileSizeSettings.get(),
+          window.electronAPI.fileSizeSettings.getCliServerMaxMB(),
+        ]);
         setWarnMB(settings.warnMB);
         setMaxMB(settings.maxMB);
+        setCliServerMaxMB(activeCliMaxMB);
       } catch (err) {
         console.error('[AttachmentSettings] Failed to load settings:', err);
       } finally {
@@ -32,6 +38,11 @@ export const AttachmentSettings: React.FC = () => {
     };
     void load();
   }, []);
+
+  // The CLI server's request body limit is fixed at startup from maxMB, so raising
+  // maxMB above that value requires a restart for larger CLI uploads to be accepted.
+  // Lowering it needs no restart (the upload handler enforces the live limit).
+  const restartRequired = cliServerMaxMB !== null && maxMB > cliServerMaxMB;
 
   const validate = (warn: number, max: number): string | null => {
     if (warn <= 0 || max <= 0) return 'Values must be greater than 0.';
@@ -134,6 +145,13 @@ export const AttachmentSettings: React.FC = () => {
         {validationError && (
           <Alert severity="warning" sx={{ mt: 1 }}>
             {validationError}
+          </Alert>
+        )}
+
+        {!validationError && restartRequired && (
+          <Alert severity="info" sx={{ mt: 1 }}>
+            Restart NoteCove for CLI uploads larger than {cliServerMaxMB} MB to be accepted. The
+            maximum already applies everywhere else immediately.
           </Alert>
         )}
       </Stack>

@@ -104,6 +104,19 @@ describe('note attachment add command', () => {
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
 
+  it('prints a clean error and exits non-zero when the upload is rejected (e.g. too large)', async () => {
+    mockClient.uploadNoteAttachment.mockRejectedValue(
+      new Error('FILE_TOO_LARGE: File exceeds the 1 MB limit (2.0 MB)')
+    );
+
+    await expect(cmd.parseAsync(['note-id-1', testFile], { from: 'user' })).rejects.toThrow(
+      'process.exit called'
+    );
+
+    const printed = consoleErrorSpy.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(printed).toContain('FILE_TOO_LARGE');
+  });
+
   it('detects MIME type from .pdf extension', async () => {
     const pdfFile = path.join(tempDir, 'doc.pdf');
     fs.writeFileSync(pdfFile, '%PDF-1.4');

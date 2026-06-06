@@ -80,15 +80,20 @@ function buildMockContext(sdId: string, sdPath: string) {
     getSDPath: jest.fn().mockReturnValue(sdPath),
   };
 
+  const configManager = {
+    getFileSizeSettings: jest.fn().mockResolvedValue({ warnMB: 50, maxMB: 500 }),
+  };
+
   const ctx = {
     database,
     storageManager,
+    configManager,
     broadcastToAll: jest.fn(),
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
   } as unknown as HandlerContext;
 
-  return { ctx, taskRepo, database };
+  return { ctx, taskRepo, database, configManager };
 }
 
 describe('POST /cli/tasks/:taskId/attachments', () => {
@@ -237,5 +242,49 @@ describe('POST /cli/tasks/:taskId/attachments', () => {
     });
 
     expect(res.statusCode).toBe(401);
+  });
+
+  it('returns 413 when the decoded file exceeds the configured maxMB', async () => {
+    const { ctx, configManager } = buildMockContext(sdId, sdPath);
+    configManager.getFileSizeSettings.mockResolvedValue({ warnMB: 1, maxMB: 1 });
+    setCLIServerContext(ctx);
+
+    // 2 MiB decoded — over the configured maxMB of 1
+    const bytes = Buffer.alloc(2 * 1024 * 1024, 0x41);
+    const res = await server.inject({
+      method: 'POST',
+      url: `/cli/tasks/${TASK_ID}/attachments`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        filename: 'big.pdf',
+        mimeType: 'application/pdf',
+        data: bytes.toString('base64'),
+      }),
+    });
+
+    expect(res.statusCode).toBe(413);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body['error']).toMatch(/FILE_TOO_LARGE/);
+  });
+
+  it('accepts a file under the configured maxMB', async () => {
+    const { ctx, configManager } = buildMockContext(sdId, sdPath);
+    configManager.getFileSizeSettings.mockResolvedValue({ warnMB: 1, maxMB: 10 });
+    setCLIServerContext(ctx);
+
+    // 2 MiB decoded — under the configured maxMB of 10
+    const bytes = Buffer.alloc(2 * 1024 * 1024, 0x41);
+    const res = await server.inject({
+      method: 'POST',
+      url: `/cli/tasks/${TASK_ID}/attachments`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        filename: 'ok.pdf',
+        mimeType: 'application/pdf',
+        data: bytes.toString('base64'),
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
   });
 });

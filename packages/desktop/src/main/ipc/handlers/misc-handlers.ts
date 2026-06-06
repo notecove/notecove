@@ -31,6 +31,7 @@ import {
   type InspectorFileType,
 } from '../../storage-inspector';
 import { getSelectedProfileMode } from '../../profile-state';
+import { getActiveCliServerMaxMB } from '../../cli-server/cli-server-state';
 import type { SimilarNoteResult } from '../../services/semantic-search';
 
 // Re-export AppStateKey for use in the handlers
@@ -111,6 +112,7 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   // File size settings
   ipcMain.handle('settings:getFileSizes', handleGetFileSizes(ctx));
   ipcMain.handle('settings:setFileSizes', handleSetFileSizes(ctx));
+  ipcMain.handle('settings:getCliServerMaxMB', handleGetCliServerMaxMB());
 
   // Test-only operations (only available in NODE_ENV=test)
   if (process.env['NODE_ENV'] === 'test') {
@@ -156,6 +158,7 @@ export function unregisterMiscHandlers(): void {
 
   ipcMain.removeHandler('settings:getFileSizes');
   ipcMain.removeHandler('settings:setFileSizes');
+  ipcMain.removeHandler('settings:getCliServerMaxMB');
 
   // Test handlers (always try to remove, safe if not registered)
   ipcMain.removeHandler('test:setNoteTimestamp');
@@ -845,5 +848,17 @@ function handleSetFileSizes(ctx: HandlerContext) {
     settings: { warnMB?: number; maxMB?: number }
   ): Promise<void> => {
     await ctx.configManager.setFileSizeSettings(settings);
+  };
+}
+
+/**
+ * Returns the maxMB the running CLI server's request body limit was sized for
+ * (fixed at startup), or null if the server isn't running. The settings UI uses
+ * this to warn that a restart is needed when the max attachment size is raised
+ * above the value the CLI server can currently accept.
+ */
+function handleGetCliServerMaxMB() {
+  return (_event: IpcMainInvokeEvent): number | null => {
+    return getActiveCliServerMaxMB();
   };
 }

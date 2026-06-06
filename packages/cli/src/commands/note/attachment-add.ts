@@ -74,10 +74,17 @@ export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
-      const result =
-        itemType === 'note'
-          ? await client.uploadNoteAttachment(itemId, filePath, mimeType)
-          : await client.uploadTaskAttachment(itemId, filePath, mimeType);
+      let result: Awaited<ReturnType<typeof client.uploadNoteAttachment>>;
+      try {
+        result =
+          itemType === 'note'
+            ? await client.uploadNoteAttachment(itemId, filePath, mimeType)
+            : await client.uploadTaskAttachment(itemId, filePath, mimeType);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(chalk.red(`Error: ${msg}`));
+        process.exit(1);
+      }
 
       const markdownRef = buildMarkdownRef(result.filename, result.mimeType, result.attachmentId);
 

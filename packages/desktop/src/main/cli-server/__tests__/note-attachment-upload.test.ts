@@ -24,7 +24,7 @@ jest.mock('../../sync-note-indexes.js', () => ({
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { mkdir, rm, readdir } from 'fs/promises';
-import { createCLIServer, setCLIServerContext } from '../cli-server.js';
+import { createCLIServer, setCLIServerContext, computeBodyLimitBytes } from '../cli-server.js';
 import { getShardedPath } from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
@@ -70,15 +70,20 @@ function buildMockContext(sdId: string, sdPath: string) {
     getSDPath: jest.fn().mockReturnValue(sdPath),
   };
 
+  const configManager = {
+    getFileSizeSettings: jest.fn().mockResolvedValue({ warnMB: 50, maxMB: 500 }),
+  };
+
   const ctx = {
     database,
     storageManager,
+    configManager,
     broadcastToAll: jest.fn(),
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
   } as unknown as HandlerContext;
 
-  return { ctx, noteRepo, database };
+  return { ctx, noteRepo, database, configManager };
 }
 
 describe('POST /cli/notes/:noteId/attachments', () => {
@@ -248,5 +253,104 @@ describe('POST /cli/notes/:noteId/attachments', () => {
     });
 
     expect(res.statusCode).toBe(401);
+  });
+
+  it('returns 413 when the decoded file exceeds the configured maxMB', async () => {
+    const { ctx, configManager } = buildMockContext(sdId, sdPath);
+    configManager.getFileSizeSettings.mockResolvedValue({ warnMB: 1, maxMB: 1 });
+    setCLIServerContext(ctx);
+
+    // 2 MiB decoded — over the configured maxMB of 1
+    const bytes = Buffer.alloc(2 * 1024 * 1024, 0x41);
+    const res = await server.inject({
+      method: 'POST',
+      url: `/cli/notes/${NOTE_ID}/attachments`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        filename: 'big.pdf',
+        mimeType: 'application/pdf',
+        data: bytes.toString('base64'),
+      }),
+    });
+
+    expect(res.statusCode).toBe(413);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body['error']).toMatch(/FILE_TOO_LARGE/);
+  });
+
+  it('accepts a file under the configured maxMB', async () => {
+    const { ctx, configManager } = buildMockContext(sdId, sdPath);
+    configManager.getFileSizeSettings.mockResolvedValue({ warnMB: 1, maxMB: 10 });
+    setCLIServerContext(ctx);
+
+    // 2 MiB decoded — under the configured maxMB of 10
+    const bytes = Buffer.alloc(2 * 1024 * 1024, 0x41);
+    const res = await server.inject({
+      method: 'POST',
+      url: `/cli/notes/${NOTE_ID}/attachments`,
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        filename: 'ok.pdf',
+        mimeType: 'application/pdf',
+        data: bytes.toString('base64'),
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+  });
+});
+
+describe('CLI server attachment body size limit (bodyLimit)', () => {
+  let testDir: string;
+  let sdPath: string;
+  const sdId = 'sd-test-bodylimit';
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    testDir = join(tmpdir(), `attach-bl-test-${Date.now()}-${Math.random()}`);
+    sdPath = join(testDir, 'sd');
+    await mkdir(sdPath, { recursive: true });
+  });
+
+  afterEach(async () => {
+    jest.clearAllMocks();
+    await rm(testDir, { recursive: true, force: true });
+  });
+
+  it('sizes the Fastify bodyLimit from the configured maxMB', async () => {
+    const socketPath = `/tmp/test-attach-bl-${Date.now()}.sock`;
+    const server = await createCLIServer({ socketPath, maxFileSizeMB: 10 });
+    try {
+      expect(server.initialConfig.bodyLimit).toBe(computeBodyLimitBytes(10));
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('accepts an upload larger than the old 1 MiB Fastify default', async () => {
+    const socketPath = `/tmp/test-attach-bl2-${Date.now()}.sock`;
+    const server = await createCLIServer({ socketPath, maxFileSizeMB: 50 });
+    await server.ready();
+    try {
+      const { ctx } = buildMockContext(sdId, sdPath);
+      setCLIServerContext(ctx);
+
+      // 2 MiB payload — over the old 1 MiB default, well under maxMB=50
+      const bytes = Buffer.alloc(2 * 1024 * 1024, 0x41);
+      const res = await server.inject({
+        method: 'POST',
+        url: `/cli/notes/${NOTE_ID}/attachments`,
+        headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+        payload: JSON.stringify({
+          filename: 'big.pdf',
+          mimeType: 'application/pdf',
+          data: bytes.toString('base64'),
+        }),
+      });
+
+      expect(res.statusCode).toBe(200);
+    } finally {
+      await server.close();
+    }
   });
 });
