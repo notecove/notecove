@@ -11,13 +11,7 @@
  */
 
 import React, { useEffect } from 'react';
-import {
-  Panel,
-  Group,
-  Separator,
-  usePanelRef,
-  type Layout,
-} from 'react-resizable-panels';
+import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
 import { Box, useTheme } from '@mui/material';
 
 interface ThreePanelLayoutProps {

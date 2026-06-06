@@ -7,13 +7,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
-import {
-  Panel,
-  Group,
-  Separator,
-  usePanelRef,
-  type Layout,
-} from 'react-resizable-panels';
+import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
 import {
   useTask,

@@ -88,7 +88,7 @@
     "mp4box": "^2.3.0",
     "pdf-lib": "^1.17.1",
     "pdf-to-png-converter": "^4.0.0",
-    "pdfjs-dist": "5.7.284",
+    "pdfjs-dist": "5.4.296",
     "prosemirror-tables": "^1.8.5",
     "react": "^19.0.0",
     "react-dnd": "^16.0.1",

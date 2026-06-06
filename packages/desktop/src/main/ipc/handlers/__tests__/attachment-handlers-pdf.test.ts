@@ -282,5 +282,24 @@ describe('PDF Attachment IPC Handlers', () => {
       // Should still return the path despite registration failure
       expect(result).not.toBeNull();
     });
+
+    it('returns path when the .pdf exists on disk even if the DB row has a non-pdf type', async () => {
+      // Regression (NOTE-x1z): a stale/incorrect DB attachment row whose `type` is not 'pdf'
+      // must NOT block serving a PDF that physically exists on disk. Previously the strict
+      // type guard returned null here, breaking preview, export, and Open-in-System-Viewer
+      // for a file the user could see in the SD.
+      mockDatabase.getAttachment.mockResolvedValue({
+        id: ATTACHMENT_ID,
+        type: 'file', // wrong/stale type
+        sdId: SD_ID,
+      } as never);
+      configureFsAdapter({ existsResult: true });
+
+      const handler = getPdfPathHandler();
+      const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
+
+      expect(result).not.toBeNull();
+      expect(result).toContain(ATTACHMENT_ID);
+    });
   });
 });

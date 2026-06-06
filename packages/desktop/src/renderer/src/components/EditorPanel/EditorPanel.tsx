@@ -8,13 +8,7 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Alert, Box, Button, useTheme } from '@mui/material';
 import { invalidateCitekeyCache } from './extensions/CitekeyDecoration';
-import {
-  Panel,
-  Group,
-  Separator,
-  usePanelRef,
-  type Layout,
-} from 'react-resizable-panels';
+import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
 import { TipTapEditor, type TipTapEditorHandle } from './TipTapEditor';
 import { OutlineTocPanel } from './OutlineTocPanel';
 import { HistoryView } from '../HistoryView';
