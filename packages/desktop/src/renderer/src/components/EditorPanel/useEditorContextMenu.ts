@@ -8,9 +8,9 @@
 
 import { useState, useCallback } from 'react';
 import type { Editor } from '@tiptap/react';
-import { DOMSerializer } from '@tiptap/pm/model';
 import { sanitizeClipboardHtml } from '../../utils/clipboard-sanitizer';
 import { isUrl } from './utils/pasteUrlOverSelection';
+import { serializeRangeForClipboard } from './contextMenuClipboard';
 
 /**
  * Context menu state - includes position and selection bounds
@@ -110,23 +110,6 @@ export function getWordAtPos(
   // resolvedPos.start() gives the start of the parent node's content
   const blockStart = resolvedPos.start();
   return { word, from: blockStart + wordStart, to: blockStart + wordEnd };
-}
-
-/**
- * Serialize a selection range to HTML and plain text for clipboard operations
- */
-function serializeSelectionToClipboard(
-  editor: Editor,
-  from: number,
-  to: number
-): { html: string; plainText: string } {
-  const slice = editor.state.doc.slice(from, to);
-  const fragment = DOMSerializer.fromSchema(editor.schema).serializeFragment(slice.content);
-  const div = document.createElement('div');
-  div.appendChild(fragment);
-  const html = div.innerHTML;
-  const plainText = editor.state.doc.textBetween(from, to);
-  return { html, plainText };
 }
 
 /**
@@ -254,10 +237,12 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
     }
 
     try {
-      const { html, plainText } = serializeSelectionToClipboard(editor, from, to);
+      // Expand the range to include any collapsed-heading content, so cut both
+      // copies and removes the hidden content (and clears collapsed for paste).
+      const { html, plainText, to: expandedTo } = serializeRangeForClipboard(editor, from, to);
       await writeToClipboard(html, plainText);
-      // Focus editor, restore selection, and delete
-      editor.chain().focus().setTextSelection({ from, to }).deleteSelection().run();
+      // Focus editor, restore the (expanded) selection, and delete
+      editor.chain().focus().setTextSelection({ from, to: expandedTo }).deleteSelection().run();
       console.log('[useEditorContextMenu] Cut operation completed');
     } catch (err) {
       console.error('[useEditorContextMenu] Cut failed:', err);
@@ -280,7 +265,9 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
     }
 
     try {
-      const { html, plainText } = serializeSelectionToClipboard(editor, from, to);
+      // Expand the range to include any collapsed-heading content (clears
+      // collapsed so the pasted content is visible).
+      const { html, plainText } = serializeRangeForClipboard(editor, from, to);
       await writeToClipboard(html, plainText);
       console.log('[useEditorContextMenu] Copy operation completed');
     } catch (err) {

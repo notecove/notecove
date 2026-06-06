@@ -45,6 +45,7 @@ import { CutLine } from './extensions/CutLine';
 import { NotecoveCodeBlock } from './extensions/CodeBlockLowlight';
 import { CollapsibleHeading } from './extensions/CollapsibleHeading';
 import { CollapseDecorations } from './extensions/CollapseDecorations';
+import { CollapsedHeadingClipboard } from './extensions/CollapsedHeadingClipboard';
 import { CitekeyDecoration } from './extensions/CitekeyDecoration';
 import { Mathematics } from './extensions/Mathematics';
 
@@ -151,6 +152,8 @@ export function getEditorExtensions(
     CollapsibleHeading,
     // Add decoration plugin for hiding collapsed content
     CollapseDecorations,
+    // Include collapsed content (and expand pasted headings) when copying/cutting
+    CollapsedHeadingClipboard,
     // Add syntax-highlighted code blocks
     NotecoveCodeBlock,
     // Custom BulletList that accepts both listItem and taskItem

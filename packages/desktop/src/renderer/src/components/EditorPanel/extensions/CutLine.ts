@@ -14,6 +14,11 @@
 import { Extension } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
+import {
+  expandRangeForCollapsedHeadings,
+  getCollapsedHeadingSubtreeEnd,
+} from './collapsedHeadingRange';
+import { serializeRangeForClipboard } from '../contextMenuClipboard';
 
 // Extend TipTap's Commands interface
 declare module '@tiptap/core' {
@@ -24,6 +29,15 @@ declare module '@tiptap/core' {
        */
       cutLine: () => ReturnType;
     };
+    cutCollapsedHeading: {
+      /**
+       * Cut a collapsed heading's whole subtree (heading + hidden content) when
+       * the cursor is on a collapsed heading, or when a non-empty selection
+       * includes a collapsed heading's end. Returns false (no-op) otherwise so
+       * normal cut behavior can take over.
+       */
+      cutCollapsedHeading: () => ReturnType;
+    };
   }
 }
 
@@ -32,6 +46,55 @@ export const CutLine = Extension.create({
 
   addCommands() {
     return {
+      cutCollapsedHeading:
+        () =>
+        ({ editor, state, dispatch }) => {
+          const { selection, doc } = state;
+
+          let cutFrom: number;
+          let cutTo: number;
+
+          if (selection.empty) {
+            // Cursor on a collapsed heading?
+            const { $from } = selection;
+            const block = $from.parent;
+            if (block.type.name !== 'heading' || !block.attrs['collapsed']) {
+              return false;
+            }
+            const headingPos = $from.before($from.depth);
+            cutFrom = headingPos;
+            cutTo = getCollapsedHeadingSubtreeEnd(doc, headingPos, block.attrs['level'] as number);
+          } else {
+            const { from, to } = selection;
+            const expanded = expandRangeForCollapsedHeadings(doc, from, to);
+            if (expanded.to === to) {
+              // No collapsed-heading content to include — let normal cut handle it.
+              return false;
+            }
+            cutFrom = from;
+            cutTo = expanded.to;
+          }
+
+          if (dispatch) {
+            // Rich clipboard payload (expands + clears collapsed for paste).
+            const { html, plainText } = serializeRangeForClipboard(editor, cutFrom, cutTo);
+            void navigator.clipboard.write([
+              new ClipboardItem({
+                'text/html': new Blob([html], { type: 'text/html' }),
+                'text/plain': new Blob([plainText], { type: 'text/plain' }),
+              }),
+            ]);
+
+            const tr = state.tr.delete(cutFrom, cutTo);
+            const newPos = Math.min(tr.doc.content.size - 1, cutFrom);
+            if (newPos > 0) {
+              tr.setSelection(TextSelection.near(tr.doc.resolve(newPos)));
+            }
+            dispatch(tr);
+          }
+
+          return true;
+        },
       cutLine:
         () =>
         ({ state, dispatch }) => {
@@ -178,6 +241,13 @@ export const CutLine = Extension.create({
               }
             }
           }
+        }
+
+        // Cut a collapsed heading's whole subtree (heading + hidden content)
+        // when applicable. Returns true and handles the cut entirely; otherwise
+        // falls through to normal line/selection cut behavior.
+        if (this.editor.commands.cutCollapsedHeading()) {
+          return true;
         }
 
         return this.editor.commands.cutLine();
