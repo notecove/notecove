@@ -89,6 +89,12 @@ test.describe('Open task in new window', () => {
     instance = inst.app;
     window = inst.window;
     await waitForAppReady(window);
+    // Double-click behaviour depends on the OpenIn setting, which defaults to
+    // 'tab' on macOS (browser-like tabs). These tests exercise the minimal-window
+    // path, so force 'window' explicitly.
+    await window.evaluate(async () => {
+      await window.electronAPI.appState.set('openIn', 'window');
+    });
   });
 
   test('double-clicking a task card opens a new minimal window showing the task', async () => {

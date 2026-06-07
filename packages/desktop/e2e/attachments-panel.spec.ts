@@ -62,8 +62,10 @@ test.describe('Attachments Panel', () => {
       { noteId, sdId, filePath }
     );
 
-    // Navigate to the note
-    const noteItem = page.locator('[data-testid="note-list-item"]').first();
+    // Navigate to the note. Target it by id — fresh instances also contain the
+    // seeded "Welcome to NoteCove" note, so `.first()` can race onto the wrong
+    // note and show an empty attachments panel.
+    const noteItem = page.locator(`[data-testid="note-list-item"][data-note-id="${noteId}"]`);
     await expect(noteItem).toBeVisible({ timeout: 10000 });
     await noteItem.click();
     await waitForEditorReady(page);

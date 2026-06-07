@@ -26,6 +26,12 @@ test.describe('Minimal window — task deletion closes window', () => {
     instance = inst.app;
     mainWindow = inst.window;
     await waitForAppReady(mainWindow);
+    // Double-click behaviour depends on the OpenIn setting, which defaults to
+    // 'tab' on macOS (browser-like tabs). This test needs the minimal-window
+    // path, so force 'window' explicitly.
+    await mainWindow.evaluate(async () => {
+      await window.electronAPI.appState.set('openIn', 'window');
+    });
   });
 
   test('deleting the task shown in a minimal window closes the window', async () => {

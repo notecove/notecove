@@ -409,7 +409,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       >
         <Group orientation="horizontal" onLayoutChanged={handlePanelResize}>
           {/* Editor Panel */}
-          <Panel id="editor-panel" minSize={40}>
+          <Panel id="editor-panel" minSize="40">
             <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
               {/* Breadcrumb path */}
               <NoteBreadcrumb
@@ -555,11 +555,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
           <Panel
             id="side-panel"
             panelRef={sidePanelRef}
-            defaultSize={0}
-            minSize={0}
-            maxSize={50}
+            defaultSize="0"
+            minSize="0"
+            maxSize="50"
             collapsible={true}
-            collapsedSize={0}
+            collapsedSize="0"
           >
             <Box
               sx={{

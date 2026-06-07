@@ -30,7 +30,7 @@ interface PendingShare {
 /**
  * Returns the pending-shares directory path.
  */
-export function pendingSharesDir(): string {
+function pendingSharesDir(): string {
   const userData = app.getPath('userData');
   // userData is ~/Library/Application Support/NoteCove on macOS
   return path.join(userData, 'pending-shares');

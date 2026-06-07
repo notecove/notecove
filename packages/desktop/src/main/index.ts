@@ -554,6 +554,22 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
   return result.window;
 }
 
+// macOS native tabs: because windows set a `tabbingIdentifier`, the OS owns the
+// "New Tab" affordances (the Cmd+T accelerator and the + button in the tab bar)
+// and emits 'new-window-for-tab' instead of triggering our Window-menu item —
+// so without this handler the keystroke is silently swallowed. Mirror the menu /
+// window:newTab IPC behaviour by creating a window and tabbing it onto the
+// focused one.
+if (process.platform === 'darwin') {
+  app.on('new-window-for-tab', () => {
+    const focusedWindow = BrowserWindow.getFocusedWindow();
+    const newWin = createWindow({ standalone: false });
+    if (focusedWindow && !focusedWindow.isDestroyed()) {
+      focusedWindow.addTabbedWindow(newWin);
+    }
+  });
+}
+
 /**
  * Wrapper for restoreWindows that uses global state
  */

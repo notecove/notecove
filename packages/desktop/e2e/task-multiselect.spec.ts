@@ -95,6 +95,36 @@ async function createFolder(
   );
 }
 
+/**
+ * Switch to the tasks-only view and make sure it sticks.
+ *
+ * The notes list reloads per-folder preferences whenever `selectedFolderId`
+ * settles, which can happen asynchronously after the initial folder
+ * auto-selection. That reload resets the view filter back to 'all' AND clears
+ * any active multi-selection (useNotesListFiltering + useTasksListSelection both
+ * key off selectedFolderId). Clicking once and asserting can win a race that a
+ * late reset then undoes. Re-click until the filter stays pressed — once it does,
+ * selectedFolderId has settled, so the subsequent multi-select won't be cleared.
+ */
+async function showTasksOnlyStable(page: Page): Promise<void> {
+  const tasksButton = page.locator('button[value="tasks"]');
+  if (!(await tasksButton.isVisible())) return;
+  // On mount the app asynchronously loads the selected folder (→ 'all-notes'),
+  // and that change triggers a per-folder-prefs reload that resets the view
+  // filter back to 'all' AND clears any multi-selection. The reset fires once,
+  // at an unpredictable moment after mount. Click 'tasks' and require the press
+  // to SURVIVE a window long enough to outlast that reset; if it gets reverted,
+  // re-click and re-check. Once it holds, selectedFolderId has settled, so the
+  // subsequent multi-selection won't be cleared either.
+  await expect(async () => {
+    if ((await tasksButton.getAttribute('aria-pressed')) !== 'true') {
+      await tasksButton.click();
+    }
+    await page.waitForTimeout(1000);
+    await expect(tasksButton).toHaveAttribute('aria-pressed', 'true');
+  }).toPass({ timeout: 20000 });
+}
+
 // ============================================================================
 // Cmd+Click Multiselect + Batch Delete
 // ============================================================================
@@ -109,19 +139,11 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
     const task2 = await createTask(page, project.id, 'Delete Task 2');
     const task3 = await createTask(page, project.id, 'Delete Task 3');
 
-    // Show tasks only
-    const tasksButton = page.locator('button[value="tasks"]');
-    if (await tasksButton.isVisible()) {
-      await tasksButton.click();
-      // Wait for the filter to take effect before interacting with the list —
-      // task cards are already visible in "all" view, so without this wait the
-      // Cmd+Click can race against the mid-transition re-render and lose.
-      await expect(tasksButton).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
-    }
-
     const middlePanel = page.locator('#middle-panel [data-testid="notes-list"]');
 
-    // Wait for all 3 task cards
+    // Wait for all 3 task cards to sync into the renderer FIRST. This also lets
+    // any project-creation-driven folder auto-selection settle before we switch
+    // the view filter — otherwise a late selectedFolderId change resets it.
     await expect(middlePanel.locator(`[data-testid="task-card-${task1.id}"]`)).toBeVisible({
       timeout: 5000,
     });
@@ -131,6 +153,9 @@ test.describe('Task Multiselect - Cmd+Click + Batch Delete', () => {
     await expect(middlePanel.locator(`[data-testid="task-card-${task3.id}"]`)).toBeVisible({
       timeout: 5000,
     });
+
+    // Show tasks only (robust against the late per-folder-prefs reset)
+    await showTasksOnlyStable(page);
 
     // Cmd+Click first task to start multi-select
     const card1 = middlePanel.locator(`[data-testid="task-card-${task1.id}"]`);
@@ -200,17 +225,10 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
     const task2 = await createTask(page, project.id, 'Move Task B');
     const task3 = await createTask(page, project.id, 'Move Task C');
 
-    // Show tasks only
-    const tasksButton = page.locator('button[value="tasks"]');
-    if (await tasksButton.isVisible()) {
-      await tasksButton.click();
-      // Wait for the filter to take effect before interacting with the list
-      await expect(tasksButton).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
-    }
-
     const middlePanel = page.locator('#middle-panel [data-testid="notes-list"]');
 
-    // Wait for all task cards
+    // Wait for all task cards to sync in FIRST so any project-creation-driven
+    // folder auto-selection settles before we switch the view filter.
     await expect(middlePanel.locator(`[data-testid="task-card-${task1.id}"]`)).toBeVisible({
       timeout: 5000,
     });
@@ -220,6 +238,9 @@ test.describe('Task Multiselect - Shift+Click + Batch Move', () => {
     await expect(middlePanel.locator(`[data-testid="task-card-${task3.id}"]`)).toBeVisible({
       timeout: 5000,
     });
+
+    // Show tasks only (robust against the late per-folder-prefs reset)
+    await showTasksOnlyStable(page);
 
     // Get all task cards in order
     const allCards = middlePanel.locator('[data-testid^="task-card-"]');

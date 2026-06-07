@@ -35,7 +35,7 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     expect(app.windows().length).toBe(initialWindowCount + 1);
   });
 
-  test('Cmd+T accelerator opens a new tab', async ({ launchInstance, storageDir }) => {
+  test('Cmd+T (native new-tab) opens a new tab', async ({ launchInstance, storageDir }) => {
     const { app, window } = await launchInstance({
       storageDir,
       name: 'tabs-cmd-t',
@@ -46,8 +46,15 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     const initialWindowCount = app.windows().length;
     const windowPromise = app.waitForEvent('window', { timeout: 10000 });
 
-    // Press Cmd+T — triggers the "New Tab" menu accelerator
-    await window.keyboard.press('Meta+t');
+    // Once a window sets a tabbingIdentifier, macOS owns the Cmd+T accelerator
+    // (and the tab-bar "+" button) and routes them through native tabbing, which
+    // emits the app-level 'new-window-for-tab' event rather than a renderer
+    // keystroke. Playwright can't deliver that OS-level translation in a headless
+    // run, so trigger the exact event the OS would — this exercises the app's
+    // handler that actually creates the tab.
+    await app.evaluate(({ app: electronApp }) => {
+      electronApp.emit('new-window-for-tab');
+    });
 
     await windowPromise;
 

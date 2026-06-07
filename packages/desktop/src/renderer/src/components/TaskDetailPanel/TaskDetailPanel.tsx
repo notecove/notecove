@@ -331,9 +331,9 @@ export function TaskDetailPanel({
         <Panel
           id="task-side-panel"
           panelRef={sidePanelRef}
-          defaultSize={showBacklinksPanel ? savedPanelSize : 0}
-          minSize={0}
-          maxSize={50}
+          defaultSize={showBacklinksPanel ? `${savedPanelSize}%` : '0'}
+          minSize="0"
+          maxSize="50"
           collapsible
         >
           <Box

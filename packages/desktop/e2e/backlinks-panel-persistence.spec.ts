@@ -43,6 +43,11 @@ test.describe('Backlinks panel persistence', () => {
     instance = inst.app;
     mainWindow = inst.window;
     await waitForAppReady(mainWindow);
+    // Double-click opens a tab by default on macOS (OpenIn='tab'); these tests
+    // need the minimal-window path, so force 'window'.
+    await mainWindow.evaluate(async () => {
+      await window.electronAPI.appState.set('openIn', 'window');
+    });
   });
 
   test('backlinks panel auto-expands after note→task navigation via task chip', async () => {
