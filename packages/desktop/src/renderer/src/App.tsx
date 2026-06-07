@@ -405,6 +405,13 @@ function App(): React.ReactElement | null {
 
     const checkVersion = async (): Promise<void> => {
       try {
+        // Only the first window per session shows the changelog. macOS native
+        // tabs are separate windows, each mounting this effect — without this
+        // claim, opening a new tab would re-show the What's New dialog.
+        const claimed = await window.electronAPI.app.claimStartupWhatsNew();
+        if (cancelled) return;
+        if (!claimed) return;
+
         const [appInfo, lastSeenVersion] = await Promise.all([
           window.electronAPI.app.getInfo(),
           window.electronAPI.config.getLastSeenVersion(),

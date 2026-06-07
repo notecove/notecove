@@ -816,6 +816,8 @@ declare global {
         signalReady: () => void;
         /** Claim the startup tip slot — only the first window per session gets true. */
         claimStartupTip: () => Promise<boolean>;
+        /** Claim the What's New slot — only the first window per session gets true. */
+        claimStartupWhatsNew: () => Promise<boolean>;
         /** Listen for Help > Show Tip menu item. Returns cleanup function. */
         onShowTip: (callback: () => void) => () => void;
       };

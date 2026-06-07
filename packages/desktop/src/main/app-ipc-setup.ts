@@ -16,6 +16,12 @@ import { getProfileStorage } from './profile-picker';
 // still get false.
 let startupTipWindowId: number | null = null;
 
+// Session-level: same idea for the What's New (changelog) dialog. The version
+// check runs on every window/tab mount, and macOS native tabs are separate
+// windows — without this guard, each new tab re-shows the changelog. Only the
+// first window per session gets the claim; new tabs are denied.
+let startupWhatsNewWindowId: number | null = null;
+
 export type BuildInfo = { isNightly: false } | { isNightly: true; commit: string; date: string };
 
 interface IPCSetupDependencies {
@@ -106,6 +112,20 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
       return true;
     }
     return startupTipWindowId === senderId;
+  });
+
+  // Claim the What's New (changelog) slot — only the first window per session
+  // gets it, so opening a new tab never re-shows the changelog. Tracking by
+  // sender ID lets the same window re-claim (React StrictMode double-invoke or
+  // a window reload that preserves the webContents id), while other windows
+  // still get false.
+  ipcMain.handle('app:claimStartupWhatsNew', (event) => {
+    const senderId = event.sender.id;
+    if (startupWhatsNewWindowId === null) {
+      startupWhatsNewWindowId = senderId;
+      return true;
+    }
+    return startupWhatsNewWindowId === senderId;
   });
 
   // Register clipboard IPC handlers (for copy functionality and testing)

@@ -267,6 +267,7 @@ const mockElectronAPI = {
     signalReady: jest.fn(),
     onShowTip: jest.fn().mockReturnValue(() => {}),
     claimStartupTip: jest.fn().mockResolvedValue(true),
+    claimStartupWhatsNew: jest.fn().mockResolvedValue(true),
   },
   windowState: {
     getSavedState: jest.fn().mockResolvedValue(null),

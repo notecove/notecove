@@ -214,4 +214,42 @@ test.describe('Browser tabs (macOS native tabs)', () => {
 
     expect(app.windows().length).toBe(initialWindowCount + 1);
   });
+
+  test("a new tab does not re-show the What's New changelog", async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tabs-whats-new',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    // Pretend the user last saw a very old version, so the What's New dialog
+    // has un-seen changelog entries to show, then reload so the same window
+    // re-claims the session slot and the dialog actually appears.
+    await window.evaluate(() => (window as any).electronAPI.config.markVersionSeen('0.3.7'));
+    await window.reload();
+    await waitForAppReady(window);
+
+    const whatsNew = window.getByRole('dialog', { name: /what's new/i });
+    await expect(whatsNew).toBeVisible({ timeout: 10000 });
+
+    // Open a new tab (native new-tab → app-level 'new-window-for-tab').
+    const windowPromise = app.waitForEvent('window', { timeout: 10000 });
+    await app.evaluate(({ app: electronApp }) => {
+      electronApp.emit('new-window-for-tab');
+    });
+    const newTab = await windowPromise;
+    await waitForAppReady(newTab);
+
+    // The session claim belongs to the first window, so the new tab is denied
+    // and must NOT show the changelog.
+    const claimed = await newTab.evaluate(() =>
+      (window as any).electronAPI.app.claimStartupWhatsNew()
+    );
+    expect(claimed).toBe(false);
+    await expect(newTab.getByRole('dialog', { name: /what's new/i })).toHaveCount(0);
+  });
 });

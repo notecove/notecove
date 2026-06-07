@@ -177,4 +177,25 @@ describe('registerBasicIPCHandlers', () => {
       expect(shell.openPath).not.toHaveBeenCalled();
     });
   });
+
+  describe('app:claimStartupWhatsNew', () => {
+    function getClaimHandler() {
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const entry = handlers.find((call: unknown[]) => call[0] === 'app:claimStartupWhatsNew');
+      return entry![1] as (event: { sender: { id: number } }) => boolean;
+    }
+
+    it('grants the claim to the first window, lets it re-claim, and denies other windows', () => {
+      registerBasicIPCHandlers(mockDeps);
+      const handler = getClaimHandler();
+
+      // First window to claim the session slot wins.
+      expect(handler({ sender: { id: 1 } })).toBe(true);
+      // The same window re-claiming (e.g. React StrictMode double-invoke or
+      // a window reload that preserves the webContents id) still gets true.
+      expect(handler({ sender: { id: 1 } })).toBe(true);
+      // Any other window (a new tab) is denied — it must not show the changelog.
+      expect(handler({ sender: { id: 2 } })).toBe(false);
+    });
+  });
 });

@@ -77,6 +77,14 @@ export const appApi = {
     ipcRenderer.invoke('app:claimStartupTip') as Promise<boolean>,
 
   /**
+   * Claim the What's New (changelog) slot for this session. Returns true only
+   * for the first window opened after app launch; subsequent windows (e.g. new
+   * tabs) get false and must skip showing the changelog on mount.
+   */
+  claimStartupWhatsNew: (): Promise<boolean> =>
+    ipcRenderer.invoke('app:claimStartupWhatsNew') as Promise<boolean>,
+
+  /**
    * Listen for the main process requesting the Did You Know? dialog to be shown
    * (triggered by Help > Show Tip menu item). Returns a cleanup function.
    */
