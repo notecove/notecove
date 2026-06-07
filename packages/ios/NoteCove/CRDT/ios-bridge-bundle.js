@@ -148,7 +148,7 @@ var __iosBridgeModule = (() => {
     default: () => index_default
   });
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/map.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/map.js
   var create = () => /* @__PURE__ */ new Map();
   var copy = (m) => {
     const r = create();
@@ -180,10 +180,10 @@ var __iosBridgeModule = (() => {
     return false;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/set.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/set.js
   var create2 = () => /* @__PURE__ */ new Set();
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/array.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/array.js
   var last = (arr) => arr[arr.length - 1];
   var appendTo = (dest, src) => {
     for (let i = 0; i < src.length; i++) {
@@ -216,7 +216,7 @@ var __iosBridgeModule = (() => {
   };
   var isArray = Array.isArray;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/observable.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/observable.js
   var ObservableV2 = class {
     constructor() {
       this._observers = create();
@@ -287,7 +287,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/math.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/math.js
   var floor = Math.floor;
   var abs = Math.abs;
   var min = (a, b) => a < b ? a : b;
@@ -295,7 +295,7 @@ var __iosBridgeModule = (() => {
   var isNaN2 = Number.isNaN;
   var isNegativeZero = (n) => n !== 0 ? n < 0 : 1 / n < 0;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/binary.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/binary.js
   var BIT1 = 1;
   var BIT2 = 2;
   var BIT3 = 4;
@@ -337,7 +337,7 @@ var __iosBridgeModule = (() => {
   var BITS30 = BIT31 - 1;
   var BITS31 = 2147483647;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/number.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/number.js
   var MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
   var MIN_SAFE_INTEGER = Number.MIN_SAFE_INTEGER;
   var LOWEST_INT32 = 1 << 31;
@@ -345,7 +345,7 @@ var __iosBridgeModule = (() => {
   var isNaN3 = Number.isNaN;
   var parseInt2 = Number.parseInt;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/string.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/string.js
   var fromCharCode = String.fromCharCode;
   var fromCodePoint = String.fromCodePoint;
   var MAX_UTF16_CHARACTER = fromCharCode(65535);
@@ -398,7 +398,7 @@ var __iosBridgeModule = (() => {
   var decodeUtf8 = utf8TextDecoder ? _decodeUtf8Native : _decodeUtf8Polyfill;
   var repeat = (source, n) => unfold(n, () => source).join("");
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/encoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/encoding.js
   var Encoder = class {
     constructor() {
       this.cpos = 0;
@@ -705,7 +705,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/decoding.js
   var decoding_exports = {};
   __export(decoding_exports, {
     Decoder: () => Decoder,
@@ -748,7 +748,7 @@ var __iosBridgeModule = (() => {
     skip8: () => skip8
   });
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/error.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/error.js
   var create3 = (s) => new Error(s);
   var methodUnimplemented = () => {
     throw create3("Method unimplemented");
@@ -757,7 +757,7 @@ var __iosBridgeModule = (() => {
     throw create3("Unexpected case");
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/decoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/decoding.js
   var errorUnexpectedEndOfArray = create3("Unexpected end of array");
   var errorIntegerOutOfRange = create3("Integer out of Range");
   var Decoder = class {
@@ -1134,11 +1134,11 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/webcrypto.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/webcrypto.js
   var subtle = crypto.subtle;
   var getRandomValues = crypto.getRandomValues.bind(crypto);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/random.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/random.js
   var uint32 = () => getRandomValues(new Uint32Array(1))[0];
   var uuidv4Template = "10000000-1000-4000-8000" + -1e11;
   var uuidv4 = () => uuidv4Template.replace(
@@ -1147,20 +1147,20 @@ var __iosBridgeModule = (() => {
     (c) => (c ^ uint32() & 15 >> c / 4).toString(16)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/time.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/time.js
   var getUnixTime = Date.now;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/promise.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/promise.js
   var create4 = (f) => (
     /** @type {Promise<T>} */
     new Promise(f)
   );
   var all = Promise.all.bind(Promise);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/conditions.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/conditions.js
   var undefinedToNull = (v) => v === void 0 ? null : v;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/storage.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/storage.js
   var VarStoragePolyfill = class {
     constructor() {
       this.map = /* @__PURE__ */ new Map();
@@ -1190,11 +1190,11 @@ var __iosBridgeModule = (() => {
   }
   var varStorage = _localStorage;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/trait/equality.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/trait/equality.js
   var EqualityTraitSymbol = /* @__PURE__ */ Symbol("Equality");
-  var equals = (a, b) => a === b || a[EqualityTraitSymbol]?.(b) || false;
+  var equals = (a, b) => a === b || !!a?.[EqualityTraitSymbol]?.(b) || false;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/object.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/object.js
   var isObject = (o) => typeof o === "object";
   var assign = Object.assign;
   var keys = Object.keys;
@@ -1231,7 +1231,7 @@ var __iosBridgeModule = (() => {
     return freeze(o);
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/function.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/function.js
   var callAll = (fs, args2, i = 0) => {
     try {
       for (; i < fs.length; i++) {
@@ -1320,7 +1320,7 @@ var __iosBridgeModule = (() => {
   };
   var isOneOf = (value, options) => options.includes(value);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/environment.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/environment.js
   var isNode = typeof process !== "undefined" && process.release && /node|io\.js/.test(process.release.name) && Object.prototype.toString.call(typeof process !== "undefined" ? process : 0) === "[object process]";
   var isMac = typeof navigator !== "undefined" ? /Mac/.test(navigator.platform) : false;
   var params;
@@ -1373,7 +1373,7 @@ var __iosBridgeModule = (() => {
   var supportsColor = forceColor || !hasParam("--no-colors") && // @todo deprecate --no-colors
   !hasConf("no-color") && (!isNode || process.stdout.isTTY) && (!isNode || hasParam("--color") || getVariable("COLORTERM") !== null || (getVariable("TERM") || "").includes("color"));
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/buffer.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/buffer.js
   var createUint8ArrayFromLen = (len) => new Uint8Array(len);
   var copyUint8Array = (uint8Array) => {
     const newBuf = createUint8ArrayFromLen(uint8Array.byteLength);
@@ -1381,7 +1381,7 @@ var __iosBridgeModule = (() => {
     return newBuf;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/pair.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/pair.js
   var Pair = class {
     /**
      * @param {L} left
@@ -1394,7 +1394,7 @@ var __iosBridgeModule = (() => {
   };
   var create5 = (left, right) => new Pair(left, right);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/prng.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/prng.js
   var bool = (gen) => gen.next() >= 0.5;
   var int53 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
   var int32 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
@@ -1410,7 +1410,7 @@ var __iosBridgeModule = (() => {
   };
   var oneOf = (gen, array) => array[int31(gen, 0, array.length - 1)];
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/schema.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/schema.js
   var schemaSymbol = /* @__PURE__ */ Symbol("0schema");
   var ValidationError = class {
     constructor() {
@@ -2147,7 +2147,7 @@ ${err2.toString()}`);
     _random($(schema), gen)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/dom.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/dom.js
   var doc = (
     /** @type {Document} */
     typeof document !== "undefined" ? document : {}
@@ -2169,10 +2169,10 @@ ${err2.toString()}`);
   var DOCUMENT_FRAGMENT_NODE = doc.DOCUMENT_FRAGMENT_NODE;
   var $node = $custom((el) => el.nodeType === DOCUMENT_NODE);
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/symbol.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/symbol.js
   var create6 = Symbol;
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.common.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/logging.common.js
   var BOLD = create6();
   var UNBOLD = create6();
   var BLUE = create6();
@@ -2214,7 +2214,7 @@ ${err2.toString()}`);
   };
   var lastLoggingTime = getUnixTime();
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/logging.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/logging.js
   var _browserStyleMap = {
     [BOLD]: create5("font-weight", "bold"),
     [UNBOLD]: create5("font-weight", "normal"),
@@ -2284,7 +2284,7 @@ ${err2.toString()}`);
   };
   var vconsoles = create2();
 
-  // ../../node_modules/.pnpm/lib0@0.2.115/node_modules/lib0/iterator.js
+  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/iterator.js
   var createIterator = (next) => ({
     /**
      * @return {IterableIterator<T>}
@@ -2307,7 +2307,7 @@ ${err2.toString()}`);
     return { done, value: done ? void 0 : fmap(value) };
   });
 
-  // ../../node_modules/.pnpm/yjs@13.6.28/node_modules/yjs/dist/yjs.mjs
+  // ../../node_modules/.pnpm/yjs@13.6.30/node_modules/yjs/dist/yjs.mjs
   var DeleteItem = class {
     /**
      * @param {number} clock
@@ -2366,7 +2366,7 @@ ${err2.toString()}`);
         const left = dels[j - 1];
         const right = dels[i];
         if (left.clock + left.len >= right.clock) {
-          left.len = max(left.len, right.clock + right.len - left.clock);
+          dels[j - 1] = new DeleteItem(left.clock, max(left.len, right.clock + right.len - left.clock));
         } else {
           if (j < i) {
             dels[j] = right;
@@ -3882,15 +3882,19 @@ ${err2.toString()}`);
                 event._path = null;
               });
               events.sort((event1, event2) => event1.path.length - event2.path.length);
-              callEventHandlerListeners(type._dEH, events, transaction);
+              fs.push(() => {
+                callEventHandlerListeners(type._dEH, events, transaction);
+              });
+            }
+          });
+          fs.push(() => doc2.emit("afterTransaction", [transaction, doc2]));
+          fs.push(() => {
+            if (transaction._needFormattingCleanup) {
+              cleanupYTextAfterTransaction(transaction);
             }
           });
         });
-        fs.push(() => doc2.emit("afterTransaction", [transaction, doc2]));
         callAll(fs, []);
-        if (transaction._needFormattingCleanup) {
-          cleanupYTextAfterTransaction(transaction);
-        }
       } finally {
         if (doc2.gc) {
           tryGcDeleteSet(ds, store, doc2.gcFilter);
