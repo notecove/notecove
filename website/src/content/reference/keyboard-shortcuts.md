@@ -114,6 +114,18 @@ order: 1
 | Next project window     | `` Cmd+` ``       | `` Ctrl+` ``       |
 | Previous project window | `` Cmd+Shift+` `` | `` Ctrl+Shift+` `` |
 
+## Tabs
+
+NoteCove uses native macOS window tabs, so these shortcuts are macOS only.
+
+| Action             | macOS           | Windows/Linux |
+| ------------------ | --------------- | ------------- |
+| New tab            | `Cmd+T`         | —             |
+| Switch to tab 1–8  | `Cmd+1`–`Cmd+8` | —             |
+| Switch to last tab | `Cmd+9`         | —             |
+
+`Cmd+9` always jumps to the last tab, even when there are fewer than nine.
+
 ## Markdown shortcuts
 
 Type these at the start of a line:

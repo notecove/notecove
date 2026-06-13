@@ -49,10 +49,14 @@ jest.mock('../profile-launcher', () => ({
 jest.mock('../legal-config', () => ({ getLegalUrls: jest.fn(() => ({})) }));
 jest.mock('../safe-broadcast', () => ({ safeBroadcast: jest.fn() }));
 jest.mock('../auto-update-service', () => ({}));
+jest.mock('../tabs/tab-switcher', () => ({ switchToTabPosition: jest.fn() }));
 
 import { Menu } from 'electron';
 import { createMenu } from '../menu';
 import type { MenuDependencies } from '../menu';
+import { switchToTabPosition } from '../tabs/tab-switcher';
+
+const mockSwitchToTabPosition = switchToTabPosition as jest.Mock;
 
 // Helper: find a menu item by label, searching recursively
 function findMenuItem(
@@ -234,5 +238,47 @@ describe('View menu — reload shortcut roles', () => {
 
   it('still includes the toggleDevTools role', () => {
     expect(findMenuItemByRole(capturedTemplate, 'toggleDevTools')).toBeDefined();
+  });
+});
+
+describe('Window menu — tab switching (Cmd+1..9)', () => {
+  beforeEach(() => {
+    capturedTemplate = [];
+    mockFocusedWindow = null;
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+    createMenu(makeBaseDeps());
+  });
+
+  // Positions 1..8 → "Tab N" with accelerator Command+N → switchToTabPosition(N)
+  for (let n = 1; n <= 8; n++) {
+    it(`has a "Tab ${n}" item with accelerator Command+${n} that switches to position ${n}`, () => {
+      const item = findMenuItem(capturedTemplate, `Tab ${n}`);
+      expect(item).toBeDefined();
+      expect(item!.accelerator).toBe(`Command+${n}`);
+      (item!.click as () => void)();
+      expect(mockSwitchToTabPosition).toHaveBeenCalledWith(n);
+    });
+  }
+
+  it('has a "Last Tab" item with accelerator Command+9 that switches to position 9', () => {
+    const item = findMenuItem(capturedTemplate, 'Last Tab');
+    expect(item).toBeDefined();
+    expect(item!.accelerator).toBe('Command+9');
+    (item!.click as () => void)();
+    expect(mockSwitchToTabPosition).toHaveBeenCalledWith(9);
+  });
+
+  it('places the tab-switch items under the Window submenu', () => {
+    const windowMenu = capturedTemplate.find((i) => i.label === 'Window');
+    expect(windowMenu).toBeDefined();
+    const submenu = windowMenu!.submenu as MenuItemConstructorOptions[];
+    const labels = submenu.map((i) => i.label);
+    expect(labels).toEqual(expect.arrayContaining(['Tab 1', 'Tab 8', 'Last Tab']));
   });
 });

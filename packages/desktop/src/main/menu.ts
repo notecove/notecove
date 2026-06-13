@@ -16,6 +16,7 @@ import { showProfilePicker } from './profile-picker';
 import { launchProfileAlongside, isProfileLocked } from './profile-launcher';
 import { getLegalUrls } from './legal-config';
 import { safeBroadcast } from './safe-broadcast';
+import { switchToTabPosition } from './tabs/tab-switcher';
 
 /**
  * Dependencies required by the menu system
@@ -888,6 +889,19 @@ export function createMenu(deps: MenuDependencies): void {
                     createWindow({ standalone: false });
                   }
                 },
+              },
+              { type: 'separator' as const },
+              // Cmd+1..Cmd+8 jump to that tab position; Cmd+9 jumps to the last
+              // tab (Safari/Chrome convention). Native macOS tabs only.
+              ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+                label: `Tab ${n}`,
+                accelerator: `Command+${n}`,
+                click: () => switchToTabPosition(n),
+              })),
+              {
+                label: 'Last Tab',
+                accelerator: 'Command+9',
+                click: () => switchToTabPosition(9),
               },
             ]
           : []),
