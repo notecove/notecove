@@ -2,15 +2,15 @@
 # frozen_string_literal: true
 
 cask "notecove" do
-  version "1.0.6"
+  version "1.1.0"
 
   on_arm do
-    sha256 "0484fa79bcdb04e32d4cca82ba49b86c22fbbdc9798215655564bbcc3986e542"
+    sha256 "d3887a372d7b6d8beab08cb33801f3124d6bd337d4a73c8987b1bd5c76bbd5a5"
 
     url "https://notecove.io/updates/NoteCove-\#{version}-arm64.dmg"
   end
   on_intel do
-    sha256 "57f4dafcc5c2518b97310d91fe4772beb88ab5cb653c472d413c30e9e49ac058"
+    sha256 "e5e718d0f4b33fe793612ac687599e6163ca7e3179e9bf1f233dc1137fd0d16f"
 
     url "https://notecove.io/updates/NoteCove-\#{version}.dmg"
   end
