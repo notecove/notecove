@@ -112,6 +112,9 @@ export const TaskBreadcrumb: React.FC<TaskBreadcrumbProps> = ({
         backgroundColor: 'background.paper',
         minHeight: 40,
         flexShrink: 0,
+        position: 'sticky',
+        top: 0,
+        zIndex: 2,
       }}
     >
       {/* Back/Forward navigation buttons — always leftmost */}

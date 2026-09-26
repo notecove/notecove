@@ -309,6 +309,40 @@ describe('NoteBreadcrumb', () => {
     });
   });
 
+  describe('sticky positioning (issue #13: breadcrumb must not scroll away)', () => {
+    it('renders the breadcrumb bar with sticky positioning pinned to the top', async () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: 'sd-1',
+        noteFolderId: 'folder-1',
+        noteTitle: 'My Note',
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('My Note')).toBeInTheDocument();
+      });
+
+      expect(screen.getByTestId('note-breadcrumb')).toHaveStyle({
+        position: 'sticky',
+        top: '0px',
+      });
+    });
+
+    it('renders the loading skeleton with sticky positioning pinned to the top', () => {
+      renderBreadcrumb({
+        noteId: 'note-abc',
+        noteSdId: undefined,
+        noteFolderId: undefined,
+        noteTitle: undefined,
+      });
+
+      expect(screen.getByTestId('note-breadcrumb')).toHaveStyle({
+        position: 'sticky',
+        top: '0px',
+      });
+    });
+  });
+
   describe('when noteSdId is null (metadata load failed)', () => {
     it('does not show skeleton — null means load completed, not loading', () => {
       renderBreadcrumb({

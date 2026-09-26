@@ -143,6 +143,22 @@ describe('TaskBreadcrumb', () => {
     expect(screen.getByText('Notes')).toHaveStyle({ cursor: 'pointer' });
   });
 
+  it('renders with sticky positioning pinned to the top (issue #13)', async () => {
+    mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My Storage' }]);
+    mockFolderList.mockResolvedValue([]);
+
+    render(<TaskBreadcrumb sdId="sd-1" folderId={null} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('My Storage')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('task-breadcrumb')).toHaveStyle({
+      position: 'sticky',
+      top: '0px',
+    });
+  });
+
   it('handles folder.list API error gracefully', async () => {
     mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My Storage' }]);
     mockFolderList.mockRejectedValue(new Error('API error'));

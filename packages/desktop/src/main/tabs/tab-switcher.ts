@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron';
-import type { MacTabsAddon } from '@notecove/mac-tabs/src/index.js';
+import type { MacTabsAddon } from '@notecove/mac-tabs';
 
 /**
  * Switches macOS native window tabs by absolute position (Cmd+1…Cmd+9).

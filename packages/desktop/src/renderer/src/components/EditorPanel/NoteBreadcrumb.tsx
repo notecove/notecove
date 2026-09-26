@@ -174,6 +174,9 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
             backgroundColor: 'background.paper',
             minHeight: 40,
             flexShrink: 0,
+            position: 'sticky',
+            top: 0,
+            zIndex: 2,
           }}
         >
           {/* Back/Forward navigation buttons — always leftmost */}
@@ -245,6 +248,9 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
         backgroundColor: 'background.paper',
         minHeight: 40,
         flexShrink: 0,
+        position: 'sticky',
+        top: 0,
+        zIndex: 2,
       }}
     >
       {/* Back/Forward navigation buttons — always leftmost */}

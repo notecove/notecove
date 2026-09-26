@@ -60,6 +60,14 @@ describe('NoteBreadcrumb in minimal window mode', () => {
       render(<NoteBreadcrumb noteId={null} />);
       expect(screen.getByTestId('breadcrumb-skeleton')).toBeInTheDocument();
     });
+
+    it('renders the breadcrumb bar with sticky positioning pinned to the top (issue #13)', () => {
+      render(<NoteBreadcrumb noteId={null} />);
+      expect(screen.getByTestId('note-breadcrumb')).toHaveStyle({
+        position: 'sticky',
+        top: '0px',
+      });
+    });
   });
 
   it('still renders folder names in the breadcrumb', async () => {

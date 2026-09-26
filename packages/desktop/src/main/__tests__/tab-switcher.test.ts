@@ -6,7 +6,7 @@
  * loading the real native .node — the addon is mocked virtually.
  */
 
-import type { MacTabsAddon } from '@notecove/mac-tabs/src/index.js';
+import type { MacTabsAddon } from '@notecove/mac-tabs';
 
 const mockAddon: jest.Mocked<MacTabsAddon> = {
   getTabCount: jest.fn(),
