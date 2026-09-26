@@ -80,6 +80,7 @@ describe('search command', () => {
   });
 
   it('should output JSON when --json flag is used', async () => {
+    const modifiedTime = Date.now();
     const mockResults = [
       {
         id: 'note-1',
@@ -87,7 +88,7 @@ describe('search command', () => {
         title: 'Test Note',
         snippet: 'Snippet',
         folderId: null,
-        modified: Date.now(),
+        modified: modifiedTime,
         sdId: 'sd-1',
       },
     ];
@@ -98,6 +99,32 @@ describe('search command', () => {
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "note-1"'));
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"type": "note"'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"folderId": null'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining(`"modified": ${modifiedTime}`)
+    );
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"sdId": "sd-1"'));
+  });
+
+  it('should output slug field for task results in --json output', async () => {
+    const mockResults = [
+      {
+        id: 'task-1',
+        type: 'task' as const,
+        title: 'Test Task',
+        snippet: 'Snippet',
+        folderId: null,
+        modified: Date.now(),
+        sdId: 'sd-1',
+        slug: { full: 'TEST-abc:def', short: 'TEST-abc', uniquePrefix: 'abc', rest: 'def' },
+      },
+    ];
+
+    mockClient.search.mockResolvedValue(mockResults);
+
+    await searchCommand.parseAsync(['node', 'test', 'test', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"short": "TEST-abc"'));
   });
 
   it('should handle errors gracefully', async () => {
@@ -142,6 +169,21 @@ describe('search command', () => {
       .map((args) => args.join(' '))
       .join('\n');
     expect(output).toMatch(/paginate|--offset/i);
+  });
+
+  it('should document the real basic-search field set in --json-format output', async () => {
+    const cmd = createSearchCommand();
+    await cmd.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/folderId/);
+    expect(output).toMatch(/modified/);
+    expect(output).toMatch(/sdId/);
+    expect(output).toMatch(/slug/);
+    // `score` doesn't exist on the basic search path — only --semantic/advanced search has it.
+    expect(output).not.toMatch(/^\s*score\s+number/m);
   });
 
   it('command description should mention default limit', () => {

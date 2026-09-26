@@ -147,13 +147,13 @@ export const showCommand = new Command('show')
         if (task.priority) {
           console.log(`Priority: P${task.priority}`);
         }
-        if (task.typeName) {
-          console.log(`Type:     ${task.typeName}`);
+        if (task.typeNames && task.typeNames.length > 0) {
+          console.log(`Type:     ${task.typeNames.join(', ')}`);
         }
         if (task.assigneeId) {
           console.log(`Assignee: ${task.assigneeId}`);
         }
-        console.log(`Project:  ${task.projectName || 'Unknown'}`);
+        console.log(`Project:  ${task.projectSlugPrefix || 'Unknown'}`);
         console.log('');
         console.log(`Created:  ${new Date(task.created).toLocaleString()}`);
         console.log(`Modified: ${new Date(task.modified).toLocaleString()}`);

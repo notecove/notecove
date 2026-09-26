@@ -19,7 +19,7 @@ export interface TaskResponse {
   title: string;
   slug: TaskSlug;
   projectId: string;
-  projectName?: string;
+  projectSlugPrefix?: string;
   sdId?: string;
   stateId: string;
   stateName?: string;
@@ -28,7 +28,7 @@ export interface TaskResponse {
   priority?: number;
   typeId?: string;
   typeIds?: string[];
-  typeName?: string;
+  typeNames?: string[];
   folderId?: string;
   folderPath?: string;
   parentTaskId?: string;

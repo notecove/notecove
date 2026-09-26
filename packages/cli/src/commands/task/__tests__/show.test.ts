@@ -23,11 +23,11 @@ describe('task show command', () => {
     sdId: 'sd-1',
     folderId: 'folder-1',
     projectId: 'project-1',
-    projectName: 'Test Project',
+    projectSlugPrefix: 'TEST',
     stateId: 'state-todo',
     stateName: 'Todo',
     priority: null,
-    typeName: null,
+    typeNames: [],
     assigneeId: null,
     parentTaskId: null,
     childCount: 0,
@@ -192,5 +192,48 @@ describe('task show command', () => {
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('ambiguous'));
     });
+  });
+
+  describe('project and type display (real field names)', () => {
+    it('should show the project slug prefix instead of "Unknown"', async () => {
+      await showCommand.parseAsync(['node', 'test', 'TEST-1']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+      expect(output).toContain('Project:  TEST');
+      expect(output).not.toContain('Unknown');
+    });
+
+    it('should show a Type line listing typeNames when present', async () => {
+      mockClient.getTask.mockResolvedValue({ ...baseTask, typeNames: ['Bug', 'Feature'] });
+
+      await showCommand.parseAsync(['node', 'test', 'TEST-1']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+      expect(output).toContain('Type:     Bug, Feature');
+    });
+  });
+
+  it('should document the real field set in --json-format output', async () => {
+    await showCommand.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // `contentText` doesn't exist on the real response — the field is `description`
+    // (or `contentJson` when JSON content format is requested).
+    expect(output).not.toMatch(/contentText/);
+    // Base fields are inherited from TaskSummary (task list --json-format) — this doc
+    // should reference that rather than re-documenting every TaskSummary field.
+    expect(output).toMatch(/TaskSummary/);
+    for (const field of [
+      'description',
+      'contentJson',
+      'parent',
+      'children',
+      'blockers',
+      'discoveredFrom',
+    ]) {
+      expect(output).toMatch(new RegExp(field));
+    }
   });
 });

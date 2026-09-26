@@ -319,8 +319,8 @@ export function createChangeCommand() {
           if (options.priority !== undefined) {
             console.log(`  Priority: ${task.priority || 'None'}`);
           }
-          if (options.type && task.typeName) {
-            console.log(`  Type: ${task.typeName}`);
+          if (options.type && task.typeNames && task.typeNames.length > 0) {
+            console.log(`  Type: ${task.typeNames.join(', ')}`);
           }
           if (options.content !== undefined || options.contentFile !== undefined) {
             console.log(`  Content: Updated`);

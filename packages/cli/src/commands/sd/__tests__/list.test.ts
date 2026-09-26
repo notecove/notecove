@@ -84,6 +84,18 @@ describe('sd list command', () => {
     expect(allOutput).toContain('No storage');
   });
 
+  it('should document the real { id, name, path } field set in --json-format output', async () => {
+    await listCommand.parseAsync(['node', 'test', '--json-format']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    expect(mockClient.listStorageDirs).not.toHaveBeenCalled();
+
+    const output = (consoleLogSpy.mock.calls as string[][]).map((c) => c.join(' ')).join('\n');
+    expect(output).toMatch(/id\s+string/);
+    expect(output).toMatch(/name\s+string/);
+    expect(output).toMatch(/path\s+string/);
+  });
+
   it('should handle API errors gracefully', async () => {
     mockClient.listStorageDirs!.mockRejectedValue(new Error('Connection failed'));
 

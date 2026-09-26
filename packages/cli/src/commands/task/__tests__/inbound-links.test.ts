@@ -151,4 +151,15 @@ describe('task inbound-links command', () => {
     const output = consoleLogSpy.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
     expect(output).toContain('Some preview text from the note');
   });
+
+  it('should document the real task.slug field in --json-format output', async () => {
+    await command.parseAsync(['node', 'test', 'WORK-abc', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // The real BacklinkItem.task object includes a `slug` string field
+    // (link-repository.ts getBacklinksEnriched), which was missing from the doc.
+    expect(output).toMatch(/task\.slug\s+string/);
+  });
 });

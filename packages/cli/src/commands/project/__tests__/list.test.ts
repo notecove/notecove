@@ -131,6 +131,27 @@ describe('project list command', () => {
     });
   });
 
+  describe('--json-format output', () => {
+    it('should document the real ProjectCache field set', async () => {
+      await listCommand.parseAsync(['node', 'test', '--json-format']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+      // ProjectCache (packages/desktop/src/main/database/project-repository.ts) extends
+      // Project with these fields; the CLI prints the array unmodified.
+      for (const field of [
+        'sdId',
+        'defaultFolderId',
+        'deleted',
+        'purged',
+        'modified',
+        'order',
+        'fieldVisibility',
+      ]) {
+        expect(output).toMatch(new RegExp(field));
+      }
+    });
+  });
+
   describe('error handling', () => {
     it('prints error and exits if listProjects fails', async () => {
       mockClient.listProjects.mockRejectedValue(new Error('Connection refused'));

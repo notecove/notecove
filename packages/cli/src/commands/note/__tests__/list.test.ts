@@ -186,4 +186,20 @@ describe('note list command', () => {
       .join('\n');
     expect(output).not.toMatch(/limit reached/i);
   });
+
+  it('should document the real NoteCache field set in --json-format output', async () => {
+    await listCommand.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // note list --json prints a bare array (the notes are unwrapped from the
+    // { notes: [...] } HTTP envelope before printing) — not a wrapper object.
+    expect(output).toMatch(/Returns:\s*NoteSummary\[\]/);
+    for (const field of ['deleted', 'listPosition', 'folderListPosition', 'headingsJson']) {
+      expect(output).toMatch(new RegExp(field));
+    }
+    // contentText is always '' on this list path (excluded from the list-scope SQL query).
+    expect(output).toMatch(/contentText.*always (an )?empty/i);
+  });
 });

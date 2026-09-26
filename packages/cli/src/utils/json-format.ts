@@ -8,57 +8,76 @@ export const TASK_LIST_FORMAT = `Returns: TaskSummary[]
 
   id                      string   internal task ID
   title                   string
+  sdId                    string   storage directory ID
+  folderId                string | null
+  created                 number   unix ms timestamp
+  modified                number   unix ms timestamp
+  deleted                 boolean
+  pinned                  boolean
+  projectId               string
+  stateId                 string
+  priority                number   1=urgent 2=high 3=medium 4=low
+  typeId                  string | null
+  typeIds                 string[]  multiple type IDs (platform + concern); empty when untyped
+  parentTaskId            string | null   parent task ID if this is a subtask
+  position                string | null   fractional-index position for Kanban ordering
+  listPosition            string | null   fractional-index position for list view ordering
+  folderListPosition      string | null   fractional-index position for unified folder sort
+  assigneeId              string | null
+  contentPreview          string   first ~200 chars of body text
   slug.short              string   short ref e.g. "NOTE-16f" — use this for --project/--parent args
   slug.full               string   canonical ref e.g. "NOTE-16f:d6nwk293rpar5zad9f4f2zf"
   stateName               string   e.g. "To Do", "Doing", "Done"
   stateColor              string   hex color e.g. "#22C55E"
   isTerminal              boolean  true if state is a terminal/completed state
-  priority                number   1=urgent 2=high 3=medium 4=low
-  typeName                string?  task type e.g. "cli", "desktop", "ios"
-  contentPreview          string   first ~200 chars of body text
-  parentTaskId            string?  parent task ID if this is a subtask
+  typeNames               string[]  task type names e.g. ["cli", "desktop"]
   childCount              number   number of direct subtasks
+  hasGrandchildren        boolean
+  hasGreatGrandchildren   boolean
   hasUncompletedBlockers  boolean
   blockerCount            number
+  discoveredFromCount     number
+  commentCount            number
   projectSlugPrefix       string   e.g. "NOTE"
-  folderId                string?
-  created                 number   unix ms timestamp
-  modified                number   unix ms timestamp
+  state                   { id, name, color, isTerminal }   same values as stateId/stateName/stateColor/isTerminal, in object form
 
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
       Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 
-export const TASK_SHOW_FORMAT = `Returns: TaskDetail (single object, richer than list)
+export const TASK_SHOW_FORMAT = `Returns: TaskDetail (all TaskSummary fields from task list --json-format, plus:)
 
-  id                string   internal task ID
-  title             string
-  slug.short        string   short ref e.g. "NOTE-16f"
-  slug.full         string   canonical ref e.g. "NOTE-16f:d6nwk293rpar5zad9f4f2zf"
-  stateName         string
-  stateColor        string   hex color
-  priority          number   1=urgent 2=high 3=medium 4=low
-  typeName          string?
-  contentText       string   full plain-text body (use this for reading content)
-  projectName       string
-  projectSlugPrefix string
-  parentTaskId      string?
-  childCount        number
-  blockerCount      number
-  discoveredFromCount number
-  created           number   unix ms timestamp
-  modified          number   unix ms timestamp
-  parent            TaskSummary?   present if parentTaskId is set
-  children          TaskSummary[]  present if childCount > 0
-  blockers          TaskSummary[]  present if blockerCount > 0
-  discoveredFrom    TaskSummary[]  present if discoveredFromCount > 0
-  comments          CommentThread[]
+  description       string?  body text in the requested --format (omitted when contentJson is present)
+  contentJson       unknown  raw ProseMirror doc tree; present when --json is used (always requests format=json)
+  parent            TaskSummary?   present if parentTaskId is set (no description/contentJson)
+  children          TaskSummary[]  present if childCount > 0 (no description/contentJson)
+  blockers          TaskSummary[]  present if blockerCount > 0 (no description/contentJson)
+  discoveredFrom    TaskSummary[]  present if discoveredFromCount > 0 (no description/contentJson)
+  comments          CommentThread[]  always present (empty array if none)
 
 CommentThread:
-  id        string   thread ID (use for reply commands)
-  content   string
-  author    string
-  created   number
-  replies   CommentThread[]
+  id            string   thread ID (use for reply commands)
+  noteId        string   task/note ID this thread is attached to
+  originalText  string   the text the comment was anchored to
+  authorId      string
+  authorName    string
+  authorHandle  string
+  content       string
+  created       number
+  modified      number
+  resolved      boolean
+  resolvedBy    string | null
+  resolvedAt    number | null
+  replies       CommentReply[]
+
+CommentReply:
+  id            string
+  threadId      string
+  authorId      string
+  authorName    string
+  authorHandle  string
+  content       string
+  created       number
+  modified      number
 
 --format values:
   markdown (default)        markdown text of the task description
@@ -68,16 +87,9 @@ CommentThread:
 
 export const TASK_CREATE_FORMAT = `Returns: TaskSummary (the newly created task)
 
-  id            string   internal task ID — save this to reference the task
-  title         string
-  slug.short    string   short ref e.g. "NOTE-16f"
-  slug.full     string   canonical ref e.g. "NOTE-16f:d6nwk293rpar5zad9f4f2zf"
-  stateName     string
-  priority      number?
-  typeName      string?
-  folderId      string?
-  parentTaskId  string?
-  created       number   unix ms timestamp`;
+Same fields as task list --json-format (id, slug, stateName/stateColor, priority,
+typeIds/typeNames, folderId, parentTaskId, created, etc.) — see task list --json-format
+for the full field list.`;
 
 export const TASK_CHANGE_FORMAT = `## Single-task mode (notecove task change <slug> [options])
 
@@ -129,29 +141,42 @@ Exit code 1 if any operations failed, 0 if all succeeded.`;
 
 export const NOTE_LIST_FORMAT = `Returns: NoteSummary[]
 
-  id              string   note ID — use this for note show, note edit, etc.
-  title           string
-  folderId        string
-  sdId            string   storage directory ID
-  contentPreview  string   first ~200 chars of body
-  pinned          boolean
-  created         number   unix ms timestamp
-  modified        number   unix ms timestamp
+  id                  string   note ID — use this for note show, note edit, etc.
+  title               string
+  folderId            string
+  sdId                string   storage directory ID
+  contentPreview      string   first ~200 chars of body
+  contentText         string   always an empty string on this list path — use note show to get full content
+  pinned              boolean
+  deleted             boolean  always false (deleted notes are never returned by list)
+  listPosition        string | null   fractional index for manual ordering
+  folderListPosition  string | null   fractional index for unified folder manual sort
+  headingsJson        string | null   JSON-serialized heading info for autocomplete
+  created             number   unix ms timestamp
+  modified            number   unix ms timestamp
 
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
       Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 
 export const NOTE_SHOW_FORMAT = `Returns: NoteDetail (single object, richer than list)
 
-  id              string
-  title           string
-  folderId        string
-  sdId            string
-  content         string   rendered content (format depends on --format flag)
-  contentJson     object   raw ProseMirror structure (only present with --format json)
-  pinned          boolean
-  created         number   unix ms timestamp
-  modified        number   unix ms timestamp
+  id                  string
+  title               string
+  folderId            string
+  sdId                string
+  contentPreview      string   first ~200 chars of body
+  contentText         string   full plain-text body
+  content             string   rendered content (format depends on --format flag); not present when
+                                --json is used, since --json always requests --format json internally
+  contentJson         object   raw ProseMirror structure — always present with --json
+  pinned              boolean
+  deleted             boolean
+  listPosition        string | null   fractional index for manual ordering
+  folderListPosition  string | null   fractional index for unified folder manual sort
+  headingsJson        string | null   JSON-serialized heading info for autocomplete
+  created             number   unix ms timestamp
+  modified            number   unix ms timestamp
+  historicalAt        number   unix ms timestamp; only present when --timestamp or --tag is used
 
 --format values:
   markdown (default)        markdown text
@@ -167,13 +192,12 @@ When using --format markdown-with-comments, the content field contains:
      - AuthorName: comment text
        - ReplyAuthor: reply text`;
 
-export const NOTE_CREATE_FORMAT = `Returns: NoteSummary (the newly created note)
+export const NOTE_CREATE_FORMAT = `Returns: NoteDetail (the newly created note)
 
-  id        string   note ID — save this to reference the note
-  title     string   derived from first heading in content
-  folderId  string
-  sdId      string
-  created   number   unix ms timestamp`;
+Same base fields as note show --json-format (id, title, folderId, sdId, contentPreview,
+contentText, pinned, deleted, listPosition, folderListPosition, headingsJson, created,
+modified) — see note show --json-format for the full field list. Note: content, contentJson,
+and historicalAt are show-specific and are NOT present on the create response.`;
 
 export const NOTE_HEADINGS_FORMAT = `Returns: { headings: Heading[] }
 
@@ -192,6 +216,7 @@ export const FOLDER_LIST_FORMAT = `Returns: Folder[] (flat list across all stora
   path        string   full path e.g. "Claude/my-feature"
   parentId    string?  parent folder ID, null if root
   sdId        string   storage directory ID
+  deleted     boolean
   noteCount   number
   taskCount   number
   childCount  number
@@ -199,51 +224,76 @@ export const FOLDER_LIST_FORMAT = `Returns: Folder[] (flat list across all stora
 
 export const SEARCH_FORMAT = `Returns: SearchResult[]
 
-  type     "note" | "task"
-  id       string   note or task ID
-  title    string
-  snippet  string   matching excerpt with context
-  score    number   relevance score (higher = more relevant)
+  type      "note" | "task"
+  id        string   note or task ID
+  title     string
+  snippet   string   matching excerpt with context
+  folderId  string | null   folder ID, or null if not filed in a folder
+  modified  number   last modified time (unix ms)
+  sdId      string   storage directory ID
+  slug      object   task results only: { full, short, uniquePrefix, rest }
 
 Note: use note show <id> or task show <slug> to get full content after searching.
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
-      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).
+Note: relevance score is only available via --semantic (advanced) search, not this default path.`;
 
-export const PROJECT_LIST_FORMAT = `Returns: ProjectSummary[]
+export const PROJECT_LIST_FORMAT = `Returns: ProjectCache[]
 
-  id               string
-  name             string
-  slugPrefix       string        e.g. "NOTE" — use this for --project args
-  description      string|null   optional project description
-  taskCount        number        total tasks
-  activeTaskCount  number        non-terminal tasks
-  stateCount       number
-  typeCount        number
-  created          number        unix ms timestamp`;
+  id                string
+  name              string
+  slugPrefix        string          e.g. "NOTE" — use this for --project args
+  sdId              string          storage directory ID
+  description       string|null     optional project description
+  defaultFolderId   string|null     default folder for new tasks in this project
+  deleted           boolean
+  purged            boolean         true once permanently purged (cannot be restored)
+  order             number          display order in the sidebar
+  taskCount         number          total tasks (including deleted)
+  activeTaskCount   number          non-terminal tasks
+  stateCount        number
+  typeCount         number
+  fieldVisibility   object          per-project task-card field visibility; keys: slug,
+                                    typeBadge, tags, folderPath, priority, modifiedTime,
+                                    relationships, discussion, assignee (all boolean)
+  created           number          unix ms timestamp
+  modified          number          unix ms timestamp`;
 
-export const PROJECT_SHOW_FORMAT = `Returns: ProjectDetail (single object)
+export const PROJECT_SHOW_FORMAT = `Returns: ProjectCache & { states: State[]; types: TaskType[] }
 
-  id               string
-  name             string
-  slugPrefix       string
-  description      string|null   optional project description
-  taskCount        number
-  activeTaskCount  number
-  states           State[]
-  types            TaskType[]
-  created          number   unix ms timestamp
-  modified         number   unix ms timestamp
+  id                string
+  name              string
+  slugPrefix        string
+  sdId              string          storage directory ID
+  description       string|null     optional project description
+  defaultFolderId   string|null     default folder for new tasks in this project
+  deleted           boolean
+  purged            boolean         true once permanently purged (cannot be restored)
+  order             number          display order in the sidebar
+  taskCount         number
+  activeTaskCount   number
+  stateCount        number
+  typeCount         number
+  fieldVisibility   object          per-project task-card field visibility; keys: slug,
+                                    typeBadge, tags, folderPath, priority, modifiedTime,
+                                    relationships, discussion, assignee (all boolean)
+  states            State[]
+  types             TaskType[]
+  created           number   unix ms timestamp
+  modified          number   unix ms timestamp
 
 State:
   id          string
   name        string   e.g. "To Do", "Doing", "Done"
   color       string   hex color
   isTerminal  boolean
+  order       number   display order
 
 TaskType:
-  id    string
-  name  string
-  icon  string?`;
+  id     string
+  name   string
+  icon   string?
+  order  number   display order`;
 
 export const SD_LIST_FORMAT = `Returns: StorageDirectory[]
 
@@ -283,7 +333,33 @@ export const AGENT_INSTRUCTIONS_FORMAT = `Returns: AgentInstructionsData
   inlineComments.flags                  Array     descriptions of all four --mark-* flags
   inlineComments.flags[].flag           string    flag name and argument (e.g. "--mark-line <n>")
   inlineComments.flags[].description    string    what the flag does
-  inlineComments.markTextTip            string    advice on using --mark-text to validate selection and catch off-by-one errors`;
+  inlineComments.markTextTip            string    advice on using --mark-text to validate selection and catch off-by-one errors
+
+  diffEditing.description     string    explanation of note edit --diff / --diff-file
+  diffEditing.mcpFlag         string    --diff usage note (MCP-safe, inline string)
+  diffEditing.shellFlag       string    --diff-file usage note (shell/piping; NOT usable via MCP with -)
+  diffEditing.mcpExample      string    example MCP tool call using --diff
+  diffEditing.shellExample    string    example shell pipeline using --diff-file -
+  diffEditing.errorHint       string    what to do when a diff fails to apply (context mismatch)
+
+  headingLinkWorkflow.description   string    explanation of the h_XXXXXXXX heading ID workflow
+  headingLinkWorkflow.steps         string[]  the 4-step workflow to create and link headings
+  headingLinkWorkflow.example       string    example note headings --json output and resulting link syntax
+  headingLinkWorkflow.caveat        string    what an empty headings array means and how to fix it
+
+  attachmentInsertion.overview                           string    3-step attachment embedding workflow overview
+  attachmentInsertion.markdownInsertion.description       string    explanation of the markdown (image) insertion path
+  attachmentInsertion.markdownInsertion.steps             string[]  steps for embedding an image via markdown
+  attachmentInsertion.markdownInsertion.example           string    example markdownRef usage
+  attachmentInsertion.nodeInsertion.description           string    explanation of the JSON/ProseMirror node insertion path (PDFs, videos, files)
+  attachmentInsertion.nodeInsertion.steps                 string[]  steps for embedding a non-image attachment via JSON
+  attachmentInsertion.nodeInsertion.nodeSchemas           Array     ProseMirror node schemas for each attachment type
+  attachmentInsertion.nodeInsertion.nodeSchemas[].type    string    node type, e.g. "notecovePdf", "notecoveVideo", "notecoveFile", "notecoveImage"
+  attachmentInsertion.nodeInsertion.nodeSchemas[].attrs   string    example attrs object for that node type
+  attachmentInsertion.nodeInsertion.nodeSchemas[].note    string?   caveat for that node type, if any
+  attachmentInsertion.nodeInsertion.imageIdFormat         string    notes_<noteId>_<attachmentId> / tasks_<taskId>_<attachmentId> format for notecoveImage
+  attachmentInsertion.nodeInsertion.example               string    example of appending an attachment node to doc.content[]
+  attachmentInsertion.taskEquivalent                      string    explanation that the same workflow applies to tasks`;
 
 export const TASK_INBOUND_LINKS_FORMAT = `Returns: { backlinks: BacklinkItem[] }
 
@@ -302,6 +378,7 @@ Each BacklinkItem:
   contentText               string   full plain-text body
   task                      object?  present only if the linking item is a task
   task.projectSlugPrefix    string   e.g. "NOTE", "WORK"
+  task.slug                 string   short task slug, e.g. "WORK-abc"
   task.stateName            string   e.g. "To Do", "Doing", "Done"
   task.stateColor           string   hex color e.g. "#22C55E"
 

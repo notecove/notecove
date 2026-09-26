@@ -395,4 +395,28 @@ describe('note show command', () => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('ambiguous'));
     });
   });
+
+  it('should document the real NoteCache field set in --json-format output', async () => {
+    await showCommand.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // getNote() (single-note query) returns full NoteCache fields, unlike note list
+    // which only returns a partial set — these were missing from the doc.
+    for (const field of [
+      'deleted',
+      'contentPreview',
+      'contentText',
+      'listPosition',
+      'folderListPosition',
+      'headingsJson',
+      'historicalAt',
+    ]) {
+      expect(output).toMatch(new RegExp(field));
+    }
+    // attachmentText doesn't exist on the real response (mapNoteRow drops it even
+    // though SELECT * fetches the column) — must NOT be documented as present.
+    expect(output).not.toMatch(/attachmentText/);
+  });
 });

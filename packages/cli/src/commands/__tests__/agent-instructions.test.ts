@@ -170,6 +170,21 @@ describe('agent-instructions', () => {
     });
   });
 
+  describe('--json-format schema doc', () => {
+    it('documents the diffEditing, headingLinkWorkflow, and attachmentInsertion sections', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json-format'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toContain('diffEditing');
+      expect(output).toContain('headingLinkWorkflow');
+      expect(output).toContain('attachmentInsertion');
+    });
+  });
+
   describe('AGENT_HINT', () => {
     it('contains "agent-instructions" so it can be found in --help output', () => {
       expect(AGENT_HINT).toContain('agent-instructions');

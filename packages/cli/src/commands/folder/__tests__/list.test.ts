@@ -175,4 +175,15 @@ describe('folder list command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Connection failed');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
+
+  it('should document the real deleted field in --json-format output', async () => {
+    await listCommand.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // FolderCache includes `deleted` — it's present on every flat folder entry
+    // returned by --json but was missing from the doc.
+    expect(output).toMatch(/deleted\s+boolean/);
+  });
 });

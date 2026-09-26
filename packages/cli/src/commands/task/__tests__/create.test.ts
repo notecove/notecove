@@ -37,7 +37,7 @@ const mockTask = {
   slug: { full: 'TEST-abc:123', short: 'TEST-abc' },
   stateName: 'Todo',
   priority: null,
-  typeName: null,
+  typeNames: [],
   parentTaskId: null,
 };
 
@@ -230,5 +230,29 @@ describe('task create command', () => {
     expect(mockClient.createTask).toHaveBeenCalledWith(
       expect.objectContaining({ content: 'Content from stdin' })
     );
+  });
+
+  it('should print the Type line using typeNames', async () => {
+    mockClient.createTask.mockResolvedValue({ ...mockTask, typeNames: ['Bug', 'Feature'] });
+
+    await createCommand.parseAsync(['node', 'test', 'Test Task']);
+
+    const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+    expect(output).toContain('Type: Bug, Feature');
+  });
+
+  it('should document the real field set in --json-format output', async () => {
+    const cmd = createCreateCommand();
+    await cmd.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // task create returns the exact same shape as task list --json-format's TaskSummary
+    // (formatOneSingleTask on the server) — the doc should say so explicitly rather than
+    // enumerate a stale subset of fields.
+    expect(output).toMatch(/task list --json-format/i);
+    // typeName (singular) doesn't exist on TaskCache — the real field is typeNames (array).
+    expect(output).not.toMatch(/^\s*typeName\s/m);
   });
 });

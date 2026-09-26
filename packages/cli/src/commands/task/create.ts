@@ -132,8 +132,8 @@ export function createCreateCommand() {
           if (task.priority) {
             console.log(`  Priority: P${task.priority}`);
           }
-          if (task.typeName) {
-            console.log(`  Type: ${task.typeName}`);
+          if (task.typeNames && task.typeNames.length > 0) {
+            console.log(`  Type: ${task.typeNames.join(', ')}`);
           }
           if (parentTaskId) {
             console.log(`  Parent: ${options.parent}`);

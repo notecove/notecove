@@ -351,4 +351,20 @@ describe('note create command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('sd-abc'));
     expect(clientWithGetFolder.createNote).not.toHaveBeenCalled();
   });
+
+  it('should document the real field set in --json-format output', async () => {
+    const cmd = createCreateCommand();
+    await cmd.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // note create returns the same base NoteCache shape as note show --json-format's
+    // NoteDetail (minus content/contentJson/historicalAt, which are show-specific) —
+    // the doc should say so rather than re-enumerate a stale subset of fields.
+    expect(output).toMatch(/note show --json-format/i);
+    for (const field of ['contentText', 'pinned', 'deleted', 'listPosition', 'headingsJson']) {
+      expect(output).toMatch(new RegExp(field));
+    }
+  });
 });

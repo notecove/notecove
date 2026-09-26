@@ -113,6 +113,24 @@ describe('project show command', () => {
     });
   });
 
+  describe('--json-format output', () => {
+    it('should document the real ProjectCache + states + types field set', async () => {
+      await showCommand.parseAsync(['node', 'test', 'TEST', '--json-format']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+      // Top-level ProjectCache fields missing from the old doc (same as PROJECT_LIST_FORMAT).
+      for (const field of ['sdId', 'defaultFolderId', 'deleted', 'purged', 'fieldVisibility']) {
+        expect(output).toMatch(new RegExp(field));
+      }
+      // StateConfig and TypeConfig both have an `order: number` field, missing from
+      // both sub-blocks in the old doc.
+      const stateBlock = output.slice(output.indexOf('State:'), output.indexOf('TaskType:'));
+      const typeBlock = output.slice(output.indexOf('TaskType:'));
+      expect(stateBlock).toMatch(/order\s+number/);
+      expect(typeBlock).toMatch(/order\s+number/);
+    });
+  });
+
   describe('error handling', () => {
     it('exits with error when no slug prefix provided', async () => {
       await expect(showCommand.parseAsync(['node', 'test'])).rejects.toThrow('process.exit called');

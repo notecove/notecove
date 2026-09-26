@@ -40,7 +40,7 @@ const mockTask = {
   slug: { full: 'TEST-abc:123', short: 'TEST-abc' },
   stateName: 'Done',
   priority: 2,
-  typeName: null,
+  typeNames: [],
   parentTaskId: null,
 };
 
@@ -50,7 +50,7 @@ const mockMovedTask = {
   slug: { full: 'DEST-abc:123', short: 'DEST-abc' },
   stateName: 'To Do',
   priority: 3,
-  typeName: null,
+  typeNames: [],
   parentTaskId: null,
   projectSlugPrefix: 'DEST',
 };
@@ -157,6 +157,15 @@ describe('task change command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(
       expect.stringContaining('At least one option must be provided')
     );
+  });
+
+  it('should print the Type line using typeNames when --type is used', async () => {
+    mockClient.getTask.mockResolvedValue({ ...mockTask, typeNames: ['Bug', 'Feature'] });
+
+    await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--type', 'Bug']);
+
+    const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
+    expect(output).toContain('Type: Bug, Feature');
   });
 
   it('should handle API errors gracefully', async () => {
@@ -458,5 +467,15 @@ describe('task change command', () => {
         expect.objectContaining({ assigneeId: null })
       );
     });
+  });
+
+  it('should claim the same fields as task create --json-format (regression against drift)', async () => {
+    const cmd = createChangeCommand();
+    await cmd.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).toMatch(/task create --json-format/i);
   });
 });

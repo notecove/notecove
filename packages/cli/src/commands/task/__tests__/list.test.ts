@@ -217,6 +217,38 @@ describe('task list command', () => {
     expect(listCommand.description()).toMatch(/limit.*50|50.*limit/i);
   });
 
+  it('should document the real TaskCache field set in --json-format output', async () => {
+    listCommand.setOptionValue('jsonFormat', true);
+
+    await listCommand.parseAsync(['node', 'test', '--json-format']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    // typeNames (array) is the real field; typeName (singular) doesn't exist on TaskCache.
+    expect(output).toMatch(/typeNames/);
+    expect(output).not.toMatch(/^\s*typeName\s/m);
+    for (const field of [
+      'sdId',
+      'deleted',
+      'pinned',
+      'projectId',
+      'stateId',
+      'typeId',
+      'typeIds',
+      'position',
+      'assigneeId',
+      'hasGrandchildren',
+      'hasGreatGrandchildren',
+      'discoveredFromCount',
+      'commentCount',
+      'state',
+    ]) {
+      expect(output).toMatch(new RegExp(field));
+    }
+    listCommand.setOptionValue('jsonFormat', undefined);
+  });
+
   it('should show truncation warning when results equal the limit', async () => {
     const fiftyTasks = Array.from({ length: 50 }, (_, i) => ({
       id: `task-${i}`,
