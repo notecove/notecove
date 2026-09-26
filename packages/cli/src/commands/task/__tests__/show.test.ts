@@ -91,6 +91,59 @@ describe('task show command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Task'));
   });
 
+  it('should honor an explicit --format when combined with --json and NOT strip description', async () => {
+    mockClient.getTask.mockResolvedValue({
+      ...baseTask,
+      description: 'Task description',
+      contentText: 'Task description plain text',
+    });
+
+    await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'markdown', '--json']);
+
+    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'markdown', undefined, true);
+    const output = JSON.parse(
+      consoleLogSpy.mock.calls[consoleLogSpy.mock.calls.length - 1][0] as string
+    );
+    expect(output.description).toBe('Task description');
+    expect(output.contentText).toBe('Task description plain text');
+  });
+
+  it('should strip description when --format json is explicitly combined with --json', async () => {
+    mockClient.getTask.mockResolvedValue({
+      ...baseTask,
+      description: 'Task description',
+      contentJson: { type: 'doc' },
+      contentText: 'Task description plain text',
+    });
+
+    await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'json', '--json']);
+
+    const output = JSON.parse(
+      consoleLogSpy.mock.calls[consoleLogSpy.mock.calls.length - 1][0] as string
+    );
+    expect(output.description).toBeUndefined();
+    expect(output.contentJson).toEqual({ type: 'doc' });
+    expect(output.contentText).toBe('Task description plain text');
+  });
+
+  it('should default to format=json when bare --json is used (no --format)', async () => {
+    mockClient.getTask.mockResolvedValue({
+      ...baseTask,
+      description: 'Task description',
+      contentJson: { type: 'doc' },
+      contentText: 'Task description plain text',
+    });
+
+    await showCommand.parseAsync(['node', 'test', 'TEST-1', '--json']);
+
+    expect(mockClient.getTask).toHaveBeenCalledWith('task-id-123', 'json', undefined, true);
+    const output = JSON.parse(
+      consoleLogSpy.mock.calls[consoleLogSpy.mock.calls.length - 1][0] as string
+    );
+    expect(output.description).toBeUndefined();
+    expect(output.contentText).toBe('Task description plain text');
+  });
+
   it('should call getTask with markdown-with-comments format', async () => {
     mockClient.getTask.mockResolvedValue({
       ...baseTask,

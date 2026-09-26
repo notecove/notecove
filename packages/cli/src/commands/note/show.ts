@@ -8,6 +8,7 @@ type ContentFormat = 'text' | 'markdown' | 'json' | 'markdown-with-comments';
 
 interface ShowNoteOptions {
   json?: boolean;
+  raw?: boolean;
   format?: string;
   jsonFormat?: boolean;
   timestamp?: string;
@@ -18,11 +19,14 @@ export const showCommand = new Command('show')
   .description('Show note details')
   .argument('[id]', 'Note ID (full or prefix)')
   .option('--json', 'Output as JSON')
+  .option(
+    '--raw',
+    'Output only the note body with no metadata header (for round-tripping into note edit --content-file). Cannot be combined with --json.'
+  )
   .option('--json-format', 'Describe the --json output schema and exit')
   .option(
     '--format <format>',
-    'Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call)',
-    'markdown'
+    'Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call) (default: markdown)'
   )
   .option('--timestamp <timestamp>', 'View note at a historical point (ms epoch or ISO 8601)')
   .option('--tag <name>', 'View note at the state captured by a named revision tag')
@@ -35,8 +39,14 @@ export const showCommand = new Command('show')
       console.error("error: missing required argument 'id'");
       process.exit(1);
     }
-    // When --json, always request json format to get contentJson (like task show does)
-    const contentFormat = options.json ? 'json' : ((options.format || 'markdown') as ContentFormat);
+    if (options.raw && options.json) {
+      console.error(chalk.red('--raw and --json cannot be used together'));
+      process.exit(1);
+    }
+    // An explicit --format is always honored. Only when --format was omitted
+    // does bare --json fall back to requesting json format (to get contentJson).
+    const contentFormat: ContentFormat =
+      (options.format as ContentFormat | undefined) ?? (options.json ? 'json' : 'markdown');
     const { config } = getConfigOrFail();
     const client = await getClient(config);
 
@@ -74,11 +84,23 @@ export const showCommand = new Command('show')
       };
 
       if (options.json) {
-        // Strip redundant content field when contentJson is present
-        if (note.contentJson !== undefined) {
+        // Strip redundant content field only when the requested content format is
+        // actually json (contentJson is the intended payload in that case).
+        if (contentFormat === 'json' && note.contentJson !== undefined) {
           delete note.content;
         }
         console.log(JSON.stringify(note, null, 2));
+        return;
+      }
+
+      if (options.raw) {
+        if (contentFormat === 'json') {
+          if (note.contentJson !== undefined) {
+            console.log(JSON.stringify(note.contentJson, null, 2));
+          }
+        } else if (note.content) {
+          console.log(note.content);
+        }
         return;
       }
 

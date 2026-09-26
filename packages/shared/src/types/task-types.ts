@@ -132,6 +132,9 @@ export interface Task {
 
   /** Content preview */
   contentPreview: string;
+
+  /** Full plain-text content (populated on single-task reads only) */
+  contentText?: string;
 }
 
 /**
