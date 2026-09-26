@@ -177,6 +177,7 @@ export function TaskDetailPanel({
 
   return (
     <Box
+      data-testid="task-detail-panel"
       sx={{
         display: 'flex',
         flexDirection: 'column',

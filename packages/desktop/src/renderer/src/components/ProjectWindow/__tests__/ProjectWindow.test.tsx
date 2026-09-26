@@ -14,12 +14,17 @@ let capturedViewBacklinksCallback: (() => void) | null = null;
 // Captured onViewHistory callback so tests can fire it
 let capturedViewHistoryCallback: (() => void) | null = null;
 
+// Captured onSelectTask callback so tests can fire it
+let capturedOnSelectTask: ((data: { projectId: string; taskId: string }) => void) | null = null;
+
 // Mock electron API
 const mockElectronAPI = {
   project: {
     getViewMode: jest.fn(),
     setViewMode: jest.fn(),
-    onSelectTask: jest.fn(() => jest.fn()), // Returns cleanup function
+    onSelectTask: jest.fn((_cb: (data: { projectId: string; taskId: string }) => void) =>
+      jest.fn()
+    ), // Returns cleanup function
   },
   task: {
     onDeleted: jest.fn(() => jest.fn()), // Returns cleanup function
@@ -90,12 +95,29 @@ jest.mock('../../../hooks/useNoteTags', () => ({
 // Captured TaskDetailPanel props for inspection
 let capturedTaskDetailPanelProps: Record<string, unknown> = {};
 
-// Mock ProjectKanbanView to expose a "select task" button for testing
+// Mock ProjectKanbanView to expose "select task" buttons for testing
 jest.mock('../../ProjectKanbanView', () => ({
-  ProjectKanbanView: ({ onTaskSelect }: { onTaskSelect: (id: string) => void }) => (
-    <button data-testid="select-task-btn" onClick={() => onTaskSelect('mock-task-id')}>
-      Select Task
-    </button>
+  ProjectKanbanView: ({
+    onTaskSelect,
+    onTaskDoubleClick,
+  }: {
+    onTaskSelect: (id: string) => void;
+    onTaskDoubleClick?: (id: string) => void;
+  }) => (
+    <>
+      <button data-testid="select-task-btn" onClick={() => onTaskSelect('mock-task-id')}>
+        Select Task
+      </button>
+      <button data-testid="select-task-btn-2" onClick={() => onTaskSelect('mock-task-id-2')}>
+        Select Task 2
+      </button>
+      <button
+        data-testid="double-click-task-btn-2"
+        onClick={() => onTaskDoubleClick?.('mock-task-id-2')}
+      >
+        Double-Click Task 2
+      </button>
+    </>
   ),
 }));
 
@@ -137,6 +159,7 @@ describe('ProjectWindow', () => {
     capturedTaskDetailPanelProps = {};
     capturedViewBacklinksCallback = null;
     capturedViewHistoryCallback = null;
+    capturedOnSelectTask = null;
     mockElectronAPI.project.getViewMode.mockResolvedValue('kanban');
     mockElectronAPI.project.setViewMode.mockResolvedValue(undefined);
     mockElectronAPI.menu.onViewBacklinks.mockImplementation((cb: () => void) => {
@@ -147,6 +170,12 @@ describe('ProjectWindow', () => {
       capturedViewHistoryCallback = cb;
       return jest.fn();
     });
+    mockElectronAPI.project.onSelectTask.mockImplementation(
+      (cb: (data: { projectId: string; taskId: string }) => void) => {
+        capturedOnSelectTask = cb;
+        return jest.fn();
+      }
+    );
   });
 
   it('renders project window', async () => {
@@ -441,6 +470,112 @@ describe('ProjectWindow', () => {
       await waitFor(() => {
         expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Back/Forward Navigation', () => {
+    it('enables back/forward and navigates between two selected tasks', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Select first task
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id');
+      });
+      expect(capturedTaskDetailPanelProps['canGoBack']).toBe(false);
+      expect(capturedTaskDetailPanelProps['canGoForward']).toBe(false);
+
+      // Select second task
+      fireEvent.click(screen.getByTestId('select-task-btn-2'));
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id-2');
+      });
+      expect(capturedTaskDetailPanelProps['canGoBack']).toBe(true);
+      expect(capturedTaskDetailPanelProps['canGoForward']).toBe(false);
+
+      // Go back
+      (capturedTaskDetailPanelProps['onGoBack'] as () => void)();
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id');
+      });
+      expect(capturedTaskDetailPanelProps['canGoBack']).toBe(false);
+      expect(capturedTaskDetailPanelProps['canGoForward']).toBe(true);
+
+      // Go forward
+      (capturedTaskDetailPanelProps['onGoForward'] as () => void)();
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id-2');
+      });
+      expect(capturedTaskDetailPanelProps['canGoBack']).toBe(true);
+      expect(capturedTaskDetailPanelProps['canGoForward']).toBe(false);
+    });
+
+    it('pushes a history entry on double-click selection', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Select first task (single click)
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id');
+      });
+
+      // Double-click a second task (opens elsewhere, but also updates local selection)
+      fireEvent.click(screen.getByTestId('double-click-task-btn-2'));
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id-2');
+      });
+      expect(capturedTaskDetailPanelProps['canGoBack']).toBe(true);
+
+      // Back should return to the first task
+      (capturedTaskDetailPanelProps['onGoBack'] as () => void)();
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id');
+      });
+    });
+
+    it('does not push a history entry for externally-triggered selection (onSelectTask IPC)', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      // Select first task locally
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id');
+      });
+      expect(capturedTaskDetailPanelProps['canGoBack']).toBe(false);
+
+      // Simulate an externally-triggered selection (task link clicked in another window)
+      capturedOnSelectTask?.({ projectId: MOCK_PROJECT_ID, taskId: 'mock-task-id-2' });
+      await waitFor(() => {
+        expect(capturedTaskDetailPanelProps['taskId']).toBe('mock-task-id-2');
+      });
+
+      // Should NOT be navigable back to the externally-selected task's predecessor via history,
+      // since the external selection must not have been pushed
+      expect(capturedTaskDetailPanelProps['canGoBack']).toBe(false);
     });
   });
 });

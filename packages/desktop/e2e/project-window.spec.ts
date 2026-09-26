@@ -264,6 +264,65 @@ test.describe('Project Window Lifecycle', () => {
     await projectWindow.close();
   });
 
+  test('back/forward buttons navigate between selected tasks in detail panel', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Task Nav', 'TNAV');
+
+    // Wait for board to be created (happens async after project creation)
+    await waitForBoards(page, project.id);
+
+    // Create two tasks to navigate between
+    const taskA = await createTask(page, project.id, 'Nav Task A');
+    const taskB = await createTask(page, project.id, 'Nav Task B');
+
+    // Open project window
+    await openProjectWindow(page, project.id);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+
+    const backButton = projectWindow.locator('[data-testid="nav-back-button"]');
+    const forwardButton = projectWindow.locator('[data-testid="nav-forward-button"]');
+    const detailPanel = projectWindow.locator('[data-testid="task-detail-panel"]');
+
+    // Select task A first
+    const taskACard = projectWindow.locator(`[data-testid="task-card-${taskA.id}"]`);
+    await taskACard.waitFor({ state: 'visible', timeout: 15000 });
+    await taskACard.click();
+    await expect(detailPanel.getByText('Nav Task A', { exact: true })).toBeVisible();
+    await expect(backButton).toBeDisabled();
+    await expect(forwardButton).toBeDisabled();
+
+    // Select task B — back should now be enabled (history has task A behind us)
+    const taskBCard = projectWindow.locator(`[data-testid="task-card-${taskB.id}"]`);
+    await taskBCard.click();
+    await expect(detailPanel.getByText('Nav Task B', { exact: true })).toBeVisible();
+    await expect(backButton).toBeEnabled();
+    await expect(forwardButton).toBeDisabled();
+
+    // Go back — should return to task A, and forward becomes available
+    await backButton.click();
+    await expect(detailPanel.getByText('Nav Task A', { exact: true })).toBeVisible();
+    await expect(backButton).toBeDisabled();
+    await expect(forwardButton).toBeEnabled();
+
+    // Go forward — should return to task B
+    await forwardButton.click();
+    await expect(detailPanel.getByText('Nav Task B', { exact: true })).toBeVisible();
+    await expect(backButton).toBeEnabled();
+    await expect(forwardButton).toBeDisabled();
+
+    // Close project window
+    await projectWindow.close();
+  });
+
   test('should toggle between Kanban and List view modes', async ({ page, electronApp }) => {
     const sdId = await getSdId(page);
     const project = await createProject(page, sdId, 'Test View Toggle', 'VIEW');

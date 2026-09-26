@@ -13,6 +13,7 @@ import { ProjectKanbanView } from '../ProjectKanbanView';
 import { TaskListView } from '../TaskListView';
 import { TaskDetailPanel } from '../TaskDetailPanel';
 import { ProjectWindowHeader } from './ProjectWindowHeader';
+import { useNavigationHistory } from '../../hooks/useNavigationHistory';
 
 interface ProjectWindowProps {
   /** Project ID to display */
@@ -27,6 +28,46 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [backlinksOpen, setBacklinksOpen] = useState(false);
   const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const hasLoadedInitialViewMode = React.useRef(false);
+
+  // Navigation history (browser-style back/forward) for tasks viewed in this window's
+  // own detail pane. This window is its own BrowserWindow/renderer process, so it
+  // cannot share the main app window's useSelectionState() instance and needs its own.
+  const {
+    canGoBack,
+    canGoForward,
+    isEmpty: historyIsEmpty,
+    push: pushHistory,
+    goBack: historyGoBack,
+    goForward: historyGoForward,
+  } = useNavigationHistory();
+
+  // Flag set synchronously before a goBack/goForward setState call so that
+  // handleTaskSelect doesn't double-push the entry being restored.
+  const navigatingHistoryRef = useRef(false);
+
+  // Seed the history with the initial selection (mirrors useSelectionState.ts)
+  useEffect(() => {
+    if (!historyIsEmpty) return;
+    if (selectedTaskId) {
+      pushHistory({ type: 'task', id: selectedTaskId });
+    }
+  }, [historyIsEmpty, selectedTaskId, pushHistory]);
+
+  const goBack = useCallback(() => {
+    const entry = historyGoBack();
+    if (!entry) return;
+    navigatingHistoryRef.current = true;
+    setSelectedTaskId(entry.id);
+    navigatingHistoryRef.current = false;
+  }, [historyGoBack]);
+
+  const goForward = useCallback(() => {
+    const entry = historyGoForward();
+    if (!entry) return;
+    navigatingHistoryRef.current = true;
+    setSelectedTaskId(entry.id);
+    navigatingHistoryRef.current = false;
+  }, [historyGoForward]);
 
   // Open a note in a new minimal window (project windows don't have a note editor pane)
   const handleNavigateToNote = useCallback((noteId: string, headingId?: string) => {
@@ -79,21 +120,35 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     void saveViewMode();
   }, [projectId, viewMode]);
 
-  const handleTaskSelect = useCallback((taskId: string | null) => {
-    setSelectedTaskId(taskId);
-  }, []);
-
-  const handleTaskDoubleClick = useCallback((taskId: string) => {
-    setSelectedTaskId(taskId);
-    void (async () => {
-      const openIn = IS_MAC ? await window.electronAPI.appState.get(AppStateKey.OpenIn) : 'window';
-      if (openIn === 'window') {
-        void window.electronAPI.window.openTaskInNewWindow(taskId);
-      } else {
-        void window.electronAPI.window.openTaskInNewTab(taskId);
+  const handleTaskSelect = useCallback(
+    (taskId: string | null) => {
+      if (taskId && !navigatingHistoryRef.current) {
+        pushHistory({ type: 'task', id: taskId });
       }
-    })();
-  }, []);
+      setSelectedTaskId(taskId);
+    },
+    [pushHistory]
+  );
+
+  const handleTaskDoubleClick = useCallback(
+    (taskId: string) => {
+      if (!navigatingHistoryRef.current) {
+        pushHistory({ type: 'task', id: taskId });
+      }
+      setSelectedTaskId(taskId);
+      void (async () => {
+        const openIn = IS_MAC
+          ? await window.electronAPI.appState.get(AppStateKey.OpenIn)
+          : 'window';
+        if (openIn === 'window') {
+          void window.electronAPI.window.openTaskInNewWindow(taskId);
+        } else {
+          void window.electronAPI.window.openTaskInNewTab(taskId);
+        }
+      })();
+    },
+    [pushHistory]
+  );
 
   const handleViewModeToggle = useCallback(() => {
     setViewMode((prev) => (prev === 'kanban' ? 'list' : 'kanban'));
@@ -303,6 +358,10 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
                 onBacklinksPanelClose={() => setBacklinksOpen(false)}
                 showHistoryPanel={historyPanelOpen}
                 onHistoryPanelClose={() => setHistoryPanelOpen(false)}
+                canGoBack={canGoBack}
+                canGoForward={canGoForward}
+                onGoBack={goBack}
+                onGoForward={goForward}
               />
             </Box>
           </>
