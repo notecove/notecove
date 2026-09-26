@@ -16,6 +16,13 @@ describe('note show command', () => {
   let processExitSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    // Reset Commander option state so flags from a previous parseAsync() call
+    // on this shared Command instance don't leak into the next test.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (showCommand as any)._optionValues = {};
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (showCommand as any)._optionValueSources = {};
+
     // Mock client
     mockClient = {
       getNote: jest
@@ -193,11 +200,7 @@ describe('note show command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('folder-abc'));
   });
 
-  it('should force format=json when --json is used and strip redundant content field', async () => {
-    // Reset commander state from previous tests
-    showCommand.setOptionValue('json', undefined);
-    showCommand.setOptionValue('format', 'markdown');
-
+  it('should default to format=json when bare --json is used (no --format) and strip redundant content field', async () => {
     const mockNote = {
       id: 'note-json-fix',
       title: 'JSON Fix Note',
@@ -213,7 +216,7 @@ describe('note show command', () => {
 
     await showCommand.parseAsync(['node', 'test', 'note-json-fix', '--json']);
 
-    // Should request json format to get contentJson
+    // Bare --json (no explicit --format) should still default to requesting json format
     expect(mockClient.getNote).toHaveBeenCalledWith('note-json-fix', 'json');
 
     // The JSON output should include contentJson but NOT the redundant content field
@@ -221,6 +224,148 @@ describe('note show command', () => {
     const parsed = JSON.parse(jsonOutput) as Record<string, unknown>;
     expect(parsed.contentJson).toEqual({ type: 'doc', content: [] });
     expect(parsed.content).toBeUndefined();
+  });
+
+  it('should honor an explicit --format when combined with --json and NOT strip content', async () => {
+    const mockNote = {
+      id: 'note-format-markdown-json',
+      title: 'Markdown Plus JSON Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content: '# Heading\n\nBody text.',
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync([
+      'node',
+      'test',
+      'note-format-markdown-json',
+      '--format',
+      'markdown',
+      '--json',
+    ]);
+
+    // Explicit --format markdown must be honored, not overridden to 'json'
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-format-markdown-json', 'markdown');
+
+    const jsonOutput = consoleLogSpy.mock.calls[0][0] as string;
+    const parsed = JSON.parse(jsonOutput) as Record<string, unknown>;
+    expect(parsed.content).toBe('# Heading\n\nBody text.');
+    expect(parsed.contentJson).toBeUndefined();
+  });
+
+  it('should strip content when --format json is explicitly combined with --json', async () => {
+    const mockNote = {
+      id: 'note-format-json-json',
+      title: 'Explicit JSON Format Note',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+      pinned: false,
+      content: '{"type":"doc","content":[]}',
+      contentJson: { type: 'doc', content: [] },
+    };
+
+    mockClient.getNote!.mockResolvedValue(mockNote);
+
+    await showCommand.parseAsync([
+      'node',
+      'test',
+      'note-format-json-json',
+      '--format',
+      'json',
+      '--json',
+    ]);
+
+    expect(mockClient.getNote).toHaveBeenCalledWith('note-format-json-json', 'json');
+
+    const jsonOutput = consoleLogSpy.mock.calls[0][0] as string;
+    const parsed = JSON.parse(jsonOutput) as Record<string, unknown>;
+    expect(parsed.contentJson).toEqual({ type: 'doc', content: [] });
+    expect(parsed.content).toBeUndefined();
+  });
+
+  describe('--raw', () => {
+    it('should output only the markdown body with no metadata header', async () => {
+      const mockNote = {
+        id: 'note-raw-1',
+        title: 'Raw Note',
+        folderId: 'folder-xyz',
+        created: Date.now(),
+        modified: Date.now(),
+        pinned: true,
+        content: '# Heading\n\nBody text.',
+      };
+
+      mockClient.getNote!.mockResolvedValue(mockNote);
+
+      await showCommand.parseAsync(['node', 'test', 'note-raw-1', '--raw']);
+
+      expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+      expect(consoleLogSpy).toHaveBeenCalledWith('# Heading\n\nBody text.');
+      const allOutput = consoleLogSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      expect(allOutput).not.toMatch(/ID:/);
+      expect(allOutput).not.toMatch(/Created:/);
+      expect(allOutput).not.toMatch(/Content:/);
+      expect(allOutput).not.toMatch(/Raw Note/);
+      expect(allOutput).not.toMatch(/Pinned/);
+    });
+
+    it('should output only the raw text body when combined with --format text', async () => {
+      const mockNote = {
+        id: 'note-raw-2',
+        title: 'Raw Text Note',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        pinned: false,
+        content: 'Just plain text.',
+      };
+
+      mockClient.getNote!.mockResolvedValue(mockNote);
+
+      await showCommand.parseAsync(['node', 'test', 'note-raw-2', '--format', 'text', '--raw']);
+
+      expect(mockClient.getNote).toHaveBeenCalledWith('note-raw-2', 'text');
+      expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+      expect(consoleLogSpy).toHaveBeenCalledWith('Just plain text.');
+    });
+
+    it('should output only contentJson when combined with --format json', async () => {
+      const mockNote = {
+        id: 'note-raw-3',
+        title: 'Raw JSON Note',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        pinned: false,
+        contentJson: { type: 'doc', content: [] },
+      };
+
+      mockClient.getNote!.mockResolvedValue(mockNote);
+
+      await showCommand.parseAsync(['node', 'test', 'note-raw-3', '--format', 'json', '--raw']);
+
+      expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+      expect(consoleLogSpy).toHaveBeenCalledWith(
+        JSON.stringify({ type: 'doc', content: [] }, null, 2)
+      );
+    });
+
+    it('should error when combined with --json', async () => {
+      await expect(
+        showCommand.parseAsync(['node', 'test', 'note-raw-4', '--raw', '--json'])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('--raw and --json cannot be used together')
+      );
+      expect(processExitSpy).toHaveBeenCalledWith(1);
+      expect(mockClient.getNote).not.toHaveBeenCalled();
+    });
   });
 
   it('should handle errors gracefully', async () => {
@@ -235,9 +380,6 @@ describe('note show command', () => {
   });
 
   it('should call getNote with markdown-with-comments format', async () => {
-    showCommand.setOptionValue('json', undefined);
-    showCommand.setOptionValue('format', 'markdown');
-
     const mockNote = {
       id: 'note-mwc-1',
       title: 'Note With Comments',
@@ -264,9 +406,6 @@ describe('note show command', () => {
   });
 
   it('should display comment block content from markdown-with-comments response', async () => {
-    showCommand.setOptionValue('json', undefined);
-    showCommand.setOptionValue('format', 'markdown');
-
     const mockNote = {
       id: 'note-mwc-2',
       title: 'Reviewed Note',
@@ -297,12 +436,6 @@ describe('note show command', () => {
   // ---------------------------------------------------------------------------
 
   describe('--timestamp', () => {
-    beforeEach(() => {
-      // Reset Commander option state that may leak from previous tests
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (showCommand as any)._optionValues = {};
-    });
-
     it('should pass timestamp to getNote and show historical header', async () => {
       const mockNote = {
         id: 'note-ts-1',
@@ -324,12 +457,6 @@ describe('note show command', () => {
   });
 
   describe('--tag', () => {
-    beforeEach(() => {
-      // Reset Commander option state that may leak from previous tests
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (showCommand as any)._optionValues = {};
-    });
-
     it('should resolve tag by name and pass historyTimestamp to getNote', async () => {
       mockClient.getNoteHistoryTags.mockResolvedValue([
         { id: 'tag-1', name: 'v1.0', createdAt: 1000000, historyTimestamp: 900000 },

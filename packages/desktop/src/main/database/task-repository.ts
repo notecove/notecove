@@ -178,6 +178,7 @@ interface TaskRow {
   discovered_from_count: number;
   project_slug_prefix: string;
   comment_count: number;
+  content_text?: string;
 }
 
 /**
@@ -443,7 +444,7 @@ export class TaskRepository {
    * Get a task by ID
    */
   async getTask(taskId: EntityId): Promise<TaskCache | null> {
-    const row = await this.adapter.get<TaskRow>(this.buildTaskQuery('WHERE t.note_id = ?'), [
+    const row = await this.adapter.get<TaskRow>(this.buildTaskQuery('WHERE t.note_id = ?', true), [
       taskId,
     ]);
     if (!row) return null;
@@ -2364,7 +2365,7 @@ export class TaskRepository {
     return this.attachPerTaskSlugs(rows.map((row) => this.mapTaskRow(row)));
   }
 
-  private buildTaskQuery(whereClause: string): string {
+  private buildTaskQuery(whereClause: string, includeContentText = false): string {
     return `
       SELECT
         t.note_id,
@@ -2376,6 +2377,7 @@ export class TaskRepository {
         n.deleted,
         n.pinned,
         CASE WHEN n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '' THEN n.content_preview ELSE COALESCE(n.content_text, '') END AS content_preview,
+        ${includeContentText ? 'n.content_text,' : ''}
         t.project_id,
         t.state_id,
         t.priority,
@@ -2511,6 +2513,7 @@ export class TaskRepository {
       deleted: row.deleted === 1,
       pinned: row.pinned === 1,
       contentPreview: row.content_preview,
+      ...(row.content_text !== undefined ? { contentText: row.content_text } : {}),
       projectId: row.project_id,
       stateId: row.state_id,
       priority: row.priority as TaskPriority,

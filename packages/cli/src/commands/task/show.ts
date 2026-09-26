@@ -19,8 +19,7 @@ export const showCommand = new Command('show')
   .option('--project <slug>', 'Project slug prefix')
   .option(
     '--format <format>',
-    'Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call)',
-    'markdown'
+    'Content format: text (plain), markdown (with formatting), json (raw structure), markdown-with-comments (markdown + comment threads in one call) (default: markdown)'
   )
   .option('--timestamp <timestamp>', 'View task at a historical point (ms epoch or ISO 8601)')
   .option('--tag <name>', 'View task at the state captured by a named revision tag')
@@ -43,10 +42,10 @@ export const showCommand = new Command('show')
         console.error("error: missing required argument 'slug'");
         process.exit(1);
       }
-      // When --json, always request json format to get contentJson; otherwise use specified format
-      const contentFormat = options.json
-        ? 'json'
-        : ((options.format || 'markdown') as ContentFormat);
+      // An explicit --format is always honored. Only when --format was omitted
+      // does bare --json fall back to requesting json format (to get contentJson).
+      const contentFormat: ContentFormat =
+        (options.format as ContentFormat | undefined) ?? (options.json ? 'json' : 'markdown');
       const { config } = getConfigOrFail();
       const projectSlug = getProjectSlug(config, options.project, slug);
       const client = await getClient(config);
@@ -99,8 +98,9 @@ export const showCommand = new Command('show')
           }
           const jsonOutput: TaskWithRelations = { ...task };
 
-          // Strip redundant description when contentJson is present
-          if (jsonOutput.contentJson !== undefined) {
+          // Strip redundant description only when the requested content format is
+          // actually json (contentJson is the intended payload in that case).
+          if (contentFormat === 'json' && jsonOutput.contentJson !== undefined) {
             delete jsonOutput.description;
           }
 

@@ -300,6 +300,16 @@ describe('TaskRepository', () => {
       expect(retrieved!.hasUncompletedBlockers).toBe(false);
       expect(retrieved!.projectSlugPrefix).toBe('test');
     });
+
+    it('should include contentText', async () => {
+      const task = await repository.createTask(
+        createTestTaskInput({ content: 'Some plain text task content' })
+      );
+      const retrieved = await repository.getTask(task.id);
+
+      expect(retrieved).toBeDefined();
+      expect(retrieved!.contentText).toBe('Some plain text task content');
+    });
   });
 
   describe('updateTask', () => {

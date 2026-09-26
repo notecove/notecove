@@ -35,6 +35,7 @@ export interface TaskResponse {
   assigneeId?: string | null;
   description?: string;
   contentJson?: unknown;
+  contentText?: string;
   created: number;
   modified: number;
   deleted: boolean;
