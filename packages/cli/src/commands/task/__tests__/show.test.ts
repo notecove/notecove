@@ -1,13 +1,18 @@
 import { showCommand } from '../show';
 import * as utils from '../../../utils/index';
 
-// Mock dependencies
-jest.mock('../../../utils/index', () => ({
-  getConfigOrFail: jest.fn(),
-  getClient: jest.fn(),
-  getProjectSlug: jest.fn().mockReturnValue(undefined),
-  resolveSlugOrExit: jest.fn().mockResolvedValue('task-id-123'),
-}));
+// Mock dependencies. getProjectSlug uses the REAL implementation (not mocked) so that
+// integration-style tests below exercise the actual --project gating logic; only
+// resolveSlugOrExit (which needs a live client) and the config/client getters are mocked.
+jest.mock('../../../utils/index', () => {
+  const actual = jest.requireActual('../../../utils/index');
+  return {
+    getConfigOrFail: jest.fn(),
+    getClient: jest.fn(),
+    getProjectSlug: actual.getProjectSlug,
+    resolveSlugOrExit: jest.fn().mockResolvedValue('task-id-123'),
+  };
+});
 
 describe('task show command', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -235,5 +240,46 @@ describe('task show command', () => {
     ]) {
       expect(output).toMatch(new RegExp(field));
     }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Bare full task ID without --project (real getProjectSlug, multi-project auth)
+  // ---------------------------------------------------------------------------
+
+  describe('bare full task ID without --project', () => {
+    beforeEach(() => {
+      (utils.getConfigOrFail as jest.Mock).mockReturnValue({
+        config: {
+          version: 2,
+          profileId: 'test',
+          scope: {
+            projects: { mode: 'allowlist', allowedSlugs: ['NOTE', 'CLAU'] },
+            storage: { mode: 'all' },
+          },
+          sharedSecret: 'secret',
+          projectSlugPrefix: '',
+        },
+        path: '/path/to/.notecove',
+      });
+    });
+
+    it('resolves a bare 26-char full task ID with no --project flag', async () => {
+      await showCommand.parseAsync(['node', 'test', '01ARZ3NDEKTSV4RRFFQ69G5FAV']);
+
+      expect(processExitSpy).not.toHaveBeenCalled();
+      expect(utils.resolveSlugOrExit).toHaveBeenCalledWith(
+        expect.anything(),
+        '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+        ''
+      );
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Task'));
+    });
+
+    it('resolves a bare colon-embedded ID with no --project flag', async () => {
+      await showCommand.parseAsync(['node', 'test', 'abc:defghijklmnopqrstuv12']);
+
+      expect(processExitSpy).not.toHaveBeenCalled();
+      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test Task'));
+    });
   });
 });

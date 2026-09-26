@@ -344,4 +344,66 @@ describe('task comments command', () => {
       expect(mockClient.replyToComment).not.toHaveBeenCalled();
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // Regression: with the REAL getProjectSlug (not mocked), comments add/reply must
+  // still reject a bare full task ID (no project prefix) — these subcommands
+  // deliberately discard --project and require a full project-prefixed slug.
+  // See packages/cli/src/utils/index.ts getProjectSlug() and the Plan note's
+  // Risk Assessment section for CLAU (task-show-id-no-project feature).
+  // ---------------------------------------------------------------------------
+
+  describe('real getProjectSlug regression (bare ID still rejected)', () => {
+    const actualUtils =
+      jest.requireActual<typeof import('../../../utils/index')>('../../../utils/index');
+
+    beforeEach(() => {
+      (utils.getProjectSlug as jest.Mock).mockImplementation(actualUtils.getProjectSlug);
+    });
+
+    it('add: rejects a bare full task ID with "Could not determine project"', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+          'My comment',
+          '--user',
+          'Drew',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('Could not determine project')
+      );
+      expect(mockClient.createComment).not.toHaveBeenCalled();
+    });
+
+    it('reply: rejects a bare full task ID with "Could not determine project"', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'reply',
+          '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+          'thread-1',
+          'My reply',
+          '--user',
+          'Drew',
+        ])
+      ).rejects.toThrow('process.exit called');
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.stringContaining('Could not determine project')
+      );
+      expect(mockClient.replyToComment).not.toHaveBeenCalled();
+    });
+  });
 });

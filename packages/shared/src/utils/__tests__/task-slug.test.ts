@@ -6,6 +6,7 @@ import {
   calculatePerTaskPrefixLengths,
   formatTaskSlugs,
   createSlugMatcher,
+  stripBareIdColon,
   MIN_UNIQUE_PREFIX_LENGTH,
   FULL_ENCODED_LENGTH,
 } from '../task-slug.js';
@@ -378,6 +379,41 @@ describe('task-slug', () => {
       expect(isTaskSlugPattern('-abc')).toBe(false); // no prefix
       expect(isTaskSlugPattern('ABC')).toBe(false); // no prefix-id format
       expect(isTaskSlugPattern('')).toBe(false);
+    });
+  });
+
+  describe('stripBareIdColon', () => {
+    it('reconstructs a valid Base32 id from a bare uniquePrefix:rest string', () => {
+      const encoded = testId1;
+      const prefix = encoded.substring(0, MIN_UNIQUE_PREFIX_LENGTH);
+      const rest = encoded.substring(MIN_UNIQUE_PREFIX_LENGTH);
+
+      expect(stripBareIdColon(`${prefix}:${rest}`)).toBe(encoded);
+    });
+
+    it('reconstructs a valid legacy compact-UUID id from a bare uniquePrefix:rest string', () => {
+      const encoded = 'AbCdEfGhIjKlMnOpQrStUv';
+      expect(encoded).toHaveLength(22);
+      const prefix = encoded.substring(0, 3);
+      const rest = encoded.substring(3);
+
+      expect(stripBareIdColon(`${prefix}:${rest}`)).toBe(encoded);
+    });
+
+    it('returns null for a string with no colon', () => {
+      expect(stripBareIdColon('abcdefghijklmnopqrstuvwxyz')).toBeNull();
+    });
+
+    it('returns null for a string with more than one colon', () => {
+      expect(stripBareIdColon('abc:def:ghi')).toBeNull();
+    });
+
+    it('returns null when the reconstruction is not a valid id (too short)', () => {
+      expect(stripBareIdColon('ab:cd')).toBeNull();
+    });
+
+    it('returns null for an empty string', () => {
+      expect(stripBareIdColon('')).toBeNull();
     });
   });
 

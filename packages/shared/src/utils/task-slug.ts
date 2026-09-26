@@ -166,6 +166,35 @@ export function parsedSlugToUuid(parsed: ParsedSlug): EntityId | null {
 }
 
 /**
+ * Reconstruct a full task ID from a bare "uniquePrefix:rest" string with no
+ * project prefix (e.g. copied from a displayed slug's `PROJECT-uniquePrefix:rest`
+ * form after dropping the project prefix). Concatenating uniquePrefix + rest
+ * (stripping the colon) always reconstructs the original encoded ID by
+ * construction — see formatTaskSlug.
+ *
+ * @param str - Candidate string, expected to contain exactly one colon
+ * @returns The reconstructed full ID if valid, or null otherwise
+ */
+export function stripBareIdColon(str: string): string | null {
+  const parts = str.split(':');
+  if (parts.length !== 2) {
+    return null;
+  }
+
+  const [prefix, rest] = parts;
+  if (!prefix || rest === undefined) {
+    return null;
+  }
+
+  const reconstructed = prefix + rest;
+  if (isValidBase32Id(reconstructed) || isCompactUuid(reconstructed)) {
+    return reconstructed;
+  }
+
+  return null;
+}
+
+/**
  * Calculate the minimum unique prefix length needed for a set of encoded IDs
  *
  * This ensures that the prefix is unique for each task in the project.

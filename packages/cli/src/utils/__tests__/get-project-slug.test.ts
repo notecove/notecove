@@ -152,4 +152,66 @@ describe('getProjectSlug', () => {
       expect(getProjectSlug(config, 'CLAU', 'NOTE-abc')).toBe('CLAU');
     });
   });
+
+  describe('non-slug-shaped hints (bare IDs) skip --project requirement', () => {
+    function multiProjectConfig(): NotecoveConfig {
+      return makeConfig({
+        scope: {
+          projects: { mode: 'allowlist', allowedSlugs: ['NOTE', 'CLAU'] },
+          storage: { mode: 'none' },
+        },
+      });
+    }
+
+    it('returns empty string for a bare 26-char Base32 ID with no dash', () => {
+      const config = multiProjectConfig();
+      expect(getProjectSlug(config, undefined, '01ARZ3NDEKTSV4RRFFQ69G5FAV')).toBe('');
+      expect(mockExit).not.toHaveBeenCalled();
+    });
+
+    it('returns empty string for a legacy 22-char compact-UUID-shaped hint with no dash', () => {
+      const config = multiProjectConfig();
+      expect(getProjectSlug(config, undefined, 'AbCdEfGhIjKlMnOpQrStUv')).toBe('');
+      expect(mockExit).not.toHaveBeenCalled();
+    });
+
+    it('returns empty string for a colon-embedded bare ID with no dash', () => {
+      const config = multiProjectConfig();
+      expect(getProjectSlug(config, undefined, 'abc:defghijklmnopqrstuv12')).toBe('');
+      expect(mockExit).not.toHaveBeenCalled();
+    });
+
+    it('returns empty string for garbage input that is not slug-shaped', () => {
+      const config = multiProjectConfig();
+      expect(getProjectSlug(config, undefined, 'totally not a slug!!')).toBe('');
+      expect(mockExit).not.toHaveBeenCalled();
+    });
+
+    it('still errors when parsed slug has an unauthorized project prefix', () => {
+      const config = multiProjectConfig();
+      expect(() => getProjectSlug(config, undefined, 'UNKNOWN-abc')).toThrow('process.exit(1)');
+    });
+
+    it('still errors when no slugHint is given at all', () => {
+      const config = multiProjectConfig();
+      expect(() => getProjectSlug(config)).toThrow('process.exit(1)');
+    });
+  });
+
+  describe('doubled-paren error message fix', () => {
+    it('renders a single set of parens for mode "all"', () => {
+      const config = makeConfig({
+        scope: {
+          projects: { mode: 'all', allowedSlugs: [] },
+          storage: { mode: 'none' },
+        },
+        projectSlugPrefix: '',
+      });
+      expect(() => getProjectSlug(config)).toThrow('process.exit(1)');
+      expect(console.error).toHaveBeenCalledWith(
+        expect.stringContaining('Multiple projects authorized (all projects).')
+      );
+      expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('((all projects))'));
+    });
+  });
 });

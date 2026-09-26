@@ -16,7 +16,7 @@ jest.mock('readline', () => ({
 }));
 
 // Must import after mocks
-import { resolveSlugOrExit, tryResolveSlug } from '../slug';
+import { resolveSlugOrExit, resolveTaskOrExit, tryResolveSlug } from '../slug';
 import type { APIClient } from '../../client/api-client';
 
 // Crockford Base32 IDs (26 chars, valid charset: 0-9, a-h, j, k, m, n, p-t, v-z)
@@ -150,6 +150,23 @@ describe('resolveSlugOrExit', () => {
     });
   });
 
+  describe('bare colon-embedded ID (no project prefix)', () => {
+    it('strips the colon and resolves via getTask', async () => {
+      mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID });
+      const uniquePrefix = TASK_1_ID.substring(0, 3);
+      const rest = TASK_1_ID.substring(3);
+
+      const taskId = await resolveSlugOrExit(
+        mockClient as unknown as APIClient,
+        `${uniquePrefix}:${rest}`,
+        'NOTE'
+      );
+
+      expect(taskId).toBe(TASK_1_ID);
+      expect(mockClient.getTask).toHaveBeenCalledWith(TASK_1_ID);
+    });
+  });
+
   describe('interactive picker (TTY mode)', () => {
     let originalIsTTY: boolean | undefined;
 
@@ -227,6 +244,65 @@ describe('resolveSlugOrExit', () => {
   });
 });
 
+describe('resolveTaskOrExit', () => {
+  let mockClient: { listTasks: jest.Mock; getTask: jest.Mock };
+  let consoleErrorSpy: jest.SpyInstance;
+  let processExitSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    mockClient = {
+      listTasks: jest
+        .fn()
+        .mockResolvedValue([
+          makeTask(TASK_1_ID, 'Task Alpha'),
+          makeTask(TASK_2_ID, 'Task Beta'),
+          makeTask(TASK_3_ID, 'Task Gamma'),
+        ]),
+      getTask: jest.fn().mockRejectedValue(new Error('not found')),
+    };
+
+    Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+    processExitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called');
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+    consoleErrorSpy.mockRestore();
+    processExitSpy.mockRestore();
+  });
+
+  it('resolves a raw task ID to the full TaskResponse', async () => {
+    mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID, title: 'Task Alpha' });
+    const task = await resolveTaskOrExit(mockClient as unknown as APIClient, TASK_1_ID, 'NOTE');
+    expect(task).toEqual({ id: TASK_1_ID, title: 'Task Alpha' });
+  });
+
+  it('strips the colon from a bare uniquePrefix:rest ID and resolves via getTask', async () => {
+    mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID, title: 'Task Alpha' });
+    const uniquePrefix = TASK_1_ID.substring(0, 3);
+    const rest = TASK_1_ID.substring(3);
+
+    const task = await resolveTaskOrExit(
+      mockClient as unknown as APIClient,
+      `${uniquePrefix}:${rest}`,
+      'NOTE'
+    );
+
+    expect(task).toEqual({ id: TASK_1_ID, title: 'Task Alpha' });
+    expect(mockClient.getTask).toHaveBeenCalledWith(TASK_1_ID);
+  });
+
+  it('errors when the raw ID does not resolve to any task', async () => {
+    await expect(
+      resolveTaskOrExit(mockClient as unknown as APIClient, 'zzzznotfound12345', 'NOTE')
+    ).rejects.toThrow('process.exit called');
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+});
+
 describe('tryResolveSlug', () => {
   let mockClient: { listTasks: jest.Mock; getTask: jest.Mock };
   let consoleErrorSpy: jest.SpyInstance;
@@ -292,6 +368,20 @@ describe('tryResolveSlug', () => {
     const result = await tryResolveSlug(mockClient as unknown as APIClient, 'NOTE-zzz');
     expect('error' in result).toBe(true);
     expect((result as { error: string }).error).toContain('NOTE-zzz');
+  });
+
+  it('strips the colon from a bare uniquePrefix:rest ID and resolves via getTask', async () => {
+    mockClient.getTask.mockResolvedValueOnce({ id: TASK_1_ID });
+    const uniquePrefix = TASK_1_ID.substring(0, 3);
+    const rest = TASK_1_ID.substring(3);
+
+    const result = await tryResolveSlug(
+      mockClient as unknown as APIClient,
+      `${uniquePrefix}:${rest}`
+    );
+
+    expect(result).toEqual({ taskId: TASK_1_ID });
+    expect(mockClient.getTask).toHaveBeenCalledWith(TASK_1_ID);
   });
 
   it('returns { error } on ambiguous slug in non-TTY mode', async () => {

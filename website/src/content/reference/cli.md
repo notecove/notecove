@@ -227,11 +227,11 @@ notecove --version
 
 ## Global flags
 
-| Flag               | Description                                                     |
-| ------------------ | --------------------------------------------------------------- |
-| `--json`           | Output as JSON                                                  |
-| `--project <slug>` | Target project (required when authorized for multiple projects) |
-| `--help`           | Show help                                                       |
+| Flag               | Description                                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--json`           | Output as JSON                                                                                                                                            |
+| `--project <slug>` | Target project (required when authorized for multiple projects and the task argument is a slug like `PROJ-abc`; not required when passing a full task ID) |
+| `--help`           | Show help                                                                                                                                                 |
 
 ## Environment variables
 

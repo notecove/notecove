@@ -72,11 +72,17 @@ export function getProjectSlug(
         if (match) {
           return match;
         }
+      } else {
+        // Not slug-shaped at all (no "PROJECT-" prefix) — this is a bare task ID
+        // (full ID, colon-embedded ID, or a lookup that will simply 404 downstream).
+        // --project is never consulted once past this gate (auth is enforced
+        // server-side), so it's safe to skip the requirement entirely.
+        return '';
       }
     }
 
     const availableSlugs =
-      scope.projects.mode === 'all' ? '(all projects)' : scope.projects.allowedSlugs.join(', ');
+      scope.projects.mode === 'all' ? 'all projects' : scope.projects.allowedSlugs.join(', ');
 
     console.error(
       chalk.red(

@@ -5,6 +5,7 @@ import {
   parseTaskSlug,
   parsedSlugToUuid,
   createSlugMatcher,
+  stripBareIdColon,
   type SlugMatch,
 } from '@notecove/shared';
 
@@ -109,11 +110,12 @@ export async function resolveSlugOrExit(
     process.exit(1);
   }
 
-  // Not a valid slug format - might be a raw task ID
-  // Try to use it as a task ID
+  // Not a valid slug format - might be a raw task ID, possibly a bare
+  // "uniquePrefix:rest" ID (project prefix dropped from a displayed slug).
+  const idToTry = stripBareIdColon(slugOrId) ?? slugOrId;
   try {
-    await client.getTask(slugOrId);
-    return slugOrId;
+    await client.getTask(idToTry);
+    return idToTry;
   } catch {
     console.error(chalk.red(`Invalid task slug or ID: ${slugOrId}`));
     process.exit(1);
@@ -173,8 +175,9 @@ export async function resolveTaskOrExit(
     process.exit(1);
   }
 
+  const idToTry = stripBareIdColon(slugOrId) ?? slugOrId;
   try {
-    return await client.getTask(slugOrId);
+    return await client.getTask(idToTry);
   } catch {
     console.error(chalk.red(`Invalid task slug or ID: ${slugOrId}`));
     process.exit(1);
@@ -226,10 +229,12 @@ export async function tryResolveSlug(
     return { error: `Ambiguous slug: ${slugOrId} matches ${matchList} — use a more specific slug` };
   }
 
-  // Not a valid slug format — try as raw task ID
+  // Not a valid slug format — try as raw task ID, possibly a bare
+  // "uniquePrefix:rest" ID (project prefix dropped from a displayed slug).
+  const idToTry = stripBareIdColon(slugOrId) ?? slugOrId;
   try {
-    await client.getTask(slugOrId);
-    return { taskId: slugOrId };
+    await client.getTask(idToTry);
+    return { taskId: idToTry };
   } catch {
     return { error: `Invalid task slug or ID: ${slugOrId}` };
   }

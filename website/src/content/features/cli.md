@@ -99,16 +99,20 @@ The CLI enforces server-side access scoping. You only see and can modify resourc
 
 ### Multi-Project Usage
 
-When authorized for multiple projects, task commands require the `--project` flag:
+When authorized for multiple projects, task commands require the `--project` flag whenever you're passing a slug (like `MYPROJ-42`):
 
 ```bash
 # Single-project auth: --project is optional
 notecove task list
 
-# Multi-project auth: --project is required
+# Multi-project auth: --project is required for a slug
 notecove task list --project MYPROJ
 notecove task create "New task" --project MYPROJ
 notecove task show MYPROJ-42 --project MYPROJ
+
+# --project is NOT required when passing a full task ID — the ID
+# already unambiguously identifies the task and its project.
+notecove task show MYPROJ-42:d6nwk293rpar5zad9f4f2zf
 ```
 
 ### Checking Your Configuration

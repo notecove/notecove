@@ -234,6 +234,8 @@ export const SEARCH_FORMAT = `Returns: SearchResult[]
   slug      object   task results only: { full, short, uniquePrefix, rest }
 
 Note: use note show <id> or task show <slug> to get full content after searching.
+Note: for task results, slug.full (e.g. "NOTE-16f:d6nwk293...") already embeds the
+      project prefix and can be passed directly to task show/etc. without --project.
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
       Always paginate when exhaustively processing (e.g. bulk operations, audits).
 Note: relevance score is only available via --semantic (advanced) search, not this default path.`;
