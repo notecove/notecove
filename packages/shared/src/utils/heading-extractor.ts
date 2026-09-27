@@ -6,6 +6,7 @@
  */
 
 import * as Y from 'yjs';
+import { extractPlainTextFromXmlText } from '../crdt/text-extractor';
 
 /**
  * Information about a heading in a document
@@ -278,7 +279,7 @@ function extractTextFromXmlElement(element: Y.XmlElement): string {
 
   element.forEach((child) => {
     if (child instanceof Y.XmlText) {
-      text += child.toString();
+      text += extractPlainTextFromXmlText(child);
     } else if (child instanceof Y.XmlElement) {
       text += extractTextFromXmlElement(child);
     }

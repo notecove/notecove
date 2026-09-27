@@ -574,6 +574,30 @@ Even more.
 
       expect(headings).toEqual([]);
     });
+
+    it('should strip inline formatting marks instead of emitting literal tags', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const h1 = new Y.XmlElement('heading');
+      h1.setAttribute('level', 1);
+      h1.setAttribute('id', 'h_test0001');
+
+      // Y.XmlText.toString() renders format ranges as pseudo-XML tags
+      // (e.g. "<bold>Summary</bold>"); extraction must use delta-based
+      // text instead so the heading text stays plain.
+      const xmlText = new Y.XmlText();
+      h1.insert(0, [xmlText]);
+      xmlText.insert(0, 'Summary');
+      xmlText.format(0, 7, { bold: {} });
+
+      fragment.insert(0, [h1]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0].text).toBe('Summary');
+    });
   });
 
   describe('findHeadingByText', () => {

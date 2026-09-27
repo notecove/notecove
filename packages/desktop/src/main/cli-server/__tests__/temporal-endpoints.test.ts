@@ -481,4 +481,25 @@ describe('GET /cli/recent', () => {
 
     expect(res.statusCode).toBe(401);
   });
+
+  it('never includes the raw headingsJson cache field on notes', async () => {
+    const note = makeNote('note-1', 'Recent Note', Date.now() - 1000);
+    note.headingsJson = JSON.stringify([{ id: 'h_abc12345', text: 'Introduction', level: 1 }]);
+    const { ctx } = buildMockContext({
+      getRecentNotes: jest.fn().mockResolvedValue([note]),
+      getRecentTasks: jest.fn().mockResolvedValue([]),
+    });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'GET',
+      url: '/cli/recent',
+      headers: { authorization: AUTH_HEADER },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as { notes: Record<string, unknown>[] };
+    expect(body.notes).toHaveLength(1);
+    expect(body.notes[0]).not.toHaveProperty('headingsJson');
+  });
 });

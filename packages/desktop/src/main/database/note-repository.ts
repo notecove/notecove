@@ -44,6 +44,13 @@ const NOTE_LIST_COLUMNS = `
   notes.headings_json
 `.trim();
 
+const NOTE_LIST_COLUMNS_WITH_TEXT = `${NOTE_LIST_COLUMNS}, notes.content_text`.trim();
+
+interface NoteListQueryOptions {
+  /** When true, also select and return the real contentText instead of ''. */
+  includeContentText?: boolean;
+}
+
 export class NoteRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
 
@@ -138,6 +145,39 @@ export class NoteRepository {
    * correct title). Using a targeted UPDATE means a stale applyUpdate that
    * completes after updateTitle can't overwrite the correct title.
    */
+  /**
+   * Get all non-deleted notes' current headings_json for the one-time
+   * headings backfill (see headings-backfill.ts). Only the columns needed
+   * to decide whether a note needs re-extraction are selected.
+   */
+  async getNotesForHeadingsBackfill(): Promise<
+    Array<{ id: string; sdId: string; headingsJson: string | null }>
+  > {
+    const rows = await this.adapter.all<{
+      id: string;
+      sd_id: string;
+      headings_json: string | null;
+    }>('SELECT id, sd_id, headings_json FROM notes WHERE deleted = 0');
+
+    return rows.map((row) => ({
+      id: row.id,
+      sdId: row.sd_id,
+      headingsJson: row.headings_json,
+    }));
+  }
+
+  /**
+   * Update only the headings_json column for a note. Narrower than
+   * updateNoteContentCache(), which also requires contentPreview/contentText —
+   * unlike heading extraction, those aren't recomputed by the headings backfill.
+   */
+  async updateNoteHeadingsCache(noteId: string, headingsJson: string | null): Promise<void> {
+    await this.adapter.exec('UPDATE notes SET headings_json = ? WHERE id = ?', [
+      headingsJson,
+      noteId,
+    ]);
+  }
+
   async updateNoteContentCache(
     noteId: string,
     contentPreview: string,
@@ -295,21 +335,23 @@ export class NoteRepository {
   async getNotesByFolder(
     folderId: EntityId | null,
     tagFilter?: TagFilter,
-    sdId?: string
+    sdId?: string,
+    options?: NoteListQueryOptions
   ): Promise<NoteCache[]> {
     const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
     const params: (string | number)[] = [];
     const sdClause = sdId ? ' AND notes.sd_id = ?' : '';
+    const columns = options?.includeContentText ? NOTE_LIST_COLUMNS_WITH_TEXT : NOTE_LIST_COLUMNS;
 
     let sql: string;
     if (folderId === null) {
-      sql = `SELECT ${NOTE_LIST_COLUMNS} FROM notes
+      sql = `SELECT ${columns} FROM notes
            LEFT JOIN tasks ON tasks.note_id = notes.id
            WHERE notes.folder_id IS NULL AND notes.deleted = 0 AND tasks.note_id IS NULL${sdClause}
            ${tagSQL.clause}
            ORDER BY notes.modified DESC`;
     } else {
-      sql = `SELECT ${NOTE_LIST_COLUMNS} FROM notes
+      sql = `SELECT ${columns} FROM notes
            LEFT JOIN tasks ON tasks.note_id = notes.id
            WHERE notes.folder_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL${sdClause}
            ${tagSQL.clause}
@@ -329,6 +371,7 @@ export class NoteRepository {
       deleted: number;
       pinned: number;
       content_preview: string;
+      content_text?: string;
       list_position: string | null;
       folder_list_position: string | null;
       headings_json: string | null;
@@ -337,8 +380,13 @@ export class NoteRepository {
     return rows.map((row) => this.mapNoteListRow(row));
   }
 
-  async getNotesBySd(sdId: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
+  async getNotesBySd(
+    sdId: string,
+    tagFilter?: TagFilter,
+    options?: NoteListQueryOptions
+  ): Promise<NoteCache[]> {
     const tagSQL = buildTagFilterSQL('notes.id', tagFilter);
+    const columns = options?.includeContentText ? NOTE_LIST_COLUMNS_WITH_TEXT : NOTE_LIST_COLUMNS;
 
     const rows = await this.adapter.all<{
       id: string;
@@ -350,11 +398,12 @@ export class NoteRepository {
       deleted: number;
       pinned: number;
       content_preview: string;
+      content_text?: string;
       list_position: string | null;
       folder_list_position: string | null;
       headings_json: string | null;
     }>(
-      `SELECT ${NOTE_LIST_COLUMNS} FROM notes
+      `SELECT ${columns} FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
        WHERE notes.sd_id = ? AND notes.deleted = 0 AND tasks.note_id IS NULL
        ${tagSQL.clause}
@@ -365,7 +414,8 @@ export class NoteRepository {
     return rows.map((row) => this.mapNoteListRow(row));
   }
 
-  async getActiveNotes(): Promise<NoteCache[]> {
+  async getActiveNotes(options?: NoteListQueryOptions): Promise<NoteCache[]> {
+    const columns = options?.includeContentText ? NOTE_LIST_COLUMNS_WITH_TEXT : NOTE_LIST_COLUMNS;
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -376,17 +426,18 @@ export class NoteRepository {
       deleted: number;
       pinned: number;
       content_preview: string;
-      content_text: string;
+      content_text?: string;
       list_position: string | null;
       folder_list_position: string | null;
+      headings_json: string | null;
     }>(
-      `SELECT notes.* FROM notes
+      `SELECT ${columns} FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
        WHERE notes.deleted = 0 AND tasks.note_id IS NULL
        ORDER BY notes.modified DESC`
     );
 
-    return rows.map((row) => this.mapNoteRow(row));
+    return rows.map((row) => this.mapNoteListRow(row));
   }
 
   /**
@@ -428,12 +479,15 @@ export class NoteRepository {
     days = 7,
     limit = 20,
     now = Date.now(),
+    includeContentText = false,
   }: {
     days?: number;
     limit?: number;
     now?: number;
+    includeContentText?: boolean;
   } = {}): Promise<NoteCache[]> {
     const cutoff = now - days * 24 * 60 * 60 * 1000;
+    const columns = includeContentText ? NOTE_LIST_COLUMNS_WITH_TEXT : NOTE_LIST_COLUMNS;
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -444,19 +498,19 @@ export class NoteRepository {
       deleted: number;
       pinned: number;
       content_preview: string;
-      content_text: string;
+      content_text?: string;
       list_position: string | null;
       folder_list_position: string | null;
       headings_json: string | null;
     }>(
-      `SELECT notes.* FROM notes
+      `SELECT ${columns} FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
        WHERE notes.deleted = 0 AND tasks.note_id IS NULL AND notes.modified >= ?
        ORDER BY notes.modified DESC
        LIMIT ?`,
       [cutoff, limit]
     );
-    return rows.map((row) => this.mapNoteRow(row));
+    return rows.map((row) => this.mapNoteListRow(row));
   }
 
   /**
@@ -470,12 +524,15 @@ export class NoteRepository {
     coldDays = 30,
     limit = 20,
     now = Date.now(),
+    includeContentText = false,
   }: {
     coldDays?: number;
     limit?: number;
     now?: number;
+    includeContentText?: boolean;
   } = {}): Promise<NoteCache[]> {
     const cutoff = now - coldDays * 24 * 60 * 60 * 1000;
+    const columns = includeContentText ? NOTE_LIST_COLUMNS_WITH_TEXT : NOTE_LIST_COLUMNS;
     const rows = await this.adapter.all<{
       id: string;
       title: string;
@@ -486,19 +543,19 @@ export class NoteRepository {
       deleted: number;
       pinned: number;
       content_preview: string;
-      content_text: string;
+      content_text?: string;
       list_position: string | null;
       folder_list_position: string | null;
       headings_json: string | null;
     }>(
-      `SELECT notes.* FROM notes
+      `SELECT ${columns} FROM notes
        LEFT JOIN tasks ON tasks.note_id = notes.id
        WHERE notes.deleted = 0 AND tasks.note_id IS NULL AND notes.modified < ?
        ORDER BY notes.modified ASC
        LIMIT ?`,
       [cutoff, limit]
     );
-    return rows.map((row) => this.mapNoteRow(row));
+    return rows.map((row) => this.mapNoteListRow(row));
   }
 
   async getDeletedNotes(sdId?: string, tagFilter?: TagFilter): Promise<NoteCache[]> {
@@ -1175,6 +1232,7 @@ export class NoteRepository {
     deleted: number;
     pinned: number;
     content_preview: string;
+    content_text?: string;
     list_position?: string | null;
     folder_list_position?: string | null;
     headings_json?: string | null;
@@ -1189,7 +1247,8 @@ export class NoteRepository {
       deleted: row.deleted === 1,
       pinned: row.pinned === 1,
       contentPreview: row.content_preview,
-      contentText: '', // Not loaded for list view; use getNote() to load full content
+      // Only loaded when includeContentText is requested; otherwise use getNote() for full content.
+      contentText: row.content_text ?? '',
       listPosition: row.list_position ?? null,
       folderListPosition: row.folder_list_position ?? null,
       headingsJson: row.headings_json ?? null,

@@ -937,5 +937,127 @@ describe('NoteRepository', () => {
       expect(note).not.toBeNull();
       expect(note!.contentText).toBe('This is the first note content');
     });
+
+    it('getActiveNotes should not return contentText by default (parity with getNotesByFolder/getNotesBySd)', async () => {
+      const notes = await repository.getActiveNotes();
+      expect(notes.length).toBeGreaterThan(0);
+      for (const note of notes) {
+        expect(note.contentText).toBe('');
+      }
+    });
+
+    it('getRecentNotes should not return contentText by default', async () => {
+      const now = Date.now();
+      await repository.upsertNote({
+        id: '550e8400-e29b-41d4-a716-cc0000000001',
+        title: 'Recent Note',
+        sdId: testSdId,
+        folderId: null,
+        created: now,
+        modified: now,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Recent preview',
+        contentText: 'Recent content',
+      });
+      const notes = await repository.getRecentNotes({ days: 7, limit: 50, now });
+      expect(notes.length).toBeGreaterThan(0);
+      for (const note of notes) {
+        expect(note.contentText).toBe('');
+      }
+    });
+
+    it('getColdNotes should not return contentText by default', async () => {
+      const now = Date.now();
+      await repository.upsertNote({
+        id: '550e8400-e29b-41d4-a716-cc0000000002',
+        title: 'Cold Note',
+        sdId: testSdId,
+        folderId: null,
+        created: now - 60 * 24 * 60 * 60 * 1000,
+        modified: now - 60 * 24 * 60 * 60 * 1000,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Cold preview',
+        contentText: 'Cold content',
+      });
+      const notes = await repository.getColdNotes({ coldDays: 30, limit: 50, now });
+      expect(notes.length).toBeGreaterThan(0);
+      for (const note of notes) {
+        expect(note.contentText).toBe('');
+      }
+    });
+  });
+
+  describe('list queries: includeContentText opt-in', () => {
+    it('getNotesByFolder returns real contentText when includeContentText is true', async () => {
+      const notes = await repository.getNotesByFolder(null, undefined, undefined, {
+        includeContentText: true,
+      });
+      const note1 = notes.find((n) => n.id === testNote1Id);
+      expect(note1?.contentText).toBe('This is the first note content');
+    });
+
+    it('getNotesBySd returns real contentText when includeContentText is true', async () => {
+      const notes = await repository.getNotesBySd(testSdId, undefined, {
+        includeContentText: true,
+      });
+      const note1 = notes.find((n) => n.id === testNote1Id);
+      expect(note1?.contentText).toBe('This is the first note content');
+    });
+
+    it('getActiveNotes returns real contentText when includeContentText is true', async () => {
+      const notes = await repository.getActiveNotes({ includeContentText: true });
+      const note1 = notes.find((n) => n.id === testNote1Id);
+      expect(note1?.contentText).toBe('This is the first note content');
+    });
+
+    it('getRecentNotes returns real contentText when includeContentText is true', async () => {
+      const now = Date.now();
+      await repository.upsertNote({
+        id: '550e8400-e29b-41d4-a716-cc0000000003',
+        title: 'Recent Note With Text',
+        sdId: testSdId,
+        folderId: null,
+        created: now,
+        modified: now,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Recent preview',
+        contentText: 'Recent full content',
+      });
+      const notes = await repository.getRecentNotes({
+        days: 7,
+        limit: 50,
+        now,
+        includeContentText: true,
+      });
+      const note = notes.find((n) => n.id === '550e8400-e29b-41d4-a716-cc0000000003');
+      expect(note?.contentText).toBe('Recent full content');
+    });
+
+    it('getColdNotes returns real contentText when includeContentText is true', async () => {
+      const now = Date.now();
+      await repository.upsertNote({
+        id: '550e8400-e29b-41d4-a716-cc0000000004',
+        title: 'Cold Note With Text',
+        sdId: testSdId,
+        folderId: null,
+        created: now - 60 * 24 * 60 * 60 * 1000,
+        modified: now - 60 * 24 * 60 * 60 * 1000,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Cold preview',
+        contentText: 'Cold full content',
+      });
+      const notes = await repository.getColdNotes({
+        coldDays: 30,
+        limit: 50,
+        now,
+        includeContentText: true,
+      });
+      const note = notes.find((n) => n.id === '550e8400-e29b-41d4-a716-cc0000000004');
+      expect(note?.contentText).toBe('Cold full content');
+    });
   });
 });

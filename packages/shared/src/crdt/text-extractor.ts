@@ -16,7 +16,7 @@ import * as Y from 'yjs';
  * @param xmlText - The Y.XmlText to extract text from
  * @returns Plain text content without formatting
  */
-function extractPlainTextFromXmlText(xmlText: Y.XmlText): string {
+export function extractPlainTextFromXmlText(xmlText: Y.XmlText): string {
   const delta = xmlText.toDelta() as Array<{ insert?: string | object }>;
   return delta.map((op) => (typeof op.insert === 'string' ? op.insert : '')).join('');
 }

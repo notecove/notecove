@@ -502,11 +502,13 @@ export class APIClient {
     folderId?: string;
     limit?: number;
     offset?: number;
+    fields?: string;
   }): Promise<{ notes: unknown[] }> {
     const params = new URLSearchParams();
     if (options?.folderId) params.set('folderId', options.folderId);
     if (options?.limit !== undefined) params.set('limit', String(options.limit));
     if (options?.offset !== undefined) params.set('offset', String(options.offset));
+    if (options?.fields !== undefined) params.set('fields', options.fields);
 
     const query = params.toString();
     return this.request<{ notes: unknown[] }>('GET', query ? `/cli/notes?${query}` : '/cli/notes');

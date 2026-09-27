@@ -141,19 +141,25 @@ Exit code 1 if any operations failed, 0 if all succeeded.`;
 
 export const NOTE_LIST_FORMAT = `Returns: NoteSummary[]
 
+Default fields (contentText is deliberately omitted — use --fields to opt in,
+or note show <id> to load full content):
+
   id                  string   note ID — use this for note show, note edit, etc.
   title               string
   folderId            string
   sdId                string   storage directory ID
   contentPreview      string   first ~200 chars of body
-  contentText         string   always an empty string on this list path — use note show to get full content
   pinned              boolean
-  deleted             boolean  always false (deleted notes are never returned by list)
-  listPosition        string | null   fractional index for manual ordering
-  folderListPosition  string | null   fractional index for unified folder manual sort
-  headingsJson        string | null   JSON-serialized heading info for autocomplete
+  deleted             boolean
   created             number   unix ms timestamp
   modified            number   unix ms timestamp
+  listPosition        string|null   fractional index for manual ordering
+  folderListPosition  string|null   fractional index for unified folder manual sort
+
+--fields <list>: comma-separated field names to return instead of the default
+set. The only field not in the default set that can be requested is
+contentText (full plain-text body). headingsJson is never returned here —
+use note show <id>/headings for a clean, parsed heading list.
 
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
       Always paginate when exhaustively processing (e.g. bulk operations, audits).`;

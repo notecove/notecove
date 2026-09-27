@@ -187,19 +187,43 @@ describe('note list command', () => {
     expect(output).not.toMatch(/limit reached/i);
   });
 
-  it('should document the real NoteCache field set in --json-format output', async () => {
-    await listCommand.parseAsync(['node', 'test', '--json-format']);
+  it('should pass --fields through to the client call', async () => {
+    mockClient.listNotes!.mockResolvedValue({ notes: [] });
+
+    await listCommand.parseAsync(['node', 'test', '--fields', 'id,title,contentText']);
+
+    expect(mockClient.listNotes).toHaveBeenCalledWith({
+      folderId: undefined,
+      limit: 50,
+      offset: 0,
+      fields: 'id,title,contentText',
+    });
+  });
+
+  it('--json output only contains the fields the server returned', async () => {
+    const mockNotes = [{ id: 'note-1', title: 'Note 1', contentText: 'Full text' }];
+    mockClient.listNotes!.mockResolvedValue({ notes: mockNotes });
+
+    await listCommand.parseAsync(['node', 'test', '--fields', 'id,title,contentText', '--json']);
 
     const output = (consoleLogSpy.mock.calls as string[][])
       .map((args) => args.join(' '))
       .join('\n');
-    // note list --json prints a bare array (the notes are unwrapped from the
-    // { notes: [...] } HTTP envelope before printing) — not a wrapper object.
-    expect(output).toMatch(/Returns:\s*NoteSummary\[\]/);
-    for (const field of ['deleted', 'listPosition', 'folderListPosition', 'headingsJson']) {
-      expect(output).toMatch(new RegExp(field));
-    }
-    // contentText is always '' on this list path (excluded from the list-scope SQL query).
-    expect(output).toMatch(/contentText.*always (an )?empty/i);
+    const printed = JSON.parse(output) as Record<string, unknown>[];
+    expect(printed).toEqual(mockNotes);
+    expect(Object.keys(printed[0])).toEqual(['id', 'title', 'contentText']);
+  });
+
+  it('human-readable output degrades gracefully when --fields omits modified/contentPreview', async () => {
+    const mockNotes = [{ id: 'note-1', title: 'Note 1' }];
+    mockClient.listNotes!.mockResolvedValue({ notes: mockNotes });
+
+    await listCommand.parseAsync(['node', 'test', '--fields', 'id,title']);
+
+    const output = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    expect(output).not.toMatch(/Invalid Date/);
+    expect(output).toContain('Note 1');
   });
 });

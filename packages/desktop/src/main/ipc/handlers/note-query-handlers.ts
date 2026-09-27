@@ -13,7 +13,13 @@ import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { NoteMetadata } from '../types';
 import type { NoteCache, Database, UnifiedSearchResult } from '@notecove/shared';
-import { getShardedPath } from '@notecove/shared';
+import {
+  getShardedPath,
+  extractTextAndSnippet,
+  extractTitleFromFragment,
+  extractHeadingsFromFragment,
+  extractTextFromFragment,
+} from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 
 /**
@@ -306,55 +312,13 @@ function handleGetNoteInfo(ctx: HandlerContext) {
 
     const doc = crdtManager.getDocument(noteId);
 
-    const extractTextFromContent = (content: Y.XmlFragment): string => {
-      let text = '';
-      content.forEach((item) => {
-        if (item instanceof Y.XmlText) {
-          text += String(item.toString()) + '\n';
-        } else if (item instanceof Y.XmlElement) {
-          const extractText = (el: Y.XmlElement | Y.XmlText): string => {
-            if (el instanceof Y.XmlText) {
-              return String(el.toString());
-            }
-            let innerText = '';
-            el.forEach((child: unknown) => {
-              const childElement = child as Y.XmlElement | Y.XmlText;
-              innerText += extractText(childElement);
-            });
-            return innerText;
-          };
-          text += extractText(item) + '\n';
-        }
-      });
-      return text;
-    };
+    const extractTextFromContent = (content: Y.XmlFragment): string =>
+      extractTextFromFragment(content);
 
-    const countParagraphs = (content: Y.XmlFragment): number => {
-      let count = 0;
-      content.forEach((item) => {
-        if (item instanceof Y.XmlText) {
-          if (String(item.toString()).trim()) {
-            count++;
-          }
-        } else if (item instanceof Y.XmlElement) {
-          const extractText = (el: Y.XmlElement | Y.XmlText): string => {
-            if (el instanceof Y.XmlText) {
-              return String(el.toString());
-            }
-            let text = '';
-            el.forEach((child: unknown) => {
-              const childElement = child as Y.XmlElement | Y.XmlText;
-              text += extractText(childElement);
-            });
-            return text;
-          };
-          if (extractText(item).trim()) {
-            count++;
-          }
-        }
-      });
-      return count;
-    };
+    const countParagraphs = (content: Y.XmlFragment): number =>
+      extractTextFromFragment(content)
+        .split('\n')
+        .filter((line) => line.trim().length > 0).length;
 
     let contentText: string;
     let paragraphCount = 0;
@@ -606,32 +570,13 @@ function handleReloadFromCRDTLogs(ctx: HandlerContext) {
       // Update database cache with reloaded data
       const metadata = newDoc.getMetadata();
       const content = crdtManager.getDocument(noteId)?.getXmlFragment('content');
-      let contentText = '';
-      if (content) {
-        content.forEach((item) => {
-          if (item instanceof Y.XmlText) {
-            contentText += String(item.toString()) + '\n';
-          } else if (item instanceof Y.XmlElement) {
-            const extractText = (el: Y.XmlElement | Y.XmlText): string => {
-              if (el instanceof Y.XmlText) {
-                return String(el.toString());
-              }
-              let text = '';
-              el.forEach((child: unknown) => {
-                const childElement = child as Y.XmlElement | Y.XmlText;
-                text += extractText(childElement);
-              });
-              return text;
-            };
-            contentText += extractText(item) + '\n';
-          }
-        });
-      }
 
-      const lines = contentText.split('\n');
-      const title = lines[0]?.trim() ?? 'Untitled';
-      const contentAfterTitle = lines.slice(1).join('\n').trim();
-      const contentPreview = contentAfterTitle.substring(0, 200);
+      const { contentText, contentPreview } = content
+        ? extractTextAndSnippet(content, 200)
+        : { contentText: '', contentPreview: '' };
+      const title = content ? extractTitleFromFragment(content) : 'Untitled';
+      const headings = content ? extractHeadingsFromFragment(content) : [];
+      const headingsJson = headings.length > 0 ? JSON.stringify(headings) : null;
 
       console.log(`[ReloadFromCRDTLogs] Extracted title after reload: "${title}"`);
       console.log(
@@ -650,6 +595,7 @@ function handleReloadFromCRDTLogs(ctx: HandlerContext) {
         pinned: metadata.pinned,
         contentPreview,
         contentText,
+        headingsJson,
       });
 
       console.log(`[ReloadFromCRDTLogs] Successfully reloaded note ${noteId} from CRDT logs`);

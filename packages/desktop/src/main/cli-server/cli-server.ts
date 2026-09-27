@@ -48,6 +48,7 @@ import {
   MIN_UNIQUE_PREFIX_LENGTH,
 } from '@notecove/shared';
 import type { SmartFolderCache } from '../database/smart-folder-repository.js';
+import { resolveNoteListFields, projectNoteFields } from './note-list-fields.js';
 import type { SimilarNoteResult } from '../services/semantic-search';
 import {
   extractTextFromFragment,
@@ -3902,6 +3903,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       title?: string;
       limit?: string;
       offset?: string;
+      fields?: string;
     };
   }>('/cli/notes', async (request, reply) => {
     if (!handlerContext) {
@@ -3909,13 +3911,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    const { folderId, title, limit = '50', offset = '0' } = request.query;
+    const { folderId, title, limit = '50', offset = '0', fields } = request.query;
 
     // Require notes access
     if (!hasNotesAccess(request)) {
       reply.code(403).send({ error: 'Notes access not authorized' });
       return;
     }
+
+    const resolvedFields = resolveNoteListFields(fields);
+    if (resolvedFields.error) {
+      reply.code(400).send({ error: resolvedFields.error });
+      return;
+    }
+    const selectedFields = resolvedFields.fields!;
+    const includeContentText = selectedFields.includes('contentText');
 
     try {
       const { database } = handlerContext;
@@ -3927,9 +3937,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Get notes using repository method (automatically excludes tasks)
       let allNotes;
       if (folderId) {
-        allNotes = await noteRepo.getNotesByFolder(folderId);
+        allNotes = await noteRepo.getNotesByFolder(folderId, undefined, undefined, {
+          includeContentText,
+        });
       } else {
-        allNotes = await noteRepo.getActiveNotes();
+        allNotes = await noteRepo.getActiveNotes({ includeContentText });
       }
 
       // Filter by scope (SD and folder authorization)
@@ -3943,7 +3955,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Apply pagination
       const paginatedNotes = titleFilteredNotes.slice(offsetNum, offsetNum + limitNum);
 
-      return { notes: paginatedNotes };
+      return { notes: paginatedNotes.map((n) => projectNoteFields(n, selectedFields)) };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -3988,7 +4000,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const authorizedNotes = notes.filter((n) => isNoteAuthorized(request, n));
-      return { notes: authorizedNotes };
+      const defaultFields = resolveNoteListFields(undefined).fields!;
+      return { notes: authorizedNotes.map((n) => projectNoteFields(n, defaultFields)) };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -4076,7 +4089,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const authorizedNotes = notes.filter((n) => isNoteAuthorized(request, n));
       const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
-      return { notes: authorizedNotes, tasks: authorizedTasks };
+      const defaultFields = resolveNoteListFields(undefined).fields!;
+      return {
+        notes: authorizedNotes.map((n) => projectNoteFields(n, defaultFields)),
+        tasks: authorizedTasks,
+      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -4399,8 +4416,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         console.error(`Failed to load CRDT for note ${noteId}:`, err);
       }
 
+      // headingsJson is an internal DB cache field (doubly-JSON-encoded); callers
+      // who want headings should use GET /cli/notes/:noteId/headings instead.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { headingsJson: _headingsJson, ...noteWithoutHeadingsJson } = note;
+
       return {
-        ...note,
+        ...noteWithoutHeadingsJson,
         content,
         ...(contentJson !== undefined ? { contentJson } : {}),
         ...(historicalTs !== null ? { historicalAt: historicalTs } : {}),

@@ -77,6 +77,7 @@ import type { WindowConfig } from '../preload/api/window-api';
 import { is } from '@electron-toolkit/utils';
 import { ensureDefaultNote } from './note-init';
 import { discoverNewItems, discoverAllSDs } from './note-discovery';
+import { runHeadingsBackfill } from './headings-backfill';
 import { migrateSmartFolderTagNames } from './crdt/smart-folder-tag-migration';
 import { getWindowBackgroundColor } from './window-background-color';
 import { THEME_PRESETS } from '../renderer/src/themePresets';
@@ -1981,6 +1982,16 @@ void app.whenReady().then(async () => {
       // Run OCR backfill: enqueue any PDF attachments without sidecars for background extraction
       console.log('[Init] Running OCR startup backfill...');
       void ipcHandlers?.runOcrBackfill();
+
+      // Run one-time headings_json backfill: re-extract headings from CRDT for any
+      // note whose cache was poisoned by the pre-fix formatting-tag bug (fire-and-forget,
+      // gated on schema_version so it only does real work once — see headings-backfill.ts).
+      if (database && crdtManager) {
+        console.log('[Init] Running headings_json backfill...');
+        void runHeadingsBackfill(database, crdtManager).catch((err: unknown) => {
+          console.error('[Init] Headings backfill failed:', err);
+        });
+      }
 
       // Broadcast that all initial syncs are complete
       safeBroadcast('sync:all-initial-syncs-complete');

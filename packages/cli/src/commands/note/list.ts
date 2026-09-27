@@ -10,6 +10,7 @@ interface ListNoteOptions {
   offset?: number;
   json?: boolean;
   jsonFormat?: boolean;
+  fields?: string;
 }
 
 export function createListCommand() {
@@ -18,6 +19,10 @@ export function createListCommand() {
     .option('--folder <id>', 'Filter by folder ID')
     .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
     .option('--offset <n>', 'Offset for pagination', (val) => parseInt(val, 10), 0)
+    .option(
+      '--fields <list>',
+      'Comma-separated fields to return (default omits contentText; add it to include full note content)'
+    )
     .option('--json', 'Output as JSON')
     .option('--json-format', 'Describe the --json output schema and exit')
     .action(async (options: ListNoteOptions) => {
@@ -33,6 +38,7 @@ export function createListCommand() {
           folderId: options.folder,
           limit: options.limit,
           offset: options.offset,
+          fields: options.fields,
         })) as { notes: NoteCache[] };
 
         const notes = result.notes;
@@ -50,15 +56,18 @@ export function createListCommand() {
         console.log(chalk.bold(`\nNotes (${notes.length}):\n`));
 
         for (const note of notes) {
-          const id = chalk.cyan(note.id);
-          const modified = new Date(note.modified).toLocaleDateString();
+          const id = chalk.cyan(note.id ?? '');
+          const modified =
+            note.modified !== undefined
+              ? ` ${chalk.gray(`(${new Date(note.modified).toLocaleDateString()})`)}`
+              : '';
           const preview = note.contentPreview
             ? chalk.dim(
                 ` - ${note.contentPreview.substring(0, 60)}${note.contentPreview.length > 60 ? '...' : ''}`
               )
             : '';
 
-          console.log(`${id} ${chalk.bold(note.title)} ${chalk.gray(`(${modified})`)}${preview}`);
+          console.log(`${id} ${chalk.bold(note.title ?? '')}${modified}${preview}`);
         }
         console.log();
 

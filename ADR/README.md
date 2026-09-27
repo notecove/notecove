@@ -48,14 +48,15 @@ ADR/
 
 ### Integration
 
-| Document                                                               | Description                                                                                                                                           | Status | Tags                                                                |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------- |
-| [ipc-protocol.md](./integration/ipc-protocol.md)                       | Inter-process communication protocol between Electron main and renderer processes                                                                     | Active | ipc, electron, protocol, communication                              |
-| [cli-ipc-architecture.md](./integration/cli-ipc-architecture.md)       | CLI↔Desktop communication via HTTP-over-Unix-socket: instance registry, discovery, auth                                                               | Active | cli, ipc, unix-socket, instance-registry                            |
-| [temporal-insight-engine.md](./integration/temporal-insight-engine.md) | Temporal Insight Engine Phase 1+2: hot/cold SQL analytics via `modified` timestamp, CLI commands, daily-skill integration                             | Active | cli, temporal, analytics, sql, llm, daily-skill                     |
-| [event-system.md](./integration/event-system.md)                       | Event system: EventBus, SSE streaming endpoint, ring-buffer replay, CLI/MCP access patterns                                                           | Active | events, sse, event-bus, ring-buffer, mcp, cli                       |
-| [event-naming-convention.md](./integration/event-naming-convention.md) | Naming convention: colon-syntax for broadcastToAll (renderer IPC), dot-syntax for emitLocalEvent (EventBus/SSE)                                       | Active | ipc, events, naming, convention, broadcastToAll, renderer           |
-| [activity-log.md](./integration/activity-log.md)                       | Per-device persistent event log: EventLogSink, EventLogRepository, retention, UI modal, CLI surface; naming disambiguation vs sync-layer activity log | Active | activity-log, event-log, event-bus, sqlite, desktop, cli, retention |
+| Document                                                                       | Description                                                                                                                                                      | Status | Tags                                                                |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------- |
+| [ipc-protocol.md](./integration/ipc-protocol.md)                               | Inter-process communication protocol between Electron main and renderer processes                                                                                | Active | ipc, electron, protocol, communication                              |
+| [cli-ipc-architecture.md](./integration/cli-ipc-architecture.md)               | CLI↔Desktop communication via HTTP-over-Unix-socket: instance registry, discovery, auth                                                                          | Active | cli, ipc, unix-socket, instance-registry                            |
+| [temporal-insight-engine.md](./integration/temporal-insight-engine.md)         | Temporal Insight Engine Phase 1+2: hot/cold SQL analytics via `modified` timestamp, CLI commands, daily-skill integration                                        | Active | cli, temporal, analytics, sql, llm, daily-skill                     |
+| [event-system.md](./integration/event-system.md)                               | Event system: EventBus, SSE streaming endpoint, ring-buffer replay, CLI/MCP access patterns                                                                      | Active | events, sse, event-bus, ring-buffer, mcp, cli                       |
+| [event-naming-convention.md](./integration/event-naming-convention.md)         | Naming convention: colon-syntax for broadcastToAll (renderer IPC), dot-syntax for emitLocalEvent (EventBus/SSE)                                                  | Active | ipc, events, naming, convention, broadcastToAll, renderer           |
+| [activity-log.md](./integration/activity-log.md)                               | Per-device persistent event log: EventLogSink, EventLogRepository, retention, UI modal, CLI surface; naming disambiguation vs sync-layer activity log            | Active | activity-log, event-log, event-bus, sqlite, desktop, cli, retention |
+| [cli-json-output-conventions.md](./integration/cli-json-output-conventions.md) | CLI `--json` output rules: `--json-format` docs must change with the response shape; expensive/internal fields are opt-in via `--fields`, never default or faked | Active | cli, json, json-format, fields, api-client, cli-server              |
 
 ### Testing
 
@@ -108,6 +109,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | CLI↔Desktop communication or instance discovery                                                    | `integration/cli-ipc-architecture.md`                                                                      |
 | Event system, SSE stream, or EventBus                                                              | `integration/event-system.md`                                                                              |
 | Adding a `broadcastToAll` or `emitLocalEvent` call                                                 | `integration/event-naming-convention.md`                                                                   |
+| Adding or changing a CLI `--json` output shape or a `--fields`-style flag                          | `integration/cli-json-output-conventions.md`                                                               |
 | Database schema or iOS/Desktop migrations                                                          | `architecture/ios-desktop-schema-alignment.md`                                                             |
 | Emoji shortcodes or autocomplete                                                                   | `architecture/emoji-system.md`                                                                             |
 | Task CRDT structure or task metadata fields                                                        | `storage/task-crdt-structure.md`                                                                           |
@@ -174,6 +176,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-09-26: Added `integration/cli-json-output-conventions.md` (`--json-format` docs must change with the response shape; expensive/internal fields opt-in via `--fields`, never default or faked)
 - 2026-05-19: Added `architecture/headless-disconnected-mode.md` (headless Electron daemon for Linux VM, SSH sync link protocol, event streaming for near-real-time Mac→VM sync, `notecove open` forwarding, setup UX)
 - 2026-05-14: Added `architecture/agent-legibility.md` (website machine-readability for LLMs/AI agents: llms.txt, JSON-LD, semantic HTML, sitemap)
 - 2026-05-01: Added `storage/peer-received-updates.md` (peer-received updates pattern: MPC holding area in `peer_pending_updates` DB, schema, cleanup mechanism, write invariant exception)
