@@ -188,6 +188,35 @@ describe('note create command', () => {
     });
   });
 
+  it('should pass title when --title flag is used', async () => {
+    const mockNote = {
+      id: 'new-note-titled',
+      title: 'My Explicit Title',
+      folderId: null,
+      created: Date.now(),
+      modified: Date.now(),
+    };
+
+    mockClient.createNote!.mockResolvedValue(mockNote);
+
+    await createCommand.parseAsync([
+      'node',
+      'test',
+      '--title',
+      'My Explicit Title',
+      '--content',
+      'Some body text',
+    ]);
+
+    expect(mockClient.createNote).toHaveBeenCalledWith({
+      folderId: null,
+      sdId: undefined,
+      content: 'Some body text',
+      contentFormat: 'markdown',
+      title: 'My Explicit Title',
+    });
+  });
+
   it('should output JSON when --json flag is used', async () => {
     const mockNote = {
       id: 'new-note-json',

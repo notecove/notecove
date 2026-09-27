@@ -27,8 +27,14 @@ export function createEditCommand() {
     .argument('<id>', 'Note ID (full or prefix)')
     .option('--title <title>', 'New title')
     .option('--folder <id>', 'Move to folder (use empty string for root)')
-    .option('--content <text>', 'Replace content')
-    .option('--content-file <path>', 'Replace content from file')
+    .option(
+      '--content <text>',
+      'New content (merged via diff, preserving comment anchors; use --replace to overwrite outright)'
+    )
+    .option(
+      '--content-file <path>',
+      'New content from file (merged via diff, preserving comment anchors; use --replace to overwrite outright)'
+    )
     .option('--append <text>', 'Append content')
     .option('--append-file <path>', 'Append content from file')
     .option(

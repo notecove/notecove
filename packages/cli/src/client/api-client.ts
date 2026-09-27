@@ -525,6 +525,7 @@ export class APIClient {
   }
 
   async createNote(params: {
+    title?: string;
     folderId?: string | null;
     sdId?: string;
     content?: string;

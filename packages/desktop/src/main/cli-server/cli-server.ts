@@ -4804,6 +4804,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   assertMutatingEndpointInRegistry('POST', '/cli/notes');
   fastify.post<{
     Body: {
+      title?: string;
       folderId?: string | null;
       sdId?: string;
       content?: string;
@@ -4816,6 +4817,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const {
+      title,
       folderId = null,
       sdId: requestedSdId,
       content,
@@ -5010,6 +5012,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           note.title = extractedTitle || 'Untitled';
           await noteRepo.upsertNote(note);
           await syncNoteIndexes(database, noteId, fullText);
+        }
+
+        // An explicit --title always wins over the title derived from content.
+        if (title !== undefined) {
+          note.title = title;
+          await noteRepo.upsertNote(note);
         }
 
         // CRITICAL: Ensure CRDT changes are persisted before unloading

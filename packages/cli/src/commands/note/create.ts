@@ -8,6 +8,7 @@ import { NOTE_CREATE_FORMAT } from '../../utils/json-format.js';
 type ContentFormat = 'text' | 'markdown' | 'json';
 
 interface CreateNoteOptions {
+  title?: string;
   folder?: string;
   sd?: string;
   content?: string;
@@ -18,7 +19,10 @@ interface CreateNoteOptions {
 
 export function createCreateCommand() {
   return new Command('create')
-    .description('Create a new note (title is derived from first line of content)')
+    .description(
+      'Create a new note (title defaults to the first line of content; use --title to override)'
+    )
+    .option('--title <title>', 'Note title (overrides the title derived from content)')
     .option('--folder <id>', 'Folder ID')
     .option(
       '--sd <id>',
@@ -75,6 +79,7 @@ export function createCreateCommand() {
           sdId: options.sd,
           content,
           contentFormat,
+          title: options.title,
         })) as NoteCache;
 
         if (options.json) {

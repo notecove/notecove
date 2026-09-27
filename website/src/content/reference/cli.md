@@ -35,8 +35,9 @@ notecove init --global --profile <id> --project <slug> --notes
 
 ```bash
 # Create
-notecove note create "Title"
-notecove note create "Title" --folder "Work"
+notecove note create --title "Title"
+notecove note create --title "Title" --folder "Work"
+notecove note create --content "# Title\n\nBody text"
 
 # List
 notecove note list
