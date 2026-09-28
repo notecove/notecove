@@ -137,7 +137,7 @@
     "@jest/globals": "^30.4.1",
     "@playwright/test": "^1.60.0",
     "@swc/core": "^1.15.33",
-    "@testing-library/jest-dom": "^6.1.5",
+    "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.1.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/jest": "^30.0.0",
