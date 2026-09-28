@@ -79,7 +79,7 @@ export const SortBuilder: React.FC<SortBuilderProps> = ({ value, onChange }) => 
             labelId="sort-field-label"
             label="Sort by"
             value={value.field}
-            onChange={(e) => handleFieldChange(e.target.value as SortField)}
+            onChange={(e) => handleFieldChange(e.target.value)}
             native
           >
             {SORT_FIELDS.map((f) => (

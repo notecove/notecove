@@ -74,7 +74,7 @@ const SettingSlider: React.FC<SettingSliderProps> = ({
         step={step}
         disabled={disabled}
         onChange={(_e, newValue) => {
-          onChange(newValue as number);
+          onChange(newValue);
         }}
         marks={marks ?? false}
         valueLabelDisplay="auto"

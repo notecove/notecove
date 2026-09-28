@@ -552,7 +552,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
               <Slider
                 value={selectedUpdateIndex}
                 onChange={(_e, v) => {
-                  setSelectedUpdateIndex(v as number);
+                  setSelectedUpdateIndex(v);
                 }}
                 min={0}
                 max={session.updates.length - 1}

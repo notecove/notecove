@@ -105,7 +105,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
   };
 
   const handleFontFamilyChange = (event: SelectChangeEvent<BodyFontFamily>) => {
-    void setFontFamily(event.target.value as BodyFontFamily);
+    void setFontFamily(event.target.value);
   };
 
   const handleStrikethroughToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,7 +152,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
   };
 
   const handleNumberFormatChange = (event: SelectChangeEvent<NumberFormat>) => {
-    void setNumberFormat(event.target.value as NumberFormat);
+    void setNumberFormat(event.target.value);
   };
 
   return (

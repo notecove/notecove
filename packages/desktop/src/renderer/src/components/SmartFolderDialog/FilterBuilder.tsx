@@ -21,6 +21,7 @@ import {
   Radio,
   RadioGroup,
   Select,
+  type SelectChangeEvent,
   TextField,
   Typography,
 } from '@mui/material';
@@ -613,7 +614,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
                 labelId="min-priority-label"
                 label="Min priority"
                 value={taskConfig.minPriority ?? ''}
-                onChange={(e) => {
+                onChange={(e: SelectChangeEvent<number | ''>) => {
                   const val = e.target.value === '' ? null : Number(e.target.value);
                   updateTaskFilter({ minPriority: val });
                 }}
@@ -632,7 +633,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
                 labelId="max-priority-label"
                 label="Max priority"
                 value={taskConfig.maxPriority ?? ''}
-                onChange={(e) => {
+                onChange={(e: SelectChangeEvent<number | ''>) => {
                   const val = e.target.value === '' ? null : Number(e.target.value);
                   updateTaskFilter({ maxPriority: val });
                 }}

@@ -764,7 +764,7 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
           <Select
             value={paperSize}
             onChange={(e) => {
-              handlePaperSizeChange(e.target.value as PaperSize);
+              handlePaperSizeChange(e.target.value);
             }}
             size="small"
             inputProps={{ 'data-testid': 'paper-size-select' }}
