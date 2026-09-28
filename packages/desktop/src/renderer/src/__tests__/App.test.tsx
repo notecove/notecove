@@ -1323,6 +1323,13 @@ describe('App', () => {
         expect(screen.queryByTestId('tiptap-editor')).toBeInTheDocument();
       });
 
+      // Wait for the initial "all-notes" folder load to settle before clearing
+      // mocks, otherwise its (unrelated) note.list call can land after the
+      // clear below and be misattributed to the permanent-delete handling.
+      await waitFor(() => {
+        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+      });
+
       // Clear previous calls to track what happens after permanent delete
       mockElectronAPI.note.list.mockClear();
 
