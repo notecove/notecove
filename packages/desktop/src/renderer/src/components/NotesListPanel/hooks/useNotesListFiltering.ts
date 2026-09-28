@@ -99,13 +99,22 @@ export function useNotesListFiltering({
   }, [searchQuery]);
 
   // Per-folder preference persistence
+  // Tracks the in-flight preferences load "generation" so a slow load can't
+  // clobber a view/sort/date filter the user already changed while it was
+  // pending (e.g. appState.get() resolving after a manual setViewFilter call).
+  const prefsLoadTokenRef = useRef(0);
+
   // Load preferences when folder changes
   useEffect(() => {
     if (!selectedFolderId) return;
+    const token = ++prefsLoadTokenRef.current;
     const key = `folder-prefs:${selectedFolderId}`;
     void (async () => {
       try {
         const saved = await window.electronAPI.appState.get(key);
+        // A manual filter change happened while this load was in flight — the
+        // user's choice wins, so drop this now-stale result.
+        if (prefsLoadTokenRef.current !== token) return;
         if (saved) {
           const prefs = JSON.parse(saved) as {
             sortOption?: SortOption;
@@ -130,6 +139,8 @@ export function useNotesListFiltering({
   // Save preferences when they change
   const saveFolderPrefs = useCallback(
     (sort: SortOption, view: ViewFilter, date: DateFilter) => {
+      // A manual change supersedes any preferences load still in flight.
+      prefsLoadTokenRef.current++;
       if (!selectedFolderId) return;
       const key = `folder-prefs:${selectedFolderId}`;
       const prefs = { sortOption: sort, viewFilter: view, dateFilter: date };

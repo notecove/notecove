@@ -310,6 +310,9 @@ export const WebLink = Link.extend({
       },
       // Auto-link when pasting URLs
       linkOnPaste: true,
+      // New in tiptap 3.31: auto-converts typed/pasted Markdown link syntax into a link.
+      // Disabled to preserve existing behavior — NoteCove has its own Markdown handling.
+      markdownLinks: false,
       // Don't open on click - we handle click events ourselves
       openOnClick: false,
       // HTML attributes for the link element

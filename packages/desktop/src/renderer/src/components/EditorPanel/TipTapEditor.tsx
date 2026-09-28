@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import type { Editor } from '@tiptap/core';
+import type { EditorProps } from '@tiptap/pm/view';
 import {
   Box,
   useTheme,
@@ -247,6 +248,29 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   const isApplyingRemoteUpdateRef = useRef(false);
   // Cache the active SD for synchronous access in transformPasted
   const activeSdIdRef = useRef<string | null>(null);
+  // Keep the latest onDOIDetected callback in a ref so editorProps (used by
+  // useEditor's compareOptions/setOptions equality check) doesn't need to
+  // depend on it directly — the parent recreates this callback on every
+  // render, which would otherwise make editorProps unstable on every render.
+  const onDOIDetectedRef = useRef(onDOIDetected);
+  useEffect(() => {
+    onDOIDetectedRef.current = onDOIDetected;
+  }, [onDOIDetected]);
+  // Same pattern for the callbacks captured by extensionCallbacks below —
+  // extensionCallbacks feeds into the memoized `extensions` array, which
+  // useEditor's compareOptions also checks by reference (element-wise). If
+  // onNavigateToNote/onCommentClick were used directly, a parent passing a
+  // fresh inline callback on every render would force extensions to be
+  // rebuilt with brand-new instances every render, triggering the same
+  // spurious setOptions()/Yjs-transaction cascade described above.
+  const onNavigateToNoteRef = useRef(onNavigateToNote);
+  useEffect(() => {
+    onNavigateToNoteRef.current = onNavigateToNote;
+  }, [onNavigateToNote]);
+  const onCommentClickRef = useRef(onCommentClick);
+  useEffect(() => {
+    onCommentClickRef.current = onCommentClick;
+  }, [onCommentClick]);
 
   // Note: Link popover states are owned by useEditorLinkPopovers
 
@@ -408,8 +432,8 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       onLinkClick: (linkNoteId: string, headingId?: string) => {
         // Single click: Navigate to note in same window
         console.log('[InterNoteLink] Single click on note:', linkNoteId, 'heading:', headingId);
-        if (onNavigateToNote) {
-          onNavigateToNote(linkNoteId, headingId);
+        if (onNavigateToNoteRef.current) {
+          onNavigateToNoteRef.current(linkNoteId, headingId);
         }
       },
       onLinkDoubleClick: (linkNoteId: string, headingId?: string) => {
@@ -429,7 +453,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           });
       },
       onCommentClick: (threadId: string) => {
-        onCommentClick?.(threadId);
+        onCommentClickRef.current?.(threadId);
       },
       getCurrentNoteId: () => noteIdRef.current,
       onEmojiPickerOpen: (range?: { from: number; to: number }) => {
@@ -513,7 +537,10 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       getItemType: () => itemType,
       getItemId: () => noteIdRef.current,
     }),
-    [onNavigateToNote, onCommentClick, noteId, itemType]
+    // onNavigateToNote/onCommentClick intentionally excluded — read via refs
+    // above so this object (and the `extensions` array derived from it) stays
+    // referentially stable across renders where only those callbacks changed.
+    [noteId, itemType]
   );
 
   // Get configured extensions using the callbacks
@@ -522,15 +549,13 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     [yDoc, extensionCallbacks, showCitekeyDecoration]
   );
 
-  const editor = useEditor({
-    extensions,
-    // Don't set initial content - let Yjs/Collaboration handle it from loaded state
-    // Setting content here causes onUpdate to fire before note loads
-    // Disable editing while loading or if readOnly
-    editable: !readOnly && !isLoading,
-    // TipTap 3: EditorToolbar uses useEditorState hook for efficient selective re-rendering
-    // No need for shouldRerenderOnTransaction since toolbar state is tracked via useEditorState
-    editorProps: {
+  // Stabilize editorProps across renders. useEditor's on-render effect calls
+  // setOptions()/view.setProps() whenever this object's reference changes, which
+  // cascades into the y-tiptap sync plugin re-pushing the ProseMirror doc into Yjs
+  // and firing a spurious tracked transaction — wiping the redo stack right after
+  // an undo. Keeping this reference stable unless its real inputs change avoids that.
+  const editorProps = useMemo<EditorProps>(
+    () => ({
       attributes: {
         class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-2xl mx-auto focus:outline-none',
         spellcheck: spellcheckEnabled ? 'true' : 'false',
@@ -573,11 +598,11 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         }
 
         // Detect DOIs in pasted plain text (bare or doi.org URL form)
-        if (onDOIDetected) {
+        if (onDOIDetectedRef.current) {
           const pastedText = clipboardData.getData('text/plain').trim();
           const doi = extractDOIFromText(pastedText);
           if (doi) {
-            onDOIDetected(doi);
+            onDOIDetectedRef.current(doi);
           }
         }
 
@@ -829,7 +854,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
             if (hasChanges) {
               // Use ProseMirror's Fragment.from to create a new fragment
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const Fragment = (node.content as any).constructor;
+              const Fragment = node.content.constructor as any;
 
               const newFragment = Fragment.fromArray(newContent) as typeof node.content;
               return node.copy(newFragment);
@@ -855,7 +880,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         if (hasChanges) {
           // Use ProseMirror's Fragment.from to create a new fragment
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const Fragment = (slice.content as any).constructor;
+          const Fragment = slice.content.constructor as any;
 
           const newFragment = Fragment.fromArray(newContent) as typeof slice.content;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -901,9 +926,18 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           return false; // Let other handlers process
         },
       },
-    },
-    // Track content changes for title extraction and heading updates
-    onUpdate: ({ editor }) => {
+    }),
+    // onDOIDetected is intentionally excluded — it's read via onDOIDetectedRef
+    // so this object's reference stays stable even when the parent passes a
+    // new callback instance on every render (see onDOIDetectedRef above).
+    [spellcheckEnabled]
+  );
+
+  // Track content changes for title extraction and heading updates.
+  // Stabilized via useCallback so useEditor's on-render effect doesn't see a
+  // changed `onUpdate` reference on every render (see editorProps comment above).
+  const handleEditorUpdate = useCallback(
+    ({ editor }: { editor: Editor }) => {
       // Don't extract while loading a note or applying a remote Y.Doc patch —
       // the editor state may be transiently empty during patch application,
       // which would produce a spurious "Untitled" title save.
@@ -981,17 +1015,35 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         }, 1000);
       }
     },
+    [onHeadingsChange, readOnly, onTitleChange, onDOIDetected]
+  );
+
+  // Track selection changes for enabling comment button.
+  // Stabilized via useCallback for the same reason as handleEditorUpdate above.
+  const handleEditorSelectionUpdate = useCallback(({ editor }: { editor: Editor }) => {
+    const { from, to, empty } = editor.state.selection;
+    if (DEBUG_SELECTION) {
+      console.log(
+        '[TipTapEditor] onSelectionUpdate. Selection:',
+        `from=${from}, to=${to}, empty=${empty}`
+      );
+    }
+    setHasTextSelection(!empty);
+  }, []);
+
+  const editor = useEditor({
+    extensions,
+    // Don't set initial content - let Yjs/Collaboration handle it from loaded state
+    // Setting content here causes onUpdate to fire before note loads
+    // Disable editing while loading or if readOnly
+    editable: !readOnly && !isLoading,
+    // TipTap 3: EditorToolbar uses useEditorState hook for efficient selective re-rendering
+    // No need for shouldRerenderOnTransaction since toolbar state is tracked via useEditorState
+    editorProps,
+    // Track content changes for title extraction and heading updates
+    onUpdate: handleEditorUpdate,
     // Track selection changes for enabling comment button
-    onSelectionUpdate: ({ editor }) => {
-      const { from, to, empty } = editor.state.selection;
-      if (DEBUG_SELECTION) {
-        console.log(
-          '[TipTapEditor] onSelectionUpdate. Selection:',
-          `from=${from}, to=${to}, empty=${empty}`
-        );
-      }
-      setHasTextSelection(!empty);
-    },
+    onSelectionUpdate: handleEditorSelectionUpdate,
   });
 
   // Create refs and state objects for useNoteSync

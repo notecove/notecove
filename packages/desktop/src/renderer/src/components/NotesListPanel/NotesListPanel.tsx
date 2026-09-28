@@ -85,6 +85,43 @@ interface NotesListPanelProps {
   onOpenAdvancedSearch?: () => void;
 }
 
+// Unified item descriptor for the virtual list. Exactly one "view" is active
+// at any time; this memo selects which items to show and tags them so the
+// render loop can dispatch to the right component.
+export type VEntry =
+  | { k: 'note'; note: Note; idx: number }
+  | { k: 'task'; task: TaskCache; idx: number }
+  | { k: 'mixed-note'; note: Note; midx: number }
+  | { k: 'mixed-task'; task: TaskCache; midx: number }
+  | { k: 'smart-note'; item: SmartFolderItemData; sidx: number }
+  | { k: 'smart-task'; item: SmartFolderItemData; sidx: number };
+
+/**
+ * Stable per-item key for the virtualizer, keyed by item id rather than array
+ * index. Without this, @tanstack/react-virtual defaults to index-based keys,
+ * so when two items swap order (e.g. their `modified` timestamps settle a few
+ * ms apart right after creation) React sees the index-keyed rows as changed
+ * identity and fully unmounts+remounts them — which can race with in-flight
+ * pointer events (e.g. Playwright's click actionability check re-probing a
+ * detached DOM node) and cause a click to be dispatched twice.
+ */
+export function getVirtualEntryKey(entry: VEntry | undefined, index: number): string | number {
+  if (!entry) return index;
+  switch (entry.k) {
+    case 'note':
+    case 'mixed-note':
+      return `note-${entry.note.id}`;
+    case 'task':
+    case 'mixed-task':
+      return `task-${entry.task.id}`;
+    case 'smart-note':
+    case 'smart-task':
+      return `${entry.k}-${entry.item.id}`;
+    default:
+      return index;
+  }
+}
+
 export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   selectedNoteId,
   onNoteSelect,
@@ -1052,17 +1089,6 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Scroll container ref — passed to useVirtualizer + useAutoScrollOnDrag
   const listContainerRef = useRef<HTMLDivElement>(null);
 
-  // Unified item descriptor for the virtual list. Exactly one "view" is active
-  // at any time; this memo selects which items to show and tags them so the
-  // render loop can dispatch to the right component.
-  type VEntry =
-    | { k: 'note'; note: Note; idx: number }
-    | { k: 'task'; task: TaskCache; idx: number }
-    | { k: 'mixed-note'; note: Note; midx: number }
-    | { k: 'mixed-task'; task: TaskCache; midx: number }
-    | { k: 'smart-note'; item: SmartFolderItemData; sidx: number }
-    | { k: 'smart-task'; item: SmartFolderItemData; sidx: number };
-
   const virtualEntries = useMemo((): VEntry[] => {
     if (isSmartFolderView) {
       if (smartFolderLoading || displayedSmartFolderItems.length === 0) return [];
@@ -1115,6 +1141,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   const virtualizer = useVirtualizer({
     count: virtualEntries.length,
     getScrollElement: () => listContainerRef.current,
+    getItemKey: (index) => getVirtualEntryKey(virtualEntries[index], index),
     estimateSize: () => 90,
     overscan: 5,
     // Provide a large initial rect so items render before the ResizeObserver
