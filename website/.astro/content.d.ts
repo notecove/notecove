@@ -96,6 +96,10 @@ declare module 'astro:content' {
 		entry: DataEntryMap[C][string],
 	): Promise<RenderResult>;
 
+	export function render<C extends keyof LiveContentConfig['collections']>(
+		entry: import('astro').LiveDataEntry<LiveLoaderDataType<C>>,
+	): Promise<RenderResult>;
+
 	export function reference<
 		C extends
 			| keyof DataEntryMap
@@ -138,6 +142,7 @@ declare module 'astro:content' {
   data: InferEntrySchema<"blog">;
   rendered?: RenderedContent;
   filePath?: string;
+  digest?: string | number;
 }>;
 "changelog": Record<string, {
   id: string;
@@ -146,6 +151,7 @@ declare module 'astro:content' {
   data: InferEntrySchema<"changelog">;
   rendered?: RenderedContent;
   filePath?: string;
+  digest?: string | number;
 }>;
 "explanation": Record<string, {
   id: string;
@@ -154,6 +160,7 @@ declare module 'astro:content' {
   data: InferEntrySchema<"explanation">;
   rendered?: RenderedContent;
   filePath?: string;
+  digest?: string | number;
 }>;
 "features": Record<string, {
   id: string;
@@ -162,6 +169,7 @@ declare module 'astro:content' {
   data: InferEntrySchema<"features">;
   rendered?: RenderedContent;
   filePath?: string;
+  digest?: string | number;
 }>;
 "howto": Record<string, {
   id: string;
@@ -170,6 +178,7 @@ declare module 'astro:content' {
   data: InferEntrySchema<"howto">;
   rendered?: RenderedContent;
   filePath?: string;
+  digest?: string | number;
 }>;
 "reference": Record<string, {
   id: string;
@@ -178,6 +187,7 @@ declare module 'astro:content' {
   data: InferEntrySchema<"reference">;
   rendered?: RenderedContent;
   filePath?: string;
+  digest?: string | number;
 }>;
 "tutorials": Record<string, {
   id: string;
@@ -186,6 +196,7 @@ declare module 'astro:content' {
   data: InferEntrySchema<"tutorials">;
   rendered?: RenderedContent;
   filePath?: string;
+  digest?: string | number;
 }>;
 
 	};
