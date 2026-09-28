@@ -58,7 +58,7 @@ export function VideoPropertiesDialog({
             }}
             fullWidth
             helperText="Display name for this video attachment"
-            inputProps={{ 'aria-label': 'Filename' }}
+            slotProps={{ htmlInput: { 'aria-label': 'Filename' } }}
           />
           {attrs.duration !== null && (
             <TextField
@@ -67,7 +67,7 @@ export function VideoPropertiesDialog({
               value={`${Math.round(attrs.duration)}s`}
               fullWidth
               disabled
-              inputProps={{ 'aria-label': 'Duration' }}
+              slotProps={{ htmlInput: { 'aria-label': 'Duration' } }}
             />
           )}
         </Box>

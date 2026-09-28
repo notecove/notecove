@@ -42,7 +42,14 @@ export function DidYouKnowDialog({
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth aria-label="Did you know?">
       <DialogTitle>
-        <Typography variant="overline" display="block" color="text.secondary" lineHeight={1.2}>
+        <Typography
+          variant="overline"
+          sx={{
+            display: 'block',
+            color: 'text.secondary',
+            lineHeight: 1.2,
+          }}
+        >
           Did you know?
         </Typography>
         <Typography variant="h6" component="div">

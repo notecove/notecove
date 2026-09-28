@@ -9,7 +9,7 @@ import type { JSX } from 'react';
 import { Box, Typography, Button, CircularProgress, Chip, Divider } from '@mui/material';
 import { EmojiText } from '../EmojiText/EmojiText';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import BlockIcon from '@mui/icons-material/Block';
 import type { TaskCache } from '../../types/electron';
 
@@ -107,7 +107,12 @@ export function TaskLinkPreviewCard({
         {isLoading ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 2 }}>
             <CircularProgress size={20} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Loading task...
             </Typography>
           </Box>
@@ -148,7 +153,13 @@ export function TaskLinkPreviewCard({
                 />
               )}
               {task.childCount > 0 && (
-                <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'center' }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                    alignSelf: 'center',
+                  }}
+                >
                   {task.childCount} subtask{task.childCount !== 1 ? 's' : ''}
                 </Typography>
               )}
@@ -176,8 +187,8 @@ export function TaskLinkPreviewCard({
                 <Divider sx={{ my: 1 }} />
                 <Typography
                   variant="body2"
-                  color="text.secondary"
                   sx={{
+                    color: 'text.secondary',
                     display: '-webkit-box',
                     WebkitLineClamp: 3,
                     WebkitBoxOrient: 'vertical',

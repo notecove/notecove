@@ -127,11 +127,22 @@ const DedupConfirmDialog: React.FC<DedupConfirmDialogProps> = ({
                     {ref.title || `@${ref.citekey}`}
                   </Typography>
                   {meta && (
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                        display: 'block',
+                      }}
+                    >
                       {meta}
                     </Typography>
                   )}
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     Modified: {new Date(ref.modified).toLocaleString()}
                   </Typography>
                 </Box>
@@ -180,7 +191,13 @@ const ReferenceDetail: React.FC<ReferenceDetailProps> = ({
         <IconButton size="small" onClick={onBack} aria-label="Back to list">
           <BackIcon fontSize="small" />
         </IconButton>
-        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            flex: 1,
+          }}
+        >
           Back to list
         </Typography>
         <Tooltip title="Delete reference">
@@ -214,27 +231,53 @@ const ReferenceDetail: React.FC<ReferenceDetailProps> = ({
       />
 
       {authors.length > 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            mb: 0.5,
+          }}
+        >
           {authors.join(', ')}
         </Typography>
       )}
 
       {(reference.year != null || reference.journal) && (
-        <Typography variant="body2" color="text.secondary" fontStyle="italic" sx={{ mb: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            fontStyle: 'italic',
+            mb: 1,
+          }}
+        >
           {[reference.journal, reference.year != null ? String(reference.year) : null]
             .filter(Boolean)
             .join(' · ')}
         </Typography>
       )}
 
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          display: 'block',
+          mb: 1,
+        }}
+      >
         Modified: {new Date(reference.modified).toLocaleString()}
       </Typography>
 
       {reference.abstract && (
         <>
           <Divider sx={{ my: 1.5 }} />
-          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              lineHeight: 1.6,
+            }}
+          >
             {reference.abstract}
           </Typography>
         </>
@@ -341,7 +384,14 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
           <Box sx={{ flex: 1 }}>
             Reference Library
             {references.length > 0 && (
-              <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+              <Typography
+                component="span"
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                  ml: 1,
+                }}
+              >
                 {references.length} reference{references.length !== 1 ? 's' : ''}
               </Typography>
             )}
@@ -382,12 +432,14 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   autoFocus
-                  InputProps={{
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <SearchIcon fontSize="small" color="action" />
-                      </InputAdornment>
-                    ),
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchIcon fontSize="small" color="action" />
+                        </InputAdornment>
+                      ),
+                    },
                   }}
                 />
               </Box>
@@ -402,7 +454,12 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
                     p: 4,
                   }}
                 >
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {references.length === 0
                       ? 'No references in this storage directory.'
                       : 'No matches for your search.'}
@@ -429,8 +486,8 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
                           <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Typography
                               variant="body2"
-                              fontWeight={500}
                               sx={{
+                                fontWeight: 500,
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap',
@@ -441,8 +498,10 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
                             {meta && (
                               <Typography
                                 variant="caption"
-                                color="text.secondary"
-                                sx={{ display: 'block' }}
+                                sx={{
+                                  color: 'text.secondary',
+                                  display: 'block',
+                                }}
                               >
                                 {meta}
                               </Typography>

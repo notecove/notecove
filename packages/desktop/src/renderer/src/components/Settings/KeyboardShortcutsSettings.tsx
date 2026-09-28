@@ -104,7 +104,13 @@ const SHORTCUT_CATEGORIES: ShortcutCategory[] = [
 export const KeyboardShortcutsSettings: React.FC = () => {
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         Keyboard shortcuts available in NoteCove.
       </Typography>
       {SHORTCUT_CATEGORIES.map(({ category, shortcuts }) => (

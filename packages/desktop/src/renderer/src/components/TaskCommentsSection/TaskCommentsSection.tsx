@@ -172,7 +172,13 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
 
   return (
     <Box sx={{ mt: 3 }}>
-      <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+      <Typography
+        variant="subtitle2"
+        gutterBottom
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         Discussion ({threads.length})
       </Typography>
 
@@ -200,7 +206,14 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
 
       {/* Comment threads */}
       {threads.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            textAlign: 'center',
+            py: 2,
+          }}
+        >
           No comments yet. Start the discussion!
         </Typography>
       ) : (
@@ -342,10 +355,20 @@ function CommentThread({
         }}
       >
         <Box>
-          <Typography variant="body2" fontWeight={600}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontWeight: 600,
+            }}
+          >
             {thread.authorName}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {formatDate(thread.created)}
           </Typography>
         </Box>
@@ -442,10 +465,20 @@ function CommentThread({
             <Box sx={{ pl: 2, pr: 1.5, pb: 1 }}>
               {thread.replies.map((reply) => (
                 <Box key={reply.id} sx={{ py: 1, borderTop: 1, borderColor: 'divider' }}>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontWeight: 600,
+                    }}
+                  >
                     {reply.authorName}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {formatDate(reply.created)}
                   </Typography>
                   <Box sx={{ mt: 0.5 }}>

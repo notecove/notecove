@@ -84,18 +84,39 @@ export const AttachmentSettings: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="h6" mb={2}>
+      <Typography
+        variant="h6"
+        sx={{
+          mb: 2,
+        }}
+      >
         Attachments
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" mb={3}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 3,
+        }}
+      >
         Configure file size limits for attachments. These apply to documents, archives, and other
         file types you embed in notes.
       </Typography>
 
-      <Stack spacing={3} maxWidth={340}>
+      <Stack
+        spacing={3}
+        sx={{
+          maxWidth: 340,
+        }}
+      >
         <Box>
-          <Typography variant="subtitle2" mb={1}>
+          <Typography
+            variant="subtitle2"
+            sx={{
+              mb: 1,
+            }}
+          >
             Warning threshold
           </Typography>
           <TextField
@@ -103,23 +124,42 @@ export const AttachmentSettings: React.FC = () => {
             size="small"
             value={warnMB}
             onChange={(e) => void handleWarnChange(e as React.ChangeEvent<HTMLInputElement>)}
-            inputProps={{ min: 1, max: 999 }}
-            InputProps={{
-              endAdornment: (
-                <Typography variant="body2" color="text.secondary">
-                  MB
-                </Typography>
-              ),
+            slotProps={{
+              htmlInput: { min: 1, max: 999 },
+              input: {
+                endAdornment: (
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
+                    MB
+                  </Typography>
+                ),
+              },
             }}
             sx={{ width: 140 }}
           />
-          <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mt: 0.5,
+            }}
+          >
             Show a warning when a file exceeds this size. Default: {DEFAULT_WARN_MB} MB.
           </Typography>
         </Box>
 
         <Box>
-          <Typography variant="subtitle2" mb={1}>
+          <Typography
+            variant="subtitle2"
+            sx={{
+              mb: 1,
+            }}
+          >
             Maximum file size
           </Typography>
           <TextField
@@ -127,17 +167,31 @@ export const AttachmentSettings: React.FC = () => {
             size="small"
             value={maxMB}
             onChange={(e) => void handleMaxChange(e as React.ChangeEvent<HTMLInputElement>)}
-            inputProps={{ min: 1 }}
-            InputProps={{
-              endAdornment: (
-                <Typography variant="body2" color="text.secondary">
-                  MB
-                </Typography>
-              ),
+            slotProps={{
+              htmlInput: { min: 1 },
+              input: {
+                endAdornment: (
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
+                    MB
+                  </Typography>
+                ),
+              },
             }}
             sx={{ width: 140 }}
           />
-          <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mt: 0.5,
+            }}
+          >
             Files larger than this limit will be rejected. Default: {DEFAULT_MAX_MB} MB.
           </Typography>
         </Box>

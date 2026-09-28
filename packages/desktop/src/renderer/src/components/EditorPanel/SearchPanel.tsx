@@ -270,12 +270,20 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
           fullWidth
           sx={{ flex: 1 }}
           inputRef={inputRef}
-          InputProps={{
-            endAdornment: searchTerm && (
-              <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
-                {totalMatches > 0 ? `${currentMatch}/${totalMatches}` : 'No matches'}
-              </Typography>
-            ),
+          slotProps={{
+            input: {
+              endAdornment: searchTerm && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                    mr: 1,
+                  }}
+                >
+                  {totalMatches > 0 ? `${currentMatch}/${totalMatches}` : 'No matches'}
+                </Typography>
+              ),
+            },
           }}
         />
 

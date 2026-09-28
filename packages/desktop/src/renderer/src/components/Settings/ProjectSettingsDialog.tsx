@@ -28,8 +28,8 @@ export const ProjectSettingsDialog: React.FC<ProjectSettingsDialogProps> = ({
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
-        sx: { height: '600px' },
+      slotProps={{
+        paper: { sx: { height: '600px' } },
       }}
     >
       <DialogContent>

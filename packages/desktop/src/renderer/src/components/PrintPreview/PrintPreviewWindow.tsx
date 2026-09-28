@@ -788,18 +788,20 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
               }
             }}
             size="small"
-            inputProps={{
-              min: 0,
-              max: marginMax,
-              step: paperSize === 'letter' ? 0.1 : 1,
-              'data-testid': 'margin-input',
-            }}
-            InputProps={{
-              endAdornment: (
-                <InputAdornment position="end">
-                  <span data-testid="margin-unit">{marginUnit}</span>
-                </InputAdornment>
-              ),
+            slotProps={{
+              htmlInput: {
+                min: 0,
+                max: marginMax,
+                step: paperSize === 'letter' ? 0.1 : 1,
+                'data-testid': 'margin-input',
+              },
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <span data-testid="margin-unit">{marginUnit}</span>
+                  </InputAdornment>
+                ),
+              },
             }}
             sx={{ width: 120 }}
           />

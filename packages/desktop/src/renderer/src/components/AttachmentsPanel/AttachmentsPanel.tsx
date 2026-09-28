@@ -144,7 +144,12 @@ export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({ noteId, sdId
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CollectionsIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
-          <Typography variant="subtitle2" fontWeight={600}>
+          <Typography
+            variant="subtitle2"
+            sx={{
+              fontWeight: 600,
+            }}
+          >
             Attachments
           </Typography>
           {!loading && attachments.length > 0 && (
@@ -182,7 +187,12 @@ export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({ noteId, sdId
         ) : attachments.length === 0 ? (
           <Box sx={{ p: 3, textAlign: 'center' }}>
             <CollectionsIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               No attachments for this note.
             </Typography>
           </Box>
@@ -206,13 +216,22 @@ export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({ noteId, sdId
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography
                     variant="body2"
-                    fontWeight={500}
-                    sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                     title={attachment.filename}
+                    sx={{
+                      fontWeight: 500,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
                   >
                     {attachment.filename}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {formatBytes(attachment.size)}
                   </Typography>
                 </Box>

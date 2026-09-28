@@ -294,7 +294,13 @@ export function ImageLightbox(): React.JSX.Element | null {
             }}
           />
         ) : (
-          <Typography color="error.main">Failed to load image</Typography>
+          <Typography
+            sx={{
+              color: 'error.main',
+            }}
+          >
+            Failed to load image
+          </Typography>
         )}
 
         {/* Image counter */}

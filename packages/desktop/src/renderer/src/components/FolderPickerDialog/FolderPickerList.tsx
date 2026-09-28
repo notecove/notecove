@@ -154,7 +154,7 @@ export const FolderPickerList: React.FC<FolderPickerListProps> = ({
               <FolderIcon fontSize="small" />
             )}
           </ListItemIcon>
-          <ListItemText primary={folder.name} primaryTypographyProps={{ variant: 'body2' }} />
+          <ListItemText primary={folder.name} slotProps={{ primary: { variant: 'body2' } }} />
         </ListItemButton>
         {hasChildFolders && (
           <Collapse in={isExpanded} timeout="auto" unmountOnExit>
@@ -183,7 +183,7 @@ export const FolderPickerList: React.FC<FolderPickerListProps> = ({
         </ListItemIcon>
         <ListItemText
           primary="All Notes (No Folder)"
-          primaryTypographyProps={{ variant: 'body2' }}
+          slotProps={{ primary: { variant: 'body2' } }}
         />
       </ListItemButton>
     );
@@ -222,7 +222,12 @@ export const FolderPickerList: React.FC<FolderPickerListProps> = ({
                   </ListItemIcon>
                   <ListItemText
                     primary={
-                      <Typography variant="body2" fontWeight="bold">
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 'bold',
+                        }}
+                      >
                         {sd.sdName}
                       </Typography>
                     }

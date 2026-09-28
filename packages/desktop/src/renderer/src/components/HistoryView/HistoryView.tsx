@@ -239,7 +239,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           History — {noteTitle}
         </Typography>
         {stats && (
-          <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              mr: 1,
+            }}
+          >
             {stats.totalSessions} sessions · {stats.totalUpdates} updates · {stats.instanceCount}{' '}
             {stats.instanceCount === 1 ? 'device' : 'devices'}
           </Typography>
@@ -297,10 +303,22 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   flexShrink: 0,
                 }}
               >
-                <Typography variant="caption" color="primary.main" display="block" fontWeight={600}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'primary.main',
+                    display: 'block',
+                    fontWeight: 600,
+                  }}
+                >
                   Compare mode
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Marked {format(compareAnchor.timestamp, 'h:mm:ss.SSS a')}. Navigate to another
                   point and click &quot;Diff with…&quot;.
                 </Typography>
@@ -318,7 +336,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <Box sx={{ flex: 1, overflow: 'auto' }}>
               {sessions.length === 0 && !error ? (
                 <Box sx={{ p: 3, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     No history available
                   </Typography>
                 </Box>
@@ -396,7 +419,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   justifyContent: 'center',
                 }}
               >
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Select a session to preview
                 </Typography>
               </Box>

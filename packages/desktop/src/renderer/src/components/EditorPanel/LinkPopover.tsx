@@ -220,17 +220,19 @@ export const LinkPopover: React.FC<LinkPopoverProps> = ({
                   py: 0.5,
                 },
               }}
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton size="small" onClick={handleSaveEdit} aria-label="Save link">
-                      <CheckIcon fontSize="small" color="success" />
-                    </IconButton>
-                    <IconButton size="small" onClick={handleCancelEdit} aria-label="Cancel edit">
-                      <CloseIcon fontSize="small" />
-                    </IconButton>
-                  </InputAdornment>
-                ),
+              slotProps={{
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton size="small" onClick={handleSaveEdit} aria-label="Save link">
+                        <CheckIcon fontSize="small" color="success" />
+                      </IconButton>
+                      <IconButton size="small" onClick={handleCancelEdit} aria-label="Cancel edit">
+                        <CloseIcon fontSize="small" />
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
               }}
             />
           </>

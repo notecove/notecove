@@ -81,7 +81,13 @@ export const MentionPopover: React.FC<MentionPopoverProps> = ({
     >
       <Stack spacing={2}>
         {/* User info section */}
-        <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{
+            alignItems: 'center',
+          }}
+        >
           <Avatar
             sx={{
               width: 40,
@@ -107,8 +113,8 @@ export const MentionPopover: React.FC<MentionPopoverProps> = ({
             </Typography>
             <Typography
               variant="body2"
-              color="text.secondary"
               sx={{
+                color: 'text.secondary',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',

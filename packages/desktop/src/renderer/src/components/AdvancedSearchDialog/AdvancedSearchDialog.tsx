@@ -275,11 +275,13 @@ export function AdvancedSearchDialog({
         onClose={onClose}
         maxWidth="md"
         fullWidth
-        PaperProps={{
-          sx: {
-            maxHeight: '85vh',
-            display: 'flex',
-            flexDirection: 'column',
+        slotProps={{
+          paper: {
+            sx: {
+              maxHeight: '85vh',
+              display: 'flex',
+              flexDirection: 'column',
+            },
           },
         }}
       >
@@ -329,12 +331,14 @@ export function AdvancedSearchDialog({
                   onChange={(e) => handleTextSearchChange(e.target.value)}
                   size="small"
                   autoFocus
-                  InputProps={{
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <SearchIcon sx={{ color: 'text.secondary' }} />
-                      </InputAdornment>
-                    ),
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchIcon sx={{ color: 'text.secondary' }} />
+                        </InputAdornment>
+                      ),
+                    },
                   }}
                 />
                 <Tooltip
@@ -381,8 +385,11 @@ export function AdvancedSearchDialog({
                 ) : results.length === 0 ? (
                   <Typography
                     variant="body2"
-                    color="text.secondary"
-                    sx={{ py: 2, textAlign: 'center' }}
+                    sx={{
+                      color: 'text.secondary',
+                      py: 2,
+                      textAlign: 'center',
+                    }}
                   >
                     No results match the current filters
                   </Typography>
@@ -412,9 +419,11 @@ export function AdvancedSearchDialog({
                         </ListItemIcon>
                         <ListItemText
                           primary={item.title || 'Untitled'}
-                          primaryTypographyProps={{
-                            noWrap: true,
-                            fontSize: '0.875rem',
+                          slotProps={{
+                            primary: {
+                              noWrap: true,
+                              sx: { fontSize: '0.875rem' },
+                            },
                           }}
                         />
                         {item.item_type === 'task' && item.slug_prefix && (

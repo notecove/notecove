@@ -133,12 +133,14 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
       </ListItemIcon>
       <ListItemText
         primary={folder.name}
-        primaryTypographyProps={{
-          variant: 'body2',
-          sx: {
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+        slotProps={{
+          primary: {
+            variant: 'body2',
+            sx: {
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            },
           },
         }}
       />

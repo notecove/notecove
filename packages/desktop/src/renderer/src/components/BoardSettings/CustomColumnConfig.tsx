@@ -156,7 +156,13 @@ export function CustomColumnConfig({ columns, onChange, states, types }: CustomC
 
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         Add columns with custom filters. Tasks appear in the first matching column.
       </Typography>
 
@@ -216,11 +222,21 @@ export function CustomColumnConfig({ columns, onChange, states, types }: CustomC
                   }
                   secondary={
                     column.filter ? (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: 'text.secondary',
+                        }}
+                      >
                         Filter active
                       </Typography>
                     ) : (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: 'text.secondary',
+                        }}
+                      >
                         No filter (matches all)
                       </Typography>
                     )
@@ -241,7 +257,14 @@ export function CustomColumnConfig({ columns, onChange, states, types }: CustomC
           ))}
         </List>
       ) : (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontStyle: 'italic' }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            mb: 2,
+            fontStyle: 'italic',
+          }}
+        >
           No columns configured. Add at least one column.
         </Typography>
       )}

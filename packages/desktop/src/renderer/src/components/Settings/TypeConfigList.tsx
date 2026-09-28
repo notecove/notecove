@@ -189,7 +189,13 @@ export const TypeConfigList: React.FC<TypeConfigListProps> = ({
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" p={2}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          p: 2,
+        }}
+      >
         <CircularProgress size={24} />
       </Box>
     );
@@ -222,7 +228,12 @@ export const TypeConfigList: React.FC<TypeConfigListProps> = ({
               {getIconForType(type.icon)}
             </Box>
             <ListItemText primary={<Typography variant="body1">{type.name}</Typography>} />
-            <Box display="flex" gap={0.5}>
+            <Box
+              sx={{
+                display: 'flex',
+                gap: 0.5,
+              }}
+            >
               <IconButton
                 size="small"
                 onClick={() => {
@@ -291,10 +302,22 @@ export const TypeConfigList: React.FC<TypeConfigListProps> = ({
             />
 
             <Box>
-              <Typography variant="body2" color="text.secondary" mb={1}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                  mb: 1,
+                }}
+              >
                 Icon
               </Typography>
-              <Box display="flex" flexWrap="wrap" gap={1}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 1,
+                }}
+              >
                 {TYPE_ICONS.map((iconDef) => (
                   <Box
                     key={iconDef.value}
@@ -359,7 +382,13 @@ export const TypeConfigList: React.FC<TypeConfigListProps> = ({
         <DialogTitle>Delete Type?</DialogTitle>
         <DialogContent>
           <Typography>Are you sure you want to delete &quot;{typeToDelete?.name}&quot;?</Typography>
-          <Typography color="text.secondary" variant="body2" sx={{ mt: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mt: 1,
+            }}
+          >
             Tasks using this type will need to be updated.
           </Typography>
         </DialogContent>

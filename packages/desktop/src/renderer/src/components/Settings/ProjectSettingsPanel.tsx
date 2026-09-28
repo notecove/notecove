@@ -152,7 +152,14 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
 
   if (loading && !project) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight={200}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          minHeight: 200,
+        }}
+      >
         <CircularProgress />
       </Box>
     );
@@ -172,7 +179,13 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
   return (
     <Box>
       {/* Header */}
-      <Box display="flex" alignItems="center" mb={2}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          mb: 2,
+        }}
+      >
         <IconButton onClick={onClose} sx={{ mr: 1 }} aria-label="Back">
           <ArrowBackIcon />
         </IconButton>
@@ -243,7 +256,13 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
         />
 
         <Box>
-          <Typography variant="body2" color="text.secondary" mb={0.5}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mb: 0.5,
+            }}
+          >
             Default Folder
           </Typography>
           <Button
@@ -257,14 +276,26 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
             sx={{ textTransform: 'none', justifyContent: 'flex-start', width: '100%' }}
           >
             {loadingFolders ? (
-              <Box display="flex" alignItems="center" gap={1}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1,
+                }}
+              >
                 <CircularProgress size={14} />
                 Loading…
               </Box>
             ) : defaultFolderId ? (
               (folders.find((f) => f.id === defaultFolderId)?.name ?? 'Unknown folder')
             ) : (
-              <Typography component="span" color="text.secondary" variant="body2">
+              <Typography
+                component="span"
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 None
               </Typography>
             )}
@@ -284,7 +315,12 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
         </Box>
 
         {hasChanges && (
-          <Box display="flex" justifyContent="flex-end">
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+            }}
+          >
             <Button
               variant="contained"
               onClick={() => {
@@ -302,11 +338,27 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
       <Divider sx={{ my: 3 }} />
 
       {/* States Configuration */}
-      <Box mb={3}>
-        <Typography variant="subtitle1" fontWeight="bold" mb={2}>
+      <Box
+        sx={{
+          mb: 3,
+        }}
+      >
+        <Typography
+          variant="subtitle1"
+          sx={{
+            fontWeight: 'bold',
+            mb: 2,
+          }}
+        >
           Workflow States
         </Typography>
-        <Typography variant="body2" color="text.secondary" mb={2}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            mb: 2,
+          }}
+        >
           Define the states tasks can be in (e.g., Open, In Progress, Done). Terminal states
           indicate completion.
         </Typography>
@@ -323,11 +375,27 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
       <Divider sx={{ my: 3 }} />
 
       {/* Types Configuration */}
-      <Box mb={3}>
-        <Typography variant="subtitle1" fontWeight="bold" mb={2}>
+      <Box
+        sx={{
+          mb: 3,
+        }}
+      >
+        <Typography
+          variant="subtitle1"
+          sx={{
+            fontWeight: 'bold',
+            mb: 2,
+          }}
+        >
           Task Types
         </Typography>
-        <Typography variant="body2" color="text.secondary" mb={2}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            mb: 2,
+          }}
+        >
           Define task types to categorize tasks (e.g., Bug, Feature, Chore).
         </Typography>
         <TypeConfigList
@@ -344,10 +412,22 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
 
       {/* Task Fields Configuration */}
       <Box>
-        <Typography variant="subtitle1" fontWeight="bold" mb={2}>
+        <Typography
+          variant="subtitle1"
+          sx={{
+            fontWeight: 'bold',
+            mb: 2,
+          }}
+        >
           Task Fields
         </Typography>
-        <Typography variant="body2" color="text.secondary" mb={2}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            mb: 2,
+          }}
+        >
           Choose which fields are visible in task lists and cards for this project.
         </Typography>
         <Box sx={{ display: 'flex', flexDirection: 'column' }}>

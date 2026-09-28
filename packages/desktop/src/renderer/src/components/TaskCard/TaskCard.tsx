@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { Box, Typography, Chip, Tooltip } from '@mui/material';
-import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { CardTagChips } from '../CardTagChips';
 import {
@@ -324,8 +324,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           />
           <Typography
             variant="caption"
-            color="text.secondary"
             sx={{
+              color: 'text.secondary',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',

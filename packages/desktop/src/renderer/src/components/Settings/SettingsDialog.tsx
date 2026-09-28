@@ -278,13 +278,13 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       maxWidth="md"
       fullWidth
       aria-labelledby="settings-dialog-title"
-      PaperProps={{
-        sx: { height: '600px' },
-      }}
-      TransitionProps={{
-        // Attach/re-measure after the dialog's enter animation completes so that
-        // layout is stable and the scroller has its real clientWidth in Electron.
-        onEntered: attachScrollListeners,
+      slotProps={{
+        paper: { sx: { height: '600px' } },
+        transition: {
+          // Attach/re-measure after the dialog's enter animation completes so that
+          // layout is stable and the scroller has its real clientWidth in Electron.
+          onEntered: attachScrollListeners,
+        },
       }}
     >
       <DialogTitle id="settings-dialog-title">

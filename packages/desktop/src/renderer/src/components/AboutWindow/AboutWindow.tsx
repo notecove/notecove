@@ -79,7 +79,13 @@ export const AboutWindow: React.FC = () => {
         NoteCove
       </Typography>
 
-      <Typography variant="body1" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography
+        variant="body1"
+        sx={{
+          color: 'text.secondary',
+          mb: 1,
+        }}
+      >
         Version {appInfo?.version ?? '...'}
       </Typography>
 
@@ -97,17 +103,35 @@ export const AboutWindow: React.FC = () => {
       )}
 
       {appInfo?.commit && appInfo.buildDate && (
-        <Typography variant="caption" color="text.disabled" sx={{ mb: 2, fontFamily: 'monospace' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.disabled',
+            mb: 2,
+            fontFamily: 'monospace',
+          }}
+        >
           Build {appInfo.commit} · {appInfo.buildDate}
         </Typography>
       )}
 
       {appInfo?.profileName && (
         <Box sx={{ mb: 1 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Profile: {appInfo.profileName}
           </Typography>
-          <Typography variant="caption" color="text.disabled" sx={{ fontFamily: 'monospace' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.disabled',
+              fontFamily: 'monospace',
+            }}
+          >
             {toCompact(appInfo.profileId)}
           </Typography>
         </Box>
@@ -115,17 +139,33 @@ export const AboutWindow: React.FC = () => {
 
       {appInfo?.instanceId && (
         <Box sx={{ mb: 2 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Instance
           </Typography>
-          <Typography variant="caption" color="text.disabled" sx={{ fontFamily: 'monospace' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.disabled',
+              fontFamily: 'monospace',
+            }}
+          >
             {toCompact(appInfo.instanceId)}
           </Typography>
         </Box>
       )}
 
       <Box sx={{ mt: 3 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           © 2026 Drew Csillag. All rights reserved.
         </Typography>
       </Box>

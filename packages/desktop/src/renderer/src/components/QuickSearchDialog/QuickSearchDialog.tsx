@@ -269,13 +269,15 @@ export function QuickSearchDialog({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
-        sx: {
-          position: 'fixed',
-          top: '15%',
-          m: 0,
-          maxHeight: '60vh',
-          borderRadius: 2,
+      slotProps={{
+        paper: {
+          sx: {
+            position: 'fixed',
+            top: '15%',
+            m: 0,
+            maxHeight: '60vh',
+            borderRadius: 2,
+          },
         },
       }}
     >
@@ -290,12 +292,14 @@ export function QuickSearchDialog({
           variant="outlined"
           size="small"
           autoFocus
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon sx={{ color: 'text.secondary' }} />
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon sx={{ color: 'text.secondary' }} />
+                </InputAdornment>
+              ),
+            },
           }}
           sx={{
             '& .MuiOutlinedInput-root': {
@@ -343,9 +347,11 @@ export function QuickSearchDialog({
                   </ListItemIcon>
                   <ListItemText
                     primary={item.title || 'Untitled'}
-                    primaryTypographyProps={{
-                      noWrap: true,
-                      fontSize: '0.875rem',
+                    slotProps={{
+                      primary: {
+                        noWrap: true,
+                        sx: { fontSize: '0.875rem' },
+                      },
                     }}
                   />
                   {item.type === 'task' && item.result && item.result.type === 'task' && (
@@ -371,7 +377,12 @@ export function QuickSearchDialog({
 
       {items.length === 0 && query.trim() && (
         <Box sx={{ p: 3, textAlign: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             No results found
           </Typography>
         </Box>

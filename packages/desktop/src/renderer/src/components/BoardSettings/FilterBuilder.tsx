@@ -371,7 +371,7 @@ export function FilterBuilder({ filter, onChange, states, types, tags }: FilterB
                   checked={filterState.blockerFilter?.includes(option.value) ?? false}
                   onChange={() => handleToggleBlockerFilter(option.value)}
                   size="small"
-                  inputProps={{ 'aria-label': option.label }}
+                  slotProps={{ input: { 'aria-label': option.label } }}
                 />
               }
               label={<Typography variant="body2">{option.label}</Typography>}
@@ -440,7 +440,13 @@ export function FilterBuilder({ filter, onChange, states, types, tags }: FilterB
 
       {/* Summary */}
       {!hasAnyFilter && (
-        <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            fontStyle: 'italic',
+          }}
+        >
           No filter set - column will match all tasks.
         </Typography>
       )}

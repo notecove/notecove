@@ -9,7 +9,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, Typography, IconButton, Tooltip, Skeleton } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import LabelIcon from '@mui/icons-material/Label';
 import LinkIcon from '@mui/icons-material/Link';
 import { isAllowedRichProvider } from './utils/providerEmbed';
@@ -294,7 +294,12 @@ export const RichEmbed: React.FC<RichEmbedProps> = ({
             borderColor: 'divider',
           }}
         >
-          <Typography variant="caption" color="text.secondary">
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {providerName}
           </Typography>
         </Box>

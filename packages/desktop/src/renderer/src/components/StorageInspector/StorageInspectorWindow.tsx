@@ -513,7 +513,12 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
         }}
       >
         <CircularProgress />
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           Loading storage directory...
         </Typography>
       </Box>
@@ -664,21 +669,36 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
                 justifyContent: 'center',
               }}
             >
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Select a file from the tree to view its contents
               </Typography>
             </Box>
           ) : selectedNode.type === 'directory' ? (
             <Box sx={{ p: 2 }}>
               <Typography variant="subtitle2">{selectedNode.name}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Directory with {selectedNode.children?.length ?? 0} items
               </Typography>
             </Box>
           ) : fileLoading ? (
             <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
               <CircularProgress size={20} />
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Loading file...
               </Typography>
             </Box>
@@ -723,12 +743,23 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
                     </Tooltip>
                   )}
                 </Box>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography
+                  variant="caption"
+                  component="div"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Type: {fileData.type} | Size: {formatBytes(fileData.size)} | Modified:{' '}
                   {new Date(fileData.modified).toLocaleString()}
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     Path: {selectedNode.path}
                   </Typography>
                   <Tooltip title={copiedPath ? 'Copied!' : 'Copy full path'}>

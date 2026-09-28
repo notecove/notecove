@@ -60,24 +60,44 @@ function formatStorageScope(storage: StorageAccess): React.ReactNode {
   switch (storage.mode) {
     case 'none':
       return (
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           No notes access
         </Typography>
       );
     case 'all':
       return (
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           All notes
         </Typography>
       );
     case 'sd-scoped':
       return (
         <Box>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             SD-scoped
           </Typography>
           {storage.allowedSdIds && storage.allowedSdIds.length > 0 && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               SDs: {storage.allowedSdIds.join(', ')}
             </Typography>
           )}
@@ -86,16 +106,33 @@ function formatStorageScope(storage: StorageAccess): React.ReactNode {
     case 'folder-scoped':
       return (
         <Box>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Folder-scoped
           </Typography>
           {storage.allowedSdIds && storage.allowedSdIds.length > 0 && (
-            <Typography variant="caption" color="text.secondary" display="block">
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                display: 'block',
+              }}
+            >
               SDs: {storage.allowedSdIds.join(', ')}
             </Typography>
           )}
           {storage.folderAccess && (
-            <Typography variant="caption" color="text.secondary" display="block">
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                display: 'block',
+              }}
+            >
               Folders:{' '}
               {storage.folderAccess.mode === 'all'
                 ? 'All'
@@ -114,13 +151,25 @@ function ScopeDisplay({ scope }: { scope: CLIAccessScope }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Box>
-        <Typography variant="caption" color="text.secondary" fontWeight={600}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            fontWeight: 600,
+          }}
+        >
           Projects
         </Typography>
         {formatProjectScope(scope.projects)}
       </Box>
       <Box>
-        <Typography variant="caption" color="text.secondary" fontWeight={600}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            fontWeight: 600,
+          }}
+        >
           Notes
         </Typography>
         {formatStorageScope(scope.storage)}
@@ -206,7 +255,13 @@ export function CLIAuthSettings(): React.ReactElement {
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" p={3}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          p: 3,
+        }}
+      >
         <CircularProgress size={24} />
       </Box>
     );
@@ -224,7 +279,12 @@ export function CLIAuthSettings(): React.ReactElement {
       </Alert>
 
       {authorizations.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           No CLI authorization keys have been issued. Use{' '}
           <Typography component="code" variant="body2" sx={{ fontFamily: 'monospace' }}>
             notecove init
@@ -233,7 +293,14 @@ export function CLIAuthSettings(): React.ReactElement {
         </Typography>
       ) : (
         <>
-          <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              mb: 2,
+            }}
+          >
             <Typography variant="subtitle1">Active Keys ({authorizations.length})</Typography>
             <Button
               variant="outlined"
@@ -247,12 +314,18 @@ export function CLIAuthSettings(): React.ReactElement {
 
           {authorizations.map((auth) => (
             <Paper key={auth.cwd} variant="outlined" sx={{ p: 2, mb: 2 }}>
-              <Box display="flex" justifyContent="space-between" alignItems="flex-start">
+              <Box
+                sx={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                }}
+              >
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography
                     variant="body1"
-                    fontWeight={600}
                     sx={{
+                      fontWeight: 600,
                       fontFamily: 'monospace',
                       fontSize: '0.85rem',
                       wordBreak: 'break-all',
@@ -262,9 +335,11 @@ export function CLIAuthSettings(): React.ReactElement {
                   </Typography>
                   <Typography
                     variant="caption"
-                    color="text.secondary"
-                    display="block"
-                    sx={{ mb: 1 }}
+                    sx={{
+                      color: 'text.secondary',
+                      display: 'block',
+                      mb: 1,
+                    }}
                   >
                     Created {formatDate(auth.createdAt)}
                   </Typography>
@@ -272,7 +347,13 @@ export function CLIAuthSettings(): React.ReactElement {
                   <ScopeDisplay scope={auth.scope} />
 
                   <Box sx={{ mt: 1 }}>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                        fontWeight: 600,
+                      }}
+                    >
                       Secret
                     </Typography>
                     <SecretDisplay secret={auth.sharedSecret} />

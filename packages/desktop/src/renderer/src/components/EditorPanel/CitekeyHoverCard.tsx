@@ -49,13 +49,27 @@ export function CitekeyHoverCard({ data }: CitekeyHoverCardProps): React.JSX.Ele
       }}
     >
       {/* Title */}
-      <Typography variant="body2" fontWeight={600} sx={{ lineHeight: 1.3, mb: 0.5 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 600,
+          lineHeight: 1.3,
+          mb: 0.5,
+        }}
+      >
         {data.title || `@${data.citekey}`}
       </Typography>
 
       {/* Authors + year */}
       {(authorsText || data.year != null) && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            mb: 0.5,
+          }}
+        >
           {authorsText}
           {authorsText && data.year != null
             ? ` (${data.year})`
@@ -69,9 +83,12 @@ export function CitekeyHoverCard({ data }: CitekeyHoverCardProps): React.JSX.Ele
       {data.journal && (
         <Typography
           variant="caption"
-          color="text.secondary"
-          fontStyle="italic"
-          sx={{ display: 'block', mb: 0.5 }}
+          sx={{
+            color: 'text.secondary',
+            fontStyle: 'italic',
+            display: 'block',
+            mb: 0.5,
+          }}
         >
           {data.journal}
         </Typography>
@@ -81,7 +98,13 @@ export function CitekeyHoverCard({ data }: CitekeyHoverCardProps): React.JSX.Ele
       {hasAbstract && (
         <>
           <Divider sx={{ my: 0.75 }} />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+            }}
+          >
             {displayAbstract}
             {needsTruncation && (
               <Link

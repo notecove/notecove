@@ -120,25 +120,27 @@ export const TextAndUrlInputPopover: React.FC<TextAndUrlInputPopoverProps> = ({
               py: 0.5,
             },
           }}
-          InputProps={{
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  onClick={handleSubmit}
-                  aria-label="Save link"
-                  disabled={!text.trim() || !url.trim()}
-                >
-                  <CheckIcon
-                    fontSize="small"
-                    color={text.trim() && url.trim() ? 'success' : 'disabled'}
-                  />
-                </IconButton>
-                <IconButton size="small" onClick={onCancel} aria-label="Cancel">
-                  <CloseIcon fontSize="small" />
-                </IconButton>
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    onClick={handleSubmit}
+                    aria-label="Save link"
+                    disabled={!text.trim() || !url.trim()}
+                  >
+                    <CheckIcon
+                      fontSize="small"
+                      color={text.trim() && url.trim() ? 'success' : 'disabled'}
+                    />
+                  </IconButton>
+                  <IconButton size="small" onClick={onCancel} aria-label="Cancel">
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+                </InputAdornment>
+              ),
+            },
           }}
         />
       </Box>

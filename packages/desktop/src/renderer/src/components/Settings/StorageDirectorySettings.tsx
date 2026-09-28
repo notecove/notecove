@@ -315,7 +315,14 @@ export const StorageDirectorySettings: React.FC = () => {
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" minHeight={200}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          minHeight: 200,
+        }}
+      >
         <CircularProgress />
       </Box>
     );
@@ -323,7 +330,14 @@ export const StorageDirectorySettings: React.FC = () => {
 
   return (
     <Box>
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          mb: 2,
+        }}
+      >
         <Typography variant="h6">Storage Spaces</Typography>
         <Button
           variant="contained"
@@ -348,7 +362,13 @@ export const StorageDirectorySettings: React.FC = () => {
         </Alert>
       )}
 
-      <Typography variant="body2" color="text.secondary" mb={2}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         Storage Spaces are dedicated folders on disk where your notes live. Place them in a cloud
         folder (iCloud Drive, Dropbox, Google Drive) and they&apos;ll sync across all your devices
         automatically.
@@ -356,8 +376,18 @@ export const StorageDirectorySettings: React.FC = () => {
 
       {/* Cloud Storage Quick Add - hidden in paranoid mode */}
       {Object.keys(cloudPaths).length > 0 && profileMode !== 'paranoid' && (
-        <Box mb={3}>
-          <Typography variant="subtitle2" color="text.secondary" mb={1}>
+        <Box
+          sx={{
+            mb: 3,
+          }}
+        >
+          <Typography
+            variant="subtitle2"
+            sx={{
+              color: 'text.secondary',
+              mb: 1,
+            }}
+          >
             Quick Add from Cloud Storage:
           </Typography>
           <ButtonGroup variant="outlined" size="small">
@@ -430,7 +460,13 @@ export const StorageDirectorySettings: React.FC = () => {
               <FolderIcon sx={{ mr: 2, color: 'primary.main' }} />
               <ListItemText
                 primary={
-                  <Box display="flex" alignItems="center" gap={1}>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1,
+                    }}
+                  >
                     <Typography variant="subtitle1">{sd.name}</Typography>
                     {sd.isActive && (
                       <Chip
@@ -445,7 +481,12 @@ export const StorageDirectorySettings: React.FC = () => {
                 secondary={sd.path}
               />
               <ListItemSecondaryAction>
-                <Box display="flex" gap={1}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    gap: 1,
+                  }}
+                >
                   {!sd.isActive && (
                     <Button size="small" onClick={() => void handleSetActive(sd.id)}>
                       Set Active
@@ -481,7 +522,13 @@ export const StorageDirectorySettings: React.FC = () => {
       >
         <DialogTitle id="add-sd-dialog-title">Add Storage Space</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             A Storage Space keeps your notes in a dedicated folder. Choose where to put it and give
             it a name — we&apos;ll create the folder for you.
           </Typography>
@@ -498,7 +545,12 @@ export const StorageDirectorySettings: React.FC = () => {
             placeholder="e.g., Work, Personal"
             sx={{ mb: 2 }}
           />
-          <Box display="flex" gap={1}>
+          <Box
+            sx={{
+              display: 'flex',
+              gap: 1,
+            }}
+          >
             <TextField
               margin="dense"
               label="Location"
@@ -520,7 +572,14 @@ export const StorageDirectorySettings: React.FC = () => {
               Browse...
             </Button>
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              mt: 1,
+              display: 'block',
+            }}
+          >
             {newSdIsExisting
               ? 'This folder is already a NoteCove Storage Space. It will be added with the name you provide.'
               : `A new folder named "${newSdName.trim() || '…'}" will be created inside the chosen location.`}

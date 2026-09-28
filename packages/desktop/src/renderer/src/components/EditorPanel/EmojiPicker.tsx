@@ -179,10 +179,12 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
-        sx: {
-          height: '600px',
-          maxHeight: '80vh',
+      slotProps={{
+        paper: {
+          sx: {
+            height: '600px',
+            maxHeight: '80vh',
+          },
         },
       }}
       aria-labelledby="emoji-picker-dialog-title"
@@ -212,12 +214,14 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
             placeholder="Search emojis..."
             value={searchQuery}
             onChange={handleSearchChange}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
         </Box>
@@ -262,7 +266,12 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
                 height: '200px',
               }}
             >
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 {searchQuery ? 'No emojis found' : 'No emojis in this category'}
               </Typography>
             </Box>

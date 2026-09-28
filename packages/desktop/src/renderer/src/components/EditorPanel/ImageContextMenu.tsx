@@ -163,8 +163,10 @@ export function ImageContextMenu(): React.JSX.Element | null {
         onClose={handleClose}
         anchorReference="anchorPosition"
         anchorPosition={anchorPosition ?? { top: 0, left: 0 }}
-        MenuListProps={{
-          'aria-label': 'Image context menu',
+        slotProps={{
+          list: {
+            'aria-label': 'Image context menu',
+          },
         }}
       >
         <MenuItem onClick={() => void handleCopyImage()}>
@@ -208,7 +210,7 @@ export function ImageContextMenu(): React.JSX.Element | null {
           <ListItemIcon>
             <DeleteIcon fontSize="small" color="error" />
           </ListItemIcon>
-          <ListItemText primaryTypographyProps={{ color: 'error' }}>Delete Image</ListItemText>
+          <ListItemText slotProps={{ primary: { color: 'error' } }}>Delete Image</ListItemText>
         </MenuItem>
       </Menu>
 

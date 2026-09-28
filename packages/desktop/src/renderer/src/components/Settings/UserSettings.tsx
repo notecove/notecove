@@ -68,11 +68,22 @@ export const UserSettings: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="h6" mb={2}>
+      <Typography
+        variant="h6"
+        sx={{
+          mb: 2,
+        }}
+      >
         User Settings
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" mb={3}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 3,
+        }}
+      >
         These settings identify you in collaborative editing and note metadata.
       </Typography>
 
@@ -110,13 +121,20 @@ export const UserSettings: React.FC = () => {
           setHandleError(validateHandle(newValue));
         }}
         helperText={handleError ?? 'Used for @mentions in notes (e.g., @username)'}
-        InputProps={{
-          startAdornment: '@',
+        slotProps={{
+          input: {
+            startAdornment: '@',
+          },
         }}
         sx={{ mb: 3 }}
       />
 
-      <Box display="flex" justifyContent="flex-end">
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+        }}
+      >
         <Button
           variant="contained"
           onClick={() => void handleSave()}

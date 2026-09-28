@@ -169,7 +169,13 @@ export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceL
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" p={4}>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          p: 4,
+        }}
+      >
         <CircularProgress />
       </Box>
     );
@@ -184,7 +190,13 @@ export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceL
       <Typography variant="h6" gutterBottom>
         BibTeX Integration
       </Typography>
-      <Typography variant="body2" color="text.secondary" mb={3}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 3,
+        }}
+      >
         Link a <code>.bib</code> file to each storage space. NoteCove will automatically import
         references when the file changes and keep it in sync when you edit references.
       </Typography>
@@ -194,10 +206,22 @@ export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceL
       <Stack spacing={2}>
         {entries.map((entry) => (
           <Paper key={entry.sdId} variant="outlined" sx={{ p: 2 }}>
-            <Typography variant="subtitle2" mb={1.5}>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                mb: 1.5,
+              }}
+            >
               {entry.sdName}
             </Typography>
-            <Box display="flex" gap={1} alignItems="flex-start" flexWrap="wrap">
+            <Box
+              sx={{
+                display: 'flex',
+                gap: 1,
+                alignItems: 'flex-start',
+                flexWrap: 'wrap',
+              }}
+            >
               <TextField
                 fullWidth
                 size="small"
@@ -212,8 +236,10 @@ export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceL
                       ? 'Unsaved changes'
                       : ' '
                 }
-                FormHelperTextProps={{
-                  sx: { color: entry.saved ? 'success.main' : 'warning.main' },
+                slotProps={{
+                  formHelperText: {
+                    sx: { color: entry.saved ? 'success.main' : 'warning.main' },
+                  },
                 }}
               />
               <TextField
@@ -288,7 +314,12 @@ export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceL
               )}
             </Box>
             {entry.currentPath !== null && entry.draftPath === entry.currentPath && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Watching: {entry.currentPath}
               </Typography>
             )}
@@ -297,7 +328,15 @@ export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceL
       </Stack>
 
       {entries.length > 0 && (
-        <Box mt={3} display="flex" gap={1.5} alignItems="center" flexWrap="wrap">
+        <Box
+          sx={{
+            mt: 3,
+            display: 'flex',
+            gap: 1.5,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
           <Button
             variant="contained"
             onClick={() => {

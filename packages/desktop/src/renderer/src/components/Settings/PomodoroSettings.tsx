@@ -36,18 +36,36 @@ export const PomodoroSettings: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="subtitle1" mb={2}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 2,
+        }}
+      >
         Pomodoro Timer
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" mb={3}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 3,
+        }}
+      >
         Configure the duration of each Pomodoro phase. Changes take effect the next time you start a
         timer.
       </Typography>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 240 }}>
         <Box>
-          <Typography variant="caption" color="text.secondary" display="block" mb={0.5}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mb: 0.5,
+            }}
+          >
             Work duration (minutes)
           </Typography>
           <TextField
@@ -56,13 +74,20 @@ export const PomodoroSettings: React.FC = () => {
             value={workDuration}
             onChange={handleChange(setWorkDuration, 1, 120)}
             disabled={isLoading}
-            inputProps={{ min: 1, max: 120 }}
+            slotProps={{ htmlInput: { min: 1, max: 120 } }}
             sx={{ width: 100 }}
           />
         </Box>
 
         <Box>
-          <Typography variant="caption" color="text.secondary" display="block" mb={0.5}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mb: 0.5,
+            }}
+          >
             Short break duration (minutes)
           </Typography>
           <TextField
@@ -71,13 +96,20 @@ export const PomodoroSettings: React.FC = () => {
             value={shortBreakDuration}
             onChange={handleChange(setShortBreakDuration, 1, 60)}
             disabled={isLoading}
-            inputProps={{ min: 1, max: 60 }}
+            slotProps={{ htmlInput: { min: 1, max: 60 } }}
             sx={{ width: 100 }}
           />
         </Box>
 
         <Box>
-          <Typography variant="caption" color="text.secondary" display="block" mb={0.5}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mb: 0.5,
+            }}
+          >
             Long break duration (minutes)
           </Typography>
           <TextField
@@ -86,13 +118,19 @@ export const PomodoroSettings: React.FC = () => {
             value={longBreakDuration}
             onChange={handleChange(setLongBreakDuration, 1, 120)}
             disabled={isLoading}
-            inputProps={{ min: 1, max: 120 }}
+            slotProps={{ htmlInput: { min: 1, max: 120 } }}
             sx={{ width: 100 }}
           />
         </Box>
       </Box>
 
-      <Typography variant="subtitle2" mt={3} mb={1}>
+      <Typography
+        variant="subtitle2"
+        sx={{
+          mt: 3,
+          mb: 1,
+        }}
+      >
         Notifications
       </Typography>
 

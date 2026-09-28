@@ -172,7 +172,14 @@ const HistoryImage: React.FC<HistoryImageProps> = ({ sdId, imageId, alt, caption
         style={{ maxWidth: width ?? '100%', height: 'auto', display: 'block', borderRadius: 4 }}
       />
       {caption && (
-        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            mt: 0.5,
+          }}
+        >
           {caption}
         </Typography>
       )}
@@ -224,7 +231,12 @@ const HistoryVideo: React.FC<HistoryVideoProps> = ({
         }}
       >
         <VideocamIcon fontSize="small" color="action" />
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {filename || 'Video'}
           {durationLabel}
         </Typography>
@@ -237,7 +249,14 @@ const HistoryVideo: React.FC<HistoryVideoProps> = ({
       {/* Video element — captions not applicable for user-uploaded videos */}
       <video src={`file://${videoPath}`} controls style={{ maxWidth: '100%', borderRadius: 4 }} />
       {filename && (
-        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            mt: 0.5,
+          }}
+        >
           {filename}
           {durationLabel}
         </Typography>
@@ -273,7 +292,12 @@ const HistoryPdf: React.FC<HistoryPdfProps> = ({ filename, pageCount }) => {
       <Box>
         <Typography variant="body2">{filename || 'PDF'}</Typography>
         {pageCount != null && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {pageCount} {pageCount === 1 ? 'page' : 'pages'}
           </Typography>
         )}
@@ -324,22 +348,33 @@ const HistoryUnfurl: React.FC<HistoryUnfurlProps> = ({
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
             <LinkIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
             {providerName && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 {providerName}
               </Typography>
             )}
           </Box>
         )}
         {title && (
-          <Typography variant="body2" fontWeight={600} noWrap>
+          <Typography
+            variant="body2"
+            noWrap
+            sx={{
+              fontWeight: 600,
+            }}
+          >
             {title}
           </Typography>
         )}
         {description && (
           <Typography
             variant="caption"
-            color="text.secondary"
             sx={{
+              color: 'text.secondary',
               display: '-webkit-box',
               WebkitLineClamp: 2,
               WebkitBoxOrient: 'vertical',
@@ -351,10 +386,12 @@ const HistoryUnfurl: React.FC<HistoryUnfurlProps> = ({
         )}
         <Typography
           variant="caption"
-          color="text.secondary"
           noWrap
-          display="block"
-          sx={{ mt: 0.25 }}
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            mt: 0.25,
+          }}
         >
           {url}
         </Typography>

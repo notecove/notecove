@@ -208,7 +208,7 @@ const DraggableNoteItemBase: React.FC<DraggableNoteItemProps> = ({
           </Box>
         )}
         <ListItemText
-          secondaryTypographyProps={{ component: 'div' }}
+          slotProps={{ secondary: { component: 'div' } }}
           primary={
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
               {note.pinned && (
@@ -235,8 +235,8 @@ const DraggableNoteItemBase: React.FC<DraggableNoteItemProps> = ({
               <Typography
                 component="span"
                 variant="body2"
-                color="text.secondary"
                 sx={{
+                  color: 'text.secondary',
                   display: 'block',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
@@ -248,8 +248,11 @@ const DraggableNoteItemBase: React.FC<DraggableNoteItemProps> = ({
               <Typography
                 component="span"
                 variant="caption"
-                color="text.secondary"
-                sx={{ display: 'block', marginTop: 0.5 }}
+                sx={{
+                  color: 'text.secondary',
+                  display: 'block',
+                  marginTop: 0.5,
+                }}
               >
                 {formatDate(note.modified)}
               </Typography>
@@ -277,8 +280,8 @@ const DraggableNoteItemBase: React.FC<DraggableNoteItemProps> = ({
                   <Typography
                     component="span"
                     variant="caption"
-                    color="text.secondary"
                     sx={{
+                      color: 'text.secondary',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',

@@ -89,12 +89,14 @@ export function TaskPickerDialog({
           autoFocus
           size="small"
           sx={{ mb: 2, mt: 1 }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon fontSize="small" color="action" />
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" color="action" />
+                </InputAdornment>
+              ),
+            },
           }}
         />
 
@@ -103,7 +105,13 @@ export function TaskPickerDialog({
             <CircularProgress size={32} />
           </Box>
         ) : filteredTasks.length === 0 ? (
-          <Typography color="text.secondary" align="center" sx={{ py: 4 }}>
+          <Typography
+            align="center"
+            sx={{
+              color: 'text.secondary',
+              py: 4,
+            }}
+          >
             {search.trim().length > 0 ? 'No matching tasks found' : 'No tasks available'}
           </Typography>
         ) : (
@@ -165,7 +173,13 @@ function TaskPickerItem({ task, onClick }: { task: TaskCache; onClick: () => voi
           >
             <EmojiText text={task.title || 'Untitled Task'} />
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              fontFamily: 'monospace',
+            }}
+          >
             {slug.short} {task.stateName && `- ${task.stateName}`}
           </Typography>
         </Box>

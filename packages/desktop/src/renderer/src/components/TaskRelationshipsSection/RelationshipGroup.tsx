@@ -86,8 +86,8 @@ export function RelationshipGroup({
 
         <Typography
           variant="subtitle2"
-          color="text.secondary"
           sx={{
+            color: 'text.secondary',
             flex: 1,
             display: 'flex',
             alignItems: 'center',
@@ -133,7 +133,13 @@ export function RelationshipGroup({
       <Collapse in={!collapsible || expanded}>
         <Box sx={{ pl: collapsible ? 3.5 : 0 }}>
           {isEmpty ? (
-            <Typography variant="body2" color="text.disabled" sx={{ fontStyle: 'italic' }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.disabled',
+                fontStyle: 'italic',
+              }}
+            >
               {emptyMessage}
             </Typography>
           ) : (

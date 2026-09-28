@@ -35,15 +35,15 @@ export const ExportProgressDialog: React.FC<ExportProgressDialogProps> = ({
   const progress = total > 0 ? (current / total) * 100 : 0;
 
   return (
-    <Dialog open={open} maxWidth="sm" fullWidth disableEscapeKeyDown>
+    <Dialog open={open} maxWidth="sm" fullWidth>
       <DialogTitle>Exporting Notes to Markdown</DialogTitle>
       <DialogContent>
         <Box sx={{ width: '100%', mb: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
             <Typography
               variant="body2"
-              color="text.secondary"
               sx={{
+                color: 'text.secondary',
                 flex: 1,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -52,7 +52,14 @@ export const ExportProgressDialog: React.FC<ExportProgressDialogProps> = ({
             >
               {currentNoteName || 'Preparing...'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ ml: 2, flexShrink: 0 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+                ml: 2,
+                flexShrink: 0,
+              }}
+            >
               {current} of {total}
             </Typography>
           </Box>

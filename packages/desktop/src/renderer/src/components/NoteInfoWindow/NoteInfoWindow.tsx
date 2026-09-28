@@ -306,8 +306,11 @@ export const NoteInfoWindow: React.FC<NoteInfoWindowProps> = ({ noteId }) => {
               {noteInfo.sdName}
               <Typography
                 variant="caption"
-                display="block"
-                sx={{ color: 'text.secondary', fontFamily: 'monospace' }}
+                sx={{
+                  display: 'block',
+                  color: 'text.secondary',
+                  fontFamily: 'monospace',
+                }}
               >
                 {noteInfo.sdPath}
               </Typography>

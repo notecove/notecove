@@ -129,7 +129,12 @@ export function AtSuggestionList({
                 borderColor: 'divider',
               }}
             >
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Dates
               </Typography>
             </ListSubheader>
@@ -150,8 +155,10 @@ export function AtSuggestionList({
                     <ListItemText
                       primary={item.label}
                       secondary={item.description}
-                      primaryTypographyProps={{ variant: 'body2' }}
-                      secondaryTypographyProps={{ variant: 'caption' }}
+                      slotProps={{
+                        primary: { variant: 'body2' },
+                        secondary: { variant: 'caption' },
+                      }}
                     />
                   </ListItemButton>
                 </ListItem>
@@ -171,7 +178,12 @@ export function AtSuggestionList({
                 borderColor: 'divider',
               }}
             >
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 People
               </Typography>
             </ListSubheader>
@@ -206,8 +218,10 @@ export function AtSuggestionList({
                     <ListItemText
                       primary={item.displayName}
                       secondary={item.handle}
-                      primaryTypographyProps={{ variant: 'body2' }}
-                      secondaryTypographyProps={{ variant: 'caption' }}
+                      slotProps={{
+                        primary: { variant: 'body2' },
+                        secondary: { variant: 'caption' },
+                      }}
                     />
                   </ListItemButton>
                 </ListItem>
@@ -227,7 +241,12 @@ export function AtSuggestionList({
                 borderColor: 'divider',
               }}
             >
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 References
               </Typography>
             </ListSubheader>
@@ -248,8 +267,10 @@ export function AtSuggestionList({
                     <ListItemText
                       primary={item.displayText}
                       secondary={`@${item.citekey}`}
-                      primaryTypographyProps={{ variant: 'body2' }}
-                      secondaryTypographyProps={{ variant: 'caption' }}
+                      slotProps={{
+                        primary: { variant: 'body2' },
+                        secondary: { variant: 'caption' },
+                      }}
                     />
                   </ListItemButton>
                 </ListItem>
@@ -267,10 +288,12 @@ export function AtSuggestionList({
               </ListItemIcon>
               <ListItemText
                 primary={item.message}
-                primaryTypographyProps={{
-                  variant: 'caption',
-                  color: 'text.secondary',
-                  fontStyle: 'italic',
+                slotProps={{
+                  primary: {
+                    variant: 'caption',
+                    color: 'text.secondary',
+                    sx: { fontStyle: 'italic' },
+                  },
                 }}
               />
             </ListItem>

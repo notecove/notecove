@@ -542,7 +542,12 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   if (!noteId) {
     return (
       <Box sx={{ p: 2 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           Select a note to view comments
         </Typography>
       </Box>
@@ -583,7 +588,12 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CommentIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
-          <Typography variant="subtitle2" fontWeight={600}>
+          <Typography
+            variant="subtitle2"
+            sx={{
+              fontWeight: 600,
+            }}
+          >
             Comments
           </Typography>
           {threads.length > 0 && (
@@ -615,7 +625,12 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
       <Box ref={scrollContainerRef} sx={{ flex: 1, overflow: 'auto', p: 1 }}>
         {visibleThreads.length === 0 ? (
           <Box sx={{ p: 2, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               No comments yet. Select text and click the comment button or press ⌘⌥M.
             </Typography>
           </Box>
@@ -661,10 +676,21 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                   }}
                 >
                   <Box sx={{ flex: 1 }}>
-                    <Typography variant="body2" fontWeight={600} data-testid="comment-author">
+                    <Typography
+                      variant="body2"
+                      data-testid="comment-author"
+                      sx={{
+                        fontWeight: 600,
+                      }}
+                    >
                       {thread.authorName}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {formatDate(thread.created)}
                     </Typography>
                   </Box>
@@ -836,10 +862,20 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                               borderColor: 'divider',
                             }}
                           >
-                            <Typography variant="body2" fontWeight={600}>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                fontWeight: 600,
+                              }}
+                            >
                               {reply.authorName}
                             </Typography>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                color: 'text.secondary',
+                              }}
+                            >
                               {formatDate(reply.created)}
                             </Typography>
                             <Box sx={{ mt: 0.5 }}>

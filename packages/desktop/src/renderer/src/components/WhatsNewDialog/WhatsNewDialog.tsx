@@ -46,7 +46,13 @@ export function WhatsNewDialog({
       <DialogContent dividers sx={{ maxHeight: 480, overflowY: 'auto' }}>
         {sorted.map((entry, idx) => (
           <Box key={entry.version}>
-            <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
+            <Typography
+              variant="subtitle1"
+              gutterBottom
+              sx={{
+                fontWeight: 'bold',
+              }}
+            >
               {entry.title}
             </Typography>
             <Box

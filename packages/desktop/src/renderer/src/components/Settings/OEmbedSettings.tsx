@@ -154,21 +154,43 @@ export const OEmbedSettings: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="h6" mb={2}>
+      <Typography
+        variant="h6"
+        sx={{
+          mb: 2,
+        }}
+      >
         Link Previews
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" mb={3}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 3,
+        }}
+      >
         Link previews show rich cards for URLs in your notes. This includes thumbnails, titles, and
         descriptions fetched from websites.
       </Typography>
 
       {/* Link Display Preference */}
-      <Typography variant="subtitle1" mb={1}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 1,
+        }}
+      >
         Display Style
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" mb={2}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         Choose how web links are displayed in your notes.
       </Typography>
 
@@ -180,7 +202,12 @@ export const OEmbedSettings: React.FC = () => {
             label={
               <Box>
                 <Typography variant="body2">Rich previews</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Show full preview cards with title, description, and thumbnail
                 </Typography>
               </Box>
@@ -193,7 +220,12 @@ export const OEmbedSettings: React.FC = () => {
             label={
               <Box>
                 <Typography variant="body2">Compact chips</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Show links as small chips with favicon and title
                 </Typography>
               </Box>
@@ -206,7 +238,12 @@ export const OEmbedSettings: React.FC = () => {
             label={
               <Box>
                 <Typography variant="body2">Plain links</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Show links as regular text, with option to convert individually
                 </Typography>
               </Box>
@@ -219,7 +256,12 @@ export const OEmbedSettings: React.FC = () => {
             label={
               <Box>
                 <Typography variant="body2">Plain links (secure - no network requests)</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Plain text links only, no previews or favicon fetching
                 </Typography>
               </Box>
@@ -229,7 +271,15 @@ export const OEmbedSettings: React.FC = () => {
         </RadioGroup>
       </FormControl>
 
-      <Typography variant="caption" color="text.secondary" display="block" mt={2} mb={3}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          display: 'block',
+          mt: 2,
+          mb: 3,
+        }}
+      >
         Note: This setting affects newly added links. Existing links will retain their current
         display style.
       </Typography>
@@ -237,20 +287,40 @@ export const OEmbedSettings: React.FC = () => {
       <Divider sx={{ my: 2 }} />
 
       {/* Discovery Setting */}
-      <Typography variant="subtitle1" mb={1}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 1,
+        }}
+      >
         oEmbed Discovery
       </Typography>
 
-      <Box display="flex" alignItems="flex-start" mb={2}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          mb: 2,
+        }}
+      >
         <Switch
           checked={discoveryEnabled}
           onChange={(e) => void handleDiscoveryChange(e)}
           disabled={discoveryLoading || preference === 'secure'}
           size="small"
         />
-        <Box ml={1}>
+        <Box
+          sx={{
+            ml: 1,
+          }}
+        >
           <Typography variant="body2">Enable automatic discovery</Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             When enabled, NoteCove will attempt to find preview data from websites not in the
             built-in registry by fetching and parsing the page HTML. Disable this for increased
             privacy.
@@ -259,7 +329,14 @@ export const OEmbedSettings: React.FC = () => {
       </Box>
 
       {preference === 'secure' && (
-        <Typography variant="caption" color="warning.main" display="block" mb={2}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'warning.main',
+            display: 'block',
+            mb: 2,
+          }}
+        >
           Discovery is automatically disabled when &quot;Plain links (secure)&quot; is selected.
         </Typography>
       )}
@@ -267,39 +344,90 @@ export const OEmbedSettings: React.FC = () => {
       <Divider sx={{ my: 2 }} />
 
       {/* Cache Statistics */}
-      <Typography variant="subtitle1" mb={2}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 2,
+        }}
+      >
         Cache Statistics
       </Typography>
 
       {loading ? (
-        <Box display="flex" justifyContent="center" py={3}>
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'center',
+            py: 3,
+          }}
+        >
           <CircularProgress size={24} />
         </Box>
       ) : stats ? (
         <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
           <Stack spacing={1}>
-            <Box display="flex" justifyContent="space-between">
-              <Typography variant="body2" color="text.secondary">
+            <Box
+              sx={{
+                display: 'flex',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Thumbnails
               </Typography>
               <Typography variant="body2">
                 {stats.thumbnailCount} ({formatBytes(stats.thumbnailTotalSizeBytes)})
               </Typography>
             </Box>
-            <Box display="flex" justifyContent="space-between">
-              <Typography variant="body2" color="text.secondary">
+            <Box
+              sx={{
+                display: 'flex',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Favicons
               </Typography>
               <Typography variant="body2">{stats.faviconCount}</Typography>
             </Box>
-            <Box display="flex" justifyContent="space-between">
-              <Typography variant="body2" color="text.secondary">
+            <Box
+              sx={{
+                display: 'flex',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Fetch Cache
               </Typography>
               <Typography variant="body2">{stats.fetchCacheCount} entries</Typography>
             </Box>
-            <Box display="flex" justifyContent="space-between">
-              <Typography variant="body2" color="text.secondary">
+            <Box
+              sx={{
+                display: 'flex',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Known Providers
               </Typography>
               <Typography variant="body2">{stats.providerCount}</Typography>
@@ -307,7 +435,12 @@ export const OEmbedSettings: React.FC = () => {
           </Stack>
         </Paper>
       ) : (
-        <Typography color="text.secondary" mb={3}>
+        <Typography
+          sx={{
+            color: 'text.secondary',
+            mb: 3,
+          }}
+        >
           Unable to load cache statistics.
         </Typography>
       )}
@@ -324,16 +457,34 @@ export const OEmbedSettings: React.FC = () => {
       </Button>
 
       {/* Cache Management Buttons */}
-      <Typography variant="subtitle1" mb={2}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 2,
+        }}
+      >
         Cache Management
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" mb={2}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         Clearing the cache will remove cached thumbnails and favicons. The next time you view a link
         preview, the data will be fetched again from the website.
       </Typography>
 
-      <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+      <Stack
+        direction="row"
+        spacing={2}
+        useFlexGap
+        sx={{
+          flexWrap: 'wrap',
+        }}
+      >
         <Button
           variant="outlined"
           startIcon={clearingThumbnails ? <CircularProgress size={16} /> : <DeleteIcon />}
@@ -368,7 +519,14 @@ export const OEmbedSettings: React.FC = () => {
         </Button>
       </Stack>
 
-      <Typography variant="caption" color="text.secondary" display="block" mt={2}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          display: 'block',
+          mt: 2,
+        }}
+      >
         Note: Link preview data is stored in each note and syncs across devices. Clearing the cache
         only removes locally cached images.
       </Typography>

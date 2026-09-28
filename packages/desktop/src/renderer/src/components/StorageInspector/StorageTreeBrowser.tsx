@@ -14,7 +14,7 @@ import ImageIcon from '@mui/icons-material/Image';
 import DataObjectIcon from '@mui/icons-material/DataObject';
 import ArticleIcon from '@mui/icons-material/Article';
 import BadgeIcon from '@mui/icons-material/Badge';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlined';
 import StorageIcon from '@mui/icons-material/Storage';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -166,7 +166,13 @@ const TreeNode: React.FC<TreeNodeProps> = ({
 
         {/* Size for files */}
         {!isDirectory && node.size !== undefined && (
-          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              ml: 1,
+            }}
+          >
             {formatFileSize(node.size)}
           </Typography>
         )}
@@ -253,7 +259,12 @@ export const StorageTreeBrowser: React.FC<StorageTreeBrowserProps> = ({
   if (data.length === 0) {
     return (
       <Box sx={{ p: 2 }}>
-        <Typography color="text.secondary" variant="body2">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           No files found in this storage directory
         </Typography>
       </Box>

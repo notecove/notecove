@@ -226,14 +226,23 @@ export function MoveToProjectDialog({
             <CircularProgress />
           </Box>
         ) : projects.length === 0 ? (
-          <Typography color="text.secondary">
+          <Typography
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             No other projects available in this storage directory.
           </Typography>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
             {/* Current project info */}
             {currentProject && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Currently in: <strong>{currentProject.name}</strong>
               </Typography>
             )}
@@ -286,7 +295,12 @@ export function MoveToProjectDialog({
                           />
                           {s.name}
                           {s.isTerminal && (
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                color: 'text.secondary',
+                              }}
+                            >
                               (done)
                             </Typography>
                           )}
@@ -300,14 +314,24 @@ export function MoveToProjectDialog({
 
             {/* State auto-mapped confirmation */}
             {targetData && !stateNeedsOverride && autoMappedStateId && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 State &quot;{task.stateName}&quot; will be preserved.
               </Typography>
             )}
 
             {/* Type auto-mapped confirmation */}
             {targetData && !typeNeedsOverride && task.typeNames.length > 0 && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Type &quot;{task.typeNames[0]}&quot; will be preserved.
               </Typography>
             )}

@@ -149,7 +149,13 @@ export const CacheBrowserDialog: React.FC<CacheBrowserDialogProps> = ({ open, on
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
-        <Box display="flex" alignItems="center" justifyContent="space-between">
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
           <Typography variant="h6">Cache Browser</Typography>
           <Tooltip title="Refresh">
             <IconButton onClick={() => void loadData()} disabled={loading} size="small">
@@ -160,7 +166,13 @@ export const CacheBrowserDialog: React.FC<CacheBrowserDialogProps> = ({ open, on
       </DialogTitle>
       <DialogContent dividers>
         {loading ? (
-          <Box display="flex" justifyContent="center" py={4}>
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'center',
+              py: 4,
+            }}
+          >
             <CircularProgress />
           </Box>
         ) : (
@@ -173,7 +185,12 @@ export const CacheBrowserDialog: React.FC<CacheBrowserDialogProps> = ({ open, on
 
             <TabPanel value={tabValue} index={0}>
               {favicons.length === 0 ? (
-                <Typography color="text.secondary" py={2}>
+                <Typography
+                  sx={{
+                    color: 'text.secondary',
+                    py: 2,
+                  }}
+                >
                   No cached favicons
                 </Typography>
               ) : (
@@ -213,7 +230,12 @@ export const CacheBrowserDialog: React.FC<CacheBrowserDialogProps> = ({ open, on
 
             <TabPanel value={tabValue} index={1}>
               {thumbnails.length === 0 ? (
-                <Typography color="text.secondary" py={2}>
+                <Typography
+                  sx={{
+                    color: 'text.secondary',
+                    py: 2,
+                  }}
+                >
                   No cached thumbnails
                 </Typography>
               ) : (
@@ -265,7 +287,12 @@ export const CacheBrowserDialog: React.FC<CacheBrowserDialogProps> = ({ open, on
 
             <TabPanel value={tabValue} index={2}>
               {fetchCache.length === 0 ? (
-                <Typography color="text.secondary" py={2}>
+                <Typography
+                  sx={{
+                    color: 'text.secondary',
+                    py: 2,
+                  }}
+                >
                   No cached fetches
                 </Typography>
               ) : (

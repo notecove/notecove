@@ -171,7 +171,12 @@ export function SemanticIndexStatusDialog({
 
         {/* Enabled status */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Semantic search:
           </Typography>
           {semanticEnabled === null ? (
@@ -195,26 +200,57 @@ export function SemanticIndexStatusDialog({
         ) : stats ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Notes indexed:
               </Typography>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 600,
+                }}
+              >
                 {stats.embeddedNoteCount.toLocaleString()}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Total sections:
               </Typography>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 600,
+                }}
+              >
                 {stats.totalSectionCount.toLocaleString()}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Model:
               </Typography>
-              <Typography variant="body2" fontFamily="monospace" fontSize="0.8rem">
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: 'monospace',
+                  fontSize: '0.8rem',
+                }}
+              >
                 {stats.modelVersion}
               </Typography>
             </Box>
@@ -230,7 +266,14 @@ export function SemanticIndexStatusDialog({
                 <Alert severity="success" sx={{ py: 0.5 }}>
                   Re-index complete
                   {reindexDiag && (
-                    <Typography variant="caption" display="block" sx={{ mt: 0.5, opacity: 0.8 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        display: 'block',
+                        mt: 0.5,
+                        opacity: 0.8,
+                      }}
+                    >
                       {reindexDiag.indexed} indexed, {reindexDiag.errors} errors /{' '}
                       {reindexDiag.withContent} with content / {reindexDiag.total} total
                     </Typography>
@@ -239,7 +282,14 @@ export function SemanticIndexStatusDialog({
               ) : !reindexing && reindexDiag ? (
                 <Alert severity="info" sx={{ py: 0.5 }}>
                   Re-index finished with 0 documents
-                  <Typography variant="caption" display="block" sx={{ mt: 0.5, opacity: 0.8 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      display: 'block',
+                      mt: 0.5,
+                      opacity: 0.8,
+                    }}
+                  >
                     {reindexDiag.indexed} indexed, {reindexDiag.errors} errors /{' '}
                     {reindexDiag.withContent} with content / {reindexDiag.total} total
                   </Typography>
@@ -247,11 +297,21 @@ export function SemanticIndexStatusDialog({
               ) : (
                 <>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       Re-indexing…
                     </Typography>
                     {reindexProgress && (
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: 'text.secondary',
+                        }}
+                      >
                         {reindexProgress.current} / {reindexProgress.total}
                       </Typography>
                     )}

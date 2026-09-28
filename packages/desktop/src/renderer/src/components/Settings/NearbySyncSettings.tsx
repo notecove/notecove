@@ -222,7 +222,13 @@ export const NearbySyncSettings: React.FC = () => {
 
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         Sync notes with nearby devices over Bluetooth and Wi-Fi. Both devices must be on the same
         local network or Bluetooth range, and share at least one Storage Directory.
       </Typography>
@@ -274,7 +280,12 @@ export const NearbySyncSettings: React.FC = () => {
       </Typography>
 
       {trustedPeers.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           No trusted devices yet. Start a sync session to pair with a nearby device.
         </Typography>
       ) : (
@@ -285,7 +296,13 @@ export const NearbySyncSettings: React.FC = () => {
                 primary={peer.deviceName}
                 secondary={
                   <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                        display: 'block',
+                      }}
+                    >
                       Approved {formatDate(peer.approvedAt)}
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
@@ -330,7 +347,14 @@ export const NearbySyncSettings: React.FC = () => {
               </Box>
             </Box>
           )}
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mt: 2,
+            }}
+          >
             Auto-declining in {approval?.countdown ?? 0}s
           </Typography>
         </DialogContent>

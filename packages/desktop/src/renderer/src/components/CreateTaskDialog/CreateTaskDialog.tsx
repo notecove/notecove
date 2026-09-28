@@ -349,7 +349,12 @@ export function CreateTaskDialog({
 
           {/* Hint */}
           {!projectId && availableProjects.length === 0 && !projectsLoading && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               You need to create a project before creating tasks. Go to Settings to create one.
             </Typography>
           )}

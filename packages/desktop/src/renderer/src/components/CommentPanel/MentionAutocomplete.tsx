@@ -153,8 +153,10 @@ export const MentionAutocomplete: React.FC<MentionAutocompleteProps> = ({
               <ListItemText
                 primary={user.name}
                 secondary={user.handle}
-                primaryTypographyProps={{ variant: 'body2' }}
-                secondaryTypographyProps={{ variant: 'caption' }}
+                slotProps={{
+                  primary: { variant: 'body2' },
+                  secondary: { variant: 'caption' },
+                }}
               />
             </ListItemButton>
           ))}

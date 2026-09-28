@@ -87,7 +87,7 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
     // Small delay to ensure the calendar is rendered
     const timeoutId = setTimeout(() => {
       const selectedDay = containerRef.current?.querySelector(
-        '.MuiPickersDay-root.Mui-selected'
+        '.MuiPickerDay-root.Mui-selected'
       ) as HTMLElement | null;
       if (selectedDay) {
         selectedDay.focus();
@@ -169,14 +169,22 @@ export const DatePickerDialog: React.FC<DatePickerDialogProps> = ({
             value={selectedDate}
             onChange={handleDateChange}
             sx={{
-              '& .MuiPickersDay-root.Mui-selected': {
+              '& .MuiPickerDay-root.Mui-selected': {
                 backgroundColor: 'primary.main',
               },
             }}
           />
 
           {/* Action buttons */}
-          <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ px: 2, pb: 1 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              justifyContent: 'flex-end',
+              px: 2,
+              pb: 1,
+            }}
+          >
             <Button size="small" onClick={handleCancel}>
               Cancel
             </Button>

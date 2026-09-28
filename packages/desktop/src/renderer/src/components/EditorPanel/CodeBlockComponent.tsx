@@ -252,21 +252,23 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
                 },
               }}
               MenuProps={{
-                PaperProps: {
-                  sx: {
-                    backgroundColor: colors.dropdownBg,
-                    border: `1px solid ${colors.dropdownBorder}`,
-                    maxHeight: 300,
-                    '& .MuiMenuItem-root': {
-                      fontSize: '0.75rem',
-                      color: colors.foreground,
-                      '&:hover': {
-                        backgroundColor: colors.dropdownHover,
-                      },
-                      '&.Mui-selected': {
-                        backgroundColor: isDarkMode
-                          ? 'rgba(97, 175, 239, 0.2)'
-                          : 'rgba(64, 120, 242, 0.1)',
+                slotProps: {
+                  paper: {
+                    sx: {
+                      backgroundColor: colors.dropdownBg,
+                      border: `1px solid ${colors.dropdownBorder}`,
+                      maxHeight: 300,
+                      '& .MuiMenuItem-root': {
+                        fontSize: '0.75rem',
+                        color: colors.foreground,
+                        '&:hover': {
+                          backgroundColor: colors.dropdownHover,
+                        },
+                        '&.Mui-selected': {
+                          backgroundColor: isDarkMode
+                            ? 'rgba(97, 175, 239, 0.2)'
+                            : 'rgba(64, 120, 242, 0.1)',
+                        },
                       },
                     },
                   },

@@ -91,7 +91,7 @@ describe('DatePickerDialog', () => {
 
       // Wait for focus to be set
       await waitFor(() => {
-        const selectedDay = document.querySelector('.MuiPickersDay-root.Mui-selected');
+        const selectedDay = document.querySelector('.MuiPickerDay-root.Mui-selected');
         expect(selectedDay).toBe(document.activeElement);
       });
     });
@@ -111,12 +111,12 @@ describe('DatePickerDialog', () => {
 
       // Wait for dialog to be ready and day to be focused
       await waitFor(() => {
-        const selectedDay = document.querySelector('.MuiPickersDay-root.Mui-selected');
+        const selectedDay = document.querySelector('.MuiPickerDay-root.Mui-selected');
         expect(selectedDay).toBe(document.activeElement);
       });
 
       // Press Enter on the focused day - this triggers MUI's click handler
-      const selectedDay = document.querySelector('.MuiPickersDay-root.Mui-selected');
+      const selectedDay = document.querySelector('.MuiPickerDay-root.Mui-selected');
       fireEvent.keyDown(selectedDay!, { key: 'Enter' });
       // MUI converts Enter to click
       fireEvent.click(selectedDay!);
@@ -141,7 +141,7 @@ describe('DatePickerDialog', () => {
       });
 
       // Click on the selected day
-      const selectedDay = document.querySelector('.MuiPickersDay-root.Mui-selected');
+      const selectedDay = document.querySelector('.MuiPickerDay-root.Mui-selected');
       fireEvent.click(selectedDay!);
 
       expect(mockOnSelect).toHaveBeenCalledWith(TODAY);

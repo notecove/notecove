@@ -87,17 +87,24 @@ export const ProjectWindowHeader: React.FC<ProjectWindowHeaderProps> = ({
             onClearSearch?.();
           }
         }}
-        inputProps={{
-          'aria-label': 'Search tasks',
-        }}
-        InputProps={{
-          endAdornment: searchQuery ? (
-            <InputAdornment position="end">
-              <IconButton size="small" onClick={onClearSearch} edge="end" aria-label="Clear search">
-                <ClearIcon fontSize="small" />
-              </IconButton>
-            </InputAdornment>
-          ) : null,
+        slotProps={{
+          htmlInput: {
+            'aria-label': 'Search tasks',
+          },
+          input: {
+            endAdornment: searchQuery ? (
+              <InputAdornment position="end">
+                <IconButton
+                  size="small"
+                  onClick={onClearSearch}
+                  edge="end"
+                  aria-label="Clear search"
+                >
+                  <ClearIcon fontSize="small" />
+                </IconButton>
+              </InputAdornment>
+            ) : null,
+          },
         }}
         sx={{ flex: 1, maxWidth: 300 }}
       />

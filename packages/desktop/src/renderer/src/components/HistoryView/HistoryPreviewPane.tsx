@@ -517,7 +517,12 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
             : `${format(session.startTime, 'h:mm a')} – ${format(session.endTime, 'h:mm a')}`}
         </Typography>
         {session.instanceIds.length > 1 && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {session.instanceIds.length} devices
           </Typography>
         )}
@@ -568,7 +573,12 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
               />
             </Box>
             {selectedUpdate && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 {selectedUpdateIndex + 1}/{session.updates.length} ·{' '}
                 {format(selectedUpdate.timestamp, 'h:mm:ss.SSS a')}
               </Typography>
@@ -695,8 +705,12 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
             ) : (
               <Typography
                 variant="body2"
-                color="text.secondary"
-                sx={{ fontStyle: 'italic', textAlign: 'center', py: 4 }}
+                sx={{
+                  color: 'text.secondary',
+                  fontStyle: 'italic',
+                  textAlign: 'center',
+                  py: 4,
+                }}
               >
                 No content yet
               </Typography>
@@ -742,7 +756,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
                         setTagName('');
                       }
                     }}
-                    inputProps={{ 'data-testid': 'history-tag-name-input' }}
+                    slotProps={{ htmlInput: { 'data-testid': 'history-tag-name-input' } }}
                     sx={{ flex: 1 }}
                     disabled={savingTag}
                     autoFocus
@@ -846,7 +860,12 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
 
       {session.updates.length === 0 && (
         <Box sx={{ p: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             No updates in this session
           </Typography>
         </Box>

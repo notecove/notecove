@@ -41,13 +41,7 @@ export const SDInitProgressDialog: React.FC<SDInitProgressDialogProps> = ({
   const itemProgress = hasItemProgress && itemTotal ? ((itemCurrent ?? 0) / itemTotal) * 100 : 0;
 
   return (
-    <Dialog
-      open={open}
-      maxWidth="sm"
-      fullWidth
-      disableEscapeKeyDown
-      aria-labelledby="sd-init-dialog-title"
-    >
+    <Dialog open={open} maxWidth="sm" fullWidth aria-labelledby="sd-init-dialog-title">
       <DialogTitle id="sd-init-dialog-title">Initializing Storage Directory</DialogTitle>
       <DialogContent>
         <Box sx={{ width: '100%', mb: 2 }}>
@@ -58,10 +52,22 @@ export const SDInitProgressDialog: React.FC<SDInitProgressDialogProps> = ({
           ) : (
             <>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                    flex: 1,
+                  }}
+                >
                   {message}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ ml: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                    ml: 2,
+                  }}
+                >
                   Step {step} of {total}
                 </Typography>
               </Box>
@@ -71,8 +77,10 @@ export const SDInitProgressDialog: React.FC<SDInitProgressDialogProps> = ({
                   <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 0.5 }}>
                     <Typography
                       variant="caption"
-                      color="text.secondary"
-                      sx={{ fontVariantNumeric: 'tabular-nums' }}
+                      sx={{
+                        color: 'text.secondary',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
                     >
                       {itemCurrent} / {itemTotal} items
                     </Typography>

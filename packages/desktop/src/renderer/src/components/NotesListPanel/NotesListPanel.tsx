@@ -1498,7 +1498,12 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                 Error: {error}
               </Typography>
             ) : (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 {isSmartFolderView
                   ? smartFolderLoading
                     ? 'Loading...'

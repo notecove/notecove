@@ -425,7 +425,14 @@ export const HistoryDiffView: React.FC<HistoryDiffViewProps> = ({
               borderColor: 'divider',
             }}
           >
-            <Typography variant="caption" color="text.secondary" gutterBottom display="block">
+            <Typography
+              variant="caption"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+                display: 'block',
+              }}
+            >
               {labelA}
             </Typography>
             <Paper variant="outlined" sx={{ p: 1.5 }}>
@@ -439,7 +446,14 @@ export const HistoryDiffView: React.FC<HistoryDiffViewProps> = ({
 
           {/* Side B */}
           <Box data-testid="history-diff-pane-b" sx={{ flex: 1, p: 2, overflow: 'auto' }}>
-            <Typography variant="caption" color="text.secondary" gutterBottom display="block">
+            <Typography
+              variant="caption"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+                display: 'block',
+              }}
+            >
               {labelB}
             </Typography>
             <Paper variant="outlined" sx={{ p: 1.5 }}>
@@ -463,7 +477,12 @@ export const HistoryDiffView: React.FC<HistoryDiffViewProps> = ({
 
       {diff && !loading && diff.hunks.length === 0 && (
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             No changes between these two points
           </Typography>
         </Box>

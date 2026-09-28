@@ -1931,7 +1931,12 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
             zIndex: 5,
           }}
         >
-          <Typography variant="h6" color="text.secondary">
+          <Typography
+            variant="h6"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Select a note to start editing
           </Typography>
         </Box>
@@ -2099,8 +2104,10 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
                     <ListItemText
                       primary={`Comment ${index + 1}`}
                       secondary={`Thread: ${threadId.slice(0, 8)}...`}
-                      primaryTypographyProps={{ variant: 'body2' }}
-                      secondaryTypographyProps={{ variant: 'caption' }}
+                      slotProps={{
+                        primary: { variant: 'body2' },
+                        secondary: { variant: 'caption' },
+                      }}
                     />
                   </ListItemButton>
                 ))}

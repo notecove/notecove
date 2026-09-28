@@ -168,7 +168,12 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               }}
             />
           )}
-          <Typography variant="subtitle2" fontWeight={600}>
+          <Typography
+            variant="subtitle2"
+            sx={{
+              fontWeight: 600,
+            }}
+          >
             {column.name}
           </Typography>
           <Typography

@@ -200,8 +200,10 @@ export function PDFContextMenu(): React.JSX.Element {
         onClose={handleClose}
         anchorReference="anchorPosition"
         anchorPosition={anchorPosition ?? { top: 0, left: 0 }}
-        MenuListProps={{
-          'aria-label': 'PDF context menu',
+        slotProps={{
+          list: {
+            'aria-label': 'PDF context menu',
+          },
         }}
       >
         <MenuItem onClick={() => void handleExport()}>
@@ -238,7 +240,7 @@ export function PDFContextMenu(): React.JSX.Element {
           <ListItemIcon>
             <DeleteIcon fontSize="small" color="error" />
           </ListItemIcon>
-          <ListItemText primaryTypographyProps={{ color: 'error' }}>Delete PDF</ListItemText>
+          <ListItemText slotProps={{ primary: { color: 'error' } }}>Delete PDF</ListItemText>
         </MenuItem>
       </Menu>
 

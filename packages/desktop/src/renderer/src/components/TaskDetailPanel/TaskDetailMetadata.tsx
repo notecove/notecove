@@ -113,7 +113,13 @@ export function TaskDetailMetadata({
                   />
                   {state.name}
                   {state.isTerminal && (
-                    <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                        ml: 1,
+                      }}
+                    >
                       (done)
                     </Typography>
                   )}
@@ -139,7 +145,15 @@ export function TaskDetailMetadata({
               }}
               renderValue={(selected) => {
                 if ((selected as string[]).length === 0)
-                  return <Typography color="text.secondary">None</Typography>;
+                  return (
+                    <Typography
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
+                      None
+                    </Typography>
+                  );
                 return (selected as string[])
                   .map((id) => {
                     const type = types.find((t) => t.id === id);
@@ -165,7 +179,14 @@ export function TaskDetailMetadata({
         {/* Priority */}
         {fieldVisibility.priority && (
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                display: 'block',
+                mb: 0.5,
+              }}
+            >
               Priority
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -200,7 +221,12 @@ export function TaskDetailMetadata({
                   }}
                 >
                   <PriorityIndicator priority={p} size="small" />
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {PRIORITY_LABELS[p]}
                   </Typography>
                 </Box>
@@ -215,7 +241,7 @@ export function TaskDetailMetadata({
             size="small"
             fullWidth
             label="Assignee"
-            inputProps={{ 'aria-label': 'Assignee' }}
+            slotProps={{ htmlInput: { 'aria-label': 'Assignee' } }}
             defaultValue={task.assigneeId ?? ''}
             key={task.id}
             onBlur={(e) => {
@@ -236,7 +262,12 @@ export function TaskDetailMetadata({
             bgcolor: task.stateColor,
           }}
         />
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           {task.stateName}
           {task.isTerminal && ' (completed)'}
         </Typography>

@@ -67,7 +67,12 @@ export const ListTaskDragLayer: React.FC = () => {
                   {slugShort}
                 </Typography>
               )}
-              <Typography variant="body1" fontWeight={500}>
+              <Typography
+                variant="body1"
+                sx={{
+                  fontWeight: 500,
+                }}
+              >
                 {title}
               </Typography>
             </Box>

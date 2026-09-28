@@ -198,7 +198,7 @@ export function ActivityLogModal({ open, onClose }: ActivityLogModalProps): JSX.
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               onKeyDown={handleKeyDown}
-              inputProps={{ 'data-testid': 'activity-log-type-filter' }}
+              slotProps={{ htmlInput: { 'data-testid': 'activity-log-type-filter' } }}
               sx={{ flex: 1 }}
             />
             <Button
@@ -244,14 +244,21 @@ export function ActivityLogModal({ open, onClose }: ActivityLogModalProps): JSX.
                     <TableCell>
                       <Typography
                         variant="body2"
-                        fontFamily="monospace"
                         data-testid="activity-log-event-type"
+                        sx={{
+                          fontFamily: 'monospace',
+                        }}
                       >
                         {event.type}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: 'text.secondary',
+                        }}
+                      >
                         {event.item?.type}/{event.item?.slug ?? event.item?.id}
                       </Typography>
                     </TableCell>
@@ -264,7 +271,12 @@ export function ActivityLogModal({ open, onClose }: ActivityLogModalProps): JSX.
                       />
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: 'text.secondary',
+                        }}
+                      >
                         {new Date(event.timestamp).toLocaleString()}
                       </Typography>
                     </TableCell>

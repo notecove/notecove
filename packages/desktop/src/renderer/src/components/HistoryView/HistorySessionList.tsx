@@ -133,7 +133,12 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
   if (sessions.length === 0) {
     return (
       <Box sx={{ p: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           No sessions found
         </Typography>
       </Box>
@@ -175,7 +180,12 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
                 <ListItemText
                   primary={
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                      <Typography variant="body2" fontWeight={isSelected ? 600 : 400}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: isSelected ? 600 : 400,
+                        }}
+                      >
                         {primary}
                       </Typography>
                       {session.instanceIds.length > 1 && (
@@ -189,10 +199,22 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
                   }
                   secondary={
                     <Box sx={{ mt: 0.5 }}>
-                      <Typography variant="caption" color="text.secondary" display="block">
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: 'text.secondary',
+                          display: 'block',
+                        }}
+                      >
                         {secondary}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block">
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: 'text.secondary',
+                          display: 'block',
+                        }}
+                      >
                         {duration} · {session.updateCount}{' '}
                         {session.updateCount === 1 ? 'update' : 'updates'}
                         {hasMultipleBatches && ` · ${batches.length} batches`}
@@ -217,7 +239,9 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
                                     if (e.key === 'Escape') setEditingTagId(null);
                                   }}
                                   onBlur={() => void commitTagRename(tag.id)}
-                                  inputProps={{ 'data-testid': 'history-tag-rename-input' }}
+                                  slotProps={{
+                                    htmlInput: { 'data-testid': 'history-tag-rename-input' },
+                                  }}
                                   sx={{ '& input': { py: 0.25, fontSize: '0.7rem' }, width: 100 }}
                                   autoFocus
                                 />
@@ -312,7 +336,13 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
                   >
                     <ListItemText
                       primary={
-                        <Typography variant="caption" color="text.secondary" display="block">
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            color: 'text.secondary',
+                            display: 'block',
+                          }}
+                        >
                           {format(batch.startTime, 'h:mm:ss a')}
                           {batch.startTime !== batch.endTime &&
                             ` – ${format(batch.endTime, 'h:mm:ss a')}`}
@@ -321,9 +351,11 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
                       secondary={
                         <Typography
                           variant="caption"
-                          color="text.secondary"
-                          display="block"
-                          sx={{ fontSize: '0.65rem' }}
+                          sx={{
+                            color: 'text.secondary',
+                            display: 'block',
+                            fontSize: '0.65rem',
+                          }}
                         >
                           {batch.updates.length} {batch.updates.length === 1 ? 'update' : 'updates'}
                         </Typography>

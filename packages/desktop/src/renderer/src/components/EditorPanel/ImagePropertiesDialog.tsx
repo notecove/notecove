@@ -124,8 +124,8 @@ export function ImagePropertiesDialog({
             }}
             fullWidth
             helperText="Describes the image for accessibility and when image can't be displayed"
-            inputProps={{
-              'aria-label': 'Alt Text',
+            slotProps={{
+              htmlInput: { 'aria-label': 'Alt Text' },
             }}
           />
 
@@ -139,8 +139,8 @@ export function ImagePropertiesDialog({
             }}
             fullWidth
             helperText="Displayed below the image"
-            inputProps={{
-              'aria-label': 'Caption',
+            slotProps={{
+              htmlInput: { 'aria-label': 'Caption' },
             }}
           />
 
@@ -158,8 +158,8 @@ export function ImagePropertiesDialog({
             placeholder="https://example.com"
             error={!!linkError}
             helperText={linkError ?? 'Click on the image will open this URL'}
-            inputProps={{
-              'aria-label': 'Link URL',
+            slotProps={{
+              htmlInput: { 'aria-label': 'Link URL' },
             }}
           />
         </Box>

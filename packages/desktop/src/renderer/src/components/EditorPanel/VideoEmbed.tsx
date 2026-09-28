@@ -9,7 +9,7 @@ import React, { useState, useCallback } from 'react';
 import { Box, Typography, IconButton, Tooltip, Skeleton } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import LabelIcon from '@mui/icons-material/Label';
 import LinkIcon from '@mui/icons-material/Link';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -313,7 +313,12 @@ export const VideoEmbed: React.FC<VideoEmbedProps> = ({
           {title ?? originalUrl}
         </Typography>
         {providerName && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {providerName}
           </Typography>
         )}

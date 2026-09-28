@@ -245,13 +245,21 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         </ListItemIcon>
         <ListItemText
           primary="Projects"
-          primaryTypographyProps={{
-            variant: 'subtitle2',
-            fontWeight: 600,
+          slotProps={{
+            primary: {
+              variant: 'subtitle2',
+              sx: { fontWeight: 600 },
+            },
           }}
         />
         {activeProjects.length > 0 && (
-          <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              mr: 1,
+            }}
+          >
             {activeProjects.length}
           </Typography>
         )}
@@ -303,7 +311,13 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           </Box>
         ) : displayProjects.length === 0 ? (
           <Box sx={{ px: 2, py: 1.5 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+                fontSize: '0.8rem',
+              }}
+            >
               No projects yet
             </Typography>
           </Box>

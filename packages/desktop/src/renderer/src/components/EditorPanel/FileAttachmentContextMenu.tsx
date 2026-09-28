@@ -123,7 +123,7 @@ export function FileAttachmentContextMenu(): React.JSX.Element {
       onClose={handleClose}
       anchorReference="anchorPosition"
       anchorPosition={anchorPosition ?? { top: 0, left: 0 }}
-      MenuListProps={{ 'aria-label': 'File attachment context menu' }}
+      slotProps={{ list: { 'aria-label': 'File attachment context menu' } }}
     >
       <MenuItem onClick={() => void handleExport()}>
         <ListItemIcon>
@@ -145,7 +145,7 @@ export function FileAttachmentContextMenu(): React.JSX.Element {
         <ListItemIcon>
           <DeleteIcon fontSize="small" color="error" />
         </ListItemIcon>
-        <ListItemText primaryTypographyProps={{ color: 'error' }}>Delete File</ListItemText>
+        <ListItemText slotProps={{ primary: { color: 'error' } }}>Delete File</ListItemText>
       </MenuItem>
     </Menu>
   );

@@ -89,7 +89,12 @@ export const RecordList: React.FC<RecordListProps> = ({
   if (records.length === 0) {
     return (
       <Box sx={{ p: 2 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           No records in this file
         </Typography>
       </Box>

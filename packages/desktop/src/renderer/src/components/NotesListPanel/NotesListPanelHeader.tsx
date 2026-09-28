@@ -239,19 +239,21 @@ export const NotesListPanelHeader: React.FC<NotesListPanelHeaderProps> = ({
           value={searchQuery}
           onChange={onSearchChange}
           inputRef={searchInputRef}
-          InputProps={{
-            endAdornment: searchQuery && (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  onClick={onClearSearch}
-                  edge="end"
-                  aria-label="clear search"
-                >
-                  <ClearIcon fontSize="small" />
-                </IconButton>
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              endAdornment: searchQuery && (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    onClick={onClearSearch}
+                    edge="end"
+                    aria-label="clear search"
+                  >
+                    <ClearIcon fontSize="small" />
+                  </IconButton>
+                </InputAdornment>
+              ),
+            },
           }}
         />
         {onOpenAdvancedSearch && (

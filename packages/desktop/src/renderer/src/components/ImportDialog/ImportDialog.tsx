@@ -393,20 +393,36 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
       <DialogContent dividers>
         {/* Source info */}
         <Box sx={{ mb: 3 }}>
-          <Typography variant="subtitle2" color="text.secondary">
+          <Typography
+            variant="subtitle2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Source
           </Typography>
           <Typography variant="body1" sx={{ wordBreak: 'break-all' }}>
             {sourcePath}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             {scanResult?.totalFiles} markdown file{scanResult?.totalFiles !== 1 ? 's' : ''} found
           </Typography>
         </Box>
 
         {/* Target folder — multi-SD tree picker */}
         <Box sx={{ mb: 3 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mb: 0.5,
+            }}
+          >
             Import into folder
           </Typography>
           <Box
@@ -445,7 +461,14 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
               }
               label="Preserve folder structure"
             />
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                display: 'block',
+                ml: 4,
+              }}
+            >
               Create matching folders in NoteCove for source subfolders
             </Typography>
 
@@ -527,15 +550,20 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
               sx={{ mb: 2, height: 8, borderRadius: 4 }}
             />
 
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {progress?.processedFiles ?? 0} of {progress?.totalFiles ?? 0} files
             </Typography>
 
             {progress?.currentFile && (
               <Typography
                 variant="caption"
-                color="text.secondary"
                 sx={{
+                  color: 'text.secondary',
                   display: 'block',
                   mt: 1,
                   overflow: 'hidden',
@@ -569,7 +597,13 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
         <Box sx={{ textAlign: 'center', py: 2 }}>
           {result?.success ? (
             <>
-              <Typography variant="h6" color="success.main" sx={{ mb: 2 }}>
+              <Typography
+                variant="h6"
+                sx={{
+                  color: 'success.main',
+                  mb: 2,
+                }}
+              >
                 Import Complete
               </Typography>
               <Typography variant="body1">
@@ -580,14 +614,26 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                 .
               </Typography>
               {result.skipped > 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                    mt: 1,
+                  }}
+                >
                   {result.skipped} file{result.skipped !== 1 ? 's' : ''} skipped (duplicates)
                 </Typography>
               )}
             </>
           ) : (
             <>
-              <Typography variant="h6" color="error.main" sx={{ mb: 2 }}>
+              <Typography
+                variant="h6"
+                sx={{
+                  color: 'error.main',
+                  mb: 2,
+                }}
+              >
                 {result?.error === 'Import cancelled' ? 'Import Cancelled' : 'Import Failed'}
               </Typography>
               {result?.error && result.error !== 'Import cancelled' && (
@@ -596,7 +642,13 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
                 </Alert>
               )}
               {(result?.notesCreated ?? 0) > 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                    mt: 2,
+                  }}
+                >
                   {result?.notesCreated} note{result?.notesCreated !== 1 ? 's' : ''} were imported
                   before {result?.error === 'Import cancelled' ? 'cancellation' : 'the error'}.
                 </Typography>
@@ -643,7 +695,6 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      disableEscapeKeyDown={step === 'importing'}
       aria-labelledby="import-dialog-title"
     >
       <DialogTitle id="import-dialog-title">

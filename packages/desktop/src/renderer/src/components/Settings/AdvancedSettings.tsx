@@ -221,7 +221,11 @@ export const AdvancedSettings: React.FC = () => {
   if (!isElectron()) {
     return (
       <Box sx={{ p: 2 }}>
-        <Typography color="text.secondary">
+        <Typography
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           Advanced sync settings are only available in the desktop app.
         </Typography>
       </Box>
@@ -243,7 +247,13 @@ export const AdvancedSettings: React.FC = () => {
           <Typography variant="h6" gutterBottom>
             Activity Log Retention
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             Controls how long NoteCove keeps its per-device activity log (the Tools → Activity Log
             modal). This data never leaves your device.
           </Typography>
@@ -266,7 +276,7 @@ export const AdvancedSettings: React.FC = () => {
                   if (Number.isInteger(n) && n > 0) setRetentionDays(n);
                 }}
                 sx={{ width: 80 }}
-                inputProps={{ min: 1, max: 3650 }}
+                slotProps={{ htmlInput: { min: 1, max: 3650 } }}
               />
               <Typography>days</Typography>
             </Box>
@@ -278,7 +288,13 @@ export const AdvancedSettings: React.FC = () => {
           <Typography variant="h6" gutterBottom>
             Semantic Search
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             Enable AI-powered semantic search to find notes by meaning, not just keywords. Uses an
             embedded language model (~50MB RAM) to understand your content.
           </Typography>
@@ -295,7 +311,13 @@ export const AdvancedSettings: React.FC = () => {
           />
         </Paper>
 
-        <Typography variant="subtitle2" color="text.secondary" sx={{ mb: -1 }}>
+        <Typography
+          variant="subtitle2"
+          sx={{
+            color: 'text.secondary',
+            mb: -1,
+          }}
+        >
           Configure how NoteCove polls for changes from other devices. These settings affect battery
           usage and sync speed.
           {saving && ' (Saving...)'}
@@ -409,7 +431,13 @@ export const AdvancedSettings: React.FC = () => {
             }}
           />
 
-          <Typography variant="body2" color="text.secondary" sx={{ mt: -2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mt: -2,
+            }}
+          >
             Lower values accelerate polling when changes are detected (0.25 = 4x faster on hits)
           </Typography>
         </Paper>

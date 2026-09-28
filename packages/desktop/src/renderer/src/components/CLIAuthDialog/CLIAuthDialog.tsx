@@ -46,7 +46,13 @@ export function CLIAuthDialog({ request, onApprove, onDeny }: CLIAuthDialogProps
           {request.cwd}
         </Box>
 
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            mt: 2,
+          }}
+        >
           Granting access will allow the CLI to create and manage tasks for this project.
         </Typography>
       </DialogContent>

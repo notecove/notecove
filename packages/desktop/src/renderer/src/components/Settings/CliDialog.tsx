@@ -242,7 +242,13 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
   // -------------------------------------------------------------------------
 
   const renderLoading = () => (
-    <Box display="flex" justifyContent="center" py={4}>
+    <Box
+      sx={{
+        display: 'flex',
+        justifyContent: 'center',
+        py: 4,
+      }}
+    >
       <CircularProgress />
     </Box>
   );
@@ -261,29 +267,64 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     if (mode === 'status') {
       return (
         <Box>
-          <Box mb={2}>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Box
+            sx={{
+              mb: 2,
+            }}
+          >
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Version
             </Typography>
             <Typography variant="body1">{status.version}</Typography>
           </Box>
 
-          <Box mb={2}>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Box
+            sx={{
+              mb: 2,
+            }}
+          >
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Status
             </Typography>
             {status.installed ? (
               <Chip icon={<CheckCircleIcon />} label="Installed" color="success" size="small" />
             ) : (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Not installed
               </Typography>
             )}
           </Box>
 
           {status.installPath && (
-            <Box mb={2}>
-              <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            <Box
+              sx={{
+                mb: 2,
+              }}
+            >
+              <Typography
+                variant="subtitle2"
+                gutterBottom
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Install location
               </Typography>
               <Typography
@@ -336,7 +377,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
       <Box>
         {isInstallMode ? (
           <Box>
-            <Typography variant="body2" color="text.secondary" paragraph>
+            <Typography
+              variant="body2"
+              component="p"
+              sx={{
+                color: 'text.secondary',
+                mb: 2,
+              }}
+            >
               Installs a wrapper script at{' '}
               <Box component="code" sx={{ fontFamily: 'monospace' }}>
                 {status.installPath}
@@ -366,7 +414,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
             </Alert>
           </Box>
         ) : (
-          <Typography variant="body2" color="text.secondary" paragraph>
+          <Typography
+            variant="body2"
+            component="p"
+            sx={{
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             Removes the wrapper script at{' '}
             <Box component="code" sx={{ fontFamily: 'monospace' }}>
               {status.installPath}
@@ -404,15 +459,35 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     if (mode === 'status') {
       return (
         <Box>
-          <Box mb={2}>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Box
+            sx={{
+              mb: 2,
+            }}
+          >
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Version
             </Typography>
             <Typography variant="body1">{status.version}</Typography>
           </Box>
 
-          <Box mb={2}>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Box
+            sx={{
+              mb: 2,
+            }}
+          >
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               CLI Path
             </Typography>
             <Typography
@@ -423,12 +498,28 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
             </Typography>
           </Box>
 
-          <Box mb={2}>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Box
+            sx={{
+              mb: 2,
+            }}
+          >
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Status
             </Typography>
             {installedShells.length > 0 ? (
-              <Box display="flex" flexWrap="wrap" gap={1}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 1,
+                }}
+              >
                 {installedShells.map((shell) => (
                   <Chip
                     key={shell.type}
@@ -440,18 +531,35 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
                 ))}
               </Box>
             ) : (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 CLI not installed in any shell
               </Typography>
             )}
           </Box>
 
           <Box>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Available Shells
             </Typography>
             {availableShells.length > 0 ? (
-              <Box display="flex" flexWrap="wrap" gap={1}>
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 1,
+                }}
+              >
                 {availableShells.map((shell) => (
                   <Chip
                     key={shell.type}
@@ -464,14 +572,23 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
                 ))}
               </Box>
             ) : (
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 No supported shells found
               </Typography>
             )}
           </Box>
 
           {configPreview && (
-            <Box mt={2}>
+            <Box
+              sx={{
+                mt: 2,
+              }}
+            >
               <Accordion defaultExpanded>
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                   <Typography variant="subtitle2">
@@ -519,7 +636,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
 
     return (
       <Box>
-        <Typography variant="body2" color="text.secondary" paragraph>
+        <Typography
+          variant="body2"
+          component="p"
+          sx={{
+            color: 'text.secondary',
+            mb: 2,
+          }}
+        >
           {mode === 'install'
             ? 'Select which shells to add the NoteCove CLI to:'
             : 'Select which shells to remove the NoteCove CLI from:'}
@@ -539,7 +663,12 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
               label={
                 <Box>
                   <Typography variant="body1">{shellLabels[shell.type]}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {shell.configPath}
                   </Typography>
                 </Box>
@@ -549,7 +678,11 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
         </FormGroup>
 
         {windowsResults && (
-          <Box mt={2}>
+          <Box
+            sx={{
+              mt: 2,
+            }}
+          >
             {windowsResults.map((r) => (
               <Alert
                 key={r.shell}
@@ -567,7 +700,11 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
         )}
 
         {mode === 'install' && selectedShells.size > 0 && !windowsResults && (
-          <Box mt={2}>
+          <Box
+            sx={{
+              mt: 2,
+            }}
+          >
             <Alert severity="info">
               <Typography variant="body2">
                 The CLI configuration will be added to your shell config files. A backup will be
@@ -578,7 +715,11 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
         )}
 
         {mode === 'uninstall' && selectedShells.size > 0 && !windowsResults && (
-          <Box mt={2}>
+          <Box
+            sx={{
+              mt: 2,
+            }}
+          >
             <Alert severity="warning">
               <Typography variant="body2">
                 This will remove the NoteCove CLI configuration from your shell config files. A

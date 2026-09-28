@@ -157,7 +157,12 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <LinkIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
-          <Typography variant="subtitle2" fontWeight={600}>
+          <Typography
+            variant="subtitle2"
+            sx={{
+              fontWeight: 600,
+            }}
+          >
             Backlinks
           </Typography>
           {backlinks.length > 0 && (
@@ -175,7 +180,12 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
         <Box sx={{ p: 1 }}>
           {backlinks.length === 0 ? (
             <Box sx={{ p: 2, textAlign: 'center' }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 No other notes link to this note.
               </Typography>
             </Box>
@@ -214,8 +224,8 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                   )}
                   <Typography
                     variant="body2"
-                    fontWeight={500}
                     sx={{
+                      fontWeight: 500,
                       display: item.task ? 'inline' : 'block',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -227,8 +237,11 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                   {breadcrumb && (
                     <Typography
                       variant="caption"
-                      color="text.disabled"
-                      sx={{ display: 'block', mt: 0.25 }}
+                      sx={{
+                        color: 'text.disabled',
+                        display: 'block',
+                        mt: 0.25,
+                      }}
                     >
                       {breadcrumb}
                     </Typography>
@@ -236,8 +249,8 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                   {!item.task && item.contentPreview && (
                     <Typography
                       variant="caption"
-                      color="text.secondary"
                       sx={{
+                        color: 'text.secondary',
                         display: '-webkit-box',
                         WebkitLineClamp: 2,
                         WebkitBoxOrient: 'vertical',
@@ -278,7 +291,13 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
               <Box sx={{ p: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 0.5, py: 1 }}>
                   <SimilarIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
-                  <Typography variant="subtitle2" fontWeight={600} color="text.secondary">
+                  <Typography
+                    variant="subtitle2"
+                    sx={{
+                      fontWeight: 600,
+                      color: 'text.secondary',
+                    }}
+                  >
                     Similar Items
                   </Typography>
                 </Box>
@@ -330,8 +349,8 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                           )}
                           <Typography
                             variant="body2"
-                            fontWeight={500}
                             sx={{
+                              fontWeight: 500,
                               display: item.task ? 'inline' : 'block',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
@@ -344,8 +363,11 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                           {breadcrumb && (
                             <Typography
                               variant="caption"
-                              color="text.disabled"
-                              sx={{ display: 'block', mt: 0.25 }}
+                              sx={{
+                                color: 'text.disabled',
+                                display: 'block',
+                                mt: 0.25,
+                              }}
                             >
                               {breadcrumb}
                             </Typography>
@@ -353,8 +375,8 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                           {item.heading && (
                             <Typography
                               variant="caption"
-                              color="text.secondary"
                               sx={{
+                                color: 'text.secondary',
                                 display: 'block',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',

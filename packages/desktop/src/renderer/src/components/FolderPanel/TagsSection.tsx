@@ -140,13 +140,21 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
         </ListItemIcon>
         <ListItemText
           primary="Tags"
-          primaryTypographyProps={{
-            variant: 'subtitle2',
-            fontWeight: 600,
+          slotProps={{
+            primary: {
+              variant: 'subtitle2',
+              sx: { fontWeight: 600 },
+            },
           }}
         />
         {tags.length > 0 && (
-          <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              mr: 1,
+            }}
+          >
             {tags.length}
           </Typography>
         )}
@@ -183,7 +191,12 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
       >
         {initialLoading ? (
           <Box sx={{ p: 2 }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Loading tags...
             </Typography>
           </Box>
@@ -195,7 +208,13 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
           </Box>
         ) : tags.length === 0 ? (
           <Box sx={{ px: 2, py: 1.5 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+                fontSize: '0.8rem',
+              }}
+            >
               No tags yet. Add tags to your notes by typing #tagname
             </Typography>
           </Box>
@@ -211,26 +230,28 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
                   setSearchQuery(e.target.value);
                 }}
                 fullWidth
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                    </InputAdornment>
-                  ),
-                  endAdornment: searchQuery ? (
-                    <InputAdornment position="end">
-                      <IconButton
-                        size="small"
-                        onClick={() => {
-                          setSearchQuery('');
-                        }}
-                        title="Clear search"
-                        sx={{ p: 0.25 }}
-                      >
-                        <ClearIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                    </InputAdornment>
-                  ) : null,
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                      </InputAdornment>
+                    ),
+                    endAdornment: searchQuery ? (
+                      <InputAdornment position="end">
+                        <IconButton
+                          size="small"
+                          onClick={() => {
+                            setSearchQuery('');
+                          }}
+                          title="Clear search"
+                          sx={{ p: 0.25 }}
+                        >
+                          <ClearIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
+                  },
                 }}
                 sx={{
                   '& .MuiInputBase-root': {
@@ -258,7 +279,12 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
               }}
             >
               {filteredTags.length === 0 && searchQuery && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   No tags match your filter
                 </Typography>
               )}

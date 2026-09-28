@@ -157,15 +157,31 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
 
   return (
     <Box>
-      <Typography variant="h6" mb={2}>
+      <Typography
+        variant="h6"
+        sx={{
+          mb: 2,
+        }}
+      >
         Appearance
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" mb={3}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 3,
+        }}
+      >
         Customize the look and feel of NoteCove.
       </Typography>
 
-      <Typography variant="subtitle2" mb={1.5}>
+      <Typography
+        variant="subtitle2"
+        sx={{
+          mb: 1.5,
+        }}
+      >
         Theme
       </Typography>
 
@@ -245,7 +261,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
         })}
       </Box>
 
-      <Typography variant="caption" color="text.secondary" display="block" mb={3}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          display: 'block',
+          mb: 3,
+        }}
+      >
         Choose a theme preset for your editor
       </Typography>
 
@@ -267,14 +290,26 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
             ))}
           </Select>
         </FormControl>
-        <Typography variant="caption" color="text.secondary" display="block" mt={1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            mt: 1,
+          }}
+        >
           Choose the font family for editor body text
         </Typography>
       </Box>
 
       <Divider sx={{ my: 3 }} />
 
-      <Typography variant="subtitle1" mb={2}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 2,
+        }}
+      >
         Spellcheck
       </Typography>
 
@@ -290,20 +325,37 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Enable spellcheck"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Highlight misspelled words and show spelling suggestions in the right-click menu
         </Typography>
       </Box>
 
       {spellcheckEnabled && window.electronAPI && (
-        <Box mt={2}>
+        <Box
+          sx={{
+            mt: 2,
+          }}
+        >
           <DictionaryManagementSection />
         </Box>
       )}
 
       <Divider sx={{ my: 3 }} />
 
-      <Typography variant="subtitle1" mb={2}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 2,
+        }}
+      >
         Checkbox Behavior
       </Typography>
 
@@ -319,7 +371,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Strikethrough completed items"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Apply strikethrough text style to checked and cancelled checkbox items
         </Typography>
 
@@ -334,7 +394,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Move completed items to bottom"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Automatically move completed checkbox items to the bottom of their list
         </Typography>
 
@@ -349,14 +417,27 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Enable nope state for checkboxes"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Allow checkboxes to cycle through three states: unchecked, checked, and cancelled (nope)
         </Typography>
       </Box>
 
       <Divider sx={{ my: 3 }} />
 
-      <Typography variant="subtitle1" mb={2}>
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 2,
+        }}
+      >
         Word Count
       </Typography>
 
@@ -372,7 +453,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Show word count in status bar"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Display current note word count in the status bar
         </Typography>
 
@@ -387,7 +476,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Show word count for current folder"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Display total word count for the current folder in the status bar (in folder view)
         </Typography>
 
@@ -402,7 +499,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Include sub-folders in folder word count"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Include notes from sub-folders when calculating the folder total word count
         </Typography>
 
@@ -417,14 +522,29 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Show reading time estimate"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Show estimated reading time alongside word count (based on words per minute)
         </Typography>
 
         {showReadingTime && (
           <Box sx={{ ml: 6, mt: 1 }}>
             <FormControl size="small" sx={{ minWidth: 160 }}>
-              <Typography variant="caption" color="text.secondary" mb={0.5} display="block">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                  mb: 0.5,
+                  display: 'block',
+                }}
+              >
                 Reading speed (words per minute)
               </Typography>
               <input
@@ -464,7 +584,14 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
             </Select>
           </FormControl>
 
-          <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mt: 0.5,
+            }}
+          >
             Thousands separator style for word counts and document statistics
           </Typography>
         </Box>
@@ -489,7 +616,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Show Pomodoro timer"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Display the Pomodoro timer widget in the status bar
         </Typography>
       </Box>
@@ -513,7 +648,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           label="Show outline panel by default"
         />
 
-        <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
           Sets the default visibility of the outline panel (when the window is wide enough). Can be
           toggled per-session with the button in the note header.
         </Typography>
@@ -532,7 +675,15 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
               }
               label="Open notes and tasks in a new tab"
             />
-            <Typography variant="caption" color="text.secondary" display="block" ml={6} mt={-1}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                display: 'block',
+                ml: 6,
+                mt: -1,
+              }}
+            >
               When enabled, double-clicking a note or task opens it in a new tab. When disabled, a
               new minimal window is used instead. Right-click for both options.
             </Typography>

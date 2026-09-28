@@ -559,7 +559,12 @@ export const FolderTree: FC<FolderTreeProps> = ({
   if (loading) {
     return (
       <Box sx={{ padding: 2 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           Loading folders...
         </Typography>
       </Box>
@@ -725,7 +730,12 @@ export const FolderTree: FC<FolderTreeProps> = ({
       {/* No results message */}
       {noSearchResults && (
         <Box sx={{ p: 2, textAlign: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             No matching folders
           </Typography>
         </Box>

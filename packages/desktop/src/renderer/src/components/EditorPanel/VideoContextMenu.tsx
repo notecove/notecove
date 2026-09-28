@@ -120,7 +120,7 @@ export function VideoContextMenu(): React.JSX.Element {
         onClose={handleClose}
         anchorReference="anchorPosition"
         anchorPosition={anchorPosition ?? { top: 0, left: 0 }}
-        MenuListProps={{ 'aria-label': 'Video context menu' }}
+        slotProps={{ list: { 'aria-label': 'Video context menu' } }}
       >
         <MenuItem onClick={() => void handleExport()}>
           <ListItemIcon>
@@ -149,7 +149,7 @@ export function VideoContextMenu(): React.JSX.Element {
           <ListItemIcon>
             <DeleteIcon fontSize="small" color="error" />
           </ListItemIcon>
-          <ListItemText primaryTypographyProps={{ color: 'error' }}>Delete Video</ListItemText>
+          <ListItemText slotProps={{ primary: { color: 'error' } }}>Delete Video</ListItemText>
         </MenuItem>
       </Menu>
 

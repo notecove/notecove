@@ -234,7 +234,13 @@ export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationsh
 
   return (
     <Box sx={{ mt: 3 }}>
-      <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+      <Typography
+        variant="subtitle2"
+        gutterBottom
+        sx={{
+          color: 'text.secondary',
+        }}
+      >
         Relationships
       </Typography>
 

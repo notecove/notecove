@@ -160,8 +160,10 @@ export const CommentLinkAutocomplete: React.FC<CommentLinkAutocompleteProps> = (
                   <ListItemText
                     primary={task.title}
                     secondary={task.stateName}
-                    primaryTypographyProps={{ variant: 'body2', noWrap: true }}
-                    secondaryTypographyProps={{ variant: 'caption' }}
+                    slotProps={{
+                      primary: { variant: 'body2', noWrap: true },
+                      secondary: { variant: 'caption' },
+                    }}
                   />
                 </ListItemButton>
               ))
@@ -186,7 +188,7 @@ export const CommentLinkAutocomplete: React.FC<CommentLinkAutocompleteProps> = (
                         </Typography>
                       ) : undefined
                     }
-                    primaryTypographyProps={{ variant: 'body2', noWrap: true }}
+                    slotProps={{ primary: { variant: 'body2', noWrap: true } }}
                   />
                 </ListItemButton>
               ))}

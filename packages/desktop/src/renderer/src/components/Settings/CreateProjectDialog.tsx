@@ -273,7 +273,7 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
             placeholder="e.g., WEB"
             disabled={creating}
             helperText="Used for task IDs (e.g., WEB-asd, WEB-wyz). Auto-generated from name."
-            inputProps={{ maxLength: 6 }}
+            slotProps={{ htmlInput: { maxLength: 6 } }}
           />
 
           {/* Storage Directory Selector */}
@@ -345,7 +345,13 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
                 ))
               )}
             </Select>
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                mt: 0.5,
+              }}
+            >
               New tasks will be created in this folder by default
             </Typography>
           </FormControl>

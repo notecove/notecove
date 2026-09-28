@@ -148,8 +148,8 @@ const FallbackPreview: React.FC<{ url: string }> = ({ url }) => {
         </Typography>
         <Typography
           variant="caption"
-          color="text.secondary"
           sx={{
+            color: 'text.secondary',
             display: 'block',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -283,8 +283,8 @@ export const LinkPreviewCard: React.FC<LinkPreviewCardProps> = ({
                   {previewData.description && (
                     <Typography
                       variant="body2"
-                      color="text.secondary"
                       sx={{
+                        color: 'text.secondary',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         display: '-webkit-box',
@@ -326,8 +326,8 @@ export const LinkPreviewCard: React.FC<LinkPreviewCardProps> = ({
                   )}
                   <Typography
                     variant="caption"
-                    color="text.secondary"
                     sx={{
+                      color: 'text.secondary',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
@@ -383,7 +383,11 @@ export const LinkPreviewCard: React.FC<LinkPreviewCardProps> = ({
                         onClick={onConvertToPlainLink}
                         aria-label="Convert to plain link"
                       >
-                        <LinkIcon fontSize="small" />
+                        <LinkIcon
+                          sx={{
+                            fontSize: 'small',
+                          }}
+                        />
                       </IconButton>
                     </Tooltip>
                   )}
@@ -445,7 +449,11 @@ export const LinkPreviewCard: React.FC<LinkPreviewCardProps> = ({
                       onClick={onConvertToPlainLink}
                       aria-label="Convert to plain link"
                     >
-                      <LinkIcon fontSize="small" />
+                      <LinkIcon
+                        sx={{
+                          fontSize: 'small',
+                        }}
+                      />
                     </IconButton>
                   </Tooltip>
                 )}

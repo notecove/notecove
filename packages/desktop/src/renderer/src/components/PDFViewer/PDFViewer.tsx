@@ -106,11 +106,13 @@ export function PDFViewer({ open, onClose, file, title }: PDFViewerProps) {
       onClose={handleClose}
       maxWidth="lg"
       fullWidth
-      PaperProps={{
-        sx: {
-          height: '90vh',
-          display: 'flex',
-          flexDirection: 'column',
+      slotProps={{
+        paper: {
+          sx: {
+            height: '90vh',
+            display: 'flex',
+            flexDirection: 'column',
+          },
         },
       }}
       aria-labelledby="pdf-viewer-dialog-title"

@@ -219,7 +219,14 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
 
         {/* Live word count (work phase only) */}
         {phase === 'work' && isActive && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'text.secondary',
+              display: 'block',
+              mb: 1.5,
+            }}
+          >
             Words typed this session: {liveWordCount}
           </Typography>
         )}
@@ -238,7 +245,7 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
                     const v = parseInt(e.target.value, 10);
                     if (!isNaN(v) && v > 0) setCustomMinutes(v);
                   }}
-                  inputProps={{ min: 1, max: 999, style: { width: 60 } }}
+                  slotProps={{ htmlInput: { min: 1, max: 999, style: { width: 60 } } }}
                   sx={{ flex: 1 }}
                 />
                 <Button
@@ -285,7 +292,12 @@ export const PomodoroTimerDisplay: React.FC<PomodoroTimerDisplayProps> = ({
           {(timerState === 'idle' || timerState === 'completed') && (
             <>
               <Divider sx={{ my: 0.5 }} />
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Switch phase:
               </Typography>
               <ButtonGroup size="small" fullWidth>

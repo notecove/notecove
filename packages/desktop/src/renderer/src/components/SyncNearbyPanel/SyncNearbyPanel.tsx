@@ -18,7 +18,7 @@ import {
   DialogActions,
 } from '@mui/material';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 
 interface DiscoveredPeer {
@@ -114,7 +114,12 @@ export const SyncNearbyPanel: React.FC = () => {
       data-testid="sync-nearby-panel"
       sx={{ p: 3, display: 'flex', flexDirection: 'column', height: '100%', gap: 2 }}
     >
-      <Typography variant="h6" fontWeight={600}>
+      <Typography
+        variant="h6"
+        sx={{
+          fontWeight: 600,
+        }}
+      >
         Sync Nearby
       </Typography>
 
@@ -122,13 +127,23 @@ export const SyncNearbyPanel: React.FC = () => {
         <Box data-testid="nearby-status-discovering">
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
             <CircularProgress size={18} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Looking for nearby devices…
             </Typography>
           </Box>
 
           {peers.length === 0 ? (
-            <Typography variant="caption" color="text.secondary">
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Make sure both devices have Sync Nearby open and are on the same network or within
               Bluetooth range.
             </Typography>
@@ -172,7 +187,12 @@ export const SyncNearbyPanel: React.FC = () => {
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <CircularProgress size={18} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               {syncState.status === 'connecting' && `Connecting to ${syncState.peerName}…`}
               {syncState.status === 'handshaking' && `Handshaking with ${syncState.peerName}…`}
               {syncState.status === 'awaitingApproval' &&
@@ -222,7 +242,13 @@ export const SyncNearbyPanel: React.FC = () => {
 
       {syncState.status === 'idle' && (
         <Box data-testid="nearby-status-idle">
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
             Sync your notes with a nearby device over Wi-Fi or Bluetooth.
           </Typography>
           <Button variant="contained" onClick={restart}>

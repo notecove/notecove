@@ -216,7 +216,13 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
         {/* Active Syncs Section */}
         {activeSyncs.length > 0 && (
           <Box sx={{ mb: 3 }}>
-            <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Active Syncs
               <Typography component="span" variant="caption" sx={{ ml: 1 }}>
                 ({activeSyncs.length} {activeSyncs.length === 1 ? 'note' : 'notes'})
@@ -253,7 +259,13 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
 
         {/* Summary Section */}
         <Box sx={{ mb: 3 }}>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Typography
+            variant="subtitle2"
+            gutterBottom
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Polling Summary
           </Typography>
           <Box
@@ -264,29 +276,54 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
             }}
           >
             <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Notes Polling
               </Typography>
               <Typography variant="h6">{status?.totalEntries ?? 0}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 {status?.highPriorityCount ?? 0} high / {status?.normalPriorityCount ?? 0} normal
               </Typography>
             </Paper>
 
             <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Rate (last min)
               </Typography>
               <Typography variant="h6">
                 {status?.currentRatePerMinute.toFixed(1) ?? '0'}/min
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 {status?.recentHits ?? 0} hits / {status?.recentMisses ?? 0} misses
               </Typography>
             </Paper>
 
             <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Next Full Repoll
               </Typography>
               <Typography variant="h6">
@@ -300,7 +337,13 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
 
         {/* Polling Group Table */}
         <Box>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Typography
+            variant="subtitle2"
+            gutterBottom
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
             Polling Group
             {status && status.entries.length > 0 && (
               <Typography component="span" variant="caption" sx={{ ml: 1 }}>
@@ -381,12 +424,22 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
                           />
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: 'text.secondary',
+                            }}
+                          >
                             {formatTimeAgo(entry.addedAt)}
                           </Typography>
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: 'text.secondary',
+                            }}
+                          >
                             {entry.lastPolledAt > 0 ? formatTimeAgo(entry.lastPolledAt) : 'never'}
                           </Typography>
                         </TableCell>

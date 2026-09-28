@@ -28,8 +28,8 @@ import {
   AttachFile,
   TableChart,
   // Table manipulation icons
-  AddCircleOutline,
-  RemoveCircleOutline,
+  AddCircleOutlined,
+  RemoveCircleOutlined,
   BorderTop,
   DeleteSweep,
   // Cell alignment icons
@@ -425,7 +425,11 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           color={isLink ? 'primary' : 'default'}
           aria-label="Insert link"
         >
-          <Link fontSize="small" />
+          <Link
+            sx={{
+              fontSize: 'small',
+            }}
+          />
         </IconButton>
       </Tooltip>
 
@@ -687,7 +691,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               aria-label="Add row below"
               data-testid="table-add-row-after"
             >
-              <AddCircleOutline fontSize="small" sx={{ transform: 'rotate(0deg)' }} />
+              <AddCircleOutlined fontSize="small" sx={{ transform: 'rotate(0deg)' }} />
               <Box
                 component="span"
                 sx={{ fontSize: '0.6rem', fontWeight: 'bold', ml: -0.5, mt: 0.5 }}
@@ -707,7 +711,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               aria-label="Add column right"
               data-testid="table-add-col-after"
             >
-              <AddCircleOutline fontSize="small" />
+              <AddCircleOutlined fontSize="small" />
               <Box
                 component="span"
                 sx={{ fontSize: '0.6rem', fontWeight: 'bold', ml: -0.5, mt: 0.5 }}
@@ -733,7 +737,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               aria-label="Delete row"
               data-testid="table-delete-row"
             >
-              <RemoveCircleOutline fontSize="small" color="error" />
+              <RemoveCircleOutlined fontSize="small" color="error" />
               <Box
                 component="span"
                 sx={{ fontSize: '0.6rem', fontWeight: 'bold', ml: -0.5, mt: 0.5 }}
@@ -759,7 +763,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
               aria-label="Delete column"
               data-testid="table-delete-col"
             >
-              <RemoveCircleOutline fontSize="small" color="error" />
+              <RemoveCircleOutlined fontSize="small" color="error" />
               <Box
                 component="span"
                 sx={{ fontSize: '0.6rem', fontWeight: 'bold', ml: -0.5, mt: 0.5 }}

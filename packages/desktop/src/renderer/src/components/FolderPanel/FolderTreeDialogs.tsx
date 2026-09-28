@@ -155,7 +155,13 @@ export const DeleteFolderDialog: FC<DeleteFolderDialogProps> = ({
               &ldquo;{folderName}&rdquo; contains {descendantCount} subfolder
               {descendantCount === 1 ? '' : 's'}. How would you like to proceed?
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+                mb: 2,
+              }}
+            >
               Notes in deleted folders will be moved to the parent folder.
             </Typography>
           </Box>

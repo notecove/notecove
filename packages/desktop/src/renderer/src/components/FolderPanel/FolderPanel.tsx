@@ -321,7 +321,12 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
         }}
       >
         <Typography variant="h6">Folders</Typography>
-        <Box display="flex" gap={0.5}>
+        <Box
+          sx={{
+            display: 'flex',
+            gap: 0.5,
+          }}
+        >
           <IconButton size="small" onClick={handleCreateClick} title="Create folder">
             <AddIcon />
           </IconButton>
@@ -354,7 +359,12 @@ export const FolderPanel: React.FC<FolderPanelProps> = ({
             />
           ) : (
             <Box sx={{ p: 2, textAlign: 'center' }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                }}
+              >
                 Loading folders...
               </Typography>
             </Box>

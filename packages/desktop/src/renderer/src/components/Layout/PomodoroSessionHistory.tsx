@@ -80,7 +80,14 @@ export const PomodoroSessionHistory: React.FC<PomodoroSessionHistoryProps> = ({ 
   return (
     <Box>
       <Divider sx={{ my: 1.5 }} />
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          display: 'block',
+          mb: 0.5,
+        }}
+      >
         Recent sessions
       </Typography>
 
@@ -91,7 +98,12 @@ export const PomodoroSessionHistory: React.FC<PomodoroSessionHistoryProps> = ({ 
       )}
 
       {!loading && sessions.length === 0 && (
-        <Typography variant="caption" color="text.disabled">
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.disabled',
+          }}
+        >
           No sessions yet
         </Typography>
       )}
@@ -107,18 +119,34 @@ export const PomodoroSessionHistory: React.FC<PomodoroSessionHistoryProps> = ({ 
                   >
                     <Typography variant="caption">
                       {phaseLabel(session.sessionType)}{' '}
-                      <Typography component="span" variant="caption" color="text.secondary">
+                      <Typography
+                        component="span"
+                        variant="caption"
+                        sx={{
+                          color: 'text.secondary',
+                        }}
+                      >
                         {formatDuration(session.startTime, session.endTime)}
                       </Typography>
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {formatDate(session.startTime)}
                     </Typography>
                   </Box>
                 }
                 secondary={
                   session.sessionType === 'work' && session.wordCount > 0 ? (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {session.wordCount} word{session.wordCount === 1 ? '' : 's'}
                     </Typography>
                   ) : null

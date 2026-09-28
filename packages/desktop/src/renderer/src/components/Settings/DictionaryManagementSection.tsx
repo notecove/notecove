@@ -33,11 +33,21 @@ export function DictionaryManagementSection(): React.JSX.Element {
 
   return (
     <Box>
-      <Typography variant="subtitle2" mb={1}>
+      <Typography
+        variant="subtitle2"
+        sx={{
+          mb: 1,
+        }}
+      >
         Custom Dictionary
       </Typography>
       {words.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+          }}
+        >
           No words have been added to the dictionary yet.
         </Typography>
       ) : (

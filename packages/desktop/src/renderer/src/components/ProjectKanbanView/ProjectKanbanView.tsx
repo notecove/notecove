@@ -568,7 +568,12 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         {/* Project name, board selector, and task count */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           {!hideProjectName && (
-            <Typography variant="h6" fontWeight={600}>
+            <Typography
+              variant="h6"
+              sx={{
+                fontWeight: 600,
+              }}
+            >
               {project.name}
             </Typography>
           )}

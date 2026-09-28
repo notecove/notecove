@@ -437,7 +437,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
             size="small"
             value={timestampToDateStr(value.createdAfter)}
             onChange={(e) => handleDateChange('createdAfter', e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
           />
           <TextField
             label="Created before"
@@ -445,7 +445,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
             size="small"
             value={timestampToDateStr(value.createdBefore)}
             onChange={(e) => handleDateChange('createdBefore', e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
           />
           <TextField
             label="Modified after"
@@ -453,7 +453,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
             size="small"
             value={timestampToDateStr(value.modifiedAfter)}
             onChange={(e) => handleDateChange('modifiedAfter', e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
           />
           <TextField
             label="Modified before"
@@ -461,7 +461,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
             size="small"
             value={timestampToDateStr(value.modifiedBefore)}
             onChange={(e) => handleDateChange('modifiedBefore', e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
           />
         </Box>
       </Box>
@@ -527,12 +527,14 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
               value={tagSearch}
               onChange={(e) => setTagSearch(e.target.value)}
               fullWidth
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
-                  </InputAdornment>
-                ),
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                    </InputAdornment>
+                  ),
+                },
               }}
               sx={{
                 '& .MuiOutlinedInput-root': {
@@ -554,7 +556,12 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
               }}
             >
               {tags.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   No tags available
                 </Typography>
               ) : (
@@ -684,7 +691,12 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
                 const selectedForProject = currentStatesByProject[projectId] ?? [];
                 return (
                   <Box key={projectId} sx={{ mt: 1 }}>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {projectName}
                     </Typography>
                     <FormGroup sx={{ mt: 0.25 }}>
@@ -720,7 +732,12 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
                 const selectedForProject = currentTypesByProject[projectId] ?? [];
                 return (
                   <Box key={projectId} sx={{ mt: 1 }}>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       {projectName}
                     </Typography>
                     <FormGroup sx={{ mt: 0.25 }}>

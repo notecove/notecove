@@ -89,8 +89,8 @@ export function PDFPropertiesDialog({
             }}
             fullWidth
             helperText="Display name for this PDF attachment"
-            inputProps={{
-              'aria-label': 'Filename',
+            slotProps={{
+              htmlInput: { 'aria-label': 'Filename' },
             }}
           />
 
@@ -103,8 +103,8 @@ export function PDFPropertiesDialog({
               fullWidth
               disabled
               helperText="Number of pages in the PDF"
-              inputProps={{
-                'aria-label': 'Page count',
+              slotProps={{
+                htmlInput: { 'aria-label': 'Page count' },
               }}
             />
           )}

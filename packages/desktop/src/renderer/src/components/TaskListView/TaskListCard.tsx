@@ -16,7 +16,7 @@ import {
   Folder as FolderIcon,
   PushPin as PushPinIcon,
 } from '@mui/icons-material';
-import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { CardTagChips } from '../CardTagChips';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
@@ -297,8 +297,8 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
             />
             <Typography
               variant="caption"
-              color="text.secondary"
               sx={{
+                color: 'text.secondary',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',

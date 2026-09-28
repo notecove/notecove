@@ -93,7 +93,13 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
 
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         Select states to show as columns. Drag or use arrows to reorder.
       </Typography>
 
@@ -137,7 +143,7 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
                     }}
                   />
                 </ListItemIcon>
-                <ListItemText primary={column.name} primaryTypographyProps={{ variant: 'body2' }} />
+                <ListItemText primary={column.name} slotProps={{ primary: { variant: 'body2' } }} />
               </ListItem>
             );
           })}
@@ -145,7 +151,14 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
       )}
 
       {/* Checkbox list of all states */}
-      <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          mb: 1,
+          display: 'block',
+        }}
+      >
         Available States:
       </Typography>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
@@ -174,7 +187,12 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
                   />
                   <Typography variant="body2">{state.name}</Typography>
                   {state.isTerminal && (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: 'text.secondary',
+                      }}
+                    >
                       (Done)
                     </Typography>
                   )}

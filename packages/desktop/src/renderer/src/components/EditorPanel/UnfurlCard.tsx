@@ -9,11 +9,11 @@ import React, { useCallback, useState } from 'react';
 import { Box, Typography, IconButton, Tooltip, Skeleton, Button } from '@mui/material';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
 import LinkIcon from '@mui/icons-material/Link';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import LabelIcon from '@mui/icons-material/Label';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import { type OEmbedErrorType, getOEmbedErrorMessage, isRetryableError } from '@notecove/shared';
 
 /**
@@ -118,7 +118,13 @@ const UnfurlError: React.FC<UnfurlErrorProps> = ({
       <Typography variant="body2" sx={{ mb: 0.5, fontWeight: 500 }}>
         Preview not available
       </Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          mb: 2,
+        }}
+      >
         {friendlyMessage}
       </Typography>
       <Box sx={{ display: 'flex', gap: 1 }}>
@@ -150,7 +156,14 @@ const UnfurlError: React.FC<UnfurlErrorProps> = ({
       </Box>
       {/* Show raw error for debugging (subtle) */}
       {error && error !== friendlyMessage && (
-        <Typography variant="caption" color="text.disabled" sx={{ mt: 1, fontSize: 10 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.disabled',
+            mt: 1,
+            fontSize: 10,
+          }}
+        >
           {error}
         </Typography>
       )}
@@ -365,8 +378,8 @@ export const UnfurlCard: React.FC<UnfurlCardProps> = ({
             {description && (
               <Typography
                 variant="body2"
-                color="text.secondary"
                 sx={{
+                  color: 'text.secondary',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   display: '-webkit-box',
@@ -383,8 +396,8 @@ export const UnfurlCard: React.FC<UnfurlCardProps> = ({
             {/* Domain/Provider */}
             <Typography
               variant="caption"
-              color="text.secondary"
               sx={{
+                color: 'text.secondary',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 0.5,

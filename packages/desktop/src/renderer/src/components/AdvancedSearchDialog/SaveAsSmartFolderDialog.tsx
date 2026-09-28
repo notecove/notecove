@@ -144,7 +144,7 @@ export const SaveAsSmartFolderDialog: React.FC<SaveAsSmartFolderDialogProps> = (
             fullWidth
             required
             disabled={saving}
-            inputProps={{ maxLength: SMART_FOLDER_NAME_MAX_LENGTH }}
+            slotProps={{ htmlInput: { maxLength: SMART_FOLDER_NAME_MAX_LENGTH } }}
           />
 
           {showSdDropdown && (
@@ -167,7 +167,12 @@ export const SaveAsSmartFolderDialog: React.FC<SaveAsSmartFolderDialogProps> = (
           )}
 
           {!showSdDropdown && sdList.length === 1 && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               Storage Directory: <strong>{sdList[0]!.name}</strong>
             </Typography>
           )}

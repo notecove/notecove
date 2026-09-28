@@ -233,7 +233,7 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
                 fullWidth
                 required
                 disabled={saving}
-                inputProps={{ maxLength: SMART_FOLDER_NAME_MAX_LENGTH }}
+                slotProps={{ htmlInput: { maxLength: SMART_FOLDER_NAME_MAX_LENGTH } }}
               />
 
               {/* SD Selector — create mode, multi-SD only */}
@@ -258,7 +258,12 @@ export const SmartFolderDialog: React.FC<SmartFolderDialogProps> = ({
 
               {/* SD read-only label — single-SD create mode, or edit mode */}
               {showSdLabel && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
                   Storage Directory: <strong>{selectedSdName}</strong>
                 </Typography>
               )}

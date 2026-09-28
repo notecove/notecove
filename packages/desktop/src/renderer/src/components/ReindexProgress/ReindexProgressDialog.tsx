@@ -32,13 +32,7 @@ export const ReindexProgressDialog: React.FC<ReindexProgressDialogProps> = ({
   const progress = total > 0 ? (current / total) * 100 : 0;
 
   return (
-    <Dialog
-      open={open}
-      maxWidth="sm"
-      fullWidth
-      disableEscapeKeyDown
-      aria-labelledby="reindex-dialog-title"
-    >
+    <Dialog open={open} maxWidth="sm" fullWidth aria-labelledby="reindex-dialog-title">
       <DialogTitle id="reindex-dialog-title">Reindexing Notes</DialogTitle>
       <DialogContent>
         <Box sx={{ width: '100%', mb: 2 }}>
@@ -49,10 +43,22 @@ export const ReindexProgressDialog: React.FC<ReindexProgressDialogProps> = ({
           ) : (
             <>
               <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                    flex: 1,
+                  }}
+                >
                   Rebuilding search index...
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ ml: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: 'text.secondary',
+                    ml: 2,
+                  }}
+                >
                   {current} of {total} notes
                 </Typography>
               </Box>

@@ -78,7 +78,14 @@ export const HistoryBranchView: React.FC<HistoryBranchViewProps> = ({
         <MergeTypeIcon fontSize="small" color="warning" />
         Concurrent edits detected
       </Typography>
-      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: 'text.secondary',
+          display: 'block',
+          mb: 1,
+        }}
+      >
         {branches.length} devices edited this note simultaneously
       </Typography>
 

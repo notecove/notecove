@@ -473,8 +473,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     {!isDuplicate && noteSdName && (
                       <Box
                         component="span"
-                        display="block"
-                        sx={{ fontSize: '0.8em', opacity: 0.8 }}
+                        sx={{
+                          display: 'block',
+                          fontSize: '0.8em',
+                          opacity: 0.8,
+                        }}
                       >
                         Will be added to: {noteSdName}
                       </Box>

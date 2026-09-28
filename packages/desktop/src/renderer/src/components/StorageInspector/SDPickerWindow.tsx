@@ -106,7 +106,11 @@ export const SDPickerWindow: React.FC = () => {
           </Box>
         ) : sds.length === 0 ? (
           <Box sx={{ p: 2 }}>
-            <Typography color="text.secondary">
+            <Typography
+              sx={{
+                color: 'text.secondary',
+              }}
+            >
               No storage directories found. Create one in Settings first.
             </Typography>
           </Box>
@@ -134,11 +138,13 @@ export const SDPickerWindow: React.FC = () => {
                 <ListItemText
                   primary={sd.name}
                   secondary={sd.path}
-                  secondaryTypographyProps={{
-                    sx: {
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                  slotProps={{
+                    secondary: {
+                      sx: {
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      },
                     },
                   }}
                 />

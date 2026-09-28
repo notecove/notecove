@@ -7,7 +7,7 @@
 
 import React, { Component, type ReactNode } from 'react';
 import { Box, Typography, Button, Paper } from '@mui/material';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -64,7 +64,13 @@ export class InspectorErrorBoundary extends Component<ErrorBoundaryProps, ErrorB
             <Typography variant="h6" gutterBottom>
               Something went wrong
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: 'text.secondary',
+                mb: 3,
+              }}
+            >
               An error occurred in the Storage Inspector. You can try again or close and reopen the
               inspector.
             </Typography>

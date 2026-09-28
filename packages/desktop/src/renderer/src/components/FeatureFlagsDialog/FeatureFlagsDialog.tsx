@@ -91,9 +91,11 @@ export const FeatureFlagsDialog: React.FC<FeatureFlagsDialogProps> = ({ open, on
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
-        sx: {
-          minHeight: 300,
+      slotProps={{
+        paper: {
+          sx: {
+            minHeight: 300,
+          },
         },
       }}
       aria-labelledby="feature-flags-dialog-title"
@@ -132,13 +134,25 @@ export const FeatureFlagsDialog: React.FC<FeatureFlagsDialogProps> = ({ open, on
           </Alert>
         )}
 
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: 'text.secondary',
+            mb: 3,
+          }}
+        >
           Enable or disable experimental and optional features. Some features may require an app
           restart to fully take effect.
         </Typography>
 
         {loading ? (
-          <Typography color="text.secondary">Loading...</Typography>
+          <Typography
+            sx={{
+              color: 'text.secondary',
+            }}
+          >
+            Loading...
+          </Typography>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {flags.map((flagInfo) => (
@@ -165,7 +179,12 @@ export const FeatureFlagsDialog: React.FC<FeatureFlagsDialogProps> = ({ open, on
                       </Typography>
                     )}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: 'text.secondary',
+                    }}
+                  >
                     {flagInfo.metadata.description}
                   </Typography>
                 </Box>

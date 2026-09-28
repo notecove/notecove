@@ -210,8 +210,8 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
                 <Typography
                   component="span"
                   variant="body2"
-                  color="text.secondary"
                   sx={{
+                    color: 'text.secondary',
                     display: 'block',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -224,8 +224,11 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
               <Typography
                 component="span"
                 variant="caption"
-                color="text.secondary"
-                sx={{ display: 'block', marginTop: 0.5 }}
+                sx={{
+                  color: 'text.secondary',
+                  display: 'block',
+                  marginTop: 0.5,
+                }}
               >
                 {formatDate(item.modified)}
               </Typography>
@@ -248,8 +251,8 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
                   <Typography
                     component="span"
                     variant="caption"
-                    color="text.secondary"
                     sx={{
+                      color: 'text.secondary',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
