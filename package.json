@@ -34,6 +34,7 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
+      "@mongodb-js/zstd",
       "better-sqlite3",
       "electron",
       "esbuild",
@@ -90,7 +91,7 @@
       "@xmldom/xmldom@<0.8.15": "0.8.15",
       "defu@<6.1.5": "6.1.5",
       "hono@<4.13.5": "4.13.5",
-      "@hono/node-server@<1.19.15": "1.19.15",
+      "@hono/node-server@<2.1.1": "2.1.1",
       "protobufjs@<7.6.5": "7.6.5",
       "protobufjs@>=8.0.0 <8.6.6": "8.6.6",
       "@protobufjs/utf8@<=1.1.0": "1.1.1",
@@ -130,13 +131,13 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@notecove/shared": "workspace:*",
-    "@types/node": "^20.10.0",
+    "@types/node": "^26.6.2",
     "emojibase": "^17.0.0",
     "eslint": "^10.4.0",
     "globals": "^17.6.0",
     "knip": "^6.14.1",
     "prettier": "^3.8.3",
-    "renovate": "^43.102.11",
+    "renovate": "^44.103.3",
     "turbo": "^2.6.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.59.4",

@@ -6,8 +6,8 @@ let package = Package(
     name: "swift-data-flow-lint",
     platforms: [.macOS(.v13)],
     dependencies: [
-        // SwiftSyntax 600.x tracks Swift 6.x
-        .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "600.0.0"),
+        // SwiftSyntax 604.x tracks Swift 6.4.x
+        .package(url: "https://github.com/swiftlang/swift-syntax.git", from: "604.0.0"),
     ],
     targets: [
         .executableTarget(

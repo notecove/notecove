@@ -9,7 +9,7 @@
 
 import MarkdownIt from 'markdown-it';
 import texmath from 'markdown-it-texmath';
-import type Token from 'markdown-it/lib/token.mjs';
+import type { Token } from 'markdown-it';
 import type { ProseMirrorNode, ProseMirrorMark } from './prosemirror-to-yjs.js';
 import { extractFrontmatter, type FrontmatterMetadata } from './frontmatter.js';
 import { getEmojiRegistry } from '../emojis/emoji-registry.js';
@@ -525,7 +525,7 @@ function convertListItemContent(tokens: Token[]): ProseMirrorNode[] {
  */
 function extractCellAlignment(token: Token): 'left' | 'center' | 'right' | null {
   const style = token.attrGet('style');
-  if (!style) return null;
+  if (typeof style !== 'string') return null;
 
   const match = style.match(/text-align:\s*(left|center|right)/);
   if (match) {

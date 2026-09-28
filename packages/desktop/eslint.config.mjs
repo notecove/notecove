@@ -100,7 +100,7 @@ export default tseslint.config(
         'error',
         {
           default: 'allow',
-          rules: [
+          policies: [
             {
               from: ['renderer'],
               disallow: ['main'],

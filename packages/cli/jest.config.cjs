@@ -16,7 +16,7 @@ module.exports = {
     // Handle .js extensions in TypeScript imports for Jest
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
-  transformIgnorePatterns: ['node_modules/(?!(\\.pnpm|chalk|fractional-indexing)/)'],
+  transformIgnorePatterns: ['node_modules/(?!(\\.pnpm|chalk|fractional-indexing|commander)/)'],
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { useESM: true, tsconfig: { ignoreDeprecations: '6.0' } }],
     '^.+\\.js$': ['ts-jest', { useESM: true, tsconfig: { ignoreDeprecations: '6.0' } }],
