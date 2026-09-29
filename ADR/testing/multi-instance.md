@@ -200,7 +200,7 @@ This matches the unresolved upstream issue
 
 **This is a test-harness artifact, not a production risk.** Real-world usage
 of any feature built on cross-device native APIs (e.g. Nearby Sync) is always
-between two *separate* physical Macs — separate kernels — which cannot
+between two _separate_ physical Macs — separate kernels — which cannot
 exhibit a same-kernel concurrent-syscall race regardless of timing. Only our
 test harness runs "two devices" as two processes on one kernel.
 

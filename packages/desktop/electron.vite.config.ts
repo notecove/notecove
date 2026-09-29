@@ -209,6 +209,9 @@ export default defineConfig({
           // Use bootstrap as entry point to fix cwd issues on macOS Finder launch
           index: resolve(__dirname, 'src/main/bootstrap.ts'),
         },
+        output: {
+          format: 'cjs',
+        },
       },
     },
     resolve: {
@@ -231,6 +234,9 @@ export default defineConfig({
           'legal-dialog': resolve(__dirname, 'src/preload/legal-dialog.ts'),
           // Splash window preload
           splash: resolve(__dirname, 'src/preload/splash.ts'),
+        },
+        output: {
+          format: 'cjs',
         },
       },
     },
