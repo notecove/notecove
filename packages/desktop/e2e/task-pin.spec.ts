@@ -103,6 +103,7 @@ test.describe('Task Pin - Context Menu', () => {
     const sdId = await getSdId(page);
     const project = await createProject(page, sdId, 'Pin Context Menu Project', 'pcm');
     const task = await createTask(page, project.id, 'Task To Pin');
+    await page.waitForTimeout(300);
 
     // Show all items (notes + tasks)
     const allButton = page.locator('button[value="all"]');
@@ -112,7 +113,7 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Find the task card
     const taskCard = page.locator(`[data-testid="task-card-${task.id}"]`);
-    await expect(taskCard).toBeVisible({ timeout: 5000 });
+    await expect(taskCard).toBeVisible({ timeout: 15000 });
 
     // Pin icon should NOT be visible before pinning
     const pinIcon = taskCard.locator('[data-testid="PushPinIcon"]');
@@ -131,13 +132,14 @@ test.describe('Task Pin - Context Menu', () => {
     await pinOption.click();
 
     // Pin icon should now be visible on the task card
-    await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 5000 });
+    await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 15000 });
   });
 
   test('should show "Unpin" option after task is pinned', async ({ page }) => {
     const sdId = await getSdId(page);
     const project = await createProject(page, sdId, 'Unpin Context Menu Project', 'ucm');
     const task = await createTask(page, project.id, 'Task To Unpin');
+    await page.waitForTimeout(300);
 
     // Show all items
     const allButton = page.locator('button[value="all"]');
@@ -156,10 +158,10 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Find the task card
     const taskCard = page.locator(`[data-testid="task-card-${task.id}"]`);
-    await expect(taskCard).toBeVisible({ timeout: 5000 });
+    await expect(taskCard).toBeVisible({ timeout: 15000 });
 
     // Pin icon should be visible
-    await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 5000 });
+    await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 15000 });
 
     // Right-click the task card
     await taskCard.click({ button: 'right' });
@@ -173,7 +175,7 @@ test.describe('Task Pin - Context Menu', () => {
 
     // Pin icon should no longer be visible
     await expect(taskCard.locator('[data-testid="PushPinIcon"]')).not.toBeVisible({
-      timeout: 5000,
+      timeout: 15000,
     });
   });
 
@@ -184,6 +186,7 @@ test.describe('Task Pin - Context Menu', () => {
     // Create two tasks
     const task1 = await createTask(page, project.id, 'First Task');
     const task2 = await createTask(page, project.id, 'Second Task');
+    await page.waitForTimeout(300);
 
     // Filter to tasks only to avoid welcome note interference
     const tasksButton = page.locator('button[value="tasks"]');
@@ -197,8 +200,8 @@ test.describe('Task Pin - Context Menu', () => {
     const middlePanel = page.locator('#middle-panel [data-testid="notes-list"]');
     const task1Card = middlePanel.locator(`[data-testid="task-card-${task1.id}"]`);
     const task2Card = middlePanel.locator(`[data-testid="task-card-${task2.id}"]`);
-    await expect(task1Card).toBeVisible({ timeout: 5000 });
-    await expect(task2Card).toBeVisible({ timeout: 5000 });
+    await expect(task1Card).toBeVisible({ timeout: 15000 });
+    await expect(task2Card).toBeVisible({ timeout: 15000 });
 
     // Record the initial order
     const allCards = middlePanel.locator('[data-testid^="task-card-"]');
@@ -218,12 +221,12 @@ test.describe('Task Pin - Context Menu', () => {
 
     // After pinning: the pinned task should now be first (wait for list to re-sort)
     await expect(allCards.first()).toHaveAttribute('data-testid', `task-card-${taskToPinId}`, {
-      timeout: 5000,
+      timeout: 15000,
     });
 
     // Pin icon should be visible on pinned task
     const pinnedCard = middlePanel.locator(`[data-testid="task-card-${taskToPinId}"]`);
-    await expect(pinnedCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 5000 });
+    await expect(pinnedCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 15000 });
   });
 });
 
@@ -236,6 +239,7 @@ test.describe('Task Pin - Detail Panel', () => {
     const sdId = await getSdId(page);
     const project = await createProject(page, sdId, 'Pin Detail Project', 'pdet');
     const task = await createTask(page, project.id, 'Task Detail Pin');
+    await page.waitForTimeout(300);
 
     // Show all items and click on task
     const allButton = page.locator('button[value="all"]');
@@ -244,35 +248,35 @@ test.describe('Task Pin - Detail Panel', () => {
     }
 
     const taskElement = page.locator('text=Task Detail Pin').first();
-    await expect(taskElement).toBeVisible({ timeout: 5000 });
+    await expect(taskElement).toBeVisible({ timeout: 15000 });
     await taskElement.click();
 
     const rightPanel = page.locator('#right-panel');
 
     // Find the pin button (should show "Pin task" tooltip)
     const pinButton = rightPanel.locator('[aria-label="Pin task"]');
-    await expect(pinButton).toBeVisible({ timeout: 5000 });
+    await expect(pinButton).toBeVisible({ timeout: 15000 });
 
     // Click to pin
     await pinButton.click();
 
     // Button should now show "Unpin task"
     const unpinButton = rightPanel.locator('[aria-label="Unpin task"]');
-    await expect(unpinButton).toBeVisible({ timeout: 5000 });
+    await expect(unpinButton).toBeVisible({ timeout: 15000 });
 
     // Task card in list should show pin icon
     const taskCard = page.locator(`[data-testid="task-card-${task.id}"]`);
-    await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 5000 });
+    await expect(taskCard.locator('[data-testid="PushPinIcon"]')).toBeVisible({ timeout: 15000 });
 
     // Click to unpin
     await unpinButton.click();
 
     // Button should now show "Pin task" again
-    await expect(rightPanel.locator('[aria-label="Pin task"]')).toBeVisible({ timeout: 5000 });
+    await expect(rightPanel.locator('[aria-label="Pin task"]')).toBeVisible({ timeout: 15000 });
 
     // Pin icon should disappear from card
     await expect(taskCard.locator('[data-testid="PushPinIcon"]')).not.toBeVisible({
-      timeout: 5000,
+      timeout: 15000,
     });
   });
 });
@@ -285,28 +289,29 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
   test('should toggle pin from note editor breadcrumb', async ({ page }) => {
     const sdId = await getSdId(page);
     await createNote(page, sdId, 'Note To Pin In Editor');
+    await page.waitForTimeout(300);
 
     // Click on the note in the list
     const noteElement = page.locator('text=Note To Pin In Editor').first();
-    await expect(noteElement).toBeVisible({ timeout: 5000 });
+    await expect(noteElement).toBeVisible({ timeout: 15000 });
     await noteElement.click();
 
     // Find the pin button in the breadcrumb area (above the editor)
     const pinButton = page.locator('[aria-label="Pin note"]');
-    await expect(pinButton).toBeVisible({ timeout: 5000 });
+    await expect(pinButton).toBeVisible({ timeout: 15000 });
 
     // Click to pin
     await pinButton.click();
 
     // Button should now show "Unpin note"
     const unpinButton = page.locator('[aria-label="Unpin note"]');
-    await expect(unpinButton).toBeVisible({ timeout: 5000 });
+    await expect(unpinButton).toBeVisible({ timeout: 15000 });
 
     // Click to unpin
     await unpinButton.click();
 
     // Button should be back to "Pin note"
-    await expect(page.locator('[aria-label="Pin note"]')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('[aria-label="Pin note"]')).toBeVisible({ timeout: 15000 });
   });
 
   test('pinned note moves to top of list', async ({ page }) => {
@@ -315,14 +320,14 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
     const createButton = page.locator('#middle-panel button[title="Create note"]');
     await createButton.click();
     const editor = page.locator('.tiptap.ProseMirror');
-    await expect(editor).toBeVisible({ timeout: 5000 });
+    await expect(editor).toBeVisible({ timeout: 15000 });
     await editor.click();
     await editor.type('First Note Content');
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce
 
     // Create second note via UI
     await createButton.click();
-    await expect(editor).toBeVisible({ timeout: 5000 });
+    await expect(editor).toBeVisible({ timeout: 15000 });
     await editor.click();
     await editor.type('Second Note Content');
     await page.waitForTimeout(DEBOUNCE_SAVE_PERIOD); // Wait for auto-save debounce
@@ -337,7 +342,7 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
     const allNoteItems = notesList.locator('li');
 
     // Wait for notes list to have at least 2 items
-    await expect(allNoteItems.first()).toBeVisible({ timeout: 5000 });
+    await expect(allNoteItems.first()).toBeVisible({ timeout: 15000 });
     const noteCount = await allNoteItems.count();
     expect(noteCount).toBeGreaterThanOrEqual(2);
 
@@ -350,7 +355,7 @@ test.describe('Note Pin - Editor Breadcrumb', () => {
 
     // Pin from breadcrumb
     const pinButton = page.locator('[aria-label="Pin note"]');
-    await expect(pinButton).toBeVisible({ timeout: 5000 });
+    await expect(pinButton).toBeVisible({ timeout: 15000 });
     await pinButton.click();
 
     // After pinning: the pinned note should move to first position

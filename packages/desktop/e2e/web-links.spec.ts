@@ -27,6 +27,7 @@ test.beforeEach(async ({ page }) => {
   });
 
   // Reload the page so the preference is picked up by the React context
+  await page.waitForTimeout(300);
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
   await page.waitForSelector('.ProseMirror', { timeout: 15000 });
@@ -965,6 +966,7 @@ test.describe('Web Links - Chip backspace deletion', () => {
     await page.evaluate(async () => {
       await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
     });
+    await page.waitForTimeout(300);
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
     await page.waitForSelector('.ProseMirror', { timeout: 15000 });
@@ -1010,6 +1012,7 @@ test.describe('Web Links - Chip cursor navigation', () => {
     await page.evaluate(async () => {
       await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
     });
+    await page.waitForTimeout(300);
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
     await page.waitForSelector('.ProseMirror', { timeout: 15000 });
@@ -1067,6 +1070,7 @@ test.describe('Web Links - Chip cursor navigation', () => {
     await page.evaluate(async () => {
       await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
     });
+    await page.waitForTimeout(300);
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
     await page.waitForSelector('.ProseMirror', { timeout: 15000 });
@@ -1121,6 +1125,7 @@ test.describe('Web Links - Heading context', () => {
     await page.evaluate(async () => {
       await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
     });
+    await page.waitForTimeout(300);
     await page.reload();
     await page.waitForSelector('.ProseMirror', { timeout: 15000 });
 
@@ -1153,6 +1158,7 @@ test.describe('Web Links - Heading context', () => {
     await page.evaluate(async () => {
       await window.electronAPI.appState.set('linkDisplayPreference', 'chip');
     });
+    await page.waitForTimeout(300);
     await page.reload();
     await page.waitForSelector('.ProseMirror', { timeout: 15000 });
 

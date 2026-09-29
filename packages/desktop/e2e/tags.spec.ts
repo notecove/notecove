@@ -29,6 +29,7 @@ test.beforeEach(async ({ page }) => {
   });
 
   // Reload the page so the preference is picked up by the React context
+  await page.waitForTimeout(300);
   await page.reload();
   await page.waitForLoadState('domcontentloaded');
   await waitForAppReady(page);
