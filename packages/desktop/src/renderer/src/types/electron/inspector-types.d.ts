@@ -8,14 +8,7 @@
  * Storage file type
  */
 export type StorageFileType =
-  | 'crdtlog'
-  | 'snapshot'
-  | 'activity'
-  | 'profile'
-  | 'image'
-  | 'identity'
-  | 'directory'
-  | 'unknown';
+  'crdtlog' | 'snapshot' | 'activity' | 'profile' | 'image' | 'identity' | 'directory' | 'unknown';
 
 /**
  * Storage directory child

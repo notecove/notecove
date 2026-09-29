@@ -667,16 +667,14 @@ function createLinkSuggestion(): Partial<SuggestionOptions<SuggestionItem>> {
             : headings;
 
           // Build result: show headings only (no "entire note" option for same-note)
-          return filteredHeadings.slice(0, 10).map(
-            (h): HeadingSuggestionItem => ({
-              type: 'heading',
-              id: h.id,
-              text: h.text,
-              level: h.level,
-              noteId: currentNoteId!,
-              noteTitle,
-            })
-          );
+          return filteredHeadings.slice(0, 10).map((h): HeadingSuggestionItem => ({
+            type: 'heading',
+            id: h.id,
+            text: h.text,
+            level: h.level,
+            noteId: currentNoteId!,
+            noteTitle,
+          }));
         } else if (parsed.mode === 'pendingHeading' && parsed.noteId) {
           // Pending heading mode: user selected a note, now picking heading
           const headings = await getHeadingsForNote(parsed.noteId);

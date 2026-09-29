@@ -9,13 +9,7 @@
  * Available body font family options
  */
 export type BodyFontFamily =
-  | 'system'
-  | 'helvetica'
-  | 'verdana'
-  | 'georgia'
-  | 'times'
-  | 'palatino'
-  | 'monospace';
+  'system' | 'helvetica' | 'verdana' | 'georgia' | 'times' | 'palatino' | 'monospace';
 
 /**
  * Font family configuration

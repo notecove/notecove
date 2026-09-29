@@ -368,8 +368,7 @@ describe('WebLink chip arrow key navigation', () => {
   function pressKeyAndReturnHandled(key: string): boolean | undefined {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     return editor.view.someProp('handleKeyDown', (f) => f(editor.view, event)) as
-      | boolean
-      | undefined;
+      boolean | undefined;
   }
 
   it('chip plugin should have decorations for chip link', () => {

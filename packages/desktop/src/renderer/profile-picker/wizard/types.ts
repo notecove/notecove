@@ -8,11 +8,7 @@ import type { ProfileMode } from '@notecove/shared';
 
 /** Wizard step identifiers */
 export type WizardStep =
-  | 'profileName'
-  | 'modeSelection'
-  | 'storageConfig'
-  | 'userSettings'
-  | 'confirmation';
+  'profileName' | 'modeSelection' | 'storageConfig' | 'userSettings' | 'confirmation';
 
 /** Cloud storage provider information */
 export interface CloudProvider {

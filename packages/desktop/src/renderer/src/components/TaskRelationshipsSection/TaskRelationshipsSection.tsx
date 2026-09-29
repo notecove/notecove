@@ -34,13 +34,7 @@ interface TaskRelationshipsSectionProps {
 }
 
 type PickerMode =
-  | 'blocker'
-  | 'blocks'
-  | 'discovered'
-  | 'discovered-tasks'
-  | 'parent'
-  | 'subtask-link'
-  | null;
+  'blocker' | 'blocks' | 'discovered' | 'discovered-tasks' | 'parent' | 'subtask-link' | null;
 
 export function TaskRelationshipsSection({ taskId, onTaskClick }: TaskRelationshipsSectionProps) {
   const { task } = useTask(taskId);

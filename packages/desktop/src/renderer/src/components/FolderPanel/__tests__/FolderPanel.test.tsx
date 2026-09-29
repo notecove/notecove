@@ -266,8 +266,7 @@ describe('FolderPanel', () => {
       // Record refreshTrigger before
       const propsBefore = mockFolderTreeProps.mock.calls;
       const lastPropsBefore = propsBefore[propsBefore.length - 1]?.[0] as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       const refreshBefore = (lastPropsBefore?.['refreshTrigger'] as number) ?? 0;
 
       // Simulate folder:updated broadcast (as if a folder was deleted)
@@ -276,8 +275,7 @@ describe('FolderPanel', () => {
       await waitFor(() => {
         const allCalls = mockFolderTreeProps.mock.calls;
         const lastPropsAfter = allCalls[allCalls.length - 1]?.[0] as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         const refreshAfter = (lastPropsAfter?.['refreshTrigger'] as number) ?? 0;
         // Should increment exactly once (from the broadcast), not twice
         expect(refreshAfter).toBe(refreshBefore + 1);

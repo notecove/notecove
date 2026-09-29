@@ -16,15 +16,7 @@
  * - `'peer'`      — Update received from a peer device via MPC (suppress disk write, broadcast only)
  */
 export type UpdateOrigin =
-  | 'user'
-  | 'load'
-  | 'reload'
-  | 'ipc'
-  | 'sync'
-  | 'remote'
-  | 'warmup'
-  | 'migration'
-  | 'peer';
+  'user' | 'load' | 'reload' | 'ipc' | 'sync' | 'remote' | 'warmup' | 'migration' | 'peer';
 
 /** Runtime array of all valid UpdateOrigin values, for iteration and validation. */
 export const UPDATE_ORIGINS: readonly UpdateOrigin[] = [

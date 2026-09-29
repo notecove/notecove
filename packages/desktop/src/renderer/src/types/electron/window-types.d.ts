@@ -144,13 +144,7 @@ export interface FeatureFlagSetResult {
  * Font family
  */
 export type FontFamily =
-  | 'system'
-  | 'helvetica'
-  | 'verdana'
-  | 'georgia'
-  | 'times'
-  | 'palatino'
-  | 'monospace';
+  'system' | 'helvetica' | 'verdana' | 'georgia' | 'times' | 'palatino' | 'monospace';
 
 /**
  * Profile mode

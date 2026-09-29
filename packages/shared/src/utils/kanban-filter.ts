@@ -15,12 +15,7 @@ export const KANBAN_NO_TYPE_SENTINEL = '__no_type__';
  */
 /** Task depth classification for hierarchy filtering */
 export type TaskDepthFilter =
-  | 'root'
-  | 'leaf'
-  | 'parent'
-  | 'has-parent'
-  | 'has-grandchildren'
-  | 'has-great-grandchildren';
+  'root' | 'leaf' | 'parent' | 'has-parent' | 'has-grandchildren' | 'has-great-grandchildren';
 
 /**
  * Blocker status values for the blockerFilter field.

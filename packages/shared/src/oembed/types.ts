@@ -79,10 +79,7 @@ export interface OEmbedRichResponse extends OEmbedResponseBase {
 
 /** Union of all oEmbed response types */
 export type OEmbedResponse =
-  | OEmbedPhotoResponse
-  | OEmbedVideoResponse
-  | OEmbedLinkResponse
-  | OEmbedRichResponse;
+  OEmbedPhotoResponse | OEmbedVideoResponse | OEmbedLinkResponse | OEmbedRichResponse;
 
 // ============================================================================
 // Provider Registry Types

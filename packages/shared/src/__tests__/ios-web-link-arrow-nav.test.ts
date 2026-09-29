@@ -110,8 +110,7 @@ describe('iOS WebLink chip arrow key navigation', () => {
     // Without the fix, isPositionInChipLink returns true at deco.to (AFTER_CHIP),
     // so the inside-chip fallback in ArrowRight fires and returns true.
     const handled = editor.view.someProp('handleKeyDown', (f) => f(editor.view, event)) as
-      | boolean
-      | undefined;
+      boolean | undefined;
     expect(handled).toBeFalsy();
   });
 });

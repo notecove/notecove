@@ -462,14 +462,7 @@ export const BLOCKED_EXTENSIONS: Set<string> = new Set([
  * Icon categories for generic file attachments, used to pick an appropriate icon in UI.
  */
 export type FileIconCategory =
-  | 'document'
-  | 'spreadsheet'
-  | 'presentation'
-  | 'archive'
-  | 'audio'
-  | 'text'
-  | 'code'
-  | 'generic';
+  'document' | 'spreadsheet' | 'presentation' | 'archive' | 'audio' | 'text' | 'code' | 'generic';
 
 /**
  * Type guard to check if an attachment is an image

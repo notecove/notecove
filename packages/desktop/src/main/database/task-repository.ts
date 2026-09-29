@@ -1593,26 +1593,24 @@ export class TaskRepository {
       [limit]
     );
 
-    return rows.map(
-      (row): UnifiedSearchResult => ({
-        type: 'task',
-        taskId: row.note_id,
-        noteId: row.note_id,
-        title: row.title,
-        snippet: '',
-        rank: 0,
-        projectId: row.project_id,
-        projectSlugPrefix: row.project_slug_prefix,
-        stateId: row.state_id,
-        stateName: row.state_name,
-        stateColor: row.state_color,
-        priority: row.priority as 1 | 2 | 3 | 4 | 5,
-        folderId: row.folder_id,
-        created: row.created,
-        modified: row.modified,
-        sdId: row.sd_id,
-      })
-    );
+    return rows.map((row): UnifiedSearchResult => ({
+      type: 'task',
+      taskId: row.note_id,
+      noteId: row.note_id,
+      title: row.title,
+      snippet: '',
+      rank: 0,
+      projectId: row.project_id,
+      projectSlugPrefix: row.project_slug_prefix,
+      stateId: row.state_id,
+      stateName: row.state_name,
+      stateColor: row.state_color,
+      priority: row.priority as 1 | 2 | 3 | 4 | 5,
+      folderId: row.folder_id,
+      created: row.created,
+      modified: row.modified,
+      sdId: row.sd_id,
+    }));
   }
 
   /**
@@ -1632,8 +1630,9 @@ export class TaskRepository {
       const slugResults = await this.searchTasksBySlug(trimmedQuery, {});
       if (slugResults.length > 0) {
         // Convert TaskCache results to UnifiedSearchResult format
-        const slugSearchResults: UnifiedSearchResult[] = slugResults.slice(0, limit).map(
-          (task): UnifiedSearchResult => ({
+        const slugSearchResults: UnifiedSearchResult[] = slugResults
+          .slice(0, limit)
+          .map((task): UnifiedSearchResult => ({
             type: 'task',
             taskId: task.id,
             noteId: task.id,
@@ -1650,8 +1649,7 @@ export class TaskRepository {
             created: task.created,
             modified: task.modified,
             sdId: task.sdId,
-          })
-        );
+          }));
 
         const resolvedResults = await resolveLinksBatched(slugSearchResults, async (noteIds) => {
           return this.getNotesTitlesBatch(noteIds);
@@ -1715,26 +1713,24 @@ export class TaskRepository {
       return true;
     });
 
-    const searchResults: UnifiedSearchResult[] = uniqueRows.map(
-      (row): UnifiedSearchResult => ({
-        type: 'task',
-        taskId: row.note_id,
-        noteId: row.note_id,
-        title: row.title,
-        snippet: row.snippet,
-        rank: row.rank,
-        projectId: row.project_id,
-        projectSlugPrefix: row.project_slug_prefix,
-        stateId: row.state_id,
-        stateName: row.state_name,
-        stateColor: row.state_color,
-        priority: row.priority as 1 | 2 | 3 | 4 | 5,
-        folderId: row.folder_id,
-        created: row.created,
-        modified: row.modified,
-        sdId: row.sd_id,
-      })
-    );
+    const searchResults: UnifiedSearchResult[] = uniqueRows.map((row): UnifiedSearchResult => ({
+      type: 'task',
+      taskId: row.note_id,
+      noteId: row.note_id,
+      title: row.title,
+      snippet: row.snippet,
+      rank: row.rank,
+      projectId: row.project_id,
+      projectSlugPrefix: row.project_slug_prefix,
+      stateId: row.state_id,
+      stateName: row.state_name,
+      stateColor: row.state_color,
+      priority: row.priority as 1 | 2 | 3 | 4 | 5,
+      folderId: row.folder_id,
+      created: row.created,
+      modified: row.modified,
+      sdId: row.sd_id,
+    }));
 
     // Resolve [[uuid]] links to [[title]] in snippets and titles
     const resolvedResults = await resolveLinksBatched(searchResults, async (noteIds) => {

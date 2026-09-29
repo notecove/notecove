@@ -28,8 +28,7 @@ const execFileAsync = promisify(execFile);
  * that the converter can substitute the `<br>` placeholders in order.
  */
 export type InlineAttachment =
-  | { type: 'link'; displayText: string; targetUuid: string }
-  | { type: 'hashtag'; tagText: string };
+  { type: 'link'; displayText: string; targetUuid: string } | { type: 'hashtag'; tagText: string };
 
 interface ParsedNote {
   account: string;

@@ -1086,9 +1086,7 @@ export class SchemaRepository {
       }
 
       const tagFilter = filter['tagFilter'] as
-        | { includeTagIds: string[] | null; excludeTagIds: string[] | null }
-        | null
-        | undefined;
+        { includeTagIds: string[] | null; excludeTagIds: string[] | null } | null | undefined;
       if (!tagFilter) continue;
 
       const cleanIds = async (ids: string[] | null): Promise<string[] | null> => {

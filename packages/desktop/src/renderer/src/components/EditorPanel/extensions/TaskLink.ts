@@ -467,15 +467,13 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
             const tasks = await window.electronAPI.task.search(query.trim());
 
             // Convert to TaskSuggestionItem format
-            return tasks.slice(0, 10).map(
-              (task): TaskSuggestionItem => ({
-                id: task.id,
-                slug: task.slug?.short ?? `${task.projectSlugPrefix}-${task.id.substring(0, 3)}`,
-                title: task.title,
-                stateName: task.stateName,
-                stateColor: task.stateColor,
-              })
-            );
+            return tasks.slice(0, 10).map((task): TaskSuggestionItem => ({
+              id: task.id,
+              slug: task.slug?.short ?? `${task.projectSlugPrefix}-${task.id.substring(0, 3)}`,
+              title: task.title,
+              stateName: task.stateName,
+              stateColor: task.stateColor,
+            }));
           } catch (error) {
             console.error('[TaskLink] Failed to fetch tasks for autocomplete:', error);
             return [];

@@ -25,12 +25,7 @@ export interface ReferenceCacheData {
 }
 
 export type ReferenceTypeValue =
-  | 'article'
-  | 'book'
-  | 'inproceedings'
-  | 'misc'
-  | 'phdthesis'
-  | 'techreport';
+  'article' | 'book' | 'inproceedings' | 'misc' | 'phdthesis' | 'techreport';
 
 /** Input for creating a new reference */
 export interface CreateReferenceCacheInput {

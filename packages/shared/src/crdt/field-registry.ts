@@ -38,9 +38,7 @@ interface ValueFieldDescriptor<K extends keyof NoteMetadata> extends FieldDescri
 }
 
 type MetadataFieldDescriptor<K extends keyof NoteMetadata = keyof NoteMetadata> =
-  | RequiredFieldDescriptor<K>
-  | TimestampFieldDescriptor<K>
-  | ValueFieldDescriptor<K>;
+  RequiredFieldDescriptor<K> | TimestampFieldDescriptor<K> | ValueFieldDescriptor<K>;
 
 // ---------------------------------------------------------------------------
 // The registry — one entry per NoteMetadata field

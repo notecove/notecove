@@ -307,15 +307,13 @@ export const FolderLinkExtension = Extension.create<FolderLinkOptions>({
               query.trim()
             );
 
-            return folders.slice(0, 50).map(
-              (folder): FolderSuggestionItem => ({
-                id: folder.id,
-                name: folder.name,
-                path: folder.path,
-                sdId: folder.sdId,
-                sdName: folder.sdName,
-              })
-            );
+            return folders.slice(0, 50).map((folder): FolderSuggestionItem => ({
+              id: folder.id,
+              name: folder.name,
+              path: folder.path,
+              sdId: folder.sdId,
+              sdName: folder.sdName,
+            }));
           } catch (error) {
             console.error('[FolderLink] Failed to fetch folders for autocomplete:', error);
             return [];

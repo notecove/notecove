@@ -130,8 +130,7 @@ export class SqliteActivitySyncPersistence implements ActivitySyncPersistence {
 
   getWatermark(file: string): ActivitySyncWatermark | undefined {
     const row = this.stmts.getWatermark.get(this.sdId, file) as
-      | { line_count: number; file_size: number }
-      | undefined;
+      { line_count: number; file_size: number } | undefined;
     if (!row) return undefined;
     return { lineCount: row.line_count, fileSize: row.file_size };
   }

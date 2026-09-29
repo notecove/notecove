@@ -430,8 +430,7 @@ describe('CommentPanel', () => {
       mockGetReplies.mockResolvedValue([mockReply]);
 
       let replyUpdatedCallback:
-        | ((noteId: string, threadId: string, replyId: string) => void)
-        | null = null;
+        ((noteId: string, threadId: string, replyId: string) => void) | null = null;
       mockOnReplyUpdated.mockImplementation((cb) => {
         replyUpdatedCallback = cb;
         return jest.fn();

@@ -80,34 +80,38 @@ If `$ARGUMENTS` is a type name, further filter to only candidates matching that 
 For each candidate, compute a score starting at 0:
 
 **Overlap rules (applied first):**
-| Condition | Score |
-|-----------|-------|
-| Candidate type is `crdt` AND any In Progress task is also `crdt` | **Exclude entirely** |
-| Candidate type is `ios` AND an In Progress task is also `ios` AND they share the same `parentTaskId` | −2 (same iOS sub-area) |
+
+| Condition                                                                                                | Score                                                     |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Candidate type is `crdt` AND any In Progress task is also `crdt`                                         | **Exclude entirely**                                      |
+| Candidate type is `ios` AND an In Progress task is also `ios` AND they share the same `parentTaskId`     | −2 (same iOS sub-area)                                    |
 | Candidate type is `ios` AND an In Progress task is also `ios` AND they have **different** `parentTaskId` | no penalty (different iOS sub-areas, safe to parallelise) |
-| Candidate type matches any occupied type (non-`ios`) | −2 |
-| Candidate type is unset/null | −2 (untyped = untriaged, deprioritise) |
+| Candidate type matches any occupied type (non-`ios`)                                                     | −2                                                        |
+| Candidate type is unset/null                                                                             | −2 (untyped = untriaged, deprioritise)                    |
 
 **Strategic focus bonus (only apply when the zone is NOT already occupied):**
-| Condition | Score |
-|-----------|-------|
-| Candidate type is `cli` and `cli` is not occupied | +2 (advances rich agent interaction story) |
-| Candidate type is `ios` and candidate's `parentTaskId` is not occupied | +2 (advances iOS public beta) |
+
+| Condition                                                                 | Score                                            |
+| ------------------------------------------------------------------------- | ------------------------------------------------ |
+| Candidate type is `cli` and `cli` is not occupied                         | +2 (advances rich agent interaction story)       |
+| Candidate type is `ios` and candidate's `parentTaskId` is not occupied    | +2 (advances iOS public beta)                    |
 | Candidate type is `tests` or `docs` AND both `cli` and `ios` are occupied | +2 (safe fallback when primary buckets are full) |
-| Candidate type is `tests` or `docs` otherwise | 0 |
+| Candidate type is `tests` or `docs` otherwise                             | 0                                                |
 
 > **ios "occupied" definition:** an ios parent group is occupied if any In Progress task is `ios`-typed AND shares the same `parentTaskId` as the candidate. A candidate whose parent group is free still earns the +2 bonus even if a different ios group is in progress.
 
 **Daily note bonus:**
-| Condition | Score |
-|-----------|-------|
+
+| Condition                               | Score                              |
+| --------------------------------------- | ---------------------------------- |
 | Candidate appears in today's daily note | +2 (Drew already has this in mind) |
 
 **Priority bonus:**
-| State | Score |
-|-------|-------|
-| Next Up | +2 |
-| To Do | 0 |
+
+| State   | Score |
+| ------- | ----- |
+| Next Up | +2    |
+| To Do   | 0     |
 
 Sort by score descending. Take top 3.
 

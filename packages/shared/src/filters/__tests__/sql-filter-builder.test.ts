@@ -45,8 +45,7 @@ describe('SQL Filter Builder', () => {
       // The bound FTS5 query expression wraps special-char tokens in double-quotes;
       // the dangerous string is sanitized per-word, not passed raw.
       const ftsParam = result.params.find((p) => typeof p === 'string' && p.includes('Robert')) as
-        | string
-        | undefined;
+        string | undefined;
       expect(ftsParam).toBeDefined();
       // The raw injection string must not appear verbatim in the FTS expression
       expect(ftsParam).not.toBe("Robert'; DROP TABLE notes;--");

@@ -231,13 +231,9 @@ export function useNotesListFiltering({
           case 'manual': {
             // Sort by folderListPosition (fractional index strings) for unified folder manual ordering
             const aPos = (a as Record<string, unknown>)['folderListPosition'] as
-              | string
-              | null
-              | undefined;
+              string | null | undefined;
             const bPos = (b as Record<string, unknown>)['folderListPosition'] as
-              | string
-              | null
-              | undefined;
+              string | null | undefined;
             // Items with positions come before items without
             if (aPos && bPos) return aPos.localeCompare(bPos);
             if (aPos && !bPos) return -1;

@@ -11,12 +11,7 @@ import * as Y from 'yjs';
 import type { UpdateOrigin } from './update-origin.js';
 
 export type ReferenceType =
-  | 'article'
-  | 'book'
-  | 'inproceedings'
-  | 'misc'
-  | 'phdthesis'
-  | 'techreport';
+  'article' | 'book' | 'inproceedings' | 'misc' | 'phdthesis' | 'techreport';
 
 export interface ReferenceRecord {
   id: string;

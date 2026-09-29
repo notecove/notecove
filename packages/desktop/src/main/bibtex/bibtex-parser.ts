@@ -131,17 +131,15 @@ export function parseBibTeX(input: string): ParsedReference[] {
 
   return rawEntries
     .filter((entry) => entry.key && entry.type)
-    .map(
-      (entry): ParsedReference => ({
-        citekey: entry.key,
-        type: normalizeType(entry.type),
-        title: getField(entry, 'TITLE'),
-        authors: parseAuthors(getField(entry, 'AUTHOR') || undefined),
-        year: extractYear(entry),
-        abstract: stripXmlTags(getField(entry, 'ABSTRACT')),
-        journal: extractJournal(entry),
-        doi: getField(entry, 'DOI'),
-        url: getField(entry, 'URL'),
-      })
-    );
+    .map((entry): ParsedReference => ({
+      citekey: entry.key,
+      type: normalizeType(entry.type),
+      title: getField(entry, 'TITLE'),
+      authors: parseAuthors(getField(entry, 'AUTHOR') || undefined),
+      year: extractYear(entry),
+      abstract: stripXmlTags(getField(entry, 'ABSTRACT')),
+      journal: extractJournal(entry),
+      doi: getField(entry, 'DOI'),
+      url: getField(entry, 'URL'),
+    }));
 }

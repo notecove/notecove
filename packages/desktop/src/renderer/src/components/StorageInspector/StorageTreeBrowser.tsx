@@ -23,14 +23,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
  * File type from the service
  */
 type InspectorFileType =
-  | 'crdtlog'
-  | 'snapshot'
-  | 'activity'
-  | 'profile'
-  | 'image'
-  | 'identity'
-  | 'directory'
-  | 'unknown';
+  'crdtlog' | 'snapshot' | 'activity' | 'profile' | 'image' | 'identity' | 'directory' | 'unknown';
 
 /**
  * Tree node from the service

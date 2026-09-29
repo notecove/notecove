@@ -40,11 +40,7 @@ export type MigrationOperationType =
  * Migration operation status
  */
 export type MigrationOperationStatus =
-  | 'pending'
-  | 'in-progress'
-  | 'completed'
-  | 'failed'
-  | 'skipped';
+  'pending' | 'in-progress' | 'completed' | 'failed' | 'skipped';
 
 /**
  * A single migration operation log entry

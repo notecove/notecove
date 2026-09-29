@@ -159,8 +159,7 @@ export const Hashtag = Extension.create<HashtagOptions, HashtagStorage>({
             // Yjs-driven transactions (initial load, remote sync, etc.). Any transaction
             // WITHOUT this meta AND with docChanged is a local user edit.
             const ySyncMeta = transaction.getMeta('y-sync$') as
-              | { isChangeOrigin?: boolean }
-              | undefined;
+              { isChangeOrigin?: boolean } | undefined;
             const isYjsTransaction = ySyncMeta?.isChangeOrigin === true;
             const isLocalDocChange = transaction.docChanged && !isYjsTransaction;
             if (isLocalDocChange) {

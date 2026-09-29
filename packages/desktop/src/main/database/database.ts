@@ -234,23 +234,21 @@ export class SqliteDatabase implements Database {
 
     // Combine and sort by rank (lower is better in FTS5)
     const combined: UnifiedSearchResult[] = [
-      ...noteResults.map(
-        (r): UnifiedSearchResult => ({
-          type: 'note',
-          noteId: r.noteId,
-          title: r.title,
-          snippet: r.snippet,
-          rank: r.rank,
+      ...noteResults.map((r): UnifiedSearchResult => ({
+        type: 'note',
+        noteId: r.noteId,
+        title: r.title,
+        snippet: r.snippet,
+        rank: r.rank,
 
-          folderId: r.folderId,
+        folderId: r.folderId,
 
-          created: r.created,
+        created: r.created,
 
-          modified: r.modified,
+        modified: r.modified,
 
-          sdId: r.sdId,
-        })
-      ),
+        sdId: r.sdId,
+      })),
       ...taskResults,
     ];
 
@@ -268,19 +266,17 @@ export class SqliteDatabase implements Database {
     const taskResults = await this.taskRepo.getRecentlyModifiedTasks(limit);
 
     const combined: UnifiedSearchResult[] = [
-      ...noteResults.map(
-        (n): UnifiedSearchResult => ({
-          type: 'note',
-          noteId: n.id,
-          title: n.title,
-          snippet: '',
-          rank: 0,
-          folderId: n.folderId,
-          created: n.created,
-          modified: n.modified,
-          sdId: n.sdId,
-        })
-      ),
+      ...noteResults.map((n): UnifiedSearchResult => ({
+        type: 'note',
+        noteId: n.id,
+        title: n.title,
+        snippet: '',
+        rank: 0,
+        folderId: n.folderId,
+        created: n.created,
+        modified: n.modified,
+        sdId: n.sdId,
+      })),
       ...taskResults,
     ];
 

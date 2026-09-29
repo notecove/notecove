@@ -50,8 +50,7 @@ function getTransformCopied(
   editor: Editor
 ): ((slice: Slice, view: EditorView) => Slice) | undefined {
   return editor.view.someProp('transformCopied') as
-    | ((slice: Slice, view: EditorView) => Slice)
-    | undefined;
+    ((slice: Slice, view: EditorView) => Slice) | undefined;
 }
 
 describe('CollapsedHeadingClipboard', () => {

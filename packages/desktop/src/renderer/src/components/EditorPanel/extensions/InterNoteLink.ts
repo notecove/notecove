@@ -573,18 +573,16 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
               const notes = await window.electronAPI.link.searchNotesForAutocomplete(query);
 
               // Convert to NoteSuggestionItem format
-              return notes.slice(0, 10).map(
-                (note): NoteSuggestionItem => ({
-                  type: 'note',
-                  id: note.id,
-                  title: note.title,
-                  sdId: note.sdId,
-                  folderId: note.folderId,
-                  folderPath: note.folderPath,
-                  created: note.created,
-                  modified: note.modified,
-                })
-              );
+              return notes.slice(0, 10).map((note): NoteSuggestionItem => ({
+                type: 'note',
+                id: note.id,
+                title: note.title,
+                sdId: note.sdId,
+                folderId: note.folderId,
+                folderPath: note.folderPath,
+                created: note.created,
+                modified: note.modified,
+              }));
             }
           } catch (error) {
             console.error('[InterNoteLink] Failed to fetch items for autocomplete:', error);

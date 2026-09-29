@@ -412,8 +412,7 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
   // Intermixed list: merge notes and tasks into a single sorted list
   // Each item is tagged with its type so we can render the right component
   type IntermixedItem =
-    | { type: 'note'; item: Note; index: number }
-    | { type: 'task'; item: TaskCache; index: number };
+    { type: 'note'; item: Note; index: number } | { type: 'task'; item: TaskCache; index: number };
 
   const intermixedItems = useMemo((): IntermixedItem[] => {
     if (viewFilter !== 'all' || isSpecial) return [];
@@ -441,13 +440,9 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           return b.item.title.localeCompare(a.item.title, undefined, { sensitivity: 'base' });
         case 'manual': {
           const aPos = (a.item as Record<string, unknown>)['folderListPosition'] as
-            | string
-            | null
-            | undefined;
+            string | null | undefined;
           const bPos = (b.item as Record<string, unknown>)['folderListPosition'] as
-            | string
-            | null
-            | undefined;
+            string | null | undefined;
           if (aPos && bPos) return aPos.localeCompare(bPos);
           if (aPos && !bPos) return -1;
           if (!aPos && bPos) return 1;

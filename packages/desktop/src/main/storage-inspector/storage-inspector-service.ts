@@ -19,14 +19,7 @@ import {
  * File type detected from path and content
  */
 export type InspectorFileType =
-  | 'crdtlog'
-  | 'snapshot'
-  | 'activity'
-  | 'profile'
-  | 'image'
-  | 'identity'
-  | 'directory'
-  | 'unknown';
+  'crdtlog' | 'snapshot' | 'activity' | 'profile' | 'image' | 'identity' | 'directory' | 'unknown';
 
 /**
  * Tree node representing a file or directory in the SD

@@ -363,8 +363,7 @@ describe('Scenario B: hole that never fills — 1 of 10 items never arrives', ()
 
     // The remaining row is for item[5]
     const row = db.prepare('SELECT item_id FROM pending_item_sync WHERE sd_id = ?').get(SD_ID) as
-      | { item_id: string }
-      | undefined;
+      { item_id: string } | undefined;
     expect(row?.item_id).toBe(items[5]!.id);
   });
 
@@ -532,8 +531,7 @@ describe('Scenario C: upgrade boundary — no persistence → persistence mid-se
         'SELECT line_count, file_size FROM activity_sync_watermark WHERE sd_id = ? AND file = ?'
       )
       .get(SD_ID, `${PROFILE_A}.${INSTANCE_A}.log`) as
-      | { line_count: number; file_size: number }
-      | undefined;
+      { line_count: number; file_size: number } | undefined;
     expect(watermarkBefore?.line_count).toBe(10);
 
     // Deliver all items

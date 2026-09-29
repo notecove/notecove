@@ -8,8 +8,7 @@ import type { SmartFolderCacheData } from '../../types/electron';
 
 // Mock electronAPI
 let onUpdatedCallback:
-  | ((data: { sdId: string; operation: string; smartFolderId: string }) => void)
-  | null = null;
+  ((data: { sdId: string; operation: string; smartFolderId: string }) => void) | null = null;
 let onReorderedCallbacks: Array<(data: { sdId: string; folderIds: string[] }) => void> = [];
 const mockList = jest.fn();
 const mockOnUpdated = jest.fn().mockImplementation((cb) => {

@@ -130,8 +130,7 @@ describe('useSmartFolderResults', () => {
     mockSmartFolderAPI.query.mockResolvedValue(mockResults);
 
     let capturedCallback:
-      | ((data: { sdId: string; operation: string; smartFolderId: string }) => void)
-      | null = null;
+      ((data: { sdId: string; operation: string; smartFolderId: string }) => void) | null = null;
     mockSmartFolderAPI.onUpdated.mockImplementation(
       (cb: (data: { sdId: string; operation: string; smartFolderId: string }) => void) => {
         capturedCallback = cb;
