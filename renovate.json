@@ -1,6 +1,5 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "platform": "local",
   "minimumReleaseAge": "7 days",
   "separateMajorMinor": true,
   "rangeStrategy": "bump",
