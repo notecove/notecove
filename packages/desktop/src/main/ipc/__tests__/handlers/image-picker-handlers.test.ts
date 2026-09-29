@@ -19,7 +19,7 @@ import {
 const mockShowOpenDialog = jest.fn();
 const mockShowSaveDialog = jest.fn();
 const mockOpenPath = jest.fn().mockResolvedValue('');
-const mockWriteImage = jest.fn();
+const mockClipboardWrite = jest.fn();
 const mockCreateFromPath = jest.fn();
 const mockNetRequest = jest.fn();
 
@@ -40,7 +40,13 @@ jest.mock('electron', () => ({
     openPath: (...args: unknown[]) => mockOpenPath(...args),
   },
   clipboard: {
-    writeImage: (...args: unknown[]) => mockWriteImage(...args),
+    write: (...args: unknown[]) => mockClipboardWrite(...args),
+  },
+  ClipboardItem: class MockClipboardItem {
+    items: Record<string, unknown>;
+    constructor(items: Record<string, unknown>) {
+      this.items = items;
+    }
   },
   nativeImage: {
     createFromPath: (...args: unknown[]) => mockCreateFromPath(...args),
@@ -221,13 +227,21 @@ describe('Image Picker Handlers', () => {
         filename: 'img-1.png',
         sdId: 'sd-1',
       });
-      const mockImg = { isEmpty: jest.fn().mockReturnValue(false) };
+      const pngBytes = Buffer.from([1, 2, 3]);
+      const mockImg = {
+        isEmpty: jest.fn().mockReturnValue(false),
+        toPNG: jest.fn().mockReturnValue(pngBytes),
+      };
       mockCreateFromPath.mockReturnValue(mockImg);
 
       await invokeHandler('image:copyToClipboard', mockEvent, 'sd-1', 'img-1');
 
       expect(mockCreateFromPath).toHaveBeenCalledWith('/mock/sd/media/img-1.png');
-      expect(mockWriteImage).toHaveBeenCalledWith(mockImg);
+      expect(mockClipboardWrite).toHaveBeenCalledTimes(1);
+      const [clipboardItems] = mockClipboardWrite.mock.calls[0] as [
+        { items: Record<string, unknown> }[],
+      ];
+      expect(clipboardItems[0]?.items['image/png']).toBeInstanceOf(Blob);
     });
 
     it('throws when image not found in database', async () => {

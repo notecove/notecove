@@ -495,7 +495,7 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
 
       // Helper to write a test image to clipboard using Electron's native API
       async function writeTestImageToClipboard(): Promise<void> {
-        await electronApp.evaluate(async ({ clipboard, nativeImage }) => {
+        await electronApp.evaluate(async ({ clipboard, nativeImage, ClipboardItem }) => {
           // Create a small 10x10 colored bitmap
           const width = 10;
           const height = 10;
@@ -511,7 +511,11 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
           }
 
           const image = nativeImage.createFromBitmap(buffer, { width, height });
-          clipboard.writeImage(image);
+          await clipboard.write([
+            new ClipboardItem({
+              'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }),
+            }),
+          ]);
         });
       }
 
@@ -519,9 +523,14 @@ test.describe.serial('Markdown Export - Media with Ordinal System', () => {
       async function pasteImageToEditor(): Promise<void> {
         // Get the PNG data from clipboard
         const pngBase64 = await electronApp.evaluate(async ({ clipboard }) => {
-          const image = clipboard.readImage();
-          const png = image.toPNG();
-          return png.toString('base64');
+          const items = await clipboard.read();
+          const item = items.find((i) => i.types.includes('image/png'));
+          if (!item) {
+            throw new Error('No image/png data found on clipboard');
+          }
+          const blob = (await item.getType('image/png')) as Blob;
+          const buffer = Buffer.from(await blob.arrayBuffer());
+          return buffer.toString('base64');
         });
 
         // Dispatch paste event with image data

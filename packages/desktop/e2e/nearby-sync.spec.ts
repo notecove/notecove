@@ -70,12 +70,43 @@ async function setupAutoApprove(window: Page): Promise<void> {
   });
 }
 
+/**
+ * Start a native MPC call on each window with a stagger between them rather
+ * than truly concurrently. Real Nearby Sync usage is always cross-machine
+ * (separate kernels); this avoids a same-kernel SIGKILL race that only
+ * exists when two instances run on one machine, as our test harness does.
+ * See the KNOWN TEST-HARNESS ISSUE comment on the top-level describe block.
+ */
+async function startStaggered(first: () => Promise<unknown>, second: () => Promise<unknown>) {
+  await first();
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  await second();
+}
+
 // ---------------------------------------------------------------------------
 // D1: Smoke test — MPC addon available + two-process peer discovery
 // ---------------------------------------------------------------------------
 
 test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
   // These tests do NOT use TEST_MPC_MOCK — they require the real native addon.
+
+  // KNOWN TEST-HARNESS ISSUE (macOS 26.x / Tahoe): calling the real native MPC
+  // discovery/sync APIs on BOTH instances at the exact same instant (via
+  // Promise.all) reliably (100% reproduced) triggers an OS-level SIGKILL of
+  // one instance, with no crash report. Confirmed via bisection: (a) two
+  // plain Electron instances with no MPC calls never trigger it; (b) only one
+  // instance calling the MPC APIs never triggers it; (c) staggering the two
+  // instances' calls by a few seconds instead of calling concurrently avoids
+  // it entirely. Root cause is presumed to be an OS/WindowServer-level race
+  // when two processes on the SAME kernel invoke MultipeerConnectivity native
+  // calls simultaneously (see the similar, unresolved electron/electron#49261
+  // for the broader macOS 26.x SIGKILL-without-crash-report symptom; `--disable-gpu`
+  // was also tried and did NOT help). This is a test-infrastructure artifact,
+  // not a real end-user risk: real Nearby Sync usage is between two SEPARATE
+  // physical Macs (separate kernels), which cannot exhibit a same-kernel
+  // concurrent-syscall race regardless of timing. The tests below stagger
+  // their native MPC calls accordingly to reflect realistic (cross-machine)
+  // usage instead of this artificial same-kernel worst case.
 
   test('D1: mpc:isAvailable returns true in Electron', async ({ electronApp, page }) => {
     await waitForAppReady(page);
@@ -101,15 +132,16 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
     }
 
     const inst2 = await launchInstance({ name: 'mpc-d1-2', storageDir });
+    await waitForAppReady(inst2.window);
 
     // Set up peer-found listener on the default (inst1) window BEFORE starting discovery
     const peerFoundPromise = waitForPeerDiscovered(page, 30000);
 
-    // Start discovery on both instances concurrently
-    await Promise.all([
-      page.evaluate(() => window.electronAPI.mpc.startDiscovery()),
-      inst2.window.evaluate(() => window.electronAPI.mpc.startDiscovery()),
-    ]);
+    // Start discovery on both instances (staggered — see startStaggered doc comment)
+    await startStaggered(
+      () => page.evaluate(() => window.electronAPI.mpc.startDiscovery()),
+      () => inst2.window.evaluate(() => window.electronAPI.mpc.startDiscovery())
+    );
 
     // Wait for inst1 to discover inst2 (real MPC discovery typically takes 2–15 s)
     const peerId = await peerFoundPromise;
@@ -144,6 +176,7 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
     }
 
     const inst2 = await launchInstance({ name: 'mpc-d2-2', storageDir });
+    await waitForAppReady(inst2.window);
 
     // Set up auto-approval on both sides
     await Promise.all([setupAutoApprove(page), setupAutoApprove(inst2.window)]);
@@ -177,11 +210,11 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
         })
     );
 
-    // Start discovery on both
-    await Promise.all([
-      page.evaluate(() => window.electronAPI.mpc.startDiscovery()),
-      inst2.window.evaluate(() => window.electronAPI.mpc.startDiscovery()),
-    ]);
+    // Start discovery on both (staggered — see startStaggered doc comment)
+    await startStaggered(
+      () => page.evaluate(() => window.electronAPI.mpc.startDiscovery()),
+      () => inst2.window.evaluate(() => window.electronAPI.mpc.startDiscovery())
+    );
 
     await peerFoundAndInvited;
 
@@ -218,6 +251,7 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
       storageDir,
       env: { TEST_MPC_PROTOCOL_DELAY_MS: '2000' },
     });
+    await waitForAppReady(inst2.window);
 
     await Promise.all([setupAutoApprove(page), setupAutoApprove(inst2.window)]);
 
@@ -238,11 +272,11 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
         })
     );
 
-    // Start discovery on both instances.
-    await Promise.all([
-      page.evaluate(() => window.electronAPI.mpc.startDiscovery()),
-      inst2.window.evaluate(() => window.electronAPI.mpc.startDiscovery()),
-    ]);
+    // Start discovery on both instances (staggered — see startStaggered doc comment).
+    await startStaggered(
+      () => page.evaluate(() => window.electronAPI.mpc.startDiscovery()),
+      () => inst2.window.evaluate(() => window.electronAPI.mpc.startDiscovery())
+    );
 
     // Wait for inst1 to discover inst2, then invite.
     const peerId = await waitForPeerDiscovered(page, 30000);
@@ -295,6 +329,7 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
     }
 
     const inst2 = await launchInstance({ name: 'mpc-d4-2', storageDir });
+    await waitForAppReady(inst2.window);
 
     await Promise.all([setupAutoApprove(page), setupAutoApprove(inst2.window)]);
 
@@ -315,11 +350,11 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
         })
     );
 
-    // Start background sync loop on both instances (auto-invites first peer found)
-    await Promise.all([
-      page.evaluate(() => window.electronAPI.mpc.startSync()),
-      inst2.window.evaluate(() => window.electronAPI.mpc.startSync()),
-    ]);
+    // Start background sync loop on both instances (staggered — see startStaggered doc comment)
+    await startStaggered(
+      () => page.evaluate(() => window.electronAPI.mpc.startSync()),
+      () => inst2.window.evaluate(() => window.electronAPI.mpc.startSync())
+    );
 
     const doneState = await donePromise;
     expect(doneState.status).toBe('done');
@@ -353,6 +388,7 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
     }
 
     const inst2 = await launchInstance({ name: 'mpc-d5-2', storageDir });
+    await waitForAppReady(inst2.window);
 
     await Promise.all([setupAutoApprove(page), setupAutoApprove(inst2.window)]);
 
@@ -373,11 +409,11 @@ test.describe('Nearby Sync — real MPC two-process (Phase D)', () => {
         })
     );
 
-    // Start sync on both instances
-    await Promise.all([
-      page.evaluate(() => window.electronAPI.mpc.startSync()),
-      inst2.window.evaluate(() => window.electronAPI.mpc.startSync()),
-    ]);
+    // Start sync on both instances (staggered — see startStaggered doc comment)
+    await startStaggered(
+      () => page.evaluate(() => window.electronAPI.mpc.startSync()),
+      () => inst2.window.evaluate(() => window.electronAPI.mpc.startSync())
+    );
 
     // Call startSync again immediately on inst1 — isSyncing guard makes it a no-op
     await page.evaluate(() => window.electronAPI.mpc.startSync());

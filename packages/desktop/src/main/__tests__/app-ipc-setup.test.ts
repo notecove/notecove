@@ -15,6 +15,12 @@ jest.mock('electron', () => ({
     readText: jest.fn(),
     write: jest.fn(),
   },
+  ClipboardItem: class MockClipboardItem {
+    items: Record<string, unknown>;
+    constructor(items: Record<string, unknown>) {
+      this.items = items;
+    }
+  },
 }));
 
 jest.mock('../profile-picker', () => ({

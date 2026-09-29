@@ -11,6 +11,7 @@ import {
   net,
   shell,
   clipboard,
+  ClipboardItem,
   nativeImage,
   type IpcMainInvokeEvent,
 } from 'electron';
@@ -280,7 +281,11 @@ function handleImageCopyToClipboard(ctx: HandlerContext) {
       throw new Error(`Failed to load image: ${imagePath}`);
     }
 
-    clipboard.writeImage(img);
+    await clipboard.write([
+      new ClipboardItem({
+        'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }),
+      }),
+    ]);
     console.log(`[IPC] Image copied to clipboard: ${imageId}`);
   };
 }

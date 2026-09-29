@@ -14,7 +14,7 @@ import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 async function writeTestImageToClipboard(electronApp: ElectronApplication): Promise<void> {
   // Instead of using a data URL (which may not work reliably),
   // we create a colored image directly using Electron's APIs
-  await electronApp.evaluate(async ({ clipboard, nativeImage }) => {
+  await electronApp.evaluate(async ({ clipboard, nativeImage, ClipboardItem }) => {
     // Create a small 10x10 red bitmap
     const width = 10;
     const height = 10;
@@ -31,7 +31,11 @@ async function writeTestImageToClipboard(electronApp: ElectronApplication): Prom
 
     // Create image from raw buffer
     const image = nativeImage.createFromBitmap(buffer, { width, height });
-    clipboard.writeImage(image);
+    await clipboard.write([
+      new ClipboardItem({
+        'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }),
+      }),
+    ]);
   });
 }
 
@@ -45,9 +49,14 @@ async function writeTestImageToClipboard(electronApp: ElectronApplication): Prom
 async function pasteImageToEditor(electronApp: ElectronApplication, page: Page): Promise<void> {
   // Get the PNG data from clipboard
   const pngBase64 = await electronApp.evaluate(async ({ clipboard }) => {
-    const image = clipboard.readImage();
-    const png = image.toPNG();
-    return png.toString('base64');
+    const items = await clipboard.read();
+    const item = items.find((i) => i.types.includes('image/png'));
+    if (!item) {
+      throw new Error('No image/png data found on clipboard');
+    }
+    const blob = (await item.getType('image/png')) as Blob;
+    const buffer = Buffer.from(await blob.arrayBuffer());
+    return buffer.toString('base64');
   });
 
   // Dispatch paste event with image data

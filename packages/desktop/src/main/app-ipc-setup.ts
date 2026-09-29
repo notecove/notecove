@@ -5,7 +5,7 @@
  * Complex handlers (like SD initialization) remain in index.ts.
  */
 
-import { ipcMain, shell, clipboard } from 'electron';
+import { ipcMain, shell, clipboard, ClipboardItem } from 'electron';
 import * as path from 'path';
 import { isAllowedAppSchemeUrl } from '@notecove/shared';
 import { getProfileStorage } from './profile-picker';
@@ -129,19 +129,21 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
   });
 
   // Register clipboard IPC handlers (for copy functionality and testing)
-  ipcMain.handle('clipboard:writeText', (_event, text: string) => {
-    clipboard.writeText(text);
+  ipcMain.handle('clipboard:writeText', async (_event, text: string) => {
+    await clipboard.writeText(text);
   });
 
-  ipcMain.handle('clipboard:readText', () => {
-    return clipboard.readText();
+  ipcMain.handle('clipboard:readText', async () => {
+    return await clipboard.readText();
   });
 
   // Rich clipboard format (HTML + plain text fallback)
-  ipcMain.handle('clipboard:writeRich', (_event, html: string, text: string) => {
-    clipboard.write({
-      html,
-      text,
-    });
+  ipcMain.handle('clipboard:writeRich', async (_event, html: string, text: string) => {
+    await clipboard.write([
+      new ClipboardItem({
+        'text/html': html,
+        'text/plain': text,
+      }),
+    ]);
   });
 }
