@@ -178,6 +178,39 @@ See [sloppy-sync.md](./sloppy-sync.md) for details.
 - File system operations are immediate (no cloud latency)
 - Cannot test true offline scenarios
 
+## Known Issues
+
+### Same-kernel concurrent native-API race (macOS 26.x / Tahoe)
+
+When two Electron instances on the **same machine** both invoke a real native
+OS API (e.g. MultipeerConnectivity discovery/sync in `e2e/nearby-sync.spec.ts`)
+at the **exact same instant** via `Promise.all`, macOS 26.x (Tahoe) has been
+observed to deterministically SIGKILL one of the two Electron processes with
+no crash report. Confirmed via bisection:
+
+- Two plain Electron instances with no native calls → never triggers it
+- Only one instance making the native call → never triggers it
+- Both instances making the native call, staggered by a few seconds instead
+  of concurrently → never triggers it
+- `--disable-gpu` does not help
+
+This matches the unresolved upstream issue
+[electron/electron#49261](https://github.com/electron/electron/issues/49261)
+(closed for lack of a minimal repro, no fix or workaround identified).
+
+**This is a test-harness artifact, not a production risk.** Real-world usage
+of any feature built on cross-device native APIs (e.g. Nearby Sync) is always
+between two *separate* physical Macs — separate kernels — which cannot
+exhibit a same-kernel concurrent-syscall race regardless of timing. Only our
+test harness runs "two devices" as two processes on one kernel.
+
+**If you write a two-instance test that calls a real native OS API on both
+instances**, stagger the calls (call instance 1, wait ~3s, then call
+instance 2) instead of `Promise.all`. See the `startStaggered` helper and the
+top-of-describe comment in `e2e/nearby-sync.spec.ts` for a worked example.
+This also better reflects real (unsynchronized, cross-machine) usage than an
+artificial simultaneous worst case.
+
 ## See Also
 
 - [sloppy-sync.md](./sloppy-sync.md) - Add realistic sync delays
