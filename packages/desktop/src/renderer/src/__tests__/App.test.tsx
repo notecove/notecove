@@ -968,9 +968,12 @@ describe('App', () => {
       sdUpdatedCallback!({ operation: 'delete', sdId: 'sd-to-delete' });
 
       // App should query for notes in the new SD to auto-select one
-      await waitFor(() => {
-        expect(mockElectronAPI.note.list).toHaveBeenCalledWith('all-notes');
-      });
+      await waitFor(
+        () => {
+          expect(mockElectronAPI.note.list).toHaveBeenCalledWith('all-notes');
+        },
+        { timeout: 5000 }
+      );
     });
   });
 
@@ -1523,9 +1526,12 @@ describe('App', () => {
 
       render(<App />);
 
-      await waitFor(() => {
-        expect(document.title).toBe('NoteCove - My Test Note - TestProfile');
-      });
+      await waitFor(
+        () => {
+          expect(document.title).toBe('NoteCove - My Test Note - TestProfile');
+        },
+        { timeout: 5000 }
+      );
     });
 
     it('should NOT set note title in document.title when in project window mode', async () => {

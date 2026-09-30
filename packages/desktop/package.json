@@ -12,6 +12,7 @@
   "private": true,
   "scripts": {
     "predev": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && node scripts/download-tessdata.mjs && rm -rf node_modules/.vite",
+    "predev": "node scripts/ensure-electron.mjs",
     "dev": "electron-vite dev",
     "prebuild": "node ../../tools/gen-build-info.js && pnpm --filter @notecove/shared copy:emoji-data-desktop && tsx scripts/generate-changelogs.ts && node scripts/download-tessdata.mjs && bash scripts/build-mac-shortcuts.sh && bash scripts/build-mac-share-extension.sh",
     "build": "electron-vite build",
@@ -38,7 +39,7 @@
     "rebuild:electron": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp && pnpm exec electron-rebuild -f -w @notecove/mpc-native && pnpm exec electron-rebuild -f -w @notecove/mac-tabs",
     "migrate:flag-byte": "tsx src/main/storage/migrate-flag-byte.ts",
     "test:sd": "tsx scripts/test-deletion-discovery.ts",
-    "postinstall": "node scripts/patch-electron-infoplist.mjs"
+    "postinstall": "node scripts/ensure-electron.mjs && node scripts/patch-electron-infoplist.mjs"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",

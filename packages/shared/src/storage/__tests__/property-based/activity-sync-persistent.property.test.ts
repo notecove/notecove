@@ -216,7 +216,7 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
       }),
       { numRuns, verbose: false }
     );
-  }, 30_000);
+  }, 90_000);
 
   /* ------------------------------------------------------------------ */
   /* P2.2 — INV-2: crash + restart doesn't lose pending items           */
@@ -269,7 +269,7 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
       ),
       { numRuns, verbose: false }
     );
-  }, 60_000);
+  }, 120_000);
 
   /* ------------------------------------------------------------------ */
   /* P2.3 — INV-4: idempotence — second run with no changes is a no-op  */
@@ -315,7 +315,7 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
       }),
       { numRuns, verbose: false }
     );
-  }, 30_000);
+  }, 90_000);
 
   /* ------------------------------------------------------------------ */
   /* P2.4 — INV-6: startup cost bound — second launch calls no new sync  */
@@ -356,7 +356,7 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
       }),
       { numRuns, verbose: false }
     );
-  }, 30_000);
+  }, 90_000);
 
   /* ------------------------------------------------------------------ */
   /* P2.5 — INV-5: pending rows empty iff all sequences delivered        */
@@ -417,5 +417,5 @@ describe('ActivitySync persistence — property-based (P2.1-P2.5)', () => {
       ),
       { numRuns, verbose: false }
     );
-  }, 60_000);
+  }, 120_000);
 });

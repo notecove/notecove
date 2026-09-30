@@ -22,8 +22,8 @@ describe('renovate.json', () => {
       expect(config.minimumReleaseAge).toBe('7 days');
     });
 
-    it('uses local platform (no GitHub PR creation)', () => {
-      expect(config.platform).toBe('local');
+    it('does not set platform (it is a global option, invalid in renovate.json)', () => {
+      expect(config.platform).toBeUndefined();
     });
   });
 });
