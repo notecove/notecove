@@ -138,21 +138,30 @@ const buildInfo: BuildInfo = existsSync(buildInfoPath)
   ? (JSON.parse(readFileSync(buildInfoPath, 'utf8')) as BuildInfo)
   : { isNightly: false };
 
+// electron-vite's `externalizeDepsPlugin` (driven by the `externalizeDeps` option
+// below) is supposed to externalize every package.json `dependencies` entry
+// automatically — keeping native-binary packages like better-sqlite3, sharp, and
+// @notecove/mpc-native loadable from node_modules at runtime instead of bundled
+// (bundling breaks their __dirname-relative binary/asset lookups, since a bundled
+// chunk's __dirname points at dist-electron/main/chunks/, not the real package
+// directory). Under rolldown-vite, that automatic injection silently gets lost —
+// same underlying mergeConfig issue as the 'electron' external documented below —
+// so it's recomputed and supplied explicitly here instead of trusting the plugin.
+const pkgJson = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
+  dependencies: Record<string, string>;
+};
+// Kept bundled intentionally (not external): bonjour-service (electron-builder's
+// asar dep-traversal bug drops its transitive deps), chokidar v5 (ESM-only, needs
+// Rollup's ESM->CJS transform), electron-updater (same asar dep-traversal bug).
+const BUNDLED_DEPS = new Set(['bonjour-service', 'chokidar', 'electron-updater']);
+const externalDeps = Object.keys(pkgJson.dependencies).filter((dep) => !BUNDLED_DEPS.has(dep));
+
 export default defineConfig({
   main: {
     define: {
       __BUILD_INFO__: JSON.stringify(buildInfo),
     },
     build: {
-      // electron-builder 26.x has a pnpm dep-traversal bug that silently drops
-      // some transitive deps from the asar (e.g. electron-updater→debug→ms,
-      // markdown-it→mdurl). Bundling these inline sidesteps the broken require
-      // chain. Native modules stay external — they can't be bundled because
-      // their .node binaries live in app.asar.unpacked.
-      //
-      // chokidar is also bundled inline: v5 is ESM-only, so Rollup handles the
-      // ESM→CJS transformation transparently when bundling into the main process.
-      externalizeDeps: { exclude: ['bonjour-service', 'chokidar', 'electron-updater'] },
       outDir: 'dist-electron/main',
       rollupOptions: {
         // Force-external native modules. fsevents was previously chokidar's
@@ -169,11 +178,6 @@ export default defineConfig({
         // Keeping @napi-rs/canvas and its platform packages external ensures
         // Node resolves them from disk at runtime (where process.arch is checked
         // correctly by js-binding.js) rather than at bundle-hoist time.
-        //
-        // NOTE: Must use an array (not a function) here. electron-vite's
-        // externalizeDepsPlugin uses mergeConfig which concatenates arrays but
-        // replaces functions — a function would override the plugin's deps list
-        // and un-externalize everything else (like pdfjs-dist).
         //
         // We externalize only the PLATFORM-SPECIFIC packages, not @napi-rs/canvas
         // itself. The main package (index.js + js-binding.js) is intentionally
@@ -195,14 +199,22 @@ export default defineConfig({
         // fails, DOMMatrix is never polyfilled, and pdfjs-dist crashes at the
         // top-level `new DOMMatrix()` call.
         external: [
+          // electron-vite's own preset plugin bakes 'electron' into its default
+          // rollupOptions.external, but under rolldown-vite that default silently
+          // gets lost during its mergeConfig(defaultConfig.build, build) merge —
+          // 'electron' ends up bundled into a chunk, and its __dirname-relative
+          // install.js/path.txt lookups then resolve against the wrong (chunk)
+          // directory. It's not a package.json dependency (it's a devDependency),
+          // so it isn't covered by `externalDeps` below and must be listed here.
+          'electron',
+          // Every package.json `dependencies` entry (see externalDeps above) —
+          // covers better-sqlite3, sharp, @mongodb-js/zstd, @notecove/mpc-native,
+          // @notecove/mac-tabs, and everything else with native bindings or
+          // __dirname-relative asset loading that breaks when bundled.
+          ...externalDeps,
+          // fsevents is an optional transitive dep (not in package.json
+          // `dependencies`), kept as a safety net for any package that references it.
           'fsevents',
-          // @mongodb-js/zstd must be explicit: despite being in package.json
-          // dependencies (which externalizeDepsPlugin should handle), it slips
-          // through in Vite 6 SSR mode and gets bundled. When bundled, the
-          // @rollup/plugin-commonjs wraps its native binary in a getAugmentedNamespace
-          // ESM wrapper so zstd2.compress is undefined — causing promisify(zstd2.compress)
-          // to throw ERR_INVALID_ARG_TYPE at module init time.
-          '@mongodb-js/zstd',
           /^@napi-rs\/canvas-/,
         ],
         input: {
@@ -225,6 +237,10 @@ export default defineConfig({
     build: {
       outDir: 'dist-electron/preload',
       rollupOptions: {
+        // See the matching comment in `main.build.rollupOptions.external` above:
+        // electron-vite's default external list for 'electron' doesn't survive
+        // its mergeConfig merge under rolldown-vite, so it must be explicit here too.
+        external: ['electron'],
         input: {
           // Main app preload
           index: resolve(__dirname, 'src/preload/index.ts'),
