@@ -1942,7 +1942,12 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         </Box>
       )}
       {/* Loading overlay - shows spinner while note is loading */}
-      <Fade in={isLoading && !!noteId}>
+      {/* unmountOnExit: without this, the indeterminate CircularProgress's CSS
+          animation keeps running forever after fade-out (element stays in the
+          DOM at opacity: 0 / visibility: hidden), which pins the renderer's
+          compositor thread running full paint/commit cycles at the display
+          refresh rate for every open note window even when nothing is visible. */}
+      <Fade in={isLoading && !!noteId} unmountOnExit>
         <Box
           sx={{
             position: 'absolute',
