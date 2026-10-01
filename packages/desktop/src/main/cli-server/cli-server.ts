@@ -521,6 +521,20 @@ function extractContentFromDoc(
   return { content, contentJson };
 }
 
+/**
+ * Bring NoteCove to the foreground after a CLI-triggered window open.
+ * `win.show()` alone does not raise the app above other apps when triggered from a
+ * background context (the CLI socket). Skipped under E2E_HEADLESS to avoid stealing
+ * OS focus during playwright runs (same guard as /instance/open-file).
+ */
+function raiseWindow(win?: BrowserWindow | null): void {
+  if (process.env['E2E_HEADLESS'] === '1') return;
+  app.focus({ steal: true });
+  if (win && !win.isDestroyed()) {
+    win.focus();
+  }
+}
+
 export function setCLIServerContext(ctx: HandlerContext): void {
   handlerContext = ctx;
   console.log('[CLI Server] Handler context set');
@@ -6558,7 +6572,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
 
         if (createWindowFn) {
-          createWindowFn({ folderId });
+          raiseWindow(createWindowFn({ folderId }));
         }
 
         return { success: true };
@@ -6578,7 +6592,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           return;
         }
         if (createWindowFn) {
-          createWindowFn({ minimal: true, taskId });
+          raiseWindow(createWindowFn({ minimal: true, taskId }));
         }
         if (openedEventDebouncer.shouldEmit('task', taskId)) {
           emitLocalEvent('task.opened', { type: 'task', id: taskId }, { openSource: 'cli' });
@@ -6611,7 +6625,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
         // Smart-route: open task in task detail view
         if (createWindowFn) {
-          createWindowFn({ minimal: true, taskId: noteId! });
+          raiseWindow(createWindowFn({ minimal: true, taskId: noteId! }));
         }
         if (openedEventDebouncer.shouldEmit('task', noteId!)) {
           emitLocalEvent('task.opened', { type: 'task', id: noteId! }, { openSource: 'cli' });
@@ -6623,11 +6637,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
         // Open note in note editor
         if (createWindowFn) {
-          createWindowFn({
-            noteId: noteId!,
-            ...(headingId && { headingId }),
-            minimal: true,
-          });
+          raiseWindow(
+            createWindowFn({
+              noteId: noteId!,
+              ...(headingId && { headingId }),
+              minimal: true,
+            })
+          );
         }
         if (openedEventDebouncer.shouldEmit('note', noteId!)) {
           emitLocalEvent('note.opened', { type: 'note', id: noteId! }, { openSource: 'cli' });

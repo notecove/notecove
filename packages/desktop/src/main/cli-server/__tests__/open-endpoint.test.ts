@@ -13,7 +13,7 @@
 // Mock electron before any imports
 jest.mock('electron', () => ({
   dialog: { showMessageBox: jest.fn() },
-  app: { getVersion: () => '0.3.0' },
+  app: { getVersion: () => '0.3.0', focus: jest.fn() },
 }));
 
 import { createCLIServer, setCLIServerContext } from '../cli-server';
