@@ -5,6 +5,8 @@
  * Simplified version for CLI output - handles core formatting only.
  */
 
+import { convertTableNode } from './table-to-markdown.js';
+
 export interface JSONContent {
   type: string;
   attrs?: Record<string, unknown>;
@@ -156,6 +158,17 @@ function convertNode(node: JSONContent, listDepth: number): string | null {
 
     case 'codeBlock':
       return convertCodeBlock(node);
+
+    case 'table':
+      return convertTableNode(
+        node,
+        (inline) =>
+          inline
+            .map((n) => convertNode(n, 0))
+            .filter((s) => s !== null)
+            .join(''),
+        (block) => convertNode(block, 0)
+      );
 
     case 'horizontalRule':
       return '---';

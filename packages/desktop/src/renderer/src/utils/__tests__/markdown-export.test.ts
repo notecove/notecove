@@ -2,6 +2,7 @@
  * Tests for markdown-export utilities
  */
 
+import type { JSONContent } from '@tiptap/core';
 import {
   prosemirrorToMarkdown,
   sanitizeFilename,
@@ -948,6 +949,129 @@ describe('prosemirrorToMarkdown', () => {
       const result = prosemirrorToMarkdown(content, noopLookup);
       expect(result).toBe(
         '[Link A](https://a.com){.link} and [Link B](https://b.com){.chip} and [Link C](https://c.com)'
+      );
+    });
+  });
+
+  describe('tables', () => {
+    const text = (t: string, marks?: { type: string; attrs?: Record<string, unknown> }[]) => ({
+      type: 'text',
+      text: t,
+      ...(marks ? { marks } : {}),
+    });
+    const cell = (type: string, inline: JSONContent[], attrs?: Record<string, unknown>) => ({
+      type,
+      ...(attrs ? { attrs } : {}),
+      content: [{ type: 'paragraph', content: inline }],
+    });
+    const doc = (...rows: JSONContent[][]): JSONContent => ({
+      type: 'doc',
+      content: [{ type: 'table', content: rows.map((r) => ({ type: 'tableRow', content: r })) }],
+    });
+
+    it('exports a table with header row, alignment and escaped pipes', () => {
+      const content = doc(
+        [
+          cell('tableHeader', [text('Name')], { textAlign: 'left' }),
+          cell('tableHeader', [text('Qty')], { textAlign: 'right' }),
+        ],
+        [cell('tableCell', [text('a|b')]), cell('tableCell', [text('3')])]
+      );
+      expect(prosemirrorToMarkdown(content, noopLookup)).toBe(
+        '| Name | Qty |\n| --- | ---: |\n| a\\|b | 3 |'
+      );
+    });
+
+    it('emits an empty header row when the first row has no header cells', () => {
+      const content = doc(
+        [cell('tableCell', [text('A')]), cell('tableCell', [text('B')])],
+        [cell('tableCell', [text('C')]), cell('tableCell', [text('D')])]
+      );
+      expect(prosemirrorToMarkdown(content, noopLookup)).toBe(
+        '|  |  |\n| --- | --- |\n| A | B |\n| C | D |'
+      );
+    });
+
+    it('keeps marks, links and resolves inter-note links inside cells', () => {
+      const lookup: NoteTitleLookup = (id) => (id === 'abc' ? 'My Note' : undefined);
+      const content = doc(
+        [cell('tableHeader', [text('H')])],
+        [
+          cell('tableCell', [
+            text('bold', [{ type: 'bold' }]),
+            text(' '),
+            text('site', [{ type: 'link', attrs: { href: 'https://x.test' } }]),
+            text(' [[abc]]'),
+          ]),
+        ]
+      );
+      expect(prosemirrorToMarkdown(content, lookup)).toBe(
+        '| H |\n| --- |\n| **bold** [site](https://x.test) [[My Note]] |'
+      );
+    });
+
+    it('joins hard breaks and paragraphs in a cell with <br>', () => {
+      const content = doc(
+        [cell('tableHeader', [text('H')])],
+        [
+          {
+            type: 'tableCell',
+            content: [
+              { type: 'paragraph', content: [text('one'), { type: 'hardBreak' }, text('two')] },
+              { type: 'paragraph', content: [text('three')] },
+            ],
+          },
+        ]
+      );
+      expect(prosemirrorToMarkdown(content, noopLookup)).toBe(
+        '| H |\n| --- |\n| one<br>two<br>three |'
+      );
+    });
+
+    it('keeps images and task checkbox state inside cells', () => {
+      const content = doc(
+        [cell('tableHeader', [text('H')])],
+        [
+          {
+            type: 'tableCell',
+            content: [
+              {
+                type: 'notecoveImage',
+                attrs: {
+                  imageId: 'notes_n1_img1',
+                  alt: 'pic',
+                  caption: '',
+                  alignment: 'left',
+                  width: null,
+                  linkHref: null,
+                },
+              },
+              {
+                type: 'taskList',
+                content: [
+                  {
+                    type: 'taskItem',
+                    attrs: { checked: 'checked' },
+                    content: [{ type: 'paragraph', content: [text('done')] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ]
+      );
+      expect(prosemirrorToMarkdown(content, noopLookup)).toBe(
+        '| H |\n| --- |\n| ![pic]({ATTACHMENTS}/notes_n1_img1)<br>[x] done |'
+      );
+    });
+
+    it('puts colspan content in the first cell and pads with empty cells', () => {
+      const content = doc(
+        [cell('tableHeader', [text('A')]), cell('tableHeader', [text('B')])],
+        [cell('tableCell', [text('wide')], { colspan: 2 })]
+      );
+      expect(prosemirrorToMarkdown(content, noopLookup)).toBe(
+        '| A | B |\n| --- | --- |\n| wide |  |'
       );
     });
   });

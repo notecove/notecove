@@ -358,4 +358,196 @@ describe('extractAttachmentsFromProsemirror', () => {
       { type: 'image', attachmentId: 'nested1', alt: 'nested' },
     ]);
   });
+
+  describe('table', () => {
+    const text = (t: string, marks?: { type: string }[]): JSONContent => ({
+      type: 'text',
+      text: t,
+      ...(marks ? { marks } : {}),
+    });
+    const para = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+    const cell = (
+      type: 'tableHeader' | 'tableCell',
+      blocks: JSONContent[],
+      attrs?: Record<string, unknown>
+    ): JSONContent => ({ type, ...(attrs ? { attrs } : {}), content: blocks });
+    const row = (...cells: JSONContent[]): JSONContent => ({ type: 'tableRow', content: cells });
+    const table = (...rows: JSONContent[]): JSONContent => ({
+      type: 'doc',
+      content: [{ type: 'table', content: rows }],
+    });
+    const h = (t: string, attrs?: Record<string, unknown>): JSONContent =>
+      cell('tableHeader', [para(text(t))], attrs);
+    const d = (t: string, attrs?: Record<string, unknown>): JSONContent =>
+      cell('tableCell', [para(text(t))], attrs);
+
+    it('exports a simple table with header row as pipe syntax', () => {
+      const doc = table(row(h('Name'), h('Age')), row(d('Alice'), d('30')));
+      expect(prosemirrorToMarkdown(doc)).toBe('| Name | Age |\n| --- | --- |\n| Alice | 30 |');
+    });
+
+    it('emits an empty header row when the first row is not a header', () => {
+      const doc = table(row(d('A'), d('B')), row(d('C'), d('D')));
+      expect(prosemirrorToMarkdown(doc)).toBe('|  |  |\n| --- | --- |\n| A | B |\n| C | D |');
+    });
+
+    it('preserves column alignment from the first row', () => {
+      const doc = table(
+        row(
+          h('L', { textAlign: 'left' }),
+          h('C', { textAlign: 'center' }),
+          h('R', { textAlign: 'right' })
+        ),
+        row(d('1'), d('2'), d('3'))
+      );
+      expect(prosemirrorToMarkdown(doc)).toBe(
+        '| L | C | R |\n| --- | :---: | ---: |\n| 1 | 2 | 3 |'
+      );
+    });
+
+    it('escapes pipe characters in cells', () => {
+      const doc = table(row(h('a|b')), row(d('c|d')));
+      expect(prosemirrorToMarkdown(doc)).toBe('| a\\|b |\n| --- |\n| c\\|d |');
+    });
+
+    it('keeps inline marks inside cells', () => {
+      const doc = table(
+        row(h('H')),
+        row(
+          cell('tableCell', [
+            para(text('bold', [{ type: 'bold' }]), text(' and '), text('it', [{ type: 'italic' }])),
+          ])
+        )
+      );
+      expect(prosemirrorToMarkdown(doc)).toBe('| H |\n| --- |\n| **bold** and *it* |');
+    });
+
+    it('joins multiple paragraphs and hard breaks with <br>', () => {
+      const doc = table(
+        row(h('H')),
+        row(
+          cell('tableCell', [
+            para(text('one'), { type: 'hardBreak' }, text('two')),
+            para(text('three')),
+          ])
+        )
+      );
+      expect(prosemirrorToMarkdown(doc)).toBe('| H |\n| --- |\n| one<br>two<br>three |');
+    });
+
+    it('flattens lists in a cell to <br>-separated text', () => {
+      const list: JSONContent = {
+        type: 'bulletList',
+        content: [
+          { type: 'listItem', content: [para(text('x'))] },
+          { type: 'listItem', content: [para(text('y'))] },
+        ],
+      };
+      const doc = table(row(h('H')), row(cell('tableCell', [list])));
+      expect(prosemirrorToMarkdown(doc)).toBe('| H |\n| --- |\n| x<br>y |');
+    });
+
+    it('renders empty cells and pads short rows to the widest row', () => {
+      const doc = table(row(h('A'), h('B'), h('C')), row(cell('tableCell', [para()]), d('x')));
+      expect(prosemirrorToMarkdown(doc)).toBe('| A | B | C |\n| --- | --- | --- |\n|  | x |  |');
+    });
+
+    it('puts a colspan cell content in the first cell and leaves spanned cells empty', () => {
+      const doc = table(row(h('A'), h('B'), h('C')), row(d('wide', { colspan: 2 }), d('z')));
+      expect(prosemirrorToMarkdown(doc)).toBe(
+        '| A | B | C |\n| --- | --- | --- |\n| wide |  | z |'
+      );
+    });
+
+    it('keeps later rows aligned under a rowspan cell', () => {
+      const doc = table(
+        row(h('A'), h('B'), h('C')),
+        row(d('x', { rowspan: 2 }), d('y'), d('z')),
+        row(d('1'), d('2')),
+        row(d('p'), d('q'), d('r'))
+      );
+      expect(prosemirrorToMarkdown(doc)).toBe(
+        '| A | B | C |\n| --- | --- | --- |\n| x | y | z |\n|  | 1 | 2 |\n| p | q | r |'
+      );
+    });
+
+    it('handles a rowspan in a middle column combined with colspan', () => {
+      const doc = table(
+        row(h('A'), h('B'), h('C'), h('D')),
+        row(d('1'), d('m', { rowspan: 2, colspan: 2 }), d('4')),
+        row(d('5'), d('8'))
+      );
+      expect(prosemirrorToMarkdown(doc)).toBe(
+        '| A | B | C | D |\n| --- | --- | --- | --- |\n| 1 | m |  | 4 |\n| 5 |  |  | 8 |'
+      );
+    });
+
+    it('treats a first row with only some header cells as having no header row', () => {
+      const doc = table(row(h('A'), d('B')), row(d('C'), d('D')));
+      expect(prosemirrorToMarkdown(doc)).toBe('|  |  |\n| --- | --- |\n| A | B |\n| C | D |');
+    });
+
+    it('flattens blockquotes and nested lists in a cell', () => {
+      const nested: JSONContent = {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              para(text('outer')),
+              {
+                type: 'bulletList',
+                content: [{ type: 'listItem', content: [para(text('inner'))] }],
+              },
+            ],
+          },
+        ],
+      };
+      const quote: JSONContent = { type: 'blockquote', content: [para(text('quoted'))] };
+      const doc = table(row(h('H')), row(cell('tableCell', [nested, quote])));
+      expect(prosemirrorToMarkdown(doc)).toBe('| H |\n| --- |\n| outer<br>inner<br>quoted |');
+    });
+
+    it('keeps attachment blocks (images) that live inside a cell', () => {
+      const image: JSONContent = {
+        type: 'notecoveImage',
+        attrs: { imageId: 'notes_n1_att1', sdId: 'sd', alt: '', caption: '' },
+      };
+      const doc = table(row(h('H')), row(cell('tableCell', [para(text('pic')), image])));
+      expect(prosemirrorToMarkdown(doc)).toBe('| H |\n| --- |\n| pic<br>![](att1) |');
+    });
+
+    it('keeps task checkbox state for task items in a cell', () => {
+      const item = (checked: boolean | string, label: string): JSONContent => ({
+        type: 'taskItem',
+        attrs: { checked },
+        content: [para(text(label))],
+      });
+      const list: JSONContent = {
+        type: 'taskList',
+        content: [item(true, 'done'), item(false, 'todo'), item('nope', 'skip')],
+      };
+      const doc = table(row(h('H')), row(cell('tableCell', [list])));
+      expect(prosemirrorToMarkdown(doc)).toBe(
+        '| H |\n| --- |\n| [x] done<br>[ ] todo<br>[-] skip |'
+      );
+    });
+
+    it('keeps a literal backslash before a pipe from escaping the delimiter', () => {
+      const doc = table(row(h('H')), row(d('a\\|b')));
+      expect(prosemirrorToMarkdown(doc)).toBe('| H |\n| --- |\n| a\\\\\\|b |');
+    });
+
+    it('separates a table from surrounding blocks with blank lines', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          para(text('before')),
+          ...(table(row(h('H')), row(d('v'))).content ?? []),
+          para(text('after')),
+        ],
+      };
+      expect(prosemirrorToMarkdown(doc)).toBe('before\n\n| H |\n| --- |\n| v |\n\nafter');
+    });
+  });
 });

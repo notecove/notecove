@@ -10,6 +10,7 @@
  */
 
 import type { JSONContent } from '@tiptap/core';
+import { convertTableNode, type JSONContent as SharedJSONContent } from '@notecove/shared';
 
 // Lookup function type for resolving note IDs to titles
 export type NoteTitleLookup = (noteId: string) => string | undefined;
@@ -77,6 +78,17 @@ function convertNode(
 
     case 'codeBlock':
       return convertCodeBlock(node);
+
+    case 'table':
+      return convertTableNode(
+        node as SharedJSONContent,
+        (inline) =>
+          inline
+            .map((n) => convertNode(n as JSONContent, noteTitleLookup, headingTextLookup, 0))
+            .filter((s) => s !== null)
+            .join(''),
+        (block) => convertNode(block, noteTitleLookup, headingTextLookup, 0)
+      );
 
     case 'horizontalRule':
       return '---';

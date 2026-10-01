@@ -21,3 +21,4 @@ export * from './id-generation.js';
 export * from './prosemirror-to-markdown.js';
 export * from './xml-fragment-to-json.js';
 export * from './task-tree.js';
+export * from './table-to-markdown.js';

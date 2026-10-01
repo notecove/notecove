@@ -37,7 +37,7 @@ jest.mock('../components/ProjectWindow', () => ({
   ),
 }));
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, configure } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from '../App';
 
@@ -522,6 +522,11 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: jest.fn(),
   })),
 });
+
+// This suite renders the whole app and runs ~6x slower when the full monorepo test run saturates the
+// CPU (16s alone vs ~100s), which blew the default 5s test / 1s waitFor timeouts intermittently.
+jest.setTimeout(30000);
+configure({ asyncUtilTimeout: 5000 });
 
 describe('App', () => {
   beforeEach(() => {

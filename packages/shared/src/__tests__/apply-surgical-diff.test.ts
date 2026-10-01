@@ -307,3 +307,28 @@ describe('applySurgicalDiff — error handling', () => {
     expect(result.trim()).toBe('[[T:xyz789|New Task]]');
   });
 });
+
+describe('applySurgicalDiff — tables', () => {
+  it('keeps the table node and markdown intact when editing a paragraph after it', async () => {
+    const { prosemirrorToMarkdown } = await import('../utils/prosemirror-to-markdown.js');
+    const { xmlFragmentToJson } = await import('../utils/xml-fragment-to-json.js');
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment('content');
+    prosemirrorJsonToYXmlFragment(
+      markdownToProsemirror('Intro\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nTail\n'),
+      fragment
+    );
+    const [, table] = getTopLevelNodes(fragment);
+
+    const diff =
+      ['--- a/note', '+++ b/note', '@@ -6,2 +6,2 @@', ' ', '-Tail', '+Tail changed'].join('\n') +
+      '\n';
+
+    applySurgicalDiff(fragment, diff);
+
+    expect(getTopLevelNodes(fragment)[1]).toBe(table);
+    expect(prosemirrorToMarkdown(xmlFragmentToJson(fragment)).trim()).toBe(
+      'Intro\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nTail changed'
+    );
+  });
+});

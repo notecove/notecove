@@ -146,6 +146,7 @@ Export your notes to markdown files, preserving folder structure and images.
 
 - Full markdown content with all formatting
 - Headings, lists, code blocks, tables preserved
+- Tables are exported as standard markdown pipe tables with column alignment. Because markdown tables can't express merged cells or multi-line cells, merged cells are exported as their content plus empty cells, and line breaks inside a cell become `<br>`
 - File names match note titles
 - YAML frontmatter with note metadata (pinned, created, modified, folder path)
 - Inter-note links exported as wikilinks (`[[Note Title]]`)

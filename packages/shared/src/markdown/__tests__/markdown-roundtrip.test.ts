@@ -16,6 +16,7 @@ import {
   type ProseMirrorNode,
 } from '../markdown-to-prosemirror.js';
 import { extractFrontmatter, generateFrontmatter } from '../frontmatter.js';
+import { prosemirrorToMarkdown } from '../../utils/prosemirror-to-markdown.js';
 import { extractTags } from '../../utils/tag-extractor.js';
 
 describe('Markdown Import Integration Tests', () => {
@@ -811,6 +812,29 @@ Content`;
       expect(text).toContain('__import_title__:Note 2#Section]]');
       expect(text).toContain('__import_title__:Note 3]]');
       expect(text).toContain('__import_title__:Note 4#Heading]]');
+    });
+  });
+
+  describe('Table round-trip', () => {
+    const roundTrip = (md: string): string =>
+      prosemirrorToMarkdown(
+        markdownToProsemirror(md) as Parameters<typeof prosemirrorToMarkdown>[0]
+      );
+
+    it('round-trips a table with header, alignment, marks and escaped pipes', () => {
+      const md =
+        '| Name | Qty | Note |\n| --- | ---: | :---: |\n| **Bob** | 3 | a\\|b |\n| *Eve* | 4 |  |';
+      expect(roundTrip(md)).toBe(md);
+    });
+
+    it('round-trips a table between paragraphs', () => {
+      const md = 'before\n\n| H |\n| --- |\n| v |\n\nafter';
+      expect(roundTrip(md)).toBe(md);
+    });
+
+    it('a headerless table comes back with an empty header row (stable thereafter)', () => {
+      const once = '|  |  |\n| --- | --- |\n| A | B |';
+      expect(roundTrip(once)).toBe(once);
     });
   });
 });

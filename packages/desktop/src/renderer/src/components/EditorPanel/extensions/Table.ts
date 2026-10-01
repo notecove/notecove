@@ -22,7 +22,7 @@ import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table
 import { columnResizing } from 'prosemirror-tables';
 import type { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
-import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model';
+import type { ResolvedPos } from '@tiptap/pm/model';
 
 // Debug logging enabled in development mode
 const DEBUG: boolean =
@@ -567,102 +567,4 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
-}
-
-// =============================================================================
-// Table to Markdown Export
-// =============================================================================
-
-/**
- * Convert a table in the editor to Markdown pipe-syntax.
- * Finds the first table in the document and converts it.
- */
-export function tableToMarkdown(editor: {
-  state: {
-    doc: ProseMirrorNode;
-  };
-}): string {
-  let tableNode: ProseMirrorNode | undefined;
-
-  // Find the first table node
-
-  editor.state.doc.descendants((node: ProseMirrorNode) => {
-    if (node.type.name === 'table' && !tableNode) {
-      tableNode = node;
-      return false; // Stop iteration
-    }
-    return undefined;
-  });
-
-  if (!tableNode) {
-    return '';
-  }
-
-  const rows: string[][] = [];
-  const alignments: ('left' | 'center' | 'right')[] = [];
-  let hasHeaderRow = false;
-
-  const tableContent = tableNode.content;
-
-  for (let rowIdx = 0; rowIdx < tableContent.childCount; rowIdx++) {
-    const row = tableContent.child(rowIdx);
-    const cells: string[] = [];
-    const rowContent = row.content;
-
-    for (let cellIdx = 0; cellIdx < rowContent.childCount; cellIdx++) {
-      const cell = rowContent.child(cellIdx);
-
-      // Check if first row is a header row
-      if (rowIdx === 0 && cell.type.name === 'tableHeader') {
-        hasHeaderRow = true;
-      }
-
-      // Get text content from the cell
-      const textContent = cell.textContent;
-      // Escape pipe characters in content
-      const escapedContent = textContent.replace(/\|/g, '\\|');
-      cells.push(escapedContent);
-
-      // Get alignment from first row (applies to whole column)
-      if (rowIdx === 0) {
-        const textAlign = (cell.attrs['textAlign'] as string | undefined) ?? 'left';
-
-        alignments.push(textAlign as 'left' | 'center' | 'right');
-      }
-    }
-
-    rows.push(cells);
-  }
-
-  if (rows.length === 0) {
-    return '';
-  }
-
-  // Build markdown output
-  const lines: string[] = [];
-
-  // First row (header or first data row)
-  const firstRow = rows[0];
-  if (firstRow) {
-    lines.push('| ' + firstRow.join(' | ') + ' |');
-  }
-
-  // Separator row with alignment markers
-  const separatorCells = alignments.map((align) => {
-    if (align === 'center') return ':---:';
-    if (align === 'right') return '---:';
-    return '---';
-  });
-  lines.push('| ' + separatorCells.join(' | ') + ' |');
-
-  // Data rows (skip first if it was header)
-  const dataStart = hasHeaderRow ? 1 : 1; // Always start from index 1 since we've already output row 0
-  for (let i = dataStart; i < rows.length; i++) {
-    const row = rows[i];
-    if (row) {
-      lines.push('| ' + row.join(' | ') + ' |');
-    }
-  }
-
-  return lines.join('\n');
 }
