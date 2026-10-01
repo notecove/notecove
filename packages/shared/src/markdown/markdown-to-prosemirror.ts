@@ -436,15 +436,22 @@ function convertList(
 }
 
 /**
+ * Task checkbox at the start of a list item: `[ ]` unchecked, `[x]` checked, `[-]` won't do.
+ * Must stay in sync with getTaskPrefix() in utils/prosemirror-to-markdown.ts.
+ */
+const TASK_CHECKBOX_PATTERN = /^\[([ xX-])\]\s*/;
+
+/**
  * Convert list item tokens to a listItem or taskItem node
  */
 function convertListItem(tokens: Token[]): ProseMirrorNode {
   // Check if this is a task item (checkbox at the start)
   const firstInline = tokens.find((t) => t.type === 'inline');
   if (firstInline && firstInline.content) {
-    const taskMatch = firstInline.content.match(/^\[([ xX])\]\s*/);
+    const taskMatch = firstInline.content.match(TASK_CHECKBOX_PATTERN);
     if (taskMatch) {
-      const checked = taskMatch[1].toLowerCase() === 'x' ? 'checked' : 'unchecked';
+      const marker = taskMatch[1].toLowerCase();
+      const checked = marker === 'x' ? 'checked' : marker === '-' ? 'nope' : 'unchecked';
       // Remove the checkbox from content
       const modifiedTokens = tokens.map((t) => {
         if (t === firstInline && t.children) {
@@ -453,7 +460,7 @@ function convertListItem(tokens: Token[]): ProseMirrorNode {
             Object.create(Object.getPrototypeOf(t) as object | null) as Token,
             t
           );
-          newToken.content = t.content.replace(/^\[([ xX])\]\s*/, '');
+          newToken.content = t.content.replace(TASK_CHECKBOX_PATTERN, '');
           // Also update children
           if (t.children.length > 0 && t.children[0].type === 'text') {
             const firstChild = t.children[0];
@@ -461,7 +468,7 @@ function convertListItem(tokens: Token[]): ProseMirrorNode {
               Object.create(Object.getPrototypeOf(firstChild) as object | null) as Token,
               firstChild
             );
-            newChild.content = firstChild.content.replace(/^\[([ xX])\]\s*/, '');
+            newChild.content = firstChild.content.replace(TASK_CHECKBOX_PATTERN, '');
             newToken.children = [newChild, ...t.children.slice(1)];
           }
           return newToken;

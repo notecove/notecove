@@ -251,6 +251,27 @@ describe('markdownToProsemirror', () => {
       expect(item2.attrs!['checked']).toBe('checked');
     });
 
+    it("should convert [-] task items to won't-do (nope) task items", () => {
+      const markdown = '- [-] Wont do\n- [x] Done\n- [ ] Todo';
+      const result = markdownToProsemirror(markdown);
+
+      const items = result.content![0].content!;
+      expect(items.map((i) => i.type)).toEqual(['taskItem', 'taskItem', 'taskItem']);
+      expect(items.map((i) => i.attrs!['checked'])).toEqual(['nope', 'checked', 'unchecked']);
+      // The checkbox marker must not leak into the text
+      expect(items[0].content![0].content![0].text).toBe('Wont do');
+    });
+
+    it('should keep inline formatting after a [-] checkbox', () => {
+      const result = markdownToProsemirror('- [-] **bold** text');
+
+      const item = result.content![0].content![0];
+      expect(item.type).toBe('taskItem');
+      expect(item.attrs!['checked']).toBe('nope');
+      expect(item.content![0].content![0].text).toBe('bold');
+      expect(item.content![0].content![0].marks![0].type).toBe('bold');
+    });
+
     it('should handle nested lists', () => {
       const markdown = '- Item 1\n  - Nested item\n- Item 2';
       const result = markdownToProsemirror(markdown);

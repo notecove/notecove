@@ -837,4 +837,51 @@ Content`;
       expect(roundTrip(once)).toBe(once);
     });
   });
+
+  describe("Won't-do task item round-trip", () => {
+    const roundTrip = (md: string): string =>
+      prosemirrorToMarkdown(
+        markdownToProsemirror(md) as Parameters<typeof prosemirrorToMarkdown>[0]
+      );
+
+    it("round-trips a list with a won't-do item followed by undone items", () => {
+      const md = '- [-] wont do\n- [x] done\n- [ ] c\n- [ ] d\n- [ ] e';
+      expect(roundTrip(md)).toBe(md);
+
+      // Markdown alone can't tell a task from a plain item reading "[-] ...", so check structure
+      const items = markdownToProsemirror(md).content![0].content!;
+      expect(items.map((i) => i.type)).toEqual(Array(5).fill('taskItem'));
+      expect(items.map((i) => i.attrs!['checked'])).toEqual([
+        'nope',
+        'checked',
+        'unchecked',
+        'unchecked',
+        'unchecked',
+      ]);
+    });
+
+    it('serializes a nope taskItem to [-] and parses it back to nope', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'taskList',
+            content: [
+              {
+                type: 'taskItem',
+                attrs: { checked: 'nope' },
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'skip' }] }],
+              },
+            ],
+          },
+        ],
+      };
+      const md = prosemirrorToMarkdown(doc);
+      expect(md).toContain('[-] skip');
+
+      const item = markdownToProsemirror(md).content![0].content![0];
+      expect(item.type).toBe('taskItem');
+      expect(item.attrs!['checked']).toBe('nope');
+    });
+  });
 });
