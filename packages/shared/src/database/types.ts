@@ -705,6 +705,42 @@ export interface ImageCacheOperations {
 }
 
 /**
+ * Query for the Attachments Browser (cross-SD listing/search)
+ */
+export interface AttachmentBrowseQuery {
+  /** Free-text search over filename, PDF title/author, extracted text and owner title. Terms are ANDed and each matches as a prefix. */
+  search?: string;
+  /** Restrict to these attachment types (empty/undefined = all) */
+  types?: AttachmentCache['type'][];
+  /** Restrict to a single storage directory */
+  sdId?: string;
+  /** Sort field (default: created) */
+  sortBy?: 'name' | 'created' | 'size' | 'type';
+  /** Sort direction (default: desc) */
+  sortDir?: 'asc' | 'desc';
+  limit?: number;
+  offset?: number;
+}
+
+/**
+ * A row in the Attachments Browser: the attachment plus display context
+ */
+export interface AttachmentBrowseItem extends AttachmentCache {
+  /** Name of the storage directory the attachment lives in */
+  sdName: string | null;
+  /** Title of the owning note/task, or null when unknown (legacy / not yet synced) */
+  ownerTitle: string | null;
+  /** Whether the owner is a note or a task; null when the owner is unknown locally */
+  ownerType: 'note' | 'task' | null;
+}
+
+export interface AttachmentBrowseResult {
+  items: AttachmentBrowseItem[];
+  /** Total number of rows matching the query, ignoring limit/offset */
+  total: number;
+}
+
+/**
  * Attachment cache operations
  * Replaces ImageCacheOperations for all attachment types (images, PDFs, videos)
  * @see plans/task-attachments/PLAN.md
@@ -799,6 +835,12 @@ export interface AttachmentCacheOperations {
    * Get count of attachments in a sync directory
    */
   getAttachmentCount(sdId: string): Promise<number>;
+
+  /**
+   * Browse/search non-deleted attachments across all storage directories.
+   * Excludes attachments whose owning note/task is deleted.
+   */
+  browseAttachments(query: AttachmentBrowseQuery): Promise<AttachmentBrowseResult>;
 }
 
 /**

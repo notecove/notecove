@@ -6,7 +6,7 @@
  */
 
 import * as Y from 'yjs';
-import { extractPlainTextFromXmlText } from '../crdt/text-extractor';
+import { extractPlainTextFromXmlText } from '../crdt/text-extractor.js';
 
 /**
  * Information about a heading in a document

@@ -58,6 +58,10 @@ import { registerTaskHandlers, unregisterTaskHandlers } from './task-handlers';
 import { registerProjectHandlers, unregisterProjectHandlers } from './project-handlers';
 import { registerMediaHandlers, unregisterMediaHandlers } from './media-handlers';
 import { registerAttachmentHandlers, unregisterAttachmentHandlers } from './attachment-handlers';
+import {
+  registerAttachmentBrowserHandlers,
+  unregisterAttachmentBrowserHandlers,
+} from './attachment-browser-handlers';
 import { OEmbedService } from '../../oembed';
 import { OEmbedRepository } from '../../database/oembed-repository';
 import { EmbeddingIndexer } from '../../services/embedding-indexer';
@@ -316,6 +320,7 @@ export class IPCHandlers {
     registerProjectHandlers(this.ctx);
     registerMediaHandlers(this.ctx);
     registerAttachmentHandlers(this.ctx);
+    registerAttachmentBrowserHandlers(this.ctx);
     registerMiscHandlers(this.ctx);
     registerCliIntegrationHandlers(this.ctx);
     registerSmartFolderHandlers(this.ctx);
@@ -351,6 +356,7 @@ export class IPCHandlers {
     unregisterProjectHandlers();
     unregisterMediaHandlers();
     unregisterAttachmentHandlers();
+    unregisterAttachmentBrowserHandlers();
     unregisterMiscHandlers();
     unregisterCliIntegrationHandlers();
     unregisterSmartFolderHandlers();

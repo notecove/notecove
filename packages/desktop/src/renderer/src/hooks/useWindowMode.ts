@@ -71,6 +71,8 @@ interface WindowModeState {
   projectWindowId: string | null;
   // Sync Nearby standalone window
   nearbySyncMode: boolean;
+  // Attachments Browser standalone window
+  attachmentsBrowserMode: boolean;
   // URL-parsed initial values for main window
   initialNoteId: string | null;
   initialHeadingId: string | null;
@@ -90,6 +92,7 @@ export function useWindowMode(): WindowModeState {
   const [storageInspectorSdPath, setStorageInspectorSdPath] = useState<string | null>(null);
   const [storageInspectorSdName, setStorageInspectorSdName] = useState<string | null>(null);
   const [sdPickerMode, setSdPickerMode] = useState(false);
+  const [attachmentsBrowserMode, setAttachmentsBrowserMode] = useState(false);
   const [aboutMode, setAboutMode] = useState(false);
   const [printPreviewMode, setPrintPreviewMode] = useState(false);
   const [printPreviewNoteId, setPrintPreviewNoteId] = useState<string | null>(null);
@@ -143,6 +146,7 @@ export function useWindowMode(): WindowModeState {
           setStorageInspectorSdName(config.sdName);
         }
         if (config.sdPicker) setSdPickerMode(true);
+        if (config.attachmentsBrowser) setAttachmentsBrowserMode(true);
         if (config.about) setAboutMode(true);
         if (config.printPreview && config.noteId) {
           setPrintPreviewMode(true);
@@ -206,6 +210,7 @@ export function useWindowMode(): WindowModeState {
       let speakerNotesParam = searchParams.get('speakerNotes');
       let projectWindowParam = searchParams.get('projectWindow');
       let nearbySyncParam = searchParams.get('nearbySync');
+      let attachmentsBrowserParam = searchParams.get('attachmentsBrowser');
 
       // If not in search, try hash (for file:// protocol)
       if (
@@ -219,6 +224,7 @@ export function useWindowMode(): WindowModeState {
         !printPreviewParam &&
         !projectWindowParam &&
         !nearbySyncParam &&
+        !attachmentsBrowserParam &&
         window.location.hash
       ) {
         const hashParams = new URLSearchParams(window.location.hash.substring(1));
@@ -241,6 +247,7 @@ export function useWindowMode(): WindowModeState {
         speakerNotesParam = hashParams.get('speakerNotes');
         projectWindowParam = hashParams.get('projectWindow');
         nearbySyncParam = hashParams.get('nearbySync');
+        attachmentsBrowserParam = hashParams.get('attachmentsBrowser');
       }
 
       if (noteIdParam) {
@@ -327,6 +334,10 @@ export function useWindowMode(): WindowModeState {
         setProjectWindowId(projectWindowParam);
       }
 
+      if (attachmentsBrowserParam === 'true') {
+        setAttachmentsBrowserMode(true);
+      }
+
       if (nearbySyncParam === 'true') {
         console.log('[App] Enabling nearby sync mode from URL parameter');
         setNearbySyncMode(true);
@@ -361,6 +372,7 @@ export function useWindowMode(): WindowModeState {
     projectWindowMode,
     projectWindowId,
     nearbySyncMode,
+    attachmentsBrowserMode,
     initialNoteId,
     initialHeadingId,
     initialFolderId,

@@ -235,7 +235,7 @@ overrides:
   node-abi@<4.35.0: 4.35.0
 
 patchedDependencies:
-  '@mui/material@9.4.0': 23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d
+  '@mui/material@9.4.0': f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b
 
 importers:
 
@@ -410,16 +410,16 @@ importers:
         version: 7.0.0
       '@mui/icons-material':
         specifier: ^9.4.0
-        version: 9.4.0(@mui/material@9.4.0(patch_hash=23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@types/react@19.2.15)(react@19.2.6)
+        version: 9.4.0(@mui/material@9.4.0(patch_hash=f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@types/react@19.2.15)(react@19.2.6)
       '@mui/material':
         specifier: ^9.4.0
-        version: 9.4.0(patch_hash=23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+        version: 9.4.0(patch_hash=f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@mui/x-date-pickers':
         specifier: ^9.14.0
-        version: 9.14.0(3b1e1dd6916c12474a1d1de882b471b8)
+        version: 9.14.0(08075adaf9f5fdb8ebe606c5d6436a39)
       '@mui/x-tree-view':
         specifier: ^9.14.0
-        version: 9.14.0(e9e3d7f48b0b7327bf027f047372080b)
+        version: 9.14.0(cffd8ff5d76ade8a29b2625f850988f7)
       '@notecove/mac-tabs':
         specifier: workspace:*
         version: link:../mac-tabs
@@ -11212,15 +11212,15 @@ snapshots:
 
   '@mui/core-downloads-tracker@9.4.0': {}
 
-  '@mui/icons-material@9.4.0(@mui/material@9.4.0(patch_hash=23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@types/react@19.2.15)(react@19.2.6)':
+  '@mui/icons-material@9.4.0(@mui/material@9.4.0(patch_hash=f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@types/react@19.2.15)(react@19.2.6)':
     dependencies:
       '@babel/runtime': 7.29.7
-      '@mui/material': 9.4.0(patch_hash=23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      '@mui/material': 9.4.0(patch_hash=f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       react: 19.2.6
     optionalDependencies:
       '@types/react': 19.2.15
 
-  '@mui/material@9.4.0(patch_hash=23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
+  '@mui/material@9.4.0(patch_hash=f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
       '@babel/runtime': 7.29.7
       '@mui/core-downloads-tracker': 9.4.0
@@ -11297,10 +11297,10 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.15
 
-  '@mui/x-date-pickers@9.14.0(3b1e1dd6916c12474a1d1de882b471b8)':
+  '@mui/x-date-pickers@9.14.0(08075adaf9f5fdb8ebe606c5d6436a39)':
     dependencies:
       '@babel/runtime': 7.29.7
-      '@mui/material': 9.4.0(patch_hash=23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      '@mui/material': 9.4.0(patch_hash=f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@mui/system': 9.4.0(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)
       '@mui/utils': 9.4.0(@types/react@19.2.15)(react@19.2.6)
       '@mui/x-internals': 9.14.0(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
@@ -11332,11 +11332,11 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@mui/x-tree-view@9.14.0(e9e3d7f48b0b7327bf027f047372080b)':
+  '@mui/x-tree-view@9.14.0(cffd8ff5d76ade8a29b2625f850988f7)':
     dependencies:
       '@babel/runtime': 7.29.7
       '@base-ui/utils': 0.3.2(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
-      '@mui/material': 9.4.0(patch_hash=23b5f251664ff7a350ac0049d2a6f25d2b14f2a4149006c143784ea0cef86e2d)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      '@mui/material': 9.4.0(patch_hash=f63d232e1313ddca438d8d111dc7fdb5b210ba7b011eb4fb06fda57ce5cc5f9b)(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@mui/system': 9.4.0(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)(supports-color@8.1.1))(@types/react@19.2.15)(react@19.2.6)
       '@mui/utils': 9.4.0(@types/react@19.2.15)(react@19.2.6)
       '@mui/x-internals': 9.14.0(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)

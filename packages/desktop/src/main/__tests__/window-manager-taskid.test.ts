@@ -106,3 +106,27 @@ describe('createWindow — taskId URL param', () => {
     expect(params.get('noteId')).toBeNull();
   });
 });
+
+describe('createWindow — attachments browser title', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockBrowserWindowInstance.loadFile.mockResolvedValue(undefined);
+  });
+
+  it('includes the profile name in the title', () => {
+    createWindow(
+      { attachmentsBrowser: true },
+      { ...makeContext(), isPackaged: true, selectedProfileName: 'devprod' }
+    );
+    const { BrowserWindow } = jest.requireMock('electron') as { BrowserWindow: jest.Mock };
+    const opts = BrowserWindow.mock.calls[0][0] as { title: string };
+    expect(opts.title).toBe('Attachments Browser - devprod');
+  });
+
+  it('has no profile suffix when there is no profile', () => {
+    createWindow({ attachmentsBrowser: true }, { ...makeContext(), isPackaged: true });
+    const { BrowserWindow } = jest.requireMock('electron') as { BrowserWindow: jest.Mock };
+    const opts = BrowserWindow.mock.calls[0][0] as { title: string };
+    expect(opts.title).toBe('Attachments Browser');
+  });
+});

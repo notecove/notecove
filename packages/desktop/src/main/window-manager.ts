@@ -74,6 +74,7 @@ export interface CreateWindowOptions {
   noteInfo?: boolean;
   storageInspector?: boolean;
   sdPicker?: boolean;
+  attachmentsBrowser?: boolean;
   about?: boolean;
   printPreview?: boolean;
   presentation?: boolean;
@@ -101,11 +102,15 @@ export interface CreateWindowOptions {
 /**
  * Get the window title based on current profile
  */
-function getWindowTitle(isPackaged: boolean, selectedProfileName: string | null): string {
+function getWindowTitle(
+  isPackaged: boolean,
+  selectedProfileName: string | null,
+  baseTitle = 'NoteCove'
+): string {
   const isDevBuild = !isPackaged;
   const devPrefix = isDevBuild ? '[DEV] ' : '';
   const profileSuffix = selectedProfileName ? ` - ${selectedProfileName}` : '';
-  return `${devPrefix}NoteCove${profileSuffix}`;
+  return `${devPrefix}${baseTitle}${profileSuffix}`;
 }
 
 /**
@@ -141,44 +146,48 @@ export function createWindow(
   // Determine window dimensions
   const defaultWidth = options?.about
     ? 400
-    : options?.storageInspector
-      ? 1200
-      : options?.sdPicker
-        ? 500
-        : options?.printPreview
-          ? 900
-          : options?.presentation
-            ? 1280
-            : options?.speakerNotes
-              ? 600
-              : options?.nearbySync
-                ? 480
-                : options?.syncStatus || options?.noteInfo
-                  ? 900
-                  : options?.projectWindow
-                    ? 1400
-                    : options?.minimal
-                      ? 800
-                      : 1200;
+    : options?.attachmentsBrowser
+      ? 1100
+      : options?.storageInspector
+        ? 1200
+        : options?.sdPicker
+          ? 500
+          : options?.printPreview
+            ? 900
+            : options?.presentation
+              ? 1280
+              : options?.speakerNotes
+                ? 600
+                : options?.nearbySync
+                  ? 480
+                  : options?.syncStatus || options?.noteInfo
+                    ? 900
+                    : options?.projectWindow
+                      ? 1400
+                      : options?.minimal
+                        ? 800
+                        : 1200;
   const defaultHeight = options?.about
     ? 350
-    : options?.storageInspector
-      ? 800
-      : options?.sdPicker
-        ? 400
-        : options?.printPreview
-          ? 700
-          : options?.presentation
-            ? 800
-            : options?.speakerNotes
-              ? 400
-              : options?.nearbySync
-                ? 580
-                : options?.syncStatus || options?.noteInfo
-                  ? 600
-                  : options?.projectWindow
-                    ? 900
-                    : 800;
+    : options?.attachmentsBrowser
+      ? 750
+      : options?.storageInspector
+        ? 800
+        : options?.sdPicker
+          ? 400
+          : options?.printPreview
+            ? 700
+            : options?.presentation
+              ? 800
+              : options?.speakerNotes
+                ? 400
+                : options?.nearbySync
+                  ? 580
+                  : options?.syncStatus || options?.noteInfo
+                    ? 600
+                    : options?.projectWindow
+                      ? 900
+                      : 800;
 
   // Determine window title
   const storageInspectorTitle = options?.storageInspector
@@ -192,23 +201,25 @@ export function createWindow(
         : '';
   const windowTitle = options?.about
     ? 'About NoteCove'
-    : options?.storageInspector
-      ? storageInspectorTitle
-      : options?.sdPicker
-        ? 'Select Storage Directory'
-        : options?.printPreview
-          ? 'Print Preview'
-          : options?.presentation
-            ? 'Presentation'
-            : options?.speakerNotes
-              ? 'Speaker Notes'
-              : options?.nearbySync
-                ? 'Sync Nearby'
-                : options?.noteInfo && options.noteTitle
-                  ? `Note Info - ${options.noteTitle}`
-                  : options?.projectWindow
-                    ? projectWindowTitle
-                    : getWindowTitle(context.isPackaged, context.selectedProfileName);
+    : options?.attachmentsBrowser
+      ? getWindowTitle(context.isPackaged, context.selectedProfileName, 'Attachments Browser')
+      : options?.storageInspector
+        ? storageInspectorTitle
+        : options?.sdPicker
+          ? 'Select Storage Directory'
+          : options?.printPreview
+            ? 'Print Preview'
+            : options?.presentation
+              ? 'Presentation'
+              : options?.speakerNotes
+                ? 'Speaker Notes'
+                : options?.nearbySync
+                  ? 'Sync Nearby'
+                  : options?.noteInfo && options.noteTitle
+                    ? `Note Info - ${options.noteTitle}`
+                    : options?.projectWindow
+                      ? projectWindowTitle
+                      : getWindowTitle(context.isPackaged, context.selectedProfileName);
 
   // Create the browser window with saved bounds or defaults
   const windowOptions: Electron.BrowserWindowConstructorOptions = {
@@ -249,6 +260,7 @@ export function createWindow(
     !options?.noteInfo &&
     !options?.storageInspector &&
     !options?.sdPicker &&
+    !options?.attachmentsBrowser &&
     !options?.about &&
     !options?.printPreview &&
     !options?.presentation &&
@@ -276,6 +288,7 @@ export function createWindow(
     !options?.noteInfo &&
     !options?.storageInspector &&
     !options?.sdPicker &&
+    !options?.attachmentsBrowser &&
     !options?.printPreview &&
     !options?.presentation &&
     !options?.speakerNotes;
@@ -321,6 +334,7 @@ export function createWindow(
     | 'noteInfo'
     | 'storageInspector'
     | 'sdPicker'
+    | 'attachmentsBrowser'
     | 'about'
     | 'printPreview'
     | 'presentation'
@@ -335,17 +349,19 @@ export function createWindow(
           ? 'storageInspector'
           : options?.sdPicker
             ? 'sdPicker'
-            : options?.printPreview
-              ? 'printPreview'
-              : options?.presentation
-                ? 'presentation'
-                : options?.speakerNotes
-                  ? 'speakerNotes'
-                  : options?.projectWindow
-                    ? 'projectWindow'
-                    : options?.minimal
-                      ? 'minimal'
-                      : 'main';
+            : options?.attachmentsBrowser
+              ? 'attachmentsBrowser'
+              : options?.printPreview
+                ? 'printPreview'
+                : options?.presentation
+                  ? 'presentation'
+                  : options?.speakerNotes
+                    ? 'speakerNotes'
+                    : options?.projectWindow
+                      ? 'projectWindow'
+                      : options?.minimal
+                        ? 'minimal'
+                        : 'main';
 
   // Register window with state manager (if available)
   let windowId: string | undefined;
@@ -415,6 +431,9 @@ export function createWindow(
   }
   if (options?.sdPicker) {
     params.set('sdPicker', 'true');
+  }
+  if (options?.attachmentsBrowser) {
+    params.set('attachmentsBrowser', 'true');
   }
   if (options?.about) {
     params.set('about', 'true');

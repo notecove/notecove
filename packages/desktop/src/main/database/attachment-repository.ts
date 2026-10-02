@@ -3,7 +3,13 @@
  * Handles attachment cache operations for images, PDFs, and videos
  */
 
-import type { DatabaseAdapter, AttachmentCache } from '@notecove/shared';
+import type {
+  DatabaseAdapter,
+  AttachmentCache,
+  AttachmentBrowseQuery,
+  AttachmentBrowseItem,
+  AttachmentBrowseResult,
+} from '@notecove/shared';
 
 export class AttachmentRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -401,5 +407,128 @@ export class AttachmentRepository {
     );
 
     return result.changes;
+  }
+  /**
+   * Browse/search non-deleted attachments across all storage directories.
+   *
+   * - Attachments whose owning note/task is deleted are excluded, and so are stale rows
+   *   whose owner doesn't exist locally or that have no owner and can't be located (only
+   *   legacy images, migrated from the old `images` table, may have a null item_id: the old
+   *   image APIs can still open them).
+   * - Search terms are ANDed. Each term must match the FTS index (filename, PDF
+   *   title/author, extracted text) OR the owner's title. Owner titles are matched
+   *   live via LIKE so renames never leave a stale index.
+   */
+  async browseAttachments(query: AttachmentBrowseQuery): Promise<AttachmentBrowseResult> {
+    const where: string[] = [
+      'a.deleted_at IS NULL',
+      "((a.item_id IS NULL AND a.type = 'image') OR n.deleted = 0)",
+    ];
+    const params: (string | number)[] = [];
+
+    if (query.types && query.types.length > 0) {
+      where.push(`a.type IN (${query.types.map(() => '?').join(',')})`);
+      params.push(...query.types);
+    }
+
+    if (query.sdId) {
+      where.push('a.sd_id = ?');
+      params.push(query.sdId);
+    }
+
+    // Split on anything that isn't a letter/number: mirrors the FTS tokenizer and
+    // makes the input safe to embed in an FTS5 MATCH expression and a LIKE pattern.
+    const terms = (query.search ?? '').split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 0);
+    for (const term of terms) {
+      where.push(
+        `(a.rowid IN (SELECT rowid FROM attachments_fts WHERE attachments_fts MATCH ?) OR n.title LIKE ?)`
+      );
+      // Prefix-match every term: cheap, and gives search-as-you-type behaviour
+      params.push(`"${term}"*`, `%${term}%`);
+    }
+
+    const from = `FROM attachments a
+      LEFT JOIN storage_dirs sd ON sd.id = a.sd_id
+      LEFT JOIN notes n ON n.id = a.item_id
+      LEFT JOIN tasks t ON t.note_id = a.item_id
+      WHERE ${where.join(' AND ')}`;
+
+    const dir = query.sortDir === 'asc' ? 'ASC' : 'DESC';
+    let orderBy: string;
+    switch (query.sortBy) {
+      case 'name':
+        orderBy = `a.filename COLLATE NOCASE ${dir}`;
+        break;
+      case 'size':
+        orderBy = `a.size ${dir}`;
+        break;
+      case 'type':
+        orderBy = `a.type ${dir}, a.filename COLLATE NOCASE ASC`;
+        break;
+      case 'created':
+      default:
+        orderBy = `a.created ${dir}`;
+    }
+
+    const totalRow = await this.adapter.get<{ count: number }>(
+      `SELECT COUNT(*) AS count ${from}`,
+      params
+    );
+
+    const limit = query.limit !== undefined ? Math.max(0, Math.floor(query.limit)) : -1;
+    const offset = Math.max(0, Math.floor(query.offset ?? 0));
+
+    const rows = await this.adapter.all<{
+      id: string;
+      sd_id: string;
+      item_id: string | null;
+      filename: string;
+      mime_type: string;
+      type: string;
+      size: number;
+      created: number;
+      deleted_at: number | null;
+      width: number | null;
+      height: number | null;
+      page_count: number | null;
+      pdf_title: string | null;
+      pdf_author: string | null;
+      duration: number | null;
+      codec: string | null;
+      sd_name: string | null;
+      owner_title: string | null;
+      owner_type: 'note' | 'task' | null;
+    }>(
+      `SELECT a.*, sd.name AS sd_name, n.title AS owner_title,
+         CASE WHEN n.id IS NULL THEN NULL WHEN t.note_id IS NOT NULL THEN 'task' ELSE 'note' END AS owner_type
+       ${from}
+       ORDER BY ${orderBy}, a.id ASC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+
+    const items: AttachmentBrowseItem[] = rows.map((row) => ({
+      id: row.id,
+      sdId: row.sd_id,
+      itemId: row.item_id,
+      filename: row.filename,
+      mimeType: row.mime_type,
+      type: row.type as AttachmentCache['type'],
+      size: row.size,
+      created: row.created,
+      deletedAt: row.deleted_at,
+      width: row.width,
+      height: row.height,
+      pageCount: row.page_count,
+      pdfTitle: row.pdf_title,
+      pdfAuthor: row.pdf_author,
+      duration: row.duration,
+      codec: row.codec,
+      sdName: row.sd_name,
+      ownerTitle: row.owner_title,
+      ownerType: row.owner_type,
+    }));
+
+    return { items, total: totalRow?.count ?? 0 };
   }
 }

@@ -174,6 +174,9 @@ export class SchemaRepository {
 
     // Trusted peers for MPC sync (v49)
     await this.adapter.exec(SCHEMA_SQL.trustedPeers);
+
+    // Attachments FTS (v51) - must come after the attachments table
+    await this.adapter.exec(SCHEMA_SQL.attachmentsFts);
   }
 
   /**
@@ -421,6 +424,11 @@ export class SchemaRepository {
     // Migration v49 -> v50: Backfill note_links for heading-anchored links
     if (fromVersion < 50) {
       await this.migrateToVersion50();
+    }
+
+    // Migration v50 -> v51: Add attachments_fts for the Attachments Browser
+    if (fromVersion < 51) {
+      await this.migrateToVersion51();
     }
   }
 
@@ -1514,6 +1522,25 @@ export class SchemaRepository {
     console.log(
       `[Database] Migration to v50 complete — processed ${notes.length} note(s), inserted up to ${backfilled} link(s)`
     );
+  }
+
+  /**
+   * Migration v50 -> v51:
+   * - Create attachments_fts (FTS5) + sync triggers (also created by createTables)
+   * - Rebuild the index from the attachments table. Idempotent: clears first.
+   */
+  private async migrateToVersion51(): Promise<void> {
+    console.log('[Database] Migrating to v51: Creating attachments_fts and backfilling');
+
+    await this.adapter.exec(SCHEMA_SQL.attachmentsFts);
+    await this.adapter.exec('DELETE FROM attachments_fts');
+    await this.adapter.exec(
+      `INSERT INTO attachments_fts(rowid, attachment_id, filename, pdf_title, pdf_author, extracted_text)
+       SELECT rowid, id, filename, COALESCE(pdf_title, ''), COALESCE(pdf_author, ''), COALESCE(extracted_text, '')
+       FROM attachments`
+    );
+
+    await this.recordVersion(51, 'Added attachments_fts for attachment browsing/search');
   }
 
   // ===========================================================================

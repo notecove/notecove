@@ -18,7 +18,7 @@ import { Heading } from '@tiptap/extension-heading';
 import type { Level } from '@tiptap/extension-heading';
 import { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { generateHeadingId, isValidHeadingId } from '../utils/heading-extractor';
+import { generateHeadingId, isValidHeadingId } from '../utils/heading-extractor.js';
 
 interface CollapsibleHeadingOptions {
   /**

@@ -1,3 +1,31 @@
+diff --git a/SvgIcon/createSvgIcon.js b/SvgIcon/createSvgIcon.js
+index 6359947d763cb47b4168971c18030e87e5985e77..da09036ecf592856ff5c1eb036bf5d077ae182cb 100644
+--- a/SvgIcon/createSvgIcon.js
++++ b/SvgIcon/createSvgIcon.js
+@@ -15,7 +15,8 @@ var _jsxRuntime = require("react/jsx-runtime");
+  */function createSvgIcon(path, displayName) {
+   function Component(props, ref) {
+     return /*#__PURE__*/(0, _jsxRuntime.jsx)(_SvgIcon.default, {
+-      "data-testid": process.env.NODE_ENV !== 'production' ? `${displayName}Icon` : undefined,
++      // NoteCove: always emit (v9 made this dev-only); e2e runs the production build and selects icons by it
++      "data-testid": `${displayName}Icon`,
+       ref: ref,
+       ...props,
+       children: path
+diff --git a/SvgIcon/createSvgIcon.mjs b/SvgIcon/createSvgIcon.mjs
+index bf9e301e1066002b9b470ebc25b433ce1cddce94..776e08e57c50cfe7d7fbccf6533532cf8d597385 100644
+--- a/SvgIcon/createSvgIcon.mjs
++++ b/SvgIcon/createSvgIcon.mjs
+@@ -10,7 +10,8 @@ import { jsx as _jsx } from "react/jsx-runtime";
+ export default function createSvgIcon(path, displayName) {
+   function Component(props, ref) {
+     return /*#__PURE__*/_jsx(SvgIcon, {
+-      "data-testid": process.env.NODE_ENV !== 'production' ? `${displayName}Icon` : undefined,
++      // NoteCove: always emit (v9 made this dev-only); e2e runs the production build and selects icons by it
++      "data-testid": `${displayName}Icon`,
+       ref: ref,
+       ...props,
+       children: path
 diff --git a/Unstable_TrapFocus/FocusTrap.js b/Unstable_TrapFocus/FocusTrap.js
 index afd28e3b9afd723f1331c953895832aa9933c0ca..b26bfe73b6f17f2d13c0a0294c59b1da9681a6ef 100644
 --- a/Unstable_TrapFocus/FocusTrap.js

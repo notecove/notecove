@@ -211,7 +211,13 @@ export default defineConfig({
           // covers better-sqlite3, sharp, @mongodb-js/zstd, @notecove/mpc-native,
           // @notecove/mac-tabs, and everything else with native bindings or
           // __dirname-relative asset loading that breaks when bundled.
-          ...externalDeps,
+          //
+          // Matched as `dep` OR `dep/subpath`: a bare string only matches the exact id, so
+          // subpath imports (e.g. `pdfjs-dist/legacy/build/pdf.mjs`) would otherwise be
+          // bundled, and pdfjs then can't find its sibling `pdf.worker.mjs` at runtime.
+          ...externalDeps.map(
+            (dep) => new RegExp(`^${dep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(/.*)?$`)
+          ),
           // fsevents is an optional transitive dep (not in package.json
           // `dependencies`), kept as a safety net for any package that references it.
           'fsevents',

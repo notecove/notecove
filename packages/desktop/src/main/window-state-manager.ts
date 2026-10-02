@@ -45,6 +45,7 @@ interface TrackedWindow {
     | 'noteInfo'
     | 'storageInspector'
     | 'sdPicker'
+    | 'attachmentsBrowser'
     | 'about'
     | 'printPreview'
     | 'projectWindow'
@@ -104,6 +105,7 @@ export class WindowStateManager {
       | 'noteInfo'
       | 'storageInspector'
       | 'sdPicker'
+      | 'attachmentsBrowser'
       | 'about'
       | 'printPreview'
       | 'projectWindow'
@@ -360,6 +362,7 @@ export class WindowStateManager {
     'about',
     'noteInfo',
     'sdPicker',
+    'attachmentsBrowser',
     'storageInspector',
     // Presentation and speaker notes windows are ephemeral — they are launched
     // on demand and should not be restored on restart.

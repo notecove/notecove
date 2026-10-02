@@ -108,6 +108,7 @@ export interface WindowConfig {
   sdPath?: string;
   sdName?: string;
   sdPicker?: boolean;
+  attachmentsBrowser?: boolean;
   about?: boolean;
   printPreview?: boolean;
   /** Project ID for project windows */

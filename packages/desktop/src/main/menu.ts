@@ -49,6 +49,7 @@ export interface MenuDependencies {
     noteInfo?: boolean;
     storageInspector?: boolean;
     sdPicker?: boolean;
+    attachmentsBrowser?: boolean;
     about?: boolean;
     printPreview?: boolean;
     targetNoteId?: string;
@@ -581,6 +582,12 @@ export function createMenu(deps: MenuDependencies): void {
           label: 'Sync Nearby',
           click: () => {
             createWindow({ nearbySync: true });
+          },
+        },
+        {
+          label: 'Attachments Browser',
+          click: () => {
+            createWindow({ attachmentsBrowser: true });
           },
         },
         { type: 'separator' as const },

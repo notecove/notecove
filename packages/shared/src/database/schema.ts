@@ -278,6 +278,7 @@ export interface WindowState {
     | 'noteInfo'
     | 'storageInspector'
     | 'sdPicker'
+    | 'attachmentsBrowser'
     | 'about'
     | 'printPreview'
     | 'projectWindow'
@@ -662,6 +663,7 @@ export interface OEmbedFetchCache {
  * - v44: Added attachment_text to notes table (FTS for PDF OCR), extracted_text to attachments table
  * - v45: Added dois column to attachments table for DOI detection results
  * - v46: Added activity_sync_watermark and pending_item_sync tables for durable startup watermarks
+ * - v51: Added attachments_fts (FTS5 over filename, PDF title/author, extracted text) for the Attachments Browser
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -669,7 +671,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 50;
+export const SCHEMA_VERSION = 51;
 
 /**
  * SQL schema definitions
@@ -1078,6 +1080,37 @@ export const SCHEMA_SQL = {
     CREATE INDEX IF NOT EXISTS idx_attachments_type ON attachments(type);
     CREATE INDEX IF NOT EXISTS idx_attachments_mime_type ON attachments(mime_type);
     CREATE INDEX IF NOT EXISTS idx_attachments_deleted_at ON attachments(deleted_at);
+  `,
+
+  /**
+   * FTS5 full-text search over attachment metadata and extracted text (v51)
+   * Cache only: rebuilt from the attachments table by the v51 migration.
+   * Owner (note/task) titles are NOT indexed here; they are matched at query time
+   * so that renaming a note never leaves a stale index.
+   */
+  attachmentsFts: `
+    CREATE VIRTUAL TABLE IF NOT EXISTS attachments_fts USING fts5(
+      attachment_id UNINDEXED,
+      filename,
+      pdf_title,
+      pdf_author,
+      extracted_text
+    );
+
+    CREATE TRIGGER IF NOT EXISTS attachments_ai AFTER INSERT ON attachments BEGIN
+      INSERT INTO attachments_fts(rowid, attachment_id, filename, pdf_title, pdf_author, extracted_text)
+      VALUES (new.rowid, new.id, new.filename, COALESCE(new.pdf_title, ''), COALESCE(new.pdf_author, ''), COALESCE(new.extracted_text, ''));
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS attachments_ad AFTER DELETE ON attachments BEGIN
+      DELETE FROM attachments_fts WHERE rowid = old.rowid;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS attachments_au AFTER UPDATE ON attachments BEGIN
+      DELETE FROM attachments_fts WHERE rowid = old.rowid;
+      INSERT INTO attachments_fts(rowid, attachment_id, filename, pdf_title, pdf_author, extracted_text)
+      VALUES (new.rowid, new.id, new.filename, COALESCE(new.pdf_title, ''), COALESCE(new.pdf_author, ''), COALESCE(new.extracted_text, ''));
+    END;
   `,
 
   /**

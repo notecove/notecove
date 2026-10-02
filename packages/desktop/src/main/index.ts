@@ -312,36 +312,40 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
     options?.bounds?.width ??
     (options?.about
       ? 400
-      : options?.sdPicker
-        ? 500
-        : options?.speakerNotes
-          ? 600
-          : options?.presentation
-            ? 1280
-            : options?.nearbySync
-              ? 480
-              : options?.syncStatus || options?.noteInfo
-                ? 900
-                : options?.projectWindow
-                  ? 1400
-                  : 1200);
+      : options?.attachmentsBrowser
+        ? 1100
+        : options?.sdPicker
+          ? 500
+          : options?.speakerNotes
+            ? 600
+            : options?.presentation
+              ? 1280
+              : options?.nearbySync
+                ? 480
+                : options?.syncStatus || options?.noteInfo
+                  ? 900
+                  : options?.projectWindow
+                    ? 1400
+                    : 1200);
   const h =
     options?.bounds?.height ??
     (options?.about
       ? 350
-      : options?.sdPicker
-        ? 400
-        : options?.speakerNotes
+      : options?.attachmentsBrowser
+        ? 750
+        : options?.sdPicker
           ? 400
-          : options?.presentation
-            ? 800
-            : options?.nearbySync
-              ? 580
-              : options?.syncStatus || options?.noteInfo
-                ? 600
-                : options?.projectWindow
-                  ? 900
-                  : 800);
+          : options?.speakerNotes
+            ? 400
+            : options?.presentation
+              ? 800
+              : options?.nearbySync
+                ? 580
+                : options?.syncStatus || options?.noteInfo
+                  ? 600
+                  : options?.projectWindow
+                    ? 900
+                    : 800);
   win.setSize(w, h);
   if (options?.bounds?.x !== undefined && options?.bounds?.y !== undefined) {
     win.setPosition(options.bounds.x, options.bounds.y);
@@ -365,19 +369,21 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
             ? 'storageInspector'
             : options?.sdPicker
               ? 'sdPicker'
-              : options?.printPreview
-                ? 'printPreview'
-                : options?.nearbySync
-                  ? 'nearbySync'
-                  : options?.presentation
-                    ? 'presentation'
-                    : options?.speakerNotes
-                      ? 'speakerNotes'
-                      : options?.projectWindow
-                        ? 'projectWindow'
-                        : options?.minimal
-                          ? 'minimal'
-                          : 'main';
+              : options?.attachmentsBrowser
+                ? 'attachmentsBrowser'
+                : options?.printPreview
+                  ? 'printPreview'
+                  : options?.nearbySync
+                    ? 'nearbySync'
+                    : options?.presentation
+                      ? 'presentation'
+                      : options?.speakerNotes
+                        ? 'speakerNotes'
+                        : options?.projectWindow
+                          ? 'projectWindow'
+                          : options?.minimal
+                            ? 'minimal'
+                            : 'main';
 
   let windowId: string | undefined;
   if (windowStateManager) {
@@ -408,6 +414,9 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
     ...(options?.sdPath !== undefined && { sdPath: options.sdPath }),
     ...(options?.sdName !== undefined && { sdName: options.sdName }),
     ...(options?.sdPicker !== undefined && { sdPicker: options.sdPicker }),
+    ...(options?.attachmentsBrowser !== undefined && {
+      attachmentsBrowser: options.attachmentsBrowser,
+    }),
     ...(options?.about !== undefined && { about: options.about }),
     ...(options?.printPreview !== undefined && { printPreview: options.printPreview }),
     ...(options?.presentation !== undefined && { presentation: options.presentation }),
@@ -453,6 +462,7 @@ function isMainWindowOptions(options?: CreateWindowOptions): boolean {
     !options?.noteInfo &&
     !options?.storageInspector &&
     !options?.sdPicker &&
+    !options?.attachmentsBrowser &&
     !options?.about &&
     !options?.printPreview &&
     !options?.projectWindow &&

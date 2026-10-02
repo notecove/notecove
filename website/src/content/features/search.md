@@ -38,6 +38,10 @@ Use the Tag Panel to filter search results:
 - Select a folder in the sidebar to narrow search to that folder
 - Search respects folder selection
 
+## Searching Attachments
+
+To find an image, PDF, video or file by name or by the note it's attached to, use the [Attachments Browser](/docs/features/attachments-browser) from the Tools menu (desktop only).
+
 ## Semantic Search
 
 Beyond keyword matching, NoteCove supports semantic search powered by advanced ML models. Find content by meaning, not just exact words.

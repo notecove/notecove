@@ -25,6 +25,8 @@ import type {
   CachedProfilePresence,
   ImageCache,
   AttachmentCache,
+  AttachmentBrowseQuery,
+  AttachmentBrowseResult,
   CommentThreadCache,
   CommentReplyCache,
   CommentReactionCache,
@@ -715,6 +717,10 @@ export class SqliteDatabase implements Database {
 
   async getAttachmentCount(sdId: string): Promise<number> {
     return this.attachmentRepo.getAttachmentCount(sdId);
+  }
+
+  async browseAttachments(query: AttachmentBrowseQuery): Promise<AttachmentBrowseResult> {
+    return this.attachmentRepo.browseAttachments(query);
   }
 
   async markAttachmentsDeleted(attachmentIds: string[]): Promise<number> {

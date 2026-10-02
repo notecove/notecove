@@ -12,6 +12,8 @@
  */
 
 import type {
+  AttachmentBrowseQuery,
+  AttachmentBrowseResult,
   BacklinkItem,
   NoteCache,
   HeadingInfo,
@@ -119,6 +121,24 @@ export interface IPCCommandContract {
   };
   'folder:rename': { params: [folderId: string, newName: string]; result: void };
   'folder:delete': { params: [folderId: string]; result: void };
+
+  // --- Attachments Browser (read-only) ---
+  'attachmentBrowser:search': {
+    params: [query?: AttachmentBrowseQuery];
+    result: AttachmentBrowseResult;
+  };
+  'attachmentBrowser:openOwner': {
+    params: [itemId: string];
+    result: { success: boolean; error?: string };
+  };
+  'attachmentBrowser:getImageThumbnail': {
+    params: [attachmentId: string];
+    result: string | null;
+  };
+  'attachmentBrowser:exportImage': {
+    params: [attachmentId: string];
+    result: string | null;
+  };
 
   // --- Auto-update ---
   'update:check': { params: []; result: void };

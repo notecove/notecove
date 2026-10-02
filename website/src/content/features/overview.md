@@ -213,6 +213,18 @@ Work with multiple windows simultaneously:
 - **Window persistence**: Size, position, and view mode remembered per window
 - **Multi-project workflow**: Work on multiple projects at once
 
+### Attachments Browser
+
+Find any attachment without remembering where you put it:
+
+- **One window for everything**: Images, PDFs, videos and files from all storage directories
+- **Grid or list view**: Thumbnails or a compact list
+- **Search, filter, sort**: By name or owner title, type and storage directory
+- **Jump to the owner**: Open the note or task an attachment belongs to
+- **Desktop only**
+
+[Learn more about the Attachments Browser →](/docs/features/attachments-browser)
+
 ### Real-Time Collaboration
 
 Multiple windows of the same app instance see changes in real-time. CRDT-based sync ensures consistency.

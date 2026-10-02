@@ -162,6 +162,8 @@ Embed files directly in your notes:
 
 All attachments are stored locally in your storage directory alongside your notes and sync across devices.
 
+To find attachments later across all your notes, use the [Attachments Browser](/docs/features/attachments-browser) (desktop only).
+
 ## Markdown Support
 
 NoteCove supports markdown-style shortcuts for fast typing:

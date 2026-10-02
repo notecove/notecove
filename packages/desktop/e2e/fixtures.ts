@@ -14,7 +14,7 @@
 import { test as base, _electron as electron } from '@playwright/test';
 import { ElectronApplication, Page } from 'playwright';
 import { join, resolve } from 'path';
-import { mkdtempSync, rmSync, existsSync, readdirSync } from 'fs';
+import { mkdtempSync, rmSync, existsSync, readdirSync, appendFileSync } from 'fs';
 import { tmpdir, homedir } from 'os';
 
 /** Path to the compiled Electron main process entry point */
@@ -151,6 +151,18 @@ interface TestFixtures {
  * Custom test that provides electronApp, page, testUserDataDir, storageDir,
  * extraEnv, and launchInstance fixtures.
  */
+/**
+ * firstWindow can resolve while the window is still at about:blank. Specs that evaluate
+ * immediately would then race the initial navigation ("Execution context was destroyed"),
+ * so wait until the app document itself has started loading.
+ */
+async function waitForAppDocument(page: Page, timeout: number): Promise<void> {
+  await page.waitForURL((url) => url.protocol !== 'about:', {
+    waitUntil: 'domcontentloaded',
+    timeout,
+  });
+}
+
 export const test = base.extend<TestFixtures>({
   extraEnv: [{}, { option: true }],
 
@@ -185,6 +197,14 @@ export const test = base.extend<TestFixtures>({
       timeout: 90000,
     });
 
+    // Opt-in debugging aid: E2E_APP_LOG=/path/to/file captures the main process stdout/stderr
+    const appLog = process.env['E2E_APP_LOG'];
+    if (appLog) {
+      const append = (d: Buffer): void => appendFileSync(appLog, d);
+      app.process().stdout?.on('data', append);
+      app.process().stderr?.on('data', append);
+    }
+
     await use(app);
 
     await closeAppWithTimeout(app);
@@ -195,6 +215,7 @@ export const test = base.extend<TestFixtures>({
     // Keep below the global 90s test timeout so a slow launch surfaces as a
     // firstWindow timeout, not a generic "test timeout while setting up page".
     const page = await electronApp.firstWindow({ timeout: 60000 });
+    await waitForAppDocument(page, 60000);
     await use(page);
   },
 
@@ -241,6 +262,7 @@ export const test = base.extend<TestFixtures>({
       // especially in multi-instance tests running in parallel. Tie it to the
       // same budget the test allocated for launching.
       const window = await app.firstWindow({ timeout: launchTimeout });
+      await waitForAppDocument(window, launchTimeout);
       const instance: ElectronInstance = { app, window, userDataDir };
       instances.push({ ...instance, _skipCleanup: isReusingDir });
       return instance;

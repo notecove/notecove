@@ -69,3 +69,25 @@ describe('useAppMetadata — metadata fetch error handling', () => {
     });
   });
 });
+
+describe('useAppMetadata — window title', () => {
+  beforeEach(() => {
+    mockGetMetadata.mockResolvedValue(null);
+  });
+
+  it('titles the attachments browser with the dev prefix and profile name', async () => {
+    mockAppGetInfo.mockResolvedValue({ isDevBuild: true, profileName: 'devprod', version: '1' });
+    renderHook(() => useAppMetadata(null, false, undefined, true));
+    await waitFor(() => {
+      expect(document.title).toBe('[DEV] Attachments Browser - devprod');
+    });
+  });
+
+  it('titles a normal window NoteCove with the profile name', async () => {
+    mockAppGetInfo.mockResolvedValue({ isDevBuild: false, profileName: 'devprod', version: '1' });
+    renderHook(() => useAppMetadata(null, false, undefined));
+    await waitFor(() => {
+      expect(document.title).toBe('NoteCove - devprod');
+    });
+  });
+});

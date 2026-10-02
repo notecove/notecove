@@ -29,7 +29,7 @@ import type { EntityId } from '../../types.js';
 describe('Database Schema', () => {
   describe('SCHEMA_VERSION', () => {
     it('should be defined', () => {
-      expect(SCHEMA_VERSION).toBe(50);
+      expect(SCHEMA_VERSION).toBe(51);
     });
   });
 

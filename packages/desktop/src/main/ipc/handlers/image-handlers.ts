@@ -26,6 +26,11 @@ import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
 let thumbnailGenerator: ThumbnailGenerator;
 let imageCleanupManager: ImageCleanupManager;
 
+/** The shared thumbnail generator (available after `initializeImageServices`) */
+export function getThumbnailGenerator(): ThumbnailGenerator {
+  return thumbnailGenerator;
+}
+
 /**
  * Initialize image-related services
  */

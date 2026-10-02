@@ -8,6 +8,7 @@
  */
 
 import type { NoteMetadata, SyncProgress, SyncStatus } from '../../../main/ipc/types';
+import type { AttachmentBrowseQuery, AttachmentBrowseResult } from '@notecove/shared';
 import type { NearbySyncState } from '../../../main/ipc/contract';
 import type {
   PollingGroupStoredSettings,
@@ -966,25 +967,25 @@ declare global {
         getDataUrlForNote: (
           sdId: string,
           noteId: string,
-          ordinal: number,
+          attachmentId: string | number,
           mimeType: string
         ) => Promise<string | null>;
         getDataUrlForTask: (
           sdId: string,
           taskId: string,
-          ordinal: number,
+          attachmentId: string | number,
           mimeType: string
         ) => Promise<string | null>;
         getPathForNote: (
           sdId: string,
           noteId: string,
-          ordinal: number,
+          attachmentId: string | number,
           mimeType: string
         ) => Promise<string | null>;
         getPathForTask: (
           sdId: string,
           taskId: string,
-          ordinal: number,
+          attachmentId: string | number,
           mimeType: string
         ) => Promise<string | null>;
         listForNote: (sdId: string, noteId: string) => Promise<MediaListItem[]>;
@@ -1005,6 +1006,13 @@ declare global {
         pickAndSaveForNote: (sdId: string, noteId: string) => Promise<string[]>;
         pickAndSaveForTask: (sdId: string, taskId: string) => Promise<string[]>;
         downloadAndSaveForNote: (sdId: string, noteId: string, url: string) => Promise<string>;
+      };
+
+      attachmentBrowser: {
+        search: (query?: AttachmentBrowseQuery) => Promise<AttachmentBrowseResult>;
+        openOwner: (itemId: string) => Promise<{ success: boolean; error?: string }>;
+        exportImage: (attachmentId: string) => Promise<string | null>;
+        getImageThumbnail: (attachmentId: string) => Promise<string | null>;
       };
 
       attachment: {

@@ -77,25 +77,18 @@ function normalizeHexcode(hexcode: string): string {
 }
 
 /**
- * Find Unicode emoji by hexcode in registry
+ * Index the registry's Unicode emojis by normalized hexcode, once.
+ * The first emoji registered for a given hexcode wins.
  */
-function findUnicodeEmoji(registry: EmojiRegistry, hexcode: string): Emoji | undefined {
-  const normalizedBlobHex = normalizeHexcode(hexcode);
-
-  // Get all emojis from registry
-  const allEmojis = registry.getAll();
-
-  for (const emoji of allEmojis) {
+function indexUnicodeEmojis(registry: EmojiRegistry): Map<string, Emoji> {
+  const index = new Map<string, Emoji>();
+  for (const emoji of registry.getAll()) {
     if (emoji.unicode && emoji.hexcode) {
-      const normalizedUnicodeHex = normalizeHexcode(emoji.hexcode);
-
-      if (normalizedUnicodeHex === normalizedBlobHex) {
-        return emoji;
-      }
+      const key = normalizeHexcode(emoji.hexcode);
+      if (!index.has(key)) index.set(key, emoji);
     }
   }
-
-  return undefined;
+  return index;
 }
 
 /**
@@ -111,6 +104,7 @@ export function loadBlobEmojis(
 
   const emojis: Emoji[] = [];
   let matchedCount = 0;
+  const unicodeByHexcode = indexUnicodeEmojis(registry);
 
   for (const emojiDef of pack.emojis) {
     // Extract Unicode codepoint from filename
@@ -122,7 +116,7 @@ export function loadBlobEmojis(
     const tags = [...emojiDef.tags];
 
     if (hexcode) {
-      const unicodeEmoji = findUnicodeEmoji(registry, hexcode);
+      const unicodeEmoji = unicodeByHexcode.get(normalizeHexcode(hexcode));
       if (unicodeEmoji && unicodeEmoji.shortcode) {
         // Use the Unicode emoji's shortcode with "blob" prefix
         shortcode = `blob${unicodeEmoji.shortcode}`;

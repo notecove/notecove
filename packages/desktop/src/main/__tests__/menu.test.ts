@@ -274,11 +274,42 @@ describe('Window menu — tab switching (Cmd+1..9)', () => {
     expect(mockSwitchToTabPosition).toHaveBeenCalledWith(9);
   });
 
-  it('places the tab-switch items under the Window submenu', () => {
+  it('places the tab-switch items under the Tools submenu', () => {
     const windowMenu = capturedTemplate.find((i) => i.label === 'Window');
     expect(windowMenu).toBeDefined();
     const submenu = windowMenu!.submenu as MenuItemConstructorOptions[];
     const labels = submenu.map((i) => i.label);
     expect(labels).toEqual(expect.arrayContaining(['Tab 1', 'Tab 8', 'Last Tab']));
+  });
+});
+
+describe('Tools menu — Attachments Browser', () => {
+  beforeEach(() => {
+    capturedTemplate = [];
+    mockFocusedWindow = null;
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+  });
+
+  it('has an "Attachments Browser" item under the Tools submenu with no accelerator', () => {
+    createMenu(makeBaseDeps());
+    const toolsMenu = capturedTemplate.find((i) => i.label === 'Tools');
+    const submenu = toolsMenu!.submenu as MenuItemConstructorOptions[];
+    const item = submenu.find((i) => i.label === 'Attachments Browser');
+    expect(item).toBeDefined();
+    expect(item!.accelerator).toBeUndefined();
+  });
+
+  it('opens an attachmentsBrowser window when clicked', () => {
+    const createWindow = jest.fn();
+    createMenu(makeBaseDeps({ createWindow }));
+    const item = findMenuItem(capturedTemplate, 'Attachments Browser');
+    (item!.click as () => void)();
+    expect(createWindow).toHaveBeenCalledWith({ attachmentsBrowser: true });
   });
 });

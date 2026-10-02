@@ -86,7 +86,8 @@ export async function extractTextLayer(
     }
 
     return { text: pageTexts.join('\n'), pageCount };
-  } catch {
+  } catch (err) {
+    console.error(`[PdfTextExtractor] Failed to read text layer of ${pdfPath}:`, err);
     return { text: '', pageCount: 0 };
   } finally {
     void doc?.destroy();
@@ -118,8 +119,9 @@ export async function extractPdfText(
     try {
       const ocrText = await ocrFallback(pdfPath);
       return { text: ocrText, method: 'ocr' };
-    } catch {
+    } catch (err) {
       // OCR failed — return empty
+      console.error(`[PdfTextExtractor] OCR fallback failed for ${pdfPath}:`, err);
       return { text: '', method: 'none' };
     }
   }

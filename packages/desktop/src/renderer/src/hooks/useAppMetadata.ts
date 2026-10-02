@@ -23,7 +23,8 @@ interface AppMetadataState {
 export function useAppMetadata(
   selectedNoteId: string | null,
   projectWindowMode: boolean,
-  projectWindowProjectName: string | undefined
+  projectWindowProjectName: string | undefined,
+  attachmentsBrowserMode = false
 ): AppMetadataState {
   const [appTitleInfo, setAppTitleInfo] = useState<{
     devPrefix: string;
@@ -59,13 +60,15 @@ export function useAppMetadata(
     if (!appTitleInfo) return;
 
     const { devPrefix, profileSuffix } = appTitleInfo;
-    if (selectedNoteTitle) {
+    if (attachmentsBrowserMode) {
+      document.title = `${devPrefix}Attachments Browser${profileSuffix}`;
+    } else if (selectedNoteTitle) {
       const displayTitle = replaceEmojiShortcodes(selectedNoteTitle, getEmojiRegistry());
       document.title = `${devPrefix}NoteCove - ${displayTitle}${profileSuffix}`;
     } else {
       document.title = `${devPrefix}NoteCove${profileSuffix}`;
     }
-  }, [appTitleInfo, selectedNoteTitle, projectWindowMode]);
+  }, [appTitleInfo, selectedNoteTitle, projectWindowMode, attachmentsBrowserMode]);
 
   // Update document title for project windows
   useEffect(() => {

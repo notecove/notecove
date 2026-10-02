@@ -55,6 +55,7 @@ import {
   SDPickerWindow,
   InspectorErrorBoundary,
 } from './components/StorageInspector';
+import { AttachmentsBrowserWindow } from './components/AttachmentsBrowser';
 import { AboutWindow } from './components/AboutWindow';
 import { SyncStatusPanel } from './components/SyncStatusPanel';
 import { SyncNearbyPanel } from './components/SyncNearbyPanel/SyncNearbyPanel';
@@ -134,6 +135,7 @@ function App(): React.ReactElement | null {
     projectWindowMode,
     projectWindowId,
     nearbySyncMode,
+    attachmentsBrowserMode,
     initialNoteId,
     initialHeadingId,
     initialFolderId,
@@ -279,7 +281,8 @@ function App(): React.ReactElement | null {
   const { selectedNoteTitle, selectedNoteFolderId, selectedNoteSdId } = useAppMetadata(
     selectedNoteId,
     projectWindowMode,
-    projectWindowProject?.name
+    projectWindowProject?.name,
+    attachmentsBrowserMode
   );
 
   // Menu command and keyboard shortcut handlers
@@ -391,6 +394,7 @@ function App(): React.ReactElement | null {
     if (
       syncStatusMode ||
       nearbySyncMode ||
+      attachmentsBrowserMode ||
       noteInfoMode ||
       storageInspectorMode ||
       sdPickerMode ||
@@ -445,6 +449,7 @@ function App(): React.ReactElement | null {
   }, [
     syncStatusMode,
     nearbySyncMode,
+    attachmentsBrowserMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -473,6 +478,7 @@ function App(): React.ReactElement | null {
     if (
       syncStatusMode ||
       nearbySyncMode ||
+      attachmentsBrowserMode ||
       noteInfoMode ||
       storageInspectorMode ||
       sdPickerMode ||
@@ -520,6 +526,7 @@ function App(): React.ReactElement | null {
   }, [
     syncStatusMode,
     nearbySyncMode,
+    attachmentsBrowserMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -534,6 +541,7 @@ function App(): React.ReactElement | null {
     if (
       syncStatusMode ||
       nearbySyncMode ||
+      attachmentsBrowserMode ||
       noteInfoMode ||
       storageInspectorMode ||
       sdPickerMode ||
@@ -565,6 +573,7 @@ function App(): React.ReactElement | null {
   }, [
     syncStatusMode,
     nearbySyncMode,
+    attachmentsBrowserMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -616,6 +625,7 @@ function App(): React.ReactElement | null {
       !hasSignaledReady.current &&
       !syncStatusMode &&
       !nearbySyncMode &&
+      !attachmentsBrowserMode &&
       !noteInfoMode &&
       !storageInspectorMode &&
       !sdPickerMode &&
@@ -630,6 +640,7 @@ function App(): React.ReactElement | null {
     panelSizesLoaded,
     syncStatusMode,
     nearbySyncMode,
+    attachmentsBrowserMode,
     noteInfoMode,
     storageInspectorMode,
     sdPickerMode,
@@ -680,6 +691,25 @@ function App(): React.ReactElement | null {
           }}
         >
           <SyncNearbyPanel />
+        </Box>
+      </ThemeProvider>
+    );
+  }
+
+  // Render attachments browser window (standalone window for browsing all attachments)
+  if (attachmentsBrowserMode) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            height: '100vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          <AttachmentsBrowserWindow />
         </Box>
       </ThemeProvider>
     );

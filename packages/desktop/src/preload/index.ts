@@ -17,6 +17,7 @@ import { diagnosticsApi } from './api/diagnostics-api';
 import { windowStateApi, windowApi, menuApi, shutdownApi } from './api/window-api';
 import { imageApi, thumbnailApi } from './api/image-api';
 import { attachmentApi } from './api/attachment-api';
+import { attachmentBrowserApi } from './api/attachment-browser-api';
 import { mediaApi } from './api/media-api';
 import { commentApi, mentionApi, userApi } from './api/comment-api';
 import {
@@ -130,6 +131,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Attachment operations (PDF, video)
   attachment: attachmentApi,
+
+  // Attachments Browser (cross-SD browse/search)
+  attachmentBrowser: attachmentBrowserApi,
 
   // Media operations (new ordinal-based storage)
   media: mediaApi,
