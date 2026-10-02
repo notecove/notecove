@@ -12,17 +12,30 @@ const mockAddon: jest.Mocked<MacTabsAddon> = {
   getTabCount: jest.fn(),
   selectTabAtIndex: jest.fn(),
   getSelectedTabIndex: jest.fn(),
+  setTabHints: jest.fn(),
+  getTabHint: jest.fn(),
 };
 
 jest.mock('@notecove/mac-tabs', () => mockAddon, { virtual: true });
 
 const getFocusedWindow = jest.fn();
+const getAllWindows = jest.fn();
+const appOn = jest.fn();
 jest.mock('electron', () => ({
-  BrowserWindow: { getFocusedWindow: () => getFocusedWindow() },
+  BrowserWindow: {
+    getFocusedWindow: () => getFocusedWindow(),
+    getAllWindows: () => getAllWindows(),
+  },
+  app: { on: (...args: unknown[]) => appOn(...args) },
 }));
 
 // Imported after the mocks are registered.
-import { switchToTabPosition, isTabSwitchAvailable } from '../tabs/tab-switcher.js';
+import {
+  switchToTabPosition,
+  isTabSwitchAvailable,
+  refreshAllTabHints,
+  initTabHints,
+} from '../tabs/tab-switcher.js';
 
 const HANDLE = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]);
 
@@ -111,6 +124,83 @@ describe('tab-switcher', () => {
   });
 });
 
+describe('tab hints', () => {
+  const H1 = Buffer.from([1, 0, 0, 0, 0, 0, 0, 0]);
+  const H2 = Buffer.from([2, 0, 0, 0, 0, 0, 0, 0]);
+  const H3 = Buffer.from([3, 0, 0, 0, 0, 0, 0, 0]);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('sets ⌘N hints from the tab count on every tabbed window', () => {
+    getAllWindows.mockReturnValue([
+      makeWindow({ handle: H1 }),
+      makeWindow({ handle: H2 }),
+      makeWindow({ handle: H3 }),
+    ]);
+    mockAddon.getTabCount.mockReturnValue(3);
+    refreshAllTabHints();
+    expect(mockAddon.setTabHints).toHaveBeenCalledWith(H1, ['⌘1', '⌘2', '⌘3']);
+    expect(mockAddon.setTabHints).toHaveBeenCalledWith(H2, ['⌘1', '⌘2', '⌘3']);
+    expect(mockAddon.setTabHints).toHaveBeenCalledWith(H3, ['⌘1', '⌘2', '⌘3']);
+  });
+
+  it('clears the hint of a lone tab (count 1)', () => {
+    getAllWindows.mockReturnValue([makeWindow({ handle: H1 })]);
+    mockAddon.getTabCount.mockReturnValue(1);
+    refreshAllTabHints();
+    expect(mockAddon.setTabHints).toHaveBeenCalledWith(H1, ['']);
+  });
+
+  it('clears hints on untabbed windows (count 0) and skips destroyed ones', () => {
+    getAllWindows.mockReturnValue([
+      makeWindow({ handle: H1 }),
+      makeWindow({ handle: H2, destroyed: true }),
+    ]);
+    mockAddon.getTabCount.mockReturnValue(0);
+    refreshAllTabHints();
+    // A window torn out of a group must lose its stale label.
+    expect(mockAddon.setTabHints).toHaveBeenCalledTimes(1);
+    expect(mockAddon.setTabHints).toHaveBeenCalledWith(H1, []);
+  });
+
+  it('registers a browser-window-created listener that wires focus/show/closed', async () => {
+    initTabHints();
+    expect(appOn).toHaveBeenCalledWith('browser-window-created', expect.any(Function));
+
+    const handlers: Record<string, () => void> = {};
+    const win = {
+      on: (evt: string, fn: () => void) => {
+        handlers[evt] = fn;
+      },
+    };
+    getAllWindows.mockReturnValue([makeWindow({ handle: H1 })]);
+    mockAddon.getTabCount.mockReturnValue(2);
+
+    const onCreated = appOn.mock.calls.find((c) => c[0] === 'browser-window-created')?.[1] as (
+      e: unknown,
+      w: unknown
+    ) => void;
+    onCreated({}, win);
+    expect(Object.keys(handlers).sort()).toEqual(['closed', 'focus', 'show']);
+
+    // Creation refresh is deferred a tick so it runs after addTabbedWindow().
+    expect(mockAddon.setTabHints).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockAddon.setTabHints).toHaveBeenCalledTimes(1);
+
+    handlers['focus']?.();
+    expect(mockAddon.setTabHints).toHaveBeenCalledTimes(2);
+
+    // 'closed' is deferred so the tab group has settled.
+    handlers['closed']?.();
+    expect(mockAddon.setTabHints).toHaveBeenCalledTimes(2);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockAddon.setTabHints).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('tab-switcher when addon is unavailable (non-darwin)', () => {
   const originalPlatform = process.platform;
 
@@ -127,6 +217,10 @@ describe('tab-switcher when addon is unavailable (non-darwin)', () => {
       const mod = require('../tabs/tab-switcher.js');
       expect(mod.isTabSwitchAvailable()).toBe(false);
       expect(() => mod.switchToTabPosition(1)).not.toThrow();
+      expect(() => mod.refreshAllTabHints()).not.toThrow();
+      mod.initTabHints();
+      expect(appOn).not.toHaveBeenCalled();
+      expect(mockAddon.setTabHints).not.toHaveBeenCalled();
       expect(mockAddon.selectTabAtIndex).not.toHaveBeenCalled();
     });
   });

@@ -26,6 +26,7 @@ import {
 import { IPCHandlers } from './ipc';
 import type { SyncStatus } from './ipc/types';
 import { mainLogger } from './logger';
+import { initTabHints } from './tabs/tab-switcher';
 import { loopRecorder } from './loop-recorder';
 
 // Install loop recorder early — captures all console output into circular buffer
@@ -579,6 +580,10 @@ if (process.platform === 'darwin') {
       focusedWindow.addTabbedWindow(newWin);
     }
   });
+
+  // Label each tab with its Cmd+N hotkey. Registered before app ready so the
+  // first window is seen.
+  initTabHints();
 }
 
 /**

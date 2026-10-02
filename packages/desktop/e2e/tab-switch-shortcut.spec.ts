@@ -82,4 +82,127 @@ test.describe('Tab switching (native addon, real tab group)', () => {
     // Out-of-range index is a no-op: returns false and leaves selection at 2.
     expect(await select(5)).toMatchObject({ ok: false, selected: 2 });
   });
+
+  test('tabs show Cmd+N hotkey hints that follow tab-group changes', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tab-hints',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    const newTab = async () => {
+      const created = app.waitForEvent('window', { timeout: 10000 });
+      await window.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.window.newTab();
+      });
+      await created;
+    };
+
+    // Read the accessory-view hint of every tab in the group via the addon seam.
+    const readHints = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const addon = (globalThis as any).__notecoveMacTabs;
+        if (!addon) return ['noAddon'];
+        const anchor = BrowserWindow.getAllWindows().find(
+          (w) => addon.getTabCount(w.getNativeWindowHandle()) > 1
+        );
+        if (!anchor) return [];
+        const handle = anchor.getNativeWindowHandle();
+        const count: number = addon.getTabCount(handle);
+        return Array.from({ length: count }, (_, i) => addon.getTabHint(handle, i) as string);
+      });
+
+    await newTab();
+    await newTab();
+    await expect.poll(readHints, { timeout: 10000 }).toEqual(['⌘1', '⌘2', '⌘3']);
+
+    // Closing a tab renumbers the remaining ones.
+    await app.evaluate(({ BrowserWindow }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const addon = (globalThis as any).__notecoveMacTabs;
+      // Only windows that are members of the tab group (hidden pool windows aren't).
+      const members = BrowserWindow.getAllWindows().filter(
+        (w) => addon.getTabCount(w.getNativeWindowHandle()) > 1
+      );
+      members[members.length - 1]?.close();
+    });
+    await expect.poll(readHints, { timeout: 10000 }).toEqual(['⌘1', '⌘2']);
+  });
+  test('tearing a tab out renumbers the remaining tabs and clears the lone one', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window } = await launchInstance({
+      storageDir,
+      name: 'tab-hints-tear-out',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    for (let i = 0; i < 2; i++) {
+      const created = app.waitForEvent('window', { timeout: 10000 });
+      await window.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        return (window as any).electronAPI.window.newTab();
+      });
+      await created;
+    }
+
+    // Hints of every tab group, as {handleCount: hints[]} keyed by group size.
+    const readGroups = () =>
+      app.evaluate(({ BrowserWindow }) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const addon = (globalThis as any).__notecoveMacTabs;
+        const seen: string[][] = [];
+        for (const w of BrowserWindow.getAllWindows()) {
+          const handle = w.getNativeWindowHandle();
+          const count: number = addon.getTabCount(handle);
+          if (count === 0) continue;
+          const hints = Array.from(
+            { length: count },
+            (_, i) => addon.getTabHint(handle, i) as string
+          );
+          seen.push(hints);
+        }
+        return seen.map((h) => h.join(',')).sort();
+      });
+
+    await expect.poll(readGroups, { timeout: 10000 }).toEqual(['⌘1,⌘2,⌘3', '⌘1,⌘2,⌘3', '⌘1,⌘2,⌘3']);
+
+    // Tear the last tab out into its own window (what dragging a tab off does).
+    const tornOutId = await app.evaluate(({ BrowserWindow }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const addon = (globalThis as any).__notecoveMacTabs;
+      const members = BrowserWindow.getAllWindows().filter(
+        (w) => addon.getTabCount(w.getNativeWindowHandle()) > 1
+      );
+      const last = members[members.length - 1];
+      last?.moveTabToNewWindow();
+      return last?.id ?? -1;
+    });
+    expect(tornOutId).toBeGreaterThan(0);
+
+    // The remaining group is renumbered (2 tabs)...
+    await expect.poll(readGroups, { timeout: 10000 }).toEqual(['⌘1,⌘2', '⌘1,⌘2']);
+
+    // ...and the torn-out window, now a lone tab, no longer carries its old ⌘3.
+    await expect
+      .poll(
+        () =>
+          app.evaluate(({ BrowserWindow }, id) => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const addon = (globalThis as any).__notecoveMacTabs;
+            const w = BrowserWindow.fromId(id);
+            return w ? (addon.getTabHint(w.getNativeWindowHandle(), 0) as string) : 'gone';
+          }, tornOutId),
+        { timeout: 10000 }
+      )
+      .toBe('');
+  });
 });

@@ -210,6 +210,7 @@ Work with multiple windows simultaneously:
 - **Note windows**: Open different notes side-by-side for research and reference
 - **Project windows**: Each project opens in its own dedicated window
 - **Keyboard navigation**: Cycle between project windows with `Cmd/Ctrl + ` `
+- **Native tabs (macOS)**: Open windows as tabs with `Cmd + T`. Jump to a tab with `Cmd + 1`–`Cmd + 8`, or to the last tab with `Cmd + 9`. Each tab shows its shortcut (like ⌘1) next to its title
 - **Window persistence**: Size, position, and view mode remembered per window
 - **Multi-project workflow**: Work on multiple projects at once
 

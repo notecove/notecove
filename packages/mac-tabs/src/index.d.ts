@@ -33,4 +33,18 @@ export interface MacTabsAddon {
    * the window is not tabbed. Primarily for inspection/testing.
    */
   getSelectedTabIndex(handle: Buffer): number;
+
+  /**
+   * Set a small trailing label (e.g. "⌘1") on each tab of the window's tab group,
+   * by tab order. An empty string (or a missing entry) clears that tab's label.
+   * For an untabbed window, clears the window's own label. Returns true if the
+   * window is tabbed, false otherwise.
+   */
+  setTabHints(handle: Buffer, hints: string[]): boolean;
+
+  /**
+   * Label currently shown on the tab at the 0-based index, or "" if none / out
+   * of range. Primarily for inspection/testing.
+   */
+  getTabHint(handle: Buffer, index: number): string;
 }

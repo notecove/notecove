@@ -1,5 +1,6 @@
-import { BrowserWindow } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import type { MacTabsAddon } from '@notecove/mac-tabs';
+import { computeTabHints } from './tab-hints.js';
 
 /**
  * Switches macOS native window tabs by absolute position (Cmd+1…Cmd+9).
@@ -65,4 +66,45 @@ export function switchToTabPosition(position: number): void {
   if (idx < 0 || idx >= count) return;
 
   nativeAddon.selectTabAtIndex(handle, idx);
+}
+
+/**
+ * Refresh the Cmd+N hotkey hint on every tab, for every tab group.
+ *
+ * Refreshes all windows rather than just the focused one: dragging a tab out of
+ * a group leaves the source group's remaining tabs mislabelled, and only the
+ * dragged window gets focus. The addon labels the whole group per call, so this
+ * is a cheap, idempotent sweep. No-ops when the addon is unavailable.
+ */
+export function refreshAllTabHints(): void {
+  if (nativeAddon === null) return;
+
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    const handle = win.getNativeWindowHandle();
+    const count = nativeAddon.getTabCount(handle);
+    // count 0 (not in a group, e.g. just torn out) yields [], which makes the
+    // addon clear the window's own stale label.
+    nativeAddon.setTabHints(handle, computeTabHints(count));
+  }
+}
+
+/**
+ * Keep tab hints current as windows come and go. Call once, before the first
+ * window is created, so every window is seen.
+ *
+ * `browser-window-created` fires before the window is added to its tab group
+ * (callers do `createWindow()` then `addTabbedWindow()`), so the refresh on
+ * creation and on close is deferred a tick. Dragging a tab selects it, which
+ * emits `focus`, so focus covers reordering and tearing a tab out.
+ */
+export function initTabHints(): void {
+  if (nativeAddon === null) return;
+
+  app.on('browser-window-created', (_event, win) => {
+    setTimeout(refreshAllTabHints, 0);
+    win.on('focus', refreshAllTabHints);
+    win.on('show', refreshAllTabHints);
+    win.on('closed', () => setTimeout(refreshAllTabHints, 0));
+  });
 }

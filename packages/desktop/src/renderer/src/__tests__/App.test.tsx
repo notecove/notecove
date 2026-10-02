@@ -957,13 +957,20 @@ describe('App', () => {
 
       render(<App />);
 
-      // Wait for component to mount and initial note list load to complete
+      // Wait for mount AND for the active SD to be applied. The delete handler
+      // compares the deleted id against its remembered active SD, so firing before
+      // sd.getActive() has been applied makes it skip the switch-SD branch. Notes
+      // are only listed once the active SD is known, so the initial load is the signal.
       await waitFor(() => {
         expect(mockElectronAPI.sd.onUpdated).toHaveBeenCalled();
-        expect(mockElectronAPI.note.list).toHaveBeenCalled();
+        expect(mockElectronAPI.sd.getActive).toHaveBeenCalled();
+        expect(mockElectronAPI.note.list.mock.calls.some((c) => c[0] === 'sd-to-delete')).toBe(
+          true
+        );
       });
 
       // Clear previous calls
+      mockElectronAPI.sd.list.mockClear();
       mockElectronAPI.note.list.mockClear();
 
       // Verify callback was captured
@@ -972,7 +979,15 @@ describe('App', () => {
       // Simulate active SD deletion
       sdUpdatedCallback!({ operation: 'delete', sdId: 'sd-to-delete' });
 
-      // App should query for notes in the new SD to auto-select one
+      // The handler must run: it fetches the remaining SDs, then lists the new SD's
+      // notes to auto-select one. sd.list was cleared, so this cannot be satisfied
+      // by the initial load.
+      await waitFor(
+        () => {
+          expect(mockElectronAPI.sd.list).toHaveBeenCalled();
+        },
+        { timeout: 5000 }
+      );
       await waitFor(
         () => {
           expect(mockElectronAPI.note.list).toHaveBeenCalledWith('all-notes');
@@ -1207,9 +1222,13 @@ describe('App', () => {
 
       render(<App />);
 
-      // Wait for component to mount and auto-select default note
+      // Wait for mount, for the saved selection to be restored, and for the active
+      // SD to be applied. The handler reads both from refs that are only updated
+      // after those async steps, so firing earlier makes it a no-op.
       await waitFor(() => {
         expect(mockElectronAPI.note.onDeleted).toHaveBeenCalled();
+        expect(mockElectronAPI.note.getInfo).toHaveBeenCalledWith('default-note');
+        expect(mockElectronAPI.note.list.mock.calls.some((c) => c[0] === 'test-sd')).toBe(true);
       });
 
       // Clear previous calls
@@ -1223,11 +1242,10 @@ describe('App', () => {
         cb('default-note');
       });
 
-      // App should query for notes to pick the next one
+      // App should query the active SD ('test-sd') for notes to pick the next one
       await waitFor(
         () => {
-          // The note.list call happens to find next note (called with folder ID)
-          expect(mockElectronAPI.note.list).toHaveBeenCalled();
+          expect(mockElectronAPI.note.list.mock.calls.some((c) => c[0] === 'test-sd')).toBe(true);
         },
         { timeout: 2000 }
       );
