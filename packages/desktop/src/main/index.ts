@@ -1477,7 +1477,7 @@ void app.whenReady().then(async () => {
     // Set up broadcast callback for CRDT manager to send updates to renderer
 
     crdtManager.setBroadcastCallback((noteId: string, update: Uint8Array) => {
-      ipcHandlers?.broadcastToAll('note.modified', noteId, update);
+      ipcHandlers?.broadcastToAll('note:updated', noteId, update);
     });
 
     // Set up comment observer for live comment sync

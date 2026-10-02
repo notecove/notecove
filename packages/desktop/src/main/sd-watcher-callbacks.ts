@@ -350,13 +350,13 @@ export function createActivitySyncCallbacks(
         scheduleRemoteEmbeddingIndex(noteId, sdIdFromSync, contentText);
 
         // Broadcast to all windows
-        safeBroadcast('note.created', { sdId: sdIdFromSync, noteId, folderId });
+        safeBroadcast('note:created', { sdId: sdIdFromSync, noteId, folderId });
 
         // If note was created already deleted, also broadcast deleted event
         // so the Recently Deleted view can show it
         if (isDeleted) {
           console.log(`[ActivitySync] New note ${noteId} synced as already deleted`);
-          safeBroadcast('note.deleted', noteId);
+          safeBroadcast('note:deleted', noteId);
         }
 
         // Debug: broadcast successful import
@@ -431,7 +431,7 @@ export function createActivitySyncCallbacks(
           console.log(
             `[ActivitySync] Broadcasting note:updated for ${noteId} (${stateUpdate.length} bytes), content: "${debugContentText.substring(0, 50)}..."`
           );
-          safeBroadcast('note.modified', noteId, stateUpdate);
+          safeBroadcast('note:updated', noteId, stateUpdate);
 
           const crdtMetadata = noteDoc?.getMetadata();
           // Prefer CRDT metadata title when explicitly set (migration, tasks);
@@ -530,7 +530,7 @@ export function createActivitySyncCallbacks(
                 });
 
                 // Notify UI that this backlink's preview has changed
-                safeBroadcast('note.modified', {
+                safeBroadcast('note:title-updated', {
                   noteId: backlinkId,
                   title: resolvedBacklinkTitle,
                   modified: backlinkNote.modified,
@@ -568,7 +568,7 @@ export function createActivitySyncCallbacks(
           if (!wasDeletedBefore && deletedState) {
             // Note was just soft-deleted by another instance
             console.log(`[ActivitySync] Note ${noteId} was soft-deleted by another instance`);
-            safeBroadcast('note.deleted', noteId);
+            safeBroadcast('note:deleted', noteId);
             emitSyncEvent('note.deleted', { type: 'note', id: noteId }, {});
           } else if (wasDeletedBefore && !deletedState) {
             // Note was just restored by another instance
@@ -578,13 +578,13 @@ export function createActivitySyncCallbacks(
             // Broadcast title update to all windows (include modified for list reordering)
             const syncedModified = crdtMetadata?.modified ?? Date.now();
             const syncedPinned = crdtMetadata?.pinned ?? existingNote.pinned;
-            safeBroadcast('note.modified', {
+            safeBroadcast('note:title-updated', {
               noteId,
               title: titleToSave,
               modified: syncedModified,
               contentPreview: resolvedPreview,
-              pinned: syncedPinned,
             });
+            safeBroadcast('note:pinned', { noteId, pinned: syncedPinned });
             emitSyncEvent(
               'note.modified',
               { type: 'note', id: noteId },
@@ -762,7 +762,7 @@ export function createActivitySyncCallbacks(
             if (doc) {
               // Send CRDT update for real-time sync (tasks are stored as notes)
               const stateUpdate = Y.encodeStateAsUpdate(doc);
-              safeBroadcast('note.modified', itemId, stateUpdate);
+              safeBroadcast('note:updated', itemId, stateUpdate);
 
               const crdtMetadata = noteDoc?.getMetadata();
               console.log(
@@ -1100,9 +1100,9 @@ export function createDeletionSyncCallbacks(
           // Broadcast title update first so the renderer's cached state is updated
           // before the deletion event moves the note to Recently Deleted. Without
           // this, the UI shows the old title (without the [Moved] prefix).
-          safeBroadcast('note.modified', { noteId: itemId, title: movedTitle, modified: now });
+          safeBroadcast('note:title-updated', { noteId: itemId, title: movedTitle, modified: now });
           // Broadcast soft-deletion so Recently Deleted view shows this note
-          safeBroadcast('note.deleted', itemId);
+          safeBroadcast('note:deleted', itemId);
 
           console.log(
             `[DeletionSync] Note ${itemId} was moved cross-SD; soft-deleted as "${movedTitle}"`

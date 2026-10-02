@@ -1,11 +1,10 @@
 /**
  * NotesListPanel Event Guard Tests
  *
- * The `'note.modified'` IPC channel is overloaded: onPinned, onMoved, and
- * onTitleUpdated all listen to the same channel. When a title-update fires
- * with {noteId, title, modified} (no `pinned`, no `newFolderId`), the
- * onPinned handler must NOT apply `pinned: undefined` to the note, and the
- * onMoved handler must NOT apply `folderId: undefined`.
+ * Handlers are defensive against malformed payloads: a payload without
+ * `pinned` must NOT apply `pinned: undefined` to the note, and one without
+ * `newFolderId` must NOT apply `folderId: undefined`. (These events used to share
+ * one overloaded `note.modified` channel; they are now separate colon channels.)
  */
 
 import { render, screen, waitFor, act } from '@testing-library/react';

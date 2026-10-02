@@ -6,7 +6,7 @@
  * exits the "loading" state rather than showing skeleton indefinitely.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useAppMetadata } from '../useAppMetadata';
 
 const mockGetMetadata = jest.fn();
@@ -89,5 +89,58 @@ describe('useAppMetadata — window title', () => {
     await waitFor(() => {
       expect(document.title).toBe('NoteCove - devprod');
     });
+  });
+});
+
+describe('useAppMetadata — live title updates', () => {
+  type TitleEvent = { noteId: string; title?: string; modified?: number };
+  let emitTitle: (data: TitleEvent) => void;
+
+  const renderWithNote = async () => {
+    mockGetMetadata.mockResolvedValue({
+      noteId: 'note-1',
+      sdId: 'sd-1',
+      title: 'Original',
+      folderId: 'folder-1',
+      deleted: false,
+      pinned: false,
+    });
+    const hook = renderHook(() => useAppMetadata('note-1', false, undefined));
+    await waitFor(() => {
+      expect(hook.result.current.selectedNoteTitle).toBe('Original');
+    });
+    return hook;
+  };
+
+  beforeEach(() => {
+    mockOnTitleUpdated.mockImplementation(((cb: (data: TitleEvent) => void) => {
+      emitTitle = cb;
+      return () => {};
+    }) as never);
+  });
+
+  it('updates selectedNoteTitle when a title event arrives for the selected note', async () => {
+    const { result } = await renderWithNote();
+    act(() => emitTitle({ noteId: 'note-1', title: 'Renamed', modified: 1 }));
+    expect(result.current.selectedNoteTitle).toBe('Renamed');
+  });
+
+  it('ignores title events for other notes', async () => {
+    const { result } = await renderWithNote();
+    act(() => emitTitle({ noteId: 'other', title: 'Nope', modified: 1 }));
+    expect(result.current.selectedNoteTitle).toBe('Original');
+  });
+
+  it('does not reset the title to Untitled when the payload carries no title', async () => {
+    const { result } = await renderWithNote();
+    // e.g. a pin toggle or move for the selected note arriving on a shared channel
+    act(() => emitTitle({ noteId: 'note-1' }));
+    expect(result.current.selectedNoteTitle).toBe('Original');
+  });
+
+  it('shows Untitled when the title is an explicit empty string', async () => {
+    const { result } = await renderWithNote();
+    act(() => emitTitle({ noteId: 'note-1', title: '', modified: 1 }));
+    expect(result.current.selectedNoteTitle).toBe('Untitled');
   });
 });

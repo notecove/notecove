@@ -5050,7 +5050,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         { type: 'note', id: noteId },
         { title: note.title, folderId, sdId: inferredSdId }
       );
-      broadcastToAll('note.created', {
+      broadcastToAll('note:created', {
         noteId,
         sdId: inferredSdId,
         folderId,
@@ -5202,13 +5202,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
           await rewriteWikilinksForMove(note.id, newNoteId, db, crdtManager, broadcastToAll);
 
-          broadcastToAll('note.modified', {
+          broadcastToAll('note:title-updated', {
             noteId: note.id,
             title: movedTitle,
             modified: movedModified,
           });
-          broadcastToAll('note.deleted', note.id);
-          broadcastToAll('note.created', {
+          broadcastToAll('note:deleted', note.id);
+          broadcastToAll('note:created', {
             sdId: targetFolder.sdId,
             noteId: newNoteId,
             folderId,
@@ -5404,11 +5404,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Broadcast specific events so the renderer UI updates in real-time
       if (pinned !== undefined) {
         emitLocalEvent('note.modified', { type: 'note', id: noteId }, { pinned });
-        broadcastToAll('note.modified', { noteId, pinned });
+        broadcastToAll('note:pinned', { noteId, pinned });
       }
       if (folderId !== undefined) {
         emitLocalEvent('note.modified', { type: 'note', id: noteId }, { folderId });
-        broadcastToAll('note.modified', {
+        broadcastToAll('note:moved', {
           noteId,
           oldFolderId: originalFolderId,
           newFolderId: folderId,
@@ -5416,7 +5416,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       if (title !== undefined) {
         emitLocalEvent('note.modified', { type: 'note', id: noteId }, { title });
-        broadcastToAll('note.modified', { noteId, title });
+        broadcastToAll('note:title-updated', { noteId, title, modified: now });
       }
       if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
         emitLocalEvent('note.modified', { type: 'note', id: noteId }, {});
@@ -5426,14 +5426,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Include title/preview so the renderer note list updates immediately.
         // The file watcher skips own-instance activity logs, so without this broadcast
         // the note list title would never reflect the content-derived title update.
-        broadcastToAll('note.modified', {
-          noteId,
-          ...(updatedContentTitle !== undefined && {
+        if (updatedContentTitle !== undefined) {
+          broadcastToAll('note:title-updated', {
+            noteId,
             title: updatedContentTitle,
             modified: now,
             contentPreview: updatedContentPreview,
-          }),
-        });
+          });
+        }
         console.log(`[CLI PATCH] Broadcast sent with title=${updatedContentTitle}`);
       }
 
@@ -5510,7 +5510,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         { type: 'note', id: noteId },
         { sdId: note.sdId, folderId: note.folderId }
       );
-      broadcastToAll('note.deleted', noteId);
+      broadcastToAll('note:deleted', noteId);
 
       return { success: true };
     } catch (error: unknown) {
@@ -5898,7 +5898,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         { type: 'note', id: newNoteId },
         { title: note.title, folderId: note.folderId, sdId: note.sdId }
       );
-      broadcastToAll('note.created', {
+      broadcastToAll('note:created', {
         sdId: note.sdId,
         noteId: newNoteId,
         folderId: note.folderId,

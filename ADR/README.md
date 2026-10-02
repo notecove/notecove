@@ -185,6 +185,7 @@ When creating a new ADR:
 - 2026-04-21: Added `testing/critical-test-protection.md` (three-layer CI enforcement: critical test catalog, skip detection, per-file coverage thresholds for CRDT/replication tests)
 - 2026-04-17: Added `integration/activity-log.md` (Activity Log feature: EventLogSink, EventLogRepository, retention, UI modal, CLI surface; naming disambiguation)
 - 2026-04-15: Added `security/entitlements.md` (Ed25519 JWT license system, platform gating patterns, key management)
+- 2026-10-02: `integration/event-naming-convention.md` — migrated all `note.*` renderer channels to colon syntax
 - 2026-04-14: Added `integration/event-naming-convention.md` (colon-syntax vs dot-syntax naming rules for broadcastToAll vs emitLocalEvent)
 - 2026-04-10: Added `integration/temporal-insight-engine.md` (TIE Phase 1+2 — hot/cold SQL analytics)
 - 2026-04-08: Added `security/electron-hardening.md`; created `security/` category

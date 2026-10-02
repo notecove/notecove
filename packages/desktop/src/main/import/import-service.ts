@@ -612,7 +612,7 @@ export class ImportService {
 
     // Broadcast note creation
     if (this.broadcastCallback) {
-      this.broadcastCallback('note.created', { sdId: options.sdId, noteId, folderId });
+      this.broadcastCallback('note:created', { sdId: options.sdId, noteId, folderId });
     }
 
     console.log(`[Import] Created note: ${title} (${noteId}) with ${imageMap.size} images`);

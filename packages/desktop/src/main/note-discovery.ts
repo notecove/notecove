@@ -176,9 +176,9 @@ async function importNote(
 
   await crdtManager.saveImportSnapshot(sdId, noteId, doc, vectorClock, isTask);
 
-  safeBroadcast('note.created', { sdId, noteId, folderId });
+  safeBroadcast('note:created', { sdId, noteId, folderId });
   if (crdtMetadata.deleted) {
-    safeBroadcast('note.deleted', noteId);
+    safeBroadcast('note:deleted', noteId);
   }
 
   mainLogger.info(`[discoverNewItems] Successfully imported note ${noteId}: "${resolvedTitle}"`);

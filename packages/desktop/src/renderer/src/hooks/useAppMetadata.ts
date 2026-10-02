@@ -115,7 +115,8 @@ export function useAppMetadata(
   // Listen for note title updates to keep titlebar in sync
   useEffect(() => {
     const unsubscribe = window.electronAPI.note.onTitleUpdated((data) => {
-      if (data.noteId === selectedNoteId) {
+      // Defensive: ignore payloads that carry no title rather than showing 'Untitled'
+      if (data.noteId === selectedNoteId && data.title !== undefined) {
         setSelectedNoteTitle(data.title || 'Untitled');
       }
     });

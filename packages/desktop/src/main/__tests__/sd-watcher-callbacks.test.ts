@@ -622,7 +622,7 @@ describe('createActivitySyncCallbacks', () => {
       mockSafeBroadcast.mockClear();
     });
 
-    it('should include pinned in note.modified broadcast so renderer can update pin icon', async () => {
+    it('should broadcast note:pinned so renderer can update pin icon', async () => {
       const { context, crdtManager, database } = createMockContext();
       const noteId = 'note-pin-sync-test-01234';
       const sdId = 'test-sd';
@@ -659,16 +659,19 @@ describe('createActivitySyncCallbacks', () => {
       const callbacks = createActivitySyncCallbacks(context);
       await callbacks.reloadNote(noteId, sdId);
 
-      // The note.modified broadcast must include pinned:true so the renderer
-      // can update the pin icon without a full note list reload
-      const noteModifiedCall = mockSafeBroadcast.mock.calls.find(
-        (call) => call[0] === 'note.modified' && call[1]?.noteId === noteId
+      // note:pinned must fire with pinned:true so the renderer can update the pin icon
+      // without a full note list reload
+      const pinnedCall = mockSafeBroadcast.mock.calls.find(
+        (call) => call[0] === 'note:pinned' && call[1]?.noteId === noteId
       );
-      expect(noteModifiedCall).toBeDefined();
-      expect(noteModifiedCall![1]).toMatchObject({
-        noteId,
-        pinned: true,
-      });
+      expect(pinnedCall).toBeDefined();
+      expect(pinnedCall![1]).toEqual({ noteId, pinned: true });
+
+      // The title broadcast goes on its own channel and carries no pin state
+      const titleCall = mockSafeBroadcast.mock.calls.find(
+        (call) => call[0] === 'note:title-updated' && call[1]?.noteId === noteId
+      );
+      expect(titleCall).toBeDefined();
     });
 
     it('should broadcast note:moved (not note.modified) when folder changes via sync', async () => {
@@ -718,7 +721,7 @@ describe('createActivitySyncCallbacks', () => {
         newFolderId: 'folder-xyz-123456789012',
       });
 
-      // Must NOT broadcast note.modified with folder fields (wrong channel for renderer)
+      // Must NOT broadcast folder fields on the legacy note.modified channel
       const wrongCall = mockSafeBroadcast.mock.calls.find(
         (call) =>
           call[0] === 'note.modified' &&
@@ -983,7 +986,7 @@ describe('createDeletionSyncCallbacks', () => {
         })
       );
       // Should broadcast note.deleted (not permanentDeleted)
-      expect(mockSafeBroadcast).toHaveBeenCalledWith('note.deleted', 'note-abc');
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('note:deleted', 'note-abc');
       expect(mockSafeBroadcast).not.toHaveBeenCalledWith('note:permanentDeleted', 'note-abc');
     });
 

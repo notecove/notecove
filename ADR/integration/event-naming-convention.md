@@ -90,6 +90,25 @@ if (updates.stateId !== undefined) {
 }
 ```
 
+## Note Channels (migrated 2026-10-02)
+
+All renderer-bound note events use colon syntax, one payload shape per channel. Previously `note.modified` was overloaded across several shapes (Yjs update, pin, move, title), so a handler for one shape would receive the others; e.g. the breadcrumb title flipped to "Untitled" on a pin toggle (GitHub issue #23).
+
+| Channel              | Payload                                        |
+| -------------------- | ---------------------------------------------- |
+| `note:updated`       | `(noteId, yjsUpdate)`                          |
+| `note:title-updated` | `{ noteId, title, modified, contentPreview? }` |
+| `note:pinned`        | `{ noteId, pinned }`                           |
+| `note:moved`         | `{ noteId, oldFolderId, newFolderId }`         |
+| `note:created`       | `{ sdId, noteId, folderId }`                   |
+| `note:deleted`       | `noteId`                                       |
+
+Never put more than one payload shape on a channel. `main/__tests__/note-channel-naming.test.ts` fails if a dot-syntax `note.*` renderer broadcast or preload listener is added.
+
+### Remaining historical exceptions
+
+`task.*`, `project.*`, `folder.updated` and `reference.updated` still use dot-syntax over `broadcastToAll` (preload listeners match). They are not yet migrated.
+
 ## Reference Implementation
 
 `packages/desktop/src/main/ipc/handlers/task-handlers.ts` is the canonical reference. All IPC handlers follow this pattern correctly. The CLI server (`cli-server.ts`) and any future mutation paths must match this pattern.

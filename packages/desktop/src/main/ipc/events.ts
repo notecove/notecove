@@ -9,11 +9,11 @@ import { safeBroadcast } from '../safe-broadcast';
 
 export class IPCEvents {
   static sendNoteUpdated(noteId: string, update: Uint8Array): void {
-    safeBroadcast('note.modified', noteId, update);
+    safeBroadcast('note:updated', noteId, update);
   }
 
   static sendNoteDeleted(noteId: string): void {
-    safeBroadcast('note.deleted', noteId);
+    safeBroadcast('note:deleted', noteId);
   }
 
   static sendFolderUpdated(folderId: string): void {

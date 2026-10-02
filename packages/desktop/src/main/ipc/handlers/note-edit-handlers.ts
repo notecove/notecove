@@ -340,7 +340,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
         headingsJson: sourceNote.headingsJson ?? null,
       });
 
-      broadcastToAll('note.created', {
+      broadcastToAll('note:created', {
         sdId: destSdId,
         noteId: newNoteId,
         folderId: destFolderId,
@@ -396,7 +396,7 @@ function handleTogglePinNote(ctx: HandlerContext) {
       modified: now,
     });
 
-    broadcastToAll('note.modified', { noteId, pinned: newPinned });
+    broadcastToAll('note:pinned', { noteId, pinned: newPinned });
     emitLocalEvent(
       ctx.eventBus,
       'note.modified',
@@ -556,14 +556,14 @@ async function handleMoveNoteCrossSD(args: {
 
   // Notify UI: update title first so the renderer's cached state reflects the
   // [Moved] prefix before the deletion event moves it to Recently Deleted.
-  broadcastToAll('note.modified', {
+  broadcastToAll('note:title-updated', {
     noteId: note.id,
     title: movedTitle,
     modified: movedModified,
   });
   // Notify UI: old note X is deleted; new note Y arrived in target SD/folder
-  broadcastToAll('note.deleted', note.id);
-  broadcastToAll('note.created', {
+  broadcastToAll('note:deleted', note.id);
+  broadcastToAll('note:created', {
     sdId: targetSdId,
     noteId: newNoteId,
     folderId: newFolderId,
@@ -843,7 +843,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
           });
 
           // Notify UI that this backlink's preview has changed
-          safeBroadcast('note.modified', {
+          safeBroadcast('note:title-updated', {
             noteId: backlinkId,
             title: resolvedBacklinkTitle,
             modified: backlinkNote.modified,
@@ -875,7 +875,7 @@ function handleUpdateTitle(ctx: HandlerContext) {
     }
 
     // Include modified timestamp so note list can update ordering
-    broadcastToAll('note.modified', {
+    broadcastToAll('note:title-updated', {
       noteId,
       title: resolvedTitle,
       modified: updates.modified,

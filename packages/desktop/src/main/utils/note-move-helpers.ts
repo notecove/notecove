@@ -46,7 +46,12 @@ export async function rewriteWikilinksForMove(
       await database.upsertNote({ ...linkingNote, contentText: newContentText });
       await syncNoteIndexes(database, linkingNoteId, newContentText);
 
-      broadcastToAll('note.modified', { ...linkingNote, contentText: newContentText });
+      broadcastToAll('note:title-updated', {
+        noteId: linkingNote.id,
+        title: linkingNote.title,
+        modified: linkingNote.modified,
+        contentPreview: linkingNote.contentPreview,
+      });
     } catch (err) {
       console.error(`[Migration] Failed to rewrite wikilinks in note ${linkingNoteId}:`, err);
     }
