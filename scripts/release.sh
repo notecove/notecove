@@ -134,10 +134,16 @@ node packages/cli/dist-bundle/cli.cjs mcp --package
 cd packages/desktop
 echo ""
 
+# Re-sign the share extension with Developer ID (Xcode's dev signature fails notarization)
+bash scripts/sign-mac-share-extension.sh
+echo ""
+
 # Step 5: Package for macOS
 echo "Packaging for macOS..."
 if [[ "$NIGHTLY" == true ]]; then
-  pnpm exec electron-builder --mac --publish never \
+  # NIGHTLY_ARCH (e.g. arm64) limits the build to one arch; unset builds all configured archs.
+  # Notarization happens automatically when APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID are set.
+  pnpm exec electron-builder --mac ${NIGHTLY_ARCH:+--$NIGHTLY_ARCH} --publish never \
     --config.extraMetadata.version="$NEW_VERSION"
 else
   pnpm exec electron-builder --mac --publish never
