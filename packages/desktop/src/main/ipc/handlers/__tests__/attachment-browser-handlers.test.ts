@@ -241,7 +241,7 @@ describe('attachmentBrowser:openOwner handler', () => {
     const result = await getOpenOwnerHandler()(null, 'task-1');
 
     expect(result).toEqual({ success: true });
-    expect(mockCreateWindow).toHaveBeenCalledWith({ taskId: 'task-1' });
+    expect(mockCreateWindow).toHaveBeenCalledWith({ minimal: true, taskId: 'task-1' });
     expect(app.focus).toHaveBeenCalledWith({ steal: true });
     expect(mockWindow.focus).toHaveBeenCalled();
   });
@@ -252,7 +252,7 @@ describe('attachmentBrowser:openOwner handler', () => {
     const result = await getOpenOwnerHandler()(null, 'note-1');
 
     expect(result).toEqual({ success: true });
-    expect(mockCreateWindow).toHaveBeenCalledWith({ noteId: 'note-1' });
+    expect(mockCreateWindow).toHaveBeenCalledWith({ minimal: true, noteId: 'note-1' });
   });
 
   it('prefers the task route when the id is both a task and a note row', async () => {
@@ -261,7 +261,7 @@ describe('attachmentBrowser:openOwner handler', () => {
 
     await getOpenOwnerHandler()(null, 'x');
 
-    expect(mockCreateWindow).toHaveBeenCalledWith({ taskId: 'x' });
+    expect(mockCreateWindow).toHaveBeenCalledWith({ minimal: true, taskId: 'x' });
   });
 
   it('fails without opening a window when the owner does not exist', async () => {

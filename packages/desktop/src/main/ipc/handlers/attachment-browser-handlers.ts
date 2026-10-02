@@ -114,7 +114,8 @@ function handleSearch(ctx: HandlerContext) {
 }
 
 /**
- * Open the note/task that owns an attachment in a new window and bring it to the front.
+ * Open the note/task that owns an attachment in a new minimal window (no folder tree/notes
+ * list) and bring it to the front.
  * A task id is also a note row id, so check tasks first to route to the task view.
  */
 function handleOpenOwner(ctx: HandlerContext) {
@@ -130,9 +131,9 @@ function handleOpenOwner(ctx: HandlerContext) {
     const task = await (ctx.database as SqliteDatabase).getTaskRepository().getTask(itemId);
     let win;
     if (task) {
-      win = ctx.createWindowFn({ taskId: itemId });
+      win = ctx.createWindowFn({ minimal: true, taskId: itemId });
     } else if (await ctx.database.getNote(itemId)) {
-      win = ctx.createWindowFn({ noteId: itemId });
+      win = ctx.createWindowFn({ minimal: true, noteId: itemId });
     } else {
       return { success: false, error: 'Owner not found' };
     }

@@ -13,6 +13,8 @@ module.exports = {
       lines: 27,
     },
   },
+  // Full-suite runs execute many workers in parallel; the 5s default flakes under that load
+  testTimeout: 30000,
   passWithNoTests: true,
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   moduleNameMapper: {

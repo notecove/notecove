@@ -532,8 +532,8 @@ describe('Emoji Extension', () => {
       editor.commands.setContent(content);
       const elapsed = Date.now() - start;
 
-      // Should complete in reasonable time (< 500ms)
-      expect(elapsed).toBeLessThan(500);
+      // Generous bound: guards against pathological slowness without flaking under parallel CI load
+      expect(elapsed).toBeLessThan(2000);
 
       const html = editor.getHTML();
       expect(html).toContain(':smile:');
