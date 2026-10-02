@@ -2,7 +2,7 @@
  * Tests for WindowPool — pre-warms BrowserWindows so they're ready instantly.
  */
 
-import { WindowPool } from '../window-pool';
+import { WindowPool, canClaimFromPool } from '../window-pool';
 
 // Mock electron
 jest.mock('electron', () => ({
@@ -126,5 +126,21 @@ describe('WindowPool', () => {
       // No fill — pool is empty
       expect(() => pool.updateBackgroundColor('#1E1E1E')).not.toThrow();
     });
+  });
+});
+
+describe('canClaimFromPool', () => {
+  it('allows ordinary windows', () => {
+    expect(canClaimFromPool()).toBe(true);
+    expect(canClaimFromPool({ noteId: 'n1' })).toBe(true);
+    expect(canClaimFromPool({ noteId: 'n1', minimal: true })).toBe(true);
+  });
+
+  it('refuses session-restored windows', () => {
+    expect(canClaimFromPool({ savedWindowId: 'w1' })).toBe(false);
+  });
+
+  it('refuses tabbed windows (tabbingIdentifier is fixed at creation)', () => {
+    expect(canClaimFromPool({ noteId: 'n1', minimal: true, tabbed: true })).toBe(false);
   });
 });

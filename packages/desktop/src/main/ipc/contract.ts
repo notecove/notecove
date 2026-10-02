@@ -147,11 +147,11 @@ export interface IPCCommandContract {
   // --- Tab management (macOS) ---
   'window:newTab': { params: []; result: void };
   'window:openNoteInNewTab': {
-    params: [noteId: string];
+    params: [noteId: string, minimal?: boolean];
     result: { success: boolean; error?: string };
   };
   'window:openTaskInNewTab': {
-    params: [taskId: string];
+    params: [taskId: string, minimal?: boolean];
     result: { success: boolean; error?: string };
   };
 

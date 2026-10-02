@@ -20,8 +20,8 @@ import {
 import { DeleteNoteDialog, DeleteTaskDialog, PermanentDeleteDialog } from './NotesListPanelDialogs';
 import { NoteContextMenu, TaskContextMenu } from './NotesListPanelContextMenus';
 import { DraggableNoteItem } from './DraggableNoteItem';
-import { getFolderPathForNote, formatTaskSlug, AppStateKey } from '@notecove/shared';
-import { isElectron, IS_MAC } from '../../utils/platform';
+import { getFolderPathForNote, formatTaskSlug } from '@notecove/shared';
+import { openNoteCard, openTaskCard } from '../../utils/open-card';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { ExportProgressDialog } from '../ExportProgressDialog/ExportProgressDialog';
 import { FolderPickerDialog } from '../FolderPickerDialog';
@@ -652,36 +652,17 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     [clearTaskSelection, rawHandleNoteClick]
   );
 
-  // Double-click on note: open in new tab (default) or new minimal window based on openIn preference
+  // Double-click on note/task: open minimal layout as a tab or window per openIn preference
   const handleNoteDoubleClick = useCallback(
     (noteId: string) => {
       onNoteSelect(noteId);
-      if (!isElectron()) return;
-      void (async () => {
-        const openIn = IS_MAC
-          ? await window.electronAPI.appState.get(AppStateKey.OpenIn)
-          : 'window';
-        if (openIn === 'window') {
-          void window.electronAPI.window.openNoteInNewWindow(noteId);
-        } else {
-          void window.electronAPI.window.openNoteInNewTab(noteId);
-        }
-      })();
+      void openNoteCard(noteId);
     },
     [onNoteSelect]
   );
 
-  // Double-click on task: open in new tab (default) or new minimal window based on openIn preference
   const handleTaskDoubleClick = useCallback((taskId: string) => {
-    if (!isElectron()) return;
-    void (async () => {
-      const openIn = IS_MAC ? await window.electronAPI.appState.get(AppStateKey.OpenIn) : 'window';
-      if (openIn === 'window') {
-        void window.electronAPI.window.openTaskInNewWindow(taskId);
-      } else {
-        void window.electronAPI.window.openTaskInNewTab(taskId);
-      }
-    })();
+    void openTaskCard(taskId);
   }, []);
 
   // Convenience: clear all selection (notes + tasks)

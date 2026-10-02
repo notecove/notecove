@@ -253,18 +253,26 @@ export const windowApi = {
   /**
    * Open a note in a new tab (macOS). Creates a full main window pre-navigated
    * to the note and groups it as a native tab alongside the calling window.
+   * Pass `minimal = true` for the minimal layout (editor only) instead.
    */
-  openNoteInNewTab: (noteId: string): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('window:openNoteInNewTab', noteId) as Promise<{
+  openNoteInNewTab: (
+    noteId: string,
+    minimal?: boolean
+  ): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openNoteInNewTab', noteId, minimal) as Promise<{
       success: boolean;
       error?: string;
     }>,
   /**
    * Open a task in a new tab (macOS). Creates a full main window pre-navigated
    * to the task and groups it as a native tab alongside the calling window.
+   * Pass `minimal = true` for the minimal layout (editor only) instead.
    */
-  openTaskInNewTab: (taskId: string): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('window:openTaskInNewTab', taskId) as Promise<{
+  openTaskInNewTab: (
+    taskId: string,
+    minimal?: boolean
+  ): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openTaskInNewTab', taskId, minimal) as Promise<{
       success: boolean;
       error?: string;
     }>,

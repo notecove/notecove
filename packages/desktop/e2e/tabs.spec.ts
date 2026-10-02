@@ -61,7 +61,7 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     expect(app.windows().length).toBe(initialWindowCount + 1);
   });
 
-  test('double-clicking a note opens a new full-window tab (not minimal window)', async ({
+  test('double-clicking a note opens a new minimal-layout tab (openIn = tab)', async ({
     launchInstance,
     storageDir,
   }) => {
@@ -88,12 +88,14 @@ test.describe('Browser tabs (macOS native tabs)', () => {
 
     expect(app.windows().length).toBe(initialWindowCount + 1);
 
-    // New window should be a full main window (has three-panel layout), not minimal
-    // Minimal windows have data-testid="minimal-window"; main windows don't
-    await expect(newPage.locator('[data-testid="minimal-window"]')).not.toBeVisible({
-      timeout: 5000,
-    });
-    await expect(newPage.locator('#middle-panel')).toBeVisible({ timeout: 10000 });
+    // New window uses the minimal layout (editor only), not the squished three-panel layout
+    await expect(newPage.locator('.ProseMirror').first()).toBeVisible({ timeout: 10000 });
+    await expect(newPage.locator('#middle-panel')).toHaveCount(0);
+
+    // ...but is still part of the native tab group
+    const bw = await app.browserWindow(newPage);
+    const tabbingIdentifier = await bw.evaluate((w) => w.tabbingIdentifier);
+    expect(tabbingIdentifier).toBe('notecove-main');
   });
 
   test('context menu "Open in new tab" opens a new full-window tab', async ({

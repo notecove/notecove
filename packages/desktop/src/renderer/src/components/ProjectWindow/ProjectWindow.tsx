@@ -7,8 +7,7 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box } from '@mui/material';
-import { AppStateKey } from '@notecove/shared';
-import { IS_MAC } from '../../utils/platform';
+import { openTaskCard } from '../../utils/open-card';
 import { ProjectKanbanView } from '../ProjectKanbanView';
 import { TaskListView } from '../TaskListView';
 import { TaskDetailPanel } from '../TaskDetailPanel';
@@ -136,16 +135,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
         pushHistory({ type: 'task', id: taskId });
       }
       setSelectedTaskId(taskId);
-      void (async () => {
-        const openIn = IS_MAC
-          ? await window.electronAPI.appState.get(AppStateKey.OpenIn)
-          : 'window';
-        if (openIn === 'window') {
-          void window.electronAPI.window.openTaskInNewWindow(taskId);
-        } else {
-          void window.electronAPI.window.openTaskInNewTab(taskId);
-        }
-      })();
+      void openTaskCard(taskId);
     },
     [pushHistory]
   );

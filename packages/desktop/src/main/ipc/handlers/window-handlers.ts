@@ -92,7 +92,8 @@ function handleNewTab(ctx: HandlerContext) {
 function handleOpenNoteInNewTab(ctx: HandlerContext) {
   return async (
     event: IpcMainInvokeEvent,
-    noteId: string
+    noteId: string,
+    minimal?: boolean
   ): Promise<{ success: boolean; error?: string }> => {
     const { database, createWindowFn } = ctx;
 
@@ -104,8 +105,11 @@ function handleOpenNoteInNewTab(ctx: HandlerContext) {
     if (!createWindowFn) return { success: false, error: 'No window factory' };
 
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
-    // Create a full main window (not minimal) pre-navigated to the note via URL param
-    const newWindow = createWindowFn({ noteId });
+    // Pre-navigated to the note via URL param. Full main window by default;
+    // minimal=true gives the minimal layout (still grouped as a native tab).
+    const newWindow = createWindowFn(
+      minimal === true ? { noteId, minimal: true, tabbed: true } : { noteId }
+    );
 
     if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
       senderWindow.addTabbedWindow(newWindow);
@@ -118,7 +122,8 @@ function handleOpenNoteInNewTab(ctx: HandlerContext) {
 function handleOpenTaskInNewTab(ctx: HandlerContext) {
   return async (
     event: IpcMainInvokeEvent,
-    taskId: string
+    taskId: string,
+    minimal?: boolean
   ): Promise<{ success: boolean; error?: string }> => {
     const { createWindowFn } = ctx;
 
@@ -130,7 +135,9 @@ function handleOpenTaskInNewTab(ctx: HandlerContext) {
     if (!createWindowFn) return { success: false, error: 'No window factory' };
 
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
-    const newWindow = createWindowFn({ taskId });
+    const newWindow = createWindowFn(
+      minimal === true ? { taskId, minimal: true, tabbed: true } : { taskId }
+    );
 
     if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
       senderWindow.addTabbedWindow(newWindow);

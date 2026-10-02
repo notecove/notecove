@@ -73,7 +73,7 @@ import {
   getPreloadPath,
   getRendererHtmlPath,
 } from './window-manager';
-import { WindowPool } from './window-pool';
+import { WindowPool, canClaimFromPool } from './window-pool';
 import type { WindowConfig } from '../preload/api/window-api';
 import { is } from '@electron-toolkit/utils';
 import { ensureDefaultNote } from './note-init';
@@ -303,7 +303,7 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
   // - syncStatus windows that already exist (handled in createWindowImpl)
   if (!windowPool) return null;
   if (process.env['NODE_ENV'] === 'test') return null;
-  if (options?.savedWindowId) return null;
+  if (!canClaimFromPool(options)) return null;
 
   const win = windowPool.claim();
   if (!win || win.isDestroyed()) return null;

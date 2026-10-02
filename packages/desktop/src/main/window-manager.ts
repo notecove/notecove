@@ -70,6 +70,12 @@ export interface CreateWindowOptions {
    */
   standalone?: boolean;
   minimal?: boolean;
+  /**
+   * Only meaningful with `minimal`. When true, the minimal window joins the
+   * macOS native tab group (shared tabbingIdentifier) so it can be attached as
+   * a tab to the opener. Has no effect on non-macOS platforms.
+   */
+  tabbed?: boolean;
   syncStatus?: boolean;
   noteInfo?: boolean;
   storageInspector?: boolean;
@@ -255,7 +261,7 @@ export function createWindow(
   // so macOS won't auto-group it. Utility windows (presentation, about, etc.) are
   // excluded from the tab group.
   const isTabgroupWindow =
-    !options?.minimal &&
+    (!options?.minimal || options.tabbed === true) &&
     !options?.syncStatus &&
     !options?.noteInfo &&
     !options?.storageInspector &&

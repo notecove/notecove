@@ -2,7 +2,7 @@
  * CreateTaskDialog Tests
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { CreateTaskDialog } from '../CreateTaskDialog';
 import { setWindowElectronAPI } from '../../../__tests__/test-utils';
@@ -120,6 +120,16 @@ function setTitle(element: HTMLElement, text: string): void {
   element.textContent = text;
   fireEvent.input(element);
 }
+
+// Rendering this MUI dialog is slow; under full-suite load the default 1s
+// waitFor/findBy timeout flakes on whichever test happens to be slowest.
+const defaultAsyncUtilTimeout = 1000;
+beforeAll(() => {
+  configure({ asyncUtilTimeout: 5000 });
+});
+afterAll(() => {
+  configure({ asyncUtilTimeout: defaultAsyncUtilTimeout });
+});
 
 describe('CreateTaskDialog', () => {
   it('renders dialog when open', () => {

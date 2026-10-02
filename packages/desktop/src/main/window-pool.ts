@@ -10,6 +10,20 @@
  */
 
 import { BrowserWindow } from 'electron';
+import type { CreateWindowOptions } from './window-manager';
+
+/**
+ * Whether a window created with these options may be satisfied by a pooled
+ * (pre-warmed) window.
+ *
+ * - Session restore (`savedWindowId`) needs wiring done in createWindowImpl.
+ * - `tabbed` windows (minimal windows opened as native macOS tabs) need a
+ *   tabbingIdentifier, which is fixed at BrowserWindow creation, so a pooled
+ *   window can't join the tab group.
+ */
+export function canClaimFromPool(options?: CreateWindowOptions): boolean {
+  return !options?.savedWindowId && !options?.tabbed;
+}
 
 interface WindowPoolOptions {
   /** Number of windows to keep ready (default: 2) */

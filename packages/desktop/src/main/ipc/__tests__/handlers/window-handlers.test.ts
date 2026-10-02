@@ -398,6 +398,116 @@ describe('Window Handlers', () => {
     });
   });
 
+  describe('window:openNoteInNewTab / window:openTaskInNewTab', () => {
+    const originalPlatform = process.platform;
+    let sender: { id: number; isDestroyed: jest.Mock; addTabbedWindow: jest.Mock };
+    let newWindow: object;
+
+    beforeEach(() => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' });
+      sender = { id: 1, isDestroyed: jest.fn().mockReturnValue(false), addTabbedWindow: jest.fn() };
+      newWindow = { id: 2 };
+      mockCreateWindowFn.mockReturnValue(newWindow);
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(sender);
+      mocks.database.getNote.mockResolvedValue({ id: 'note-1', title: 'Test Note' });
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue({ id: 'task-1', title: 'Test Task' }),
+      });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    });
+
+    it('openNoteInNewTab defaults to a full window grouped as a tab', async () => {
+      const result = await invokeHandler<any>(
+        'window:openNoteInNewTab',
+        createMockEvent(),
+        'note-1'
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockCreateWindowFn).toHaveBeenCalledWith({ noteId: 'note-1' });
+      expect(sender.addTabbedWindow).toHaveBeenCalledWith(newWindow);
+    });
+
+    it('openNoteInNewTab with minimal=true creates a minimal tabbed window', async () => {
+      const result = await invokeHandler<any>(
+        'window:openNoteInNewTab',
+        createMockEvent(),
+        'note-1',
+        true
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockCreateWindowFn).toHaveBeenCalledWith({
+        noteId: 'note-1',
+        minimal: true,
+        tabbed: true,
+      });
+      expect(sender.addTabbedWindow).toHaveBeenCalledWith(newWindow);
+    });
+
+    it('openNoteInNewTab returns error when note does not exist', async () => {
+      mocks.database.getNote.mockResolvedValue(null);
+
+      const result = await invokeHandler<any>(
+        'window:openNoteInNewTab',
+        createMockEvent(),
+        'nope',
+        true
+      );
+
+      expect(result).toEqual({ success: false, error: 'Note not found' });
+      expect(mockCreateWindowFn).not.toHaveBeenCalled();
+    });
+
+    it('openTaskInNewTab defaults to a full window grouped as a tab', async () => {
+      const result = await invokeHandler<any>(
+        'window:openTaskInNewTab',
+        createMockEvent(),
+        'task-1'
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockCreateWindowFn).toHaveBeenCalledWith({ taskId: 'task-1' });
+      expect(sender.addTabbedWindow).toHaveBeenCalledWith(newWindow);
+    });
+
+    it('openTaskInNewTab with minimal=true creates a minimal tabbed window', async () => {
+      const result = await invokeHandler<any>(
+        'window:openTaskInNewTab',
+        createMockEvent(),
+        'task-1',
+        true
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockCreateWindowFn).toHaveBeenCalledWith({
+        taskId: 'task-1',
+        minimal: true,
+        tabbed: true,
+      });
+      expect(sender.addTabbedWindow).toHaveBeenCalledWith(newWindow);
+    });
+
+    it('openTaskInNewTab returns error when task does not exist', async () => {
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+      });
+
+      const result = await invokeHandler<any>(
+        'window:openTaskInNewTab',
+        createMockEvent(),
+        'nope',
+        true
+      );
+
+      expect(result).toEqual({ success: false, error: 'Task not found' });
+      expect(mockCreateWindowFn).not.toHaveBeenCalled();
+    });
+  });
+
   describe('window:getJSONViewerData', () => {
     it('returns null when no data exists for window', async () => {
       (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue({ id: 999 });

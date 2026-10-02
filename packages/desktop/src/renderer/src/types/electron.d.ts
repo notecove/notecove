@@ -872,8 +872,14 @@ declare global {
         openNoteInNewWindow: (noteId: string) => Promise<{ success: boolean; error?: string }>;
         openTaskInNewWindow: (taskId: string) => Promise<{ success: boolean; error?: string }>;
         newTab: () => Promise<void>;
-        openNoteInNewTab: (noteId: string) => Promise<{ success: boolean; error?: string }>;
-        openTaskInNewTab: (taskId: string) => Promise<{ success: boolean; error?: string }>;
+        openNoteInNewTab: (
+          noteId: string,
+          minimal?: boolean
+        ) => Promise<{ success: boolean; error?: string }>;
+        openTaskInNewTab: (
+          taskId: string,
+          minimal?: boolean
+        ) => Promise<{ success: boolean; error?: string }>;
       };
 
       inspector: {
