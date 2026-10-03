@@ -610,6 +610,54 @@ describe('CRDT Storage Engine', () => {
       expect(newDoc.getText('other').toString()).toBe('from-instance-2');
       expect(vectorClock['instance-2']).toBeDefined();
     });
+
+    it('should read every update after a crash left a torn tail and the writer restarted', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      const source = new Y.Doc();
+      const text = source.getText('content');
+      const updates: Uint8Array[] = [];
+      source.on('update', (u: Uint8Array) => updates.push(u));
+
+      // Writer 1: two good updates, then a crash mid-append
+      const writer1 = new LogWriter(logsDir, profileId, 'instance-1', fs);
+      const seq = new Map<string, number>();
+      text.insert(0, 'a');
+      text.insert(1, 'b');
+      for (const u of updates) {
+        await saveUpdateDirect({ seqKey: 'sd1', writer: writer1, update: u, sequences: seq });
+      }
+      const tornPath = writer1.getCurrentFile()!;
+      const torn = new Uint8Array([0x40, 0x00, 0x00]); // claims 64 bytes, only 2 present
+      await fs.appendFile(tornPath, torn);
+
+      // Reader sees the first two updates and records its position
+      const reader = new Y.Doc();
+      const vectorClock: VectorClock = {};
+      await applyLogRecords({ doc: reader, vectorClock, logsDir, fs, logTag: 'Test' });
+      expect(reader.getText('content').toString()).toBe('ab');
+
+      // Restart: new writer, same instance. Sequence continues from the clock.
+      const writer2 = new LogWriter(logsDir, profileId, 'instance-1', fs);
+      const seq2 = new Map<string, number>([['sd1', seq.get('sd1')!]]);
+      updates.length = 0;
+      text.insert(2, 'c');
+      text.insert(3, 'd');
+      for (const u of updates) {
+        await saveUpdateDirect({ seqKey: 'sd1', writer: writer2, update: u, sequences: seq2 });
+      }
+
+      // Incremental replay from the stored vector clock picks up the new file
+      await applyLogRecords({ doc: reader, vectorClock, logsDir, fs, logTag: 'Test' });
+      expect(reader.getText('content').toString()).toBe('abcd');
+
+      // A cold reader agrees
+      const cold = new Y.Doc();
+      await applyLogRecords({ doc: cold, vectorClock: {}, logsDir, fs, logTag: 'Test' });
+      expect(cold.getText('content').toString()).toBe('abcd');
+    });
   });
 
   describe('multi-client incremental updates', () => {

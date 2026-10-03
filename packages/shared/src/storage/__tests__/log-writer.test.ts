@@ -5,7 +5,8 @@
  */
 
 import { LogWriter } from '../log-writer.js';
-import { parseLogFile, LOG_HEADER_SIZE } from '../binary-format.js';
+import { parseLogFile, writeLogRecord, LOG_HEADER_SIZE } from '../binary-format.js';
+import { LogReader } from '../log-reader.js';
 import type { FileSystemAdapter, FileStats } from '../types.js';
 
 // Mock FileSystemAdapter for testing
@@ -348,6 +349,82 @@ describe('LogWriter', () => {
       // Should only have one log file
       const logFiles = [...fs.files.keys()].filter((f) => f.endsWith('.crdtlog'));
       expect(logFiles.length).toBe(1);
+    });
+  });
+
+  describe('torn tail after crash', () => {
+    /** Write two records, then leave a partial third record (crash mid-append). */
+    async function createTornLog(fs: ReturnType<typeof createMockFs>) {
+      const writer1 = new LogWriter('/logs', 'profile-abc', 'inst-abc', fs);
+      const r1 = await writer1.appendRecord(1000, 1, new Uint8Array([0x01, 0x02]));
+      const r2 = await writer1.appendRecord(2000, 2, new Uint8Array([0x03, 0x04]));
+      const tornFile = writer1.getCurrentFile()!;
+
+      const full = createMockFsRecord(3000, 3, new Uint8Array([0x05, 0x06, 0x07, 0x08]));
+      const torn = full.subarray(0, full.length - 2); // length prefix says more than is present
+      await fs.appendFile(tornFile, torn);
+      return { tornFile, r1, r2 };
+    }
+
+    function createMockFsRecord(timestamp: number, sequence: number, data: Uint8Array) {
+      // Build a record with the same encoder LogWriter uses
+      return writeLogRecord(timestamp, sequence, data);
+    }
+
+    it('should rotate to a new file instead of appending after a torn record', async () => {
+      const fs = createMockFs();
+      const { tornFile } = await createTornLog(fs);
+
+      const writer2 = new LogWriter('/logs', 'profile-abc', 'inst-abc', fs);
+      await writer2.appendRecord(4000, 4, new Uint8Array([0x09]));
+
+      expect(writer2.getCurrentFile()).not.toBe(tornFile);
+      const logFiles = [...fs.files.keys()].filter((f) => f.endsWith('.crdtlog'));
+      expect(logFiles.length).toBe(2);
+    });
+
+    it('should never write into the torn file', async () => {
+      const fs = createMockFs();
+      const { tornFile } = await createTornLog(fs);
+      const sizeBefore = fs.files.get(tornFile)!.length;
+
+      const writer2 = new LogWriter('/logs', 'profile-abc', 'inst-abc', fs);
+      await writer2.appendRecord(4000, 4, new Uint8Array([0x09]));
+
+      expect(fs.files.get(tornFile)!.length).toBe(sizeBefore);
+    });
+
+    it('should return offsets that read back the right record after a torn tail', async () => {
+      const fs = createMockFs();
+      await createTornLog(fs);
+
+      const writer2 = new LogWriter('/logs', 'profile-abc', 'inst-abc', fs);
+      const a = await writer2.appendRecord(4000, 4, new Uint8Array([0x09]));
+      const b = await writer2.appendRecord(5000, 5, new Uint8Array([0x0a, 0x0b]));
+
+      for (const [res, seq] of [
+        [a, 4],
+        [b, 5],
+      ] as const) {
+        const records = await LogReader.readAllRecords(`/logs/${res.file}`, fs, res.offset);
+        expect(records[0]!.sequence).toBe(seq);
+        expect(records[0]!.offset).toBe(res.offset);
+      }
+    });
+
+    it('should still read the complete records of the torn file', async () => {
+      const fs = createMockFs();
+      const { tornFile } = await createTornLog(fs);
+
+      const records: number[] = [];
+      try {
+        for await (const rec of LogReader.readRecords(tornFile, fs)) {
+          records.push(rec.sequence);
+        }
+      } catch {
+        // A reader may stop at the torn tail; complete records must already have been yielded
+      }
+      expect(records).toEqual([1, 2]);
     });
   });
 

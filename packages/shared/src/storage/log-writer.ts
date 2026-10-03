@@ -233,7 +233,7 @@ export class LogWriter {
   /**
    * Validate a log file and determine where to append.
    * Returns the append offset, or null if the file can't be appended to
-   * (e.g., it has a termination sentinel or is corrupt).
+   * (e.g., it has a termination sentinel or a torn/corrupt tail).
    *
    * Log record format:
    * - varint: length of (timestamp + sequence + data)
@@ -268,14 +268,16 @@ export class LogWriter {
           // Check if we have enough bytes for the full record
           const recordTotalSize = lengthResult.bytesRead + payloadLength;
           if (offset + recordTotalSize > content.length) {
-            // Incomplete record at end (crash during write) - append here
-            break;
+            // Torn record at end (crash during write). Never append to this file:
+            // appendFile writes at the real EOF, after the garbage, so every offset
+            // we recorded from here on would drift. Start a fresh file instead.
+            return null;
           }
 
           offset += recordTotalSize;
         } catch {
-          // Varint decode failed - file may be corrupt, stop here
-          break;
+          // Varint decode failed - tail is corrupt, same reasoning as above
+          return null;
         }
       }
 
