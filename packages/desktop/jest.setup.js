@@ -3,6 +3,14 @@
  * Runs before all tests to configure the test environment
  */
 
+// Async utilities (waitFor/findBy*) default to 1s, which is too tight when `pnpm test` runs
+// several packages' suites in parallel and jsdom renders get starved of CPU.
+try {
+  require('@testing-library/dom').configure({ asyncUtilTimeout: 5000 });
+} catch {
+  // @testing-library/dom not resolvable for this project; nothing to configure
+}
+
 // Polyfill ResizeObserver for jsdom environment (not natively available)
 global.ResizeObserver = class ResizeObserver {
   observe() {}

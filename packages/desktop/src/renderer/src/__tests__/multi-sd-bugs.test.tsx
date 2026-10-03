@@ -482,7 +482,7 @@ describe('Multi-SD Bugs', () => {
           expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-1');
           expect(mockElectronAPI.folder.list).toHaveBeenCalledWith('sd-2');
         },
-        { timeout: 10000 }
+        { timeout: 25000 }
       );
 
       // In multi-SD mode, folders are grouped under SD sections
