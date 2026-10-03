@@ -5207,6 +5207,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             title: movedTitle,
             modified: movedModified,
           });
+          // Tabs showing X follow to Y; must precede note:deleted (see handleMoveNoteCrossSD)
+          broadcastToAll('note:migrated', {
+            oldNoteId: note.id,
+            newNoteId,
+            sdId: targetFolder.sdId,
+            folderId,
+          });
           broadcastToAll('note:deleted', note.id);
           broadcastToAll('note:created', {
             sdId: targetFolder.sdId,

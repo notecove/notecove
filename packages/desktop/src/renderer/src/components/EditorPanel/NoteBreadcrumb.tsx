@@ -74,14 +74,20 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
     })();
   }, [noteSdId]);
 
-  // Build folder path
+  // Build folder path (and rebuild when a folder is renamed, moved, deleted, etc.)
   useEffect(() => {
     if (!noteFolderId || !noteSdId) {
       setFolderPath([]);
       return;
     }
 
-    void (async () => {
+    let isActive = true;
+    // Only the most recent fetch may write state; an older one can resolve last
+    let latestRequest = 0;
+
+    const buildPath = async (): Promise<void> => {
+      const request = ++latestRequest;
+      const isCurrent = (): boolean => isActive && request === latestRequest;
       try {
         // Fetch all folders for this SD
         const folders = await window.electronAPI.folder.list(noteSdId);
@@ -98,12 +104,22 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
           currentId = folder.parentId;
         }
 
-        setFolderPath(path);
+        if (isCurrent()) setFolderPath(path);
       } catch (err) {
         console.error('[NoteBreadcrumb] Failed to build folder path:', err);
-        setFolderPath([]);
+        if (isCurrent()) setFolderPath([]);
       }
-    })();
+    };
+
+    void buildPath();
+    const unsubscribe = window.electronAPI.folder.onUpdated(() => {
+      void buildPath();
+    });
+
+    return () => {
+      isActive = false;
+      unsubscribe();
+    };
   }, [noteFolderId, noteSdId]);
 
   // Fetch pinned state and subscribe to changes

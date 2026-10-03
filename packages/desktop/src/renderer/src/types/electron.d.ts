@@ -317,6 +317,14 @@ declare global {
             newFolderId: string | null;
           }) => void
         ) => () => void;
+        onMigrated: (
+          callback: (data: {
+            oldNoteId: string;
+            newNoteId: string;
+            sdId: string;
+            folderId: string | null;
+          }) => void
+        ) => () => void;
         onModifiedUpdated: (
           callback: (data: { noteId: string; modified: number }) => void
         ) => () => void;

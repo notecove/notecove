@@ -13,6 +13,7 @@ const mockGetMetadata = jest.fn();
 const mockGetInfo = jest.fn();
 const mockAppGetInfo = jest.fn();
 const mockOnTitleUpdated = jest.fn(() => () => {});
+const mockOnMoved = jest.fn(() => () => {});
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -22,6 +23,7 @@ Object.defineProperty(window, 'electronAPI', {
       getMetadata: mockGetMetadata,
       getInfo: mockGetInfo,
       onTitleUpdated: mockOnTitleUpdated,
+      onMoved: mockOnMoved,
     },
   },
 });
@@ -30,6 +32,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAppGetInfo.mockResolvedValue({ isDevBuild: false, profileName: '', version: '1.0.0' });
   mockOnTitleUpdated.mockReturnValue(() => {});
+  mockOnMoved.mockReturnValue(() => {});
 });
 
 describe('useAppMetadata — metadata fetch error handling', () => {
@@ -142,5 +145,64 @@ describe('useAppMetadata — live title updates', () => {
     const { result } = await renderWithNote();
     act(() => emitTitle({ noteId: 'note-1', title: '', modified: 1 }));
     expect(result.current.selectedNoteTitle).toBe('Untitled');
+  });
+});
+
+describe('useAppMetadata — live folder updates on move', () => {
+  type MovedEvent = { noteId: string; oldFolderId: string | null; newFolderId: string };
+  let emitMoved: (data: MovedEvent) => void;
+  const unsubscribeMoved = jest.fn();
+
+  const renderWithNote = async () => {
+    mockGetMetadata.mockResolvedValue({
+      noteId: 'note-1',
+      sdId: 'sd-1',
+      title: 'Original',
+      folderId: 'folder-1',
+      deleted: false,
+      pinned: false,
+    });
+    const hook = renderHook(() => useAppMetadata('note-1', false, undefined));
+    await waitFor(() => {
+      expect(hook.result.current.selectedNoteFolderId).toBe('folder-1');
+    });
+    return hook;
+  };
+
+  beforeEach(() => {
+    mockOnMoved.mockImplementation(((cb: (data: MovedEvent) => void) => {
+      emitMoved = cb;
+      return unsubscribeMoved;
+    }) as never);
+  });
+
+  it('updates selectedNoteFolderId when the selected note is moved', async () => {
+    const { result } = await renderWithNote();
+    act(() => emitMoved({ noteId: 'note-1', oldFolderId: 'folder-1', newFolderId: 'folder-2' }));
+    expect(result.current.selectedNoteFolderId).toBe('folder-2');
+  });
+
+  it('ignores moves of other notes', async () => {
+    const { result } = await renderWithNote();
+    act(() => emitMoved({ noteId: 'other', oldFolderId: 'folder-1', newFolderId: 'folder-2' }));
+    expect(result.current.selectedNoteFolderId).toBe('folder-1');
+  });
+
+  it('normalizes an empty-string newFolderId to null (root / no folder)', async () => {
+    const { result } = await renderWithNote();
+    act(() => emitMoved({ noteId: 'note-1', oldFolderId: 'folder-1', newFolderId: '' }));
+    expect(result.current.selectedNoteFolderId).toBeNull();
+  });
+
+  it('ignores payloads that carry no newFolderId', async () => {
+    const { result } = await renderWithNote();
+    act(() => emitMoved({ noteId: 'note-1' } as unknown as MovedEvent));
+    expect(result.current.selectedNoteFolderId).toBe('folder-1');
+  });
+
+  it('unsubscribes on unmount', async () => {
+    const { unmount } = await renderWithNote();
+    unmount();
+    expect(unsubscribeMoved).toHaveBeenCalled();
   });
 });

@@ -263,6 +263,13 @@ export function useNoteEvents({
         return;
       }
 
+      // The note arrived in the folder we're showing. It isn't in our list yet (e.g. the move
+      // was made from another window), so refetch rather than looking it up in prevNotes.
+      if (selectedFolderId === data.newFolderId && selectedFolderId !== data.oldFolderId) {
+        void fetchNotes(selectedFolderId);
+        return;
+      }
+
       setNotes((prevNotes) => {
         const note = prevNotes.find((n) => n.id === data.noteId);
         if (!note) return prevNotes;
@@ -275,10 +282,6 @@ export function useNoteEvents({
 
         if (selectedFolderId === data.oldFolderId) {
           return prevNotes.filter((n) => n.id !== data.noteId);
-        }
-
-        if (selectedFolderId === data.newFolderId) {
-          void fetchNotes(selectedFolderId);
         }
 
         return prevNotes;

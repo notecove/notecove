@@ -30,6 +30,7 @@ const mockNoteGetMetadata = jest.fn();
 const mockNoteGetInfo = jest.fn();
 const mockNoteOnDeleted = jest.fn().mockReturnValue(() => {});
 const mockNoteOnPermanentDeleted = jest.fn().mockReturnValue(() => {});
+const mockNoteOnMigrated = jest.fn().mockReturnValue(() => {});
 const mockSdList = jest.fn().mockResolvedValue([]);
 const mockAppStateGet = jest.fn().mockResolvedValue(null);
 const mockAppStateSet = jest.fn().mockResolvedValue(undefined);
@@ -50,6 +51,7 @@ Object.defineProperty(window, 'electronAPI', {
       getInfo: mockNoteGetInfo,
       onDeleted: mockNoteOnDeleted,
       onPermanentDeleted: mockNoteOnPermanentDeleted,
+      onMigrated: mockNoteOnMigrated,
     },
     appState: {
       get: mockAppStateGet,
@@ -507,5 +509,91 @@ describe('useSelectionState — initialTaskId opens task detail', () => {
       expect(result.current.selectedTaskId).toBe('task-abc123');
     });
     expect(result.current.selectedNoteId).toBeNull();
+  });
+});
+
+describe('useSelectionState — note.onMigrated follows a cross-SD move', () => {
+  type MigratedEvent = {
+    oldNoteId: string;
+    newNoteId: string;
+    sdId: string;
+    folderId: string | null;
+  };
+  let onMigratedCallback: ((data: MigratedEvent) => void) | null = null;
+  let onNoteDeletedCallback: ((noteId: string) => void) | null = null;
+  const unsubscribeMigrated = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    onMigratedCallback = null;
+    onNoteDeletedCallback = null;
+    mockSdOnUpdated.mockReturnValue(() => {});
+    mockTaskOnDeleted.mockReturnValue(() => {});
+    mockNoteOnMigrated.mockImplementation((cb: (data: MigratedEvent) => void) => {
+      onMigratedCallback = cb;
+      return unsubscribeMigrated;
+    });
+    mockNoteOnDeleted.mockImplementation((cb: (noteId: string) => void) => {
+      onNoteDeletedCallback = cb;
+      return () => {};
+    });
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockAppStateGet.mockResolvedValue(null);
+    mockSdList.mockResolvedValue([]);
+    mockNoteGetMetadata.mockRejectedValue(new Error('not found'));
+  });
+
+  const migrated: MigratedEvent = {
+    oldNoteId: 'note-X',
+    newNoteId: 'note-Y',
+    sdId: 'sd-target',
+    folderId: 'folder-t',
+  };
+
+  it('switches the selection to the new note when the selected note is migrated', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => {
+      result.current.setSelectedNoteId('note-X');
+    });
+
+    act(() => {
+      onMigratedCallback?.(migrated);
+    });
+
+    expect(result.current.selectedNoteId).toBe('note-Y');
+  });
+
+  it('ignores migrations of other notes', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => {
+      result.current.setSelectedNoteId('note-other');
+    });
+
+    act(() => {
+      onMigratedCallback?.(migrated);
+    });
+
+    expect(result.current.selectedNoteId).toBe('note-other');
+  });
+
+  it('keeps following the new note when the old note is then deleted', async () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => {
+      result.current.setSelectedNoteId('note-X');
+    });
+
+    // Main sends note:migrated immediately followed by note:deleted for the old note
+    await act(async () => {
+      onMigratedCallback?.(migrated);
+      onNoteDeletedCallback?.('note-X');
+    });
+
+    expect(result.current.selectedNoteId).toBe('note-Y');
+  });
+
+  it('unsubscribes on unmount', () => {
+    const { unmount } = renderHook(() => useSelectionState(defaultConfig));
+    unmount();
+    expect(unsubscribeMigrated).toHaveBeenCalled();
   });
 });

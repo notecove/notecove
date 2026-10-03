@@ -27,7 +27,11 @@ Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {
     sd: { list: mockSdList },
-    folder: { list: mockFolderList, emitSelected: mockEmitSelected },
+    folder: {
+      list: mockFolderList,
+      emitSelected: mockEmitSelected,
+      onUpdated: jest.fn(() => () => {}),
+    },
     note: {
       getMetadata: mockGetMetadata,
       togglePin: jest.fn().mockResolvedValue(undefined),

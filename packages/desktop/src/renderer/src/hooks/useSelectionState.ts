@@ -479,9 +479,20 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       }
     });
 
+    // A cross-SD move replaces the note with a new ID. Follow it so this tab keeps showing the
+    // note. Main sends this before note:deleted for the old ID; updating the ref synchronously
+    // makes that delete a no-op (it no longer matches the selection).
+    const cleanupMigrated = window.electronAPI.note.onMigrated((data) => {
+      if (selectedNoteIdRef.current === data.oldNoteId) {
+        selectedNoteIdRef.current = data.newNoteId;
+        setSelectedNoteId(data.newNoteId);
+      }
+    });
+
     return () => {
       cleanupDeleted();
       cleanupPermanentDeleted();
+      cleanupMigrated();
     };
   }, []); // Empty deps - the handler uses refs for current values
 

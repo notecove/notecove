@@ -348,3 +348,75 @@ describe('NotesListPanel - Note Move Handling in All Notes view', () => {
     unmount();
   });
 });
+
+describe('NotesListPanel - Note moved INTO the open folder (e.g. from another window)', () => {
+  beforeEach(() => {
+    setupMocks();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('refetches and shows a note that was moved into the currently selected folder', async () => {
+    jest.useRealTimers();
+
+    const mockFolders = [
+      { id: 'folder1', name: 'Projects', parentId: null, deleted: false },
+      { id: 'folder2', name: 'Archive', parentId: null, deleted: false },
+    ];
+    const movedNote = {
+      id: 'note1',
+      title: 'Moved In Note',
+      sdId: 'default',
+      folderId: 'folder1',
+      created: Date.now(),
+      modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: 'Test content',
+      contentText: 'Test content text',
+    };
+
+    // Folder starts empty; the note lives in another folder until the move event arrives
+    mockElectronAPI.note.list.mockResolvedValue([]);
+    mockElectronAPI.folder.list.mockResolvedValue(mockFolders);
+    mockElectronAPI.folder.listAll.mockResolvedValue([
+      {
+        sdId: 'default',
+        sdName: 'Personal',
+        folders: mockFolders.map((f) => ({ ...f, sdId: 'default', order: 0 })),
+      },
+    ]);
+    mockElectronAPI.appState.get.mockImplementation((key: string) => {
+      if (key === 'selectedFolderId') return Promise.resolve('folder1');
+      if (key === 'searchQuery') return Promise.resolve(null);
+      return Promise.resolve(null);
+    });
+
+    const { unmount } = render(<NotesListPanel {...defaultProps} selectedFolderId="folder1" />, {
+      wrapper: TestWrapper,
+    });
+
+    await waitFor(() => {
+      expect(mockElectronAPI.note.list).toHaveBeenCalled();
+    });
+    expect(screen.queryByText('Moved In Note')).not.toBeInTheDocument();
+
+    // The move happened in another window; the DB now has the note in folder1
+    mockElectronAPI.note.list.mockClear();
+    mockElectronAPI.note.list.mockResolvedValue([movedNote]);
+
+    noteMovedCallbacks.forEach((cb) => {
+      cb({ noteId: 'note1', oldFolderId: 'folder2', newFolderId: 'folder1' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Moved In Note')).toBeInTheDocument();
+    });
+    // Exactly one refetch for one move event
+    expect(mockElectronAPI.note.list).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+});

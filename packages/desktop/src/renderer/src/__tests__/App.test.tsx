@@ -66,6 +66,7 @@ const mockElectronAPI = {
     onDeleted: jest.fn(),
     onRestored: jest.fn(),
     onPermanentDeleted: jest.fn(),
+    onMigrated: jest.fn(),
     onCreated: jest.fn(),
     onExternalUpdate: jest.fn(),
     onTitleUpdated: jest.fn(),
@@ -419,6 +420,7 @@ const mockElectronAPI = {
     onSynced: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),
+    onMigrated: jest.fn().mockReturnValue(noop),
     onPinned: jest.fn().mockReturnValue(noop),
   },
   project: {
@@ -545,6 +547,9 @@ describe('App', () => {
       /* unsubscribe */
     });
     mockElectronAPI.note.onPermanentDeleted.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockElectronAPI.note.onMigrated.mockReturnValue(() => {
       /* unsubscribe */
     });
     mockElectronAPI.note.onCreated.mockReturnValue(() => {

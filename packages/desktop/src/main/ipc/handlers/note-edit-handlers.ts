@@ -561,6 +561,14 @@ async function handleMoveNoteCrossSD(args: {
     title: movedTitle,
     modified: movedModified,
   });
+  // Notify UI: tabs showing X follow to Y. Must precede note:deleted, otherwise the
+  // renderer would auto-select an unrelated note when X disappears.
+  broadcastToAll('note:migrated', {
+    oldNoteId: note.id,
+    newNoteId,
+    sdId: targetSdId,
+    folderId: newFolderId,
+  });
   // Notify UI: old note X is deleted; new note Y arrived in target SD/folder
   broadcastToAll('note:deleted', note.id);
   broadcastToAll('note:created', {

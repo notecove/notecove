@@ -70,6 +70,16 @@ jest.mock('../../../safe-broadcast', () => ({
   safeBroadcast: jest.fn(),
 }));
 
+// Cross-SD move: stub the CRDT migration and wikilink rewriting (covered by their own tests)
+jest.mock('../../../services/crdt-migration-service', () => ({
+  CrdtMigrationService: jest.fn().mockImplementation(() => ({
+    migrate: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
+jest.mock('../../../utils/note-move-helpers', () => ({
+  rewriteWikilinksForMove: jest.fn().mockResolvedValue(undefined),
+}));
+
 // Mock node-fs-adapter
 jest.mock('../../../storage/node-fs-adapter', () => {
   const path = jest.requireActual('path');
@@ -301,6 +311,43 @@ describe('Note Edit Handlers', () => {
           folderId: null,
         })
       );
+    });
+  });
+
+  describe('note:move - cross-SD', () => {
+    it('broadcasts note:migrated (old -> new id) before note:deleted so open tabs can follow', async () => {
+      const mockEvent = {} as any;
+      const mockNote = {
+        id: 'note-X',
+        title: 'Test Note',
+        sdId: 'sd-source',
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      (mocks.database as any).getStorageDir = jest.fn().mockResolvedValue({ path: '/tmp/sd' });
+      (mocks.database as any).getNoteRepository = jest
+        .fn()
+        .mockReturnValue({ moveNoteToFolderCrossSD: jest.fn().mockResolvedValue(undefined) });
+
+      await invokeHandler('note:move', mockEvent, 'note-X', 'folder-target', 'sd-target');
+
+      const channels = mockSafeBroadcast.mock.calls.map((c) => c[0]);
+      const migratedCall = mockSafeBroadcast.mock.calls.find((c) => c[0] === 'note:migrated');
+      expect(migratedCall).toBeDefined();
+      expect(migratedCall![1]).toEqual({
+        oldNoteId: 'note-X',
+        newNoteId: expect.any(String),
+        sdId: 'sd-target',
+        folderId: 'folder-target',
+      });
+      expect((migratedCall![1] as { newNoteId: string }).newNoteId).not.toBe('note-X');
+      expect(channels.indexOf('note:migrated')).toBeLessThan(channels.indexOf('note:deleted'));
     });
   });
 

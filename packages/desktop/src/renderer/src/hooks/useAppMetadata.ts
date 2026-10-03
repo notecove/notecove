@@ -124,6 +124,18 @@ export function useAppMetadata(
     return unsubscribe;
   }, [selectedNoteId]);
 
+  // Keep the breadcrumb's folder in sync when the selected note is moved
+  // (context menu, drag/drop, CLI, or a move arriving via sync)
+  useEffect(() => {
+    const unsubscribe = window.electronAPI.note.onMoved((data) => {
+      // Defensive: ignore payloads that carry no move fields
+      if (data.noteId !== selectedNoteId || data.newFolderId === undefined) return;
+      setSelectedNoteFolderId(data.newFolderId === '' ? null : data.newFolderId);
+    });
+
+    return unsubscribe;
+  }, [selectedNoteId]);
+
   return {
     appTitleInfo,
     selectedNoteTitle,

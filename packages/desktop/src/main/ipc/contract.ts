@@ -258,6 +258,10 @@ interface IPCEventContract {
     data: { noteId: string; title: string; modified: number; contentPreview?: string },
   ];
   'note:moved': [data: { noteId: string; oldFolderId: string | null; newFolderId: string }];
+  /** Cross-SD move: note oldNoteId was replaced by newNoteId (renderers showing the old note should follow) */
+  'note:migrated': [
+    data: { oldNoteId: string; newNoteId: string; sdId: string; folderId: string | null },
+  ];
   'note:modified-updated': [data: { noteId: string; modified: number }];
   'note:external-update': [data: { operation: string; noteIds: string[] }];
   'folder:updated': [folderId: string];

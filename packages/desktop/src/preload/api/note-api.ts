@@ -338,6 +338,25 @@ export const noteApi = {
       ipcRenderer.removeListener('note:moved', listener);
     };
   },
+  onMigrated: (
+    callback: (data: {
+      oldNoteId: string;
+      newNoteId: string;
+      sdId: string;
+      folderId: string | null;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { oldNoteId: string; newNoteId: string; sdId: string; folderId: string | null }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('note:migrated', listener);
+    return () => {
+      ipcRenderer.removeListener('note:migrated', listener);
+    };
+  },
   onModifiedUpdated: (
     callback: (data: { noteId: string; modified: number }) => void
   ): (() => void) => {

@@ -56,6 +56,7 @@ const mockElectronAPI = {
     onDeleted: jest.fn(() => () => {}),
     onRestored: jest.fn(() => () => {}),
     onPermanentDeleted: jest.fn(() => () => {}),
+    onMigrated: jest.fn(() => () => {}),
     onCreated: jest.fn(() => () => {}),
     onExternalUpdate: jest.fn(() => () => {}),
     onTitleUpdated: jest.fn(() => () => {}),
@@ -296,6 +297,7 @@ const mockElectronAPI = {
     onMetadataUpdated: jest.fn(() => () => {}),
     onDeleted: jest.fn(() => () => {}),
     onPermanentDeleted: jest.fn(() => () => {}),
+    onMigrated: jest.fn(() => () => {}),
     onPinned: jest.fn(() => () => {}),
   },
   project: {

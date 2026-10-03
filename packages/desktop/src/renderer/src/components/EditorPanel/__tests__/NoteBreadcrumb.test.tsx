@@ -35,6 +35,14 @@ const mockSdList = jest.fn();
 const mockFolderList = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockOnPinned = jest.fn(() => () => {});
+type FolderUpdatedData = { sdId: string; operation: string; folderId: string };
+let folderUpdatedCallbacks: ((data: FolderUpdatedData) => void)[] = [];
+const mockFolderOnUpdated = jest.fn((cb: (data: FolderUpdatedData) => void) => {
+  folderUpdatedCallbacks.push(cb);
+  return () => {
+    folderUpdatedCallbacks = folderUpdatedCallbacks.filter((c) => c !== cb);
+  };
+});
 const mockEmitSelected = jest.fn().mockResolvedValue(undefined);
 let lastToggleOutlineCallback: (() => void) | null = null;
 const mockOnToggleOutline = jest.fn((cb: () => void) => {
@@ -46,7 +54,11 @@ Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {
     sd: { list: mockSdList },
-    folder: { list: mockFolderList, emitSelected: mockEmitSelected },
+    folder: {
+      list: mockFolderList,
+      emitSelected: mockEmitSelected,
+      onUpdated: mockFolderOnUpdated,
+    },
     note: {
       getMetadata: mockGetMetadata,
       togglePin: jest.fn().mockResolvedValue(undefined),
@@ -68,6 +80,7 @@ function renderBreadcrumb(props: Parameters<typeof NoteBreadcrumb>[0]) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  folderUpdatedCallbacks = [];
   mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My SD' }]);
   mockFolderList.mockResolvedValue([{ id: 'folder-1', name: 'Notes', parentId: null }]);
   mockGetMetadata.mockResolvedValue({ pinned: false });
@@ -373,5 +386,116 @@ describe('NoteBreadcrumb', () => {
         expect(screen.getByText('My Note')).toBeInTheDocument();
       });
     });
+  });
+});
+
+describe('NoteBreadcrumb — folder path live updates', () => {
+  const props = {
+    noteId: 'note-1',
+    noteSdId: 'sd-1',
+    noteFolderId: 'folder-2',
+    noteTitle: 'My Note',
+  };
+
+  it('refreshes the folder path when a folder in the chain is renamed', async () => {
+    mockFolderList.mockResolvedValue([
+      { id: 'folder-1', name: 'Projects', parentId: null },
+      { id: 'folder-2', name: 'Alpha', parentId: 'folder-1' },
+    ]);
+    renderBreadcrumb(props);
+    await waitFor(() => {
+      expect(screen.getByText('Alpha')).toBeInTheDocument();
+    });
+
+    mockFolderList.mockResolvedValue([
+      { id: 'folder-1', name: 'Projects', parentId: null },
+      { id: 'folder-2', name: 'Beta', parentId: 'folder-1' },
+    ]);
+    await act(async () => {
+      folderUpdatedCallbacks.forEach((cb) =>
+        cb({ sdId: 'sd-1', operation: 'rename', folderId: 'folder-2' })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+  });
+
+  it('refreshes the folder path when an ancestor folder is moved (reparented)', async () => {
+    mockFolderList.mockResolvedValue([
+      { id: 'folder-1', name: 'Projects', parentId: null },
+      { id: 'folder-2', name: 'Alpha', parentId: 'folder-1' },
+    ]);
+    renderBreadcrumb(props);
+    await waitFor(() => {
+      expect(screen.getByText('Projects')).toBeInTheDocument();
+    });
+
+    mockFolderList.mockResolvedValue([
+      { id: 'folder-1', name: 'Projects', parentId: null },
+      { id: 'folder-3', name: 'Archive', parentId: null },
+      { id: 'folder-2', name: 'Alpha', parentId: 'folder-3' },
+    ]);
+    await act(async () => {
+      folderUpdatedCallbacks.forEach((cb) =>
+        cb({ sdId: 'sd-1', operation: 'move', folderId: 'folder-2' })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Archive')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Projects')).not.toBeInTheDocument();
+  });
+
+  it('keeps the newest folder path when an older fetch resolves last', async () => {
+    const stale = [
+      { id: 'folder-1', name: 'Projects', parentId: null },
+      { id: 'folder-2', name: 'Alpha', parentId: 'folder-1' },
+    ];
+    const fresh = [
+      { id: 'folder-1', name: 'Projects', parentId: null },
+      { id: 'folder-2', name: 'Beta', parentId: 'folder-1' },
+    ];
+    let resolveSlow: (v: typeof stale) => void = () => {};
+    // Initial fetch is slow; the update-triggered fetch is fast
+    mockFolderList.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSlow = resolve;
+      })
+    );
+    mockFolderList.mockResolvedValue(fresh);
+    renderBreadcrumb(props);
+    await waitFor(() => {
+      expect(folderUpdatedCallbacks.length).toBeGreaterThan(0);
+    });
+
+    await act(async () => {
+      folderUpdatedCallbacks.forEach((cb) =>
+        cb({ sdId: 'sd-1', operation: 'rename', folderId: 'folder-2' })
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+
+    // The older request finally resolves with stale data
+    await act(async () => {
+      resolveSlow(stale);
+    });
+
+    expect(screen.getByText('Beta')).toBeInTheDocument();
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+  });
+
+  it('unsubscribes from folder updates on unmount', async () => {
+    const { unmount } = renderBreadcrumb(props);
+    await waitFor(() => {
+      expect(folderUpdatedCallbacks.length).toBeGreaterThan(0);
+    });
+    unmount();
+    expect(folderUpdatedCallbacks).toHaveLength(0);
   });
 });

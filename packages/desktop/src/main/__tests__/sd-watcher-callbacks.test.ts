@@ -10,6 +10,7 @@ import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from '../sd-
 import type { ActivityCallbackContext, DeletionCallbackContext } from '../sd-watcher-callbacks';
 import { safeBroadcast } from '../safe-broadcast';
 import { existsSync } from 'fs';
+import { readFile } from 'fs/promises';
 
 // Mock electron
 jest.mock('electron', () => ({
@@ -31,6 +32,7 @@ jest.mock('fs', () => ({
 // Mock 'fs/promises' for rm()
 jest.mock('fs/promises', () => ({
   rm: jest.fn().mockResolvedValue(undefined),
+  readFile: jest.fn().mockResolvedValue(''),
 }));
 
 // Mock safe-broadcast to avoid Electron window dependency
@@ -988,6 +990,85 @@ describe('createDeletionSyncCallbacks', () => {
       // Should broadcast note.deleted (not permanentDeleted)
       expect(mockSafeBroadcast).toHaveBeenCalledWith('note:deleted', 'note-abc');
       expect(mockSafeBroadcast).not.toHaveBeenCalledWith('note:permanentDeleted', 'note-abc');
+    });
+
+    describe('cross-SD move: note:migrated', () => {
+      const mockReadFile = readFile as jest.Mock;
+      const existingNote = {
+        id: 'note-abc',
+        title: 'Valuable Note',
+        sdId: 'test-sd',
+        deleted: false,
+        folderId: null,
+        created: 1000,
+        modified: 2000,
+        pinned: false,
+        contentPreview: 'preview',
+        contentText: 'text',
+      };
+
+      it('broadcasts note:migrated (X -> Y from the mapping file) before note:deleted', async () => {
+        const { context, database } = createMockContext();
+        database.getNote.mockImplementation(async (id: string) =>
+          id === 'note-abc'
+            ? existingNote
+            : id === 'note-new'
+              ? { ...existingNote, id: 'note-new', sdId: 'sd-target', folderId: 'folder-t' }
+              : null
+        );
+        database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+        database.upsertNote = jest.fn().mockResolvedValue(undefined);
+        mockExistsSync.mockReturnValue(true);
+        // Mapping file written by CrdtMigrationService: "{targetSdId}:{newNoteId}"
+        mockReadFile.mockResolvedValue('sd-target:note-new');
+
+        const callbacks = createDeletionSyncCallbacks(context);
+        await callbacks.processRemoteDeletion('note', 'note-abc');
+
+        const calls = mockSafeBroadcast.mock.calls;
+        const channels = calls.map((c) => c[0]);
+        const migrated = calls.find((c) => c[0] === 'note:migrated');
+        expect(migrated![1]).toEqual({
+          oldNoteId: 'note-abc',
+          newNoteId: 'note-new',
+          sdId: 'sd-target',
+          folderId: 'folder-t',
+        });
+        expect(channels.indexOf('note:migrated')).toBeLessThan(channels.indexOf('note:deleted'));
+      });
+
+      it('does not broadcast note:migrated when the new note is not in the database yet', async () => {
+        const { context, database } = createMockContext();
+        database.getNote.mockImplementation(async (id: string) =>
+          id === 'note-abc' ? existingNote : null
+        );
+        database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+        database.upsertNote = jest.fn().mockResolvedValue(undefined);
+        mockExistsSync.mockReturnValue(true);
+        mockReadFile.mockResolvedValue('sd-target:note-new');
+
+        const callbacks = createDeletionSyncCallbacks(context);
+        await callbacks.processRemoteDeletion('note', 'note-abc');
+
+        expect(mockSafeBroadcast).not.toHaveBeenCalledWith('note:migrated', expect.anything());
+        expect(mockSafeBroadcast).toHaveBeenCalledWith('note:deleted', 'note-abc');
+      });
+
+      it('still soft-deletes and broadcasts note:deleted when the mapping file is unreadable', async () => {
+        const { context, database } = createMockContext();
+        database.getNote.mockResolvedValue(existingNote);
+        database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+        database.upsertNote = jest.fn().mockResolvedValue(undefined);
+        mockExistsSync.mockReturnValue(true);
+        mockReadFile.mockRejectedValue(new Error('EIO'));
+
+        const callbacks = createDeletionSyncCallbacks(context);
+        const result = await callbacks.processRemoteDeletion('note', 'note-abc');
+
+        expect(result).toBe(true);
+        expect(mockSafeBroadcast).not.toHaveBeenCalledWith('note:migrated', expect.anything());
+        expect(mockSafeBroadcast).toHaveBeenCalledWith('note:deleted', 'note-abc');
+      });
     });
 
     it('should return false when note does not exist in database', async () => {

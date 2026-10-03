@@ -9,7 +9,7 @@ import { BrowserWindow } from 'electron';
 import { join } from 'path';
 import { safeBroadcast } from './safe-broadcast';
 import { existsSync } from 'fs';
-import { rm } from 'fs/promises';
+import { readFile, rm } from 'fs/promises';
 import * as Y from 'yjs';
 import type { Database } from '@notecove/shared';
 import type { SqliteDatabase } from './database';
@@ -1022,6 +1022,35 @@ export function createActivitySyncCallbacks(
 }
 
 /**
+ * After a cross-SD move arrives via sync, tell renderers that `oldNoteId` became a new note.
+ * The new ID comes from the mapping file written by CrdtMigrationService
+ * (`{sd}/moved/notes/{oldId}` containing "{targetSdId}:{newId}"). Skipped (the renderer falls back
+ * to its normal deletion behavior) if the mapping is unreadable or the new note hasn't synced yet.
+ */
+async function broadcastNoteMigrated(
+  database: Pick<SqliteDatabase, 'getNote'>,
+  oldNoteId: string,
+  mappingPath: string
+): Promise<void> {
+  try {
+    const mapping = (await readFile(mappingPath, 'utf8')).trim();
+    const separator = mapping.indexOf(':');
+    if (separator <= 0) return;
+    const newNoteId = mapping.slice(separator + 1);
+    const newNote = await database.getNote(newNoteId);
+    if (!newNote) return;
+    safeBroadcast('note:migrated', {
+      oldNoteId,
+      newNoteId,
+      sdId: newNote.sdId,
+      folderId: newNote.folderId,
+    });
+  } catch (error) {
+    console.warn(`[DeletionSync] Could not resolve cross-SD mapping for note ${oldNoteId}:`, error);
+  }
+}
+
+/**
  * Create deletion sync callbacks for a storage directory
  */
 export function createDeletionSyncCallbacks(
@@ -1101,6 +1130,11 @@ export function createDeletionSyncCallbacks(
           // before the deletion event moves the note to Recently Deleted. Without
           // this, the UI shows the old title (without the [Moved] prefix).
           safeBroadcast('note:title-updated', { noteId: itemId, title: movedTitle, modified: now });
+          // Let tabs showing the old note follow it to its new ID. Must precede note:deleted,
+          // otherwise the renderer auto-selects an unrelated note when the old one disappears.
+          if (mappingPath) {
+            await broadcastNoteMigrated(database, itemId, mappingPath);
+          }
           // Broadcast soft-deletion so Recently Deleted view shows this note
           safeBroadcast('note:deleted', itemId);
 
