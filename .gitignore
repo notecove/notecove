@@ -128,3 +128,12 @@ packages/ios/formal/states/
 # Generated constants (from build scripts)
 packages/shared/src/constants/legal-version.generated.ts
 packages/desktop/src/main/build-info.json
+
+# Local tooling / build leftovers
+.pnpm-store/
+*.mcpb
+packages/desktop/latest-linux.yml
+website/.astro/
+
+# Claude Code local state in sub-packages (transient, not shared)
+**/.claude/state/
