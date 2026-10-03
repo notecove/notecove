@@ -211,6 +211,7 @@ export class ActivityLogger {
           // Non-timestamped file exists - continue using it for backward compat
           this.activityLogPath = this.fs.joinPath(this.activityDir, file);
           this.timestamp = null;
+          await this.rotateIfTorn(0);
           await this.initializeLineCount();
           return;
         }
@@ -223,6 +224,7 @@ export class ActivityLogger {
         if (mostRecent) {
           this.activityLogPath = this.fs.joinPath(this.activityDir, mostRecent.filename);
           this.timestamp = mostRecent.timestamp;
+          await this.rotateIfTorn(mostRecent.timestamp);
         }
       } else {
         // Create new file with current timestamp
@@ -238,6 +240,30 @@ export class ActivityLogger {
     }
 
     await this.initializeLineCount();
+  }
+
+  /**
+   * If the current activity file ends mid-line (crash during append), switch to a new
+   * timestamped file instead of appending to it. Otherwise the next append joins onto the
+   * partial line (`note|abc|1note|def|2`) and readers lose both entries.
+   *
+   * The new file's timestamp is strictly greater than the torn file's, so it sorts as the
+   * newest. The torn file is left untouched (single-writer: we never rewrite it).
+   */
+  private async rotateIfTorn(currentTimestamp: number): Promise<void> {
+    let data: Uint8Array;
+    try {
+      data = await this.fs.readFile(this.activityLogPath);
+    } catch {
+      return; // File doesn't exist yet, nothing to be torn
+    }
+    if (data.length === 0 || data[data.length - 1] === 0x0a) return;
+
+    this.timestamp = Math.max(Date.now(), currentTimestamp + 1);
+    this.activityLogPath = this.fs.joinPath(
+      this.activityDir,
+      `${this.profileId}.${this.instanceId}.${this.timestamp}.log`
+    );
   }
 
   /**

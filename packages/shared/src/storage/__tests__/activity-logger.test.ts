@@ -803,6 +803,77 @@ describe('ActivityLogger', () => {
     });
   });
 
+  describe('findOrCreateLogFile with a torn trailing line', () => {
+    const existingTimestamp = 1706123456789;
+    const existingFile = `${profileId}.${instanceId}.${existingTimestamp}.log`;
+    const existingPath = `${activityDir}/${existingFile}`;
+
+    async function seed(content: string, filename = existingFile): Promise<void> {
+      await mockFs.writeFile(`${activityDir}/${filename}`, new TextEncoder().encode(content));
+      mockFs.listFiles.mockResolvedValue([filename]);
+    }
+
+    it('should start a new file when the last line has no trailing newline', async () => {
+      await seed('note-1|test-profile|1\nnote-2|test-prof'); // crash mid-append
+
+      await logger.findOrCreateLogFile();
+
+      expect(logger.getLogPath()).not.toBe(existingPath);
+      expect(logger.getLogPath()).toMatch(
+        new RegExp(`^${activityDir}/${profileId}\\.${instanceId}\\.\\d{13}\\.log$`)
+      );
+      // Must sort after the torn file so readers/finders treat it as the newest
+      expect(logger.getTimestamp()!).toBeGreaterThan(existingTimestamp);
+    });
+
+    it('should never append to the torn file, so entries do not join', async () => {
+      await seed('note-1|test-profile|1\nnote-2|test-prof');
+      const before = new TextDecoder().decode(await mockFs.readFile(existingPath));
+
+      await logger.findOrCreateLogFile();
+      await logger.recordNoteActivity('note-3', 3);
+
+      expect(new TextDecoder().decode(await mockFs.readFile(existingPath))).toBe(before);
+      const fresh = new TextDecoder().decode(await mockFs.readFile(logger.getLogPath()));
+      expect(fresh).toBe('note-3|test-profile|3\n');
+    });
+
+    it('should reset lineCount for the new file', async () => {
+      await seed('a|p|1\nb|p|2\nc|p|3');
+
+      await logger.findOrCreateLogFile();
+
+      expect(logger.getLineCount()).toBe(0);
+    });
+
+    it('should reuse a file that ends in a newline', async () => {
+      await seed('note-1|test-profile|1\nnote-2|test-profile|2\n');
+
+      await logger.findOrCreateLogFile();
+
+      expect(logger.getLogPath()).toBe(existingPath);
+      expect(logger.getLineCount()).toBe(2);
+    });
+
+    it('should reuse an empty file', async () => {
+      await seed('');
+
+      await logger.findOrCreateLogFile();
+
+      expect(logger.getLogPath()).toBe(existingPath);
+    });
+
+    it('should also rotate away from a torn legacy non-timestamped file', async () => {
+      const legacy = `${profileId}.${instanceId}.log`;
+      await seed('note-1|test-profile|1\nnote-2|te', legacy);
+
+      await logger.findOrCreateLogFile();
+
+      expect(logger.getLogPath()).not.toBe(`${activityDir}/${legacy}`);
+      expect(logger.getLogPath()).toMatch(/\.\d{13}\.log$/);
+    });
+  });
+
   describe('BUG-3: virtual-folder compaction', () => {
     it('should not collide virtual-folder entries with note entries during dedup', () => {
       // The bug: 'virtual-folder' is not in KNOWN_ITEM_TYPES, so

@@ -36,6 +36,8 @@ class ActivityLogger {
     private var logTimestamp: Int?
     /// Cached log file URL
     private var logFileURL: URL?
+    /// Torn log we rotated away from; its complete lines seed sequence numbers on the next load
+    private var tornSeedURL: URL?
 
     /// Tracks the last sequence number used for each item
     /// Key: "itemType:itemId", Value: last sequence number
@@ -126,6 +128,7 @@ class ActivityLogger {
                     // Non-timestamped file exists - continue using it
                     self.logFileURL = activityDir.appendingPathComponent(file)
                     self.logTimestamp = nil
+                    rotateIfTorn()
                     return
                 }
             }
@@ -136,6 +139,7 @@ class ActivityLogger {
                 let mostRecent = matchingFiles[0]
                 self.logFileURL = activityDir.appendingPathComponent(mostRecent.filename)
                 self.logTimestamp = mostRecent.timestamp
+                rotateIfTorn()
             } else {
                 // Create new file with current timestamp
                 let timestamp = Int(Date().timeIntervalSince1970 * 1000)
@@ -152,11 +156,62 @@ class ActivityLogger {
         }
     }
 
+    /// If the current log's last line has no trailing newline (a crash mid-append), appending
+    /// would join the next entry onto the partial line and readers would lose both. Start a new
+    /// timestamped file instead and leave the torn one untouched. Its complete lines still seed
+    /// the sequence numbers (see `tornSeedURL`).
+    private func rotateIfTorn() {
+        guard let fileURL = logFileURL,
+              let data = try? Data(contentsOf: fileURL),
+              let last = data.last, last != 0x0A,
+              let activityDir = activityDir else { return }
+
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        let newTimestamp = max(now, (logTimestamp ?? 0) + 1)
+        tornSeedURL = fileURL
+        logTimestamp = newTimestamp
+        logFileURL = activityDir.appendingPathComponent("\(profileId).\(instanceId).\(newTimestamp).log")
+    }
+
+    /// Record the highest sequence per item from activity log lines.
+    /// Ignores legacy format lines (old format: noteId|profileId|sequenceNumber)
+    private func ingestSequenceNumbers(from lines: [Substring]) {
+        for line in lines {
+            // New format: itemType|itemId|sequenceNumber
+            let parts = line.split(separator: "|")
+            guard parts.count >= 3,
+                  let seq = Int(parts[2]) else { continue }
+
+            let firstPart = String(parts[0])
+            let itemId = String(parts[1])
+
+            // Check if this is new format (first part is a valid item type)
+            guard ActivityItemType(rawValue: firstPart) != nil else {
+                // Legacy format - skip
+                continue
+            }
+
+            let key = "\(firstPart):\(itemId)"
+
+            // Track the highest sequence for each item
+            if seq > (sequenceNumbers[key] ?? 0) {
+                sequenceNumbers[key] = seq
+            }
+        }
+    }
+
     /// Load sequence numbers from the existing activity log file
     /// This ensures sequences continue from where they left off after app restart
     /// Also initializes lineCount for auto-compaction threshold tracking
-    /// Ignores legacy format lines (old format: noteId|profileId|sequenceNumber)
     private func loadSequenceNumbers() {
+        // Complete lines of a torn predecessor still count; its partial last line does not.
+        if let seedURL = tornSeedURL,
+           let content = try? String(contentsOf: seedURL, encoding: .utf8),
+           let lastNewline = content.lastIndex(of: "\n") {
+            ingestSequenceNumbers(from: content[...lastNewline].split(separator: "\n"))
+        }
+        tornSeedURL = nil
+
         guard let fileURL = logFileURL else { return }
 
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
@@ -172,30 +227,7 @@ class ActivityLogger {
             // Initialize lineCount from existing file
             lineCount = lines.count
 
-            for line in lines {
-                // New format: itemType|itemId|sequenceNumber
-                let parts = line.split(separator: "|")
-                guard parts.count >= 3,
-                      let seq = Int(parts[2]) else { continue }
-
-                let firstPart = String(parts[0])
-                let itemId = String(parts[1])
-
-                // Check if this is new format (first part is a valid item type)
-                guard ActivityItemType(rawValue: firstPart) != nil else {
-                    // Legacy format - skip
-                    continue
-                }
-
-                let itemType = firstPart
-                let key = "\(itemType):\(itemId)"
-
-                // Track the highest sequence for each item
-                let current = sequenceNumbers[key] ?? 0
-                if seq > current {
-                    sequenceNumbers[key] = seq
-                }
-            }
+            ingestSequenceNumbers(from: lines)
 
             print("[ActivityLogger] Loaded \(sequenceNumbers.count) sequence numbers, lineCount=\(lineCount) from activity log")
         } catch {
@@ -444,6 +476,7 @@ class ActivityLogger {
         sequenceNumbers = [:]
         logFileURL = nil
         logTimestamp = nil
+        tornSeedURL = nil
         activityDir = nil
         profileId = ""
         instanceId = ""

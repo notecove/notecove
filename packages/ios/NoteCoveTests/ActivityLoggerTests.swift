@@ -396,4 +396,59 @@ final class ActivityLoggerTests: XCTestCase {
         let nextSeq = activityLogger.getNextSequenceNumber(itemType: .note, itemId: noteId)
         XCTAssertEqual(nextSeq, 6, "Sequence should continue after multiple recordings")
     }
+
+    // MARK: - Torn Trailing Line Tests
+
+    /// Seed a fresh activity dir with one timestamped log for test-profile/test-instance, then
+    /// simulate an app restart (reset + configure) against it.
+    private func restart(withExistingLog content: String) throws -> (dir: URL, seeded: URL) {
+        let dir = tempDir.appendingPathComponent("torn-activity-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let seeded = dir.appendingPathComponent("test-profile.test-instance.1706123456789.log")
+        try content.write(to: seeded, atomically: true, encoding: .utf8)
+
+        activityLogger.resetForTesting()
+        activityLogger.configureForTesting(profileId: "test-profile", instanceId: "test-instance", activityDir: dir)
+        return (dir, seeded)
+    }
+
+    private func logFiles(in dir: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasSuffix(".log") }
+            .sorted()
+    }
+
+    /// A crash mid-append leaves a last line with no "\n". Appending to it would join the next
+    /// entry onto the partial line and readers would lose both. The logger must start a new file,
+    /// leave the torn one untouched, and keep the sequence numbers it already knew about.
+    func testTornTrailingLineStartsNewFile() throws {
+        let torn = "note|n1|1\nnote|n1|2\nnote|n1|"
+        let (dir, seeded) = try restart(withExistingLog: torn)
+
+        let seq = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "n1")
+        XCTAssertEqual(seq, 3, "Sequence numbers from the torn file's complete lines must be kept")
+        activityLogger.recordActivity(itemType: .note, itemId: "n1", sequenceNumber: seq)
+
+        let files = try logFiles(in: dir)
+        XCTAssertEqual(files.count, 2, "A new activity file should have been started")
+        XCTAssertEqual(try String(contentsOf: seeded, encoding: .utf8), torn, "Torn file must not be appended to")
+
+        let newName = try XCTUnwrap(files.first { $0 != seeded.lastPathComponent })
+        XCTAssertGreaterThan(newName, seeded.lastPathComponent, "New file must sort after the torn file")
+        XCTAssertEqual(
+            try String(contentsOf: dir.appendingPathComponent(newName), encoding: .utf8),
+            "note|n1|3\n"
+        )
+        XCTAssertEqual(activityLogger.lineCount, 1, "lineCount tracks the new file")
+    }
+
+    func testNewlineTerminatedLogIsReused() throws {
+        let (dir, seeded) = try restart(withExistingLog: "note|n1|1\nnote|n1|2\n")
+
+        let seq = activityLogger.getNextSequenceNumber(itemType: .note, itemId: "n1")
+        activityLogger.recordActivity(itemType: .note, itemId: "n1", sequenceNumber: seq)
+
+        XCTAssertEqual(try logFiles(in: dir), [seeded.lastPathComponent])
+        XCTAssertEqual(try String(contentsOf: seeded, encoding: .utf8), "note|n1|1\nnote|n1|2\nnote|n1|3\n")
+    }
 }
