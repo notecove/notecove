@@ -186,6 +186,7 @@ extension CRDTManager {
     /// Check if a log file is appendable:
     /// - Has valid header
     /// - Is not terminated (no 0x00 sentinel at end)
+    /// - Has no torn final record
     /// - Is under the rotation size limit
     nonisolated func isLogFileAppendable(_ fileURL: URL) throws -> Bool {
         let fm = FileManager.default
@@ -234,6 +235,11 @@ extension CRDTManager {
             // Skip over the record (varint bytes + payload)
             offset += bytesRead + length
         }
+
+        // A torn final record (crash mid-append) overshoots the end of the file. Appending after
+        // it would write at the real EOF while recorded offsets point at the start of the torn
+        // record, so every later vector-clock offset would drift. Start a new file instead.
+        guard offset == bytes.count else { return false }
 
         // File is valid and not terminated
         return true

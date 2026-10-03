@@ -897,6 +897,64 @@ final class CRDTManagerTests: XCTestCase {
         XCTAssertEqual(found?.lastPathComponent, filename, "Should find the correct file")
     }
 
+    // MARK: - Torn Tail Tests
+
+    /// Build a .crdtlog byte stream by hand: "NCLG" + version 1, then `recordCount` complete
+    /// records (varint length, 8-byte timestamp, varint sequence, 2 data bytes).
+    private func makeLogBytes(recordCount: Int) -> Data {
+        var data = Data([0x4E, 0x43, 0x4C, 0x47, 0x01])
+        for seq in 1...max(recordCount, 1) where recordCount > 0 {
+            let payload = Data(repeating: 0, count: 8) + Data([UInt8(seq)]) + Data([0xAA, 0xBB])
+            data.append(UInt8(payload.count)) // payload.count < 128, single-byte varint
+            data.append(payload)
+        }
+        return data
+    }
+
+    /// A crash mid-append leaves a record whose length prefix promises more bytes than exist.
+    /// Appending after it would write at the real EOF while the recorded offsets point at the
+    /// start of the torn record, so every later vector-clock offset drifts. The file must
+    /// therefore not be appendable, and the writer starts a new file.
+    func testIsLogFileAppendableRejectsTornTail() async throws {
+        try await crdtManager.initialize()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("torn-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let goodURL = tempDir.appendingPathComponent("good.crdtlog")
+        try makeLogBytes(recordCount: 2).write(to: goodURL)
+        let goodAppendable = try await crdtManager.isLogFileAppendable(goodURL)
+        XCTAssertTrue(goodAppendable, "A file with only complete records is appendable")
+
+        // Torn tail: length prefix says 20 payload bytes, only 3 are present
+        let tornURL = tempDir.appendingPathComponent("torn.crdtlog")
+        try (makeLogBytes(recordCount: 2) + Data([20, 0x00, 0x00, 0x00])).write(to: tornURL)
+        let tornAppendable = try await crdtManager.isLogFileAppendable(tornURL)
+        XCTAssertFalse(tornAppendable, "A file with a torn final record must not be appendable")
+    }
+
+    func testFindAppendableLogFileSkipsTornTail() async throws {
+        try await crdtManager.initialize()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("torn-find-\(UUID().uuidString)")
+        let logsDir = tempDir.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let profileId = "01HTEST000000000000000TEST"
+        let instanceId = "01HINST000000000000000INST"
+        let tornURL = logsDir.appendingPathComponent("\(profileId).\(instanceId).1706745600000.crdtlog")
+        try (makeLogBytes(recordCount: 2) + Data([20, 0x00, 0x00, 0x00])).write(to: tornURL)
+
+        let found = try await crdtManager.findAppendableLogFile(
+            in: logsDir, profileId: profileId, instanceId: instanceId
+        )
+        XCTAssertNil(found, "A torn file must not be reused; the writer should start a new one")
+    }
+
     /// Test that bridge mutation methods return delta updates (not full state).
     ///
     /// Previously all bridge mutation methods called Y.encodeStateAsUpdate(ydoc) without
