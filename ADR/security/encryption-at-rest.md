@@ -39,12 +39,19 @@ end as historical context, with the reason it was rejected.
 
 Every encrypted file has a header followed by frames.
 
-_Initial layout; the exact byte layout is finalised with the codec (plan step 1.3) and this section is updated then._
+All integers are little-endian. Implemented in `packages/shared/src/crypto/nce1.ts`.
 
 ```
-header: magic "NCE1" | version u8 | keyId (16 bytes) | salt (32 random bytes)
-frame:  len u32le | nonce (12 random bytes) | ciphertext | tag (16 bytes)
+header (53 bytes): magic "NCE1" (4) | version u8 = 1 | keyId (16) | salt (32 random bytes)
+frame:             len u32le | nonce (12 random bytes) | ciphertext (len bytes) | tag (16 bytes)
 ```
+
+- `len` is the **plaintext** length, so a frame occupies `len + 32` bytes on disk and the
+  logical (decrypted) size and every frame's logical offset are computed by scanning lengths,
+  without decrypting. A `len` above 16 MiB is a format error, not a torn tail.
+- AAD for every frame is `header bytes || len field`. This binds frames to the file's keyId
+  and authenticates the otherwise-plaintext length prefix. Frame index is deliberately not in
+  the AAD (the adapter's `appendFile` cannot know it without re-reading the file).
 
 - `fileKey = HKDF-SHA256(contentKey, salt, info = "notecove-nce1-file")`. A fresh random salt
   per file means no two files share a key.
@@ -52,8 +59,12 @@ frame:  len u32le | nonce (12 random bytes) | ciphertext | tag (16 bytes)
   frame.
 - Frame boundaries: logs get one frame per append; blobs (snapshots, media, small files) use
   64 KiB frames, so large media supports ranged reads without decrypting the whole file.
-- A torn final frame (short read or failed tag) is dropped on read, the same as a torn record in
-  a plaintext log.
+- An incomplete final frame (short read) is dropped on read and reported, the same as a torn
+  record in a plaintext log; a writer reopening its own file cuts back to the last complete
+  frame before appending. A complete final frame that fails its tag is an error by default,
+  because with an unverified key it is indistinguishable from a wrong key; it is tolerated as
+  a torn tail only once the key has been verified by an earlier frame or a previous open.
+  Failure in any non-final frame is always an error.
 - `keyId` names which content key encrypted the file, so keys can rotate (#27) without
   re-encrypting everything at once.
 
@@ -64,7 +75,7 @@ The original design derived the nonce from `(filename, offset)` and so had to pr
 the crypto layer's safety depend on every writer on every platform never overwriting a path,
 including after a crash. With a random 96-bit nonce under a per-file key, a rewrite at the same
 path is a fresh file key and fresh nonces, so atomic temp+rename, in-place rewrites and
-crash-retry are all safe. The cost is 28 bytes per frame (12 nonce + 16 tag, tag being common
+crash-retry are all safe. The cost is 32 bytes per frame (4 length + 12 nonce + 16 tag, tag being common
 to any AEAD) plus 53 bytes per file (header).
 
 The random nonce also stays necessary after the torn-tail fixes (Phase 0). Rotating to a new
