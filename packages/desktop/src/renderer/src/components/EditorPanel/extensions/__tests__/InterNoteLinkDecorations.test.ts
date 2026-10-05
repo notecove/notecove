@@ -389,4 +389,70 @@ describe('InterNoteLink Decoration Management', () => {
       expect(widget?.textContent).not.toContain('Loading...');
     });
   });
+
+  describe('title resolution across editor instances (shared cache)', () => {
+    function makeEditor(content: string): Editor {
+      return new Editor({
+        extensions: [
+          StarterKit,
+          InterNoteLink.configure({ suggestion: { items: async () => [] } }),
+        ],
+        content,
+      });
+    }
+
+    function deferMetadata(): { resolve: () => void } {
+      let release: () => void = () => undefined;
+      mockElectronAPI.note.getMetadata.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () =>
+              resolve({
+                noteId: TEST_UUID_2,
+                sdId: 'test-sd',
+                title: 'Another Note',
+                folderId: '',
+                createdAt: Date.now(),
+                modifiedAt: Date.now(),
+                deleted: false,
+              });
+          })
+      );
+      return { resolve: () => release() };
+    }
+
+    function linkText(e: Editor): string | undefined {
+      return e.view.dom.querySelector('.inter-note-link')?.textContent ?? undefined;
+    }
+
+    it('updates a second editor that relied on the first editor fetching the title', async () => {
+      const metadata = deferMetadata();
+      const content = `<p>see [[${TEST_UUID_2}|stale]]</p>`;
+
+      // Editor A starts the fetch; editor B sees the pending cache entry and does not fetch.
+      const editorA = makeEditor(content);
+      editor = makeEditor(content);
+      expect(linkText(editor)).toContain('Loading...');
+
+      metadata.resolve();
+
+      await waitForCondition(() => linkText(editor)?.includes('Another Note') === true);
+      expect(linkText(editor)).toContain('Another Note');
+      editorA.destroy();
+    });
+
+    it('updates the surviving editor when the editor that started the fetch is destroyed (StrictMode remount)', async () => {
+      const metadata = deferMetadata();
+      const content = `<p>see [[${TEST_UUID_2}|stale]]</p>`;
+
+      const first = makeEditor(content);
+      first.destroy();
+      editor = makeEditor(content);
+
+      metadata.resolve();
+
+      await waitForCondition(() => linkText(editor)?.includes('Another Note') === true);
+      expect(linkText(editor)).toContain('Another Note');
+    });
+  });
 });

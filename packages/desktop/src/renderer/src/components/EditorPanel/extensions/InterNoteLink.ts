@@ -854,8 +854,10 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
         },
         view(view) {
           editorView = view;
+          liveViews.add(view);
           return {
             destroy() {
+              liveViews.delete(view);
               editorView = null;
             },
           };
@@ -1004,6 +1006,27 @@ type ViewSource = EditorView | null | (() => EditorView | null);
 
 function resolveView(source?: ViewSource): EditorView | null {
   return typeof source === 'function' ? source() : (source ?? null);
+}
+
+/**
+ * Live editor views using this extension. The title/heading caches are module-level and
+ * shared, so whichever view starts a fetch is not necessarily the one (or the only one)
+ * that needs re-rendering when it completes: other views see the pending cache entry and
+ * never fetch, and the initiating view may be destroyed (e.g. React StrictMode remount).
+ */
+const liveViews = new Set<EditorView>();
+
+function refreshLinkDecorations(viewSource?: ViewSource): void {
+  const targets = new Set<EditorView>(liveViews);
+  const initiator = resolveView(viewSource);
+  if (initiator) targets.add(initiator);
+  for (const view of targets) {
+    if (view.isDestroyed) continue;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tr = (view.state as any).tr;
+    tr.setMeta('forceDecoration', true);
+    view.dispatch(tr);
+  }
 }
 
 /**
@@ -1426,15 +1449,7 @@ async function fetchNoteTitle(noteId: string, viewSource?: ViewSource): Promise<
 
     // Trigger editor update to re-render with new title
     // Use metadata flag to force decoration regeneration
-    const editorView = resolveView(viewSource);
-    if (editorView) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const tr = (editorView.state as any).tr;
-
-      tr.setMeta('forceDecoration', true);
-
-      editorView.dispatch(tr);
-    }
+    refreshLinkDecorations(viewSource);
   } catch (error) {
     // Note not found in local DB — might be on an inaccessible SD (e.g. cross-SD move target).
     // Don't mark as broken: keep the link clickable so the user can attempt navigation.
@@ -1443,15 +1458,7 @@ async function fetchNoteTitle(noteId: string, viewSource?: ViewSource): Promise<
     brokenLinkCache.delete(noteId); // Keep clickable — note may be on another SD
 
     // Still trigger re-render to show error message
-    const editorView = resolveView(viewSource);
-    if (editorView) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const tr = (editorView.state as any).tr;
-
-      tr.setMeta('forceDecoration', true);
-
-      editorView.dispatch(tr);
-    }
+    refreshLinkDecorations(viewSource);
   }
 }
 
@@ -1484,15 +1491,7 @@ async function fetchHeadingText(
     }
 
     // Trigger editor update to re-render with heading text
-    const editorView = resolveView(viewSource);
-    if (editorView) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const tr = (editorView.state as any).tr;
-
-      tr.setMeta('forceDecoration', true);
-
-      editorView.dispatch(tr);
-    }
+    refreshLinkDecorations(viewSource);
   } catch (error) {
     console.error('[InterNoteLink] Failed to fetch heading text:', error);
     headingTextCache.set(cacheKey, null);
