@@ -36,7 +36,7 @@ import {
   AES_GCM_TAG_BYTES,
   CryptoError,
   type CryptoProvider,
-} from './crypto-provider';
+} from './crypto-provider.js';
 
 export const NCE1_MAGIC = new Uint8Array([0x4e, 0x43, 0x45, 0x31]); // "NCE1"
 export const NCE1_VERSION = 1;
