@@ -73,6 +73,16 @@
     },
     "./emojis/blob-emoji-manifest": {
       "default": "./src/emojis/data/blob-emoji/manifest.json"
+    },
+    "./crypto": {
+      "types": "./dist/esm/crypto/crypto-provider.d.ts",
+      "require": "./dist/cjs/crypto/crypto-provider.js",
+      "import": "./dist/esm/crypto/crypto-provider.js"
+    },
+    "./crypto/node": {
+      "types": "./dist/esm/crypto/node-crypto-provider.d.ts",
+      "require": "./dist/cjs/crypto/node-crypto-provider.js",
+      "import": "./dist/esm/crypto/node-crypto-provider.js"
     }
   },
   "scripts": {
@@ -121,6 +131,7 @@
     "emojibase": "^17.0.0",
     "fractional-indexing": "^4.0.0",
     "fzstd": "^0.1.1",
+    "hash-wasm": "^4.12.0",
     "js-yaml": "4.3.2",
     "katex": "^0.19.0",
     "lib0": "^0.2.117",
