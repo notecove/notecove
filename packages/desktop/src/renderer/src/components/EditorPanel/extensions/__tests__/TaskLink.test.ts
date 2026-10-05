@@ -327,6 +327,42 @@ describe('TaskLink Extension', () => {
       // Should have called task.get with the full taskId
       expect(mockElectronAPI.task.get).toHaveBeenCalledWith(TASK_ID_1);
     });
+
+    it('should leave the loading state when the task is in the initial content', async () => {
+      // The plugin computes its first decorations before the view exists, so the
+      // fetch result must still trigger a re-render once it arrives.
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
+      });
+
+      await waitForCondition(() => editor.view.dom.querySelector('.task-link-loading') === null);
+
+      const widget = editor.view.dom.querySelector('.task-link');
+      expect(widget).not.toBeNull();
+      expect(widget?.classList.contains('task-link-loading')).toBe(false);
+    });
+
+    it('should not throw when the editor is destroyed before the fetch resolves', async () => {
+      let resolveTask: (task: typeof TEST_TASK) => void = () => undefined;
+      mockElectronAPI.task.get.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveTask = resolve;
+          })
+      );
+
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
+      });
+      editor.destroy();
+
+      resolveTask(TEST_TASK);
+      await flushPromises();
+      // Reaching here without an unhandled error is the assertion
+      expect(mockElectronAPI.task.get).toHaveBeenCalledWith(TASK_ID_1);
+    });
   });
 });
 

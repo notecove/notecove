@@ -166,7 +166,10 @@ export function findTaskLinkStartingAt(
 /**
  * Find all task links in the document and create decorations for them
  */
-function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): DecorationSet {
+function findAndDecorateTaskLinks(
+  doc: PMNode,
+  getEditorView?: () => EditorView | null
+): DecorationSet {
   const decorations: Decoration[] = [];
   const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
 
@@ -193,7 +196,7 @@ function findAndDecorateTaskLinks(doc: PMNode, editorView?: EditorView | null): 
       // Check if we need to fetch task data
       if (!taskCache.has(taskId) && !brokenTaskCache.has(taskId) && !pendingFetches.has(taskId)) {
         loadingCache.add(taskId);
-        void fetchTaskData(taskId, editorView);
+        void fetchTaskData(taskId, getEditorView);
       }
 
       // Capture values for use in widget factory
@@ -386,7 +389,10 @@ async function fetchNearMissSuggestion(nearMissId: string): Promise<void> {
 /**
  * Fetch task data from the API and cache it
  */
-async function fetchTaskData(taskId: string, editorView?: EditorView | null): Promise<void> {
+async function fetchTaskData(
+  taskId: string,
+  getEditorView?: () => EditorView | null
+): Promise<void> {
   // Avoid duplicate fetches
   if (pendingFetches.has(taskId)) {
     return;
@@ -411,6 +417,7 @@ async function fetchTaskData(taskId: string, editorView?: EditorView | null): Pr
     loadingCache.delete(taskId);
 
     // Trigger editor update to re-render with task data
+    const editorView = getEditorView?.();
     if (editorView && !editorView.isDestroyed) {
       const tr = editorView.state.tr;
       tr.setMeta('forceTaskLinkDecoration', true);
@@ -422,6 +429,7 @@ async function fetchTaskData(taskId: string, editorView?: EditorView | null): Pr
     loadingCache.delete(taskId);
 
     // Still trigger re-render to show error state
+    const editorView = getEditorView?.();
     if (editorView && !editorView.isDestroyed) {
       const tr = editorView.state.tr;
       tr.setMeta('forceTaskLinkDecoration', true);
@@ -623,6 +631,9 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
   addProseMirrorPlugins() {
     // Store a reference to the editor view for triggering re-renders
     let editorView: EditorView | null = null;
+    // Fetches complete asynchronously, possibly before the view exists (initial state is
+    // computed before view() runs), so they look the view up when they finish.
+    const getEditorView = (): EditorView | null => editorView;
 
     // Cleanup functions for subscriptions
     let cleanupUpdated: (() => void) | null = null;
@@ -635,12 +646,12 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
         key: new PluginKey('taskLink'),
         state: {
           init(_, { doc }) {
-            return findAndDecorateTaskLinks(doc, editorView);
+            return findAndDecorateTaskLinks(doc, getEditorView);
           },
           apply(transaction, oldState) {
             // forceTaskLinkDecoration is used when task cache updates
             if (transaction.getMeta('forceTaskLinkDecoration')) {
-              return findAndDecorateTaskLinks(transaction.doc, editorView);
+              return findAndDecorateTaskLinks(transaction.doc, getEditorView);
             }
 
             // No document change - just return old state
@@ -649,7 +660,7 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
             }
 
             // Full recalculation on document changes
-            return findAndDecorateTaskLinks(transaction.doc, editorView);
+            return findAndDecorateTaskLinks(transaction.doc, getEditorView);
           },
         },
         view(view) {

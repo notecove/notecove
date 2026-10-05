@@ -817,6 +817,10 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
 
     // Store a reference to the editor view for triggering re-renders
     let editorView: EditorView | null = null;
+    // Title/heading fetches can resolve before OR after the view exists (the plugin's
+    // initial state is computed before view() runs), so they take a getter and look the
+    // view up when the fetch completes.
+    const getEditorView = (): EditorView | null => editorView;
     // Track click timeout to prevent single-click action when double-clicking
     let clickTimeout: NodeJS.Timeout | null = null;
 
@@ -826,12 +830,12 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
         key: new PluginKey('interNoteLink'),
         state: {
           init(_, { doc }) {
-            return findAndDecorateLinks(doc, editorView, getCurrentNoteId);
+            return findAndDecorateLinks(doc, getEditorView, getCurrentNoteId);
           },
           apply(transaction, oldState) {
             // forceDecoration is used when title cache updates
             if (transaction.getMeta('forceDecoration')) {
-              return findAndDecorateLinks(transaction.doc, editorView, getCurrentNoteId);
+              return findAndDecorateLinks(transaction.doc, getEditorView, getCurrentNoteId);
             }
 
             // No document change - just return old state
@@ -845,7 +849,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
             // weren't properly removed, causing visual duplication when typing
             // near task items with links.
             // Full recalculation is reliable and fast enough for typical note sizes.
-            return findAndDecorateLinks(transaction.doc, editorView, getCurrentNoteId);
+            return findAndDecorateLinks(transaction.doc, getEditorView, getCurrentNoteId);
           },
         },
         view(view) {
@@ -992,6 +996,17 @@ export function resetDecorationRegenerationCount(): void {
 }
 
 /**
+ * A view, or a getter for one. Title/heading fetches complete asynchronously and may
+ * outlive the moment decorations were computed, so the plugin passes a getter that is
+ * evaluated when the fetch finishes (the view doesn't exist yet during initial state).
+ */
+type ViewSource = EditorView | null | (() => EditorView | null);
+
+function resolveView(source?: ViewSource): EditorView | null {
+  return typeof source === 'function' ? source() : (source ?? null);
+}
+
+/**
  * Find all inter-note links in the document and create decorations for them
  * This function needs to:
  * 1. Find [[note-id]] patterns
@@ -1000,7 +1015,7 @@ export function resetDecorationRegenerationCount(): void {
  */
 function findAndDecorateLinks(
   doc: PMNode,
-  editorView?: EditorView | null,
+  editorView?: ViewSource,
   getCurrentNoteId?: () => string | null
 ): DecorationSet {
   decorationRegenerationCount++;
@@ -1022,7 +1037,7 @@ function findLinksInRange(
   doc: PMNode,
   rangeFrom: number,
   rangeTo: number,
-  editorView?: EditorView | null,
+  editorView?: ViewSource,
   getCurrentNoteId?: () => string | null
 ): Decoration[] {
   const decorations: Decoration[] = [];
@@ -1395,7 +1410,7 @@ async function fetchNearMissNoteSuggestion(nearMissId: string): Promise<void> {
 /**
  * Fetch note title from database and cache it
  */
-async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): Promise<void> {
+async function fetchNoteTitle(noteId: string, viewSource?: ViewSource): Promise<void> {
   try {
     // Fetch note metadata by ID (efficient, works for any number of notes)
     const metadata = await window.electronAPI.note.getMetadata(noteId);
@@ -1411,6 +1426,7 @@ async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): P
 
     // Trigger editor update to re-render with new title
     // Use metadata flag to force decoration regeneration
+    const editorView = resolveView(viewSource);
     if (editorView) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tr = (editorView.state as any).tr;
@@ -1427,6 +1443,7 @@ async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): P
     brokenLinkCache.delete(noteId); // Keep clickable — note may be on another SD
 
     // Still trigger re-render to show error message
+    const editorView = resolveView(viewSource);
     if (editorView) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tr = (editorView.state as any).tr;
@@ -1444,7 +1461,7 @@ async function fetchNoteTitle(noteId: string, editorView?: EditorView | null): P
 async function fetchHeadingText(
   noteId: string,
   headingId: string,
-  editorView?: EditorView | null
+  viewSource?: ViewSource
 ): Promise<void> {
   const cacheKey = `${noteId}:${headingId}`;
 
@@ -1467,6 +1484,7 @@ async function fetchHeadingText(
     }
 
     // Trigger editor update to re-render with heading text
+    const editorView = resolveView(viewSource);
     if (editorView) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tr = (editorView.state as any).tr;

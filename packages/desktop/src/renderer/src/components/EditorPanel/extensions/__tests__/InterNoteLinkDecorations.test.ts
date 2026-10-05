@@ -362,4 +362,31 @@ describe('InterNoteLink Decoration Management', () => {
       expect(widget!.getAttribute('data-note-id')).toBe(NEAR_MISS_NOTE_ID);
     });
   });
+
+  describe('title resolution for uncached notes', () => {
+    it('replaces "Loading..." with the fetched title when the note is in the initial content', async () => {
+      // Not prefetched (e.g. outside the autocomplete prefetch's result limit), so the
+      // title must come from the async getMetadata fallback and trigger a re-render.
+      editor = new Editor({
+        extensions: [
+          StarterKit,
+          InterNoteLink.configure({
+            suggestion: { items: async () => [] },
+          }),
+        ],
+        content: `<p>see [[${TEST_UUID_2}|stale title]]</p>`,
+      });
+
+      await waitForCondition(
+        () =>
+          editor.view.dom
+            .querySelector('.inter-note-link')
+            ?.textContent?.includes('Another Note') === true
+      );
+
+      const widget = editor.view.dom.querySelector('.inter-note-link');
+      expect(widget?.textContent).toContain('Another Note');
+      expect(widget?.textContent).not.toContain('Loading...');
+    });
+  });
 });
