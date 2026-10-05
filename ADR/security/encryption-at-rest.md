@@ -1,19 +1,242 @@
 ---
 status: active
-date: 2026-04-21
-tags: [security, encryption, nonce, storage, crdt, aes-gcm, blake3]
+date: 2026-10-03
+tags: [security, encryption, aes-gcm, hkdf, argon2id, nce1, key-slots, storage, crdt]
 ---
 
-# Encryption at Rest — Nonce Safety Audit
+# Encryption at Rest
 
-This ADR documents the write-pattern audit conducted before implementing encryption at rest.
-It establishes which file types are safe under the planned nonce scheme, which require
-mitigations, and what those mitigations must be. Implementors **must** read this before
-touching any file encryption code.
+An encrypted Storage Directory (SD) stores every content file as ciphertext, so a cloud sync
+provider (Google Drive, Dropbox, iCloud, OneDrive) cannot read notes, tasks or media.
+Implementors **must** read this before touching file I/O in an encrypted SD, the key files,
+or SD conversion.
+
+Source: GitHub issue notecove/notecove#26. The earlier design (derived nonces) is kept at the
+end as historical context, with the reason it was rejected.
 
 ---
 
-## Nonce Scheme
+## Threat Model
+
+- **Defended against:** the cloud provider (and anyone with read access to the synced
+  directory) reading content. Also a stolen copy of the synced directory without the
+  passphrase.
+- **Not defended against:** an attacker on a running, unlocked machine; a malicious cloud
+  provider that _modifies_ files (tampering is detected per frame by GCM, but deletion,
+  truncation at a frame boundary and rollback to an older file version are not prevented);
+  anyone who already unlocked the SD (see Key Slots, "Changing the passphrase").
+- **Visible to the provider (accepted):** filenames and directory structure (including item
+  IDs, profile and instance IDs, timestamps), file sizes (ciphertext size, plus per-frame
+  overhead), modification times, and the `SD_ID`, `SD_VERSION`, `keys/` and `MIGRATED_TO` files.
+- **Not encrypted (local state):** the SQLite database, thumbnail cache, and temporary
+  decrypted files handed to external consumers (see Plaintext Hand-off). Enabling encryption
+  shows a warning that the local database is not encrypted. Database encryption (SQLCipher)
+  is a separate follow-up.
+
+---
+
+## Format: NCE1
+
+Every encrypted file has a header followed by frames.
+
+_Initial layout; the exact byte layout is finalised with the codec (plan step 1.3) and this section is updated then._
+
+```
+header: magic "NCE1" | version u8 | keyId (16 bytes) | salt (32 random bytes)
+frame:  len u32le | nonce (12 random bytes) | ciphertext | tag (16 bytes)
+```
+
+- `fileKey = HKDF-SHA256(contentKey, salt, info = "notecove-nce1-file")`. A fresh random salt
+  per file means no two files share a key.
+- Cipher: AES-256-GCM. The nonce is **random per frame**, drawn from a CSPRNG and stored in the
+  frame.
+- Frame boundaries: logs get one frame per append; blobs (snapshots, media, small files) use
+  64 KiB frames, so large media supports ranged reads without decrypting the whole file.
+- A torn final frame (short read or failed tag) is dropped on read, the same as a torn record in
+  a plaintext log.
+- `keyId` names which content key encrypted the file, so keys can rotate (#27) without
+  re-encrypting everything at once.
+
+### Why random nonces and per-file keys
+
+The original design derived the nonce from `(filename, offset)` and so had to prove that no
+`(filename, offset)` pair is ever written twice (the audit below). That is fragile: it makes
+the crypto layer's safety depend on every writer on every platform never overwriting a path,
+including after a crash. With a random 96-bit nonce under a per-file key, a rewrite at the same
+path is a fresh file key and fresh nonces, so atomic temp+rename, in-place rewrites and
+crash-retry are all safe. The cost is 28 bytes per frame (12 nonce + 16 tag, tag being common
+to any AEAD) plus 53 bytes per file (header).
+
+The random nonce also stays necessary after the torn-tail fixes (Phase 0). Rotating to a new
+file after a torn tail keeps _plaintext_ offsets honest; it does not make nonce reuse
+impossible, because the encrypting adapter only sees `appendFile` and cannot know a frame index
+without re-reading the file, and torn-tail detection cannot be perfect (a crash can leave a
+complete but garbage frame; cloud sync can deliver partial or duplicate files).
+
+### Libraries
+
+Native crypto only: Node `crypto` on desktop and CLIs, CryptoKit on iOS. Argon2id uses
+`hash-wasm` (WASM), which must be listed in the electron-builder ASAR allowlist, or the
+packaged app fails while dev, Jest and e2e pass. All access goes through a `CryptoProvider`
+interface in `packages/shared`.
+
+---
+
+## Logical Offsets
+
+The encrypting `FileSystemAdapter` presents **plaintext** offsets and sizes to everything above
+it. `stat().size` is the logical size, `readFile(path, {offset})` is a logical offset, and
+`appendFile` returns logical positions. Consequences:
+
+- Vector clocks (`file`, `offset`), `sequence_state.current_offset`, activity watermarks and
+  DB caches are unchanged and mean the same thing on plaintext and encrypted SDs.
+- Conversion between plaintext and encrypted SDs, and cross-SD moves, are **logical copies**
+  (read plaintext through one adapter, write through the other), never byte copies.
+- The adapter keeps an incremental per-path decrypt cache, because a frame per append would
+  otherwise make "read the whole activity log every poll" and "stat = logical size" O(frames).
+
+---
+
+## Key Model
+
+One key set per SD, in `{SD}/keys/`:
+
+| File                 | Written                  | Contents                                                                    |
+| -------------------- | ------------------------ | --------------------------------------------------------------------------- |
+| `keys/KEYINFO`       | once, at SD creation     | `keyId`, KDF identifiers, creation time. Never rewritten.                   |
+| `keys/{slotId}.slot` | once per slot, immutable | The content key wrapped by a key-encryption key (KEK) for one unlock method |
+
+`keyId` and `slotId` are 26-character Crockford base32 IDs (`uuid-encoding.ts`).
+
+- **Slot kinds:** `passphrase` (KEK = Argon2id of the passphrase; parameters stored in the slot)
+  and `recovery` (KEK from a generated recovery key shown once at creation, which the user must
+  acknowledge). #27 extends this with per-user slots and rotation via a new `keyId`.
+- **Why files, not one mutable key file:** every file is written exactly once by one instance,
+  so concurrent writers and slow cloud replication cannot corrupt the key set.
+- **Unlocking:** try each slot until one unwraps. "Keys not yet synced" (no slot visible yet) and
+  an unknown `keyId` are retryable states, not errors.
+
+### Adding, changing and removing slots
+
+- **Add:** write a new `{slotId}.slot`.
+- **Change passphrase:** add a new passphrase slot, then delete the old one by its slotId.
+  Concurrent changes on two devices leave two slots, never zero.
+- **Removal rules** (enforced in `SdKeyMaterial`): delete only the named slotIds; never delete
+  the last passphrase slot; never delete the recovery slot automatically; a missing file counts
+  as success.
+- **Tenet:** removal deletes a file written by another instance. This is the third whole-file
+  deletion permitted by the single-writer tenet (with snapshot cleanup and hard delete); see
+  `storage/Storage_Implementation_Tenets.md`, Implementation Details item 7.
+- **Changing the passphrase does not revoke anyone who already unlocked the SD.** They hold the
+  content key. Revocation means re-encrypting to a new SD (new content key, new `SD_ID`). The UI
+  and website docs say so.
+
+---
+
+## Local Unlock and Locking
+
+- Each desktop profile stores an SD's unlock secret locally in one of two modes:
+  **passwordless** (the content key is cached via Electron `safeStorage`) or **local password**
+  (a password chosen independently of the SD passphrase, entered at startup/unlock).
+- Where no OS keyring exists (Linux without a secret service, `basic_text` backend), password
+  mode is forced.
+- Lock and auto-lock (Settings → Security, default off) apply to password-mode SDs only. Locking
+  drops the key from memory and tears down the SD's storage activity; a locked SD is skipped at
+  startup and by sync (it is never treated as "caught up").
+- The key source is an interface so a headless daemon can supply keys; it treats an SD it can't
+  unlock as locked.
+
+---
+
+## SD_VERSION 2
+
+Encrypted SDs write `SD_VERSION` = `2`, so clients that predate encryption refuse the SD instead
+of reading ciphertext as corrupt data. iOS shows a friendly refusal message and never writes
+into an encrypted SD; full iOS support is a follow-up.
+
+### Plaintext allowlist
+
+`SD_ID`, `SD_VERSION`, `keys/KEYINFO`, `keys/*.slot` and `MIGRATED_TO` are plaintext; everything
+else is NCE1. `SD_ID` is written with temp+rename and is write-once.
+
+---
+
+## Converting an SD
+
+Encrypting or decrypting an existing SD **copies it to a new directory with a new `SD_ID`**.
+The user then switches profiles to the copy. Old clients are locked out of an encrypted copy by
+`SD_VERSION` 2. The converter (`SdTranscoder`, in `packages/shared`) refuses SDs that still
+contain legacy `.yjson` files, whose flag-byte protocol would collide with NCE1.
+
+### MIGRATED_TO protocol
+
+1. Write `MIGRATED_TO` (naming the target `SD_ID` and location) into the **old** SD. This freezes
+   other writers: an instance that sees it stops writing, goes read-only with a banner, and tells
+   the user to attach the new copy.
+2. Copy logically, through adapters for each side.
+3. Verify (Y.Doc equality per item).
+4. Finalise. The old SD can then be deleted (with a warning, because it is the only plaintext
+   copy / the only copy usable by old clients).
+
+Crash points between steps are recoverable: `MIGRATED_TO` present with no complete copy means
+the user can restart the copy or remove the file.
+
+### Cross-SD moves
+
+A note or task moved between SDs is a logical transcode through the two adapters. The
+encrypted→plaintext direction requires explicit user confirmation (UI, and a CLI flag), because
+it removes protection. The `moved/` mapping file contains the target SD and ID, so it is
+encrypted.
+
+---
+
+## Plaintext Hand-off to External Consumers
+
+Some consumers need real files or ranged HTTP: the system opener for attachments, thumbnails,
+and the `nc-video` protocol handler. For these, a `DecryptedTempService` writes plaintext to a
+temp location with a defined lifecycle (cleaned on lock, quit and startup), and `nc-video`
+streams ranges from the decrypting adapter directly. This is a known local plaintext exposure
+and is covered in the warning popup text.
+
+---
+
+## Tooling
+
+- `notecove sd status | unlock | lock`. These are not CRDT-mutating, so they are excluded from
+  the CLI endpoint-sync registry.
+- admin-cli: `sd-keyinfo`, `decrypt-cat` (pipe into `dump-crdtlog` / `dump-snapshot`),
+  `sd-encrypt`, `sd-decrypt`, and every read/write command is key-aware.
+- The storage inspector and binary parser understand the NCE1 layer.
+- Testing: a no-plaintext SD scanner (crdt-inspection) runs after e2e scenarios and is reusable
+  as a Jest helper; existing storage suites are parameterised over the encrypting adapter.
+
+---
+
+## Implementation Invariants
+
+1. Every desktop read/write of SD files goes through the single `getSdFileSystem()` factory
+   adapter; a lint rule forbids constructing raw adapters elsewhere.
+2. Nonces are random per frame; file keys are per file. Never derive a nonce.
+3. Offsets above the adapter are logical. Never leak ciphertext offsets.
+4. Key slot files are write-once; removal follows the rules above.
+5. Never write plaintext content into an SD whose `SD_VERSION` is 2.
+6. No test or tool may claim an SD is "caught up" because it is locked.
+
+---
+
+# Historical: Nonce Safety Audit (superseded design)
+
+> **Superseded.** Everything below documents the earlier plan, where the nonce was
+> `BLAKE3(filename || offset)[0:12]` under one content key shared by the whole SD. It was
+> rejected: its safety depended on proving that no `(filename, offset)` was ever rewritten, and a
+> single missed write path (in-place patch, compaction rename, profile presence updates) is a
+> catastrophic nonce reuse. NCE1 uses random nonces and per-file keys, so none of the
+> "unsafe" verdicts below constrain it. The audit is kept because it is an accurate inventory of
+> how each file type is written, and it explains why derived nonces were abandoned. Legacy
+> `.snapshot` and `.yjson` files are still not supported in encrypted SDs, for a different
+> reason: the transcoder refuses SDs that contain them.
+
+### Nonce Scheme (historical)
 
 Each encrypted record uses **AES-256-GCM** with a nonce derived from the file's position in
 the SD:
@@ -32,7 +255,7 @@ of their plaintexts, breaking confidentiality.
 
 ---
 
-## The Invariant
+### The Invariant
 
 > **The same `(filename, offset)` pair must never be used for two different plaintexts under
 > the same CK.**
@@ -53,9 +276,9 @@ requires explicit analysis.
 
 ---
 
-## File-by-File Analysis
+### File-by-File Analysis
 
-### CRDT Log Files (`.crdtlog`)
+#### CRDT Log Files (`.crdtlog`)
 
 **Path**: `{SD}/{type}/{s1}/{s2}/{itemId}/logs/{profileId}.{instanceId}.{timestamp}.crdtlog`
 
@@ -70,7 +293,7 @@ requires explicit analysis.
 
 ---
 
-### Compressed CRDT Logs (`.crdtlog.zst`)
+#### Compressed CRDT Logs (`.crdtlog.zst`)
 
 **Path**: `{SD}/{type}/{s1}/{s2}/{itemId}/logs/{profileId}.{instanceId}.{timestamp}.crdtlog.zst`
 
@@ -85,7 +308,7 @@ requires explicit analysis.
 
 ---
 
-### Snapshot Files (`.snapshot.zst`)
+#### Snapshot Files (`.snapshot.zst`)
 
 **Path**: `{SD}/{type}/{s1}/{s2}/{itemId}/snapshots/{profileId}.{instanceId}.{timestamp}.snapshot.zst`
 
@@ -98,7 +321,7 @@ requires explicit analysis.
 
 ---
 
-### Legacy Uncompressed Snapshots (`.snapshot`) — PROHIBITED
+#### Legacy Uncompressed Snapshots (`.snapshot`) — PROHIBITED
 
 **Path**: `{SD}/{type}/{s1}/{s2}/{itemId}/snapshots/{instanceId}_{timestamp}.snapshot`
 
@@ -123,7 +346,7 @@ temporarily unencrypted.
 
 ---
 
-### Activity Log Files (`.log`)
+#### Activity Log Files (`.log`)
 
 **Path**: `{SD}/activity/{profileId}.{instanceId}.{timestamp}.log`
 
@@ -160,7 +383,7 @@ compaction.
 
 ---
 
-### Deletion Log Files (`.log`)
+#### Deletion Log Files (`.log`)
 
 **Path**: `{SD}/deleted/{profileId}.{instanceId}.{timestamp}.log`
 
@@ -170,7 +393,7 @@ compaction.
 
 ---
 
-### Attachment Files
+#### Attachment Files
 
 **Path**: `{SD}/{type}/{s1}/{s2}/{itemId}/media/{attachmentId}.{ext}`
 and `{SD}/{type}/{s1}/{s2}/{itemId}/media/{attachmentId}.meta.json`
@@ -182,7 +405,7 @@ base32 ID; the filename is unique per attachment and never reused.
 
 ---
 
-### SD_ID
+#### SD_ID
 
 **Path**: `{SD}/SD_ID`
 
@@ -207,7 +430,7 @@ could produce a nonce collision.
 
 ---
 
-### SD_VERSION
+#### SD_VERSION
 
 **Path**: `{SD}/SD_VERSION`
 
@@ -218,7 +441,7 @@ operation (schema migrations produce a new SD or use a separate migration lock m
 
 ---
 
-### Migration Lock (`.migration-lock`)
+#### Migration Lock (`.migration-lock`)
 
 **Path**: `{SD}/.migration-lock`
 
@@ -229,7 +452,7 @@ completion. Single write per migration, file does not persist.
 
 ---
 
-### Profile Presence Files (`profiles/*.json`) — NOT YET IMPLEMENTED
+#### Profile Presence Files (`profiles/*.json`) — NOT YET IMPLEMENTED
 
 **Path**: `{SD}/profiles/{profileId}.json`
 
@@ -256,7 +479,7 @@ must use one of the following patterns:
 
 ---
 
-### Key Files (`keys/{profileId}.key`)
+#### Key Files (`keys/{profileId}.key`)
 
 **Path**: `{SD}/keys/{profileId}.key`
 
@@ -272,7 +495,7 @@ recommended for atomicity) is a correctness concern, not a nonce concern.
 
 ---
 
-## Summary Table
+### Summary Table
 
 | File / Path                   | Write Pattern                   | Nonce Safe? | Notes                                           |
 | ----------------------------- | ------------------------------- | ----------- | ----------------------------------------------- |
@@ -293,7 +516,7 @@ recommended for atomicity) is a correctness concern, not a nonce concern.
 
 ---
 
-## Implementation Checklist
+### Implementation Checklist
 
 Before enabling encryption on any SD, verify:
 

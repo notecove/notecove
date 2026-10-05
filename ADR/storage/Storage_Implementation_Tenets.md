@@ -119,7 +119,10 @@ This exception applies **only at creation time**. For any subsequent mutation on
 4. Snapshots should be named similarly to activity logs and crdt logs as
 5. `{path_to_thing}/snapshots/{profile_id}.{instance_id}.{timestamp}.snapshot.zst` (zstd-compressed). Readers must also accept the legacy uncompressed extension `.snapshot` for backward compatibility with files written before compression was introduced.
 6. Snapshot files should be written not infrequently. But also should not have too many. We want things like document history to be reasonably fast but with the notion that document history needs tend to decay in time, so we'd want more recent snapshots and fewer older snapshots.
-7. Snapshots are the only case on shared data where another profile/instance may delete another profile/instance's file in the interest of recency and keeping towards the goal of more recent snapshots and fewer older ones.
+7. No instance ever writes to another profile/instance's file (no append, rewrite or truncate). Deleting a whole file that another instance wrote is permitted in exactly three cases:
+   1. **Snapshot cleanup** — in the interest of recency, keeping more recent snapshots and fewer older ones (deterministic algorithm, below).
+   2. **Hard delete** of an item directory (see the deletion section).
+   3. **Key-slot removal** — an explicit user action removing `keys/{slotId}.slot` from an encrypted SD (see `security/encryption-at-rest.md`). Only the named slotIds are deleted, the last passphrase slot is never deleted, the recovery slot is never deleted automatically, and a missing file counts as success.
 
 ### Snapshot Cleanup Algorithm (Exponential Decay)
 
@@ -130,7 +133,7 @@ Snapshots should be retained with exponential decay - more recent snapshots are 
 - One snapshot per month for the past 12 months
 - One snapshot per year beyond that
 
-**Critical requirement:** Since this is an exception to the single-writer rule (any instance may delete any snapshot), the cleanup algorithm MUST be **deterministic**. Given the same set of snapshot files, all instances must independently select the same files for deletion. This prevents race conditions where different instances delete different files.
+**Critical requirement:** Since this is an exception to the single-writer rule (any instance may delete any snapshot; see item 7 for the other whole-file-deletion cases), the cleanup algorithm MUST be **deterministic**. Given the same set of snapshot files, all instances must independently select the same files for deletion. This prevents race conditions where different instances delete different files.
 
 Implementation approach:
 

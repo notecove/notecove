@@ -78,11 +78,11 @@ ADR/
 
 ### Security
 
-| Document                                                  | Description                                                                                                                             | Status     | Tags                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------- |
-| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision | Active     | security, electron, fuses, hardening, cli                     |
-| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system (REMOVED on desktop in v1.0.3 — historical reference; iOS retains its own EntitlementService)                | Superseded | security, entitlements, licensing, jwt, ed25519, desktop, ios |
-| [encryption-at-rest.md](./security/encryption-at-rest.md) | Nonce safety audit for AES-256-GCM encryption: file-by-file write-pattern analysis, invariant, and per-file constraints/mitigations     | Active     | security, encryption, nonce, aes-gcm, blake3, storage, crdt   |
+| Document                                                  | Description                                                                                                                                                                                 | Status     | Tags                                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------- |
+| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision                                                     | Active     | security, electron, fuses, hardening, cli                                     |
+| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system (REMOVED on desktop in v1.0.3 — historical reference; iOS retains its own EntitlementService)                                                                    | Superseded | security, entitlements, licensing, jwt, ed25519, desktop, ios                 |
+| [encryption-at-rest.md](./security/encryption-at-rest.md) | Encryption at rest: threat model, NCE1 frame format (random nonces, per-file HKDF keys), logical offsets, key slots, locking, SD_VERSION 2, SD conversion (historical nonce audit appended) | Active     | security, encryption, nce1, aes-gcm, hkdf, argon2id, key-slots, storage, crdt |
 
 ### Debugging
 
@@ -96,39 +96,39 @@ ADR/
 
 Use this table to find relevant ADRs for any work. When in doubt, use an Explore subagent to search the ADR directory.
 
-| You are working on...                                                                              | Read these ADRs                                                                                            |
-| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Storage, CRDT, or sync logic                                                                       | `storage/Storage_Implementation_Tenets.md`, `storage/format-design.md`, `storage/yjs-sync-architecture.md` |
-| Adding or modifying a write path (create/update/delete)                                            | `storage/Storage_Implementation_Tenets.md` (write invariant), `storage/object-creation-lifecycle.md`       |
-| Adding a new syncable entity type                                                                  | `testing/sync-test-guardrails.md` (mandatory 10-step checklist)                                            |
-| Data flow / UI-reads-from-DB pattern                                                               | `architecture/data-flow.md`                                                                                |
-| Active SD concept or sync-layer SD selection                                                       | `architecture/data-flow.md` ("Active SD Is a UI Concern" section)                                          |
-| Cross-SD move or copy operations                                                                   | `architecture/cross-sd-move-state-machine.md`                                                              |
-| Moving CRDT files between Storage Directories                                                      | `architecture/cross-sd-migration-protocol.md`                                                              |
-| IPC / Electron main↔renderer communication                                                         | `integration/ipc-protocol.md`                                                                              |
-| CLI↔Desktop communication or instance discovery                                                    | `integration/cli-ipc-architecture.md`                                                                      |
-| Event system, SSE stream, or EventBus                                                              | `integration/event-system.md`                                                                              |
-| Adding a `broadcastToAll` or `emitLocalEvent` call                                                 | `integration/event-naming-convention.md`                                                                   |
-| Adding or changing a CLI `--json` output shape or a `--fields`-style flag                          | `integration/cli-json-output-conventions.md`                                                               |
-| Database schema or iOS/Desktop migrations                                                          | `architecture/ios-desktop-schema-alignment.md`                                                             |
-| Emoji shortcodes or autocomplete                                                                   | `architecture/emoji-system.md`                                                                             |
-| Task CRDT structure or task metadata fields                                                        | `storage/task-crdt-structure.md`                                                                           |
-| Sync startup behavior or staleness detection                                                       | `storage/startup-sync-strategy.md`, `storage/activity-log-consumption.md`                                  |
-| Incremental sync or state vectors                                                                  | `storage/incremental-sync-pattern.md`                                                                      |
-| MPC/peer transport, peer-to-peer sync, or `peer_pending_updates` table                             | `storage/peer-received-updates.md`                                                                         |
-| Debugging data corruption or CRDT issues                                                           | `debugging/README.md`                                                                                      |
-| Testing strategy for a new feature                                                                 | `testing/README.md` (strategy catalog)                                                                     |
-| Adding a new mutating CLI endpoint                                                                 | `testing/cli-endpoint-sync-coverage.md` (registry, startup check, cross-machine test)                      |
-| Adding, renaming, or removing a core CRDT/replication test                                         | `testing/critical-test-protection.md` (update catalog; understand skip detection scope)                    |
-| Temporal analytics / hot-cold CLI queries                                                          | `integration/temporal-insight-engine.md`                                                                   |
-| Activity Log feature (EventLogSink, EventLogRepository, ActivityLogModal, `notecove activity` CLI) | `integration/activity-log.md` — **read before touching any EventLog\* class or `event_log` table**         |
-| Website, SEO, agent-legibility, or llms.txt/JSON-LD/semantic HTML changes                          | `architecture/agent-legibility.md`                                                                         |
-| Headless Electron daemon, SSH sync link, `notecove link`, `notecove serve --install-headless`      | `architecture/headless-disconnected-mode.md`                                                               |
-| UI-only changes                                                                                    | None required (unless they affect IPC calls)                                                               |
-| Simple isolated bug fixes                                                                          | None required                                                                                              |
-| Electron security configuration or fuse hardening                                                  | `security/electron-hardening.md`                                                                           |
-| License/entitlement system or feature gating (DESKTOP REMOVED in v1.0.3; iOS retained — see below) | `security/entitlements.md` (superseded for desktop; still active for iOS)                                  |
-| Encryption at rest, nonce scheme, or any file write path in an encrypted SD                        | `security/encryption-at-rest.md`                                                                           |
+| You are working on...                                                                                       | Read these ADRs                                                                                            |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Storage, CRDT, or sync logic                                                                                | `storage/Storage_Implementation_Tenets.md`, `storage/format-design.md`, `storage/yjs-sync-architecture.md` |
+| Adding or modifying a write path (create/update/delete)                                                     | `storage/Storage_Implementation_Tenets.md` (write invariant), `storage/object-creation-lifecycle.md`       |
+| Adding a new syncable entity type                                                                           | `testing/sync-test-guardrails.md` (mandatory 10-step checklist)                                            |
+| Data flow / UI-reads-from-DB pattern                                                                        | `architecture/data-flow.md`                                                                                |
+| Active SD concept or sync-layer SD selection                                                                | `architecture/data-flow.md` ("Active SD Is a UI Concern" section)                                          |
+| Cross-SD move or copy operations                                                                            | `architecture/cross-sd-move-state-machine.md`                                                              |
+| Moving CRDT files between Storage Directories                                                               | `architecture/cross-sd-migration-protocol.md`                                                              |
+| IPC / Electron main↔renderer communication                                                                  | `integration/ipc-protocol.md`                                                                              |
+| CLI↔Desktop communication or instance discovery                                                             | `integration/cli-ipc-architecture.md`                                                                      |
+| Event system, SSE stream, or EventBus                                                                       | `integration/event-system.md`                                                                              |
+| Adding a `broadcastToAll` or `emitLocalEvent` call                                                          | `integration/event-naming-convention.md`                                                                   |
+| Adding or changing a CLI `--json` output shape or a `--fields`-style flag                                   | `integration/cli-json-output-conventions.md`                                                               |
+| Database schema or iOS/Desktop migrations                                                                   | `architecture/ios-desktop-schema-alignment.md`                                                             |
+| Emoji shortcodes or autocomplete                                                                            | `architecture/emoji-system.md`                                                                             |
+| Task CRDT structure or task metadata fields                                                                 | `storage/task-crdt-structure.md`                                                                           |
+| Sync startup behavior or staleness detection                                                                | `storage/startup-sync-strategy.md`, `storage/activity-log-consumption.md`                                  |
+| Incremental sync or state vectors                                                                           | `storage/incremental-sync-pattern.md`                                                                      |
+| MPC/peer transport, peer-to-peer sync, or `peer_pending_updates` table                                      | `storage/peer-received-updates.md`                                                                         |
+| Debugging data corruption or CRDT issues                                                                    | `debugging/README.md`                                                                                      |
+| Testing strategy for a new feature                                                                          | `testing/README.md` (strategy catalog)                                                                     |
+| Adding a new mutating CLI endpoint                                                                          | `testing/cli-endpoint-sync-coverage.md` (registry, startup check, cross-machine test)                      |
+| Adding, renaming, or removing a core CRDT/replication test                                                  | `testing/critical-test-protection.md` (update catalog; understand skip detection scope)                    |
+| Temporal analytics / hot-cold CLI queries                                                                   | `integration/temporal-insight-engine.md`                                                                   |
+| Activity Log feature (EventLogSink, EventLogRepository, ActivityLogModal, `notecove activity` CLI)          | `integration/activity-log.md` — **read before touching any EventLog\* class or `event_log` table**         |
+| Website, SEO, agent-legibility, or llms.txt/JSON-LD/semantic HTML changes                                   | `architecture/agent-legibility.md`                                                                         |
+| Headless Electron daemon, SSH sync link, `notecove link`, `notecove serve --install-headless`               | `architecture/headless-disconnected-mode.md`                                                               |
+| UI-only changes                                                                                             | None required (unless they affect IPC calls)                                                               |
+| Simple isolated bug fixes                                                                                   | None required                                                                                              |
+| Electron security configuration or fuse hardening                                                           | `security/electron-hardening.md`                                                                           |
+| License/entitlement system or feature gating (DESKTOP REMOVED in v1.0.3; iOS retained — see below)          | `security/entitlements.md` (superseded for desktop; still active for iOS)                                  |
+| Encryption at rest, NCE1 format, key slots/unlock, SD conversion, or any file write path in an encrypted SD | `security/encryption-at-rest.md`                                                                           |
 
 ### For Human Developers
 
@@ -181,6 +181,7 @@ When creating a new ADR:
 - 2026-05-14: Added `architecture/agent-legibility.md` (website machine-readability for LLMs/AI agents: llms.txt, JSON-LD, semantic HTML, sitemap)
 - 2026-05-01: Added `storage/peer-received-updates.md` (peer-received updates pattern: MPC holding area in `peer_pending_updates` DB, schema, cleanup mechanism, write invariant exception)
 - 2026-04-28: Superseded `security/entitlements.md` for desktop — license-key/entitlement system removed in v1.0.3, BibTeX now available to all desktop users; iOS retains its own EntitlementService
+- 2026-10-03: Rewrote `security/encryption-at-rest.md` (NCE1 format with random nonces and per-file keys, logical offsets, key slots, locking, SD_VERSION 2, SD conversion; the old nonce audit is kept as historical context). `storage/Storage_Implementation_Tenets.md` item 7 now lists the three permitted whole-file deletions (snapshot cleanup, hard delete, key-slot removal)
 - 2026-04-21: Added `security/encryption-at-rest.md` (nonce safety audit: file-by-file write-pattern analysis, invariant, per-file constraints/mitigations)
 - 2026-04-21: Added `testing/critical-test-protection.md` (three-layer CI enforcement: critical test catalog, skip detection, per-file coverage thresholds for CRDT/replication tests)
 - 2026-04-17: Added `integration/activity-log.md` (Activity Log feature: EventLogSink, EventLogRepository, retention, UI modal, CLI surface; naming disambiguation)

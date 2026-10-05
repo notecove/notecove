@@ -31,7 +31,7 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 ```
 {SD_ROOT}/
 ├── SD_ID                           # UUID identifying this storage directory
-├── SD_VERSION                      # Format version (currently "1")
+├── SD_VERSION                      # Format version ("1"; "2" for encrypted SDs, see below)
 ├── profiles/
 │   └── {profileId}.json            # Profile presence announcement
 ├── notes/
@@ -412,6 +412,21 @@ note|a1b2c3d4e5f6g7h8j9k0m1n2p3q4|1702234567890|{"macbook-abc123":{"sequence":42
 #### Vector Clock Conflict Resolution
 
 See `ADR/storage/Storage_Implementation_Tenets.md` for the full deletion conflict resolution algorithm, including the decision tree for concurrent delete-vs-update scenarios.
+
+---
+
+## Encrypted Storage Directories (SD_VERSION 2)
+
+An SD whose `SD_VERSION` is `2` is encrypted at rest. Every file except `SD_ID`, `SD_VERSION`,
+`keys/KEYINFO`, `keys/{slotId}.slot` and `MIGRATED_TO` is wrapped in the NCE1 frame format
+(per-file HKDF key, random per-frame nonce, AES-256-GCM). The formats described in this document
+(crdtlog, snapshot, activity log, deletion log, media) describe the **logical (plaintext)
+content**, unchanged: offsets, sizes, vector clocks and watermarks are all logical, and NCE1 is
+applied and removed below the storage layer by the encrypting file system adapter.
+
+The activity log is plain text only on `SD_VERSION` 1 SDs; on version 2 SDs it is encrypted like
+everything else. See `security/encryption-at-rest.md` for the format, key model and conversion
+protocol.
 
 ---
 
