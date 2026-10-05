@@ -6,6 +6,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { Box, Skeleton, Typography, IconButton, Tooltip } from '@mui/material';
+import { formatNoteIdLinkSyntax } from '@notecove/shared';
 import {
   ArrowBack as ArrowBackIcon,
   ArrowForward as ArrowForwardIcon,
@@ -14,6 +15,8 @@ import {
   PushPin as PushPinIcon,
   PushPinOutlined as PushPinOutlinedIcon,
   Toc as TocIcon,
+  ContentCopy as ContentCopyIcon,
+  Link as LinkIcon,
 } from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { IS_MINIMAL_WINDOW, IS_POOLED_WINDOW } from '../../hooks/useWindowMode';
@@ -155,6 +158,23 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
       cleanupPinned();
     };
   }, [noteId]);
+
+  const handleCopy = useCallback((text: string, what: string) => {
+    navigator.clipboard.writeText(text).catch((err: unknown) => {
+      console.error(`[NoteBreadcrumb] Failed to copy ${what}:`, err);
+    });
+  }, []);
+
+  const handleCopyNoteId = useCallback(() => {
+    if (!noteId) return;
+    handleCopy(noteId, 'note ID');
+  }, [noteId, handleCopy]);
+
+  // Bare [[noteId|title]] form (not the [[N:..]] alias)
+  const handleCopyNoteLink = useCallback(() => {
+    if (!noteId) return;
+    handleCopy(formatNoteIdLinkSyntax(noteId, noteTitle || 'Untitled'), 'note link');
+  }, [noteId, noteTitle, handleCopy]);
 
   const handleTogglePin = useCallback(() => {
     if (!noteId) return;
@@ -390,6 +410,18 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
 
       {/* Spacer */}
       <Box sx={{ flex: 1 }} />
+
+      {/* Copy note ID / link */}
+      <Tooltip title="Copy note ID">
+        <IconButton size="small" onClick={handleCopyNoteId} aria-label="Copy note ID">
+          <ContentCopyIcon sx={{ fontSize: 16 }} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip title="Copy note link">
+        <IconButton size="small" onClick={handleCopyNoteLink} aria-label="Copy note link">
+          <LinkIcon sx={{ fontSize: 16 }} />
+        </IconButton>
+      </Tooltip>
 
       {/* Pin toggle */}
       <Tooltip title={pinned ? 'Unpin note' : 'Pin note'}>

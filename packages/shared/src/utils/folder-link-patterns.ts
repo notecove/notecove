@@ -13,6 +13,8 @@
  * The path after the pipe is a snapshot at insertion time, used as fallback for deleted folders.
  */
 
+import { sanitizeLinkTitle } from './link-title.js';
+
 /**
  * Parsed folder link components
  */
@@ -88,7 +90,7 @@ export function isFolderLink(str: string): boolean {
  * @returns Formatted folder link string, e.g., "[[F:folderId|path]]"
  */
 export function formatFolderLinkSyntax(folderId: string, path: string): string {
-  return `[[F:${folderId}|${path}]]`;
+  return `[[F:${folderId}|${sanitizeLinkTitle(path)}]]`;
 }
 
 /**

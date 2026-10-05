@@ -9,6 +9,7 @@
  */
 
 import { useState, useCallback, type MouseEvent } from 'react';
+import { formatFolderLinkSyntax } from '@notecove/shared';
 import type { FolderData, StorageDirectory } from '../FolderTreeUtils';
 
 interface RenameDialogState {
@@ -65,6 +66,8 @@ interface UseFolderContextMenuReturn {
 
   // Copy folder id
   handleCopyFolderId: () => Promise<void>;
+  // Copy folder link ([[F:id|path]])
+  handleCopyFolderLink: () => Promise<void>;
 }
 
 const initialRenameDialog: RenameDialogState = {
@@ -244,6 +247,16 @@ export function useFolderContextMenu({
     await navigator.clipboard.writeText(folderId);
   }, [contextMenu, handleCloseContextMenu]);
 
+  // Copy folder link ([[F:id|SD / Parent / Folder]]) to clipboard
+  const handleCopyFolderLink = useCallback(async (): Promise<void> => {
+    if (!contextMenu) return;
+    const { folderId } = contextMenu;
+    handleCloseContextMenu();
+    const folder = await window.electronAPI.link.getFolderById(folderId);
+    if (!folder) return;
+    await navigator.clipboard.writeText(formatFolderLinkSyntax(folder.id, folder.path));
+  }, [contextMenu, handleCloseContextMenu]);
+
   return {
     // Context menu
     contextMenu,
@@ -268,5 +281,6 @@ export function useFolderContextMenu({
 
     // Copy folder id
     handleCopyFolderId,
+    handleCopyFolderLink,
   };
 }

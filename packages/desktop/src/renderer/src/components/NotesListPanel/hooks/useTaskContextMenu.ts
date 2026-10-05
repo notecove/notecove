@@ -4,6 +4,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { formatTaskLinkSyntax } from '@notecove/shared';
 import type { TaskCache } from '../../../types/electron';
 
 interface SimpleFolderGroup {
@@ -348,6 +349,15 @@ export function useTaskContextMenu({
     await navigator.clipboard.writeText(task.slug.short);
   }, [taskContextMenu, tasks, handleTaskContextMenuClose]);
 
+  // Copy task link ([[T:taskId|title]]) to clipboard
+  const handleCopyTaskLink = useCallback(async () => {
+    if (!taskContextMenu) return;
+    const task = tasks.find((t) => t.id === taskContextMenu.taskId);
+    if (!task) return;
+    handleTaskContextMenuClose();
+    await navigator.clipboard.writeText(formatTaskLinkSyntax(task.id, task.title || 'Untitled'));
+  }, [taskContextMenu, tasks, handleTaskContextMenuClose]);
+
   return {
     // Context menu state
     taskContextMenu,
@@ -360,6 +370,8 @@ export function useTaskContextMenu({
 
     // Copy task slug
     handleCopyTaskSlug,
+    // Copy task link
+    handleCopyTaskLink,
 
     // Pin toggle
     handleTogglePinFromMenu,

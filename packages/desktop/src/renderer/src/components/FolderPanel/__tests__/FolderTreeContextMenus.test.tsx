@@ -1,7 +1,7 @@
 /**
  * FolderTreeContextMenus Tests
  *
- * Tests for "Copy Folder ID" menu item in FolderContextMenu.
+ * Tests for "Copy Folder ID" and "Copy Folder Link" menu items in FolderContextMenu.
  */
 
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -22,6 +22,7 @@ describe('FolderContextMenu', () => {
     onMoveToTopLevel: noop,
     onDelete: noop,
     onCopyId: noop,
+    onCopyLink: noop,
   };
 
   it('shows "Copy Folder ID"', () => {
@@ -34,5 +35,12 @@ describe('FolderContextMenu', () => {
     render(<FolderContextMenu {...baseProps} onCopyId={onCopyId} />);
     fireEvent.click(screen.getByText('Copy Folder ID'));
     expect(onCopyId).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onCopyLink when "Copy Folder Link" is clicked', () => {
+    const onCopyLink = jest.fn();
+    render(<FolderContextMenu {...baseProps} onCopyLink={onCopyLink} />);
+    fireEvent.click(screen.getByText('Copy Folder Link'));
+    expect(onCopyLink).toHaveBeenCalledTimes(1);
   });
 });

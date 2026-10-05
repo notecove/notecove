@@ -4,6 +4,7 @@
 
 export * from './tag-extractor.js';
 export * from './link-extractor.js';
+export * from './link-title.js';
 export * from './resolve-links.js';
 export * from './web-link-utils.js';
 export * from './uuid-encoding.js';

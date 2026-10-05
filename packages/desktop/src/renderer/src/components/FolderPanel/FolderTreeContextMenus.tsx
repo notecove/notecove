@@ -20,6 +20,7 @@ interface FolderContextMenuProps {
   onMoveToTopLevel: () => void;
   onDelete: () => void;
   onCopyId: () => void;
+  onCopyLink: () => void;
 }
 
 export const FolderContextMenu: FC<FolderContextMenuProps> = ({
@@ -30,6 +31,7 @@ export const FolderContextMenu: FC<FolderContextMenuProps> = ({
   onMoveToTopLevel,
   onDelete,
   onCopyId,
+  onCopyLink,
 }) => {
   return (
     <Menu open={open} onClose={onClose} anchorEl={anchorEl}>
@@ -37,6 +39,7 @@ export const FolderContextMenu: FC<FolderContextMenuProps> = ({
       <MenuItem onClick={onMoveToTopLevel}>Move to Top Level</MenuItem>
       <MenuItem onClick={onDelete}>Delete</MenuItem>
       <MenuItem onClick={onCopyId}>Copy Folder ID</MenuItem>
+      <MenuItem onClick={onCopyLink}>Copy Folder Link</MenuItem>
     </Menu>
   );
 };

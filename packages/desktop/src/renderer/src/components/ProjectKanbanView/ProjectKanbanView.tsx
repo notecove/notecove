@@ -136,6 +136,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     handleOpenInNewWindowFromTaskMenu,
     handleDuplicateTaskFromMenu,
     handleCopyTaskSlug,
+    handleCopyTaskLink,
     taskDeleteDialogOpen,
     handleDeleteTaskFromMenu,
     handleConfirmTaskDelete,
@@ -747,6 +748,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         onDelete={handleDeleteTaskFromMenu}
         onOpenInNewWindow={handleOpenInNewWindowFromTaskMenu}
         onCopySlug={() => void handleCopyTaskSlug()}
+        onCopyLink={() => void handleCopyTaskLink()}
         onFocusSubtree={() => {
           if (taskContextMenu?.taskId) {
             setFocusTaskId(taskContextMenu.taskId);

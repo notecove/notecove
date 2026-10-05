@@ -34,6 +34,7 @@ interface NoteContextMenuProps {
   onOpenInNewWindow: () => void;
   onOpenInNewTab?: () => void;
   onCopyId: () => void;
+  onCopyLink: () => void;
 }
 
 export const NoteContextMenu: FC<NoteContextMenuProps> = ({
@@ -55,6 +56,7 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
   onOpenInNewWindow,
   onOpenInNewTab,
   onCopyId,
+  onCopyLink,
 }) => {
   if (!open) return null;
 
@@ -103,6 +105,7 @@ export const NoteContextMenu: FC<NoteContextMenuProps> = ({
               : 'Open in new window'}
           </MenuItem>
           {selectedCount === 0 && <MenuItem onClick={onCopyId}>Copy Note ID</MenuItem>}
+          {selectedCount === 0 && <MenuItem onClick={onCopyLink}>Copy Note Link</MenuItem>}
         </>
       )}
     </Menu>
@@ -128,6 +131,7 @@ interface TaskContextMenuProps {
   onOpenInNewWindow: () => void;
   onOpenInNewTab?: () => void;
   onCopySlug: () => void;
+  onCopyLink: () => void;
   /** When provided, renders a "Focus on subtree" item in the menu */
   onFocusSubtree?: () => void;
 }
@@ -147,6 +151,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
   onOpenInNewWindow,
   onOpenInNewTab,
   onCopySlug,
+  onCopyLink,
   onFocusSubtree,
 }) => {
   if (!open) return null;
@@ -188,6 +193,7 @@ export const TaskContextMenu: FC<TaskContextMenuProps> = ({
         {selectedCount > 0 ? `Open ${selectedCount} tasks in new windows` : 'Open in new window'}
       </MenuItem>
       {selectedCount === 0 && <MenuItem onClick={onCopySlug}>Copy Task ID</MenuItem>}
+      {selectedCount === 0 && <MenuItem onClick={onCopyLink}>Copy Task Link</MenuItem>}
       {onFocusSubtree && selectedCount === 0 && (
         <MenuItem onClick={onFocusSubtree}>Focus on subtree</MenuItem>
       )}

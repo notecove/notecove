@@ -1,5 +1,5 @@
 /**
- * Tests for useFolderContextMenu hook — handleCopyFolderId.
+ * Tests for useFolderContextMenu hook — handleCopyFolderId and handleCopyFolderLink.
  */
 
 import { renderHook, act } from '@testing-library/react';
@@ -22,6 +22,15 @@ beforeAll(() => {
       rename: jest.fn().mockResolvedValue(undefined),
       delete: jest.fn().mockResolvedValue(undefined),
       move: jest.fn().mockResolvedValue(undefined),
+    },
+    link: {
+      getFolderById: jest.fn().mockResolvedValue({
+        id: 'folder-1',
+        name: 'Folder folder-1',
+        path: 'SD 1 / Parent / Folder folder-1',
+        sdId: 'sd-1',
+        sdName: 'SD 1',
+      }),
     },
   });
 });
@@ -99,6 +108,47 @@ describe('useFolderContextMenu', () => {
 
       await act(async () => {
         await result.current.handleCopyFolderId();
+      });
+
+      expect(mockWriteText).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('handleCopyFolderLink', () => {
+    it('copies [[F:id|full path]] to clipboard', async () => {
+      const { result } = renderHook(() => useFolderContextMenu(defaultHookArgs));
+
+      act(() => {
+        result.current.handleContextMenu(makeMouseEvent(), 'folder-1');
+      });
+
+      await act(async () => {
+        await result.current.handleCopyFolderLink();
+      });
+
+      expect(mockWriteText).toHaveBeenCalledWith('[[F:folder-1|SD 1 / Parent / Folder folder-1]]');
+      expect(result.current.contextMenu).toBeNull();
+    });
+
+    it('does nothing when no context menu is open', async () => {
+      const { result } = renderHook(() => useFolderContextMenu(defaultHookArgs));
+
+      await act(async () => {
+        await result.current.handleCopyFolderLink();
+      });
+
+      expect(mockWriteText).not.toHaveBeenCalled();
+    });
+
+    it('does not write to clipboard when the folder cannot be resolved', async () => {
+      (window.electronAPI.link.getFolderById as jest.Mock).mockResolvedValueOnce(null);
+      const { result } = renderHook(() => useFolderContextMenu(defaultHookArgs));
+
+      act(() => {
+        result.current.handleContextMenu(makeMouseEvent(), 'folder-1');
+      });
+      await act(async () => {
+        await result.current.handleCopyFolderLink();
       });
 
       expect(mockWriteText).not.toHaveBeenCalled();

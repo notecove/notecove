@@ -29,6 +29,7 @@ describe('NoteContextMenu', () => {
     onExport: noop,
     onOpenInNewWindow: noop,
     onCopyId: noop,
+    onCopyLink: noop,
   };
 
   it('shows "Open in new window" for a single note', () => {
@@ -74,6 +75,23 @@ describe('NoteContextMenu', () => {
     fireEvent.click(screen.getByText('Copy Note ID'));
     expect(onCopyId).toHaveBeenCalledTimes(1);
   });
+
+  it('calls onCopyLink when "Copy Note Link" is clicked', () => {
+    const onCopyLink = jest.fn();
+    render(<NoteContextMenu {...baseProps} selectedCount={0} onCopyLink={onCopyLink} />);
+    fireEvent.click(screen.getByText('Copy Note Link'));
+    expect(onCopyLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show "Copy Note Link" for multi-select', () => {
+    render(<NoteContextMenu {...baseProps} selectedCount={3} />);
+    expect(screen.queryByText('Copy Note Link')).not.toBeInTheDocument();
+  });
+
+  it('does not show "Copy Note Link" in recently-deleted folder', () => {
+    render(<NoteContextMenu {...baseProps} isRecentlyDeletedFolder={true} />);
+    expect(screen.queryByText('Copy Note Link')).not.toBeInTheDocument();
+  });
 });
 
 describe('TaskContextMenu', () => {
@@ -90,6 +108,7 @@ describe('TaskContextMenu', () => {
     onDelete: noop,
     onOpenInNewWindow: noop,
     onCopySlug: noop,
+    onCopyLink: noop,
   };
 
   it('shows "Open in new window" for a single task', () => {
@@ -146,5 +165,17 @@ describe('TaskContextMenu', () => {
     render(<TaskContextMenu {...baseProps} selectedCount={0} onCopySlug={onCopySlug} />);
     fireEvent.click(screen.getByText('Copy Task ID'));
     expect(onCopySlug).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onCopyLink when "Copy Task Link" is clicked', () => {
+    const onCopyLink = jest.fn();
+    render(<TaskContextMenu {...baseProps} selectedCount={0} onCopyLink={onCopyLink} />);
+    fireEvent.click(screen.getByText('Copy Task Link'));
+    expect(onCopyLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not show "Copy Task Link" for multi-select', () => {
+    render(<TaskContextMenu {...baseProps} selectedCount={3} />);
+    expect(screen.queryByText('Copy Task Link')).not.toBeInTheDocument();
   });
 });

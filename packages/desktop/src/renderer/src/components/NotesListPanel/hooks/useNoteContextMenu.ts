@@ -4,6 +4,7 @@
  */
 
 import { useState, useCallback, useRef } from 'react';
+import { formatNoteIdLinkSyntax } from '@notecove/shared';
 import type { Note } from '../NotesListPanelUtils';
 
 interface FolderInfo {
@@ -489,6 +490,15 @@ export function useNoteContextMenu({
     await navigator.clipboard.writeText(noteId);
   }, [contextMenu, handleContextMenuClose]);
 
+  // Copy note link to clipboard. Uses the bare [[noteId|title]] form (not the [[N:..]] alias).
+  const handleCopyNoteLink = useCallback(async () => {
+    if (!contextMenu) return;
+    const { noteId } = contextMenu;
+    const title = notes.find((n) => n.id === noteId)?.title || 'Untitled';
+    handleContextMenuClose();
+    await navigator.clipboard.writeText(formatNoteIdLinkSyntax(noteId, title));
+  }, [contextMenu, notes, handleContextMenuClose]);
+
   return {
     // Context menu state
     contextMenu,
@@ -546,5 +556,6 @@ export function useNoteContextMenu({
 
     // Copy note id
     handleCopyNoteId,
+    handleCopyNoteLink,
   };
 }

@@ -70,6 +70,13 @@ Object.defineProperty(window, 'electronAPI', {
   },
 });
 
+const mockClipboardWriteText = jest.fn().mockResolvedValue(undefined);
+Object.defineProperty(navigator, 'clipboard', {
+  value: { writeText: mockClipboardWriteText },
+  writable: true,
+  configurable: true,
+});
+
 // ---------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------
@@ -497,5 +504,44 @@ describe('NoteBreadcrumb — folder path live updates', () => {
     });
     unmount();
     expect(folderUpdatedCallbacks).toHaveLength(0);
+  });
+});
+
+describe('NoteBreadcrumb copy buttons', () => {
+  const props = {
+    noteId: 'note-abc',
+    noteSdId: 'sd-1',
+    noteFolderId: 'folder-1',
+    noteTitle: 'My Note',
+  };
+
+  it('copies the note ID when "Copy note ID" is clicked', async () => {
+    renderBreadcrumb(props);
+    fireEvent.click(screen.getByLabelText('Copy note ID'));
+    await waitFor(() => {
+      expect(mockClipboardWriteText).toHaveBeenCalledWith('note-abc');
+    });
+  });
+
+  it('copies [[noteId|title]] when "Copy note link" is clicked', async () => {
+    renderBreadcrumb(props);
+    fireEvent.click(screen.getByLabelText('Copy note link'));
+    await waitFor(() => {
+      expect(mockClipboardWriteText).toHaveBeenCalledWith('[[note-abc|My Note]]');
+    });
+  });
+
+  it('falls back to "Untitled" in the link when the note has no title', async () => {
+    renderBreadcrumb({ ...props, noteTitle: null });
+    fireEvent.click(screen.getByLabelText('Copy note link'));
+    await waitFor(() => {
+      expect(mockClipboardWriteText).toHaveBeenCalledWith('[[note-abc|Untitled]]');
+    });
+  });
+
+  it('does not render copy buttons when there is no note', () => {
+    renderBreadcrumb({ noteId: null });
+    expect(screen.queryByLabelText('Copy note ID')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Copy note link')).not.toBeInTheDocument();
   });
 });

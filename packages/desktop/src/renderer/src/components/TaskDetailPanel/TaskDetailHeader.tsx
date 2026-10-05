@@ -23,6 +23,8 @@ import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
+import LinkIcon from '@mui/icons-material/Link';
+import { formatTaskLinkSyntax } from '@notecove/shared';
 import CloseIcon from '@mui/icons-material/Close';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
@@ -64,6 +66,7 @@ export function TaskDetailHeader({
   onDismiss,
 }: TaskDetailHeaderProps) {
   const [showCopied, setShowCopied] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState('Slug copied to clipboard');
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [localTitle, setLocalTitle] = useState(task.title);
@@ -114,15 +117,28 @@ export function TaskDetailHeader({
     };
   }, []);
 
-  const handleCopySlug = () => {
+  const copyToClipboard = (text: string, message: string, what: string) => {
     void (async () => {
       try {
-        await window.electronAPI.clipboard.writeText(slug.short);
+        await window.electronAPI.clipboard.writeText(text);
+        setCopiedMessage(message);
         setShowCopied(true);
       } catch (err) {
-        console.error('[TaskDetailHeader] Failed to copy slug:', err);
+        console.error(`[TaskDetailHeader] Failed to copy ${what}:`, err);
       }
     })();
+  };
+
+  const handleCopySlug = () => {
+    copyToClipboard(slug.short, 'Slug copied to clipboard', 'slug');
+  };
+
+  const handleCopyLink = () => {
+    copyToClipboard(
+      formatTaskLinkSyntax(task.id, task.title || 'Untitled'),
+      'Link copied to clipboard',
+      'task link'
+    );
   };
 
   const handleTogglePin = () => {
@@ -185,6 +201,11 @@ export function TaskDetailHeader({
           <Tooltip title="Copy slug">
             <IconButton size="small" onClick={handleCopySlug} aria-label="Copy slug">
               <ContentCopyIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Copy task link">
+            <IconButton size="small" onClick={handleCopyLink} aria-label="Copy task link">
+              <LinkIcon fontSize="small" />
             </IconButton>
           </Tooltip>
           {task.contentPreview && (
@@ -326,7 +347,7 @@ export function TaskDetailHeader({
         onClose={() => {
           setShowCopied(false);
         }}
-        message="Slug copied to clipboard"
+        message={copiedMessage}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       />
 

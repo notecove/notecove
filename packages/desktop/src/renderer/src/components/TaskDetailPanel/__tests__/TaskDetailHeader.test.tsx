@@ -167,6 +167,26 @@ describe('TaskDetailHeader', () => {
     });
   });
 
+  it('copies task link to clipboard when copy link button clicked', async () => {
+    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+
+    fireEvent.click(screen.getByLabelText('Copy task link'));
+
+    await waitFor(() => {
+      expect(mockWriteText).toHaveBeenCalledWith(`[[T:${mockTask.id}|Test Task]]`);
+    });
+  });
+
+  it('shows snackbar after copying task link', async () => {
+    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+
+    fireEvent.click(screen.getByLabelText('Copy task link'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Link copied to clipboard')).toBeInTheDocument();
+    });
+  });
+
   it('renders without project', () => {
     render(<TaskDetailHeader task={mockTask} project={null} />);
 

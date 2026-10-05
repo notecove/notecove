@@ -357,4 +357,41 @@ describe('useTaskContextMenu', () => {
       expect(mockWriteText).not.toHaveBeenCalled();
     });
   });
+
+  describe('handleCopyTaskLink', () => {
+    function setup() {
+      return renderHook(() =>
+        useTaskContextMenu({
+          tasks,
+          setError,
+          selectedTaskIds: new Set<string>(),
+          setSelectedTaskIds,
+        })
+      );
+    }
+
+    it('copies [[T:taskId|title]] to clipboard and closes the menu', async () => {
+      const { result } = setup();
+
+      act(() => {
+        result.current.handleTaskContextMenu(makeMouseEvent(), 'task-2');
+      });
+      await act(async () => {
+        await result.current.handleCopyTaskLink();
+      });
+
+      expect(mockWriteText).toHaveBeenCalledWith('[[T:task-2|Task task-2]]');
+      expect(result.current.taskContextMenu).toBeNull();
+    });
+
+    it('does nothing when no context menu is open', async () => {
+      const { result } = setup();
+
+      await act(async () => {
+        await result.current.handleCopyTaskLink();
+      });
+
+      expect(mockWriteText).not.toHaveBeenCalled();
+    });
+  });
 });

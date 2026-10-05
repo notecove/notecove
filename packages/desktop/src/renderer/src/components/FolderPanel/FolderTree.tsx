@@ -318,6 +318,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
     handleDeleteCancel,
     handleMoveToTopLevel,
     handleCopyFolderId,
+    handleCopyFolderLink,
   } = useFolderContextMenu({
     folders,
     activeSdId,
@@ -827,6 +828,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
         onMoveToTopLevel={() => void handleMoveToTopLevel()}
         onDelete={() => void handleDeleteClick()}
         onCopyId={() => void handleCopyFolderId()}
+        onCopyLink={() => void handleCopyFolderLink()}
       />
 
       <TrashContextMenu

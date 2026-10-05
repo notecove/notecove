@@ -292,6 +292,7 @@ Each task gets a unique slug in the format `{PROJECT_PREFIX}-{NUMBER}`:
 - **Unique per project**: Numbers auto-increment
 - **Quick search**: Type slug to find task instantly
 - **Copy slug**: Share task references easily
+- **Copy task link**: Use the link button next to the slug in the task header, or right-click a task and choose "Copy Task Link", to copy a `[[T:id|title]]` link you can paste into any note
 - **Link from notes**: Reference tasks in note content (see [Task Links in Notes](#task-links-in-notes))
 
 ## Task Links in Notes

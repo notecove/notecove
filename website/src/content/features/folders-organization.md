@@ -53,6 +53,11 @@ Nest folders by:
 - Drag folders to reorder
 - Drop onto other folders to nest
 
+**Copy a link or ID (desktop):**
+
+- Right-click → "Copy Folder Link" copies a `[[F:id|path]]` link you can paste into any note
+- Right-click → "Copy Folder ID" copies just the folder ID
+
 ### Folder Operations
 
 **Expand/Collapse:**
@@ -249,6 +254,8 @@ Use `[[Note Title]]` syntax:
 - Autocomplete shows matching notes as you type
 - Select a note to insert the link
 - The link appears as a clickable chip in the editor
+
+**Copying a link to a note (desktop):** right-click a note and choose "Copy Note Link", or use the link button in the editor's breadcrumb bar (next to the copy-ID button), then paste the link into any other note.
 
 ### Linking to Headings
 

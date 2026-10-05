@@ -12,6 +12,7 @@
 
 import type { EntityId } from '../types.js';
 import { normalizeNoteId } from './id-utils.js';
+import { sanitizeLinkTitle } from './link-title.js';
 
 /**
  * ID pattern components (reused across regexes)
@@ -286,7 +287,18 @@ export function parseNoteLink(linkText: string): ParsedNoteLink | null {
  * @returns Formatted [[N:id|title]] string
  */
 export function formatNoteLinkSyntax(noteId: string, title: string): string {
-  return `[[N:${noteId}|${title}]]`;
+  return `[[N:${noteId}|${sanitizeLinkTitle(title)}]]`;
+}
+
+/**
+ * Format a note ID and title into the bare [[id|title]] syntax (the canonical
+ * inter-note link form; [[N:id|title]] is an alias for it)
+ * @param noteId The note ID
+ * @param title The display title
+ * @returns Formatted [[id|title]] string
+ */
+export function formatNoteIdLinkSyntax(noteId: string, title: string): string {
+  return `[[${noteId}|${sanitizeLinkTitle(title)}]]`;
 }
 
 /**

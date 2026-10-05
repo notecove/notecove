@@ -1,5 +1,5 @@
 /**
- * Tests for useNoteContextMenu hook — handleCopyNoteId.
+ * Tests for useNoteContextMenu hook — handleCopyNoteId and handleCopyNoteLink.
  */
 
 import { renderHook, act } from '@testing-library/react';
@@ -117,6 +117,48 @@ describe('useNoteContextMenu', () => {
 
       await act(async () => {
         await result.current.handleCopyNoteId();
+      });
+
+      expect(mockWriteText).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('handleCopyNoteLink', () => {
+    it('copies [[noteId|title]] to clipboard and closes the menu', async () => {
+      const { result } = renderHook(() => useNoteContextMenu(defaultHookArgs));
+
+      act(() => {
+        result.current.handleContextMenu(makeMouseEvent(), 'note-1');
+      });
+      await act(async () => {
+        await result.current.handleCopyNoteLink();
+      });
+
+      expect(mockWriteText).toHaveBeenCalledWith('[[note-1|Note note-1]]');
+      expect(result.current.contextMenu).toBeNull();
+    });
+
+    it('falls back to "Untitled" when the note has no title', async () => {
+      const untitled = [mockNote('note-3', { title: '' })];
+      const { result } = renderHook(() =>
+        useNoteContextMenu({ ...defaultHookArgs, notes: untitled })
+      );
+
+      act(() => {
+        result.current.handleContextMenu(makeMouseEvent(), 'note-3');
+      });
+      await act(async () => {
+        await result.current.handleCopyNoteLink();
+      });
+
+      expect(mockWriteText).toHaveBeenCalledWith('[[note-3|Untitled]]');
+    });
+
+    it('does nothing when no context menu is open', async () => {
+      const { result } = renderHook(() => useNoteContextMenu(defaultHookArgs));
+
+      await act(async () => {
+        await result.current.handleCopyNoteLink();
       });
 
       expect(mockWriteText).not.toHaveBeenCalled();

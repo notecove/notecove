@@ -13,6 +13,7 @@
  */
 
 import type { EntityId } from '../types.js';
+import { sanitizeLinkTitle } from './link-title.js';
 
 /**
  * Parsed task link components
@@ -94,7 +95,7 @@ export function isTaskLink(str: string): boolean {
  * @returns Formatted task link string, e.g., "[[T:taskId|Title]]"
  */
 export function formatTaskLinkSyntax(taskId: string, title: string): string {
-  return `[[T:${taskId}|${title}]]`;
+  return `[[T:${taskId}|${sanitizeLinkTitle(title)}]]`;
 }
 
 /**
