@@ -265,6 +265,16 @@ function openFrame(
   }
 }
 
+/** Decrypt one frame (as located by {@link scanFrames}) of an NCE1 file. */
+export function decryptFrame(
+  crypto: CryptoProvider,
+  fileKey: Uint8Array,
+  file: Uint8Array,
+  frame: FrameInfo
+): Uint8Array {
+  return openFrame(crypto, fileKey, file, file.subarray(0, HEADER_BYTES), frame);
+}
+
 export function decodeFile(
   crypto: CryptoProvider,
   fileKey: Uint8Array,
@@ -279,7 +289,8 @@ export function decodeFile(
   let logicalSize = scan.logicalSize;
 
   for (let i = 0; i < scan.frames.length; i++) {
-    const frame = scan.frames[i];
+    const frame = scan.frames.at(i);
+    if (!frame) break;
     try {
       parts.push(openFrame(crypto, fileKey, file, headerBytes, frame));
     } catch (e) {

@@ -10,6 +10,13 @@ export class MemoryFs implements FileSystemAdapter {
   readonly dirs = new Set<string>();
   /** Paths deleted locally, so a later sync can propagate the deletion */
   readonly tombstones = new Set<string>();
+  /** Per-file modification stamp, bumped on every write so same-size replacements are visible */
+  private readonly mtimes = new Map<string, number>();
+  private clock = 0;
+
+  private touch(path: string): void {
+    this.mtimes.set(path, ++this.clock);
+  }
 
   exists(path: string): Promise<boolean> {
     return Promise.resolve(this.files.has(path) || this.dirs.has(path));
@@ -33,6 +40,7 @@ export class MemoryFs implements FileSystemAdapter {
   writeFile(path: string, data: Uint8Array): Promise<void> {
     this.files.set(path, data.slice());
     this.tombstones.delete(path);
+    this.touch(path);
     return Promise.resolve();
   }
 
@@ -42,6 +50,7 @@ export class MemoryFs implements FileSystemAdapter {
     next.set(old, 0);
     next.set(data, old.length);
     this.files.set(path, next);
+    this.touch(path);
     return Promise.resolve();
   }
 
@@ -74,7 +83,7 @@ export class MemoryFs implements FileSystemAdapter {
   stat(path: string): Promise<FileStats> {
     const data = this.files.get(path);
     if (!data) return Promise.reject(enoent(path));
-    return Promise.resolve({ size: data.length, mtimeMs: 0, ctimeMs: 0 });
+    return Promise.resolve({ size: data.length, mtimeMs: this.mtimes.get(path) ?? 0, ctimeMs: 0 });
   }
 
   rename(oldPath: string, newPath: string): Promise<void> {
@@ -82,6 +91,7 @@ export class MemoryFs implements FileSystemAdapter {
     if (!data) return Promise.reject(enoent(oldPath));
     this.files.delete(oldPath);
     this.files.set(newPath, data);
+    this.touch(newPath);
     return Promise.resolve();
   }
 }
