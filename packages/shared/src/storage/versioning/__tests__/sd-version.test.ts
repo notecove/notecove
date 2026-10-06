@@ -15,7 +15,7 @@ import {
   removeMigrationLock,
   isMigrationLocked,
 } from '../sd-version.js';
-import { CURRENT_SD_VERSION } from '../types.js';
+import { CURRENT_SD_VERSION, ENCRYPTED_SD_VERSION } from '../types.js';
 import type { FileSystemAdapter } from '../../types.js';
 
 describe('SD Version Management', () => {
@@ -61,7 +61,7 @@ describe('SD Version Management', () => {
       expect(result).toEqual({
         compatible: false,
         reason: 'locked',
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
       expect(mockFs.exists).toHaveBeenCalledWith(`${sdPath}/.migration-lock`);
       expect(mockFs.readFile).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ describe('SD Version Management', () => {
         compatible: false,
         reason: 'too-new',
         sdVersion: 999,
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
     });
 
@@ -91,7 +91,7 @@ describe('SD Version Management', () => {
         compatible: false,
         reason: 'too-old',
         sdVersion: 0,
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
     });
 
@@ -105,7 +105,7 @@ describe('SD Version Management', () => {
         compatible: false,
         reason: 'too-old',
         sdVersion: 0,
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
     });
 
@@ -119,7 +119,7 @@ describe('SD Version Management', () => {
         compatible: false,
         reason: 'too-old',
         sdVersion: 0,
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
     });
 
@@ -133,7 +133,7 @@ describe('SD Version Management', () => {
         compatible: false,
         reason: 'too-old',
         sdVersion: 0,
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
     });
 
@@ -146,6 +146,61 @@ describe('SD Version Management', () => {
       expect(result).toEqual({
         compatible: true,
         version: 1,
+      });
+    });
+  });
+
+  describe('encrypted storage directories (SD_VERSION 2)', () => {
+    /** exists() answers per path: no migration lock, KEYINFO as given. */
+    function arrange(version: string, keyInfoPresent: boolean): void {
+      mockFs.exists.mockImplementation((path: string) =>
+        Promise.resolve(path === `${sdPath}/keys/KEYINFO` ? keyInfoPresent : false)
+      );
+      mockFs.readFile.mockResolvedValue(textEncoder.encode(version));
+    }
+
+    it('uses 1 for plain SDs and 2 for encrypted ones', () => {
+      expect(CURRENT_SD_VERSION).toBe(1);
+      expect(ENCRYPTED_SD_VERSION).toBe(2);
+    });
+
+    it('accepts version 2 once KEYINFO is present', async () => {
+      arrange('2\n', true);
+      expect(await checkSDVersion(sdPath, mockFs)).toEqual({ compatible: true, version: 2 });
+    });
+
+    it('reports waiting-for-keys for version 2 without KEYINFO (not yet synced)', async () => {
+      arrange('2\n', false);
+      expect(await checkSDVersion(sdPath, mockFs)).toEqual({
+        compatible: false,
+        reason: 'waiting-for-keys',
+        sdVersion: 2,
+        appVersion: ENCRYPTED_SD_VERSION,
+      });
+    });
+
+    it('does not require KEYINFO for version 1', async () => {
+      arrange('1\n', false);
+      expect(await checkSDVersion(sdPath, mockFs)).toEqual({ compatible: true, version: 1 });
+    });
+
+    it('refuses version 2 as too-new for a client that only supports version 1', async () => {
+      arrange('2\n', true);
+      expect(await checkSDVersion(sdPath, mockFs, { maxVersion: 1 })).toEqual({
+        compatible: false,
+        reason: 'too-new',
+        sdVersion: 2,
+        appVersion: 1,
+      });
+    });
+
+    it('still reports versions above the supported maximum as too-new', async () => {
+      arrange('3\n', true);
+      expect(await checkSDVersion(sdPath, mockFs)).toEqual({
+        compatible: false,
+        reason: 'too-new',
+        sdVersion: 3,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
     });
   });
@@ -249,7 +304,7 @@ describe('SD Version Management', () => {
         compatible: false,
         reason: 'too-old',
         sdVersion: 0,
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
 
       // 2. Create migration lock
@@ -297,7 +352,7 @@ describe('SD Version Management', () => {
       expect(result).toEqual({
         compatible: false,
         reason: 'locked',
-        appVersion: CURRENT_SD_VERSION,
+        appVersion: ENCRYPTED_SD_VERSION,
       });
     });
   });

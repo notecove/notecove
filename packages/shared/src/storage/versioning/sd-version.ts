@@ -6,7 +6,19 @@
  */
 
 import type { FileSystemAdapter } from '../types.js';
-import { CURRENT_SD_VERSION, VERSION_FILE, LOCK_FILE, type VersionCheckResult } from './types.js';
+import {
+  CURRENT_SD_VERSION,
+  ENCRYPTED_SD_VERSION,
+  KEYINFO_FILE,
+  VERSION_FILE,
+  LOCK_FILE,
+  type VersionCheckResult,
+} from './types.js';
+
+export interface CheckSDVersionOptions {
+  /** Highest SD version this client supports. Default: ENCRYPTED_SD_VERSION. */
+  maxVersion?: number;
+}
 
 /**
  * Text encoder/decoder for converting between strings and Uint8Array
@@ -15,12 +27,17 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
 /**
- * Check SD version and return compatibility status
+ * Check SD version and return compatibility status.
+ *
+ * Version 1 is a plain SD. Version 2 is encrypted and is accepted only once
+ * keys/KEYINFO is present; before it has synced the SD is 'waiting-for-keys'.
  */
 export async function checkSDVersion(
   sdPath: string,
-  fs: FileSystemAdapter
+  fs: FileSystemAdapter,
+  options: CheckSDVersionOptions = {}
 ): Promise<VersionCheckResult> {
+  const maxVersion = options.maxVersion ?? ENCRYPTED_SD_VERSION;
   const versionPath = fs.joinPath(sdPath, VERSION_FILE);
   const lockPath = fs.joinPath(sdPath, LOCK_FILE);
 
@@ -30,7 +47,7 @@ export async function checkSDVersion(
     return {
       compatible: false,
       reason: 'locked',
-      appVersion: CURRENT_SD_VERSION,
+      appVersion: maxVersion,
     };
   }
 
@@ -49,12 +66,12 @@ export async function checkSDVersion(
     sdVersion = 0;
   }
 
-  if (sdVersion > CURRENT_SD_VERSION) {
+  if (sdVersion > maxVersion) {
     return {
       compatible: false,
       reason: 'too-new',
       sdVersion,
-      appVersion: CURRENT_SD_VERSION,
+      appVersion: maxVersion,
     };
   }
 
@@ -63,7 +80,16 @@ export async function checkSDVersion(
       compatible: false,
       reason: 'too-old',
       sdVersion,
-      appVersion: CURRENT_SD_VERSION,
+      appVersion: maxVersion,
+    };
+  }
+
+  if (sdVersion === ENCRYPTED_SD_VERSION && !(await fs.exists(fs.joinPath(sdPath, KEYINFO_FILE)))) {
+    return {
+      compatible: false,
+      reason: 'waiting-for-keys',
+      sdVersion,
+      appVersion: maxVersion,
     };
   }
 

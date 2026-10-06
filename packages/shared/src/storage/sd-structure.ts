@@ -13,7 +13,7 @@ import type {
 } from './types.js';
 import type { EntityId } from '../types.js';
 import { getShardedPath } from '../utils/sharding.js';
-import { CURRENT_SD_VERSION, VERSION_FILE } from './versioning/types.js';
+import { CURRENT_SD_VERSION, ENCRYPTED_SD_VERSION, VERSION_FILE } from './versioning/types.js';
 
 /** Directory name for Smart Folders singleton CRDT storage */
 export const VIRTUAL_FOLDERS_DIR_NAME = 'virtual-folders';
@@ -113,7 +113,7 @@ export class SyncDirectoryStructure {
   /**
    * Initialize SD structure (create directories if needed)
    */
-  async initialize(): Promise<void> {
+  async initialize(options: { encrypted?: boolean } = {}): Promise<void> {
     const paths = this.getPaths();
 
     // Create root directories
@@ -130,7 +130,10 @@ export class SyncDirectoryStructure {
     // Write SD_VERSION file so health checks and version gating work
     const versionPath = this.fs.joinPath(paths.root, VERSION_FILE);
     const encoder = new TextEncoder();
-    await this.fs.writeFile(versionPath, encoder.encode(String(CURRENT_SD_VERSION)));
+    await this.fs.writeFile(
+      versionPath,
+      encoder.encode(String(options.encrypted ? ENCRYPTED_SD_VERSION : CURRENT_SD_VERSION))
+    );
 
     // Note: folders/ directory is created but subdirectories (folder-tree/, projects/)
     // are created on-demand when first used

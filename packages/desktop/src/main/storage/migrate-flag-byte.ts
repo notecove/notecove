@@ -223,6 +223,12 @@ Why This Is Needed:
     process.exit(1);
   }
 
+  if (versionCheck.reason === 'waiting-for-keys') {
+    console.error('\n❌ Error: SD is encrypted and its keys have not synced yet');
+    console.log('='.repeat(70) + '\n');
+    process.exit(1);
+  }
+
   if (versionCheck.reason === 'locked') {
     console.error('\n❌ Error: Migration is already in progress (lock file exists)');
     console.log('='.repeat(70) + '\n');

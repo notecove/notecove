@@ -189,6 +189,13 @@ describe('SyncDirectoryStructure', () => {
       const version = new TextDecoder().decode(versionData);
       expect(version).toBe('1');
     });
+
+    it('should write SD_VERSION 2 for an encrypted SD', async () => {
+      await sdStructure.initialize({ encrypted: true });
+
+      const version = new TextDecoder().decode(await fs.readFile('/test/sd/SD_VERSION'));
+      expect(version).toBe('2');
+    });
   });
 
   describe('initializeNote', () => {
