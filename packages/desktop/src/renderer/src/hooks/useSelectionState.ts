@@ -108,6 +108,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     canGoForward,
     isEmpty: historyIsEmpty,
     push: pushHistory,
+    reset: resetHistory,
     goBack: historyGoBack,
     goForward: historyGoForward,
   } = useNavigationHistory();
@@ -129,6 +130,25 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       pushHistory({ type: 'task', id: selectedTaskId });
     }
   }, [historyIsEmpty, selectedNoteId, selectedTaskId, pushHistory]);
+
+  // When window:configure (re)assigns the note/task after mount, start history fresh at that
+  // entry. This also discards a saved note that a pooled window restored before configure
+  // arrived (the restore effect races window:configure, and its result gets seeded as history[0]). Declared after the seed effect so a configure-driven change wins. The first run is
+  // skipped: on mount the seed effect already handles the URL-provided selection.
+  const isFirstConfigureRunRef = useRef(true);
+  useEffect(() => {
+    if (isFirstConfigureRunRef.current) {
+      isFirstConfigureRunRef.current = false;
+      return;
+    }
+    if (initialNoteId) {
+      resetHistory({ type: 'note', id: initialNoteId, headingId: initialHeadingId ?? undefined });
+    } else if (initialTaskId) {
+      resetHistory({ type: 'task', id: initialTaskId });
+    }
+    // Only react to the configured ids changing, not to heading-only updates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialNoteId, initialTaskId, resetHistory]);
 
   const goBack = useCallback(() => {
     const entry = historyGoBack();

@@ -35,6 +35,8 @@ export interface NavigationHistoryResult {
   isEmpty: boolean;
   /** Add an entry at the current position, clearing any forward entries. */
   push: (entry: NavigationEntry) => void;
+  /** Replace the entire stack with a single entry (e.g. when a window is re-configured). */
+  reset: (entry: NavigationEntry) => void;
   /** Move back one step. Returns the entry to navigate to, or null if at start. */
   goBack: () => NavigationEntry | null;
   /** Move forward one step. Returns the entry to navigate to, or null if at end. */
@@ -83,6 +85,15 @@ export function useNavigationHistory(): NavigationHistoryResult {
     [forceRender]
   );
 
+  const reset = useCallback(
+    (entry: NavigationEntry) => {
+      stackRef.current = [entry];
+      currentIndexRef.current = 0;
+      forceRender();
+    },
+    [forceRender]
+  );
+
   const goBack = useCallback((): NavigationEntry | null => {
     if (currentIndexRef.current <= 0) return null;
     currentIndexRef.current--;
@@ -103,5 +114,5 @@ export function useNavigationHistory(): NavigationHistoryResult {
   const canGoForward = currentIndexRef.current < stackRef.current.length - 1;
   const isEmpty = stackRef.current.length === 0;
 
-  return { canGoBack, canGoForward, isEmpty, push, goBack, goForward };
+  return { canGoBack, canGoForward, isEmpty, push, reset, goBack, goForward };
 }

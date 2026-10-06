@@ -281,4 +281,52 @@ describe('useNavigationHistory', () => {
 
     expect(entry).toEqual({ type: 'note', id: 'note-1' });
   });
+
+  describe('reset', () => {
+    it('replaces the whole stack with a single entry', () => {
+      const { result } = renderHook(() => useNavigationHistory());
+
+      act(() => {
+        result.current.push({ type: 'note', id: 'stale-1' });
+        result.current.push({ type: 'note', id: 'stale-2' });
+        result.current.reset({ type: 'note', id: 'fresh' });
+      });
+
+      expect(result.current.isEmpty).toBe(false);
+      expect(result.current.canGoBack).toBe(false);
+      expect(result.current.canGoForward).toBe(false);
+    });
+
+    it('discards forward entries', () => {
+      const { result } = renderHook(() => useNavigationHistory());
+
+      act(() => {
+        result.current.push({ type: 'note', id: 'a' });
+        result.current.push({ type: 'note', id: 'b' });
+        result.current.goBack();
+        result.current.reset({ type: 'note', id: 'c' });
+      });
+
+      expect(result.current.canGoForward).toBe(false);
+      expect(result.current.canGoBack).toBe(false);
+    });
+
+    it('allows pushing after reset and going back to the reset entry', () => {
+      const { result } = renderHook(() => useNavigationHistory());
+
+      act(() => {
+        result.current.push({ type: 'note', id: 'stale' });
+        result.current.reset({ type: 'note', id: 'fresh' });
+        result.current.push({ type: 'task', id: 'task-1' });
+      });
+
+      let entry: NavigationEntry | null = null;
+      act(() => {
+        entry = result.current.goBack();
+      });
+
+      expect(entry).toEqual({ type: 'note', id: 'fresh' });
+      expect(result.current.canGoBack).toBe(false);
+    });
+  });
 });
