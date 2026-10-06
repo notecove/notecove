@@ -23,7 +23,7 @@ import type { CRDTManager } from './crdt';
 import type { SqliteDatabase } from './database';
 import type { SDWatcherManager } from './sd-watcher-manager';
 import type { ProfilePresenceManager } from './profile-presence-manager';
-import type { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import type { FileSystemAdapter } from '@notecove/shared';
 import { safeBroadcast } from './safe-broadcast';
 import type { ConfigManager } from './config/manager';
 import { detectCloudSync, createDefaultDeps } from './cloud-sync-detector';
@@ -44,7 +44,7 @@ interface SDInitDeps {
   storageManager: AppendLogManager;
   crdtManager: CRDTManager;
   sdWatcherManager: SDWatcherManager;
-  fsAdapter: NodeFileSystemAdapter;
+  fsAdapter: FileSystemAdapter;
   profileId: string;
   instanceId: string;
   currentSDType: SDType;

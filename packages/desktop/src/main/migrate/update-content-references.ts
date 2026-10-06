@@ -19,7 +19,7 @@ import { getShardedPath } from '@notecove/shared';
 import { NoteDoc, LogReader, writeLogHeader, writeLogRecord } from '@notecove/shared';
 import { MigrationLog } from './log';
 import { loadMediaHashMapping } from './map-media-hash';
-import { NodeFileSystemAdapter } from './node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 import type { IdMigrationMap } from './types';
 import * as Y from 'yjs';
 
@@ -69,7 +69,7 @@ export async function updateContentReferences(
 
     await log.logStart('update-media-reference', 'all-notes', { sdPath });
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Load media hash mapping
     const mediaMapping = await loadMediaHashMapping(sdPath);
@@ -329,7 +329,7 @@ export async function verifyContentReferences(
   const warnings: string[] = [];
 
   try {
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Load media hash mapping
     const mediaMapping = await loadMediaHashMapping(sdPath);

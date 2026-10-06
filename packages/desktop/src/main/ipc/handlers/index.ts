@@ -17,7 +17,7 @@ import {
   SyncDirectoryStructure,
   type DiscoveredImage,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 
 // Handler modules
 import { registerNoteHandlers, unregisterNoteHandlers, runAutoCleanup } from './note-handlers';
@@ -196,7 +196,7 @@ export class IPCHandlers {
       return null;
     }
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // 1. Try primary SD first
     const primarySD = await this.ctx.database.getStorageDir(primarySdId);

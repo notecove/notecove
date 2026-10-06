@@ -24,7 +24,7 @@ import {
   writeSDVersion,
 } from '@notecove/shared/storage/versioning/sd-version';
 import type { VersionCheckResult } from '@notecove/shared/storage/versioning/types';
-import { NodeFileSystemAdapter } from './node-fs-adapter.js';
+import { getSdFileSystem } from './sd-file-system.js';
 
 interface MigrationStats {
   totalFiles: number;
@@ -204,7 +204,7 @@ Why This Is Needed:
   console.log('='.repeat(70));
 
   // Create filesystem adapter for sd-version operations
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
 
   // Check SD version - if already migrated, exit early
   const versionCheck: VersionCheckResult = await checkSDVersion(sdPath, fsAdapter);

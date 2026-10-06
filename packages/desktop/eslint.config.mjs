@@ -132,6 +132,28 @@ export default tseslint.config(
     },
   },
   {
+    // All SD file I/O must go through getSdFileSystem() so encrypted storage
+    // directories are transparently encrypted. Constructing the raw Node adapter
+    // bypasses that and would write plaintext into an encrypted SD.
+    files: ['src/main/**/*.ts'],
+    ignores: ['src/main/storage/sd-file-system.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)node-fs-adapter(\\.js)?$',
+              allowTypeImports: true,
+              message:
+                'Use getSdFileSystem() from storage/sd-file-system instead of constructing NodeFileSystemAdapter, so encrypted storage directories are honoured. See ADR on storage directory encryption.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/__tests__/**/*.ts', '**/__tests__/**/*.tsx', '**/*.test.ts', '**/*.test.tsx'],
     rules: {
       '@typescript-eslint/no-unsafe-return': 'off',

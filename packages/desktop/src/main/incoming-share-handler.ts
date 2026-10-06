@@ -13,7 +13,7 @@ import * as path from 'path';
 import { app } from 'electron';
 import * as Y from 'yjs';
 import { generateBase32Id, SyncDirectoryStructure } from '@notecove/shared';
-import { NodeFileSystemAdapter } from './storage/node-fs-adapter.js';
+import { getSdFileSystem } from './storage/sd-file-system.js';
 import type { CRDTManager } from './crdt/types';
 import type { SqliteDatabase } from './database';
 
@@ -105,7 +105,7 @@ async function createNoteFromShare(
   const noteId = generateBase32Id();
 
   // Initialize note directory structure on disk
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
   const sdStructure = new SyncDirectoryStructure(fsAdapter, {
     id: sd.id,
     path: sd.path,

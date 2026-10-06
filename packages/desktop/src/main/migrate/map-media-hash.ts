@@ -12,13 +12,14 @@
  * 4. Creates a mapping for use in the move phase
  */
 
+import type { FileSystemAdapter } from '@notecove/shared';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as Y from 'yjs';
 import { NoteDoc, LogReader } from '@notecove/shared';
 import type { IdMigrationMap, MediaHashMapping } from './types';
 import { MigrationLog } from './log';
-import { NodeFileSystemAdapter } from './node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 
 /**
  * Result of building media hash mapping
@@ -70,7 +71,7 @@ export async function buildMediaHashMapping(
   options: MapMediaHashOptions
 ): Promise<MapMediaHashResult> {
   try {
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const mediaPath = path.join(sdPath, 'media');
 
     // Check if already completed (for resume)
@@ -179,10 +180,7 @@ export async function buildMediaHashMapping(
 /**
  * Scan media directory for all media files
  */
-async function scanMediaFiles(
-  mediaPath: string,
-  fs: NodeFileSystemAdapter
-): Promise<MediaFileInfo[]> {
+async function scanMediaFiles(mediaPath: string, fs: FileSystemAdapter): Promise<MediaFileInfo[]> {
   const mediaFiles: MediaFileInfo[] = [];
   const supportedExtensions = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'heif'];
 
@@ -234,7 +232,7 @@ async function findMediaReferences(
   sdPath: string,
   idMap: IdMigrationMap,
   options: MapMediaHashOptions,
-  fsAdapter: NodeFileSystemAdapter
+  fsAdapter: FileSystemAdapter
 ): Promise<MediaReference[]> {
   const references: MediaReference[] = [];
   const notesPath = path.join(sdPath, 'notes');
@@ -375,7 +373,7 @@ function buildMapping(
 async function findNoteDirectory(
   notesPath: string,
   noteId: string,
-  fs: NodeFileSystemAdapter
+  fs: FileSystemAdapter
 ): Promise<string | null> {
   // Try sharded path first: {SD}/notes/{a}/{b}/{noteId}/
   const firstChar = noteId.charAt(0);

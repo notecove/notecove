@@ -24,7 +24,7 @@ import {
   type ActivityLogger,
   type MediaMetadata,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 import { generateBase32Id } from '@notecove/shared';
 
 /**
@@ -152,7 +152,7 @@ export class PDFStorageService {
     const originalFilename = filePath.split('/').pop() || 'document.pdf';
 
     // Create MediaStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -270,7 +270,7 @@ export class PDFStorageService {
     }
 
     // Create MediaStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,

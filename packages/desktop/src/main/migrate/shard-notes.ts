@@ -8,11 +8,12 @@
  * Note: This runs AFTER Base32 ID migration, so all noteIds are already Base32.
  */
 
+import type { FileSystemAdapter } from '@notecove/shared';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import type { IdMigrationMap } from './types';
 import { MigrationLog } from './log';
-import { NodeFileSystemAdapter } from './node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 
 /**
  * Result of sharding notes
@@ -60,7 +61,7 @@ export async function shardNoteDirectories(
 
     await log.logStart('shard-note-dir', 'notes', { sdPath });
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Scan for flat structure notes
     const flatNotes = await scanFlatNotes(notesPath, fsAdapter);
@@ -168,7 +169,7 @@ export async function shardNoteDirectories(
 /**
  * Scan for notes in flat structure
  */
-async function scanFlatNotes(notesPath: string, fs: NodeFileSystemAdapter): Promise<string[]> {
+async function scanFlatNotes(notesPath: string, fs: FileSystemAdapter): Promise<string[]> {
   const flatNotes: string[] = [];
 
   const exists = await fs.exists(notesPath);
@@ -223,7 +224,7 @@ export async function verifyNoteSharding(
 
   try {
     const notesPath = path.join(sdPath, 'notes');
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Check that no flat notes remain
     const flatNotes = await scanFlatNotes(notesPath, fsAdapter);

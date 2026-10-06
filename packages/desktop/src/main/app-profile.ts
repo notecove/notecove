@@ -7,7 +7,7 @@
 
 import { app, dialog } from 'electron';
 import { ProfileLock, type ProfileMode, getProfileMode } from '@notecove/shared';
-import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import { getSdFileSystem } from './storage/sd-file-system';
 import { showProfilePicker, getProfileStorage } from './profile-picker';
 import type { CliArgs } from './cli/cli-parser';
 
@@ -51,7 +51,7 @@ export async function selectProfile(
 
         // Return the profile without UI dialogs or locks
         // In test mode we don't need locking since tests manage their own isolation
-        const fsAdapter = new NodeFileSystemAdapter();
+        const fsAdapter = getSdFileSystem();
 
         const dummyLock = new ProfileLock(fsAdapter);
 
@@ -270,7 +270,7 @@ export async function selectProfile(
   const selectedProfileMode = profile ? getProfileMode(profile) : 'local';
 
   // Acquire profile lock to ensure single-instance per profile
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
 
   const profileLock = new ProfileLock(fsAdapter);
   const profileDataDir = profileStorage.getProfileDataDir(selectedProfileId);

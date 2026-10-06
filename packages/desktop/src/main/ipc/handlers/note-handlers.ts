@@ -28,7 +28,7 @@ import {
 } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
+import { getSdFileSystem } from '../../storage/sd-file-system.js';
 import { NoteDeletionService } from '../../services/note-deletion-service.js';
 import { emitLocalEvent } from '../../events/emit-local-event.js';
 
@@ -474,7 +474,7 @@ function handleCreateNote(ctx: HandlerContext) {
     // Create all note subdirectories upfront to prevent iCloud sync conflicts
     const sd = await ctx.database.getStorageDir(sdId);
     if (sd) {
-      const fsAdapter = new NodeFileSystemAdapter();
+      const fsAdapter = getSdFileSystem();
       const sdStructure = new SyncDirectoryStructure(fsAdapter, {
         id: sd.id,
         path: sd.path,
@@ -578,7 +578,7 @@ function handleDeleteNote(ctx: HandlerContext) {
     });
 
     // Mark attachments for deletion (soft delete for undo support)
-    const fs = new NodeFileSystemAdapter();
+    const fs = getSdFileSystem();
     const deletionService = new NoteDeletionService(database, fs);
     await deletionService.markNoteAttachmentsDeleted(noteId, note.sdId);
 
@@ -638,7 +638,7 @@ function handleRestoreNote(ctx: HandlerContext) {
     });
 
     // Restore attachments (unmark deleted_at)
-    const fs = new NodeFileSystemAdapter();
+    const fs = getSdFileSystem();
     const deletionService = new NoteDeletionService(database, fs);
     await deletionService.unmarkNoteAttachmentsDeleted(noteId, note.sdId);
 

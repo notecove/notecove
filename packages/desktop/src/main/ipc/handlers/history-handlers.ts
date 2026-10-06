@@ -16,7 +16,7 @@ import {
   computeTextDiff,
   type DiffResult,
 } from '@notecove/shared/history';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import { getShardedPath, generateBase32Id, LogWriter } from '@notecove/shared';
 import { RevisionTagsDoc, type RevisionTag } from '@shared/crdt';
 import { SqliteDatabase } from '../../database';
@@ -176,7 +176,7 @@ function handleGetTimeline(ctx: HandlerContext) {
     console.log(`[History] Building timeline for note ${noteId}, logsDir: ${logsDir}`);
 
     // Build timeline using new log format
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,
@@ -263,7 +263,7 @@ function handleGetHistoryStats(ctx: HandlerContext) {
     const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     // Build timeline and compute stats
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,
@@ -305,7 +305,7 @@ function handleReconstructAt(ctx: HandlerContext) {
     const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     // Build timeline to get all updates
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,
@@ -367,7 +367,7 @@ function handleGetSessionPreview(ctx: HandlerContext) {
     const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
     // Build timeline to find the session
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,
@@ -518,7 +518,7 @@ function handleComputeDiff(ctx: HandlerContext) {
     const sdPath = storageManager.getSDPath(docInfo.sdId);
     const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,
@@ -592,7 +592,7 @@ function handleDuplicateAtPoint(ctx: HandlerContext) {
     const sdPath = storageManager.getSDPath(note.sdId);
     const logsDir = getItemLogsDir(sdPath, noteId, false);
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,
@@ -750,7 +750,7 @@ function handleRestoreAt(ctx: HandlerContext) {
     const sdPath = storageManager.getSDPath(docInfo.sdId);
     const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,
@@ -809,7 +809,7 @@ function handleGetFullStateAt(ctx: HandlerContext) {
     const sdPath = storageManager.getSDPath(docInfo.sdId);
     const logsDir = getItemLogsDir(sdPath, noteId, docInfo.isTask);
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const timelineBuilder = new TimelineBuilder(fsAdapter);
     const sessions = await timelineBuilder.buildTimeline(
       logsDir,

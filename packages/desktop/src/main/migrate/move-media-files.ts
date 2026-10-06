@@ -21,7 +21,7 @@ import * as fs from 'fs/promises';
 import { getShardedPath } from '@notecove/shared';
 import { MigrationLog } from './log';
 import { loadMediaHashMapping } from './map-media-hash';
-import { NodeFileSystemAdapter } from './node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 
 /**
  * Result of moving media files
@@ -90,7 +90,7 @@ export async function moveMediaFiles(
 
     await log.logStart('move-media-file', 'media', { sdPath });
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const mediaPath = path.join(sdPath, 'media');
 
     // Load media hash mapping
@@ -255,7 +255,7 @@ export async function verifyMediaFileMove(sdPath: string): Promise<{
   const warnings: string[] = [];
 
   try {
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const mediaPath = path.join(sdPath, 'media');
 
     // Load media hash mapping

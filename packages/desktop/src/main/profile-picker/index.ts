@@ -18,7 +18,7 @@ import {
   getProfileMode,
   generateBase32Id,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 import { isProfileLocked } from '../profile-launcher';
 import { initializeProfileDatabase } from '../profile-database-init';
 import { setSDFolderIcon } from '../sd-folder-icon';
@@ -103,7 +103,7 @@ let resolveSelection: ((result: ProfilePickerResult) => void) | null = null;
  */
 function initProfileStorage(appDataDir: string): ProfileStorage {
   if (!profileStorage) {
-    const fs = new NodeFileSystemAdapter();
+    const fs = getSdFileSystem();
     profileStorage = new ProfileStorage(fs, appDataDir);
   }
   return profileStorage;

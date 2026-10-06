@@ -18,7 +18,7 @@ import type {
 } from '@notecove/shared';
 import type { NoteDoc } from '@shared/crdt';
 import { SyncDirectoryStructure, generateBase32Id } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter.js';
+import { getSdFileSystem } from '../../storage/sd-file-system.js';
 import * as Y from 'yjs';
 import type {
   TaskCache,
@@ -278,7 +278,7 @@ function handleCreateTask(ctx: HandlerContext) {
     // Phase 2: Create task subdirectories upfront to prevent iCloud sync conflicts
     const sd = await ctx.database.getStorageDir(prepared.sdId);
     if (sd) {
-      const fsAdapter = new NodeFileSystemAdapter();
+      const fsAdapter = getSdFileSystem();
       const sdStructure = new SyncDirectoryStructure(fsAdapter, {
         id: sd.id,
         path: sd.path,
@@ -368,7 +368,7 @@ function handleDuplicateTask(ctx: HandlerContext) {
     // 4. Create task subdirectories on the filesystem
     const sd = await ctx.database.getStorageDir(prepared.sdId);
     if (sd) {
-      const fsAdapter = new NodeFileSystemAdapter();
+      const fsAdapter = getSdFileSystem();
       const sdStructure = new SyncDirectoryStructure(fsAdapter, {
         id: sd.id,
         path: sd.path,
@@ -742,7 +742,7 @@ function handleDeleteTask(ctx: HandlerContext) {
     await taskRepo.deleteTask(taskId);
 
     // Mark attachments for deletion (soft delete for undo support)
-    const fs = new NodeFileSystemAdapter();
+    const fs = getSdFileSystem();
     const deletionService = new TaskDeletionService(ctx.database, fs);
     await deletionService.markTaskAttachmentsDeleted(taskId, task.sdId);
 
@@ -818,7 +818,7 @@ function handleMoveTask(ctx: HandlerContext) {
       });
 
       // Restore attachments (unmark deleted_at)
-      const fs = new NodeFileSystemAdapter();
+      const fs = getSdFileSystem();
       const deletionService = new TaskDeletionService(ctx.database, fs);
       await deletionService.unmarkTaskAttachmentsDeleted(taskId, task.sdId);
     }

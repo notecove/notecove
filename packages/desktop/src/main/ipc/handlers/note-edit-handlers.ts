@@ -20,7 +20,7 @@ import {
 } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import { parseMediaRef, createMediaRef } from './media-handlers';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
 import { rewriteWikilinksForMove } from '../../utils/note-move-helpers.js';
@@ -183,7 +183,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
           throw new Error(`Target storage directory ${destSdId} disappeared during duplicate`);
         }
 
-        const targetFsAdapter = new NodeFileSystemAdapter();
+        const targetFsAdapter = getSdFileSystem();
         const targetStructure = new SyncDirectoryStructure(targetFsAdapter, {
           id: targetSd.id,
           path: targetSd.path,
@@ -197,7 +197,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
           const refSd = await database.getStorageDir(ref.sdId);
           if (!refSd) continue;
 
-          const refFsAdapter = new NodeFileSystemAdapter();
+          const refFsAdapter = getSdFileSystem();
           const refStructure = new SyncDirectoryStructure(refFsAdapter, {
             id: refSd.id,
             path: refSd.path,
@@ -239,7 +239,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
         // Also copy any disk-only attachments from the source note's current SD
         // that aren't referenced in the CRDT (belt-and-suspenders)
         if (sourceSd) {
-          const sourceFsAdapter = new NodeFileSystemAdapter();
+          const sourceFsAdapter = getSdFileSystem();
           const sourceStructure = new SyncDirectoryStructure(sourceFsAdapter, {
             id: sourceSd.id,
             path: sourceSd.path,
@@ -277,7 +277,7 @@ function handleDuplicateNote(ctx: HandlerContext) {
         }
       } else if (sourceSd) {
         // Same-SD: read and write within the same SD
-        const fsAdapter = new NodeFileSystemAdapter();
+        const fsAdapter = getSdFileSystem();
         const sdStructure = new SyncDirectoryStructure(fsAdapter, {
           id: sourceSd.id,
           path: sourceSd.path,

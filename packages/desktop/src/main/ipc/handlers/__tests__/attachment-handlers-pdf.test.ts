@@ -20,8 +20,8 @@ jest.mock('electron', () => ({
 // Mock PDFStorageService
 jest.mock('../../../services/pdf-storage');
 
-// Mock NodeFileSystemAdapter
-jest.mock('../../../storage/node-fs-adapter');
+// Mock the SD filesystem factory
+jest.mock('../../../storage/sd-file-system');
 
 // Mock fs/promises for disk-discovery stat calls
 jest.mock('fs/promises');
@@ -29,7 +29,7 @@ jest.mock('fs/promises');
 // Import after mocks are set up
 import { registerAttachmentHandlers, unregisterAttachmentHandlers } from '../attachment-handlers';
 import { ipcMain } from 'electron';
-import { NodeFileSystemAdapter } from '../../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../../storage/sd-file-system';
 import * as fsMock from 'fs/promises';
 
 const mockIpcMain = ipcMain as jest.Mocked<typeof ipcMain>;
@@ -173,7 +173,7 @@ describe('PDF Attachment IPC Handlers', () => {
     const ATTACHMENT_ID = 'att456';
     const SD_PATH = '/sync/mysd';
 
-    // Helper to configure NodeFileSystemAdapter mock instance
+    // Helper to configure the mock filesystem adapter returned by getSdFileSystem()
     function configureFsAdapter({
       joinPathImpl,
       existsResult,
@@ -181,7 +181,6 @@ describe('PDF Attachment IPC Handlers', () => {
       joinPathImpl?: (...parts: string[]) => string;
       existsResult: boolean;
     }) {
-      const MockAdapter = NodeFileSystemAdapter as jest.MockedClass<typeof NodeFileSystemAdapter>;
       const mockInstance = {
         joinPath: jest.fn(joinPathImpl ?? ((...parts: string[]) => parts.join('/'))),
         exists: jest.fn().mockResolvedValue(existsResult),
@@ -193,7 +192,7 @@ describe('PDF Attachment IPC Handlers', () => {
         unlink: jest.fn(),
         rename: jest.fn(),
       };
-      MockAdapter.mockImplementation(() => mockInstance as unknown as NodeFileSystemAdapter);
+      (getSdFileSystem as jest.Mock).mockReturnValue(mockInstance);
       return mockInstance;
     }
 

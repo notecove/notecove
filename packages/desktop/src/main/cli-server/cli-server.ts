@@ -78,7 +78,7 @@ import {
   type DiffResult,
   type HistoryUpdate,
 } from '@notecove/shared/history';
-import { NodeFileSystemAdapter } from '../storage/node-fs-adapter.js';
+import { getSdFileSystem } from '../storage/sd-file-system.js';
 import {
   getShardedPath,
   LogWriter,
@@ -460,7 +460,7 @@ async function buildHistoricalDoc(
   timestamp: number,
   pendingUpdates?: HistoryUpdate[]
 ): Promise<Y.Doc> {
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
   const timelineBuilder = new TimelineBuilder(fsAdapter);
   const sessions = await timelineBuilder.buildTimeline(logsDir, pendingUpdates);
   const doc = new Y.Doc();
@@ -1115,7 +1115,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // then initialize CRDT before SQL (CRDT is source of truth for sync).
       const taskSd = await database.getStorageDir(prepared.sdId);
       if (taskSd) {
-        const fsAdapter = new NodeFileSystemAdapter();
+        const fsAdapter = getSdFileSystem();
         const sdStructure = new SyncDirectoryStructure(fsAdapter, {
           id: taskSd.id,
           path: taskSd.path,
@@ -3160,7 +3160,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const sdPath = handlerContext.storageManager.getSDPath(item.sdId);
       const logsDir = getItemLogsDir(sdPath, taskId, item.isTask);
-      const fsAdapter = new NodeFileSystemAdapter();
+      const fsAdapter = getSdFileSystem();
       const timelineBuilder = new TimelineBuilder(fsAdapter);
       const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(
         logsDir,
@@ -4982,7 +4982,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Initialize note directory structure (logs/, snapshots/, attachments/)
       const noteSd = await db.getStorageDir(inferredSdId);
       if (noteSd) {
-        const fsAdapter = new NodeFileSystemAdapter();
+        const fsAdapter = getSdFileSystem();
         const sdStructure = new SyncDirectoryStructure(fsAdapter, {
           id: noteSd.id,
           path: noteSd.path,
@@ -5628,7 +5628,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const sdPath = handlerContext.storageManager.getSDPath(item.sdId);
       const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
-      const fsAdapter = new NodeFileSystemAdapter();
+      const fsAdapter = getSdFileSystem();
       const timelineBuilder = new TimelineBuilder(fsAdapter);
       const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(
         logsDir,
@@ -5932,7 +5932,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { crdtManager, storageManager, broadcastToAll, profileId } = handlerContext;
       const sdPath = storageManager.getSDPath(note.sdId);
       const logsDir = getItemLogsDir(sdPath, noteId, false);
-      const fsAdapter = new NodeFileSystemAdapter();
+      const fsAdapter = getSdFileSystem();
       const timelineBuilder = new TimelineBuilder(fsAdapter);
       const pendingUpdates = await getPendingHistoryUpdates(handlerContext.database, noteId, false);
       const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(

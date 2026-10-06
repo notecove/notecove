@@ -25,7 +25,7 @@ import {
   isSupportedMimeTypeLegacy as isSupportedMimeType,
   SyncDirectoryStructure,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 
 /**
  * Register all image picker IPC handlers
@@ -83,7 +83,7 @@ function handleImagePickAndSave(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -220,7 +220,7 @@ function handleImageDownloadAndSave(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -444,7 +444,7 @@ function handleImageCopyToSD(ctx: HandlerContext) {
     }
 
     // Create target SD structure and save image
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const targetSdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: targetSdId,
       path: targetSd.path,

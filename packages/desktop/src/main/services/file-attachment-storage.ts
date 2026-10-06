@@ -24,7 +24,7 @@ import {
   type ActivityLogger,
   type MediaMetadata,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 import { generateBase32Id } from '@notecove/shared';
 
 /**
@@ -96,7 +96,7 @@ export class FileAttachmentStorage {
     const originalFilename = path.basename(filePath);
     const attachmentId = providedAttachmentId ?? generateBase32Id();
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -213,7 +213,7 @@ export class FileAttachmentStorage {
       throw new Error(`Storage directory not found: ${sdId}`);
     }
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,

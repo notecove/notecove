@@ -33,7 +33,7 @@ import {
 import type { StartupVerificationProvider } from '@notecove/shared';
 import type { CRDTManager } from './crdt';
 import type { AppendLogManager } from '@notecove/shared';
-import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import type { FileSystemAdapter } from '@notecove/shared';
 import { DELETED_DIR_NAME } from '@shared/storage/sd-structure';
 import { NodeFileWatcher } from './storage/node-file-watcher';
 import { scanAndRegisterMedia } from './media-sync';
@@ -688,7 +688,7 @@ export class SDWatcherManager {
     sdId: string,
     activityDir: string,
     deletionDir: string,
-    fsAdapter: NodeFileSystemAdapter,
+    fsAdapter: FileSystemAdapter,
     db: Database,
     profileId: string,
     instanceId: string
@@ -896,7 +896,7 @@ export class SDWatcherManager {
   async setupSDWatchers(
     sdId: string,
     sdPath: string,
-    fsAdapter: NodeFileSystemAdapter,
+    fsAdapter: FileSystemAdapter,
     profileId: string,
     instanceId: string,
     _storageManager: AppendLogManager, // Unused after Phase 9.2 - kept for backwards compatibility

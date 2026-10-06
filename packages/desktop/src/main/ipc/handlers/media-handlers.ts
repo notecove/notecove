@@ -27,7 +27,7 @@ import {
   type MediaMetadata,
   type ActivityLogger,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 
 /**
  * Result of saving media for a note/task
@@ -139,7 +139,7 @@ async function createMediaStorage(
     return null;
   }
 
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
   const sdStructure = new SyncDirectoryStructure(fsAdapter, {
     id: sdId,
     path: sd.path,

@@ -8,7 +8,7 @@
  */
 
 import { MediaStorage, SyncDirectoryStructure, type MediaItemType } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 import type { SqliteDatabase } from '../database/database';
 
 /**
@@ -34,7 +34,7 @@ export async function indexImageAttachments(db: SqliteDatabase): Promise<number>
 
   for (const sd of await db.getAllStorageDirs()) {
     try {
-      const fsAdapter = new NodeFileSystemAdapter();
+      const fsAdapter = getSdFileSystem();
       const media = new MediaStorage(
         fsAdapter,
         new SyncDirectoryStructure(fsAdapter, { id: sd.id, path: sd.path, label: sd.name })

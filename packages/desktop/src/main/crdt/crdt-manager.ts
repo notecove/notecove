@@ -1010,9 +1010,9 @@ export class CRDTManagerImpl implements CRDTManager {
   ): Promise<boolean> {
     const { LogReader } = await import('@shared/storage');
     const { getShardedPath } = await import('@shared/utils/sharding');
-    const { NodeFileSystemAdapter } = await import('../storage/node-fs-adapter');
+    const { getSdFileSystem } = await import('../storage/sd-file-system');
     const { decompress: zstdDecompress } = await import('../utils/compression');
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Determine logs path based on item type
     const sdPath = this.storageManager.getSDPath(sdId);

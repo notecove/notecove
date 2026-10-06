@@ -5,6 +5,7 @@
  * This updates the folderId field in note metadata.
  */
 
+import type { FileSystemAdapter } from '@notecove/shared';
 import * as Y from 'yjs';
 import * as path from 'path';
 import * as fs from 'fs/promises';
@@ -12,7 +13,7 @@ import { NoteDoc, LogReader, writeLogHeader, writeLogRecord } from '@notecove/sh
 import type { IdMigrationMap } from './types';
 import { MigrationLog } from './log';
 import { getNewId } from './id-mapping';
-import { NodeFileSystemAdapter } from './node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 
 /**
  * Result of updating note metadata
@@ -58,7 +59,7 @@ export async function updateNoteMetadata(
 
     await log.logStart('update-note-metadata', 'notes', { sdPath });
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const noteEntries = Object.values(idMap.notes);
     let notesUpdated = 0;
     let current = 0;
@@ -204,7 +205,7 @@ export async function updateNoteMetadata(
 async function findNoteDirectory(
   notesPath: string,
   noteId: string,
-  fs: NodeFileSystemAdapter
+  fs: FileSystemAdapter
 ): Promise<string | null> {
   // Try sharded path first: {SD}/notes/{a}/{b}/{noteId}/
   const firstChar = noteId.charAt(0);
@@ -242,7 +243,7 @@ export async function verifyNoteMetadataMigration(
 
   try {
     const notesPath = path.join(sdPath, 'notes');
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Sample a few notes to verify migration
     const noteEntries = Object.values(idMap.notes);

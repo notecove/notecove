@@ -15,7 +15,7 @@ import {
   AttachmentBrowseResult,
   AttachmentCache,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import type { HandlerContext } from './types';
 import type { SqliteDatabase } from '../../database/database';
 import { getThumbnailGenerator } from './image-handlers';
@@ -166,7 +166,7 @@ async function resolveMediaImage(
   const sd = await ctx.database.getStorageDir(row.sdId);
   if (!sd) throw new Error(`Storage directory not found: ${row.sdId}`);
 
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
   const media = new MediaStorage(
     fsAdapter,
     new SyncDirectoryStructure(fsAdapter, { id: sd.id, path: sd.path, label: sd.name })

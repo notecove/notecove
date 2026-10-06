@@ -26,7 +26,7 @@ import {
   type ActivityLogger,
   type MediaMetadata,
 } from '@notecove/shared';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import { PDFStorageService, type StorePDFResult } from '../../services/pdf-storage';
 import type { OcrQueueItem } from '../../services/ocr-queue';
 import { getOcrSidecarPath } from '../../services/ocr-sidecar';
@@ -167,7 +167,7 @@ function handleAttachmentSave(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -209,7 +209,7 @@ function handleAttachmentRead(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -242,7 +242,7 @@ function handleAttachmentReadMetadata(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -276,7 +276,7 @@ function handleAttachmentDelete(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -315,7 +315,7 @@ function handleAttachmentList(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -349,7 +349,7 @@ function handleAttachmentExists(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -379,7 +379,7 @@ async function buildOcrQueueItem(
 ): Promise<OcrQueueItem | null> {
   const sd = await database.getStorageDir(sdId);
   if (!sd) return null;
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
   const sdStructure = new SyncDirectoryStructure(fsAdapter, {
     id: sdId,
     path: sd.path,
@@ -554,7 +554,7 @@ function handleGetPdfPath(ctx: HandlerContext) {
     }
 
     // Create storage path (needed for both DB-hit and disk-fallback paths)
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -642,7 +642,7 @@ function handleGetPdfData(ctx: HandlerContext) {
     }
 
     // Read file as buffer
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const data = await fsAdapter.readFile(pdfPath);
     return data;
   };
@@ -688,7 +688,7 @@ function handleExportPdf(ctx: HandlerContext) {
     }
 
     // Copy file to selected location
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const pdfData = await fsAdapter.readFile(pdfPath);
     await fsAdapter.writeFile(result.filePath, pdfData);
 
@@ -721,7 +721,7 @@ function handleGetThumbnailPath(ctx: HandlerContext) {
     }
 
     // Create storage path
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -764,7 +764,7 @@ function handleGetThumbnailDataUrl(ctx: HandlerContext) {
     }
 
     // Read thumbnail file
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const data = await fsAdapter.readFile(thumbnailPath);
 
     // Convert to base64 data URL
@@ -909,7 +909,7 @@ function handleGetVideoPath(ctx: HandlerContext) {
     }
 
     // Create storage path
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -972,7 +972,7 @@ function handleExportVideo(ctx: HandlerContext) {
     }
 
     // Copy file to selected location
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const videoData = await fsAdapter.readFile(videoPath);
     await fsAdapter.writeFile(result.filePath, videoData);
 
@@ -1001,7 +1001,7 @@ function handleGetVideoThumbnailDataUrl(ctx: HandlerContext) {
     }
 
     // Create storage path
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -1187,7 +1187,7 @@ function handleGetFilePath(ctx: HandlerContext) {
       return null;
     }
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,
@@ -1291,7 +1291,7 @@ function handleExportFile(ctx: HandlerContext) {
       return false;
     }
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const fileData = await fsAdapter.readFile(filePath);
     await fsAdapter.writeFile(result.filePath, fileData);
 
@@ -1357,7 +1357,7 @@ function handleGetPendingDois(ctx: HandlerContext) {
     const sd = await database.getStorageDir(sdId);
     if (!sd) return [];
 
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,

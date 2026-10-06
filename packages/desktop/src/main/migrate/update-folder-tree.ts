@@ -12,7 +12,7 @@ import { FolderTreeDoc, LogReader, writeLogHeader, writeLogRecord } from '@notec
 import type { IdMigrationMap } from './types';
 import { MigrationLog } from './log';
 import { getNewId } from './id-mapping';
-import { NodeFileSystemAdapter } from './node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 
 /**
  * Result of updating folder tree
@@ -60,7 +60,7 @@ export async function updateFolderTree(
 
     // Load existing folder tree CRDT
     const folderTreeDoc = new FolderTreeDoc(idMap.sdPath);
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Read all existing log files
     const logFiles = await LogReader.listLogFiles(logsPath, fsAdapter);
@@ -224,7 +224,7 @@ export async function verifyFolderTreeMigration(
 
     // Load folder tree
     const folderTreeDoc = new FolderTreeDoc(sdPath);
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Read all log files
     const logFiles = await LogReader.listLogFiles(logsPath, fsAdapter);

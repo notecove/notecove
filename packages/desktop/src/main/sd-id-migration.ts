@@ -8,7 +8,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { SdUuidManager } from '@notecove/shared';
-import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import { getSdFileSystem } from './storage/sd-file-system';
 
 /**
  * Result of SD ID migration
@@ -69,7 +69,7 @@ async function deleteLegacyFile(legacyPath: string): Promise<void> {
  * Case 5: Neither exists → Generate new UUID, write to SD_ID
  */
 export async function migrateAndGetSdId(sdPath: string): Promise<SdIdMigrationResult> {
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
   const uuidManager = new SdUuidManager(fsAdapter);
 
   const legacyPath = path.join(sdPath, LEGACY_SD_ID_FILENAME);

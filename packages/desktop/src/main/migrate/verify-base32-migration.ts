@@ -5,12 +5,13 @@
  * This includes note directories, folder tree, and note metadata.
  */
 
+import type { FileSystemAdapter } from '@notecove/shared';
 import * as path from 'path';
 import type { IdMigrationMap } from './types';
 import { verifyNoteRenames } from './rename-notes';
 import { verifyFolderTreeMigration } from './update-folder-tree';
 import { verifyNoteMetadataMigration } from './update-note-metadata';
-import { NodeFileSystemAdapter } from './node-fs-adapter';
+import { getSdFileSystem } from '../storage/sd-file-system';
 import { isBase32Id } from './utils';
 
 /**
@@ -79,7 +80,7 @@ export async function verifyBase32Migration(
   warnings.push(...noteMetadataResult.warnings.map((w) => `Note metadata: ${w}`));
 
   // 4. Additional verification: Check for any remaining Base64 IDs in note directories
-  const fsAdapter = new NodeFileSystemAdapter();
+  const fsAdapter = getSdFileSystem();
   const notesPath = path.join(sdPath, 'notes');
 
   try {
@@ -117,10 +118,7 @@ export async function verifyBase32Migration(
 /**
  * Scan note directories (handles both flat and sharded structures)
  */
-async function scanNoteDirectories(
-  notesPath: string,
-  fs: NodeFileSystemAdapter
-): Promise<string[]> {
+async function scanNoteDirectories(notesPath: string, fs: FileSystemAdapter): Promise<string[]> {
   const noteDirectories: string[] = [];
 
   const exists = await fs.exists(notesPath);

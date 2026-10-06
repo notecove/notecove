@@ -20,7 +20,7 @@ import {
 } from '@notecove/shared';
 import { ThumbnailGenerator, type ThumbnailResult } from '../../thumbnail';
 import { ImageCleanupManager, type CleanupStats } from '../../image-cleanup-manager';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 
 // Module-level instances (initialized in registerImageHandlers)
 let thumbnailGenerator: ThumbnailGenerator;
@@ -155,7 +155,7 @@ function handleImageSave(ctx: HandlerContext) {
     }
 
     // Create ImageStorage instance
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,

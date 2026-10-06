@@ -33,7 +33,7 @@ import { loopRecorder } from './loop-recorder';
 loopRecorder.install();
 import { CRDTManagerImpl, CRDTCommentObserver, type CRDTManager } from './crdt';
 import { PeerPendingUpdatesRepository } from './database/peer-pending-updates-repository';
-import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import { getSdFileSystem } from './storage/sd-file-system';
 import * as fs from 'fs/promises';
 import { rmSync, existsSync, readdirSync } from 'fs';
 import { ConfigManager } from './config/manager';
@@ -910,7 +910,7 @@ void app.whenReady().then(async () => {
     }
 
     // Initialize file system adapter
-    const fsAdapter = new NodeFileSystemAdapter();
+    const fsAdapter = getSdFileSystem();
 
     // Initialize SD marker for dev/prod safety checks
 

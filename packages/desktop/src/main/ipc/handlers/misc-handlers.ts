@@ -22,7 +22,7 @@ import {
   buildFolderPath,
 } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database/database';
-import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import {
   StorageInspectorService,
   type SDContentsResult,
@@ -65,7 +65,7 @@ let storageInspectorService: StorageInspectorService;
  * Initialize misc services
  */
 export function initializeMiscServices(): void {
-  storageInspectorService = new StorageInspectorService(new NodeFileSystemAdapter());
+  storageInspectorService = new StorageInspectorService(getSdFileSystem());
 }
 
 /**

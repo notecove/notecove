@@ -9,7 +9,7 @@
 import { spawn } from 'child_process';
 import { join } from 'path';
 import { ProfileLock } from '@notecove/shared';
-import { NodeFileSystemAdapter } from './storage/node-fs-adapter';
+import { getSdFileSystem } from './storage/sd-file-system';
 
 /**
  * Launch a new NoteCove instance for the given profile alongside the current one.
@@ -51,7 +51,7 @@ export function launchProfileAlongside(profileId: string): void {
  */
 export async function isProfileLocked(appDataDir: string, profileId: string): Promise<boolean> {
   const profileDataDir = join(appDataDir, 'profiles', profileId);
-  const fs = new NodeFileSystemAdapter();
+  const fs = getSdFileSystem();
   const lock = new ProfileLock(fs);
   return lock.isLocked(profileDataDir);
 }
