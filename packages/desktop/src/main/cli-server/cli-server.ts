@@ -104,6 +104,7 @@ import { EventLogRepository, type EventLogFilter } from '../database/event-log-r
 import { TrustedPeersRepository } from '../database/trusted-peers-repository.js';
 import { TimelineBuilder as MomentumTimelineBuilder } from '../temporal/timeline-builder.js';
 import { WingDetector } from '../temporal/wing-detector.js';
+import { liveDocMissesDiskState } from './live-doc-freshness.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -471,6 +472,43 @@ async function buildHistoricalDoc(
     }
   }
   return doc;
+}
+
+/**
+ * True when the live doc is missing updates that are already in the item's log
+ * files. Read-modify-write handlers must refuse to run against such a doc.
+ * If the logs cannot be read we cannot prove staleness, so the edit proceeds.
+ */
+async function isLiveDocStale(
+  itemId: string,
+  sdId: string,
+  isTask: boolean,
+  liveDoc: Y.Doc
+): Promise<boolean> {
+  try {
+    if (!handlerContext) return false;
+    const diskDoc = await handlerContext.storageManager.readDiskState(sdId, itemId, isTask);
+    try {
+      return liveDocMissesDiskState(liveDoc, diskDoc);
+    } finally {
+      diskDoc.destroy();
+    }
+  } catch (err) {
+    console.warn(`[CLI Server] Could not check ${itemId} for staleness against disk:`, err);
+    return false;
+  }
+}
+
+/** Sends the 409 used when a live doc is behind the log files on disk. */
+function sendStaleDocRefusal(
+  reply: { code: (n: number) => { send: (body: unknown) => unknown } },
+  kind: 'note' | 'task',
+  itemId: string
+): void {
+  reply.code(409).send({
+    error: `Refusing to edit: the in-memory copy of this ${kind} is missing changes that are already on disk, so this edit could overwrite current content with stale content. Nothing was changed.`,
+    context: `${kind} ${itemId}; retry shortly (sync may still be catching up); if it persists, restart Notecove to reload it from disk`,
+  });
 }
 
 /**
@@ -1091,81 +1129,79 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (content && (contentFormat === 'markdown' || contentFormat === 'json')) {
         // Load CRDT, init metadata, write rich content, then unload
         await crdtManager.loadNote(prepared.id, prepared.sdId, true);
+        try {
+          const noteDoc = crdtManager.getNoteDoc(prepared.id);
+          const doc = crdtManager.getDocument(prepared.id);
+          if (noteDoc && doc) {
+            noteDoc.initializeNote({
+              id: prepared.id,
+              created: prepared.created,
+              modified: prepared.modified,
+              sdId: prepared.sdId,
+              folderId: prepared.folderId,
+              deleted: false,
+              pinned: false,
+              isTask: true,
+              title: prepared.title,
+              projectId: prepared.projectId,
+              stateId: prepared.stateId,
+              priority: prepared.priority,
+              typeId: prepared.typeId,
+              typeIds: prepared.typeIds,
+              parentTaskId: prepared.parentTaskId,
+              boardPositions: null,
+              listPosition: prepared.listPosition,
+              folderListPosition: null,
+              assigneeId: prepared.assigneeId,
+            });
 
-        const noteDoc = crdtManager.getNoteDoc(prepared.id);
-        const doc = crdtManager.getDocument(prepared.id);
-        if (noteDoc && doc) {
-          noteDoc.initializeNote({
-            id: prepared.id,
-            created: prepared.created,
-            modified: prepared.modified,
-            sdId: prepared.sdId,
-            folderId: prepared.folderId,
-            deleted: false,
-            pinned: false,
-            isTask: true,
-            title: prepared.title,
-            projectId: prepared.projectId,
-            stateId: prepared.stateId,
-            priority: prepared.priority,
-            typeId: prepared.typeId,
-            typeIds: prepared.typeIds,
-            parentTaskId: prepared.parentTaskId,
-            boardPositions: null,
-            listPosition: prepared.listPosition,
-            folderListPosition: null,
-            assigneeId: prepared.assigneeId,
-          });
-
-          const contentFragment = doc.getXmlFragment('content');
-          if (contentFormat === 'markdown') {
-            const prosemirrorDoc = markdownToProsemirror(content);
-            const missingIds = await validateContentAttachments(prosemirrorDoc, db);
-            if (missingIds.length > 0) {
-              await crdtManager.unloadNote(prepared.id);
-              reply.code(400).send({
-                error:
-                  'Missing attachments: content references attachment IDs not found in the database',
-                context: missingIds.join(', '),
-              });
-              return;
+            const contentFragment = doc.getXmlFragment('content');
+            if (contentFormat === 'markdown') {
+              const prosemirrorDoc = markdownToProsemirror(content);
+              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+              if (missingIds.length > 0) {
+                reply.code(400).send({
+                  error:
+                    'Missing attachments: content references attachment IDs not found in the database',
+                  context: missingIds.join(', '),
+                });
+                return;
+              }
+              await resolveAttachmentImages(prosemirrorDoc, 'task', prepared.id, db);
+              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+            } else {
+              // json
+              let prosemirrorDoc: ProseMirrorNode;
+              try {
+                prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+              } catch {
+                reply.code(400).send({ error: 'Invalid JSON content' });
+                return;
+              }
+              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+              if (missingIds.length > 0) {
+                reply.code(400).send({
+                  error:
+                    'Missing attachments: content references attachment IDs not found in the database',
+                  context: missingIds.join(', '),
+                });
+                return;
+              }
+              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
             }
-            await resolveAttachmentImages(prosemirrorDoc, 'task', prepared.id, db);
-            prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+
+            // Update prepared contentText/contentPreview from CRDT for accurate SQL cache
+            const fullText = extractTextFromFragment(contentFragment);
+            prepared.contentText = fullText;
+            prepared.contentPreview = fullText.substring(0, 200);
           } else {
-            // json
-            let prosemirrorDoc: ProseMirrorNode;
-            try {
-              prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
-            } catch {
-              await crdtManager.unloadNote(prepared.id);
-              reply.code(400).send({ error: 'Invalid JSON content' });
-              return;
-            }
-            const missingIds = await validateContentAttachments(prosemirrorDoc, db);
-            if (missingIds.length > 0) {
-              await crdtManager.unloadNote(prepared.id);
-              reply.code(400).send({
-                error:
-                  'Missing attachments: content references attachment IDs not found in the database',
-                context: missingIds.join(', '),
-              });
-              return;
-            }
-            prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+            handlerContext.logger.error(
+              `[CLI Server] Failed to get NoteDoc/Document for ${prepared.id} after loading`
+            );
           }
-
-          // Update prepared contentText/contentPreview from CRDT for accurate SQL cache
-          const fullText = extractTextFromFragment(contentFragment);
-          prepared.contentText = fullText;
-          prepared.contentPreview = fullText.substring(0, 200);
-        } else {
-          handlerContext.logger.error(
-            `[CLI Server] Failed to get NoteDoc/Document for ${prepared.id} after loading`
-          );
+        } finally {
+          await crdtManager.unloadNote(prepared.id);
         }
-
-        await crdtManager.unloadNote(prepared.id);
       } else {
         // Plain text or no content: use shared helper
         await initializeTaskCrdt(handlerContext, prepared);
@@ -1298,93 +1334,98 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (includeContent) {
         try {
           await crdtManager.loadNote(task.id, task.sdId, true);
-          const doc = crdtManager.getDocument(task.id);
-          if (doc) {
-            switch (format) {
-              case 'json': {
-                // Serialize the entire Y.doc
-                contentJson = doc.toJSON();
-                break;
-              }
-              case 'markdown-with-comments': {
-                const contentFragment = doc.getXmlFragment('content');
-                const jsonContent = xmlFragmentToJson(contentFragment);
-                const markdown = prosemirrorToMarkdown(jsonContent);
-                const plainText = extractTextFromFragment(contentFragment);
-
-                const db = database as SqliteDatabase;
-                const rawThreads = await db.getCommentThreadsForNote(task.id);
-                const threadsWithReplies = await Promise.all(
-                  rawThreads.map(async (thread: CommentThreadCache) => {
-                    const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-                    return { ...thread, replies };
-                  })
-                );
-
-                const resolved: ResolvedThread[] = threadsWithReplies.map(
-                  (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
-                    const startOffset = resolveAnchorToCharOffset(
-                      thread.anchorStart,
-                      contentFragment,
-                      doc
-                    );
-                    const endOffset = resolveAnchorToCharOffset(
-                      thread.anchorEnd,
-                      contentFragment,
-                      doc
-                    );
-
-                    let line: number | null = null;
-                    let col: number | null = null;
-                    let endCol: number | null = null;
-
-                    if (startOffset !== null) {
-                      const startInfo = charOffsetToLineInfo(plainText, startOffset);
-                      line = startInfo.line;
-                      col = startInfo.col;
-                      if (endOffset !== null) {
-                        const endInfo = charOffsetToLineInfo(plainText, endOffset);
-                        endCol = endInfo.col;
-                      }
-                    }
-
-                    return {
-                      id: thread.id,
-                      authorName: thread.authorName,
-                      content: thread.content,
-                      originalText: thread.originalText,
-                      resolved: thread.resolved,
-                      line,
-                      col,
-                      endCol,
-                      replies: thread.replies,
-                    };
-                  }
-                );
-
-                const commentBlock = buildCommentBlock(resolved);
-                description = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
-                break;
-              }
-              case 'markdown': {
-                const contentFragment = doc.getXmlFragment('content');
-                const jsonContent = xmlFragmentToJson(contentFragment);
-                description = prosemirrorToMarkdown(jsonContent);
-                break;
-              }
-              case 'text':
-              default: {
-                const contentFragment = doc.getXmlFragment('content');
-                const fullText = extractTextFromFragment(contentFragment);
-                const nonEmptyLines = fullText.split('\n').filter((line) => line.trim().length > 0);
-                if (nonEmptyLines.length > 0) {
-                  description = nonEmptyLines.join('\n');
+          try {
+            const doc = crdtManager.getDocument(task.id);
+            if (doc) {
+              switch (format) {
+                case 'json': {
+                  // Serialize the entire Y.doc
+                  contentJson = doc.toJSON();
+                  break;
                 }
-                break;
+                case 'markdown-with-comments': {
+                  const contentFragment = doc.getXmlFragment('content');
+                  const jsonContent = xmlFragmentToJson(contentFragment);
+                  const markdown = prosemirrorToMarkdown(jsonContent);
+                  const plainText = extractTextFromFragment(contentFragment);
+
+                  const db = database as SqliteDatabase;
+                  const rawThreads = await db.getCommentThreadsForNote(task.id);
+                  const threadsWithReplies = await Promise.all(
+                    rawThreads.map(async (thread: CommentThreadCache) => {
+                      const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
+                      return { ...thread, replies };
+                    })
+                  );
+
+                  const resolved: ResolvedThread[] = threadsWithReplies.map(
+                    (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
+                      const startOffset = resolveAnchorToCharOffset(
+                        thread.anchorStart,
+                        contentFragment,
+                        doc
+                      );
+                      const endOffset = resolveAnchorToCharOffset(
+                        thread.anchorEnd,
+                        contentFragment,
+                        doc
+                      );
+
+                      let line: number | null = null;
+                      let col: number | null = null;
+                      let endCol: number | null = null;
+
+                      if (startOffset !== null) {
+                        const startInfo = charOffsetToLineInfo(plainText, startOffset);
+                        line = startInfo.line;
+                        col = startInfo.col;
+                        if (endOffset !== null) {
+                          const endInfo = charOffsetToLineInfo(plainText, endOffset);
+                          endCol = endInfo.col;
+                        }
+                      }
+
+                      return {
+                        id: thread.id,
+                        authorName: thread.authorName,
+                        content: thread.content,
+                        originalText: thread.originalText,
+                        resolved: thread.resolved,
+                        line,
+                        col,
+                        endCol,
+                        replies: thread.replies,
+                      };
+                    }
+                  );
+
+                  const commentBlock = buildCommentBlock(resolved);
+                  description = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
+                  break;
+                }
+                case 'markdown': {
+                  const contentFragment = doc.getXmlFragment('content');
+                  const jsonContent = xmlFragmentToJson(contentFragment);
+                  description = prosemirrorToMarkdown(jsonContent);
+                  break;
+                }
+                case 'text':
+                default: {
+                  const contentFragment = doc.getXmlFragment('content');
+                  const fullText = extractTextFromFragment(contentFragment);
+                  const nonEmptyLines = fullText
+                    .split('\n')
+                    .filter((line) => line.trim().length > 0);
+                  if (nonEmptyLines.length > 0) {
+                    description = nonEmptyLines.join('\n');
+                  }
+                  break;
+                }
               }
             }
+          } finally {
+            await crdtManager.unloadNote(task.id);
           }
-          await crdtManager.unloadNote(task.id);
         } catch (err) {
           // If we can't load CRDT, just continue without description
           console.error(`Failed to load CRDT for task ${task.id}:`, err);
@@ -1571,14 +1612,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Extract content-anchored attachments from CRDT
       await crdtManager.loadNote(taskId, task.sdId, true);
-      const doc = crdtManager.getDocument(taskId);
       let contentAttachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
-      if (doc) {
-        const contentFragment = doc.getXmlFragment('content');
-        const jsonContent = xmlFragmentToJson(contentFragment);
-        contentAttachments = extractAttachmentsFromProsemirror(jsonContent);
+      try {
+        const doc = crdtManager.getDocument(taskId);
+        if (doc) {
+          const contentFragment = doc.getXmlFragment('content');
+          const jsonContent = xmlFragmentToJson(contentFragment);
+          contentAttachments = extractAttachmentsFromProsemirror(jsonContent);
+        }
+      } finally {
+        await crdtManager.unloadNote(taskId);
       }
-      await crdtManager.unloadNote(taskId);
 
       const contentIdSet = new Set(contentAttachments.map((a) => a.attachmentId));
       const db = database as SqliteDatabase;
@@ -2124,75 +2168,81 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Load the task CRDT
       await crdtManager.loadNote(taskId, task.sdId, true);
-      const doc = crdtManager.getDocument(taskId);
+      let fullText: string;
+      let preview: string;
+      try {
+        const doc = crdtManager.getDocument(taskId);
 
-      if (!doc) {
-        await crdtManager.unloadNote(taskId);
-        reply.code(500).send({ error: 'Failed to load task document' });
-        return;
-      }
-
-      // Parse new content to ProseMirror nodes (outside transaction)
-      const contentFragment = doc.getXmlFragment('content');
-      let taskNewNodes: ProseMirrorNode[];
-
-      if (format === 'markdown') {
-        const parsedTaskDoc = markdownToProsemirror(content);
-        const missingIds = await validateContentAttachments(parsedTaskDoc, db);
-        if (missingIds.length > 0) {
-          await crdtManager.unloadNote(taskId);
-          reply.code(400).send({
-            error:
-              'Missing attachments: content references attachment IDs not found in the database',
-            context: missingIds.join(', '),
-          });
+        if (!doc) {
+          reply.code(500).send({ error: 'Failed to load task document' });
           return;
         }
-        await resolveAttachmentImages(parsedTaskDoc, 'task', taskId, db);
-        taskNewNodes = parsedTaskDoc.content ?? [];
-      } else if (format === 'json') {
-        let prosemirrorDoc: ProseMirrorNode;
-        try {
-          prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
-        } catch {
-          await crdtManager.unloadNote(taskId);
-          reply.code(400).send({ error: 'Invalid JSON content' });
+
+        if (await isLiveDocStale(taskId, task.sdId, true, doc)) {
+          sendStaleDocRefusal(reply, 'task', taskId);
           return;
         }
-        const missingIds = await validateContentAttachments(prosemirrorDoc, db);
-        if (missingIds.length > 0) {
-          await crdtManager.unloadNote(taskId);
-          reply.code(400).send({
-            error:
-              'Missing attachments: content references attachment IDs not found in the database',
-            context: missingIds.join(', '),
-          });
-          return;
-        }
-        taskNewNodes = prosemirrorDoc.content ?? [];
-      } else {
-        // text: one paragraph per non-empty line (preserves existing task text behaviour)
-        if (content.trim().length > 0) {
-          taskNewNodes = content.split('\n').map((line) => ({
-            type: 'paragraph',
-            content: line.length > 0 ? [{ type: 'text', text: line }] : [],
-          }));
+
+        // Parse new content to ProseMirror nodes (outside transaction)
+        const contentFragment = doc.getXmlFragment('content');
+        let taskNewNodes: ProseMirrorNode[];
+
+        if (format === 'markdown') {
+          const parsedTaskDoc = markdownToProsemirror(content);
+          const missingIds = await validateContentAttachments(parsedTaskDoc, db);
+          if (missingIds.length > 0) {
+            reply.code(400).send({
+              error:
+                'Missing attachments: content references attachment IDs not found in the database',
+              context: missingIds.join(', '),
+            });
+            return;
+          }
+          await resolveAttachmentImages(parsedTaskDoc, 'task', taskId, db);
+          taskNewNodes = parsedTaskDoc.content ?? [];
+        } else if (format === 'json') {
+          let prosemirrorDoc: ProseMirrorNode;
+          try {
+            prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+          } catch {
+            reply.code(400).send({ error: 'Invalid JSON content' });
+            return;
+          }
+          const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+          if (missingIds.length > 0) {
+            reply.code(400).send({
+              error:
+                'Missing attachments: content references attachment IDs not found in the database',
+              context: missingIds.join(', '),
+            });
+            return;
+          }
+          taskNewNodes = prosemirrorDoc.content ?? [];
         } else {
-          taskNewNodes = [{ type: 'paragraph' }];
+          // text: one paragraph per non-empty line (preserves existing task text behaviour)
+          if (content.trim().length > 0) {
+            taskNewNodes = content.split('\n').map((line) => ({
+              type: 'paragraph',
+              content: line.length > 0 ? [{ type: 'text', text: line }] : [],
+            }));
+          } else {
+            taskNewNodes = [{ type: 'paragraph' }];
+          }
         }
-      }
 
-      if (replace) {
-        // Full replacement: clear and re-insert
-        prosemirrorJsonToYXmlFragment({ type: 'doc', content: taskNewNodes }, contentFragment);
-      } else {
-        // Surgical update: preserve unchanged block identities and comment anchors
-        applySurgicalContentUpdate(contentFragment, taskNewNodes);
-      }
+        if (replace) {
+          // Full replacement: clear and re-insert
+          prosemirrorJsonToYXmlFragment({ type: 'doc', content: taskNewNodes }, contentFragment);
+        } else {
+          // Surgical update: preserve unchanged block identities and comment anchors
+          applySurgicalContentUpdate(contentFragment, taskNewNodes);
+        }
 
-      const fullText = extractTextFromFragment(contentFragment);
-      const preview = fullText.substring(0, 200);
-      await crdtManager.unloadNote(taskId);
+        fullText = extractTextFromFragment(contentFragment);
+        preview = fullText.substring(0, 200);
+      } finally {
+        await crdtManager.unloadNote(taskId);
+      }
 
       // Update the SQL cache: content_text, content_preview, and modified
       const now = Date.now();
@@ -2586,68 +2636,69 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Load the task CRDT
       await crdtManager.loadNote(taskId, task.sdId, true);
-      const noteDoc = crdtManager.getNoteDoc(taskId);
+      try {
+        const noteDoc = crdtManager.getNoteDoc(taskId);
 
-      if (!noteDoc) {
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load task document' });
+          return;
+        }
+
+        // Create the comment thread
+        const now = Date.now();
+        const threadData = {
+          noteId: taskId,
+          anchorStart: new Uint8Array(0), // Tasks don't have text anchors
+          anchorEnd: new Uint8Array(0),
+          originalText: '', // No anchored text for task comments
+          authorId: profileId,
+          authorName: username,
+          authorHandle: handle,
+          content: content.trim(),
+          created: now,
+          modified: now,
+          resolved: false,
+        };
+
+        const threadId = noteDoc.addCommentThread(threadData);
+
+        // Update database cache
+        const createdThread = noteDoc.getCommentThread(threadId);
+        if (createdThread) {
+          await db.upsertCommentThread({
+            id: createdThread.id,
+            noteId: createdThread.noteId,
+            anchorStart: createdThread.anchorStart,
+            anchorEnd: createdThread.anchorEnd,
+            originalText: createdThread.originalText,
+            authorId: createdThread.authorId,
+            authorName: createdThread.authorName,
+            authorHandle: createdThread.authorHandle,
+            content: createdThread.content,
+            created: createdThread.created,
+            modified: createdThread.modified,
+            resolved: createdThread.resolved,
+            resolvedBy: null,
+            resolvedAt: null,
+          });
+        }
+
+        // Broadcast the update
+        emitLocalEvent(
+          'comment.thread_added',
+          { type: 'task', id: taskId },
+          { itemId: taskId, threadId }
+        );
+        broadcastToAll('comment.thread_added', taskId, threadId);
+
+        return {
+          success: true,
+          threadId,
+          thread: createdThread,
+        };
+      } finally {
         await crdtManager.unloadNote(taskId);
-        reply.code(500).send({ error: 'Failed to load task document' });
-        return;
       }
-
-      // Create the comment thread
-      const now = Date.now();
-      const threadData = {
-        noteId: taskId,
-        anchorStart: new Uint8Array(0), // Tasks don't have text anchors
-        anchorEnd: new Uint8Array(0),
-        originalText: '', // No anchored text for task comments
-        authorId: profileId,
-        authorName: username,
-        authorHandle: handle,
-        content: content.trim(),
-        created: now,
-        modified: now,
-        resolved: false,
-      };
-
-      const threadId = noteDoc.addCommentThread(threadData);
-
-      // Update database cache
-      const createdThread = noteDoc.getCommentThread(threadId);
-      if (createdThread) {
-        await db.upsertCommentThread({
-          id: createdThread.id,
-          noteId: createdThread.noteId,
-          anchorStart: createdThread.anchorStart,
-          anchorEnd: createdThread.anchorEnd,
-          originalText: createdThread.originalText,
-          authorId: createdThread.authorId,
-          authorName: createdThread.authorName,
-          authorHandle: createdThread.authorHandle,
-          content: createdThread.content,
-          created: createdThread.created,
-          modified: createdThread.modified,
-          resolved: createdThread.resolved,
-          resolvedBy: null,
-          resolvedAt: null,
-        });
-      }
-
-      await crdtManager.unloadNote(taskId);
-
-      // Broadcast the update
-      emitLocalEvent(
-        'comment.thread_added',
-        { type: 'task', id: taskId },
-        { itemId: taskId, threadId }
-      );
-      broadcastToAll('comment.thread_added', taskId, threadId);
-
-      return {
-        success: true,
-        threadId,
-        thread: createdThread,
-      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -2699,66 +2750,66 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Load the task CRDT
       await crdtManager.loadNote(taskId, task.sdId, true);
-      const noteDoc = crdtManager.getNoteDoc(taskId);
+      try {
+        const noteDoc = crdtManager.getNoteDoc(taskId);
 
-      if (!noteDoc) {
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load task document' });
+          return;
+        }
+
+        // Verify thread exists
+        const thread = noteDoc.getCommentThread(threadId);
+        if (!thread) {
+          reply.code(404).send({ error: 'Comment thread not found' });
+          return;
+        }
+
+        // Create the reply
+        const now = Date.now();
+        const replyData = {
+          threadId,
+          authorId: profileId,
+          authorName: username,
+          authorHandle: handle,
+          content: content.trim(),
+          created: now,
+          modified: now,
+        };
+
+        const replyId = noteDoc.addReply(threadId, replyData);
+
+        // Update database cache
+        const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
+        if (createdReply) {
+          await db.upsertCommentReply({
+            id: createdReply.id,
+            threadId: createdReply.threadId,
+            authorId: createdReply.authorId,
+            authorName: createdReply.authorName,
+            authorHandle: createdReply.authorHandle,
+            content: createdReply.content,
+            created: createdReply.created,
+            modified: createdReply.modified,
+          });
+        }
+
+        // Broadcast the update
+        emitLocalEvent(
+          'comment.reply_added',
+          { type: 'task', id: taskId },
+          { itemId: taskId, threadId, replyId }
+        );
+        broadcastToAll('comment.reply_added', taskId, threadId, replyId);
+
+        return {
+          success: true,
+          replyId,
+          reply: createdReply,
+        };
+      } finally {
         await crdtManager.unloadNote(taskId);
-        reply.code(500).send({ error: 'Failed to load task document' });
-        return;
       }
-
-      // Verify thread exists
-      const thread = noteDoc.getCommentThread(threadId);
-      if (!thread) {
-        await crdtManager.unloadNote(taskId);
-        reply.code(404).send({ error: 'Comment thread not found' });
-        return;
-      }
-
-      // Create the reply
-      const now = Date.now();
-      const replyData = {
-        threadId,
-        authorId: profileId,
-        authorName: username,
-        authorHandle: handle,
-        content: content.trim(),
-        created: now,
-        modified: now,
-      };
-
-      const replyId = noteDoc.addReply(threadId, replyData);
-
-      // Update database cache
-      const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
-      if (createdReply) {
-        await db.upsertCommentReply({
-          id: createdReply.id,
-          threadId: createdReply.threadId,
-          authorId: createdReply.authorId,
-          authorName: createdReply.authorName,
-          authorHandle: createdReply.authorHandle,
-          content: createdReply.content,
-          created: createdReply.created,
-          modified: createdReply.modified,
-        });
-      }
-
-      await crdtManager.unloadNote(taskId);
-
-      // Broadcast the update
-      emitLocalEvent(
-        'comment.reply_added',
-        { type: 'task', id: taskId },
-        { itemId: taskId, threadId, replyId }
-      );
-      broadcastToAll('comment.reply_added', taskId, threadId, replyId);
-
-      return {
-        success: true,
-        replyId,
-        reply: createdReply,
-      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -3149,15 +3200,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const { crdtManager } = handlerContext;
       await crdtManager.loadNote(taskId, item.sdId, item.isTask);
-      const noteDoc = crdtManager.getNoteDoc(taskId);
-      if (!noteDoc) {
-        reply.code(500).send({ error: 'Failed to load CRDT doc' });
-        return;
+      try {
+        const noteDoc = crdtManager.getNoteDoc(taskId);
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+        const tagsDoc = new RevisionTagsDoc(noteDoc);
+        const tags: RevisionTag[] = tagsDoc.getTags();
+        return tags;
+      } finally {
+        await crdtManager.unloadNote(taskId);
       }
-      const tagsDoc = new RevisionTagsDoc(noteDoc);
-      const tags: RevisionTag[] = tagsDoc.getTags();
-      await crdtManager.unloadNote(taskId);
-      return tags;
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
       return;
@@ -3198,31 +3252,35 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const { crdtManager, storageManager } = handlerContext;
       await crdtManager.loadNote(taskId, item.sdId, item.isTask);
-      const noteDoc = crdtManager.getNoteDoc(taskId);
-      if (!noteDoc) {
-        reply.code(500).send({ error: 'Failed to load CRDT doc' });
-        return;
+      let tagId: string;
+      let tags: RevisionTag[];
+      try {
+        const noteDoc = crdtManager.getNoteDoc(taskId);
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+
+        let stateVector: Uint8Array;
+        if (atTs !== undefined) {
+          const sdPath = storageManager.getSDPath(item.sdId);
+          const logsDir = getItemLogsDir(sdPath, taskId, item.isTask);
+          const historicalDoc = await buildHistoricalDoc(
+            logsDir,
+            atTs,
+            await getPendingHistoryUpdates(handlerContext.database, taskId, item.isTask)
+          );
+          stateVector = Y.encodeStateVector(historicalDoc);
+        } else {
+          stateVector = Y.encodeStateVector(noteDoc.doc);
+        }
+
+        const tagsDoc = new RevisionTagsDoc(noteDoc);
+        tagId = tagsDoc.createTag(name, stateVector, atTs);
+        tags = tagsDoc.getTags();
+      } finally {
+        await crdtManager.unloadNote(taskId);
       }
-
-      let stateVector: Uint8Array;
-      if (atTs !== undefined) {
-        const sdPath = storageManager.getSDPath(item.sdId);
-        const logsDir = getItemLogsDir(sdPath, taskId, item.isTask);
-        const historicalDoc = await buildHistoricalDoc(
-          logsDir,
-          atTs,
-          await getPendingHistoryUpdates(handlerContext.database, taskId, item.isTask)
-        );
-        stateVector = Y.encodeStateVector(historicalDoc);
-      } else {
-        stateVector = Y.encodeStateVector(noteDoc.doc);
-      }
-
-      const tagsDoc = new RevisionTagsDoc(noteDoc);
-      const tagId = tagsDoc.createTag(name, stateVector, atTs);
-      await crdtManager.unloadNote(taskId);
-
-      const tags = tagsDoc.getTags();
       const created = tags.find((t) => t.id === tagId);
       reply.code(201).send(created ?? { id: tagId, name, createdAt: Date.now() });
     } catch (error: unknown) {
@@ -3259,20 +3317,22 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const { crdtManager } = handlerContext;
       await crdtManager.loadNote(taskId, item.sdId, item.isTask);
-      const noteDoc = crdtManager.getNoteDoc(taskId);
-      if (!noteDoc) {
-        reply.code(500).send({ error: 'Failed to load CRDT doc' });
-        return;
-      }
-      const tagsDoc = new RevisionTagsDoc(noteDoc);
       try {
-        tagsDoc.deleteTag(tagId);
-      } catch {
+        const noteDoc = crdtManager.getNoteDoc(taskId);
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+        const tagsDoc = new RevisionTagsDoc(noteDoc);
+        try {
+          tagsDoc.deleteTag(tagId);
+        } catch {
+          reply.code(404).send({ error: `Tag not found: ${tagId}` });
+          return;
+        }
+      } finally {
         await crdtManager.unloadNote(taskId);
-        reply.code(404).send({ error: `Tag not found: ${tagId}` });
-        return;
       }
-      await crdtManager.unloadNote(taskId);
       return { success: true };
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
@@ -4340,91 +4400,94 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           ({ content, contentJson } = extractContentFromDoc(historicalDoc, noteId, format));
         } else {
           await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
-          const doc = crdtManager.getDocument(noteId);
-          if (doc) {
-            switch (format) {
-              case 'json': {
-                // Serialize the entire Y.doc
-                contentJson = doc.toJSON();
-                break;
-              }
-              case 'markdown-with-comments': {
-                const contentFragment = doc.getXmlFragment('content');
-                const jsonContent = xmlFragmentToJson(contentFragment);
-                const markdown = prosemirrorToMarkdown(jsonContent);
-                const plainText = extractTextFromFragment(contentFragment);
+          try {
+            const doc = crdtManager.getDocument(noteId);
+            if (doc) {
+              switch (format) {
+                case 'json': {
+                  // Serialize the entire Y.doc
+                  contentJson = doc.toJSON();
+                  break;
+                }
+                case 'markdown-with-comments': {
+                  const contentFragment = doc.getXmlFragment('content');
+                  const jsonContent = xmlFragmentToJson(contentFragment);
+                  const markdown = prosemirrorToMarkdown(jsonContent);
+                  const plainText = extractTextFromFragment(contentFragment);
 
-                // Fetch comment threads with replies
-                const db = database as SqliteDatabase;
-                const rawThreads = await db.getCommentThreadsForNote(noteId);
-                const threadsWithReplies = await Promise.all(
-                  rawThreads.map(async (thread: CommentThreadCache) => {
-                    const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-                    return { ...thread, replies };
-                  })
-                );
+                  // Fetch comment threads with replies
+                  const db = database as SqliteDatabase;
+                  const rawThreads = await db.getCommentThreadsForNote(noteId);
+                  const threadsWithReplies = await Promise.all(
+                    rawThreads.map(async (thread: CommentThreadCache) => {
+                      const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
+                      return { ...thread, replies };
+                    })
+                  );
 
-                // Resolve each thread's anchor to line/col
-                const resolved: ResolvedThread[] = threadsWithReplies.map(
-                  (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
-                    const startOffset = resolveAnchorToCharOffset(
-                      thread.anchorStart,
-                      contentFragment,
-                      doc
-                    );
-                    const endOffset = resolveAnchorToCharOffset(
-                      thread.anchorEnd,
-                      contentFragment,
-                      doc
-                    );
+                  // Resolve each thread's anchor to line/col
+                  const resolved: ResolvedThread[] = threadsWithReplies.map(
+                    (thread: CommentThreadCache & { replies: CommentReplyCache[] }) => {
+                      const startOffset = resolveAnchorToCharOffset(
+                        thread.anchorStart,
+                        contentFragment,
+                        doc
+                      );
+                      const endOffset = resolveAnchorToCharOffset(
+                        thread.anchorEnd,
+                        contentFragment,
+                        doc
+                      );
 
-                    let line: number | null = null;
-                    let col: number | null = null;
-                    let endCol: number | null = null;
+                      let line: number | null = null;
+                      let col: number | null = null;
+                      let endCol: number | null = null;
 
-                    if (startOffset !== null) {
-                      const startInfo = charOffsetToLineInfo(plainText, startOffset);
-                      line = startInfo.line;
-                      col = startInfo.col;
-                      if (endOffset !== null) {
-                        const endInfo = charOffsetToLineInfo(plainText, endOffset);
-                        endCol = endInfo.col;
+                      if (startOffset !== null) {
+                        const startInfo = charOffsetToLineInfo(plainText, startOffset);
+                        line = startInfo.line;
+                        col = startInfo.col;
+                        if (endOffset !== null) {
+                          const endInfo = charOffsetToLineInfo(plainText, endOffset);
+                          endCol = endInfo.col;
+                        }
                       }
+
+                      return {
+                        id: thread.id,
+                        authorName: thread.authorName,
+                        content: thread.content,
+                        originalText: thread.originalText,
+                        resolved: thread.resolved,
+                        line,
+                        col,
+                        endCol,
+                        replies: thread.replies,
+                      };
                     }
+                  );
 
-                    return {
-                      id: thread.id,
-                      authorName: thread.authorName,
-                      content: thread.content,
-                      originalText: thread.originalText,
-                      resolved: thread.resolved,
-                      line,
-                      col,
-                      endCol,
-                      replies: thread.replies,
-                    };
-                  }
-                );
-
-                const commentBlock = buildCommentBlock(resolved);
-                content = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
-                break;
-              }
-              case 'markdown': {
-                const contentFragment = doc.getXmlFragment('content');
-                const jsonContent = xmlFragmentToJson(contentFragment);
-                content = prosemirrorToMarkdown(jsonContent);
-                break;
-              }
-              case 'text':
-              default: {
-                const contentFragment = doc.getXmlFragment('content');
-                content = extractTextFromFragment(contentFragment);
-                break;
+                  const commentBlock = buildCommentBlock(resolved);
+                  content = commentBlock ? `${markdown}\n\n${commentBlock}` : markdown;
+                  break;
+                }
+                case 'markdown': {
+                  const contentFragment = doc.getXmlFragment('content');
+                  const jsonContent = xmlFragmentToJson(contentFragment);
+                  content = prosemirrorToMarkdown(jsonContent);
+                  break;
+                }
+                case 'text':
+                default: {
+                  const contentFragment = doc.getXmlFragment('content');
+                  content = extractTextFromFragment(contentFragment);
+                  break;
+                }
               }
             }
+          } finally {
+            await crdtManager.unloadNote(noteId);
           }
-          await crdtManager.unloadNote(noteId);
         }
       } catch (err) {
         console.error(`Failed to load CRDT for note ${noteId}:`, err);
@@ -4515,16 +4578,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     try {
       await crdtManager.loadNote(noteId, note.sdId, false);
-      const doc = crdtManager.getDocument(noteId);
-
-      if (!doc) {
-        reply.code(500).send({ error: 'Could not load note content' });
-        return;
-      }
-
-      const contentFragment = doc.getXmlFragment('content');
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const jsonContent = xmlFragmentToJson(contentFragment) as any;
+      let jsonContent: any;
+      try {
+        const doc = crdtManager.getDocument(noteId);
+
+        if (!doc) {
+          reply.code(500).send({ error: 'Could not load note content' });
+          return;
+        }
+
+        const contentFragment = doc.getXmlFragment('content');
+        jsonContent = xmlFragmentToJson(contentFragment);
+      } finally {
+        await crdtManager.unloadNote(noteId);
+      }
 
       const resolveImage = async (imgSdId: string, mediaRef: string) => {
         const imgSdPath = storageManager.getSDPath(imgSdId);
@@ -4596,14 +4664,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Extract content-anchored attachments from CRDT
       await crdtManager.loadNote(noteId, note.sdId, false);
-      const doc = crdtManager.getDocument(noteId);
       let contentAttachments: ReturnType<typeof extractAttachmentsFromProsemirror> = [];
-      if (doc) {
-        const contentFragment = doc.getXmlFragment('content');
-        const jsonContent = xmlFragmentToJson(contentFragment);
-        contentAttachments = extractAttachmentsFromProsemirror(jsonContent);
+      try {
+        const doc = crdtManager.getDocument(noteId);
+        if (doc) {
+          const contentFragment = doc.getXmlFragment('content');
+          const jsonContent = xmlFragmentToJson(contentFragment);
+          contentAttachments = extractAttachmentsFromProsemirror(jsonContent);
+        }
+      } finally {
+        await crdtManager.unloadNote(noteId);
       }
-      await crdtManager.unloadNote(noteId);
 
       const contentIdSet = new Set(contentAttachments.map((a) => a.attachmentId));
       const db = database as SqliteDatabase;
@@ -4922,127 +4993,126 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Initialize CRDT
       await crdtManager.loadNote(noteId, inferredSdId, false); // false = note, not task
-      const noteDoc = crdtManager.getNoteDoc(noteId);
-      const doc = crdtManager.getDocument(noteId);
+      try {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        const doc = crdtManager.getDocument(noteId);
 
-      if (noteDoc && doc) {
-        // Initialize note metadata
-        noteDoc.initializeNote({
-          id: noteId,
-          created: now,
-          modified: now,
-          sdId: inferredSdId,
-          folderId,
-          deleted: false,
-          pinned: false,
-          isTask: false, // This is a note, not a task
-          title: null, // Notes don't store title in metadata (extracted from content)
-          projectId: null,
-          stateId: null,
-          priority: null,
-          typeId: null,
-          typeIds: [],
-          parentTaskId: null,
-          boardPositions: null,
-          listPosition: null,
-          folderListPosition: null,
-          assigneeId: null,
-        });
+        if (noteDoc && doc) {
+          // Initialize note metadata
+          noteDoc.initializeNote({
+            id: noteId,
+            created: now,
+            modified: now,
+            sdId: inferredSdId,
+            folderId,
+            deleted: false,
+            pinned: false,
+            isTask: false, // This is a note, not a task
+            title: null, // Notes don't store title in metadata (extracted from content)
+            projectId: null,
+            stateId: null,
+            priority: null,
+            typeId: null,
+            typeIds: [],
+            parentTaskId: null,
+            boardPositions: null,
+            listPosition: null,
+            folderListPosition: null,
+            assigneeId: null,
+          });
 
-        // Add content if provided
-        if (content) {
-          const contentFragment = doc.getXmlFragment('content');
+          // Add content if provided
+          if (content) {
+            const contentFragment = doc.getXmlFragment('content');
 
-          switch (contentFormat) {
-            case 'markdown': {
-              const prosemirrorDoc = markdownToProsemirror(content);
-              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
-              if (missingIds.length > 0) {
-                await crdtManager.unloadNote(noteId);
-                reply.code(400).send({
-                  error:
-                    'Missing attachments: content references attachment IDs not found in the database',
-                  context: missingIds.join(', '),
-                });
-                return;
-              }
-              await resolveAttachmentImages(prosemirrorDoc, 'note', noteId, db);
-              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-              break;
-            }
-
-            case 'json': {
-              let prosemirrorDoc: ProseMirrorNode;
-              try {
-                prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
-              } catch {
-                await crdtManager.unloadNote(noteId);
-                reply.code(400).send({ error: 'Invalid JSON content' });
-                return;
-              }
-              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
-              if (missingIds.length > 0) {
-                await crdtManager.unloadNote(noteId);
-                reply.code(400).send({
-                  error:
-                    'Missing attachments: content references attachment IDs not found in the database',
-                  context: missingIds.join(', '),
-                });
-                return;
-              }
-              prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-              break;
-            }
-
-            case 'text':
-            default: {
-              doc.transact(() => {
-                if (contentFragment.length > 0) {
-                  const firstElement = contentFragment.get(0);
-                  if (firstElement instanceof Y.XmlElement) {
-                    const textNode = new Y.XmlText();
-                    textNode.insert(0, content);
-                    firstElement.insert(0, [textNode]);
-                  }
+            switch (contentFormat) {
+              case 'markdown': {
+                const prosemirrorDoc = markdownToProsemirror(content);
+                const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+                if (missingIds.length > 0) {
+                  reply.code(400).send({
+                    error:
+                      'Missing attachments: content references attachment IDs not found in the database',
+                    context: missingIds.join(', '),
+                  });
+                  return;
                 }
-              }, 'user');
-              break;
+                await resolveAttachmentImages(prosemirrorDoc, 'note', noteId, db);
+                prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+                break;
+              }
+
+              case 'json': {
+                let prosemirrorDoc: ProseMirrorNode;
+                try {
+                  prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+                } catch {
+                  reply.code(400).send({ error: 'Invalid JSON content' });
+                  return;
+                }
+                const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+                if (missingIds.length > 0) {
+                  reply.code(400).send({
+                    error:
+                      'Missing attachments: content references attachment IDs not found in the database',
+                    context: missingIds.join(', '),
+                  });
+                  return;
+                }
+                prosemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+                break;
+              }
+
+              case 'text':
+              default: {
+                doc.transact(() => {
+                  if (contentFragment.length > 0) {
+                    const firstElement = contentFragment.get(0);
+                    if (firstElement instanceof Y.XmlElement) {
+                      const textNode = new Y.XmlText();
+                      textNode.insert(0, content);
+                      firstElement.insert(0, [textNode]);
+                    }
+                  }
+                }, 'user');
+                break;
+              }
             }
+
+            console.log(`[CLI Server] Finished modifying Y.Doc for note ${noteId}`);
+
+            // Update content_text, content_preview, and title in database
+            const fullText = extractTextFromFragment(contentFragment);
+            const preview = fullText.substring(0, 200);
+            const extractedTitle = extractTitleFromFragment(contentFragment);
+
+            console.log(
+              `[CLI Server] Extracted title: "${extractedTitle}", preview length: ${preview.length}`
+            );
+
+            note.contentText = fullText;
+            note.contentPreview = preview;
+            note.title = extractedTitle || 'Untitled';
+            await noteRepo.upsertNote(note);
+            await syncNoteIndexes(database, noteId, fullText);
           }
 
-          console.log(`[CLI Server] Finished modifying Y.Doc for note ${noteId}`);
+          // An explicit --title always wins over the title derived from content.
+          if (title !== undefined) {
+            note.title = title;
+            await noteRepo.upsertNote(note);
+          }
 
-          // Update content_text, content_preview, and title in database
-          const fullText = extractTextFromFragment(contentFragment);
-          const preview = fullText.substring(0, 200);
-          const extractedTitle = extractTitleFromFragment(contentFragment);
-
-          console.log(
-            `[CLI Server] Extracted title: "${extractedTitle}", preview length: ${preview.length}`
-          );
-
-          note.contentText = fullText;
-          note.contentPreview = preview;
-          note.title = extractedTitle || 'Untitled';
-          await noteRepo.upsertNote(note);
-          await syncNoteIndexes(database, noteId, fullText);
+          // CRITICAL: Ensure CRDT changes are persisted before unloading
+          // Wait for all pending updates to complete before unloading the note
+          // The update handler processes changes asynchronously and writes to the append log
+          if (doc) {
+            await crdtManager.waitForPendingUpdates(noteId);
+          }
         }
-
-        // An explicit --title always wins over the title derived from content.
-        if (title !== undefined) {
-          note.title = title;
-          await noteRepo.upsertNote(note);
-        }
-
-        // CRITICAL: Ensure CRDT changes are persisted before unloading
-        // Wait for all pending updates to complete before unloading the note
-        // The update handler processes changes asynchronously and writes to the append log
-        if (doc) {
-          await crdtManager.waitForPendingUpdates(noteId);
-        }
+      } finally {
+        await crdtManager.unloadNote(noteId);
       }
-
-      await crdtManager.unloadNote(noteId);
 
       // Broadcast event
       emitLocalEvent(
@@ -5254,15 +5324,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
         // Update CRDT metadata
         await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
-        const noteDoc = crdtManager.getNoteDoc(noteId);
-        if (noteDoc) {
-          noteDoc.updateMetadata({
-            ...(folderId !== undefined ? { folderId } : {}),
-            ...(pinned !== undefined ? { pinned } : {}),
-            modified: now,
-          });
+        try {
+          const noteDoc = crdtManager.getNoteDoc(noteId);
+          if (noteDoc) {
+            noteDoc.updateMetadata({
+              ...(folderId !== undefined ? { folderId } : {}),
+              ...(pinned !== undefined ? { pinned } : {}),
+              modified: now,
+            });
+          }
+        } finally {
+          await crdtManager.unloadNote(noteId);
         }
-        await crdtManager.unloadNote(noteId);
       }
 
       // Update content if provided
@@ -5271,71 +5344,30 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let updatedContentPreview: string | undefined;
       if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
         await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
-        const doc = crdtManager.getDocument(noteId);
+        try {
+          const doc = crdtManager.getDocument(noteId);
 
-        if (doc) {
-          const contentFragment = doc.getXmlFragment('content');
+          if (doc && (await isLiveDocStale(noteId, note.sdId, false, doc))) {
+            sendStaleDocRefusal(reply, 'note', noteId);
+            return;
+          }
 
-          if (content !== undefined) {
-            // Parse new content to ProseMirror nodes (outside transaction)
-            let newNodes: ProseMirrorNode[];
-            if (contentFormat === 'json') {
-              let prosemirrorDoc: ProseMirrorNode;
-              try {
-                prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
-              } catch {
-                await crdtManager.unloadNote(noteId);
-                reply.code(400).send({ error: 'Invalid JSON content' });
-                return;
-              }
-              const missingIds = await validateContentAttachments(prosemirrorDoc, db);
-              if (missingIds.length > 0) {
-                await crdtManager.unloadNote(noteId);
-                reply.code(400).send({
-                  error:
-                    'Missing attachments: content references attachment IDs not found in the database',
-                  context: missingIds.join(', '),
-                });
-                return;
-              }
-              newNodes = prosemirrorDoc.content ?? [];
-            } else if (contentFormat === 'markdown') {
-              const parsedDoc = markdownToProsemirror(content);
-              const missingIds = await validateContentAttachments(parsedDoc, db);
-              if (missingIds.length > 0) {
-                await crdtManager.unloadNote(noteId);
-                reply.code(400).send({
-                  error:
-                    'Missing attachments: content references attachment IDs not found in the database',
-                  context: missingIds.join(', '),
-                });
-                return;
-              }
-              await resolveAttachmentImages(parsedDoc, 'note', noteId, db);
-              newNodes = parsedDoc.content ?? [];
-            } else {
-              // text: single paragraph containing the full content string
-              const textContent: ProseMirrorNode[] =
-                content.length > 0 ? [{ type: 'text', text: content }] : [];
-              newNodes = [{ type: 'paragraph', content: textContent }];
-            }
+          if (doc) {
+            const contentFragment = doc.getXmlFragment('content');
 
-            if (replace) {
-              // Full replacement: clear existing content and insert new nodes
-              prosemirrorJsonToYXmlFragment({ type: 'doc', content: newNodes }, contentFragment);
-            } else {
-              // Surgical update: only mutate changed blocks, preserving CRDT
-              // identities on unchanged blocks so comment anchors survive
-              applySurgicalContentUpdate(contentFragment, newNodes);
-            }
-          } else if (appendContent !== undefined) {
-            // Append content
-            switch (contentFormat) {
-              case 'markdown': {
-                const prosemirrorDoc = markdownToProsemirror(appendContent);
+            if (content !== undefined) {
+              // Parse new content to ProseMirror nodes (outside transaction)
+              let newNodes: ProseMirrorNode[];
+              if (contentFormat === 'json') {
+                let prosemirrorDoc: ProseMirrorNode;
+                try {
+                  prosemirrorDoc = JSON.parse(content) as ProseMirrorNode;
+                } catch {
+                  reply.code(400).send({ error: 'Invalid JSON content' });
+                  return;
+                }
                 const missingIds = await validateContentAttachments(prosemirrorDoc, db);
                 if (missingIds.length > 0) {
-                  await crdtManager.unloadNote(noteId);
                   reply.code(400).send({
                     error:
                       'Missing attachments: content references attachment IDs not found in the database',
@@ -5343,67 +5375,108 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                   });
                   return;
                 }
-                await resolveAttachmentImages(prosemirrorDoc, 'note', noteId, db);
-                appendProsemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
-                break;
-              }
-
-              case 'text':
-              default: {
-                doc.transact(() => {
-                  // Append as new paragraph
-                  const paragraph = new Y.XmlElement('paragraph');
-                  const textNode = new Y.XmlText();
-                  textNode.insert(0, appendContent);
-                  paragraph.insert(0, [textNode]);
-                  contentFragment.push([paragraph]);
-                }, 'user');
-                break;
-              }
-            }
-          } else if (diffContent !== undefined) {
-            // Apply unified diff surgically — only mutate changed nodes so
-            // Y.RelativePosition comment anchors on unchanged content survive
-            try {
-              applySurgicalDiff(contentFragment, diffContent);
-            } catch (err) {
-              await crdtManager.unloadNote(noteId);
-              if (err instanceof DiffApplyError) {
-                const body: { error: string; context?: string } = {
-                  error: `Failed to apply diff: ${err.message}`,
-                };
-                if (err.context) body.context = err.context;
-                reply.code(400).send(body);
+                newNodes = prosemirrorDoc.content ?? [];
+              } else if (contentFormat === 'markdown') {
+                const parsedDoc = markdownToProsemirror(content);
+                const missingIds = await validateContentAttachments(parsedDoc, db);
+                if (missingIds.length > 0) {
+                  reply.code(400).send({
+                    error:
+                      'Missing attachments: content references attachment IDs not found in the database',
+                    context: missingIds.join(', '),
+                  });
+                  return;
+                }
+                await resolveAttachmentImages(parsedDoc, 'note', noteId, db);
+                newNodes = parsedDoc.content ?? [];
               } else {
-                reply.code(400).send({ error: `Failed to apply diff: ${String(err)}` });
+                // text: single paragraph containing the full content string
+                const textContent: ProseMirrorNode[] =
+                  content.length > 0 ? [{ type: 'text', text: content }] : [];
+                newNodes = [{ type: 'paragraph', content: textContent }];
               }
-              return;
+
+              if (replace) {
+                // Full replacement: clear existing content and insert new nodes
+                prosemirrorJsonToYXmlFragment({ type: 'doc', content: newNodes }, contentFragment);
+              } else {
+                // Surgical update: only mutate changed blocks, preserving CRDT
+                // identities on unchanged blocks so comment anchors survive
+                applySurgicalContentUpdate(contentFragment, newNodes);
+              }
+            } else if (appendContent !== undefined) {
+              // Append content
+              switch (contentFormat) {
+                case 'markdown': {
+                  const prosemirrorDoc = markdownToProsemirror(appendContent);
+                  const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+                  if (missingIds.length > 0) {
+                    reply.code(400).send({
+                      error:
+                        'Missing attachments: content references attachment IDs not found in the database',
+                      context: missingIds.join(', '),
+                    });
+                    return;
+                  }
+                  await resolveAttachmentImages(prosemirrorDoc, 'note', noteId, db);
+                  appendProsemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+                  break;
+                }
+
+                case 'text':
+                default: {
+                  doc.transact(() => {
+                    // Append as new paragraph
+                    const paragraph = new Y.XmlElement('paragraph');
+                    const textNode = new Y.XmlText();
+                    textNode.insert(0, appendContent);
+                    paragraph.insert(0, [textNode]);
+                    contentFragment.push([paragraph]);
+                  }, 'user');
+                  break;
+                }
+              }
+            } else if (diffContent !== undefined) {
+              // Apply unified diff surgically — only mutate changed nodes so
+              // Y.RelativePosition comment anchors on unchanged content survive
+              try {
+                applySurgicalDiff(contentFragment, diffContent);
+              } catch (err) {
+                if (err instanceof DiffApplyError) {
+                  const body: { error: string; context?: string } = {
+                    error: `Failed to apply diff: ${err.message}`,
+                  };
+                  if (err.context) body.context = err.context;
+                  reply.code(400).send(body);
+                } else {
+                  reply.code(400).send({ error: `Failed to apply diff: ${String(err)}` });
+                }
+                return;
+              }
+            }
+
+            // Update content_text, content_preview, and title from new content
+            const fullText = extractTextFromFragment(contentFragment);
+            const preview = fullText.substring(0, 200);
+            const extractedContentTitle = extractTitleFromFragment(contentFragment) || 'Untitled';
+
+            note.contentText = fullText;
+            note.contentPreview = preview;
+            note.title = extractedContentTitle;
+            note.modified = now;
+            updatedContentTitle = extractedContentTitle;
+            updatedContentPreview = preview;
+            await noteRepo.upsertNote(note);
+
+            // Sync tags, links, and task-links. Non-fatal: a sync failure must not
+            // break the content update that the client is waiting on.
+            try {
+              await syncNoteIndexes(database, noteId, fullText);
+            } catch (err) {
+              console.error(`[CLI Server] Failed to sync note indexes for note ${noteId}:`, err);
             }
           }
-
-          // Update content_text, content_preview, and title from new content
-          const fullText = extractTextFromFragment(contentFragment);
-          const preview = fullText.substring(0, 200);
-          const extractedContentTitle = extractTitleFromFragment(contentFragment) || 'Untitled';
-
-          note.contentText = fullText;
-          note.contentPreview = preview;
-          note.title = extractedContentTitle;
-          note.modified = now;
-          updatedContentTitle = extractedContentTitle;
-          updatedContentPreview = preview;
-          await noteRepo.upsertNote(note);
-
-          await crdtManager.unloadNote(noteId);
-
-          // Sync tags, links, and task-links. Non-fatal: a sync failure must not
-          // break the content update that the client is waiting on.
-          try {
-            await syncNoteIndexes(database, noteId, fullText);
-          } catch (err) {
-            console.error(`[CLI Server] Failed to sync note indexes for note ${noteId}:`, err);
-          }
-        } else {
+        } finally {
           await crdtManager.unloadNote(noteId);
         }
       }
@@ -5500,11 +5573,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Mark deleted in CRDT before SQL — CRDT is source of truth
       const now = Date.now();
       await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
-      const noteDoc = crdtManager.getNoteDoc(noteId);
-      if (noteDoc) {
-        noteDoc.updateMetadata({ deleted: true, modified: now });
+      try {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        if (noteDoc) {
+          noteDoc.updateMetadata({ deleted: true, modified: now });
+        }
+      } finally {
+        await crdtManager.unloadNote(noteId);
       }
-      await crdtManager.unloadNote(noteId);
 
       // Update SQL cache after CRDT
       note.deleted = true;
@@ -5634,15 +5710,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const { crdtManager } = handlerContext;
       await crdtManager.loadNote(noteId, item.sdId, item.isTask);
-      const noteDoc = crdtManager.getNoteDoc(noteId);
-      if (!noteDoc) {
-        reply.code(500).send({ error: 'Failed to load CRDT doc' });
-        return;
+      try {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+        const tagsDoc = new RevisionTagsDoc(noteDoc);
+        const tags: RevisionTag[] = tagsDoc.getTags();
+        return tags;
+      } finally {
+        await crdtManager.unloadNote(noteId);
       }
-      const tagsDoc = new RevisionTagsDoc(noteDoc);
-      const tags: RevisionTag[] = tagsDoc.getTags();
-      await crdtManager.unloadNote(noteId);
-      return tags;
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
       return;
@@ -5677,33 +5756,37 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const { crdtManager, storageManager } = handlerContext;
       await crdtManager.loadNote(noteId, item.sdId, item.isTask);
-      const noteDoc = crdtManager.getNoteDoc(noteId);
-      if (!noteDoc) {
-        reply.code(500).send({ error: 'Failed to load CRDT doc' });
-        return;
+      let tagId: string;
+      let tags: RevisionTag[];
+      try {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+
+        let stateVector: Uint8Array;
+        if (atTs !== undefined) {
+          // Tag a historical point: reconstruct doc at timestamp, extract state vector
+          const sdPath = storageManager.getSDPath(item.sdId);
+          const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
+          const historicalDoc = await buildHistoricalDoc(
+            logsDir,
+            atTs,
+            await getPendingHistoryUpdates(handlerContext.database, noteId, item.isTask)
+          );
+          stateVector = Y.encodeStateVector(historicalDoc);
+        } else {
+          // Tag current state
+          stateVector = Y.encodeStateVector(noteDoc.doc);
+        }
+
+        const tagsDoc = new RevisionTagsDoc(noteDoc);
+        tagId = tagsDoc.createTag(name, stateVector, atTs);
+        tags = tagsDoc.getTags();
+      } finally {
+        await crdtManager.unloadNote(noteId);
       }
-
-      let stateVector: Uint8Array;
-      if (atTs !== undefined) {
-        // Tag a historical point: reconstruct doc at timestamp, extract state vector
-        const sdPath = storageManager.getSDPath(item.sdId);
-        const logsDir = getItemLogsDir(sdPath, noteId, item.isTask);
-        const historicalDoc = await buildHistoricalDoc(
-          logsDir,
-          atTs,
-          await getPendingHistoryUpdates(handlerContext.database, noteId, item.isTask)
-        );
-        stateVector = Y.encodeStateVector(historicalDoc);
-      } else {
-        // Tag current state
-        stateVector = Y.encodeStateVector(noteDoc.doc);
-      }
-
-      const tagsDoc = new RevisionTagsDoc(noteDoc);
-      const tagId = tagsDoc.createTag(name, stateVector, atTs);
-      await crdtManager.unloadNote(noteId);
-
-      const tags = tagsDoc.getTags();
       const created = tags.find((t) => t.id === tagId);
       reply.code(201).send(created ?? { id: tagId, name, createdAt: Date.now() });
     } catch (error: unknown) {
@@ -5734,20 +5817,22 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
       const { crdtManager } = handlerContext;
       await crdtManager.loadNote(noteId, item.sdId, item.isTask);
-      const noteDoc = crdtManager.getNoteDoc(noteId);
-      if (!noteDoc) {
-        reply.code(500).send({ error: 'Failed to load CRDT doc' });
-        return;
-      }
-      const tagsDoc = new RevisionTagsDoc(noteDoc);
       try {
-        tagsDoc.deleteTag(tagId);
-      } catch {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+        const tagsDoc = new RevisionTagsDoc(noteDoc);
+        try {
+          tagsDoc.deleteTag(tagId);
+        } catch {
+          reply.code(404).send({ error: `Tag not found: ${tagId}` });
+          return;
+        }
+      } finally {
         await crdtManager.unloadNote(noteId);
-        reply.code(404).send({ error: `Tag not found: ${tagId}` });
-        return;
       }
-      await crdtManager.unloadNote(noteId);
       return { success: true };
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
@@ -5790,19 +5875,26 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         await getPendingHistoryUpdates(handlerContext.database, noteId, item.isTask)
       );
       await crdtManager.loadNote(noteId, item.sdId, item.isTask);
-      const currentDoc = crdtManager.getDocument(noteId);
-      if (!currentDoc) {
-        reply.code(500).send({ error: 'Failed to load live doc' });
-        return;
+      try {
+        const currentDoc = crdtManager.getDocument(noteId);
+        if (!currentDoc) {
+          reply.code(500).send({ error: 'Failed to load live doc' });
+          return;
+        }
+        if (await isLiveDocStale(noteId, item.sdId, item.isTask, currentDoc)) {
+          sendStaleDocRefusal(reply, item.isTask ? 'task' : 'note', noteId);
+          return;
+        }
+        const historicalContent = historicalDoc.getXmlFragment('content');
+        const clonedChildren = collectClonedChildren(historicalContent);
+        currentDoc.transact(() => {
+          const liveContent = currentDoc.getXmlFragment('content');
+          if (liveContent.length > 0) liveContent.delete(0, liveContent.length);
+          if (clonedChildren.length > 0) liveContent.insert(0, clonedChildren);
+        });
+      } finally {
+        await crdtManager.unloadNote(noteId);
       }
-      const historicalContent = historicalDoc.getXmlFragment('content');
-      const clonedChildren = collectClonedChildren(historicalContent);
-      currentDoc.transact(() => {
-        const liveContent = currentDoc.getXmlFragment('content');
-        if (liveContent.length > 0) liveContent.delete(0, liveContent.length);
-        if (clonedChildren.length > 0) liveContent.insert(0, clonedChildren);
-      });
-      await crdtManager.unloadNote(noteId);
       return { success: true };
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
@@ -5850,67 +5942,71 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const reconstructedDoc = await buildHistoricalDoc(logsDir, atTs, pendingUpdates);
       const newNoteId = generateBase32Id();
       await crdtManager.loadNote(newNoteId, note.sdId);
-      const newDoc = crdtManager.getDocument(newNoteId);
-      if (newDoc) {
-        Y.applyUpdate(newDoc, Y.encodeStateAsUpdate(reconstructedDoc));
-        const contentFragment = newDoc.getXmlFragment('content');
-        if (contentFragment.length > 0) {
-          const firstElement = contentFragment.get(0);
-          if (firstElement instanceof Y.XmlElement) {
-            const firstText = firstElement.get(0);
-            if (firstText instanceof Y.XmlText) {
-              const prefix = suffix.trim();
-              if (prefix && !String(firstText.toString()).startsWith(prefix)) {
-                firstText.insert(0, prefix + ' ');
+      try {
+        const newDoc = crdtManager.getDocument(newNoteId);
+        if (newDoc) {
+          Y.applyUpdate(newDoc, Y.encodeStateAsUpdate(reconstructedDoc));
+          const contentFragment = newDoc.getXmlFragment('content');
+          if (contentFragment.length > 0) {
+            const firstElement = contentFragment.get(0);
+            if (firstElement instanceof Y.XmlElement) {
+              const firstText = firstElement.get(0);
+              if (firstText instanceof Y.XmlText) {
+                const prefix = suffix.trim();
+                if (prefix && !String(firstText.toString()).startsWith(prefix)) {
+                  firstText.insert(0, prefix + ' ');
+                }
               }
             }
           }
         }
-      }
-      const now = Date.now();
-      const prefix = suffix.trim();
-      const newTitle = prefix ? `${prefix} ${note.title}` : note.title;
-      await db.getNoteRepository().upsertNote({
-        id: newNoteId,
-        title: newTitle,
-        sdId: note.sdId,
-        folderId: note.folderId,
-        created: now,
-        modified: now,
-        deleted: false,
-        pinned: false,
-        contentPreview: note.contentPreview ?? '',
-        contentText: note.contentText ?? '',
-        headingsJson: note.headingsJson ?? null,
-      });
-      // Seed history log for the duplicate
-      const newLogsDir = getItemLogsDir(sdPath, newNoteId, false);
-      const seedWriter = new LogWriter(
-        newLogsDir,
-        profileId,
-        storageManager.getInstanceId(),
-        fsAdapter
-      );
-      let seedSeq = 1;
-      for (const session of sessions) {
-        for (const update of session.updates) {
-          if (update.timestamp <= atTs) {
-            await seedWriter.appendRecord(update.timestamp, seedSeq++, update.data);
+        const now = Date.now();
+        const prefix = suffix.trim();
+        const newTitle = prefix ? `${prefix} ${note.title}` : note.title;
+        await db.getNoteRepository().upsertNote({
+          id: newNoteId,
+          title: newTitle,
+          sdId: note.sdId,
+          folderId: note.folderId,
+          created: now,
+          modified: now,
+          deleted: false,
+          pinned: false,
+          contentPreview: note.contentPreview ?? '',
+          contentText: note.contentText ?? '',
+          headingsJson: note.headingsJson ?? null,
+        });
+        // Seed history log for the duplicate
+        const newLogsDir = getItemLogsDir(sdPath, newNoteId, false);
+        const seedWriter = new LogWriter(
+          newLogsDir,
+          profileId,
+          storageManager.getInstanceId(),
+          fsAdapter
+        );
+        let seedSeq = 1;
+        for (const session of sessions) {
+          for (const update of session.updates) {
+            if (update.timestamp <= atTs) {
+              await seedWriter.appendRecord(update.timestamp, seedSeq++, update.data);
+            }
           }
         }
+        await seedWriter.finalize();
+        emitLocalEvent(
+          'note.created',
+          { type: 'note', id: newNoteId },
+          { title: note.title, folderId: note.folderId, sdId: note.sdId }
+        );
+        broadcastToAll('note:created', {
+          sdId: note.sdId,
+          noteId: newNoteId,
+          folderId: note.folderId,
+        });
+        return { id: newNoteId };
+      } finally {
+        await crdtManager.unloadNote(newNoteId);
       }
-      await seedWriter.finalize();
-      emitLocalEvent(
-        'note.created',
-        { type: 'note', id: newNoteId },
-        { title: note.title, folderId: note.folderId, sdId: note.sdId }
-      );
-      broadcastToAll('note:created', {
-        sdId: note.sdId,
-        noteId: newNoteId,
-        folderId: note.folderId,
-      });
-      return { id: newNoteId };
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
       return;
@@ -6055,103 +6151,102 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         : ((await db.getState('user_handle')) ?? 'cli');
 
       await crdtManager.loadNote(noteId, note.sdId, false);
-      const noteDoc = crdtManager.getNoteDoc(noteId);
+      try {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
 
-      if (!noteDoc) {
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load note document' });
+          return;
+        }
+
+        // Build content mark anchors if mark params were provided
+        let anchorStart: Uint8Array = new Uint8Array(0);
+        let anchorEnd: Uint8Array = new Uint8Array(0);
+        let originalText = '';
+
+        const hasMarkParams =
+          markLine !== undefined && markColStart !== undefined && markColEnd !== undefined;
+
+        if (hasMarkParams) {
+          const fragment = noteDoc.content;
+          const ydoc = noteDoc.doc;
+          const plainText = extractTextFromFragment(fragment);
+
+          const startOffset = lineColToCharOffset(plainText, markLine, markColStart);
+          const endOffset = lineColToCharOffset(plainText, markLine, markColEnd);
+
+          anchorStart = charOffsetToRelativeAnchor(startOffset, fragment, ydoc);
+          anchorEnd = charOffsetToRelativeAnchor(endOffset, fragment, ydoc);
+          originalText = plainText.slice(startOffset, endOffset);
+
+          if (anchorStart.length === 0 || anchorEnd.length === 0) {
+            const lineCount = plainText.split('\n').length;
+            reply.code(400).send({
+              error: `mark position (line ${markLine}, col ${markColStart}–${markColEnd}) is out of range — note has ${lineCount} line(s) in plain text. Use \`notecove note show --format text\` to see line numbers compatible with --mark-line.`,
+            });
+            return;
+          }
+
+          if (markText !== undefined && markText !== originalText) {
+            reply.code(400).send({
+              error: `markText mismatch: expected "${originalText}" but got "${markText}"`,
+            });
+            return;
+          }
+        }
+
+        const now = Date.now();
+        const threadData = {
+          noteId,
+          anchorStart,
+          anchorEnd,
+          originalText,
+          authorId: profileId,
+          authorName: username,
+          authorHandle: handle,
+          content: content.trim(),
+          created: now,
+          modified: now,
+          resolved: false,
+        };
+
+        const threadId = noteDoc.addCommentThread(threadData);
+
+        const createdThread = noteDoc.getCommentThread(threadId);
+        if (createdThread) {
+          await db.upsertCommentThread({
+            id: createdThread.id,
+            noteId: createdThread.noteId,
+            anchorStart: createdThread.anchorStart,
+            anchorEnd: createdThread.anchorEnd,
+            originalText: createdThread.originalText,
+            authorId: createdThread.authorId,
+            authorName: createdThread.authorName,
+            authorHandle: createdThread.authorHandle,
+            content: createdThread.content,
+            created: createdThread.created,
+            modified: createdThread.modified,
+            resolved: createdThread.resolved,
+            resolvedBy: null,
+            resolvedAt: null,
+          });
+        }
+
+        emitLocalEvent(
+          'comment.thread_added',
+          { type: 'note', id: noteId },
+          { itemId: noteId, threadId }
+        );
+        broadcastToAll('comment.thread_added', noteId, threadId);
+
+        return {
+          success: true,
+          threadId,
+          thread: createdThread,
+        };
+      } finally {
         await crdtManager.unloadNote(noteId);
-        reply.code(500).send({ error: 'Failed to load note document' });
-        return;
       }
-
-      // Build content mark anchors if mark params were provided
-      let anchorStart: Uint8Array = new Uint8Array(0);
-      let anchorEnd: Uint8Array = new Uint8Array(0);
-      let originalText = '';
-
-      const hasMarkParams =
-        markLine !== undefined && markColStart !== undefined && markColEnd !== undefined;
-
-      if (hasMarkParams) {
-        const fragment = noteDoc.content;
-        const ydoc = noteDoc.doc;
-        const plainText = extractTextFromFragment(fragment);
-
-        const startOffset = lineColToCharOffset(plainText, markLine, markColStart);
-        const endOffset = lineColToCharOffset(plainText, markLine, markColEnd);
-
-        anchorStart = charOffsetToRelativeAnchor(startOffset, fragment, ydoc);
-        anchorEnd = charOffsetToRelativeAnchor(endOffset, fragment, ydoc);
-        originalText = plainText.slice(startOffset, endOffset);
-
-        if (anchorStart.length === 0 || anchorEnd.length === 0) {
-          const lineCount = plainText.split('\n').length;
-          await crdtManager.unloadNote(noteId);
-          reply.code(400).send({
-            error: `mark position (line ${markLine}, col ${markColStart}–${markColEnd}) is out of range — note has ${lineCount} line(s) in plain text. Use \`notecove note show --format text\` to see line numbers compatible with --mark-line.`,
-          });
-          return;
-        }
-
-        if (markText !== undefined && markText !== originalText) {
-          await crdtManager.unloadNote(noteId);
-          reply.code(400).send({
-            error: `markText mismatch: expected "${originalText}" but got "${markText}"`,
-          });
-          return;
-        }
-      }
-
-      const now = Date.now();
-      const threadData = {
-        noteId,
-        anchorStart,
-        anchorEnd,
-        originalText,
-        authorId: profileId,
-        authorName: username,
-        authorHandle: handle,
-        content: content.trim(),
-        created: now,
-        modified: now,
-        resolved: false,
-      };
-
-      const threadId = noteDoc.addCommentThread(threadData);
-
-      const createdThread = noteDoc.getCommentThread(threadId);
-      if (createdThread) {
-        await db.upsertCommentThread({
-          id: createdThread.id,
-          noteId: createdThread.noteId,
-          anchorStart: createdThread.anchorStart,
-          anchorEnd: createdThread.anchorEnd,
-          originalText: createdThread.originalText,
-          authorId: createdThread.authorId,
-          authorName: createdThread.authorName,
-          authorHandle: createdThread.authorHandle,
-          content: createdThread.content,
-          created: createdThread.created,
-          modified: createdThread.modified,
-          resolved: createdThread.resolved,
-          resolvedBy: null,
-          resolvedAt: null,
-        });
-      }
-
-      await crdtManager.unloadNote(noteId);
-
-      emitLocalEvent(
-        'comment.thread_added',
-        { type: 'note', id: noteId },
-        { itemId: noteId, threadId }
-      );
-      broadcastToAll('comment.thread_added', noteId, threadId);
-
-      return {
-        success: true,
-        threadId,
-        thread: createdThread,
-      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -6213,62 +6308,62 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         : ((await db.getState('user_handle')) ?? 'cli');
 
       await crdtManager.loadNote(noteId, note.sdId, false);
-      const noteDoc = crdtManager.getNoteDoc(noteId);
+      try {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
 
-      if (!noteDoc) {
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load note document' });
+          return;
+        }
+
+        const thread = noteDoc.getCommentThread(threadId);
+        if (!thread) {
+          reply.code(404).send({ error: 'Comment thread not found' });
+          return;
+        }
+
+        const now = Date.now();
+        const replyData = {
+          threadId,
+          authorId: profileId,
+          authorName: username,
+          authorHandle: handle,
+          content: content.trim(),
+          created: now,
+          modified: now,
+        };
+
+        const replyId = noteDoc.addReply(threadId, replyData);
+
+        const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
+        if (createdReply) {
+          await db.upsertCommentReply({
+            id: createdReply.id,
+            threadId: createdReply.threadId,
+            authorId: createdReply.authorId,
+            authorName: createdReply.authorName,
+            authorHandle: createdReply.authorHandle,
+            content: createdReply.content,
+            created: createdReply.created,
+            modified: createdReply.modified,
+          });
+        }
+
+        emitLocalEvent(
+          'comment.reply_added',
+          { type: 'note', id: noteId },
+          { itemId: noteId, threadId, replyId }
+        );
+        broadcastToAll('comment.reply_added', noteId, threadId, replyId);
+
+        return {
+          success: true,
+          replyId,
+          reply: createdReply,
+        };
+      } finally {
         await crdtManager.unloadNote(noteId);
-        reply.code(500).send({ error: 'Failed to load note document' });
-        return;
       }
-
-      const thread = noteDoc.getCommentThread(threadId);
-      if (!thread) {
-        await crdtManager.unloadNote(noteId);
-        reply.code(404).send({ error: 'Comment thread not found' });
-        return;
-      }
-
-      const now = Date.now();
-      const replyData = {
-        threadId,
-        authorId: profileId,
-        authorName: username,
-        authorHandle: handle,
-        content: content.trim(),
-        created: now,
-        modified: now,
-      };
-
-      const replyId = noteDoc.addReply(threadId, replyData);
-
-      const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
-      if (createdReply) {
-        await db.upsertCommentReply({
-          id: createdReply.id,
-          threadId: createdReply.threadId,
-          authorId: createdReply.authorId,
-          authorName: createdReply.authorName,
-          authorHandle: createdReply.authorHandle,
-          content: createdReply.content,
-          created: createdReply.created,
-          modified: createdReply.modified,
-        });
-      }
-
-      await crdtManager.unloadNote(noteId);
-
-      emitLocalEvent(
-        'comment.reply_added',
-        { type: 'note', id: noteId },
-        { itemId: noteId, threadId, replyId }
-      );
-      broadcastToAll('comment.reply_added', noteId, threadId, replyId);
-
-      return {
-        success: true,
-        replyId,
-        reply: createdReply,
-      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -6324,64 +6419,64 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       await crdtManager.loadNote(noteId, note.sdId, false);
-      const noteDoc = crdtManager.getNoteDoc(noteId);
+      try {
+        const noteDoc = crdtManager.getNoteDoc(noteId);
 
-      if (!noteDoc) {
+        if (!noteDoc) {
+          reply.code(500).send({ error: 'Failed to load note document' });
+          return;
+        }
+
+        const thread = noteDoc.getCommentThread(threadId);
+        if (!thread) {
+          reply.code(404).send({ error: 'Comment thread not found' });
+          return;
+        }
+
+        const updates: { resolved: boolean; resolvedBy?: string; resolvedAt?: number } = {
+          resolved,
+        };
+        if (resolved) {
+          updates.resolvedBy = profileId;
+          updates.resolvedAt = Date.now();
+        }
+
+        noteDoc.updateCommentThread(threadId, updates);
+
+        const updatedThread = noteDoc.getCommentThread(threadId);
+        if (updatedThread) {
+          await db.upsertCommentThread({
+            id: updatedThread.id,
+            noteId: updatedThread.noteId,
+            anchorStart: updatedThread.anchorStart,
+            anchorEnd: updatedThread.anchorEnd,
+            originalText: updatedThread.originalText,
+            authorId: updatedThread.authorId,
+            authorName: updatedThread.authorName,
+            authorHandle: updatedThread.authorHandle,
+            content: updatedThread.content,
+            created: updatedThread.created,
+            modified: updatedThread.modified,
+            resolved: updatedThread.resolved,
+            resolvedBy: updatedThread.resolvedBy ?? null,
+            resolvedAt: updatedThread.resolvedAt ?? null,
+          });
+        }
+
+        emitLocalEvent(
+          'comment.thread_updated',
+          { type: 'note', id: noteId },
+          { itemId: noteId, threadId }
+        );
+        broadcastToAll('comment.thread_updated', noteId, threadId);
+
+        return {
+          success: true,
+          thread: updatedThread,
+        };
+      } finally {
         await crdtManager.unloadNote(noteId);
-        reply.code(500).send({ error: 'Failed to load note document' });
-        return;
       }
-
-      const thread = noteDoc.getCommentThread(threadId);
-      if (!thread) {
-        await crdtManager.unloadNote(noteId);
-        reply.code(404).send({ error: 'Comment thread not found' });
-        return;
-      }
-
-      const updates: { resolved: boolean; resolvedBy?: string; resolvedAt?: number } = {
-        resolved,
-      };
-      if (resolved) {
-        updates.resolvedBy = profileId;
-        updates.resolvedAt = Date.now();
-      }
-
-      noteDoc.updateCommentThread(threadId, updates);
-
-      const updatedThread = noteDoc.getCommentThread(threadId);
-      if (updatedThread) {
-        await db.upsertCommentThread({
-          id: updatedThread.id,
-          noteId: updatedThread.noteId,
-          anchorStart: updatedThread.anchorStart,
-          anchorEnd: updatedThread.anchorEnd,
-          originalText: updatedThread.originalText,
-          authorId: updatedThread.authorId,
-          authorName: updatedThread.authorName,
-          authorHandle: updatedThread.authorHandle,
-          content: updatedThread.content,
-          created: updatedThread.created,
-          modified: updatedThread.modified,
-          resolved: updatedThread.resolved,
-          resolvedBy: updatedThread.resolvedBy ?? null,
-          resolvedAt: updatedThread.resolvedAt ?? null,
-        });
-      }
-
-      await crdtManager.unloadNote(noteId);
-
-      emitLocalEvent(
-        'comment.thread_updated',
-        { type: 'note', id: noteId },
-        { itemId: noteId, threadId }
-      );
-      broadcastToAll('comment.thread_updated', noteId, threadId);
-
-      return {
-        success: true,
-        thread: updatedThread,
-      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -7093,12 +7188,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             for (const note of notes) {
               // Update CRDT metadata
               let noteDoc = crdtManager.getNoteDoc(note.id);
+              let loadedHere = false;
               if (!noteDoc) {
                 await crdtManager.loadNote(note.id, foundSdId);
+                loadedHere = true;
                 noteDoc = crdtManager.getNoteDoc(note.id);
               }
-              if (noteDoc) {
-                noteDoc.updateMetadata({ folderId: parentFolderId, modified: Date.now() });
+              try {
+                if (noteDoc) {
+                  noteDoc.updateMetadata({ folderId: parentFolderId, modified: Date.now() });
+                }
+              } finally {
+                if (loadedHere) {
+                  await crdtManager.unloadNote(note.id);
+                }
               }
               await database.upsertNote({
                 ...note,
@@ -7121,12 +7224,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           const notes = await database.getNotesByFolder(folderId);
           for (const note of notes) {
             let noteDoc = crdtManager.getNoteDoc(note.id);
+            let loadedHere = false;
             if (!noteDoc) {
               await crdtManager.loadNote(note.id, foundSdId);
+              loadedHere = true;
               noteDoc = crdtManager.getNoteDoc(note.id);
             }
-            if (noteDoc) {
-              noteDoc.updateMetadata({ folderId: parentFolderId, modified: Date.now() });
+            try {
+              if (noteDoc) {
+                noteDoc.updateMetadata({ folderId: parentFolderId, modified: Date.now() });
+              }
+            } finally {
+              if (loadedHere) {
+                await crdtManager.unloadNote(note.id);
+              }
             }
             await database.upsertNote({
               ...note,

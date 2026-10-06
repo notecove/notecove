@@ -5,6 +5,7 @@
  * Follows the same pattern as project-operations.ts.
  */
 
+import { isLogFileCoveredByClock } from '../storage/log-file-order.js';
 import * as Y from 'yjs';
 import { SmartFolderDoc } from '../crdt/index.js';
 import type { SmartFolderInfo } from './types.js';
@@ -91,7 +92,7 @@ export function applySmartFoldersLogFile(
       const existingEntry = clock[instanceId];
       if (existingEntry && existingEntry.file === filename) {
         startSequence = existingEntry.sequence;
-      } else if (existingEntry && filename <= existingEntry.file) {
+      } else if (existingEntry && isLogFileCoveredByClock(filename, existingEntry.file)) {
         return 0; // Older file, skip
       }
     }

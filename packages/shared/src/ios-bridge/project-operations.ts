@@ -4,6 +4,7 @@
  * Projects CRDT operations for the iOS bridge.
  */
 
+import { isLogFileCoveredByClock } from '../storage/log-file-order.js';
 import * as Y from 'yjs';
 import * as lib0 from 'lib0';
 import { ProjectsDoc } from '../crdt/index.js';
@@ -156,7 +157,7 @@ export function applyProjectsLogFile(
       const existingEntry = clock[instanceId];
       if (existingEntry && existingEntry.file === filename) {
         startSequence = existingEntry.sequence;
-      } else if (existingEntry && filename <= existingEntry.file) {
+      } else if (existingEntry && isLogFileCoveredByClock(filename, existingEntry.file)) {
         return 0; // Older file, skip entirely
       }
     }

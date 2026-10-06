@@ -4,6 +4,7 @@
  * Note CRDT operations for the iOS bridge.
  */
 
+import { isLogFileCoveredByClock } from '../storage/log-file-order.js';
 import * as Y from 'yjs';
 import {
   NoteDoc,
@@ -170,7 +171,7 @@ export function applyLogFileWithTracking(
     startSequence = existingEntry.sequence;
   } else if (existingEntry) {
     // Different file - check if this file is newer
-    if (filename <= existingEntry.file) {
+    if (isLogFileCoveredByClock(filename, existingEntry.file)) {
       // This file is older or same, skip entirely
       return 0;
     }
@@ -880,7 +881,7 @@ export function shouldApplyLogFile(
     }
 
     // Different file - compare filenames (contain timestamps)
-    if (filename <= existingEntry.file) {
+    if (isLogFileCoveredByClock(filename, existingEntry.file)) {
       // This file is older or same as one we've processed, skip entirely
       return { shouldApply: false, startSequence: 0 };
     }

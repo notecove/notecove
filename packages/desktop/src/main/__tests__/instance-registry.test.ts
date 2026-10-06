@@ -1,16 +1,20 @@
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
+import net from 'net';
+import { EventEmitter } from 'events';
+import { spawnSync } from 'child_process';
 import { InstanceRegistry } from '../instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 
 // Mock the paths module before importing it
 let testDir: string;
+let socketDir: string;
 
 jest.mock('@notecove/shared/constants/paths', () => ({
   getInstanceRegistryDir: jest.fn(() => testDir),
   getInstanceFilePath: jest.fn((instanceId: string) => path.join(testDir, `${instanceId}.json`)),
-  getSocketDir: jest.fn(),
+  getSocketDir: jest.fn(() => socketDir),
   getSocketPath: jest.fn(),
 }));
 
@@ -31,12 +35,15 @@ describe('InstanceRegistry', () => {
   beforeEach(async () => {
     // Create a temporary test directory
     testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'notecove-instance-test-'));
+    // Unix socket paths are length-limited, so keep this directory name short
+    socketDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ncs-'));
   });
 
   afterEach(async () => {
     // Clean up test directory
     try {
       await fs.rm(testDir, { recursive: true, force: true });
+      await fs.rm(socketDir, { recursive: true, force: true });
     } catch {
       // Ignore cleanup errors
     }
@@ -245,6 +252,136 @@ describe('InstanceRegistry', () => {
 
     it('should not throw if cleanup fails', async () => {
       // Should not throw even if directory doesn't exist
+      await expect(InstanceRegistry.cleanupStale()).resolves.not.toThrow();
+    });
+  });
+
+  describe('socket cleanup (issue #12)', () => {
+    const exists = (p: string) =>
+      fs
+        .access(p)
+        .then(() => true)
+        .catch(() => false);
+
+    /** Leaves a real, dead Unix socket file behind, as a crashed process would. */
+    function leaveDeadSocket(socketPath: string): void {
+      spawnSync(process.execPath, [
+        '-e',
+        `require('net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))`,
+        socketPath,
+      ]);
+    }
+
+    const liveServers: net.Server[] = [];
+    function listen(socketPath: string): Promise<void> {
+      return new Promise((resolve, reject) => {
+        const server = net.createServer();
+        liveServers.push(server);
+        server.once('error', reject);
+        server.listen(socketPath, resolve);
+      });
+    }
+
+    afterEach(async () => {
+      await Promise.all(
+        liveServers.splice(0).map((s) => new Promise<void>((resolve) => s.close(() => resolve())))
+      );
+    });
+
+    const deadInfo = (instanceId: string, socketPath: string): RunningInstanceInfo => ({
+      instanceId,
+      profileId: 'profile-2',
+      profileName: 'Profile 2',
+      pid: 9999999,
+      socketPath,
+      startedAt: Date.now(),
+      version: '0.3.0',
+    });
+
+    it('unregister removes the instance socket file', async () => {
+      const socketPath = path.join(socketDir, 'a.sock');
+      await fs.writeFile(socketPath, '');
+      const registry = new InstanceRegistry('test-instance-5', 'profile-1', 'Test Profile');
+      await registry.register(socketPath);
+
+      await registry.unregister();
+
+      expect(await exists(socketPath)).toBe(false);
+    });
+
+    it('cleanupStale removes the socket of a dead registered instance', async () => {
+      const socketPath = path.join(socketDir, 'dead.sock');
+      leaveDeadSocket(socketPath);
+      expect(await exists(socketPath)).toBe(true);
+      await fs.writeFile(
+        getInstanceFilePath('dead-instance'),
+        JSON.stringify(deadInfo('dead-instance', socketPath))
+      );
+
+      await InstanceRegistry.cleanupStale();
+
+      expect(await exists(socketPath)).toBe(false);
+    });
+
+    it('cleanupStale removes orphan sockets nobody is listening on', async () => {
+      const orphan = path.join(socketDir, 'orphan.sock');
+      leaveDeadSocket(orphan);
+      expect(await exists(orphan)).toBe(true);
+
+      await InstanceRegistry.cleanupStale();
+
+      expect(await exists(orphan)).toBe(false);
+    });
+
+    it('cleanupStale keeps a socket that is accepting connections', async () => {
+      const live = path.join(socketDir, 'live.sock');
+      await listen(live);
+
+      await InstanceRegistry.cleanupStale();
+
+      expect(await exists(live)).toBe(true);
+    });
+
+    it('cleanupStale keeps the socket of a live registered instance', async () => {
+      const socketPath = path.join(socketDir, 'mine.sock');
+      await fs.writeFile(socketPath, '');
+      const registry = new InstanceRegistry('live-instance', 'profile-1', 'Profile 1');
+      await registry.register(socketPath);
+
+      await InstanceRegistry.cleanupStale();
+
+      expect(await exists(socketPath)).toBe(true);
+    });
+
+    it('cleanupStale keeps a socket whose probe times out (busy, not dead)', async () => {
+      const busy = path.join(socketDir, 'busy.sock');
+      await fs.writeFile(busy, '');
+      jest.spyOn(net, 'connect').mockImplementation((() => {
+        const fake = new EventEmitter() as EventEmitter & {
+          setTimeout: (ms: number, cb: () => void) => void;
+          destroy: () => void;
+        };
+        fake.setTimeout = (_ms, cb) => void setTimeout(cb, 0);
+        fake.destroy = () => undefined;
+        return fake;
+      }) as unknown as typeof net.connect);
+
+      await InstanceRegistry.cleanupStale();
+
+      expect(await exists(busy)).toBe(true);
+    });
+
+    it('cleanupStale leaves files that are not .sock files alone', async () => {
+      const other = path.join(socketDir, 'notes.txt');
+      await fs.writeFile(other, 'keep');
+
+      await InstanceRegistry.cleanupStale();
+
+      expect(await exists(other)).toBe(true);
+    });
+
+    it('cleanupStale does not throw when the socket directory is missing', async () => {
+      await fs.rm(socketDir, { recursive: true, force: true });
       await expect(InstanceRegistry.cleanupStale()).resolves.not.toThrow();
     });
   });

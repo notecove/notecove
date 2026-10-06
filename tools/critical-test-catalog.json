@@ -442,6 +442,24 @@
         "testSaveTaskUpdateWritesToCorrectSD",
         "testMoveNoteToFolderWritesToCorrectSD"
       ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/stale-cache-load.test.ts",
+      "type": "jest",
+      "tests": [
+        "inherited log from the same instance under a lexically LARGER profile id",
+        "falls back to a full disk load when the clock offset lies beyond the end of the file",
+        "still picks up newer files when the clock names an older file that no longer exists"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/log-file-order.test.ts",
+      "type": "jest",
+      "tests": [
+        "orders by timestamp, not by profile id prefix",
+        "compares timestamps numerically, not as strings",
+        "does not skip when a timestamp cannot be parsed"
+      ]
     }
   ]
 }

@@ -10,6 +10,7 @@
  * @see STORAGE-FORMAT-DESIGN.md for specification
  */
 
+import { isLogFileCoveredByClock } from './log-file-order.js';
 import * as Y from 'yjs';
 import { SnapshotReader, type SnapshotReadOptions } from './snapshot-reader.js';
 import { LogReader } from './log-reader.js';
@@ -259,12 +260,12 @@ export class CrashRecovery {
       let startSequence = 0;
 
       if (existingEntry) {
-        if (logFile.filename < existingEntry.file) {
-          // This file is fully covered by snapshot
-          continue;
-        } else if (logFile.filename === existingEntry.file) {
+        if (logFile.filename === existingEntry.file) {
           // Same file, start after covered sequence
           startSequence = existingEntry.sequence;
+        } else if (isLogFileCoveredByClock(logFile.filename, existingEntry.file)) {
+          // This file is fully covered by snapshot
+          continue;
         }
         // Newer file, read from beginning
       }

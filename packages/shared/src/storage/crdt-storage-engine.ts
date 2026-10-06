@@ -8,6 +8,7 @@
  * @see ADR/storage/format-design.md for specification
  */
 
+import { isLogFileCoveredByClock } from './log-file-order.js';
 import * as Y from 'yjs';
 import { LogWriter } from './log-writer.js';
 import { LogReader } from './log-reader.js';
@@ -71,7 +72,7 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
       startOffset = existingEntry.offset;
       startSequence = existingEntry.sequence;
     } else if (existingEntry) {
-      if (logFile.filename <= existingEntry.file) {
+      if (isLogFileCoveredByClock(logFile.filename, existingEntry.file)) {
         continue;
       }
       startOffset = undefined;
@@ -261,6 +262,38 @@ export async function loadFromDisk(params: {
 }
 
 /**
+ * Cheap (stat-only) check that a cached vector clock is consistent with the log files.
+ * Returns a description of the first disagreement, or null if the clock looks sane.
+ *
+ * An offset beyond the end of an uncompressed file means the cache was built from a file that
+ * has since been replaced or truncated, so it can't be trusted to tell us which records still
+ * need applying.
+ */
+async function findCachedClockProblem(
+  vectorClock: VectorClock,
+  logsDir: string,
+  fs: FileSystemAdapter
+): Promise<string | null> {
+  const entries = Object.entries(vectorClock);
+  if (entries.length === 0) return null;
+
+  const logFiles = await LogReader.listLogFiles(logsDir, fs);
+  const sizes = new Map(logFiles.map((f) => [f.filename, f.size]));
+
+  for (const [instanceId, entry] of entries) {
+    const size = sizes.get(entry.file);
+    // A missing file is legitimate (an older file that was since removed or rewritten
+    // under another name); newer files are still picked up by timestamp order.
+    if (size === undefined) continue;
+    // Offsets into compressed files are positions in the decompressed stream.
+    if (!entry.file.endsWith('.zst') && entry.offset > size) {
+      return `instance ${instanceId}: offset ${entry.offset} beyond end of ${entry.file} (${size} bytes)`;
+    }
+  }
+  return null;
+}
+
+/**
  * Load a Y.Doc from DB cache, then apply any new log records.
  * Returns null if no cached state is provided.
  */
@@ -268,6 +301,11 @@ export async function loadFromCache(params: {
   cachedDocumentState: Uint8Array;
   cachedVectorClockJson: string;
   logsDir: string;
+  /**
+   * When provided, the cached vector clock is validated against the log files and a
+   * disagreement falls back to a full disk load (`loadFromDisk`) instead of trusting the cache.
+   */
+  snapshotsDir?: string;
   fs: FileSystemAdapter;
   compressionOptions: LogCompressionOptions | undefined;
   logTag: string;
@@ -277,6 +315,7 @@ export async function loadFromCache(params: {
     cachedDocumentState,
     cachedVectorClockJson,
     logsDir,
+    snapshotsDir,
     fs,
     compressionOptions,
     logTag,
@@ -290,6 +329,23 @@ export async function loadFromCache(params: {
   } catch {
     log.warn(`[${logTag}] Failed to parse cached vector clock, starting fresh`);
     vectorClock = {};
+  }
+
+  if (snapshotsDir !== undefined) {
+    const problem = await findCachedClockProblem(vectorClock, logsDir, fs);
+    if (problem) {
+      log.warn(
+        `[${logTag}] Cached vector clock disagrees with log files (${problem}), doing a full disk load`
+      );
+      return loadFromDisk({
+        snapshotsDir,
+        logsDir,
+        fs,
+        compressionOptions,
+        logTag,
+        logger: log,
+      });
+    }
   }
 
   const tApplyCache = performance.now();

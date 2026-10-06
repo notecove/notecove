@@ -9,6 +9,7 @@
  * - task.created broadcast and slug-change broadcast
  */
 
+import * as Y from 'yjs';
 import {
   createAllMocks,
   castMocksToReal,
@@ -238,11 +239,17 @@ describe('task:duplicate handler', () => {
       listTasks: jest.fn().mockResolvedValue([newTask]),
     } as any);
 
+    const sourceDoc = new Y.Doc();
+    sourceDoc.getXmlFragment('content').insert(0, [new Y.XmlText('task body')]);
+    const newDoc = new Y.Doc();
+
     mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
-    mocks.crdtManager.loadNote.mockResolvedValue(undefined);
+    mocks.crdtManager.loadNote.mockImplementation((id: string) =>
+      Promise.resolve(id === sourceTask.id ? sourceDoc : newDoc)
+    );
     mocks.crdtManager.unloadNote.mockResolvedValue(undefined);
 
-    return { newTask, mockNoteDoc };
+    return { newTask, mockNoteDoc, sourceDoc, newDoc };
   }
 
   it('is registered as a handler', () => {
@@ -314,19 +321,41 @@ describe('task:duplicate handler', () => {
   });
 
   describe('CRDT initialization', () => {
-    it('copies CRDT directory from source to new task', async () => {
+    it('does not copy the source CRDT directory (no inherited log files; issue #12)', async () => {
       const fsp = await import('fs/promises');
       const source = makeSourceTask();
       const prepared = makePrepared();
       setupMocks(source, prepared);
+      (fsp.cp as jest.Mock).mockClear();
 
       await invokeHandler('task:duplicate', {}, source.id);
 
-      expect(fsp.cp).toHaveBeenCalledWith(
-        expect.stringContaining('source-task-id'),
-        expect.stringContaining('new-task-id'),
-        { recursive: true }
+      expect(fsp.cp).not.toHaveBeenCalled();
+    });
+
+    it('seeds the copy from the source current state and releases the source', async () => {
+      const source = makeSourceTask();
+      const prepared = makePrepared();
+      const { newDoc } = setupMocks(source, prepared);
+
+      await invokeHandler('task:duplicate', {}, source.id);
+
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith('source-task-id', 'test-sd', true);
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith('source-task-id');
+      expect((newDoc.getXmlFragment('content').get(0) as Y.XmlText).toString()).toBe('task body');
+    });
+
+    it('releases the source task even when duplication fails later', async () => {
+      const source = makeSourceTask();
+      const prepared = makePrepared();
+      setupMocks(source, prepared);
+      mocks.crdtManager.unloadNote.mockImplementation((id: string) =>
+        id === 'new-task-id' ? Promise.reject(new Error('disk full')) : Promise.resolve()
       );
+
+      await expect(invokeHandler('task:duplicate', {}, source.id)).rejects.toThrow('disk full');
+
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith('source-task-id');
     });
 
     it('loads CRDT for new task with isTask=true', async () => {
@@ -438,7 +467,7 @@ describe('task:duplicate handler', () => {
       } as any);
 
       mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
-      mocks.crdtManager.loadNote.mockResolvedValue(undefined);
+      mocks.crdtManager.loadNote.mockImplementation(() => Promise.resolve(new Y.Doc()));
       mocks.crdtManager.unloadNote.mockResolvedValue(undefined);
 
       await invokeHandler('task:duplicate', {}, source.id);

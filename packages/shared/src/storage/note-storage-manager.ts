@@ -104,6 +104,7 @@ export class NoteStorageManager {
       cachedDocumentState: cached.documentState,
       cachedVectorClockJson: cached.vectorClock,
       logsDir: paths.logs,
+      snapshotsDir: paths.snapshots,
       fs: this.fs,
       compressionOptions: this.compressionOptions,
       logTag: 'NoteStorageManager',

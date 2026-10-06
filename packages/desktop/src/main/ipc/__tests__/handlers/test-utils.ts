@@ -307,7 +307,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
   };
 
   return {
-    loadNote: jest.fn().mockResolvedValue(undefined),
+    loadNote: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
     unloadNote: jest.fn(),
     applyUpdate: jest.fn(),
     loadFolderTree: jest.fn().mockResolvedValue(folderTree),

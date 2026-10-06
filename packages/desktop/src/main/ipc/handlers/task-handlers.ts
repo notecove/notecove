@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { dirname, join } from 'path';
+import { dirname } from 'path';
 import type { HandlerContext } from './types';
 import type {
   EntityId,
@@ -377,27 +377,25 @@ function handleDuplicateTask(ctx: HandlerContext) {
       await sdStructure.initializeTask(prepared.id);
     }
 
-    // 5. Copy CRDT directory from source to new task to preserve description body.
-    //    We do a filesystem copy (same pattern as note:duplicate) rather than
-    //    Y.applyUpdate(), which is unsafe for multi-client documents.
-    const fsp = await import('fs/promises');
-    if (sd) {
-      const sourceSd = await ctx.database.getStorageDir(sourceTask.sdId);
-      if (sourceSd) {
-        const sourceCrdtDir = join(sourceSd.path, getShardedPath('tasks', sourceTaskId));
-        const destCrdtDir = join(sd.path, getShardedPath('tasks', prepared.id));
-        try {
-          await fsp.cp(sourceCrdtDir, destCrdtDir, { recursive: true });
-        } catch {
-          // Source CRDT dir may not exist for new tasks — proceed; metadata init below
-          // will create a fresh document.
-        }
-      }
+    // 5. Capture the source's current state (the live doc if it is open in an
+    //    editor). The copy starts with a fresh history seeded from this state as a
+    //    single update in its own log, instead of copying the source's log files
+    //    verbatim: inherited logs carry the source's instance/profile ids, sequence
+    //    numbers and timestamps, which later made cache-assisted loads of the copy
+    //    skip newer records (issue #12).
+    const sourceDoc = await crdtManager.loadNote(sourceTaskId, sourceTask.sdId, true);
+    let sourceState: Uint8Array;
+    try {
+      sourceState = Y.encodeStateAsUpdate(sourceDoc);
+    } finally {
+      await crdtManager.unloadNote(sourceTaskId);
     }
 
     // 6. Load new CRDT and re-initialize metadata (overlays correct identity on top of
     //    the copied state — LWW semantics ensure new values win).
-    await crdtManager.loadNote(prepared.id, prepared.sdId, true);
+    const newDoc = await crdtManager.loadNote(prepared.id, prepared.sdId, true);
+    // Seed the copy; the doc's update listener persists it to the new task's log.
+    Y.applyUpdate(newDoc, sourceState);
     const noteDoc = crdtManager.getNoteDoc(prepared.id);
     if (noteDoc) {
       const now = Date.now();

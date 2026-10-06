@@ -14,6 +14,7 @@ import {
   type NoteSyncStateDb,
   type LogCompressionOptions,
 } from './note-storage-manager.js';
+import { loadFromDisk } from './crdt-storage-engine.js';
 import { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager.js';
 import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-manager.js';
 import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js';
@@ -513,6 +514,27 @@ export class AppendLogManager {
       );
 
     return result;
+  }
+
+  /**
+   * Read what is on disk for a note or task, without touching the DB cache or
+   * any in-memory state: latest complete snapshot, then logs rolled forward
+   * from the snapshot's vector clock (the same disk load the app falls back to).
+   *
+   * Use it to check a live doc against disk. It is deliberately independent of
+   * the DB cache, which is what may be wrong when a live doc is stale.
+   * The caller owns (and should destroy) the returned doc.
+   */
+  async readDiskState(sdId: string, itemId: string, isTask: boolean): Promise<Y.Doc> {
+    const paths = isTask ? this.getTaskPaths(sdId, itemId) : this.getNotePaths(sdId, itemId);
+    const { doc } = await loadFromDisk({
+      snapshotsDir: paths.snapshots,
+      logsDir: paths.logs,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'AppendLogManager',
+    });
+    return doc;
   }
 
   /**

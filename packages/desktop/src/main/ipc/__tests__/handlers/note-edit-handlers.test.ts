@@ -144,6 +144,7 @@ jest.mock('../../../storage/node-fs-adapter', () => {
 });
 
 import * as path from 'path';
+import type * as YTypes from 'yjs';
 import { IPCHandlers } from '../../handlers';
 import { safeBroadcast } from '../../../safe-broadcast';
 
@@ -767,6 +768,100 @@ describe('Note Edit Handlers', () => {
     });
   });
 
+  describe('note:duplicate - fresh history (issue #12)', () => {
+    const sourceNoteId = 'note-fresh-src';
+    const sdPath = '/test/sd';
+
+    async function setup() {
+      const Y = await import('yjs');
+      // Source doc as loaded by the CRDT manager (has history from several clients).
+      const sourceDoc = new Y.Doc();
+      const sourceFragment = sourceDoc.getXmlFragment('content');
+      const paragraph = new Y.XmlElement('paragraph');
+      paragraph.insert(0, [new Y.XmlText('Original text')]);
+      sourceFragment.insert(0, [paragraph]);
+      const other = new Y.Doc();
+      Y.applyUpdate(other, Y.encodeStateAsUpdate(sourceDoc));
+      other.getXmlFragment('content').insert(1, [new Y.XmlElement('paragraph')]);
+      Y.applyUpdate(sourceDoc, Y.encodeStateAsUpdate(other));
+
+      const newDoc = new Y.Doc();
+      mocks.database.getNote.mockResolvedValue({
+        id: sourceNoteId,
+        title: 'Original text',
+        sdId: 'test-sd',
+        folderId: null,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'Original text',
+        contentText: 'Original text',
+        created: Date.now(),
+        modified: Date.now(),
+      });
+      mocks.database.getStorageDir.mockResolvedValue({
+        id: 'test-sd',
+        uuid: 'test-uuid',
+        name: 'Test SD',
+        path: sdPath,
+        created: Date.now(),
+        isActive: true,
+      });
+      mocks.crdtManager.loadNote.mockImplementation((noteId: string) =>
+        Promise.resolve(noteId === sourceNoteId ? sourceDoc : newDoc)
+      );
+      mocks.crdtManager.getDocument.mockImplementation((noteId: string) =>
+        noteId === sourceNoteId ? sourceDoc : newDoc
+      );
+      mocks.crdtManager.getNoteDoc.mockReturnValue(
+        createMockNoteDoc({ initializeNote: jest.fn() })
+      );
+      return { sourceDoc, newDoc };
+    }
+
+    it('does not copy the source CRDT directory (no inherited log files)', async () => {
+      await setup();
+      const fsp = await import('fs/promises');
+      const cpMock = fsp.cp as jest.MockedFunction<typeof fsp.cp>;
+      cpMock.mockClear();
+
+      await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
+
+      expect(cpMock).not.toHaveBeenCalled();
+    });
+
+    it('seeds the copy from the source current state and releases the source', async () => {
+      const { sourceDoc, newDoc } = await setup();
+
+      const duplicateId = await invokeHandler<string>('note:duplicate', {} as any, sourceNoteId);
+
+      expect(mocks.crdtManager.loadNote).toHaveBeenCalledWith(sourceNoteId, 'test-sd');
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(sourceNoteId);
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(duplicateId);
+      expect(newDoc.getXmlFragment('content').length).toBe(
+        sourceDoc.getXmlFragment('content').length
+      );
+      const firstParagraph = newDoc.getXmlFragment('content').get(0) as YTypes.XmlElement;
+      expect((firstParagraph.get(0) as YTypes.XmlText).toString()).toBe('Copy of Original text');
+      // Source is untouched
+      expect(
+        (
+          (sourceDoc.getXmlFragment('content').get(0) as YTypes.XmlElement).get(0) as YTypes.XmlText
+        ).toString()
+      ).toBe('Original text');
+    });
+
+    it('releases the source note even when duplication fails', async () => {
+      await setup();
+      mocks.crdtManager.getDocument.mockReturnValue(null);
+
+      await expect(invokeHandler('note:duplicate', {} as any, sourceNoteId)).rejects.toThrow(
+        'Failed to get CRDT document'
+      );
+
+      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(sourceNoteId);
+    });
+  });
+
   describe('note:duplicate - error cleanup', () => {
     it('should delete partially-created CRDT directory on failure', async () => {
       const originalNoteId = 'note-cleanup-test';
@@ -928,9 +1023,7 @@ describe('Note Edit Handlers', () => {
       const content = newDoc.getXmlFragment('content');
       let foundImageId: string | null = null;
 
-      function traverse(
-        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
-      ): void {
+      function traverse(element: YTypes.XmlElement | InstanceType<typeof Y.XmlFragment>): void {
         if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
           foundImageId = element.getAttribute('imageId') as string;
         }
@@ -1188,9 +1281,7 @@ describe('Note Edit Handlers', () => {
       const content = newDoc.getXmlFragment('content');
       let foundSdId: string | null = null;
 
-      function traverse(
-        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
-      ): void {
+      function traverse(element: YTypes.XmlElement | InstanceType<typeof Y.XmlFragment>): void {
         if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
           foundSdId = element.getAttribute('sdId') as string;
         }
@@ -1224,9 +1315,7 @@ describe('Note Edit Handlers', () => {
       const content = newDoc.getXmlFragment('content');
       let foundImageId: string | null = null;
 
-      function traverse(
-        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
-      ): void {
+      function traverse(element: YTypes.XmlElement | InstanceType<typeof Y.XmlFragment>): void {
         if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
           foundImageId = element.getAttribute('imageId') as string;
         }
@@ -1360,9 +1449,7 @@ describe('Note Edit Handlers', () => {
       // sdId in the new CRDT should point to target SD, not the original SD-A
       const content = newDoc.getXmlFragment('content');
       let rewrittenSdId: string | null = null;
-      function traverse(
-        element: InstanceType<typeof Y.XmlElement> | InstanceType<typeof Y.XmlFragment>
-      ): void {
+      function traverse(element: YTypes.XmlElement | InstanceType<typeof Y.XmlFragment>): void {
         if (element instanceof Y.XmlElement && element.nodeName === 'notecoveImage') {
           rewrittenSdId = element.getAttribute('sdId') as string;
         }

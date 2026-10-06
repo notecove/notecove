@@ -83,25 +83,23 @@ function handleDuplicateNote(ctx: HandlerContext) {
 
     const newNoteId = generateBase32Id();
 
-    // Copy CRDT directory from source to destination before loading the new note.
-    // Y.applyUpdate() is not safe here: it triggers handleUpdate →
-    // assertNotFullStateSnapshot which throws for multi-client notes (and the
-    // error is silently swallowed, leaving the new note's CRDT directory empty).
-    // Filesystem copy preserves logs+snapshots intact; we then apply only
-    // incremental mutations (heading prefix, media refs, metadata) on top.
+    // The copy starts with a fresh history: it is seeded from the source's current
+    // state as a single update in its own log, instead of copying the source's
+    // log files/snapshots verbatim. Inherited log files carry the source's
+    // instance/profile ids, sequence numbers and timestamps, which later made
+    // cache-assisted loads of the copy skip newer records (issue #12).
     const fsp = await import('fs/promises');
     const sourceSd = await database.getStorageDir(sourceNote.sdId);
     const destSd = isCrossSD ? await database.getStorageDir(destSdId) : sourceSd;
 
-    if (sourceSd && destSd) {
-      const sourceCrdtDir = join(sourceSd.path, getShardedPath('notes', sourceNoteId));
-      const destCrdtDir = join(destSd.path, getShardedPath('notes', newNoteId));
-      try {
-        await fsp.cp(sourceCrdtDir, destCrdtDir, { recursive: true });
-      } catch {
-        // Source CRDT dir may not exist (e.g. test environment or brand-new note) —
-        // proceed with empty doc; incremental mutations will still be applied.
-      }
+    // loadNote returns the already-open doc when the source is open in an editor,
+    // so this captures unsaved-to-disk-but-live state too.
+    const sourceDoc = await crdtManager.loadNote(sourceNoteId, sourceNote.sdId);
+    let sourceState: Uint8Array;
+    try {
+      sourceState = Y.encodeStateAsUpdate(sourceDoc);
+    } finally {
+      await crdtManager.unloadNote(sourceNoteId);
     }
 
     await crdtManager.loadNote(newNoteId, destSdId);
@@ -111,6 +109,9 @@ function handleDuplicateNote(ctx: HandlerContext) {
       if (!newDoc) {
         throw new Error(`Failed to get CRDT document for new note ${newNoteId}`);
       }
+
+      // Seed the copy; the doc's update listener persists it to the new note's log.
+      Y.applyUpdate(newDoc, sourceState);
 
       // Update content to include "Copy of" prefix
       const contentFragment = newDoc.getXmlFragment('content');

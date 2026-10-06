@@ -4,6 +4,7 @@
  * Folder tree CRDT operations for the iOS bridge.
  */
 
+import { isLogFileCoveredByClock } from '../storage/log-file-order.js';
 import { FolderTreeDoc } from '../crdt/index.js';
 import { parseLogFile } from '../storage/binary-format.js';
 import { generateBase32Id } from '../utils/id-generation.js';
@@ -109,7 +110,7 @@ export function applyFolderTreeLogFile(
   if (existingEntry && existingEntry.file === filename) {
     startSequence = existingEntry.sequence;
   } else if (existingEntry) {
-    if (filename <= existingEntry.file) {
+    if (isLogFileCoveredByClock(filename, existingEntry.file)) {
       return 0; // Older file, skip entirely
     }
     startSequence = 0; // Newer file, read from beginning

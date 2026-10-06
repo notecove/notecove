@@ -243,6 +243,14 @@ All tests pass ✅
 - **Storage Tenets**: `ADR/storage/Storage_Implementation_Tenets.md` (tenet #4: activity log primacy)
 - **Y.js Sync**: `ADR/storage/yjs-sync-architecture.md` (CRDT sync fundamentals)
 
+## Log File Ordering and Cache Validation (issue #12)
+
+The vector clock records, per instance, `{sequence, offset, file}`. When a cache-assisted load decides which log files it may skip, it must **not** compare file names lexically: names are `{profileId}.{instanceId}.{timestamp}.crdtlog`, so the same instance id under two profile ids (a copied or restored profile) makes a newer file sort _below_ the cached one, and it would be skipped on every cache-assisted load while a full disk load shows the right content.
+
+- Order files by the timestamp parsed from the name, with the file name as a tiebreak (`isLogFileCoveredByClock` in `storage/log-file-order.ts`). A name that cannot be parsed is never skipped.
+- A cached clock is validated against the files before use (stat only): an offset beyond the end of an uncompressed log means the cache disagrees with disk, so fall back to a full disk load and let the load re-save a healed snapshot. No DB migration is needed; existing damage self-heals.
+- The same rule applies to the iOS bridge JS copies and crash recovery. Keep them in step with the shared implementation.
+
 ## References
 
 - Y.js State Vectors: https://docs.yjs.dev/api/document-updates#syncing-clients

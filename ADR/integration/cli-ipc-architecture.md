@@ -56,7 +56,7 @@ interface RunningInstanceInfo {
 
 ### Liveness
 
-`isInstanceAlive(info)` checks `process.kill(info.pid, 0)` — if the process exists, the entry is live. Stale entries (from crashes) are ignored by the CLI and cleaned up by `cleanupStaleInstances()`.
+`isInstanceAlive(info)` checks `process.kill(info.pid, 0)` — if the process exists, the entry is live. Stale entries (from crashes) are ignored by the CLI and cleaned up by `InstanceRegistry.cleanupStale()` at startup, which removes the registry file **and the socket file** of each dead instance.
 
 ## Unix Socket
 
@@ -69,6 +69,13 @@ interface RunningInstanceInfo {
 | Windows  | `\\.\pipe\notecove-{instanceId}` (named pipe)                                               |
 
 The socket path is stored in the registry entry, so the CLI never needs to compute it independently.
+
+### Socket Cleanup
+
+Sockets must not accumulate (issue #12 saw ~740 stale `.sock` files):
+
+- `unregister()` (clean shutdown) removes the instance's socket file along with its registry entry.
+- `cleanupStale()` also sweeps `*.sock` files in the default sockets directory. A file is removed only when a connect probe finds nobody serving it, so a socket belonging to a running process (including `notecove serve`) is never deleted. Non-`.sock` files are ignored.
 
 ### Protocol
 
@@ -88,6 +95,17 @@ Attachment uploads (`POST /cli/notes/:noteId/attachments`, `POST /cli/tasks/:tas
 - The limit is computed by `computeBodyLimitBytes(maxMB)` (`cli-server.ts`): `ceil(maxMB * 1024 * 1024 * 1.4) + 1 MiB`. The 1.4× factor covers base64 inflation (~1.33×) plus a margin for the JSON envelope, so any file at or below `maxMB` always reaches the handler.
 - The `bodyLimit` is **fixed when the server is created** (at app startup). The active value is recorded via `cli-server-state.ts` (`getActiveCliServerMaxMB()`) and exposed to the renderer over the `settings:getCliServerMaxMB` IPC. The settings dialog shows a "restart required" hint when the user raises the maximum above the running server's value. Lowering it needs no restart.
 - Each upload handler additionally enforces the **live** configured `maxMB` against the decoded file size (before any disk write) and rejects oversized files with HTTP **413** and a `FILE_TOO_LARGE: …` message. This is the real gate (e.g. after the max is lowered at runtime); the `bodyLimit` is only a coarse safety net. The CLI surfaces the message and exits non-zero. Only the hard maximum is enforced — the "warning threshold" setting is not applied to CLI uploads.
+
+## Stale-State Guard for Edits
+
+CLI note edits (`PATCH /cli/notes/:noteId` with content, append or diff) are read-modify-write against the app's live `Y.Doc`. If that doc is missing updates already present in the note's log files, the edit would overwrite current content with stale content. Before editing, the server builds the disk state with the same load path the app uses (`loadFromDisk`: latest complete snapshot, then logs rolled forward from the snapshot's vector clock, so cost is bounded by the log tail, not the full history) and checks whether merging it into a clone of the live doc changes the live doc (`liveDocMissesDiskState`, which compares `Y.snapshot`s so missing deletes count too). If so it replies **409** with `Refusing to edit: ... Nothing was changed.` and edits nothing.
+
+- A live doc that is merely **ahead** of disk (unflushed edits) is not stale.
+- If the disk state cannot be read, staleness cannot be proven and the edit proceeds (with a warning in the log).
+- The guard covers every endpoint that rewrites an item's content from the live doc: note content edits (`PATCH /cli/notes/:noteId`), task content updates (`PUT /cli/tasks/:taskId/content`) and history restore (`POST /cli/notes/:noteId/history/restore`, notes and tasks). Comment and tag endpoints are additive CRDT operations that merge rather than overwrite, so they are not guarded.
+- The 409 `context` tells the caller to retry shortly (sync may still be catching up) and, if it persists, to restart Notecove to reload the item from disk.
+
+Every `crdtManager.loadNote` in the CLI server must release the doc in a `finally`; a leaked refCount pins a doc and hides state from later loads.
 
 ## CLI Configuration (`.notecove`)
 

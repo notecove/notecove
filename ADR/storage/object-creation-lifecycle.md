@@ -46,15 +46,15 @@ Every mutation to shared state — creation, update, soft-delete, restore, and p
 
 **Storage**: `{SD}/notes/{first}/{second}/{noteId}/logs/`
 
-| Operation        | CRDT                              | Activity Log                          | SQL                   | Notes                                      |
-| ---------------- | --------------------------------- | ------------------------------------- | --------------------- | ------------------------------------------ |
-| Create           | `initializeNote()` via NoteDoc    | **REQUIRED** — record after CRDT init | `upsertNote()`        | Desktop was missing activity log on create |
-| Update content   | `applyUpdate()` via CRDTManager   | Automatic via `handleUpdate`          | `upsertNote()`        |                                            |
-| Update metadata  | `updateMetadata()` via NoteDoc    | Automatic via `handleUpdate`          | `upsertNote()`        |                                            |
-| Soft delete      | `markDeleted()` via NoteDoc       | Automatic via `handleUpdate`          | `upsertNote()`        |                                            |
-| Restore          | `markRestored()` via NoteDoc      | Automatic via `handleUpdate`          | `upsertNote()`        |                                            |
-| Permanent delete | Capture vector clock, unload      | Deletion log entry                    | Delete directory + DB |                                            |
-| Duplicate        | `initializeNote()` + copy content | **REQUIRED** — record after init      | `upsertNote()`        | Desktop was missing activity log           |
+| Operation        | CRDT                                                                                    | Activity Log                          | SQL                   | Notes                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------- | ------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Create           | `initializeNote()` via NoteDoc                                                          | **REQUIRED** — record after CRDT init | `upsertNote()`        | Desktop was missing activity log on create                                                                               |
+| Update content   | `applyUpdate()` via CRDTManager                                                         | Automatic via `handleUpdate`          | `upsertNote()`        |                                                                                                                          |
+| Update metadata  | `updateMetadata()` via NoteDoc                                                          | Automatic via `handleUpdate`          | `upsertNote()`        |                                                                                                                          |
+| Soft delete      | `markDeleted()` via NoteDoc                                                             | Automatic via `handleUpdate`          | `upsertNote()`        |                                                                                                                          |
+| Restore          | `markRestored()` via NoteDoc                                                            | Automatic via `handleUpdate`          | `upsertNote()`        |                                                                                                                          |
+| Permanent delete | Capture vector clock, unload                                                            | Deletion log entry                    | Delete directory + DB |                                                                                                                          |
+| Duplicate        | `initializeNote()` + apply source state as one update (fresh log; never copy log files) | **REQUIRED** — record after init      | `upsertNote()`        | Desktop was missing activity log; copying the source's CRDT directory duplicated its log names and sequences (issue #12) |
 
 ### Tasks (per-item, sharded)
 
