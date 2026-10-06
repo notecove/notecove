@@ -83,6 +83,21 @@
       "types": "./dist/esm/crypto/node-crypto-provider.d.ts",
       "require": "./dist/cjs/crypto/node-crypto-provider.js",
       "import": "./dist/esm/crypto/node-crypto-provider.js"
+    },
+    "./crypto/sd-key-material": {
+      "types": "./dist/esm/crypto/sd-key-material.d.ts",
+      "require": "./dist/cjs/crypto/sd-key-material.js",
+      "import": "./dist/esm/crypto/sd-key-material.js"
+    },
+    "./crypto/sd-key-registry": {
+      "types": "./dist/esm/crypto/sd-key-registry.d.ts",
+      "require": "./dist/cjs/crypto/sd-key-registry.js",
+      "import": "./dist/esm/crypto/sd-key-registry.js"
+    },
+    "./crypto/encrypting-fs-adapter": {
+      "types": "./dist/esm/crypto/encrypting-fs-adapter.d.ts",
+      "require": "./dist/cjs/crypto/encrypting-fs-adapter.js",
+      "import": "./dist/esm/crypto/encrypting-fs-adapter.js"
     }
   },
   "scripts": {
