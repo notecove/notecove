@@ -13,11 +13,7 @@ import VideocamIcon from '@mui/icons-material/Videocam';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import type { AttachmentBrowseItem } from '@notecove/shared';
 
-export function AttachmentTypeIcon({
-  type,
-}: {
-  type: AttachmentBrowseItem['type'];
-}): React.ReactElement {
+function AttachmentTypeIcon({ type }: { type: AttachmentBrowseItem['type'] }): React.ReactElement {
   switch (type) {
     case 'image':
       return <ImageIcon fontSize="inherit" />;

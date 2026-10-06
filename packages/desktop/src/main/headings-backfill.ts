@@ -18,7 +18,7 @@ import { extractHeadingsFromFragment } from '@notecove/shared';
 import type { CRDTManager } from './crdt';
 import type { SqliteDatabase } from './database';
 
-export const HEADINGS_BACKFILL_SCHEMA_VERSION = 51;
+const HEADINGS_BACKFILL_SCHEMA_VERSION = 51;
 
 export async function runHeadingsBackfill(
   database: SqliteDatabase,

@@ -6,7 +6,7 @@ import type { NoteCache } from '@notecove/shared';
  * /cli/notes/:noteId to load it) and headingsJson (an internal, doubly-JSON-
  * encoded DB cache column — use GET /cli/notes/:noteId/headings instead).
  */
-export const NOTE_LIST_DEFAULT_FIELDS: readonly string[] = [
+const NOTE_LIST_DEFAULT_FIELDS: readonly string[] = [
   'id',
   'title',
   'sdId',
@@ -21,7 +21,7 @@ export const NOTE_LIST_DEFAULT_FIELDS: readonly string[] = [
 ];
 
 /** Fields selectable via `?fields=` in addition to the defaults. */
-export const NOTE_LIST_OPTIONAL_FIELDS: readonly string[] = ['contentText'];
+const NOTE_LIST_OPTIONAL_FIELDS: readonly string[] = ['contentText'];
 
 const NOTE_LIST_ALLOWED_FIELDS: ReadonlySet<string> = new Set([
   ...NOTE_LIST_DEFAULT_FIELDS,

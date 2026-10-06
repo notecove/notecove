@@ -6,6 +6,8 @@ const config: KnipConfig = {
     '.': {
       entry: ['scripts/*.{js,cjs,mjs,ts,mts}'],
       project: ['scripts/**/*.{js,cjs,mjs,ts,mts}'],
+      // node-gyp is invoked by the native addon packages' install/build scripts
+      ignoreDependencies: ['node-gyp'],
     },
 
     // --- @notecove/shared ---------------------------------------------------
@@ -113,6 +115,12 @@ const config: KnipConfig = {
 
     // --- @notecove/mpc-native (C++ native addon — no TS entry points) --------
     'packages/mpc-native': {
+      ignoreDependencies: ['node-addon-api'], // used by C++ bindings, not TS
+      ignoreBinaries: ['electron-rebuild'], // electron-rebuild from @electron/rebuild in packages/desktop
+    },
+
+    // --- @notecove/mac-tabs (C++ native addon — no TS entry points) ----------
+    'packages/mac-tabs': {
       ignoreDependencies: ['node-addon-api'], // used by C++ bindings, not TS
       ignoreBinaries: ['electron-rebuild'], // electron-rebuild from @electron/rebuild in packages/desktop
     },
