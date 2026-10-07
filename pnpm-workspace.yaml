@@ -12,6 +12,7 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 allowBuilds:
+  re2: false
   "@mongodb-js/zstd": true
   "@swc/core": false
   better-sqlite3: true

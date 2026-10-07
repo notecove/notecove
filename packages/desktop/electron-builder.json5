@@ -255,6 +255,7 @@
     "createStartMenuShortcut": true
   },
   "linux": {
+    "executableName": "notecove",
     "files": [
       // ── Allowlist: only runtime files belong in the asar ──
       "package.json",
