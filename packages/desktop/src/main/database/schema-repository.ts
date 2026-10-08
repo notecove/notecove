@@ -430,6 +430,11 @@ export class SchemaRepository {
     if (fromVersion < 51) {
       await this.migrateToVersion51();
     }
+
+    // Migration v51 -> v52: Encrypted storage directories
+    if (fromVersion < 52) {
+      await this.migrateToVersion52();
+    }
   }
 
   /**
@@ -1522,6 +1527,19 @@ export class SchemaRepository {
     console.log(
       `[Database] Migration to v50 complete — processed ${notes.length} note(s), inserted up to ${backfilled} link(s)`
     );
+  }
+
+  /**
+   * Migration v51 -> v52:
+   * - storage_dirs.encrypted (default 0) and storage_dirs.key_id for encrypted SDs
+   */
+  private async migrateToVersion52(): Promise<void> {
+    console.log('[Database] Migrating to v52: Adding storage_dirs encryption columns');
+
+    await this.addColumnIfNotExists('storage_dirs', 'encrypted', 'INTEGER NOT NULL DEFAULT 0');
+    await this.addColumnIfNotExists('storage_dirs', 'key_id', 'TEXT');
+
+    await this.recordVersion(52, 'Add storage_dirs.encrypted and key_id');
   }
 
   /**

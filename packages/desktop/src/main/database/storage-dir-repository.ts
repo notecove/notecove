@@ -39,6 +39,8 @@ export class StorageDirRepository {
       uuid: string | null;
       created: number;
       is_active: number;
+      encrypted?: number;
+      key_id?: string | null;
     }>('SELECT * FROM storage_dirs WHERE id = ?', [id]);
 
     return row ? this.mapStorageDirRow(row) : null;
@@ -52,6 +54,8 @@ export class StorageDirRepository {
       uuid: string | null;
       created: number;
       is_active: number;
+      encrypted?: number;
+      key_id?: string | null;
     }>('SELECT * FROM storage_dirs WHERE uuid = ?', [uuid]);
 
     return row ? this.mapStorageDirRow(row) : null;
@@ -65,6 +69,8 @@ export class StorageDirRepository {
       uuid: string | null;
       created: number;
       is_active: number;
+      encrypted?: number;
+      key_id?: string | null;
     }>('SELECT * FROM storage_dirs ORDER BY created ASC');
 
     return rows.map((row) => this.mapStorageDirRow(row));
@@ -78,6 +84,8 @@ export class StorageDirRepository {
       uuid: string | null;
       created: number;
       is_active: number;
+      encrypted?: number;
+      key_id?: string | null;
     }>('SELECT * FROM storage_dirs WHERE is_active = 1 LIMIT 1');
 
     return row ? this.mapStorageDirRow(row) : null;
@@ -89,6 +97,18 @@ export class StorageDirRepository {
 
     // Then activate the specified SD
     await this.adapter.exec('UPDATE storage_dirs SET is_active = 1 WHERE id = ?', [id]);
+  }
+
+  async setStorageDirEncryption(
+    id: string,
+    encrypted: boolean,
+    keyId: string | null
+  ): Promise<void> {
+    await this.adapter.exec('UPDATE storage_dirs SET encrypted = ?, key_id = ? WHERE id = ?', [
+      encrypted ? 1 : 0,
+      keyId,
+      id,
+    ]);
   }
 
   async deleteStorageDir(id: string): Promise<void> {
@@ -280,6 +300,8 @@ export class StorageDirRepository {
     uuid: string | null;
     created: number;
     is_active: number;
+    encrypted?: number;
+    key_id?: string | null;
   }): StorageDirCache {
     return {
       id: row.id,
@@ -288,6 +310,8 @@ export class StorageDirRepository {
       uuid: row.uuid,
       created: row.created,
       isActive: row.is_active === 1,
+      encrypted: row.encrypted === 1,
+      keyId: row.key_id ?? null,
     };
   }
 }

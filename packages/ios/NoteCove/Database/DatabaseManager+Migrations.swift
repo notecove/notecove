@@ -245,6 +245,15 @@ extension DatabaseManager {
             }
         }
 
+        // Aligns with desktop schema v52: storage_dirs.encrypted / key_id (column only;
+        // iOS shows "not yet supported" for encrypted SDs)
+        migrator.registerMigration("v36_storage_dirs_encryption") { db in
+            try db.alter(table: "storage_dirs") { t in
+                t.add(column: "encrypted", .boolean).notNull().defaults(to: false)
+                t.add(column: "key_id", .text)
+            }
+        }
+
         migrator.registerMigration("v32_tasks_fts_triggers") { db in
             // Backfill tasks_fts from existing task records (tasks are notes with isTask=true
             // in the CRDT, but the SQL join is: tasks.note_id = notes.id)

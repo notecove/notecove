@@ -111,6 +111,8 @@ export interface StorageDirCache {
   uuid: string | null; // Globally unique identifier for cross-instance coordination
   created: number;
   isActive: boolean; // Only one SD can be active at a time
+  encrypted?: boolean; // SD uses encrypted storage (SD_VERSION 2)
+  keyId?: string | null; // Content key id (from keys/KEYINFO) when encrypted
   bibtex_path?: string | null;
   citation_style?: string | null;
 }
@@ -671,7 +673,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 51;
+export const SCHEMA_VERSION = 52;
 
 /**
  * SQL schema definitions
@@ -875,7 +877,9 @@ export const SCHEMA_SQL = {
       path TEXT NOT NULL UNIQUE,
       uuid TEXT,
       created INTEGER NOT NULL,
-      is_active INTEGER NOT NULL DEFAULT 0
+      is_active INTEGER NOT NULL DEFAULT 0,
+      encrypted INTEGER NOT NULL DEFAULT 0,
+      key_id TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_storage_dirs_is_active ON storage_dirs(is_active);

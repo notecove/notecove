@@ -500,6 +500,11 @@ export interface StorageDirOperations {
   getStorageDirByUuid(uuid: string): Promise<StorageDirCache | null>;
 
   /**
+   * Record whether a storage directory is encrypted, and its content key id
+   */
+  setStorageDirEncryption(id: string, encrypted: boolean, keyId: string | null): Promise<void>;
+
+  /**
    * Get all storage directories
    */
   getAllStorageDirs(): Promise<StorageDirCache[]>;

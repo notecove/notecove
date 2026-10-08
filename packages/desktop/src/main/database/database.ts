@@ -506,6 +506,14 @@ export class SqliteDatabase implements Database {
     return this.storageDirRepo.getStorageDirByUuid(uuid);
   }
 
+  async setStorageDirEncryption(
+    id: string,
+    encrypted: boolean,
+    keyId: string | null
+  ): Promise<void> {
+    await this.storageDirRepo.setStorageDirEncryption(id, encrypted, keyId);
+  }
+
   async getAllStorageDirs(): Promise<StorageDirCache[]> {
     return this.storageDirRepo.getAllStorageDirs();
   }
