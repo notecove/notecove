@@ -6,6 +6,7 @@
  */
 
 import * as fs from 'fs/promises';
+import { getSdFileSystem } from './storage/sd-file-system';
 import * as path from 'path';
 import { ImageStorage, isValidImageId, type Database } from '@notecove/shared';
 
@@ -78,7 +79,7 @@ export async function scanAndRegisterMedia(
     const filePath = path.join(mediaDir, filename);
     let size: number;
     try {
-      const stats = await fs.stat(filePath);
+      const stats = await getSdFileSystem().stat(filePath);
       size = stats.size;
     } catch {
       // File may have been deleted, skip

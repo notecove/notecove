@@ -211,7 +211,7 @@ function handleImageGetDataUrl(ctx: HandlerContext) {
 
       const imagePath = path.join(sd.path, 'media', image.filename);
       try {
-        const data = await fs.readFile(imagePath);
+        const data = await getSdFileSystem().readFile(imagePath);
         const base64 = Buffer.from(data).toString('base64');
         return `data:${image.mimeType};base64,${base64}`;
       } catch (err) {
@@ -250,7 +250,7 @@ function handleImageGetDataUrl(ctx: HandlerContext) {
     // Now read and return the image data
     const imagePath = path.join(discovered.sdPath, 'media', discovered.filename);
     try {
-      const data = await fs.readFile(imagePath);
+      const data = await getSdFileSystem().readFile(imagePath);
       const base64 = Buffer.from(data).toString('base64');
       return `data:${discovered.mimeType};base64,${base64}`;
     } catch (err) {
@@ -332,7 +332,7 @@ function handleImageDelete(ctx: HandlerContext) {
     // Delete from filesystem
     const imagePath = path.join(sd.path, 'media', image.filename);
     try {
-      await fs.unlink(imagePath);
+      await getSdFileSystem().deleteFile(imagePath);
     } catch (err) {
       ctx.logger.warn(`[IPC] Failed to delete image file ${imagePath}`, { detail: String(err) });
       // Continue to remove from database
@@ -358,7 +358,7 @@ function handleImageExists(ctx: HandlerContext) {
       if (sd) {
         const imagePath = path.join(sd.path, 'media', image.filename);
         try {
-          await fs.access(imagePath);
+          if (!(await getSdFileSystem().exists(imagePath))) throw new Error('missing');
           return true;
         } catch {
           // File doesn't exist, but db record does - might be out of sync
@@ -498,7 +498,7 @@ function handleThumbnailGet(ctx: HandlerContext) {
     }
 
     try {
-      const imageData = await fs.readFile(imagePath);
+      const imageData = Buffer.from(await getSdFileSystem().readFile(imagePath));
       const result = await thumbnailGenerator.generateThumbnailForSd(
         imageData,
         image.mimeType,

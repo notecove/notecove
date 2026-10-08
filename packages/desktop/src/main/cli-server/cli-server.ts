@@ -1,3 +1,4 @@
+import { copySdDir, writeSdTextFile } from '../storage/sd-copy';
 import Fastify, { FastifyInstance, FastifyReply } from 'fastify';
 import { CLI_MUTATING_ENDPOINTS } from './cli-endpoint-registry.js';
 import type { NotecoveEvent } from '../events/event-types.js';
@@ -261,7 +262,7 @@ function buildAttachmentMarkdownRef(
  * Files ending in `.meta.json` are metadata sidecars and are excluded.
  * Each returned entry includes the parsed ID and the sidecar metadata (if available).
  */
-async function scanDiskAttachments(
+export async function scanDiskAttachments(
   sdPath: string,
   itemType: 'note' | 'task',
   itemId: string
@@ -290,7 +291,7 @@ async function scanDiskAttachments(
     let filename = entry;
     let mimeType = 'application/octet-stream';
     try {
-      const metaRaw = await fsPromises.readFile(metaPath, 'utf-8');
+      const metaRaw = new TextDecoder().decode(await getSdFileSystem().readFile(metaPath));
       const meta = JSON.parse(metaRaw) as { filename?: string; mimeType?: string };
       if (meta.filename) filename = meta.filename;
       if (meta.mimeType) mimeType = meta.mimeType;
@@ -803,7 +804,7 @@ export function assertMutatingEndpointInRegistry(method: string, path: string): 
  * Supports the new ordinal format (notes_{itemId}_{ordinal} / tasks_{taskId}_{ordinal}).
  * Returns null for unrecognised formats or missing files (converter shows [Image] placeholder).
  */
-async function resolveMediaImage(
+export async function resolveMediaImage(
   sdPath: string,
   mediaRef: string,
   logger: HandlerContext['logger']
@@ -823,9 +824,8 @@ async function resolveMediaImage(
     let extension = '';
     let mimeType = 'image/png';
     try {
-      const metaRaw = await fsPromises.readFile(
-        path.join(attachmentsDir, `${ordinal}.meta.json`),
-        'utf-8'
+      const metaRaw = new TextDecoder().decode(
+        await getSdFileSystem().readFile(path.join(attachmentsDir, `${ordinal}.meta.json`))
       );
       const meta = JSON.parse(metaRaw) as { filename: string; mimeType?: string };
       extension = path.extname(meta.filename).slice(1);
@@ -836,7 +836,9 @@ async function resolveMediaImage(
 
     let data: Buffer;
     try {
-      data = await fsPromises.readFile(path.join(attachmentsDir, `${ordinal}.${extension}`));
+      data = Buffer.from(
+        await getSdFileSystem().readFile(path.join(attachmentsDir, `${ordinal}.${extension}`))
+      );
     } catch {
       return null;
     }
@@ -1732,7 +1734,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      const data = fs.readFileSync(filePath);
+      const data = Buffer.from(await getSdFileSystem().readFile(filePath));
       reply.header('Content-Type', mimeType);
       reply.header('Content-Length', data.length);
       reply.send(data);
@@ -1786,6 +1788,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'nc-attach-'));
       const tmpFile = path.join(tmpDir, filename);
       try {
+        // eslint-disable-next-line no-restricted-syntax -- temp file outside any SD
         await fsPromises.writeFile(tmpFile, fileData);
         const storage = new FileAttachmentStorage(database);
         const result = await storage.storeFile({
@@ -1969,11 +1972,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const { getDeletionLogger, crdtManager } = handlerContext;
 
         const migrationService = new CrdtMigrationService(
-          (src, dest) => fsp.cp(src, dest, { recursive: true }),
-          async (filePath, content) => {
-            await fsp.mkdir(path.dirname(filePath), { recursive: true });
-            await fsp.writeFile(filePath, content, 'utf8');
-          },
+          copySdDir,
+          writeSdTextFile,
           (filePath) =>
             fsp.access(filePath).then(
               () => true,
@@ -4805,7 +4805,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      const data = fs.readFileSync(filePath);
+      const data = Buffer.from(await getSdFileSystem().readFile(filePath));
       reply.header('Content-Type', mimeType);
       reply.header('Content-Length', data.length);
       reply.send(data);
@@ -4859,6 +4859,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'nc-attach-'));
       const tmpFile = path.join(tmpDir, filename);
       try {
+        // eslint-disable-next-line no-restricted-syntax -- temp file outside any SD
         await fsPromises.writeFile(tmpFile, fileData);
         const storage = new FileAttachmentStorage(database);
         const result = await storage.storeFile({
@@ -5224,11 +5225,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           const { getDeletionLogger } = handlerContext;
 
           const migrationService = new CrdtMigrationService(
-            (src, dest) => fsp.cp(src, dest, { recursive: true }),
-            async (filePath, content) => {
-              await fsp.mkdir(path.dirname(filePath), { recursive: true });
-              await fsp.writeFile(filePath, content, 'utf8');
-            },
+            copySdDir,
+            writeSdTextFile,
             (filePath) =>
               fsp.access(filePath).then(
                 () => true,

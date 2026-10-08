@@ -9,7 +9,8 @@ import { BrowserWindow } from 'electron';
 import { join } from 'path';
 import { safeBroadcast } from './safe-broadcast';
 import { existsSync } from 'fs';
-import { readFile, rm } from 'fs/promises';
+import { rm } from 'fs/promises';
+import { getSdFileSystem } from './storage/sd-file-system';
 import * as Y from 'yjs';
 import type { Database } from '@notecove/shared';
 import type { SqliteDatabase } from './database';
@@ -1033,7 +1034,7 @@ async function broadcastNoteMigrated(
   mappingPath: string
 ): Promise<void> {
   try {
-    const mapping = (await readFile(mappingPath, 'utf8')).trim();
+    const mapping = new TextDecoder().decode(await getSdFileSystem().readFile(mappingPath)).trim();
     const separator = mapping.indexOf(':');
     if (separator <= 0) return;
     const newNoteId = mapping.slice(separator + 1);

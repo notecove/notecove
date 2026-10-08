@@ -102,6 +102,7 @@ export class VideoStorageService {
    */
   async extractVideoMetadata(filePath: string): Promise<VideoMetadata> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- user-selected source file (plain)
       const buffer = await fs.readFile(filePath);
 
       return new Promise<VideoMetadata>((resolve) => {
@@ -214,6 +215,7 @@ export class VideoStorageService {
     const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
 
     // Read video file data
+    // eslint-disable-next-line no-restricted-syntax -- user-selected source file (plain)
     const data = await fs.readFile(filePath);
 
     // Save video file with metadata
@@ -230,7 +232,7 @@ export class VideoStorageService {
 
     // Read the metadata file that was just written
     const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, attachmentId);
-    const metadataJson = await fs.readFile(metadataPath, 'utf-8');
+    const metadataJson = new TextDecoder().decode(await fsAdapter.readFile(metadataPath));
     const metadata = JSON.parse(metadataJson) as MediaMetadata;
 
     // Insert into database

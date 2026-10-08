@@ -10,7 +10,7 @@ import { BrowserWindow } from 'electron';
 import { join } from 'path';
 import { safeBroadcast } from './safe-broadcast';
 import { existsSync } from 'fs';
-import * as fs from 'fs/promises';
+import { getSdFileSystem } from './storage/sd-file-system';
 // Y import removed - no longer needed after removing folder/project CRDT watchers
 import type {
   Database,
@@ -1254,7 +1254,8 @@ export class SDWatcherManager {
         const mimeType = ImageStorage.getMimeTypeFromExtension(extension);
         if (mimeType) {
           const filePath = `${mediaDir}/${filename}`;
-          fs.stat(filePath)
+          getSdFileSystem()
+            .stat(filePath)
             .then((stats) => {
               return db.upsertImage({
                 id: imageId,

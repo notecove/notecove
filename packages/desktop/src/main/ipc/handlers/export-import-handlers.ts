@@ -9,6 +9,7 @@
 import { ipcMain, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import * as Y from 'yjs';
 import * as fs from 'fs/promises';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import { ImportService } from '../../import/import-service';
@@ -92,6 +93,7 @@ function handleWriteExportFile(ctx: HandlerContext) {
     content: string
   ): Promise<{ success: boolean; error?: string }> => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- user-chosen export destination (plain)
       await fs.writeFile(filePath, content, 'utf-8');
       return { success: true };
     } catch (error) {
@@ -300,7 +302,9 @@ function handleCopyImageForExport(ctx: HandlerContext) {
         const legacyMetadataPath = path.join(legacyMediaDir, `${ordinal}.meta.json`);
 
         try {
-          const metadataContent = await fs.readFile(newMetadataPath, 'utf-8');
+          const metadataContent = new TextDecoder().decode(
+            await getSdFileSystem().readFile(newMetadataPath)
+          );
           const metadata = JSON.parse(metadataContent) as {
             filename: string;
             mimeType: string;
@@ -310,7 +314,9 @@ function handleCopyImageForExport(ctx: HandlerContext) {
           originalFilename = metadata.filename;
         } catch {
           try {
-            const metadataContent = await fs.readFile(legacyMetadataPath, 'utf-8');
+            const metadataContent = new TextDecoder().decode(
+              await getSdFileSystem().readFile(legacyMetadataPath)
+            );
             const metadata = JSON.parse(metadataContent) as {
               originalFilename: string;
               mimeType: string;
@@ -334,7 +340,7 @@ function handleCopyImageForExport(ctx: HandlerContext) {
         for (const ext of extensions) {
           const candidatePath = path.join(newAttachmentsDir, `${ordinal}.${ext}`);
           try {
-            await fs.access(candidatePath);
+            if (!(await getSdFileSystem().exists(candidatePath))) throw new Error('missing');
             sourcePath = candidatePath;
             extension = `.${ext}`;
             found = true;
@@ -349,7 +355,7 @@ function handleCopyImageForExport(ctx: HandlerContext) {
           for (const ext of extensions) {
             const candidatePath = path.join(legacyMediaDir, `${ordinal}.${ext}`);
             try {
-              await fs.access(candidatePath);
+              if (!(await getSdFileSystem().exists(candidatePath))) throw new Error('missing');
               sourcePath = candidatePath;
               extension = `.${ext}`;
               found = true;
@@ -379,7 +385,7 @@ function handleCopyImageForExport(ctx: HandlerContext) {
 
       // Check if source exists
       try {
-        await fs.access(sourcePath);
+        if (!(await getSdFileSystem().exists(sourcePath))) throw new Error('missing');
       } catch {
         return { success: false, error: `Media file not found at ${sourcePath}` };
       }
@@ -392,7 +398,8 @@ function handleCopyImageForExport(ctx: HandlerContext) {
       await fs.mkdir(destDir, { recursive: true });
 
       // Copy the file
-      await fs.copyFile(sourcePath, fullDestPath);
+      // eslint-disable-next-line no-restricted-syntax -- user-chosen export destination (plain)
+      await fs.writeFile(fullDestPath, await getSdFileSystem().readFile(sourcePath));
 
       console.log(`[Export] Copied media ${mediaRef} to ${fullDestPath}`);
       return {
@@ -670,6 +677,7 @@ function handleExportNoteToDocx(ctx: HandlerContext) {
       const buffer = Buffer.from(await Packer.toBuffer(docxDoc));
 
       // Write file
+      // eslint-disable-next-line no-restricted-syntax -- user-chosen export destination (plain)
       await fs.writeFile(result.filePath, buffer);
 
       return { success: true };
@@ -766,6 +774,7 @@ function handleExportNotesToDocx(ctx: HandlerContext) {
           existingFilenames.add(baseFilename.toLowerCase());
 
           const filePath = path.join(destinationPath, `${baseFilename}.docx`);
+          // eslint-disable-next-line no-restricted-syntax -- user-chosen export destination (plain)
           await fs.writeFile(filePath, buffer);
           exportedCount++;
         } catch (error) {

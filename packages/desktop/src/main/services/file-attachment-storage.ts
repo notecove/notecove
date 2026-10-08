@@ -105,13 +105,14 @@ export class FileAttachmentStorage {
     const mediaStorage = new MediaStorage(fsAdapter, sdStructure);
 
     // Read file data
+    // eslint-disable-next-line no-restricted-syntax -- user-selected source file (plain)
     const data = await fs.readFile(filePath);
 
     // Compute the attachments directory using the metadata path helper
     // (MediaStorage.saveMedia rejects unknown MIME types, so we write directly)
     const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, attachmentId);
     const attachmentsDir = path.dirname(metadataPath);
-    await fs.mkdir(attachmentsDir, { recursive: true });
+    await fsAdapter.mkdir(attachmentsDir);
 
     // Preserve the original file extension (e.g. ".docx", ".zip", ".txt")
     const fileExt = ext.slice(1) || 'bin'; // strip leading dot; default to "bin"
@@ -124,7 +125,8 @@ export class FileAttachmentStorage {
       destPath,
       originalFilename,
     });
-    await fs.copyFile(filePath, destPath);
+    // `data` was read from the user's (plain) source file; the destination is inside the SD
+    await fsAdapter.writeFile(destPath, data);
 
     // Write metadata sidecar
     const now = Date.now();
@@ -135,7 +137,7 @@ export class FileAttachmentStorage {
       created: now,
     };
     const metadataFilename = `${attachmentId}.meta.json`;
-    await fs.writeFile(metadataPath, JSON.stringify(metadata));
+    await fsAdapter.writeFile(metadataPath, new TextEncoder().encode(JSON.stringify(metadata)));
 
     // Upsert into database
     await this.database.upsertAttachment({
@@ -232,13 +234,13 @@ export class FileAttachmentStorage {
     const filePath = path.join(attachmentsDir, `${attachmentId}.${fileExt}`);
 
     try {
-      await fs.unlink(filePath);
+      await getSdFileSystem().deleteFile(filePath);
     } catch {
       // Ignore errors if file doesn't exist
     }
 
     try {
-      await fs.unlink(metadataPath);
+      await getSdFileSystem().deleteFile(metadataPath);
     } catch {
       // Ignore errors if metadata doesn't exist
     }

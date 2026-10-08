@@ -19,6 +19,7 @@ import type {
 import type { NoteDoc } from '@shared/crdt';
 import { SyncDirectoryStructure, generateBase32Id } from '@notecove/shared';
 import { getSdFileSystem } from '../../storage/sd-file-system.js';
+import { copySdDir, writeSdTextFile } from '../../storage/sd-copy.js';
 import * as Y from 'yjs';
 import type {
   TaskCache,
@@ -1102,12 +1103,9 @@ async function handleMoveTaskToProjectCrossSD(args: {
 
   const migrationService = new CrdtMigrationService(
     // copyDir
-    (src, dest) => fs.cp(src, dest, { recursive: true }),
+    copySdDir,
     // writeTextFile (creates parent dirs)
-    async (path, content) => {
-      await fs.mkdir(dirname(path), { recursive: true });
-      await fs.writeFile(path, content, 'utf8');
-    },
+    writeSdTextFile,
     // dirExists
     (path) =>
       fs.access(path).then(

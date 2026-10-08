@@ -24,6 +24,10 @@ const mockCreateFromPath = jest.fn();
 const mockNetRequest = jest.fn();
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('../../../storage/sd-file-system', () => ({
+  getSdFileSystem: () => require('../../../__tests__/helpers/sd-fs-over-fs').sdFsOverFs(),
+}));
+
 jest.mock('electron', () => ({
   ipcMain: require('./test-utils').createMockIpcMain(),
   BrowserWindow: {
@@ -270,15 +274,16 @@ describe('Image Picker Handlers', () => {
     it('copies image to user-selected location', async () => {
       mocks.database.getImage!.mockResolvedValue({ id: 'img-1', filename: 'img-1.png' });
       mockShowSaveDialog.mockResolvedValue({ canceled: false, filePath: '/home/user/photo.png' });
-      mockFsCopyFile.mockResolvedValue(undefined);
+      const bytes = Buffer.from('sd-image');
+      mockFsReadFile.mockResolvedValue(bytes);
+      mockFsWriteFile.mockResolvedValue(undefined);
 
       const result = await invokeHandler('image:saveAs', mockEvent, 'sd-1', 'img-1');
 
       expect(result).toBe('/home/user/photo.png');
-      expect(mockFsCopyFile).toHaveBeenCalledWith(
-        nativePath('/mock/sd/media/img-1.png'),
-        '/home/user/photo.png'
-      );
+      // Read through the SD adapter (decrypts), written plain to the user's location
+      expect(mockFsReadFile).toHaveBeenCalledWith('/mock/sd/media/img-1.png');
+      expect(mockFsWriteFile).toHaveBeenCalledWith('/home/user/photo.png', bytes);
     });
 
     it('returns null when dialog is canceled', async () => {

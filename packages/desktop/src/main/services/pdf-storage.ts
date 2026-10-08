@@ -74,6 +74,7 @@ export class PDFStorageService {
     filePath: string
   ): Promise<{ pageCount: number; title: string | null; author: string | null }> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- user-selected source file / thumbnail temp output (plain)
       const pdfBytes = await fs.readFile(filePath);
       const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
 
@@ -113,6 +114,7 @@ export class PDFStorageService {
 
         if (thumbnailData) {
           // Write thumbnail to output path
+          // eslint-disable-next-line no-restricted-syntax -- user-selected source file / thumbnail temp output (plain)
           await fs.writeFile(outputPath, thumbnailData);
 
           console.log(`[PDF Storage] Generated thumbnail: ${outputPath}`);
@@ -146,6 +148,7 @@ export class PDFStorageService {
     const pdfMetadata = await this.extractPDFMetadata(filePath);
 
     // Read PDF file data
+    // eslint-disable-next-line no-restricted-syntax -- user-selected source file / thumbnail temp output (plain)
     const data = await fs.readFile(filePath);
 
     // Get original filename from path
@@ -175,7 +178,7 @@ export class PDFStorageService {
 
     // Read the metadata file that was just written
     const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, actualAttachmentId);
-    const metadataJson = await fs.readFile(metadataPath, 'utf-8');
+    const metadataJson = new TextDecoder().decode(await fsAdapter.readFile(metadataPath));
     const metadata = JSON.parse(metadataJson) as MediaMetadata;
 
     // Extend metadata with PDF-specific fields
@@ -187,7 +190,10 @@ export class PDFStorageService {
     };
 
     // Write extended metadata back to file
-    await fs.writeFile(metadataPath, JSON.stringify(extendedMetadata, null, 2), 'utf-8');
+    await fsAdapter.writeFile(
+      metadataPath,
+      new TextEncoder().encode(JSON.stringify(extendedMetadata, null, 2))
+    );
 
     // Insert/update in database
     await this.database.upsertAttachment({

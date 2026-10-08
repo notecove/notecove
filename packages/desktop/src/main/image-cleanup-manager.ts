@@ -10,6 +10,7 @@
 import type { Database } from '@notecove/shared';
 import { NoteDoc } from '@notecove/shared';
 import * as fsp from 'fs/promises';
+import { getSdFileSystem } from './storage/sd-file-system';
 import * as path from 'path';
 import * as Y from 'yjs';
 
@@ -159,7 +160,7 @@ export class ImageCleanupManager {
 
         // Apply snapshot if exists
         try {
-          const snapshot = await fsp.readFile(snapshotPath);
+          const snapshot = await getSdFileSystem().readFile(snapshotPath);
           Y.applyUpdate(noteDoc.doc, snapshot);
         } catch {
           // Snapshot doesn't exist, skip
@@ -169,7 +170,7 @@ export class ImageCleanupManager {
         try {
           const updateFiles = (await fsp.readdir(updatesDir)).sort((a, b) => a.localeCompare(b));
           for (const file of updateFiles) {
-            const update = await fsp.readFile(path.join(updatesDir, file));
+            const update = await getSdFileSystem().readFile(path.join(updatesDir, file));
             Y.applyUpdate(noteDoc.doc, update);
           }
         } catch {
@@ -260,7 +261,7 @@ export class ImageCleanupManager {
       let sizeBytes = 0;
 
       try {
-        const stat = await fsp.stat(filePath);
+        const stat = await getSdFileSystem().stat(filePath);
         sizeBytes = stat.size;
       } catch {
         // File doesn't exist or can't be stat'd, leave size as 0
@@ -366,7 +367,7 @@ export class ImageCleanupManager {
           try {
             // Delete image file
             try {
-              await fsp.unlink(image.filePath);
+              await getSdFileSystem().deleteFile(image.filePath);
               stats.bytesReclaimed += image.sizeBytes;
               console.log(
                 `[ImageCleanupManager] Deleted orphaned image: sdId=${sdId}, imageId=${image.imageId}, age=${image.ageDays} days`

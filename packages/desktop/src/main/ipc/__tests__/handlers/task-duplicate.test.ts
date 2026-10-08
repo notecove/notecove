@@ -53,7 +53,13 @@ jest.mock('uuid', () => ({
 }));
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-// Mock fs/promises for CRDT directory copy
+// CRDT directory copy goes through the SD-aware copy helper
+jest.mock('../../../storage/sd-copy', () => ({
+  copySdDir: jest.fn().mockResolvedValue(undefined),
+  writeSdTextFile: jest.fn().mockResolvedValue(undefined),
+}));
+
+// Mock fs/promises
 jest.mock('fs/promises', () => ({
   cp: jest.fn().mockResolvedValue(undefined),
   mkdir: jest.fn().mockResolvedValue(undefined),

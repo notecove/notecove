@@ -31,6 +31,12 @@ jest.mock('../logger', () => ({
   },
 }));
 
+// Deletion logs are read through the SD file system adapter
+const mockSdReadFile = jest.fn();
+jest.mock('../storage/sd-file-system', () => ({
+  getSdFileSystem: () => ({ readFile: mockSdReadFile }),
+}));
+
 // Mock fs/promises
 jest.mock('fs/promises');
 const mockFs = fs as jest.Mocked<typeof fs>;
@@ -116,6 +122,7 @@ describe('discoverNewItems', () => {
     mockFs.readdir.mockRejectedValue(new Error('ENOENT'));
     mockFs.stat.mockResolvedValue({ isDirectory: () => true } as any);
     mockFs.readFile.mockResolvedValue('');
+    mockSdReadFile.mockResolvedValue(new Uint8Array());
   });
 
   it('should scan notes/ directory and discover notes', async () => {
@@ -229,7 +236,7 @@ describe('discoverNewItems', () => {
       if (p.endsWith('/deletion')) throw new Error('ENOENT');
       return [] as any;
     });
-    mockFs.readFile.mockResolvedValue('note|abcdef123456|1000|{}\n');
+    mockSdReadFile.mockResolvedValue(new TextEncoder().encode('note|abcdef123456|1000|{}\n'));
 
     const discovered = await discoverNewItems(
       'test-sd',

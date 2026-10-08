@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { dirname, join } from 'path';
+import { join } from 'path';
 import { safeBroadcast } from '../../safe-broadcast';
 import * as Y from 'yjs';
 import type { HandlerContext } from './types';
@@ -21,6 +21,7 @@ import {
 import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { getSdFileSystem } from '../../storage/sd-file-system';
+import { copySdDir, writeSdTextFile } from '../../storage/sd-copy';
 import { parseMediaRef, createMediaRef } from './media-handlers';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
 import { rewriteWikilinksForMove } from '../../utils/note-move-helpers.js';
@@ -496,12 +497,9 @@ async function handleMoveNoteCrossSD(args: {
 
   const migrationService = new CrdtMigrationService(
     // copyDir
-    (src, dest) => fs.cp(src, dest, { recursive: true }),
+    copySdDir,
     // writeTextFile (creates parent dirs)
-    async (path, content) => {
-      await fs.mkdir(dirname(path), { recursive: true });
-      await fs.writeFile(path, content, 'utf8');
-    },
+    writeSdTextFile,
     // dirExists
     (path) =>
       fs

@@ -154,6 +154,44 @@ export default tseslint.config(
     },
   },
   {
+    // Content reads/writes through raw fs would see ciphertext (or write plaintext) in an
+    // encrypted SD. Use getSdFileSystem(). Files that only touch non-SD paths (app config,
+    // user-selected files, caches, legacy migration tools) are allowlisted below.
+    files: ['src/main/**/*.ts'],
+    ignores: [
+      'src/main/**/__tests__/**',
+      'src/main/**/*.test.ts',
+      'src/main/storage/node-fs-adapter.ts',
+      // Files below do raw content I/O only on non-SD paths (or are legacy tooling)
+      'src/main/config/manager.ts', // app config
+      'src/main/instance-registry.ts', // per-instance registry in app data
+      'src/main/incoming-share-handler.ts', // share files in app data
+      'src/main/sd-folder-icon.ts', // desktop.ini at SD root: must stay plain for the OS
+      'src/main/sd-id-migration.ts', // SD_ID / legacy .sd-id are plaintext by design
+      'src/main/note-init.ts', // bundled welcome note
+      'src/main/index.ts', // test-mode logs in /var/tmp
+      'src/main/ipc/handlers/note-handlers.ts', // test-mode logs in /var/tmp
+      'src/main/ipc/handlers/sync-handlers.ts', // user-chosen diagnostics export
+      'src/main/ipc/handlers/media-handlers.ts', // user-selected source files
+      'src/main/import/import-service.ts', // user-selected import sources
+      'src/main/thumbnail/thumbnail-generator.ts', // thumbnail cache in app data
+      'src/main/storage/migrate-flag-byte.ts', // standalone legacy migration script
+      'src/main/migrate/**', // legacy v1->v2 layout migration; runs before any encryption
+      'src/main/protocol-handlers.ts', // TODO(plan 2.4): stream via adapter
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'CallExpression[callee.object.name=/^(fs|fsp|fsPromises|nodeFs)$/][callee.property.name=/^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|copyFile|copyFileSync)$/]',
+          message:
+            'Raw fs content I/O bypasses storage directory encryption. Use getSdFileSystem() for SD files; if this file never touches an SD, add it to the allowlist in eslint.config.mjs.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/__tests__/**/*.ts', '**/__tests__/**/*.tsx', '**/*.test.ts', '**/*.test.tsx'],
     rules: {
       '@typescript-eslint/no-unsafe-return': 'off',
@@ -173,7 +211,12 @@ export default tseslint.config(
     // ESLint's TypeScript parser struggles with types re-exported from .d.ts files
     // and some external packages (e.g. electron-updater). TypeScript's own type
     // checker handles these correctly (typecheck passes).
-    files: ['src/renderer/**/*.ts', 'src/renderer/**/*.tsx', 'src/main/**/*.ts', 'src/preload/**/*.ts'],
+    files: [
+      'src/renderer/**/*.ts',
+      'src/renderer/**/*.tsx',
+      'src/main/**/*.ts',
+      'src/preload/**/*.ts',
+    ],
     rules: {
       '@typescript-eslint/no-unsafe-return': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',

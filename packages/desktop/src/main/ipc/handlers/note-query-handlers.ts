@@ -9,6 +9,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import * as Y from 'yjs';
 import * as crypto from 'crypto';
 import * as fs from 'fs/promises';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import * as path from 'path';
 import type { HandlerContext } from './types';
 import type { NoteMetadata } from '../types';
@@ -459,7 +460,7 @@ function handleGetNoteInfo(ctx: HandlerContext) {
       logs.map(async (log) => {
         try {
           const logPath = path.join(logsDir, log);
-          const stats = await fs.stat(logPath);
+          const stats = await getSdFileSystem().stat(logPath);
           return stats.size;
         } catch {
           return 0;
@@ -471,7 +472,7 @@ function handleGetNoteInfo(ctx: HandlerContext) {
       snapshots.map(async (snapshot) => {
         try {
           const snapshotPath = path.join(snapshotsDir, snapshot);
-          const stats = await fs.stat(snapshotPath);
+          const stats = await getSdFileSystem().stat(snapshotPath);
           return stats.size;
         } catch {
           return 0;

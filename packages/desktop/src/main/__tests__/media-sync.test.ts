@@ -9,6 +9,11 @@ import { scanAndRegisterMedia } from '../media-sync';
 import { createMockDatabaseAsReal } from './test-utils';
 
 // Mock fs/promises
+jest.mock('../storage/sd-file-system', () => ({
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  getSdFileSystem: () => require('./helpers/sd-fs-over-fs').sdFsOverFs(),
+}));
+
 jest.mock('fs/promises', () => ({
   readdir: jest.fn(),
   stat: jest.fn(),

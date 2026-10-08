@@ -5,6 +5,7 @@
  */
 
 import * as fs from 'fs/promises';
+import { getSdFileSystem } from '../storage/sd-file-system';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { Database } from '@notecove/shared';
@@ -24,73 +25,11 @@ import {
   SyncDirectoryStructure,
   generateBase32Id,
   xmlFragmentToJson,
-  type FileSystemAdapter,
   type ProseMirrorNode,
 } from '@notecove/shared';
 import type { CRDTManager } from '../crdt';
 import type { ScanResult, ScannedFile, ImportOptions, ImportProgress, ImportResult } from './types';
 import { scanPath, getUniqueFolderPaths } from './file-scanner';
-
-/**
- * Node.js implementation of FileSystemAdapter for ImageStorage
- */
-class NodeFsAdapter implements FileSystemAdapter {
-  async exists(filepath: string): Promise<boolean> {
-    try {
-      await fs.access(filepath);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async mkdir(dirpath: string): Promise<void> {
-    await fs.mkdir(dirpath, { recursive: true });
-  }
-
-  async readFile(filepath: string): Promise<Uint8Array> {
-    const buffer = await fs.readFile(filepath);
-    return new Uint8Array(buffer);
-  }
-
-  async writeFile(filepath: string, data: Uint8Array): Promise<void> {
-    await fs.writeFile(filepath, data);
-  }
-
-  async appendFile(filepath: string, data: Uint8Array): Promise<void> {
-    await fs.appendFile(filepath, data);
-  }
-
-  async deleteFile(filepath: string): Promise<void> {
-    await fs.unlink(filepath);
-  }
-
-  async listFiles(dirpath: string): Promise<string[]> {
-    const entries = await fs.readdir(dirpath);
-    return entries;
-  }
-
-  joinPath(...segments: string[]): string {
-    return path.join(...segments);
-  }
-
-  basename(filepath: string): string {
-    return path.basename(filepath);
-  }
-
-  async stat(filepath: string): Promise<{ size: number; mtimeMs: number; ctimeMs: number }> {
-    const stats = await fs.stat(filepath);
-    return {
-      size: stats.size,
-      mtimeMs: stats.mtimeMs,
-      ctimeMs: stats.ctimeMs,
-    };
-  }
-
-  async rename(oldPath: string, newPath: string): Promise<void> {
-    await fs.rename(oldPath, newPath);
-  }
-}
 
 /**
  * Callback for progress updates
@@ -649,7 +588,7 @@ export class ImportService {
     }
 
     // Create MediaStorage instance (uses base32 attachment IDs)
-    const fsAdapter = new NodeFsAdapter();
+    const fsAdapter = getSdFileSystem();
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
       id: sdId,
       path: sd.path,

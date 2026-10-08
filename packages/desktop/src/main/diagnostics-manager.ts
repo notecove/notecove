@@ -1,3 +1,4 @@
+import { getSdFileSystem } from './storage/sd-file-system';
 import type { Database } from '@notecove/shared';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -154,7 +155,7 @@ export class DiagnosticsManager {
         // Load CRDT file to get metadata
         const notePath = path.join(sd.path, getShardedPath('notes', dup.note_id));
         try {
-          const { size, blockCount, preview } = this.loadNoteMetadata(notePath);
+          const { size, blockCount, preview } = await this.loadNoteMetadata(notePath);
 
           instances.push({
             sdId: sd.id,
@@ -224,7 +225,7 @@ export class DiagnosticsManager {
 
             if (!exists) {
               try {
-                const { size, blockCount, preview, title } = this.loadNoteMetadata(notePath);
+                const { size, blockCount, preview, title } = await this.loadNoteMetadata(notePath);
 
                 orphaned.push({
                   noteId,
@@ -353,7 +354,7 @@ export class DiagnosticsManager {
 
         try {
           // Read last line to get last activity timestamp
-          const content = fs.readFileSync(logPath, 'utf-8');
+          const content = new TextDecoder().decode(await getSdFileSystem().readFile(logPath));
           const lines = content.trim().split('\n');
           const lastLine = lines[lines.length - 1];
 
@@ -395,24 +396,25 @@ export class DiagnosticsManager {
   /**
    * Load note metadata from CRDT file
    */
-  private loadNoteMetadata(notePath: string): {
+  private async loadNoteMetadata(notePath: string): Promise<{
     size: number;
     blockCount: number;
     preview: string;
     title: string;
-  } {
+  }> {
     const snapshotPath = path.join(notePath, 'snapshot.yjs');
     const updatesPath = path.join(notePath, 'updates');
 
     // Calculate total size
+    const sdFs = getSdFileSystem();
     let size = 0;
     if (fs.existsSync(snapshotPath)) {
-      size += fs.statSync(snapshotPath).size;
+      size += (await sdFs.stat(snapshotPath)).size;
     }
     if (fs.existsSync(updatesPath)) {
       const updateFiles = fs.readdirSync(updatesPath);
       for (const file of updateFiles) {
-        size += fs.statSync(path.join(updatesPath, file)).size;
+        size += (await sdFs.stat(path.join(updatesPath, file))).size;
       }
     }
 
@@ -425,7 +427,7 @@ export class DiagnosticsManager {
 
     // Apply snapshot
     if (fs.existsSync(snapshotPath)) {
-      const snapshot = fs.readFileSync(snapshotPath);
+      const snapshot = await sdFs.readFile(snapshotPath);
       Y.applyUpdate(doc, snapshot);
     }
 
@@ -434,7 +436,7 @@ export class DiagnosticsManager {
       const updateFiles = fs.readdirSync(updatesPath).sort((a, b) => a.localeCompare(b));
 
       for (const file of updateFiles) {
-        const update = fs.readFileSync(path.join(updatesPath, file));
+        const update = await sdFs.readFile(path.join(updatesPath, file));
         Y.applyUpdate(doc, update);
       }
     }
@@ -506,7 +508,7 @@ export class DiagnosticsManager {
     const notePath = path.join(sd.path, getShardedPath('notes', noteId));
 
     // Load metadata
-    const { title } = this.loadNoteMetadata(notePath);
+    const { title } = await this.loadNoteMetadata(notePath);
 
     // Insert into database
     const now = new Date().toISOString();

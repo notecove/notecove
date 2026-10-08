@@ -17,6 +17,10 @@ import {
 } from './test-utils';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('../../../storage/sd-file-system', () => ({
+  getSdFileSystem: () => require('../../../__tests__/helpers/sd-fs-over-fs').sdFsOverFs(),
+}));
+
 jest.mock('electron', () => ({
   ipcMain: require('./test-utils').createMockIpcMain(),
   BrowserWindow: { getAllWindows: jest.fn(() => []) },

@@ -7,6 +7,7 @@
  */
 
 import { promises as fs } from 'fs';
+import { getSdFileSystem } from './storage/sd-file-system';
 import { join } from 'path';
 /** Sync diagnostic manifest format (version 2). */
 interface SyncDiagnosticManifest {
@@ -133,11 +134,12 @@ export async function writeSyncManifest(
 
   // Ensure the diagnostics directory exists
   const diagnosticsDir = join(sdPath, 'diagnostics');
-  await fs.mkdir(diagnosticsDir, { recursive: true });
+  const sdFs = getSdFileSystem();
+  await sdFs.mkdir(diagnosticsDir);
 
   const filename = `desktop.${manifest.generatedAt}.manifest.json`;
   const filePath = join(diagnosticsDir, filename);
-  await fs.writeFile(filePath, JSON.stringify(manifest, null, 2));
+  await sdFs.writeFile(filePath, new TextEncoder().encode(JSON.stringify(manifest, null, 2)));
 
   return filePath;
 }

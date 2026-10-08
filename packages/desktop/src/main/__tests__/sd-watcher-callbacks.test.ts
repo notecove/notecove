@@ -17,6 +17,11 @@ import * as nodePath from 'path';
 const nativePath = (p: string): string => nodePath.normalize(p);
 
 // Mock electron
+jest.mock('../storage/sd-file-system', () => ({
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  getSdFileSystem: () => require('./helpers/sd-fs-over-fs').sdFsOverFs(),
+}));
+
 jest.mock('electron', () => ({
   BrowserWindow: {
     getAllWindows: jest.fn().mockReturnValue([]),
@@ -1024,7 +1029,7 @@ describe('createDeletionSyncCallbacks', () => {
         database.upsertNote = jest.fn().mockResolvedValue(undefined);
         mockExistsSync.mockReturnValue(true);
         // Mapping file written by CrdtMigrationService: "{targetSdId}:{newNoteId}"
-        mockReadFile.mockResolvedValue('sd-target:note-new');
+        mockReadFile.mockResolvedValue(new TextEncoder().encode('sd-target:note-new'));
 
         const callbacks = createDeletionSyncCallbacks(context);
         await callbacks.processRemoteDeletion('note', 'note-abc');

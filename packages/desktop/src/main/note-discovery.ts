@@ -12,6 +12,7 @@ import type { SqliteDatabase } from './database';
 import { safeBroadcast } from './safe-broadcast';
 import { syncNoteIndexes } from './sync-note-indexes.js';
 import * as fs from 'fs/promises';
+import { getSdFileSystem } from './storage/sd-file-system';
 import * as Y from 'yjs';
 import { mainLogger } from './logger';
 
@@ -87,7 +88,7 @@ export async function buildDeletedItemSet(sdPath: string): Promise<Set<string>> 
         if (!file.endsWith('.log') && !file.endsWith('.deletions')) continue;
         try {
           const filePath = join(deletionPath, file);
-          const content = await fs.readFile(filePath, 'utf-8');
+          const content = new TextDecoder().decode(await getSdFileSystem().readFile(filePath));
           const lines = content.split('\n').filter((l) => l.length > 0);
           for (const line of lines) {
             const parts = line.split('|');

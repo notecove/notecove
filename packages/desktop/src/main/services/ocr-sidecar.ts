@@ -9,8 +9,8 @@
  * to participate in the sync protocol. They are regenerated on-demand.
  */
 
-import * as fs from 'fs/promises';
 import * as path from 'path';
+import { getSdFileSystem } from '../storage/sd-file-system';
 
 /**
  * Derive the path to the OCR sidecar file for a given attachment.
@@ -29,7 +29,7 @@ export async function readOcrSidecar(
 ): Promise<string | null> {
   const sidecarPath = getOcrSidecarPath(attachmentsDir, attachmentId);
   try {
-    return await fs.readFile(sidecarPath, 'utf-8');
+    return new TextDecoder().decode(await getSdFileSystem().readFile(sidecarPath));
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       return null;
@@ -47,5 +47,5 @@ export async function writeOcrSidecar(
   text: string
 ): Promise<void> {
   const sidecarPath = getOcrSidecarPath(attachmentsDir, attachmentId);
-  await fs.writeFile(sidecarPath, text, 'utf-8');
+  await getSdFileSystem().writeFile(sidecarPath, new TextEncoder().encode(text));
 }

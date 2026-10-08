@@ -97,6 +97,7 @@ function handleImagePickAndSave(ctx: HandlerContext) {
     for (const filePath of result.filePaths) {
       try {
         // Read file data
+        // eslint-disable-next-line no-restricted-syntax -- user-selected source file / export destination (plain)
         const data = await fs.readFile(filePath);
 
         // Determine MIME type from extension
@@ -162,6 +163,7 @@ function handleImageDownloadAndSave(ctx: HandlerContext) {
     if (url.startsWith('file://')) {
       const filePath = url.replace('file://', '');
       try {
+        // eslint-disable-next-line no-restricted-syntax -- user-selected source file / export destination (plain)
         const data = await fs.readFile(filePath);
         imageData = new Uint8Array(data);
 
@@ -332,7 +334,8 @@ function handleImageSaveAs(ctx: HandlerContext) {
     }
 
     // Copy file to destination
-    await fs.copyFile(imagePath, result.filePath);
+    // eslint-disable-next-line no-restricted-syntax -- user-selected source file / export destination (plain)
+    await fs.writeFile(result.filePath, await getSdFileSystem().readFile(imagePath));
     console.log(`[IPC] Image saved to: ${result.filePath}`);
 
     return result.filePath;
@@ -360,7 +363,7 @@ function handleImageOpenExternal(ctx: HandlerContext) {
 
     // Check if file exists
     try {
-      await fs.access(imagePath);
+      if (!(await getSdFileSystem().exists(imagePath))) throw new Error('missing');
     } catch {
       throw new Error(`Image file not found: ${imagePath}`);
     }
@@ -435,9 +438,9 @@ function handleImageCopyToSD(ctx: HandlerContext) {
     }
 
     // Read source image data
-    let imageData: Buffer;
+    let imageData: Uint8Array;
     try {
-      imageData = await fs.readFile(sourceFilePath);
+      imageData = await getSdFileSystem().readFile(sourceFilePath);
     } catch {
       console.log(`[IPC] Failed to read source image: ${sourceFilePath}`);
       return { success: false, imageId, error: 'Failed to read source image' };
@@ -460,7 +463,7 @@ function handleImageCopyToSD(ctx: HandlerContext) {
     await targetImageStorage.initializeMediaDir();
 
     // Write the file
-    await fs.writeFile(targetPath, imageData);
+    await getSdFileSystem().writeFile(targetPath, imageData);
 
     // Add to database cache for target SD
     await database.upsertImage({

@@ -195,7 +195,7 @@ function handleGetImageThumbnail(ctx: HandlerContext) {
     if (cached) return cached;
 
     try {
-      const data = await fs.readFile(filePath);
+      const data = Buffer.from(await getSdFileSystem().readFile(filePath));
       await generator.generateThumbnailForSd(data, row.mimeType, row.sdId, row.id);
     } catch (err) {
       console.error(`[AttachmentBrowser] Thumbnail generation failed for ${row.id}:`, err);
@@ -220,7 +220,8 @@ function handleExportImage(ctx: HandlerContext) {
     });
     if (result.canceled || !result.filePath) return null;
 
-    await fs.copyFile(filePath, result.filePath);
+    // eslint-disable-next-line no-restricted-syntax -- user-chosen export destination (plain)
+    await fs.writeFile(result.filePath, await getSdFileSystem().readFile(filePath));
     return result.filePath;
   };
 }

@@ -589,7 +589,7 @@ function handleGetPdfPath(ctx: HandlerContext) {
     // minimal record (best-effort) so future lookups are instant and the attachment is queryable.
     if (!attachment) {
       try {
-        const stats = await fs.stat(pdfPath);
+        const stats = await getSdFileSystem().stat(pdfPath);
         await database.upsertAttachment({
           id: attachmentId,
           sdId,
@@ -1209,7 +1209,7 @@ function handleGetFilePath(ctx: HandlerContext) {
       const metadataPath = mediaStorage.getMediaMetadataPath(itemType, itemId, attachmentId);
       console.log('[File] getFilePath: trying sidecar at:', metadataPath);
       try {
-        const raw = await fs.readFile(metadataPath, 'utf-8');
+        const raw = new TextDecoder().decode(await getSdFileSystem().readFile(metadataPath));
         const metadata = JSON.parse(raw) as MediaMetadata;
         await database.upsertAttachment({
           id: attachmentId,

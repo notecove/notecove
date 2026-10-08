@@ -30,7 +30,6 @@ jest.mock('fs/promises');
 import { registerAttachmentHandlers, unregisterAttachmentHandlers } from '../attachment-handlers';
 import { ipcMain } from 'electron';
 import { getSdFileSystem } from '../../../storage/sd-file-system';
-import * as fsMock from 'fs/promises';
 
 const mockIpcMain = ipcMain as jest.Mocked<typeof ipcMain>;
 
@@ -250,8 +249,8 @@ describe('PDF Attachment IPC Handlers', () => {
       // handleGetPdfPath must fall back to disk, register the attachment, and return the path.
       mockDatabase.getAttachment.mockResolvedValue(null);
       mockDatabase.upsertAttachment.mockResolvedValue(undefined);
-      configureFsAdapter({ existsResult: true });
-      (fsMock.stat as jest.Mock).mockResolvedValue({ size: 12345, ctimeMs: 1700000000000 });
+      const adapter = configureFsAdapter({ existsResult: true });
+      adapter.stat.mockResolvedValue({ size: 12345, ctimeMs: 1700000000000 });
 
       const handler = getPdfPathHandler();
       const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
@@ -272,8 +271,8 @@ describe('PDF Attachment IPC Handlers', () => {
     it('disk-discovery: still returns path even if DB registration fails', async () => {
       mockDatabase.getAttachment.mockResolvedValue(null);
       mockDatabase.upsertAttachment.mockRejectedValue(new Error('DB write failed'));
-      configureFsAdapter({ existsResult: true });
-      (fsMock.stat as jest.Mock).mockResolvedValue({ size: 12345, ctimeMs: 1700000000000 });
+      const adapter = configureFsAdapter({ existsResult: true });
+      adapter.stat.mockResolvedValue({ size: 12345, ctimeMs: 1700000000000 });
 
       const handler = getPdfPathHandler();
       const result = await handler(null, 'note', NOTE_ID, SD_ID, ATTACHMENT_ID);
