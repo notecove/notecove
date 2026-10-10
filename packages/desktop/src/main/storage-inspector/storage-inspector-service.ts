@@ -8,6 +8,8 @@
 
 import { ImageStorage, isValidImageId, type FileSystemAdapter } from '@notecove/shared';
 import { VIRTUAL_FOLDERS_DIR_NAME, DELETED_DIR_NAME } from '@shared/storage/sd-structure';
+import { NCE1_MAGIC, NCE1_VERSION, decodeHeader, scanFrames } from '@shared/crypto/nce1';
+import type { RawAccess } from './raw-access';
 import {
   parseCrdtLogWithOffsets,
   parseSnapshotWithOffsets,
@@ -31,6 +33,8 @@ export interface SDTreeNode {
   size?: number;
   modified?: Date;
   children?: SDTreeNode[];
+  /** Inside a locked encrypted SD: `size` is the on-disk (ciphertext) size */
+  locked?: boolean;
 }
 
 /**
@@ -45,6 +49,21 @@ export interface SDContentsResult {
 /**
  * Result of reading a file
  */
+export interface FileEncryptionInfo {
+  /** The SD is locked, so `data` is empty and sizes below are physical only */
+  locked: boolean;
+  version: number;
+  /** Content key id, hex */
+  keyId: string;
+  /** Bytes on disk */
+  physicalSize: number;
+  /** Plaintext bytes in all complete frames */
+  logicalSize: number;
+  frameCount: number;
+  /** Bytes follow the last complete frame (an interrupted write) */
+  torn: boolean;
+}
+
 export interface FileInfoResult {
   path: string;
   type: InspectorFileType;
@@ -52,6 +71,8 @@ export interface FileInfoResult {
   modified: Date;
   data: Uint8Array;
   error?: string;
+  /** Present for NCE1-encrypted files */
+  encryption?: FileEncryptionInfo;
 }
 
 /**
@@ -112,7 +133,28 @@ interface ImageDatabase {
  * Service for inspecting storage directory contents
  */
 export class StorageInspectorService {
-  constructor(private fs: FileSystemAdapter) {}
+  constructor(
+    private fs: FileSystemAdapter,
+    private raw?: RawAccess
+  ) {}
+
+  private hasNce1Magic(bytes: Uint8Array): boolean {
+    return bytes.length >= NCE1_MAGIC.length && NCE1_MAGIC.every((b, i) => bytes[i] === b);
+  }
+
+  private describeEncryption(bytes: Uint8Array, locked: boolean): FileEncryptionInfo {
+    const header = decodeHeader(bytes);
+    const scan = scanFrames(bytes);
+    return {
+      locked,
+      version: NCE1_VERSION,
+      keyId: Buffer.from(header.keyId).toString('hex'),
+      physicalSize: bytes.length,
+      logicalSize: scan.logicalSize,
+      frameCount: scan.frames.length,
+      torn: scan.torn,
+    };
+  }
 
   /**
    * List all contents of a storage directory as a tree structure
@@ -173,7 +215,17 @@ export class StorageInspectorService {
     const name = relativePath.split('/').pop() ?? relativePath;
 
     try {
-      const stats = await this.fs.stat(fullPath);
+      let stats: { isDirectory?: boolean; size: number; mtimeMs: number };
+      let locked = false;
+      try {
+        stats = await this.fs.stat(fullPath);
+      } catch (error) {
+        // A locked SD cannot report logical sizes; list it by what is on disk instead
+        if (!this.raw || (error as Error).name !== 'SdLockedError') throw error;
+        const rawStats = await this.raw.stat(fullPath);
+        stats = rawStats;
+        locked = true;
+      }
 
       if (stats.isDirectory) {
         const children = await this.buildDirectoryChildren(sdPath, relativePath);
@@ -191,6 +243,7 @@ export class StorageInspectorService {
           type,
           size: stats.size,
           modified: new Date(stats.mtimeMs),
+          ...(locked ? { locked: true } : {}),
         };
       }
     } catch (error: unknown) {
@@ -252,9 +305,32 @@ export class StorageInspectorService {
         };
       }
 
+      const type = this.detectFileType(relativePath);
+
+      // On disk, an NCE1 file is ciphertext; describe that layer without needing the key
+      let encryption: FileEncryptionInfo | undefined;
+      const sdState = this.raw?.state(fullPath) ?? null;
+      if (this.raw && sdState !== null) {
+        const rawBytes = await this.raw.readFile(fullPath);
+        if (this.hasNce1Magic(rawBytes)) {
+          encryption = this.describeEncryption(rawBytes, sdState === 'locked');
+          if (sdState === 'locked') {
+            const rawStats = await this.raw.stat(fullPath);
+            return {
+              path: fullPath,
+              type,
+              size: rawStats.size,
+              modified: new Date(rawStats.mtimeMs),
+              data: new Uint8Array(),
+              error: 'This storage directory is locked. Unlock it to view the contents.',
+              encryption,
+            };
+          }
+        }
+      }
+
       const stats = await this.fs.stat(fullPath);
       const data = await this.fs.readFile(fullPath);
-      const type = this.detectFileType(relativePath);
 
       return {
         path: fullPath,
@@ -262,6 +338,7 @@ export class StorageInspectorService {
         size: stats.size,
         modified: new Date(stats.mtimeMs),
         data: data instanceof Uint8Array ? data : new Uint8Array(data),
+        ...(encryption ? { encryption } : {}),
       };
     } catch (error) {
       return {

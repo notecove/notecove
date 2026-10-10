@@ -9,6 +9,7 @@
 jest.mock('../../storage/sd-file-system', () => ({
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   getSdFileSystem: () => require('../../__tests__/helpers/sd-fs-over-fs').sdFsOverFs(),
+  getSdKeyRegistry: () => ({ resolve: () => null }),
 }));
 
 jest.mock('electron', () => ({

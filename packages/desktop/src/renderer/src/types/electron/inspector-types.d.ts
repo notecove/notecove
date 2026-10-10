@@ -20,6 +20,8 @@ export interface StorageChild {
   size?: number;
   modified?: Date;
   children?: StorageChild[];
+  /** Inside a locked encrypted SD; `size` is the on-disk size */
+  locked?: boolean;
 }
 
 /**
@@ -32,6 +34,19 @@ export interface StorageContents {
 }
 
 /**
+ * NCE1 encryption layer of a file in an encrypted SD
+ */
+export interface FileEncryptionInfo {
+  locked: boolean;
+  version: number;
+  keyId: string;
+  physicalSize: number;
+  logicalSize: number;
+  frameCount: number;
+  torn: boolean;
+}
+
+/**
  * File info result
  */
 export interface FileInfoResult {
@@ -41,6 +56,7 @@ export interface FileInfoResult {
   modified: Date;
   data: Uint8Array;
   error?: string;
+  encryption?: FileEncryptionInfo;
 }
 
 /**
