@@ -22,6 +22,29 @@ export class NodeFileSystemAdapter implements FileSystemAdapter {
     await fs.mkdir(path, { recursive: true });
   }
 
+  async readFileRange(
+    path: string,
+    start: number,
+    end: number
+  ): Promise<{ data: Uint8Array; totalSize: number }> {
+    const handle = await fs.open(path, 'r');
+    try {
+      const { size } = await handle.stat();
+      const from = Math.max(0, start);
+      const length = Math.max(0, Math.min(end, size) - from);
+      const buffer = new Uint8Array(length);
+      let read = 0;
+      while (read < length) {
+        const { bytesRead } = await handle.read(buffer, read, length - read, from + read);
+        if (bytesRead === 0) break;
+        read += bytesRead;
+      }
+      return { data: read === length ? buffer : buffer.subarray(0, read), totalSize: size };
+    } finally {
+      await handle.close();
+    }
+  }
+
   async readFile(path: string): Promise<Uint8Array> {
     const buffer = await fs.readFile(path);
     const data = new Uint8Array(buffer);

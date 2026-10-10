@@ -98,6 +98,15 @@ function openSSE(
   let sentinelSeen = false;
 
   const body = new Promise<string>((resolve, reject) => {
+    // The collection window starts once the stream is connected, not at request time: under
+    // load, connecting can take longer than the window, which would close the request before
+    // `ready` ever resolved and hang the test. The fallback bounds a connection that never comes.
+    let timer: NodeJS.Timeout | undefined;
+    const finish = (): void => {
+      clearTimeout(timer);
+      req.destroy();
+      resolve(Buffer.concat(chunks).toString());
+    };
     const req = http.request(
       {
         socketPath,
@@ -112,6 +121,8 @@ function openSSE(
             accumulated += chunk.toString();
             if (accumulated.includes(': connected')) {
               sentinelSeen = true;
+              clearTimeout(timer);
+              timer = setTimeout(finish, timeoutMs);
               readyResolve();
             }
           }
@@ -123,10 +134,10 @@ function openSSE(
     req.on('error', reject);
     req.end();
 
-    setTimeout(() => {
-      req.destroy();
-      resolve(Buffer.concat(chunks).toString());
-    }, timeoutMs);
+    timer = setTimeout(() => {
+      readyResolve(); // fail on the assertions rather than hang
+      finish();
+    }, 10_000);
   });
 
   return { body, ready };

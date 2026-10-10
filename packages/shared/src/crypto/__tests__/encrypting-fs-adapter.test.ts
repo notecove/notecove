@@ -576,3 +576,97 @@ describe('EncryptingFileSystemAdapter: lock during an in-flight operation', () =
     expect(dec(await fs.readFile(`${SD}/f`))).toBe('payload');
   });
 });
+
+describe('EncryptingFileSystemAdapter: readFileRange', () => {
+  const BIG = 64 * 1024 * 10 + 1234; // 10 full blob frames + a partial one
+  const bigData = (): Uint8Array => {
+    const d = new Uint8Array(BIG);
+    for (let i = 0; i < d.length; i++) d[i] = (i * 31 + 7) & 0xff;
+    return d;
+  };
+
+  it('returns the requested plaintext range and the logical total size', async () => {
+    const { fs } = setup();
+    const data = bigData();
+    await fs.writeFile('/sd/media/v.mp4', data);
+
+    const r = await fs.readFileRange!('/sd/media/v.mp4', 100_000, 100_100);
+
+    expect(r.totalSize).toBe(BIG);
+    expect(Array.from(r.data)).toEqual(Array.from(data.subarray(100_000, 100_100)));
+  });
+
+  it('reads only the physical frames overlapping the range', async () => {
+    const { fs, raw } = setup();
+    await fs.writeFile('/sd/media/v.mp4', bigData());
+    raw.rangeReads.length = 0;
+
+    await fs.readFileRange!('/sd/media/v.mp4', 3 * 65536 + 10, 3 * 65536 + 20);
+
+    const physical = raw.rangeReads.reduce((n, x) => n + (x.end - x.start), 0);
+    const frame = 65536 + FRAME_OVERHEAD_BYTES;
+    expect(physical).toBeLessThanOrEqual(HEADER_BYTES + 4 + frame);
+  });
+
+  it('spans frame boundaries and clamps past the end', async () => {
+    const { fs } = setup();
+    const data = bigData();
+    await fs.writeFile('/sd/media/v.mp4', data);
+
+    const across = await fs.readFileRange!('/sd/media/v.mp4', 65536 - 5, 65536 + 5);
+    expect(Array.from(across.data)).toEqual(Array.from(data.subarray(65531, 65541)));
+
+    const tail = await fs.readFileRange!('/sd/media/v.mp4', BIG - 10, BIG + 5000);
+    expect(Array.from(tail.data)).toEqual(Array.from(data.subarray(BIG - 10)));
+
+    const past = await fs.readFileRange!('/sd/media/v.mp4', BIG + 10, BIG + 20);
+    expect(past.data.length).toBe(0);
+    expect(past.totalSize).toBe(BIG);
+  });
+
+  it('handles empty and exact-multiple files', async () => {
+    const { fs } = setup();
+    await fs.writeFile('/sd/media/e.bin', new Uint8Array(0));
+    expect((await fs.readFileRange!('/sd/media/e.bin', 0, 10)).totalSize).toBe(0);
+    const exact = new Uint8Array(65536 * 2).fill(9);
+    await fs.writeFile('/sd/media/x.bin', exact);
+    const r = await fs.readFileRange!('/sd/media/x.bin', 65530, 65540);
+    expect(r.totalSize).toBe(65536 * 2);
+    expect(Array.from(r.data)).toEqual(new Array(10).fill(9));
+  });
+
+  it('falls back to a full decrypt for files that are not uniform blob frames', async () => {
+    const { fs } = setup();
+    await fs.appendFile('/sd/activity/a.log', enc('line one\n'));
+    await fs.appendFile('/sd/activity/a.log', enc('line two\n'));
+
+    const r = await fs.readFileRange!('/sd/activity/a.log', 5, 13);
+
+    expect(dec(r.data)).toBe('one\nline');
+    expect(r.totalSize).toBe(18);
+  });
+
+  it('detects tampering in the frames it reads', async () => {
+    const { fs, raw } = setup();
+    await fs.writeFile('/sd/media/v.mp4', bigData());
+    const stored = raw.files.get('/sd/media/v.mp4')!;
+    stored[HEADER_BYTES + 4 + 12 + 5] ^= 0xff; // flip a ciphertext byte in frame 0
+
+    await expect(fs.readFileRange!('/sd/media/v.mp4', 0, 10)).rejects.toThrow();
+  });
+
+  it('throws SdLockedError when the SD is locked', async () => {
+    const { fs, registry } = setup();
+    await fs.writeFile('/sd/media/v.mp4', bigData());
+    registry.lock(SD);
+    await expect(fs.readFileRange!('/sd/media/v.mp4', 0, 10)).rejects.toThrow(SdLockedError);
+  });
+
+  it('passes through for plaintext paths', async () => {
+    const { fs, raw } = setup();
+    await raw.writeFile('/plain/a.bin', new Uint8Array([1, 2, 3, 4, 5]));
+    const r = await fs.readFileRange!(`${OTHER}/a.bin`, 1, 3);
+    expect(Array.from(r.data)).toEqual([2, 3]);
+    expect(r.totalSize).toBe(5);
+  });
+});

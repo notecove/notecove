@@ -34,6 +34,7 @@ loopRecorder.install();
 import { CRDTManagerImpl, CRDTCommentObserver, type CRDTManager } from './crdt';
 import { PeerPendingUpdatesRepository } from './database/peer-pending-updates-repository';
 import { getSdFileSystem } from './storage/sd-file-system';
+import { getDecryptedTempService } from './storage/decrypted-temp-service';
 import * as fs from 'fs/promises';
 import { rmSync, existsSync, readdirSync } from 'fs';
 import { ConfigManager } from './config/manager';
@@ -684,6 +685,8 @@ function createMenu(): void {
 
 void app.whenReady().then(async () => {
   try {
+    // Plaintext from a previous run (crash, kill -9) must not linger
+    await getDecryptedTempService().wipeAll();
     // Set up custom protocol handlers (nc-video://, etc.)
     // Path validator for nc-video:// protocol - validates paths are within registered SDs
     const isPathWithinSD: PathValidator = async (resolvedPath: string) => {
@@ -2045,6 +2048,7 @@ void app.whenReady().then(async () => {
         unregisterUpdateHandlers();
       }
       mpcIpcHandler?.unregister();
+      getDecryptedTempService().wipeAllSync();
       eventLogPurger?.stop();
       windowPool?.destroy();
     });

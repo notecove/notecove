@@ -25,6 +25,7 @@ import {
   isSupportedMimeTypeLegacy as isSupportedMimeType,
   SyncDirectoryStructure,
 } from '@notecove/shared';
+import { materializeForExternal } from '../../storage/decrypted-temp-service';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 
 /**
@@ -278,7 +279,9 @@ function handleImageCopyToClipboard(ctx: HandlerContext) {
     const imagePath = path.join(sd.path, 'media', image.filename);
 
     // Read image and copy to clipboard
-    const img = nativeImage.createFromPath(imagePath);
+    const img = nativeImage.createFromBuffer(
+      Buffer.from(await getSdFileSystem().readFile(imagePath))
+    );
     if (img.isEmpty()) {
       throw new Error(`Failed to load image: ${imagePath}`);
     }
@@ -369,7 +372,7 @@ function handleImageOpenExternal(ctx: HandlerContext) {
     }
 
     // Open in default application
-    await shell.openPath(imagePath);
+    await shell.openPath(await materializeForExternal(imagePath));
     console.log(`[IPC] Image opened in external app: ${imageId}`);
   };
 }

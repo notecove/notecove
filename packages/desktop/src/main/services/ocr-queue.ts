@@ -11,6 +11,7 @@
  *     so the text is indexed in notes_fts for full-text search
  */
 
+import { materializeForExternal } from '../storage/decrypted-temp-service';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import type { Database } from '@notecove/shared';
@@ -123,7 +124,9 @@ export class OcrQueue {
     let extractedText: string;
     try {
       const ocrFallback = getPlatformOcrFallback();
-      const result = await extractPdfText(pdfPath, ocrFallback ? { ocrFallback } : {});
+      // OCR tooling needs a real path; encrypted SDs get a short-lived decrypted copy
+      const readablePath = await materializeForExternal(pdfPath);
+      const result = await extractPdfText(readablePath, ocrFallback ? { ocrFallback } : {});
       extractedText = result.text;
       console.log('[OcrQueue] Extracted text from PDF:', {
         attachmentId,

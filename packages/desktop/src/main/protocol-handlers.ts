@@ -6,10 +6,9 @@
  */
 
 import { protocol } from 'electron';
-import * as fs from 'fs';
-import * as fsPromises from 'fs/promises';
 import * as path from 'path';
 import * as mime from 'mime-types';
+import { serveFileRange } from './storage/ranged-file-response';
 
 /**
  * Register custom protocols for file access
@@ -57,58 +56,12 @@ export function setupProtocolHandlers(isPathAllowed?: PathValidator): void {
         }
       }
 
-      // Security check: ensure file exists and is readable
-      try {
-        await fsPromises.access(filePath, fs.constants.R_OK);
-      } catch {
-        console.error(`[Protocol] Video file not found: ${filePath}`);
-        return new Response('File not found', { status: 404 });
-      }
-
       // Determine MIME type from extension
       const ext = path.extname(filePath).toLowerCase();
       const mimeType = mime.lookup(ext) || 'video/mp4';
 
-      // Get file stats for content-length header
-      const stats = await fsPromises.stat(filePath);
-
-      // Handle range requests for video seeking
-      const rangeHeader = request.headers.get('range');
-
-      if (rangeHeader) {
-        // Parse range header (e.g., "bytes=0-1023")
-        const parts = rangeHeader.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0]!, 10);
-        const end = parts[1] ? parseInt(parts[1], 10) : stats.size - 1;
-        const chunkSize = end - start + 1;
-
-        // Create read stream for the requested range
-        const stream = fs.createReadStream(filePath, { start, end });
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return new Response(stream as any, {
-          status: 206, // Partial Content
-          headers: {
-            'Content-Type': mimeType,
-            'Content-Length': String(chunkSize),
-            'Content-Range': `bytes ${start}-${end}/${stats.size}`,
-            'Accept-Ranges': 'bytes',
-          },
-        });
-      }
-
-      // No range request - send entire file
-      const stream = fs.createReadStream(filePath);
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return new Response(stream as any, {
-        status: 200,
-        headers: {
-          'Content-Type': mimeType,
-          'Content-Length': String(stats.size),
-          'Accept-Ranges': 'bytes',
-        },
-      });
+      // Streams through the SD file system, so encrypted SDs serve plaintext ranges
+      return await serveFileRange(filePath, request.headers.get('range'), mimeType);
     } catch (error) {
       console.error('[Protocol] Error handling nc-video request:', error);
       return new Response('Internal Server Error', { status: 500 });

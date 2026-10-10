@@ -18,11 +18,13 @@
 import type { FileStats, FileSystemAdapter } from '../storage/types.js';
 import type { CryptoProvider } from './crypto-provider.js';
 import {
+  BLOB_FRAME_BYTES,
   HEADER_BYTES,
   NCE1_MAGIC,
   FRAME_OVERHEAD_BYTES,
   Nce1AuthError,
   createHeader,
+  decodeHeader,
   decryptFrame,
   deriveFileKey,
   encodeBlob,
@@ -226,6 +228,118 @@ export class EncryptingFileSystemAdapter implements FileSystemAdapter {
       const entry = await this.load(path, r, st);
       return entry.plain.slice();
     });
+  }
+
+  /**
+   * Plaintext bytes [start, end) plus the logical file size. Files written whole
+   * (uniform 64 KiB frames, as media are) are served by reading and decrypting
+   * only the overlapping frames; anything else, or an inner adapter without
+   * ranged reads, decrypts the whole file via the cache.
+   */
+  async readFileRange(
+    path: string,
+    start: number,
+    end: number
+  ): Promise<{ data: Uint8Array; totalSize: number }> {
+    if (!this.encryptedTarget(path)) return this.readPlainRange(path, start, end);
+    return this.withPath(path, async () => {
+      const r = this.encryptedTarget(path);
+      if (!r) return this.readPlainRange(path, start, end);
+      const st = await this.inner.stat(path);
+      const hit = this.cache.get(path);
+      if (!(hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs)) {
+        const ranged = await this.readBlobRange(path, r, start, end);
+        if (ranged) return ranged;
+      }
+      const entry = await this.load(path, r, st);
+      return {
+        data: entry.plain.slice(Math.max(0, start), Math.max(0, Math.min(end, entry.plain.length))),
+        totalSize: entry.plain.length,
+      };
+    });
+  }
+
+  private async readPlainRange(
+    path: string,
+    start: number,
+    end: number
+  ): Promise<{ data: Uint8Array; totalSize: number }> {
+    if (this.inner.readFileRange) return this.inner.readFileRange(path, start, end);
+    const all = await this.inner.readFile(path);
+    return {
+      data: all.slice(Math.max(0, start), Math.max(0, Math.min(end, all.length))),
+      totalSize: all.length,
+    };
+  }
+
+  /** Ranged read of a uniform-frame file, or null if the file is not one (or cannot be read in parts). */
+  private async readBlobRange(
+    path: string,
+    r: ResolvedSdPath,
+    start: number,
+    end: number
+  ): Promise<{ data: Uint8Array; totalSize: number } | null> {
+    if (!this.inner.readFileRange) return null;
+    const head = await this.inner.readFileRange(path, 0, HEADER_BYTES + 4);
+    if (head.data.length < HEADER_BYTES + 4 || !startsWithMagic(head.data)) return null;
+    const firstLen = new DataView(head.data.buffer, head.data.byteOffset).getUint32(
+      HEADER_BYTES,
+      true
+    );
+    const stride = BLOB_FRAME_BYTES + FRAME_OVERHEAD_BYTES;
+    const body = head.totalSize - HEADER_BYTES;
+    if (firstLen !== BLOB_FRAME_BYTES && body !== firstLen + FRAME_OVERHEAD_BYTES) return null;
+    const frameCount = Math.ceil(body / stride);
+    const lastLen = body - (frameCount - 1) * stride - FRAME_OVERHEAD_BYTES;
+    if (lastLen <= 0 || lastLen > BLOB_FRAME_BYTES) return null;
+    const logicalSize = (frameCount - 1) * BLOB_FRAME_BYTES + lastLen;
+
+    const from = Math.max(0, start);
+    const to = Math.min(end, logicalSize);
+    if (to <= from) return { data: new Uint8Array(0), totalSize: logicalSize };
+
+    const header = decodeHeader(head.data);
+    const firstFrame = Math.floor(from / BLOB_FRAME_BYTES);
+    const lastFrame = Math.floor((to - 1) / BLOB_FRAME_BYTES);
+    const chunk = await this.inner.readFileRange(
+      path,
+      HEADER_BYTES + firstFrame * stride,
+      Math.min(HEADER_BYTES + (lastFrame + 1) * stride, head.totalSize)
+    );
+
+    const { keyId, contentKey } = this.unlocked(r);
+    try {
+      this.assertStillUnlocked(r, keyId);
+      if (!sameBytes(header.keyId, keyId)) return null; // let the full path report it
+      const fileKey = deriveFileKey(this.crypto, contentKey, header);
+      try {
+        const synthetic = concat(head.data.subarray(0, HEADER_BYTES), chunk.data);
+        const view = new DataView(synthetic.buffer, synthetic.byteOffset);
+        const parts: Uint8Array[] = [];
+        for (let i = firstFrame; i <= lastFrame; i++) {
+          const physicalOffset = HEADER_BYTES + (i - firstFrame) * stride;
+          const plaintextLength = i === frameCount - 1 ? lastLen : BLOB_FRAME_BYTES;
+          if (
+            physicalOffset + 4 > synthetic.length ||
+            view.getUint32(physicalOffset, true) !== plaintextLength
+          ) {
+            return null; // not the uniform layout we assumed
+          }
+          const plain = decryptFrame(this.crypto, fileKey, synthetic, {
+            physicalOffset,
+            logicalOffset: i * BLOB_FRAME_BYTES,
+            plaintextLength,
+          });
+          const frameStart = i * BLOB_FRAME_BYTES;
+          parts.push(plain.subarray(Math.max(from, frameStart) - frameStart, to - frameStart));
+        }
+        return { data: parts.reduce(concat, new Uint8Array(0)), totalSize: logicalSize };
+      } finally {
+        fileKey.fill(0);
+      }
+    } finally {
+      contentKey.fill(0);
+    }
   }
 
   async writeFile(path: string, data: Uint8Array): Promise<void> {

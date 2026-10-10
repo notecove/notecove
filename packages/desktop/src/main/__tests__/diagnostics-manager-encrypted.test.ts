@@ -34,10 +34,9 @@ describe('DiagnosticsManager on an encrypted SD', () => {
   });
 
   it('reads snapshot and update content of an orphaned CRDT', async () => {
-    await sd.write(
-      'notes/o/r/orphan-note/snapshot.yjs',
-      noteUpdate('orphan-note', 'Snapshot body')
-    );
+    // Built once: each Y.Doc gets a random clientID, so two encodings differ in size
+    const update = noteUpdate('orphan-note', 'Snapshot body');
+    await sd.write('notes/o/r/orphan-note/snapshot.yjs', update);
     adapter.get.mockResolvedValue(null); // not in DB
 
     const orphaned = await manager.detectOrphanedCRDTFiles();
@@ -45,8 +44,7 @@ describe('DiagnosticsManager on an encrypted SD', () => {
     expect(orphaned).toHaveLength(1);
     expect(orphaned[0]?.preview).toContain('Snapshot body');
     // size comes from the decrypted stat, not the larger ciphertext file
-    const plainSize = noteUpdate('orphan-note', 'Snapshot body').length;
-    expect(orphaned[0]?.size).toBe(plainSize);
+    expect(orphaned[0]?.size).toBe(update.length);
   });
 
   it('applies encrypted update files when there is no snapshot', async () => {

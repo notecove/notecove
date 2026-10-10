@@ -247,7 +247,11 @@ const HistoryVideo: React.FC<HistoryVideoProps> = ({
   return (
     <Box sx={{ my: 1 }}>
       {/* Video element — captions not applicable for user-uploaded videos */}
-      <video src={`file://${videoPath}`} controls style={{ maxWidth: '100%', borderRadius: 4 }} />
+      <video
+        src={`nc-video://${videoPath}`}
+        controls
+        style={{ maxWidth: '100%', borderRadius: 4 }}
+      />
       {filename && (
         <Typography
           variant="caption"

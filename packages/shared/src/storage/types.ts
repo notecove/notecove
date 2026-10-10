@@ -127,6 +127,18 @@ export interface FileSystemAdapter {
   seekWrite?(path: string, offset: number, data: Uint8Array): Promise<void>;
 
   /**
+   * Read the byte range [start, end) of a file (optional), plus the file's total size.
+   * Lets callers stream large files (e.g. video) without loading them whole. Offsets are
+   * logical: for an encrypting adapter they address the plaintext. `end` is clamped to the
+   * file size; a range past the end yields empty data.
+   */
+  readFileRange?(
+    path: string,
+    start: number,
+    end: number
+  ): Promise<{ data: Uint8Array; totalSize: number }>;
+
+  /**
    * Rename a file or directory.
    * Used for atomic writes and profile ID migration.
    */

@@ -5,6 +5,7 @@
  * Complex handlers (like SD initialization) remain in index.ts.
  */
 
+import { materializeForExternal } from './storage/decrypted-temp-service';
 import { ipcMain, shell, clipboard, ClipboardItem } from 'electron';
 import * as path from 'path';
 import { isAllowedAppSchemeUrl } from '@notecove/shared';
@@ -99,7 +100,7 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
         throw new Error(`Access denied: path is not within a registered storage directory.`);
       }
     }
-    return await shell.openPath(filePath);
+    return await shell.openPath(await materializeForExternal(filePath));
   });
 
   // Claim the startup tip slot — only the first window per session gets it.

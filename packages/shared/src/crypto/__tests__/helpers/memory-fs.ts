@@ -37,6 +37,23 @@ export class MemoryFs implements FileSystemAdapter {
     return Promise.resolve(data.slice());
   }
 
+  /** Physical byte ranges served by readFileRange, so tests can assert partial reads */
+  readonly rangeReads: { path: string; start: number; end: number }[] = [];
+
+  readFileRange(
+    path: string,
+    start: number,
+    end: number
+  ): Promise<{ data: Uint8Array; totalSize: number }> {
+    const data = this.files.get(path);
+    if (!data) return Promise.reject(enoent(path));
+    this.rangeReads.push({ path, start, end });
+    return Promise.resolve({
+      data: data.slice(start, Math.min(end, data.length)),
+      totalSize: data.length,
+    });
+  }
+
   writeFile(path: string, data: Uint8Array): Promise<void> {
     this.files.set(path, data.slice());
     this.tombstones.delete(path);

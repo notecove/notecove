@@ -177,7 +177,6 @@ export default tseslint.config(
       'src/main/thumbnail/thumbnail-generator.ts', // thumbnail cache in app data
       'src/main/storage/migrate-flag-byte.ts', // standalone legacy migration script
       'src/main/migrate/**', // legacy v1->v2 layout migration; runs before any encryption
-      'src/main/protocol-handlers.ts', // TODO(plan 2.4): stream via adapter
     ],
     rules: {
       'no-restricted-syntax': [

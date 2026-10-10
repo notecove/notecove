@@ -20,12 +20,13 @@ const mockShowOpenDialog = jest.fn();
 const mockShowSaveDialog = jest.fn();
 const mockOpenPath = jest.fn().mockResolvedValue('');
 const mockClipboardWrite = jest.fn();
-const mockCreateFromPath = jest.fn();
+const mockCreateFromBuffer = jest.fn();
 const mockNetRequest = jest.fn();
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 jest.mock('../../../storage/sd-file-system', () => ({
   getSdFileSystem: () => require('../../../__tests__/helpers/sd-fs-over-fs').sdFsOverFs(),
+  getSdKeyRegistry: () => ({ resolve: () => null }),
 }));
 
 jest.mock('electron', () => ({
@@ -53,7 +54,7 @@ jest.mock('electron', () => ({
     }
   },
   nativeImage: {
-    createFromPath: (...args: unknown[]) => mockCreateFromPath(...args),
+    createFromBuffer: (...args: unknown[]) => mockCreateFromBuffer(...args),
   },
   net: {
     request: (...args: unknown[]) => mockNetRequest(...args),
@@ -240,11 +241,11 @@ describe('Image Picker Handlers', () => {
         isEmpty: jest.fn().mockReturnValue(false),
         toPNG: jest.fn().mockReturnValue(pngBytes),
       };
-      mockCreateFromPath.mockReturnValue(mockImg);
+      mockCreateFromBuffer.mockReturnValue(mockImg);
 
       await invokeHandler('image:copyToClipboard', mockEvent, 'sd-1', 'img-1');
 
-      expect(mockCreateFromPath).toHaveBeenCalledWith(nativePath('/mock/sd/media/img-1.png'));
+      expect(mockCreateFromBuffer).toHaveBeenCalledWith(expect.any(Buffer));
       expect(mockClipboardWrite).toHaveBeenCalledTimes(1);
       const [clipboardItems] = mockClipboardWrite.mock.calls[0] as [
         { items: Record<string, unknown> }[],
@@ -262,7 +263,7 @@ describe('Image Picker Handlers', () => {
 
     it('throws when nativeImage is empty', async () => {
       mocks.database.getImage!.mockResolvedValue({ id: 'img-1', filename: 'img-1.png' });
-      mockCreateFromPath.mockReturnValue({ isEmpty: jest.fn().mockReturnValue(true) });
+      mockCreateFromBuffer.mockReturnValue({ isEmpty: jest.fn().mockReturnValue(true) });
 
       await expect(
         invokeHandler('image:copyToClipboard', mockEvent, 'sd-1', 'img-1')
