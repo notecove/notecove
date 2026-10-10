@@ -26,7 +26,7 @@ allowBuilds:
   tesseract.js: false
   unrs-resolver: true
 
-supportedArchitectures: {"os": ["darwin", "linux"], "cpu": ["x64", "arm64"]}
+supportedArchitectures: {"os": ["darwin", "linux", "win32"], "cpu": ["x64", "arm64"]}
 
 peerDependencyRules: {"allowedVersions": {"eslint-plugin-react>eslint": "10", "eslint-plugin-jsx-a11y>eslint": "10"}}
 
