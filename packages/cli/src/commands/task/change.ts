@@ -28,6 +28,7 @@ interface ChangeTaskOptions {
   unblock?: string[];
   discoveredFrom?: string;
   moveToProject?: string;
+  allowPlaintext?: boolean;
   moveToDefaultFolder?: boolean;
   batch?: string;
   assignee?: string | false;
@@ -65,6 +66,10 @@ export function createChangeCommand() {
     .option('--unblock <slug>', 'Remove blocking task (can use multiple times)', collect, [])
     .option('--discovered-from <slug>', 'Add discovered-from relationship')
     .option('--move-to-project <prefix>', 'Move task to a different project by slug prefix')
+    .option(
+      '--allow-plaintext',
+      'Allow moving a task from an encrypted storage directory into an unencrypted one'
+    )
     .option(
       '--move-to-default-folder',
       "Use target project's default folder (default: keep current folder)"
@@ -282,6 +287,7 @@ export function createChangeCommand() {
               moveToDefaultFolder: options.moveToDefaultFolder ?? false,
               stateId: options.state,
               typeId: options.type,
+              confirmPlaintext: options.allowPlaintext,
             });
 
             if (options.json) {
@@ -345,6 +351,9 @@ export function createChangeCommand() {
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           console.error(chalk.red('Failed to update task:'), message);
+          if (message.includes('Confirmation is required')) {
+            console.error(chalk.dim('\nHint: pass --allow-plaintext to confirm.'));
+          }
           process.exit(1);
         }
       }

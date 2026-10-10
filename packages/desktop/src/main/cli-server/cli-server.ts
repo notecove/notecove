@@ -1,4 +1,5 @@
 import { copySdDir, writeSdTextFile } from '../storage/sd-copy';
+import { PlaintextMoveNotConfirmedError } from '../storage/cross-sd-move-guard';
 import Fastify, { FastifyInstance, FastifyReply } from 'fastify';
 import { CLI_MUTATING_ENDPOINTS } from './cli-endpoint-registry.js';
 import type { NotecoveEvent } from '../events/event-types.js';
@@ -788,6 +789,22 @@ export function isNoteAuthorized(
  * @see ADR/testing/cli-endpoint-sync-coverage.md
  * @see cli-endpoint-registry.json
  */
+/**
+ * Reply 409 with a stable code when a cross-SD move would put encrypted content into an
+ * unencrypted SD without confirmation. Returns true if the error was handled.
+ */
+function replyPlaintextRefusal(
+  error: unknown,
+  reply: { code: (n: number) => { send: (body: unknown) => unknown } }
+): boolean {
+  if (!(error instanceof PlaintextMoveNotConfirmedError)) return false;
+  reply.code(409).send({
+    error: error.message,
+    code: 'plaintext-move-requires-confirmation',
+  });
+  return true;
+}
+
 export function assertMutatingEndpointInRegistry(method: string, path: string): void {
   const found = CLI_MUTATING_ENDPOINTS.some((e) => e.method === method && e.path === path);
   if (!found) {
@@ -1895,6 +1912,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       moveToDefaultFolder?: boolean;
       stateId?: string;
       typeId?: string | null;
+      /** Confirms moving encrypted content into an unencrypted storage directory */
+      confirmPlaintext?: boolean;
     };
   }>('/cli/tasks/:taskId/move-to-project', async (request, reply) => {
     if (!handlerContext) {
@@ -1903,7 +1922,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId } = request.params;
-    const { targetProjectSlugPrefix, moveToDefaultFolder = false, stateId, typeId } = request.body;
+    const {
+      targetProjectSlugPrefix,
+      moveToDefaultFolder = false,
+      stateId,
+      typeId,
+      confirmPlaintext = false,
+    } = request.body;
 
     if (!targetProjectSlugPrefix) {
       reply.code(400).send({ error: 'targetProjectSlugPrefix is required' });
@@ -1990,6 +2015,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const newTaskId = generateBase32Id();
 
         await migrationService.migrate({
+          confirmPlaintext,
           itemType: 'task',
           itemId: existingTask.id,
           newItemId: newTaskId,
@@ -2124,6 +2150,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       return formatOneSingleTask(movedTask);
     } catch (error: unknown) {
+      if (replyPlaintextRefusal(error, reply)) return;
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
       return;
@@ -5150,6 +5177,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       diffContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
       replace?: boolean;
+      /** Confirms moving encrypted content into an unencrypted storage directory */
+      confirmPlaintext?: boolean;
     };
   }>('/cli/notes/:noteId', async (request, reply) => {
     if (!handlerContext) {
@@ -5167,6 +5196,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       diffContent,
       contentFormat = 'markdown',
       replace = false,
+      confirmPlaintext = false,
     } = request.body;
 
     // Validate mutually exclusive content fields
@@ -5242,15 +5272,21 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
           const newNoteId = generateBase32Id();
 
-          await migrationService.migrate({
-            itemType: 'note',
-            itemId: note.id,
-            newItemId: newNoteId,
-            sourceSdId: note.sdId,
-            targetSdId: targetFolder.sdId,
-            targetFolderId: folderId,
-            title: note.title,
-          });
+          try {
+            await migrationService.migrate({
+              confirmPlaintext,
+              itemType: 'note',
+              itemId: note.id,
+              newItemId: newNoteId,
+              sourceSdId: note.sdId,
+              targetSdId: targetFolder.sdId,
+              targetFolderId: folderId,
+              title: note.title,
+            });
+          } catch (error: unknown) {
+            if (replyPlaintextRefusal(error, reply)) return;
+            throw error;
+          }
 
           const newNote = await noteRepo.moveNoteToFolderCrossSD(
             note.id,

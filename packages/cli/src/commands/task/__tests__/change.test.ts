@@ -202,6 +202,22 @@ describe('task change command', () => {
       });
     });
 
+    it('should pass confirmPlaintext=true when --allow-plaintext is set', async () => {
+      await changeCommand.parseAsync([
+        'node',
+        'test',
+        'TEST-abc',
+        '--move-to-project',
+        'DEST',
+        '--allow-plaintext',
+      ]);
+
+      expect(mockClient.moveTaskToProject).toHaveBeenCalledWith('task-id-abc123', 'DEST', {
+        moveToDefaultFolder: false,
+        confirmPlaintext: true,
+      });
+    });
+
     it('should output old slug → new slug on success', async () => {
       await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--move-to-project', 'DEST']);
 

@@ -5,6 +5,8 @@
  * duplicate, togglePin, move, updateTitle
  */
 
+import { migrateWithPlaintextConfirmation } from '../../storage/plaintext-move-confirmation';
+import { askPlaintextMoveConfirmation } from '../../storage/plaintext-move-dialog';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'path';
 import { safeBroadcast } from '../../safe-broadcast';
@@ -519,15 +521,25 @@ async function handleMoveNoteCrossSD(args: {
   const newNoteId = generateBase32Id();
 
   // Step 1-4: CRDT file migration (copy Y, update metadata, tombstone X, write mapping)
-  await migrationService.migrate({
-    itemType: 'note',
-    itemId: note.id,
-    newItemId: newNoteId,
-    sourceSdId: note.sdId,
-    targetSdId: targetSdId,
-    targetFolderId: newFolderId,
-    title: note.title,
-  });
+  await migrateWithPlaintextConfirmation(
+    (input) => migrationService.migrate(input),
+    {
+      itemType: 'note' as const,
+      itemId: note.id,
+      newItemId: newNoteId,
+      sourceSdId: note.sdId,
+      targetSdId: targetSdId,
+      targetFolderId: newFolderId,
+      title: note.title,
+    },
+    async (sourceId, targetId) => {
+      const [src, dst] = await Promise.all([
+        database.getStorageDir(sourceId),
+        database.getStorageDir(targetId),
+      ]);
+      return askPlaintextMoveConfirmation(src?.name ?? sourceId, dst?.name ?? targetId);
+    }
+  );
 
   // SQL: create Y in target SD, soft-delete X
   const noteRepo = database.getNoteRepository();

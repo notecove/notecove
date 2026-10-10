@@ -236,13 +236,19 @@ export class APIClient {
   async moveTaskToProject(
     taskId: string,
     targetProjectSlugPrefix: string,
-    opts?: { moveToDefaultFolder?: boolean; stateId?: string; typeId?: string | null }
+    opts?: {
+      moveToDefaultFolder?: boolean;
+      stateId?: string;
+      typeId?: string | null;
+      confirmPlaintext?: boolean;
+    }
   ): Promise<TaskResponse> {
     return this.request<TaskResponse>('POST', `/cli/tasks/${taskId}/move-to-project`, {
       targetProjectSlugPrefix,
       moveToDefaultFolder: opts?.moveToDefaultFolder,
       stateId: opts?.stateId,
       typeId: opts?.typeId,
+      confirmPlaintext: opts?.confirmPlaintext,
     });
   }
 
@@ -545,6 +551,7 @@ export class APIClient {
       diffContent?: string;
       contentFormat?: 'text' | 'markdown' | 'json';
       replace?: boolean;
+      confirmPlaintext?: boolean;
     }
   ): Promise<unknown> {
     return this.request<unknown>('PATCH', `/cli/notes/${noteId}`, updates);

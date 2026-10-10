@@ -19,6 +19,7 @@
 
 import { join } from 'path';
 import { getShardedPath } from '@notecove/shared';
+import { assertCrossSdMoveAllowed } from '../storage/cross-sd-move-guard';
 import type { CRDTManager } from '../crdt/types';
 import type { DeletionLogger } from '@notecove/shared';
 import type { EntityId } from '@notecove/shared';
@@ -54,6 +55,8 @@ interface MigrationInput {
   title?: string;
   /** Target project ID (for cross-SD task moves) */
   projectId?: EntityId;
+  /** The user confirmed moving encrypted content into an unencrypted SD */
+  confirmPlaintext?: boolean;
 }
 
 /**
@@ -80,7 +83,13 @@ export class CrdtMigrationService {
     /** CRDT manager — used to update Y's metadata and flush activity log */
     private readonly crdtManager: CRDTManager,
     /** Get the deletion logger for a storage directory ID */
-    private readonly deletionLoggerProvider: (sdId: string) => DeletionLogger | undefined
+    private readonly deletionLoggerProvider: (sdId: string) => DeletionLogger | undefined,
+    /** Pre-flight check; throws to refuse the move before anything is touched */
+    private readonly moveGuard: (
+      sourcePath: string,
+      targetPath: string,
+      confirmPlaintext: boolean
+    ) => void = assertCrossSdMoveAllowed
   ) {}
 
   async migrate(input: MigrationInput): Promise<void> {
@@ -93,6 +102,7 @@ export class CrdtMigrationService {
       targetFolderId,
       title,
       projectId,
+      confirmPlaintext = false,
     } = input;
 
     const sourcePath = await this.sdDirProvider(sourceSdId);
@@ -104,6 +114,8 @@ export class CrdtMigrationService {
     if (!targetPath) {
       throw new Error(`Target SD not found: ${targetSdId}`);
     }
+
+    this.moveGuard(sourcePath, targetPath, confirmPlaintext);
 
     const baseDir = itemType === 'task' ? 'tasks' : 'notes';
 

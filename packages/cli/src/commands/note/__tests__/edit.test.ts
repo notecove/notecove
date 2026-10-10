@@ -102,6 +102,30 @@ describe('note edit command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('updated successfully'));
   });
 
+  it('should pass confirmPlaintext when --allow-plaintext is set', async () => {
+    mockClient.updateNote!.mockResolvedValue({
+      id: 'note-123',
+      title: 'T',
+      folderId: 'f',
+      created: Date.now(),
+      modified: Date.now(),
+    });
+
+    await editCommand.parseAsync([
+      'node',
+      'test',
+      'note-123',
+      '--folder',
+      'f',
+      '--allow-plaintext',
+    ]);
+
+    expect(mockClient.updateNote).toHaveBeenCalledWith(
+      'note-123',
+      expect.objectContaining({ folderId: 'f', confirmPlaintext: true })
+    );
+  });
+
   it('should replace note content', async () => {
     const mockNote = {
       id: 'note-456',

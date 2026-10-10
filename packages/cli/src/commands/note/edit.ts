@@ -18,6 +18,7 @@ interface EditNoteOptions {
   diffFile?: string;
   format?: string;
   replace?: boolean;
+  allowPlaintext?: boolean;
   json?: boolean;
 }
 
@@ -53,6 +54,10 @@ export function createEditCommand() {
     .option(
       '--replace',
       'Force full content replacement instead of surgical diff (useful when you want to discard all comment anchors)'
+    )
+    .option(
+      '--allow-plaintext',
+      'Allow moving a note from an encrypted storage directory into an unencrypted one'
     )
     .option('--json', 'Output as JSON')
     .action(async (id: string, options: EditNoteOptions) => {
@@ -141,6 +146,7 @@ export function createEditCommand() {
           diffContent,
           contentFormat,
           replace: options.replace,
+          confirmPlaintext: options.allowPlaintext,
         })) as NoteCache;
 
         const isCrossSDMove = note.id !== id;
@@ -165,6 +171,9 @@ export function createEditCommand() {
           if (err.context) {
             console.error(chalk.dim('\nNote content around the mismatch:'));
             console.error(chalk.dim(err.context));
+          }
+          if (err.message.includes('Confirmation is required')) {
+            console.error(chalk.dim(`\nHint: pass --allow-plaintext to confirm.`));
           }
           if (err.message.startsWith('Failed to apply diff')) {
             console.error(

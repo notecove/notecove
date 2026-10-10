@@ -5,6 +5,8 @@
  * and relationship management.
  */
 
+import { migrateWithPlaintextConfirmation } from '../../storage/plaintext-move-confirmation';
+import { askPlaintextMoveConfirmation } from '../../storage/plaintext-move-dialog';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { dirname } from 'path';
 import type { HandlerContext } from './types';
@@ -1125,15 +1127,25 @@ async function handleMoveTaskToProjectCrossSD(args: {
   const newTaskId = generateBase32Id();
 
   // Step 1-4: CRDT file migration (copy Y, update metadata, tombstone X, write mapping)
-  await migrationService.migrate({
-    itemType: 'task',
-    itemId: existingTask.id,
-    newItemId: newTaskId,
-    sourceSdId: existingTask.sdId,
-    targetSdId,
-    targetFolderId: null, // moveTaskToProjectCrossSD uses project's default_folder_id
-    projectId: targetProjectId, // Update Y's CRDT so other instances can import it correctly
-  });
+  await migrateWithPlaintextConfirmation(
+    (input) => migrationService.migrate(input),
+    {
+      itemType: 'task' as const,
+      itemId: existingTask.id,
+      newItemId: newTaskId,
+      sourceSdId: existingTask.sdId,
+      targetSdId,
+      targetFolderId: null, // moveTaskToProjectCrossSD uses project's default_folder_id
+      projectId: targetProjectId, // Update Y's CRDT so other instances can import it correctly
+    },
+    async (sourceId, targetId) => {
+      const [src, dst] = await Promise.all([
+        database.getStorageDir(sourceId),
+        database.getStorageDir(targetId),
+      ]);
+      return askPlaintextMoveConfirmation(src?.name ?? sourceId, dst?.name ?? targetId);
+    }
+  );
 
   // SQL: create Y, soft-delete X
   const newTask = await taskRepo.moveTaskToProjectCrossSD(

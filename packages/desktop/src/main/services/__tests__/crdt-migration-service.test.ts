@@ -552,4 +552,51 @@ describe('CrdtMigrationService', () => {
       })
     ).rejects.toThrow();
   });
+
+  describe('move guard', () => {
+    const input = {
+      itemType: 'note' as const,
+      itemId: ITEM_ID,
+      newItemId: NEW_ITEM_ID,
+      sourceSdId: SOURCE_SD_ID,
+      targetSdId: TARGET_SD_ID,
+      targetFolderId: TARGET_FOLDER_ID,
+    };
+
+    function withGuard(guard: jest.Mock): CrdtMigrationService {
+      return new CrdtMigrationService(
+        mockCopyDir,
+        mockWriteTextFile,
+        mockDirExists,
+        mockSdDirProvider,
+        mockCrdtManager as unknown as CRDTManager,
+        mockDeletionLoggerProvider,
+        guard
+      );
+    }
+
+    it('consults the guard with both SD paths and the confirmation flag before touching anything', async () => {
+      const guard = jest.fn();
+      await withGuard(guard).migrate({ ...input, confirmPlaintext: true });
+      expect(guard).toHaveBeenCalledWith(SOURCE_SD_PATH, TARGET_SD_PATH, true);
+    });
+
+    it('defaults confirmation to false', async () => {
+      const guard = jest.fn();
+      await withGuard(guard).migrate(input);
+      expect(guard).toHaveBeenCalledWith(SOURCE_SD_PATH, TARGET_SD_PATH, false);
+    });
+
+    it('a refusing guard aborts with no copy, mapping file, metadata change or tombstone', async () => {
+      const guard = jest.fn(() => {
+        throw new Error('refused');
+      });
+      await expect(withGuard(guard).migrate(input)).rejects.toThrow('refused');
+      expect(mockCopyDir).not.toHaveBeenCalled();
+      expect(mockWriteTextFile).not.toHaveBeenCalled();
+      expect(mockCrdtManager.forceUnloadNote).not.toHaveBeenCalled();
+      expect(mockCrdtManager.loadNote).not.toHaveBeenCalled();
+      expect(mockDeletionLogger.recordDeletionWithVectorClock).not.toHaveBeenCalled();
+    });
+  });
 });
