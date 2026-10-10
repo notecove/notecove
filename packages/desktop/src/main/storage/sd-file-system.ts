@@ -41,3 +41,8 @@ export function resetSdFileSystemForTests(): void {
   registry = null;
   adapter = null;
 }
+
+/** True when `sdPath` is inside an encrypted SD that is currently locked. */
+export function isSdPathLocked(sdPath: string): boolean {
+  return getSdKeyRegistry().resolve(sdPath)?.state.kind === 'locked';
+}

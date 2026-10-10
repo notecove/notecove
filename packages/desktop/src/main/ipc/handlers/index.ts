@@ -5,6 +5,7 @@
  * It coordinates initialization, registration, and cleanup of all handler modules.
  */
 
+import { isSdPathLocked } from '../../storage/sd-file-system';
 import { safeBroadcast } from '../../safe-broadcast';
 import type { HandlerContext, HandlerDependencies } from './types';
 import { EventBus } from '../../events/event-bus';
@@ -223,6 +224,7 @@ export class IPCHandlers {
     const allSDs = await this.ctx.database.getAllStorageDirs();
     for (const sd of allSDs) {
       if (sd.id === primarySdId) continue; // Already tried
+      if (isSdPathLocked(sd.path)) continue; // Cannot read a locked SD
 
       const sdStructure = new SyncDirectoryStructure(fsAdapter, {
         id: sd.id,
@@ -266,6 +268,7 @@ export class IPCHandlers {
       const sds = await this.ctx.database.getAllStorageDirs();
       let total = 0;
       for (const sd of sds) {
+        if (isSdPathLocked(sd.path)) continue;
         const count = await this.ocrQueue.backfillFromSd(sd.path, sd.id);
         if (count > 0) {
           console.log(`[OcrQueue] Backfill enqueued ${count} PDFs from SD ${sd.id}`);

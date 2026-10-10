@@ -51,4 +51,32 @@ describe('getLoadedSDs', () => {
     const skipped = new Set(['x']);
     expect(() => getLoadedSDs(all, skipped)).toThrow('created by a development build');
   });
+
+  describe('locked SDs', () => {
+    it('excludes locked SDs from the loaded list', () => {
+      const [a, b, c] = [makeSD('a'), makeSD('b'), makeSD('c')] as [
+        StorageDir,
+        StorageDir,
+        StorageDir,
+      ];
+      expect(getLoadedSDs([a, b, c], new Set(), new Set(['b']))).toEqual([a, c]);
+    });
+
+    it('does not throw when every SD is locked (the unlock prompt comes first)', () => {
+      const all = [makeSD('a'), makeSD('b')];
+      expect(getLoadedSDs(all, new Set(), new Set(['a', 'b']))).toEqual([]);
+    });
+
+    it('does not throw when SDs are a mix of locked and dev-skipped', () => {
+      const all = [makeSD('a'), makeSD('b')];
+      expect(getLoadedSDs(all, new Set(['a']), new Set(['b']))).toEqual([]);
+    });
+
+    it('still throws when everything was skipped and nothing is locked', () => {
+      const all = [makeSD('a')];
+      expect(() => getLoadedSDs(all, new Set(['a']), new Set())).toThrow(
+        'No production storage directories available'
+      );
+    });
+  });
 });

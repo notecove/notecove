@@ -8,7 +8,7 @@
  */
 
 import { MediaStorage, SyncDirectoryStructure, type MediaItemType } from '@notecove/shared';
-import { getSdFileSystem } from '../storage/sd-file-system';
+import { getSdFileSystem, isSdPathLocked } from '../storage/sd-file-system';
 import type { SqliteDatabase } from '../database/database';
 
 /**
@@ -33,6 +33,7 @@ export async function indexImageAttachments(db: SqliteDatabase): Promise<number>
   let registered = 0;
 
   for (const sd of await db.getAllStorageDirs()) {
+    if (isSdPathLocked(sd.path)) continue;
     try {
       const fsAdapter = getSdFileSystem();
       const media = new MediaStorage(

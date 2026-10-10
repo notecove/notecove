@@ -2,7 +2,7 @@
  * Electron Main Process
  */
 
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
@@ -11,6 +11,14 @@ app.commandLine.appendSwitch('js-flags', '--expose-gc');
 import nodePath, { join } from 'path';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import { getLoadedSDs } from './sd-loading';
+import { SdLifecycle } from './sd-lifecycle';
+import { SdKeyService } from './storage/sd-key-service';
+import { NodeCryptoProvider } from '@shared/crypto/node-crypto-provider';
+import {
+  getSdFileSystem as getEncryptingSdFs,
+  getSdKeyRegistry,
+  isSdPathLocked,
+} from './storage/sd-file-system';
 import {
   AppendLogManager,
   SyncDirectoryStructure,
@@ -234,6 +242,11 @@ let lastFocusedMainWindow: BrowserWindow | null = null;
 let database: SqliteDatabase | null = null;
 let configManager: ConfigManager | null = null;
 let selectedProfileId: string | null = null;
+let sdKeyService: SdKeyService | null = null;
+let sdLifecycle: SdLifecycle | null = null;
+let handleNewStorageDirRef: (sdId: string, sdPath: string) => Promise<void> = () =>
+  Promise.reject(new Error('SD init handler not ready'));
+let teardownSdRef: (sdId: string) => Promise<void> = () => Promise.resolve();
 let selectedProfileName: string | null = null;
 let instanceRegistry: InstanceRegistry | null = null;
 let cliServer: Awaited<ReturnType<typeof createCLIServer>> | null = null;
@@ -1109,7 +1122,34 @@ void app.whenReady().then(async () => {
     // Register ALL storage directories from database
     // All SDs are treated uniformly - no special "default" handling
     const skippedSdIds = new Set<string>();
+
+    // Encrypted SDs: restore cached keys; the rest stay locked and out of every init loop
+    sdKeyService = new SdKeyService({
+      crypto: new NodeCryptoProvider(),
+      registry: getSdKeyRegistry(),
+      safeStorage,
+      cacheDir: join(
+        app.getPath('userData'),
+        'profiles',
+        selectedProfileId ?? instanceId,
+        'sd-keys'
+      ),
+      sdFs: getEncryptingSdFs(),
+    });
+    sdLifecycle = new SdLifecycle({
+      keyService: sdKeyService,
+      initSd: (sdId, sdPath) => handleNewStorageDirRef(sdId, sdPath),
+      teardownSd: (sdId) => teardownSdRef(sdId),
+      onStateChanged: (sdId, state) => {
+        safeBroadcast('sd:lockStateChanged', { sdId, state });
+      },
+    });
+    const lockedSdIds = await sdLifecycle.restoreAtStartup(allStorageDirs);
     for (const sd of allStorageDirs) {
+      if (lockedSdIds.has(sd.id)) {
+        console.log(`[Init] SD ${sd.name} (${sd.id}) is locked; deferring initialisation`);
+        continue;
+      }
       // Check SD marker for safety (skip in test mode)
       if (!process.env['TEST_STORAGE_DIR']) {
         const existingMarker = await sdMarker.readSDMarker(sd.path);
@@ -1147,7 +1187,7 @@ void app.whenReady().then(async () => {
 
     // Exclude any dev SDs that were skipped above from all subsequent processing.
     // Without this filter, downstream loops would operate on unregistered SDs and panic.
-    const loadedSDs = getLoadedSDs(allStorageDirs, skippedSdIds);
+    const loadedSDs = getLoadedSDs(allStorageDirs, skippedSdIds, lockedSdIds);
     startupTracker.addMark('sds-loaded', { count: loadedSDs.length });
 
     // Initialize CRDT manager with database reference
@@ -1324,6 +1364,20 @@ void app.whenReady().then(async () => {
         }
       },
     });
+
+    handleNewStorageDirRef = handleNewStorageDir;
+    teardownSdRef = async (sdId: string): Promise<void> => {
+      const projects = database ? await database.getProjectRepository().listProjects(sdId) : [];
+      projectWindowManager?.closeProjectWindowsForSD(sdId, projects);
+      if (sdWatcherManager) await sdWatcherManager.cleanupWatchers(sdId);
+      storageManager?.unregisterSD(sdId);
+      if (crdtManager) {
+        crdtManager.removeProjectsDoc(sdId);
+        crdtManager.removeSmartFolderDoc(sdId);
+        crdtManager.removeFolderTree(sdId);
+      }
+      await getDecryptedTempService().wipeAll();
+    };
 
     // Initialize DiagnosticsManager for advanced recovery diagnostics
     diagnosticsManager = new DiagnosticsManager(database);
@@ -1538,7 +1592,10 @@ void app.whenReady().then(async () => {
     // IMPORTANT: Do this BEFORE setupSDWatchers to prevent race condition where
     // Ensure default note exists in primary SD
     // activity sync imports empty note files before welcome note is created
-    await ensureDefaultNote(database, crdtManager, instanceId, getSelectedProfileMode());
+    // Skipped while the primary SD is locked: it cannot be written until the user unlocks it
+    if (!lockedSdIds.has(primarySD.id)) {
+      await ensureDefaultNote(database, crdtManager, instanceId, getSelectedProfileMode());
+    }
 
     // Collect initial sync functions to run in background after window creation
     const initialSyncFunctions: (() => Promise<void>)[] = [];
@@ -1780,6 +1837,7 @@ void app.whenReady().then(async () => {
         const storageDirs = await database.getAllStorageDirs();
 
         for (const sd of storageDirs) {
+          if (isSdPathLocked(sd.path)) continue;
           console.log(`[Debug] Discovering notes for SD ${sd.id}...`);
           if (crdtManager) {
             const discovered = await discoverNewItems(sd.id, sd.path, database, crdtManager);

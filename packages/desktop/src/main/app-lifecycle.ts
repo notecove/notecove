@@ -7,6 +7,7 @@
  * Extracted from index.ts to reduce god-file complexity.
  */
 
+import { isSdPathLocked } from './storage/sd-file-system';
 import { app, powerMonitor } from 'electron';
 import { safeBroadcast } from './safe-broadcast';
 import { discoverNewItems } from './note-discovery';
@@ -150,6 +151,7 @@ function handlePowerResume(managers: AppManagers): void {
       try {
         const storageDirs = await managers.database.getAllStorageDirs();
         for (const sd of storageDirs) {
+          if (isSdPathLocked(sd.path)) continue;
           console.log(`[PowerMonitor] Discovering notes for SD ${sd.id}...`);
           try {
             if (managers.crdtManager) {
