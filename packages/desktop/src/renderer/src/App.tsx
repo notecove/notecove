@@ -13,6 +13,7 @@ import { getPresetById } from './themePresets';
 import './i18n';
 import { ThreePanelLayout } from './components/Layout/ThreePanelLayout';
 import { CloudSyncWarningBanner } from './components/CloudSyncWarningBanner';
+import { SdMigratedBanner } from './components/SdMigratedBanner';
 import { BottomStatusbar } from './components/Layout/BottomStatusbar';
 import { WordCountDisplay } from './components/Layout/WordCountDisplay';
 import { PomodoroTimerDisplay } from './components/Layout/PomodoroTimerDisplay';
@@ -1050,6 +1051,7 @@ function App(): React.ReactElement | null {
                                 }}
                               >
                                 <CloudSyncWarningBanner />
+                                <SdMigratedBanner />
                                 <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
                                   <ThreePanelLayout
                                     leftPanel={

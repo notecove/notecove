@@ -15,6 +15,7 @@ import { checkIsExistingSd } from '../../sd-id-migration';
 import { pinSDOffline } from '../../cloud-sync-pinner';
 import type { CloudSyncProvider } from '../../cloud-sync-detector';
 import { recordCloudSyncWarningDismissed } from '../../cloud-sync-warning-state';
+import { getSdMigrationMonitor } from '../../sd-migration-monitor';
 
 /**
  * Register all SD-related IPC handlers
@@ -33,6 +34,7 @@ export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:checkExistingSd', handleCheckExistingSd(ctx));
   ipcMain.handle('sd:pinCloudSync', handlePinCloudSync(ctx));
   ipcMain.handle('sd:dismissCloudSyncWarning', handleDismissCloudSyncWarning(ctx));
+  ipcMain.handle('sd:getMigratedSds', () => getSdMigrationMonitor()?.current() ?? []);
 }
 
 /**
@@ -52,6 +54,7 @@ export function unregisterSDHandlers(): void {
   ipcMain.removeHandler('sd:checkExistingSd');
   ipcMain.removeHandler('sd:pinCloudSync');
   ipcMain.removeHandler('sd:dismissCloudSyncWarning');
+  ipcMain.removeHandler('sd:getMigratedSds');
 }
 
 // =============================================================================

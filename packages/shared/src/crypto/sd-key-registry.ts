@@ -32,6 +32,14 @@ export class PlaintextInEncryptedSdError extends Error {
   }
 }
 
+/** The storage directory was migrated elsewhere (MIGRATED_TO), so this copy no longer accepts writes */
+export class SdFrozenError extends Error {
+  constructor(readonly path: string) {
+    super(`Storage directory was migrated and is now read-only: ${path}`);
+    this.name = 'SdFrozenError';
+  }
+}
+
 type Listener = (root: string) => void;
 
 function normalizeRoot(path: string): string {
@@ -42,6 +50,7 @@ function normalizeRoot(path: string): string {
 export class SdKeyRegistry {
   private readonly roots = new Map<string, SdKeyState>();
   private readonly listeners = new Set<Listener>();
+  private readonly frozen = new Set<string>();
 
   /** Register an encrypted SD as unlocked. The key bytes are copied. */
   registerUnlocked(sdPath: string, keyId: Uint8Array, contentKey: Uint8Array): void {
@@ -73,6 +82,23 @@ export class SdKeyRegistry {
     this.zeroKey(this.roots.get(root));
     this.roots.delete(root);
     this.notify(root);
+  }
+
+  /** Make a storage directory (encrypted or not) read-only. Registration is not required. */
+  freeze(sdPath: string): void {
+    this.frozen.add(normalizeRoot(sdPath));
+  }
+
+  unfreeze(sdPath: string): void {
+    this.frozen.delete(normalizeRoot(sdPath));
+  }
+
+  isFrozen(path: string): boolean {
+    const p = path.replace(/\\/g, '/');
+    for (const root of this.frozen) {
+      if (p === root || p.startsWith(root === '/' ? '/' : root + '/')) return true;
+    }
+    return false;
   }
 
   /** Find the encrypted SD containing `path`, preferring the longest matching root. */

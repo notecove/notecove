@@ -37,6 +37,7 @@ import {
 import {
   PlaintextInEncryptedSdError,
   SdLockedError,
+  SdFrozenError,
   type ResolvedSdPath,
   type SdKeyRegistry,
 } from './sd-key-registry.js';
@@ -175,7 +176,15 @@ export class EncryptingFileSystemAdapter implements FileSystemAdapter {
     return this.inner.basename(path);
   }
 
+  /** Writes to a migrated (frozen) SD are refused, except the MIGRATED_TO marker itself */
+  private assertWritable(path: string): void {
+    if (!this.registry.isFrozen(path)) return;
+    if (path.replace(/\\/g, '/').endsWith('/MIGRATED_TO')) return;
+    throw new SdFrozenError(path);
+  }
+
   async deleteFile(path: string): Promise<void> {
+    this.assertWritable(path);
     await this.withPath(path, async () => {
       this.drop(path);
       await this.inner.deleteFile(path);
@@ -183,6 +192,8 @@ export class EncryptingFileSystemAdapter implements FileSystemAdapter {
   }
 
   async rename(oldPath: string, newPath: string): Promise<void> {
+    this.assertWritable(oldPath);
+    this.assertWritable(newPath);
     const from = this.registry.resolve(oldPath);
     const to = this.registry.resolve(newPath);
     if ((from || to) && from?.root !== to?.root) {
@@ -343,6 +354,7 @@ export class EncryptingFileSystemAdapter implements FileSystemAdapter {
   }
 
   async writeFile(path: string, data: Uint8Array): Promise<void> {
+    this.assertWritable(path);
     if (!this.encryptedTarget(path)) return this.inner.writeFile(path, data);
     await this.withPath(path, async () => {
       const r = this.encryptedTarget(path);
@@ -364,6 +376,7 @@ export class EncryptingFileSystemAdapter implements FileSystemAdapter {
   }
 
   async appendFile(path: string, data: Uint8Array): Promise<void> {
+    this.assertWritable(path);
     if (!this.encryptedTarget(path)) return this.inner.appendFile(path, data);
     await this.withPath(path, async () => {
       const r = this.encryptedTarget(path);

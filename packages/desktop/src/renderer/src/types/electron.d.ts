@@ -483,6 +483,18 @@ declare global {
           error?: string;
         }>;
         dismissCloudSyncWarning: (data: { sdId: string }) => Promise<void>;
+        getMigratedSds: () => Promise<
+          { sdId: string; name: string; targetSdId: string; direction: 'encrypt' | 'decrypt' }[]
+        >;
+        onMigrated: (
+          callback: (data: {
+            sdId: string;
+            name: string;
+            targetSdId: string;
+            direction: 'encrypt' | 'decrypt';
+          }) => void
+        ) => () => void;
+        onMigrationCleared: (callback: (sdId: string) => void) => () => void;
       };
 
       sync: {

@@ -147,6 +147,37 @@ export const sdApi = {
     instructions?: string;
     error?: string;
   }> => ipcRenderer.invoke('sd:pinCloudSync', data),
+  getMigratedSds: (): Promise<
+    { sdId: string; name: string; targetSdId: string; direction: 'encrypt' | 'decrypt' }[]
+  > => ipcRenderer.invoke('sd:getMigratedSds'),
+  onMigrated: (
+    callback: (data: {
+      sdId: string;
+      name: string;
+      targetSdId: string;
+      direction: 'encrypt' | 'decrypt';
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { sdId: string; name: string; targetSdId: string; direction: 'encrypt' | 'decrypt' }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('sd:migrated', listener);
+    return () => {
+      ipcRenderer.removeListener('sd:migrated', listener);
+    };
+  },
+  onMigrationCleared: (callback: (sdId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { sdId: string }): void => {
+      callback(data.sdId);
+    };
+    ipcRenderer.on('sd:migrationCleared', listener);
+    return () => {
+      ipcRenderer.removeListener('sd:migrationCleared', listener);
+    };
+  },
   dismissCloudSyncWarning: (data: { sdId: string }): Promise<void> =>
     ipcRenderer.invoke('sd:dismissCloudSyncWarning', data),
 };

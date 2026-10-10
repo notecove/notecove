@@ -12,6 +12,11 @@ import nodePath, { join } from 'path';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import { getLoadedSDs } from './sd-loading';
 import { SdLifecycle } from './sd-lifecycle';
+import {
+  SdMigrationMonitor,
+  getSdMigrationMonitor,
+  setSdMigrationMonitor,
+} from './sd-migration-monitor';
 import { SdKeyService } from './storage/sd-key-service';
 import { NodeCryptoProvider } from '@shared/crypto/node-crypto-provider';
 import {
@@ -1338,6 +1343,18 @@ void app.whenReady().then(async () => {
     // Initialize polling group for tier 2 persistent polling
     sdWatcherManager.initPollingGroup();
 
+    // A MIGRATED_TO marker (SD converted to/from encrypted elsewhere) freezes the old SD
+    const migrationMonitor = new SdMigrationMonitor({
+      fs: getEncryptingSdFs(),
+      registry: getSdKeyRegistry(),
+      listSds: () => database?.getAllStorageDirs() ?? [],
+      onMigrated: (info) => safeBroadcast('sd:migrated', info),
+      onCleared: (sdId) => safeBroadcast('sd:migrationCleared', { sdId }),
+    });
+    setSdMigrationMonitor(migrationMonitor);
+    void migrationMonitor.checkOnce();
+    migrationMonitor.start(30_000);
+
     // Wire deletion logger into CRDTManager for cross-instance purge discovery
     crdtManager.setDeletionLoggerCallback((sdId) => sdWatcherManager?.getDeletionLogger(sdId));
 
@@ -2106,6 +2123,7 @@ void app.whenReady().then(async () => {
         unregisterUpdateHandlers();
       }
       mpcIpcHandler?.unregister();
+      getSdMigrationMonitor()?.stop();
       getDecryptedTempService().wipeAllSync();
       eventLogPurger?.stop();
       windowPool?.destroy();
