@@ -94,6 +94,11 @@
       "require": "./dist/cjs/crypto/sd-key-registry.js",
       "import": "./dist/esm/crypto/sd-key-registry.js"
     },
+    "./crypto/sd-transcoder": {
+      "types": "./dist/esm/crypto/sd-transcoder.d.ts",
+      "require": "./dist/cjs/crypto/sd-transcoder.js",
+      "import": "./dist/esm/crypto/sd-transcoder.js"
+    },
     "./crypto/encrypting-fs-adapter": {
       "types": "./dist/esm/crypto/encrypting-fs-adapter.d.ts",
       "require": "./dist/cjs/crypto/encrypting-fs-adapter.js",
