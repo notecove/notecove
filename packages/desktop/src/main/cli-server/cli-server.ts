@@ -758,6 +758,46 @@ function hasSdAdminAccess(request: { resolvedScope?: ResolvedAccessScope }): boo
   return request.resolvedScope.hasSdAdminAccess;
 }
 
+/** Reply with the HTTP status for a lock/unlock failure: 404 unknown SD, 400 not encrypted, else 500 */
+async function sendSdLockError(reply: FastifyReply, error: unknown): Promise<void> {
+  const { SdLockError } = await import('../storage/sd-lock-operations.js');
+  const code = error instanceof SdLockError ? (error.kind === 'not-found' ? 404 : 400) : 500;
+  void reply.code(code).send({ error: error instanceof Error ? error.message : String(error) });
+}
+
+/** Send 403 and return true unless the request has SD admin access. Use as `if (deny…) return;` */
+function denyUnlessSdAdmin(
+  request: { resolvedScope?: ResolvedAccessScope },
+  reply: FastifyReply
+): boolean {
+  if (hasSdAdminAccess(request)) return false;
+  void reply.code(403).send({
+    error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
+  });
+  return true;
+}
+
+/** Send 403 and return true unless the request has notes access */
+function denyUnlessNotesAccess(
+  request: { resolvedScope?: ResolvedAccessScope },
+  reply: FastifyReply
+): boolean {
+  if (hasNotesAccess(request)) return false;
+  void reply.code(403).send({ error: 'Notes access not authorized' });
+  return true;
+}
+
+/** Send 403 and return true unless the storage directory is in the request's scope */
+function denyUnlessSdAuthorized(
+  request: { resolvedScope?: ResolvedAccessScope },
+  reply: FastifyReply,
+  sdId: string
+): boolean {
+  if (isSdAuthorized(request, sdId)) return false;
+  void reply.code(403).send({ error: 'Not authorized for this storage directory' });
+  return true;
+}
+
 /**
  * Check if a note is authorized by the resolved scope.
  * Requires notes access, SD must be in scope, and folder must be in scope (if folder-scoped).
@@ -3404,12 +3444,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasSdAdminAccess(request)) {
-      reply.code(403).send({
-        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
-      });
-      return;
-    }
+    if (denyUnlessSdAdmin(request, reply)) return;
 
     const { name, path: sdPath, sdId: providedSdId } = request.body;
 
@@ -3477,12 +3512,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasSdAdminAccess(request)) {
-      reply.code(403).send({
-        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
-      });
-      return;
-    }
+    if (denyUnlessSdAdmin(request, reply)) return;
 
     const { name, path: sdPath, passphrase, mode, localPassword } = request.body;
     if (!name?.trim()) {
@@ -3542,12 +3572,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasSdAdminAccess(request)) {
-      reply.code(403).send({
-        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
-      });
-      return;
-    }
+    if (denyUnlessSdAdmin(request, reply)) return;
     if (!request.body.path) {
       reply.code(400).send({ error: 'path is required' });
       return;
@@ -3571,12 +3596,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasSdAdminAccess(request)) {
-      reply.code(403).send({
-        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
-      });
-      return;
-    }
+    if (denyUnlessSdAdmin(request, reply)) return;
 
     const { name, path: sdPath, passphrase, recoveryKey, mode, localPassword } = request.body;
     if (!name?.trim()) {
@@ -3624,6 +3644,93 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Encrypted storage directories — lock state of each
+  fastify.get('/cli/storage-dirs/lock-states', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (denyUnlessSdAdmin(request, reply)) return;
+    try {
+      const { createSdLockOperations } = await import('../ipc/handlers/sd-operations-factory.js');
+      reply.send({ storageDirs: await createSdLockOperations(handlerContext).list() });
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Encrypted storage directory — unlock with passphrase, recovery key or local password
+  fastify.post<{
+    Params: { sdId: string };
+    Body: {
+      passphrase?: string;
+      recoveryKey?: string;
+      localPassword?: string;
+      mode?: 'passwordless' | 'password';
+      newLocalPassword?: string;
+    };
+  }>('/cli/storage-dirs/:sdId/unlock', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (denyUnlessSdAdmin(request, reply)) return;
+    const { passphrase, recoveryKey, localPassword, mode, newLocalPassword } = request.body ?? {};
+    const input = passphrase
+      ? { passphrase }
+      : recoveryKey
+        ? { recoveryKey }
+        : localPassword
+          ? { localPassword }
+          : null;
+    if (!input) {
+      reply.code(400).send({ error: 'passphrase, recoveryKey or localPassword is required' });
+      return;
+    }
+    if (mode !== undefined && mode !== 'passwordless' && mode !== 'password') {
+      reply.code(400).send({ error: "mode must be 'passwordless' or 'password'" });
+      return;
+    }
+    try {
+      const { createSdLockOperations } = await import('../ipc/handlers/sd-operations-factory.js');
+      const outcome = await createSdLockOperations(handlerContext).unlock(
+        request.params.sdId,
+        input,
+        {
+          ...(mode ? { mode } : {}),
+          ...(newLocalPassword ? { localPassword: newLocalPassword } : {}),
+        }
+      );
+      if (outcome.status !== 'unlocked') {
+        // wrong-secret / not-synced / local-password-required / no-cached-key: re-prompt or retry
+        reply.code(422).send({ status: outcome.status });
+        return;
+      }
+      reply.send(outcome);
+    } catch (error: unknown) {
+      await sendSdLockError(reply, error);
+    }
+  });
+
+  // Encrypted storage directory — lock (password-mode only)
+  fastify.post<{ Params: { sdId: string } }>(
+    '/cli/storage-dirs/:sdId/lock',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+      if (denyUnlessSdAdmin(request, reply)) return;
+      try {
+        const { createSdLockOperations } = await import('../ipc/handlers/sd-operations-factory.js');
+        const result = await createSdLockOperations(handlerContext).lock(request.params.sdId);
+        reply.code(result.status === 'locked' ? 200 : 409).send(result);
+      } catch (error: unknown) {
+        await sendSdLockError(reply, error);
+      }
+    }
+  );
+
   // Storage directory — rename
   fastify.patch<{
     Params: { sdId: string };
@@ -3634,12 +3741,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasSdAdminAccess(request)) {
-      reply.code(403).send({
-        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
-      });
-      return;
-    }
+    if (denyUnlessSdAdmin(request, reply)) return;
 
     const { sdId } = request.params;
     const { name } = request.body;
@@ -3681,12 +3783,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasSdAdminAccess(request)) {
-      reply.code(403).send({
-        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
-      });
-      return;
-    }
+    if (denyUnlessSdAdmin(request, reply)) return;
 
     const { sdId } = request.params;
     const { force } = request.body ?? {};
@@ -4188,10 +4285,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const { folderId, title, limit = '50', offset = '0', fields } = request.query;
 
     // Require notes access
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     const resolvedFields = resolveNoteListFields(fields);
     if (resolvedFields.error) {
@@ -4251,10 +4345,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     const { days = '7', limit = '20', cold, cold_days = '30' } = request.query;
     const daysNum = parseInt(days, 10);
@@ -4552,10 +4643,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     // Require notes access
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager } = handlerContext;
@@ -4721,10 +4809,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     const { noteId } = request.params;
     const { database } = handlerContext;
@@ -4749,10 +4834,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     const { noteId } = request.params;
     const { database, crdtManager, storageManager } = handlerContext;
@@ -4832,10 +4914,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     const { noteId } = request.params;
     const { database, crdtManager } = handlerContext;
@@ -4934,10 +5013,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     const { noteId, attachmentId } = request.params;
     const { database, storageManager } = handlerContext;
@@ -5111,10 +5187,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     } = request.body;
 
     // Require notes access
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -5384,10 +5457,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     // Require notes access
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -5747,10 +5817,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const { noteId } = request.params;
 
     // Require notes access
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -5822,10 +5889,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
     const { noteId } = request.params;
     try {
       const item = await resolveHistoryItem(handlerContext.database, noteId);
@@ -5857,10 +5921,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
     const { noteId } = request.params;
     const { from: fromStr, to: toStr } = request.query;
     if (!fromStr || !toStr) {
@@ -5904,10 +5965,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
     const { noteId } = request.params;
     try {
       const item = await resolveHistoryItem(handlerContext.database, noteId);
@@ -5945,10 +6003,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
     const { noteId } = request.params;
     const { name, at: atTs } = request.body;
     if (!name) {
@@ -6011,10 +6066,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
     const { noteId, tagId } = request.params;
     try {
       const item = await resolveHistoryItem(handlerContext.database, noteId);
@@ -6057,10 +6109,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
     const { noteId } = request.params;
     const { at: atTs } = request.body;
     if (atTs === undefined) {
@@ -6119,10 +6168,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(503).send({ error: 'Server not ready' });
       return;
     }
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
     const { noteId } = request.params;
     const { at: atTs, suffix = ' (copy)' } = request.body;
     if (atTs === undefined) {
@@ -6231,10 +6277,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     const { noteId } = request.params;
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database } = handlerContext;
@@ -6323,10 +6366,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
@@ -6480,10 +6520,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
@@ -6597,10 +6634,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll, profileId } = handlerContext;
@@ -6784,10 +6818,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         });
       } else if (type === 'notes') {
         // Require notes access for note search
-        if (!hasNotesAccess(request)) {
-          reply.code(403).send({ error: 'Notes access not authorized' });
-          return;
-        }
+        if (denyUnlessNotesAccess(request, reply)) return;
 
         // Search only notes
         const noteResults = await db.searchNotes(query, dbFetchLimit);
@@ -7080,10 +7111,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     // Require notes access for folder operations
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       // DB-first: use database to find folder and its SD, no CRDT load needed for reads
@@ -7100,10 +7128,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { sdId: foundSdId, folder } = result;
 
       // Verify SD is authorized
-      if (!isSdAuthorized(request, foundSdId)) {
-        reply.code(403).send({ error: 'Not authorized for this storage directory' });
-        return;
-      }
+      if (denyUnlessSdAuthorized(request, reply, foundSdId)) return;
       const noteCount = await database.getNoteCountForFolder(foundSdId, folderId);
       const tasks = await taskRepo.listTasks({ folderId, sdId: foundSdId });
       const children = await database.getChildFolders(folderId);
@@ -7141,20 +7166,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Require notes access for folder operations
-      if (!hasNotesAccess(request)) {
-        reply.code(403).send({ error: 'Notes access not authorized' });
-        return;
-      }
+      if (denyUnlessNotesAccess(request, reply)) return;
 
       try {
         const { database, crdtManager, broadcastToAll } = handlerContext;
         const { name, parentId = null, sdId: targetSdId } = request.body;
 
         // Verify target SD is authorized
-        if (!isSdAuthorized(request, targetSdId)) {
-          reply.code(403).send({ error: 'Not authorized for this storage directory' });
-          return;
-        }
+        if (denyUnlessSdAuthorized(request, reply, targetSdId)) return;
 
         if (!name || name.trim().length === 0) {
           reply.code(400).send({ error: 'Folder name cannot be empty' });
@@ -7254,10 +7273,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Require notes access for folder operations
-      if (!hasNotesAccess(request)) {
-        reply.code(403).send({ error: 'Notes access not authorized' });
-        return;
-      }
+      if (denyUnlessNotesAccess(request, reply)) return;
 
       try {
         const { database, broadcastToAll } = handlerContext;
@@ -7280,10 +7296,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const { sdId: foundSdId, folderTree } = result;
 
         // Verify SD is authorized
-        if (!isSdAuthorized(request, foundSdId)) {
-          reply.code(403).send({ error: 'Not authorized for this storage directory' });
-          return;
-        }
+        if (denyUnlessSdAuthorized(request, reply, foundSdId)) return;
         const folder = folderTree.getFolder(folderId)!;
 
         // Check for name conflicts with siblings
@@ -7342,10 +7355,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Require notes access for folder operations
-      if (!hasNotesAccess(request)) {
-        reply.code(403).send({ error: 'Notes access not authorized' });
-        return;
-      }
+      if (denyUnlessNotesAccess(request, reply)) return;
 
       try {
         const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -7361,10 +7371,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const { sdId: foundSdId, folderTree } = result;
 
         // Verify SD is authorized
-        if (!isSdAuthorized(request, foundSdId)) {
-          reply.code(403).send({ error: 'Not authorized for this storage directory' });
-          return;
-        }
+        if (denyUnlessSdAuthorized(request, reply, foundSdId)) return;
         const folder = folderTree.getFolder(folderId)!;
 
         // Check if folder is used as a project default
@@ -7491,10 +7498,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      if (!hasNotesAccess(request)) {
-        reply.code(403).send({ error: 'Notes access not authorized' });
-        return;
-      }
+      if (denyUnlessNotesAccess(request, reply)) return;
 
       try {
         const { database, broadcastToAll } = handlerContext;
@@ -7509,10 +7513,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
         const { sdId: foundSdId, folderTree } = result;
 
-        if (!isSdAuthorized(request, foundSdId)) {
-          reply.code(403).send({ error: 'Not authorized for this storage directory' });
-          return;
-        }
+        if (denyUnlessSdAuthorized(request, reply, foundSdId)) return;
 
         // Prevent cross-SD moves
         if (newParentId !== null) {
@@ -8071,10 +8072,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     const { noteId } = request.params;
     const limit = request.query.limit ? parseInt(request.query.limit, 10) : 10;
@@ -8332,10 +8330,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const db = handlerContext.database as SqliteDatabase;
@@ -8344,10 +8339,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       let smartFolders: SmartFolderCache[];
       if (sdId) {
-        if (!isSdAuthorized(request, sdId)) {
-          reply.code(403).send({ error: 'Not authorized for this storage directory' });
-          return;
-        }
+        if (denyUnlessSdAuthorized(request, reply, sdId)) return;
         smartFolders = await sfRepo.getSmartFoldersBySd(sdId);
       } else {
         const allFolders = await sfRepo.getAllSmartFolders();
@@ -8369,10 +8361,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const db = handlerContext.database as SqliteDatabase;
@@ -8414,10 +8403,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -8448,10 +8434,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      if (!isSdAuthorized(request, sdId)) {
-        reply.code(403).send({ error: 'Not authorized for this storage directory' });
-        return;
-      }
+      if (denyUnlessSdAuthorized(request, reply, sdId)) return;
 
       const filterError = validateFilterConfig(filter);
       if (filterError) {
@@ -8507,10 +8490,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -8599,10 +8579,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
@@ -8652,10 +8629,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       return;
     }
 
-    if (!hasNotesAccess(request)) {
-      reply.code(403).send({ error: 'Notes access not authorized' });
-      return;
-    }
+    if (denyUnlessNotesAccess(request, reply)) return;
 
     try {
       const db = handlerContext.database as SqliteDatabase;

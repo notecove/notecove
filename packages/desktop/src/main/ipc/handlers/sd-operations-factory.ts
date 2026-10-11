@@ -6,6 +6,7 @@
 import type { HandlerContext } from './types';
 import { removeStorageDirFromProfile } from './sd-removal';
 import { SdOperations } from '../../storage/sd-operations';
+import { SdLockOperations } from '../../storage/sd-lock-operations';
 import { getSdFileSystem, getSdKeyRegistry } from '../../storage/sd-file-system';
 import { getSdMigrationMonitor } from '../../sd-migration-monitor';
 
@@ -23,5 +24,14 @@ export function createSdOperations(ctx: HandlerContext): SdOperations {
     afterUnfreeze: async () => {
       await getSdMigrationMonitor()?.checkOnce();
     },
+  });
+}
+
+export function createSdLockOperations(ctx: HandlerContext): SdLockOperations {
+  if (!ctx.sdKeyService || !ctx.sdLifecycle) throw new Error('Encryption is not available');
+  return new SdLockOperations({
+    lifecycle: ctx.sdLifecycle,
+    keyService: ctx.sdKeyService,
+    db: ctx.database,
   });
 }

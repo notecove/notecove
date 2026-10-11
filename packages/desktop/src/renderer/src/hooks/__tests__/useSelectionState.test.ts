@@ -9,6 +9,8 @@ import { useSelectionState, type SelectionStateConfig } from '../useSelectionSta
 
 // Callbacks captured from mock subscriptions
 let onSdUpdatedCallback: ((data: { operation: string; sdId: string }) => void) | null = null;
+let onLockChangedCallback: ((data: { sdId: string; state: 'locked' | 'unlocked' }) => void) | null =
+  null;
 let onTaskDeletedCallback: ((data: { taskId: string; projectId: string }) => void) | null = null;
 
 const mockSdOnUpdated = jest.fn().mockImplementation((cb) => {
@@ -40,6 +42,12 @@ Object.defineProperty(window, 'electronAPI', {
   value: {
     sd: {
       onUpdated: mockSdOnUpdated,
+      onLockStateChanged: jest.fn().mockImplementation((cb) => {
+        onLockChangedCallback = cb;
+        return () => {
+          onLockChangedCallback = null;
+        };
+      }),
       list: mockSdList,
     },
     task: {
@@ -595,5 +603,48 @@ describe('useSelectionState — note.onMigrated follows a cross-SD move', () => 
     const { unmount } = renderHook(() => useSelectionState(defaultConfig));
     unmount();
     expect(unsubscribeMigrated).toHaveBeenCalled();
+  });
+});
+
+describe('useSelectionState — locking an SD clears the selection inside it', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockAppStateGet.mockResolvedValue(null);
+    mockSdList.mockResolvedValue([]);
+  });
+
+  it('clears the selected note when its SD is locked', async () => {
+    mockNoteGetMetadata.mockResolvedValue({ sdId: 'locked-sd' });
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => result.current.setSelectedNoteId('note-1'));
+    await act(async () => onLockChangedCallback?.({ sdId: 'locked-sd', state: 'locked' }));
+    await waitFor(() => expect(result.current.selectedNoteId).toBeNull());
+  });
+
+  it('keeps the selected note when another SD is locked', async () => {
+    mockNoteGetMetadata.mockResolvedValue({ sdId: 'other-sd' });
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => result.current.setSelectedNoteId('note-1'));
+    await act(async () => onLockChangedCallback?.({ sdId: 'locked-sd', state: 'locked' }));
+    expect(result.current.selectedNoteId).toBe('note-1');
+  });
+
+  it('clears the selected task when its SD is locked', async () => {
+    mockNoteGetMetadata.mockRejectedValue(new Error('none'));
+    mockTaskGet.mockResolvedValue({ id: 'task-1', sdId: 'locked-sd', projectId: 'p' });
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => result.current.setSelectedTaskId('task-1'));
+    await act(async () => onLockChangedCallback?.({ sdId: 'locked-sd', state: 'locked' }));
+    await waitFor(() => expect(result.current.selectedTaskId).toBeNull());
+  });
+
+  it('ignores unlock events', async () => {
+    mockNoteGetMetadata.mockResolvedValue({ sdId: 'locked-sd' });
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => result.current.setSelectedNoteId('note-1'));
+    await act(async () => onLockChangedCallback?.({ sdId: 'locked-sd', state: 'unlocked' }));
+    expect(result.current.selectedNoteId).toBe('note-1');
   });
 });

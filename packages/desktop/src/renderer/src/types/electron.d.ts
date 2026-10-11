@@ -519,6 +519,26 @@ declare global {
           targetPath: string;
           name: string;
         }) => Promise<{ newSdId: string }>;
+        getLockStates: () => Promise<
+          {
+            sdId: string;
+            name: string;
+            locked: boolean;
+            mode: 'passwordless' | 'password' | null;
+          }[]
+        >;
+        unlock: (
+          sdId: string,
+          input: { passphrase: string } | { recoveryKey: string } | { localPassword: string },
+          opts?: { mode?: 'passwordless' | 'password'; localPassword?: string }
+        ) => Promise<
+          | { status: 'unlocked'; mode: 'passwordless' | 'password' }
+          | { status: 'wrong-secret' | 'not-synced' | 'local-password-required' | 'no-cached-key' }
+        >;
+        lock: (sdId: string) => Promise<{ status: 'locked' | 'not-lockable' }>;
+        onLockStateChanged: (
+          callback: (data: { sdId: string; state: 'locked' | 'unlocked' }) => void
+        ) => () => void;
         unfreeze: (sdId: string) => Promise<void>;
         onConversionProgress: (
           callback: (data: { sdId: string; filesCopied: number }) => void

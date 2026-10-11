@@ -81,12 +81,23 @@ interface SDContextMenuProps {
   open: boolean;
   onClose: () => void;
   onRename: () => void;
+  /** True for an unlocked, encrypted, password-mode storage space */
+  lockable: boolean;
+  onLock: () => void;
 }
 
-export const SDContextMenu: FC<SDContextMenuProps> = ({ anchorEl, open, onClose, onRename }) => {
+export const SDContextMenu: FC<SDContextMenuProps> = ({
+  anchorEl,
+  open,
+  onClose,
+  onRename,
+  lockable,
+  onLock,
+}) => {
   return (
     <Menu open={open} onClose={onClose} anchorEl={anchorEl}>
       <MenuItem onClick={onRename}>Rename</MenuItem>
+      {lockable && <MenuItem onClick={onLock}>Lock</MenuItem>}
     </Menu>
   );
 };

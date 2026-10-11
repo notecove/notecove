@@ -358,6 +358,33 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     minimalModeRef.current = minimalMode;
   }, [minimalMode]);
 
+  // Locking an SD tears it down in main; drop a selected note/task that lives in it
+  useEffect(() => {
+    return window.electronAPI.sd.onLockStateChanged(({ sdId, state }) => {
+      if (state !== 'locked') return;
+      void (async () => {
+        if (selectedNoteIdRef.current) {
+          const metadata = await window.electronAPI.note
+            .getMetadata(selectedNoteIdRef.current)
+            .catch(() => null);
+          if (metadata?.sdId === sdId) {
+            if (minimalModeRef.current) {
+              window.close();
+              return;
+            }
+            setSelectedNoteId(null);
+          }
+        }
+        if (selectedTaskIdRef.current) {
+          const task = await window.electronAPI.task
+            .get(selectedTaskIdRef.current)
+            .catch(() => null);
+          if (task?.sdId === sdId) setSelectedTaskId(null);
+        }
+      })();
+    });
+  }, []);
+
   // Handle SD deletion - clear selected note if it belongs to deleted SD, switch active SD
   useEffect(() => {
     const cleanup = window.electronAPI.sd.onUpdated((data) => {

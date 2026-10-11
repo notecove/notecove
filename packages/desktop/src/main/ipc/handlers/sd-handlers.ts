@@ -16,6 +16,7 @@ import type { CloudSyncProvider } from '../../cloud-sync-detector';
 import { recordCloudSyncWarningDismissed } from '../../cloud-sync-warning-state';
 import { getSdMigrationMonitor } from '../../sd-migration-monitor';
 import { registerSdConvertHandlers, unregisterSdConvertHandlers } from './sd-convert-handlers';
+import { registerSdLockHandlers, unregisterSdLockHandlers } from './sd-lock-handlers';
 import { removeStorageDirFromProfile } from './sd-removal';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import { assertNotEncryptedSd } from '../../storage/sd-operations';
@@ -31,6 +32,7 @@ export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:getActive', handleGetActiveStorageDir(ctx));
   ipcMain.handle('sd:delete', handleDeleteStorageDir(ctx));
   registerSdConvertHandlers(ctx);
+  registerSdLockHandlers(ctx);
   ipcMain.handle('sd:rename', handleRenameStorageDir(ctx));
   ipcMain.handle('sd:selectPath', handleSelectSDPath(ctx));
   ipcMain.handle('sd:getCloudStoragePaths', handleGetCloudStoragePaths(ctx));
@@ -52,6 +54,7 @@ export function unregisterSDHandlers(): void {
   ipcMain.removeHandler('sd:getActive');
   ipcMain.removeHandler('sd:delete');
   unregisterSdConvertHandlers();
+  unregisterSdLockHandlers();
   ipcMain.removeHandler('sd:rename');
   ipcMain.removeHandler('sd:selectPath');
   ipcMain.removeHandler('sd:getCloudStoragePaths');

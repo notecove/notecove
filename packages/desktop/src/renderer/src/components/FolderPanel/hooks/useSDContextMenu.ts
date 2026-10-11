@@ -7,7 +7,7 @@
  * - Error snackbar
  */
 
-import { useState, useCallback, type MouseEvent } from 'react';
+import { useState, useCallback, useEffect, type MouseEvent } from 'react';
 
 interface SDContextMenuState {
   anchorEl: HTMLElement;
@@ -37,6 +37,10 @@ interface UseSDContextMenuReturn {
   handleSdContextMenu: (event: MouseEvent<HTMLElement>, sdId: string, sdName: string) => void;
   handleCloseSdContextMenu: () => void;
 
+  // Lock (encrypted, password-mode storage spaces)
+  sdLockable: boolean;
+  handleSdLockClick: () => Promise<void>;
+
   // Rename dialog
   sdRenameDialog: SDRenameDialogState;
   setSdRenameDialog: React.Dispatch<React.SetStateAction<SDRenameDialogState>>;
@@ -65,6 +69,38 @@ export function useSDContextMenu({ onRefresh }: UseSDContextMenuOptions): UseSDC
   const [sdContextMenu, setSdContextMenu] = useState<SDContextMenuState | null>(null);
   const [sdRenameDialog, setSdRenameDialog] = useState<SDRenameDialogState>(initialRenameDialog);
   const [sdRenameSnackbar, setSdRenameSnackbar] = useState<SDRenameSnackbarState>(initialSnackbar);
+
+  const [sdLockable, setSdLockable] = useState(false);
+
+  // Only an unlocked password-mode SD can be locked; ask whenever the menu opens
+  const menuSdId = sdContextMenu?.sdId;
+  useEffect(() => {
+    setSdLockable(false);
+    if (!menuSdId) return;
+    let active = true;
+    // Resolve inside the promise chain so a rejection (or a missing API) just hides Lock
+    void Promise.resolve()
+      .then(() => window.electronAPI.sd.getLockStates())
+      .then((states) => {
+        const s = states.find((x) => x.sdId === menuSdId);
+        if (active) setSdLockable(!!s && !s.locked && s.mode === 'password');
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [menuSdId]);
+
+  const handleSdLockClick = useCallback(async (): Promise<void> => {
+    if (!sdContextMenu) return;
+    const { sdId } = sdContextMenu;
+    setSdContextMenu(null);
+    try {
+      await window.electronAPI.sd.lock(sdId);
+    } catch (err) {
+      console.error('Failed to lock SD:', err);
+    }
+  }, [sdContextMenu]);
 
   const handleSdContextMenu = useCallback(
     (event: MouseEvent<HTMLElement>, sdId: string, sdName: string): void => {
@@ -128,6 +164,10 @@ export function useSDContextMenu({ onRefresh }: UseSDContextMenuOptions): UseSDC
     sdContextMenu,
     handleSdContextMenu,
     handleCloseSdContextMenu,
+
+    // Lock
+    sdLockable,
+    handleSdLockClick,
 
     // Rename dialog
     sdRenameDialog,

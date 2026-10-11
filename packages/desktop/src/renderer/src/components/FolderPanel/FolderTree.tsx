@@ -334,6 +334,8 @@ export const FolderTree: FC<FolderTreeProps> = ({
     sdRenameDialog,
     setSdRenameDialog,
     handleSdRenameClick,
+    sdLockable,
+    handleSdLockClick,
     handleSdRenameConfirm,
     handleSdRenameCancel,
     sdRenameSnackbar,
@@ -844,6 +846,8 @@ export const FolderTree: FC<FolderTreeProps> = ({
         open={sdContextMenu !== null}
         onClose={handleCloseSdContextMenu}
         onRename={handleSdRenameClick}
+        lockable={sdLockable}
+        onLock={() => void handleSdLockClick()}
       />
 
       {/* Dialogs */}

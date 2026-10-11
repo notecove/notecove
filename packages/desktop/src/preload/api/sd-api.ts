@@ -227,6 +227,40 @@ export const sdApi = {
     name: string;
   }): Promise<{ newSdId: string }> =>
     ipcRenderer.invoke('sd:decrypt', data) as Promise<{ newSdId: string }>,
+  getLockStates: (): Promise<
+    { sdId: string; name: string; locked: boolean; mode: 'passwordless' | 'password' | null }[]
+  > =>
+    ipcRenderer.invoke('sd:getLockStates') as Promise<
+      { sdId: string; name: string; locked: boolean; mode: 'passwordless' | 'password' | null }[]
+    >,
+  unlock: (
+    sdId: string,
+    input: { passphrase: string } | { recoveryKey: string } | { localPassword: string },
+    opts?: { mode?: 'passwordless' | 'password'; localPassword?: string }
+  ): Promise<
+    | { status: 'unlocked'; mode: 'passwordless' | 'password' }
+    | { status: 'wrong-secret' | 'not-synced' | 'local-password-required' | 'no-cached-key' }
+  > =>
+    ipcRenderer.invoke('sd:unlock', sdId, input, opts) as Promise<
+      | { status: 'unlocked'; mode: 'passwordless' | 'password' }
+      | { status: 'wrong-secret' | 'not-synced' | 'local-password-required' | 'no-cached-key' }
+    >,
+  lock: (sdId: string): Promise<{ status: 'locked' | 'not-lockable' }> =>
+    ipcRenderer.invoke('sd:lock', sdId) as Promise<{ status: 'locked' | 'not-lockable' }>,
+  onLockStateChanged: (
+    callback: (data: { sdId: string; state: 'locked' | 'unlocked' }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { sdId: string; state: 'locked' | 'unlocked' }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('sd:lockStateChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('sd:lockStateChanged', listener);
+    };
+  },
   unfreeze: (sdId: string): Promise<void> =>
     ipcRenderer.invoke('sd:unfreeze', sdId) as Promise<void>,
   onConversionProgress: (

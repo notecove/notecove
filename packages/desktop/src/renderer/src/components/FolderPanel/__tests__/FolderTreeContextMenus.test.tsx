@@ -6,7 +6,7 @@
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { FolderContextMenu } from '../FolderTreeContextMenus';
+import { FolderContextMenu, SDContextMenu } from '../FolderTreeContextMenus';
 
 const noop = () => {};
 
@@ -42,5 +42,41 @@ describe('FolderContextMenu', () => {
     render(<FolderContextMenu {...baseProps} onCopyLink={onCopyLink} />);
     fireEvent.click(screen.getByText('Copy Folder Link'));
     expect(onCopyLink).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SDContextMenu', () => {
+  const anchor = document.createElement('div');
+  document.body.appendChild(anchor);
+
+  it('offers Rename only when the storage space cannot be locked', () => {
+    render(
+      <SDContextMenu
+        anchorEl={anchor}
+        open
+        lockable={false}
+        onClose={jest.fn()}
+        onRename={jest.fn()}
+        onLock={jest.fn()}
+      />
+    );
+    expect(screen.getByText('Rename')).toBeInTheDocument();
+    expect(screen.queryByText('Lock')).not.toBeInTheDocument();
+  });
+
+  it('offers Lock for a lockable storage space', () => {
+    const onLock = jest.fn();
+    render(
+      <SDContextMenu
+        anchorEl={anchor}
+        open
+        lockable
+        onClose={jest.fn()}
+        onRename={jest.fn()}
+        onLock={onLock}
+      />
+    );
+    fireEvent.click(screen.getByText('Lock'));
+    expect(onLock).toHaveBeenCalled();
   });
 });

@@ -117,6 +117,8 @@ const mockElectronAPI = {
     getMigratedSds: jest.fn().mockResolvedValue([]),
     onMigrated: jest.fn(() => () => {}),
     onMigrationCleared: jest.fn(() => () => {}),
+    getLockStates: jest.fn().mockResolvedValue([]),
+    onLockStateChanged: jest.fn(() => () => {}),
   },
   sync: {
     onProgress: jest.fn(() => () => {}),

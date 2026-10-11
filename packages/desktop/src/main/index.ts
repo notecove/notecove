@@ -1411,6 +1411,7 @@ void app.whenReady().then(async () => {
       createWindowFn: createWindow,
       onStorageDirCreated: handleNewStorageDir,
       ...(sdKeyService ? { sdKeyService } : {}),
+      ...(sdLifecycle ? { sdLifecycle } : {}),
       // onStorageDirDeleted callback - clean up watchers, sync state, and cached data
       // projects is the pre-fetched list from handleDeleteStorageDir (avoids double query)
       onStorageDirDeleted: async (
