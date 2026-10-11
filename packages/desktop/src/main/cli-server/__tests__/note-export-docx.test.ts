@@ -43,6 +43,7 @@ import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
 import { convertToDocx } from '../../services/docx-export.js';
 import { Packer } from 'docx';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'test-note-docx-export1';
@@ -113,7 +114,7 @@ describe('GET /cli/notes/:noteId/export/docx', () => {
     sdPath = join(testDir, 'sd');
     await mkdir(sdPath, { recursive: true });
 
-    const socketPath = `/tmp/test-docx-export-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`docx-export-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

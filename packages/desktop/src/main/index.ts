@@ -58,6 +58,7 @@ import { getTargetMainWindow } from './get-target-main-window';
 import { getSocketPath } from '@notecove/shared/constants/paths';
 import { launchMacShortcutsCompanion } from './mac-shortcuts-companion';
 import * as os from 'os';
+import { AUTO_CLEANUP_LOG, ELECTRON_ENV_LOG } from './debug-log-paths';
 import * as crypto from 'crypto';
 import {
   createMenu as createMenuImpl,
@@ -756,7 +757,7 @@ void app.whenReady().then(async () => {
       console.log('[TEST MODE] App ready, starting initialization...');
       try {
         await fs.appendFile(
-          '/var/tmp/electron-env.log',
+          ELECTRON_ENV_LOG,
           `\n=== New Launch ===\nNODE_ENV: ${process.env['NODE_ENV']}\nTEST_DB_PATH: ${process.env['TEST_DB_PATH']}\n`
         );
       } catch (e) {
@@ -1508,7 +1509,7 @@ void app.whenReady().then(async () => {
 
     if (process.env['NODE_ENV'] === 'test') {
       await fs.appendFile(
-        '/var/tmp/auto-cleanup.log',
+        AUTO_CLEANUP_LOG,
         `${new Date().toISOString()} [Init] IPC handlers created\n`
       );
       // Test-only: expose grace-period-ended state as a queryable endpoint.
@@ -1548,7 +1549,7 @@ void app.whenReady().then(async () => {
 
     if (process.env['NODE_ENV'] === 'test') {
       await fs.appendFile(
-        '/var/tmp/auto-cleanup.log',
+        AUTO_CLEANUP_LOG,
         `${new Date().toISOString()} [Init] Default note ensured\n`
       );
     }
@@ -1978,14 +1979,14 @@ void app.whenReady().then(async () => {
       console.log('[Init] Running auto-cleanup for old deleted notes...');
       if (process.env['NODE_ENV'] === 'test') {
         await fs.appendFile(
-          '/var/tmp/auto-cleanup.log',
+          AUTO_CLEANUP_LOG,
           `${new Date().toISOString()} [Init] About to run auto-cleanup\n`
         );
       }
       await ipcHandlers?.runAutoCleanup(30);
       if (process.env['NODE_ENV'] === 'test') {
         await fs.appendFile(
-          '/var/tmp/auto-cleanup.log',
+          AUTO_CLEANUP_LOG,
           `${new Date().toISOString()} [Init] Auto-cleanup completed\n`
         );
       }

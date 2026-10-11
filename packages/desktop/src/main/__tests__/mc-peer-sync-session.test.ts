@@ -24,8 +24,11 @@ const mockAddon: MPCNativeAddon = {
 
 jest.mock('@notecove/mpc-native', () => mockAddon, { virtual: true });
 
-// Import after mock is set up
+// Import after the mock is set up, with the platform pinned to macOS: the module only loads the
+// native addon on darwin, and these tests cover that path on any host.
+import './helpers/pretend-darwin';
 import { MCPeerSyncSession } from '../mpc/mc-peer-sync-session.js';
+import './helpers/restore-platform';
 
 describe('MCPeerSyncSession', () => {
   beforeEach(() => {

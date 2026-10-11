@@ -18,6 +18,7 @@ import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { FilterConfig, SortConfig } from '@notecove/shared';
 import type { SimilarNoteResult } from '../../services/semantic-search';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const SD_ID = 'sd-test';
@@ -137,7 +138,7 @@ let server: FastifyInstance;
 
 beforeEach(async () => {
   process.env['NODE_ENV'] = 'test';
-  const socketPath = `/tmp/test-semantic-${Date.now()}.sock`;
+  const socketPath = testSocketPath(`semantic-${Date.now()}`);
   server = await createCLIServer({ socketPath });
   await server.ready();
 });

@@ -114,6 +114,10 @@ jest.mock('../../../storage/node-fs-adapter', () => {
 });
 
 import { IPCHandlers } from '../../handlers';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 describe('SD Handlers', () => {
   let handlers: IPCHandlers;
@@ -444,11 +448,14 @@ describe('SD Handlers', () => {
       mockFsAccess.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
 
       const mockEvent = {} as any;
-      await invokeHandler('sd:setFolderIcon', mockEvent, '/path/to/sd');
+      await invokeHandler('sd:setFolderIcon', mockEvent, nativePath('/path/to/sd'));
 
       expect(mockExecFile).toHaveBeenCalledWith(
         expect.stringContaining('set-folder-icon'),
-        expect.arrayContaining(['/path/to/sd', expect.stringContaining('sd-folder-icon')]),
+        expect.arrayContaining([
+          nativePath('/path/to/sd'),
+          expect.stringContaining('sd-folder-icon'),
+        ]),
         expect.any(Function)
       );
 
@@ -462,7 +469,7 @@ describe('SD Handlers', () => {
       const mockEvent = {} as any;
       // Should not throw
       await expect(
-        invokeHandler('sd:setFolderIcon', mockEvent, '/path/to/sd')
+        invokeHandler('sd:setFolderIcon', mockEvent, nativePath('/path/to/sd'))
       ).resolves.not.toThrow();
       // execFile should NOT be called for macOS-specific path
       expect(mockExecFile).not.toHaveBeenCalledWith(
@@ -483,7 +490,7 @@ describe('SD Handlers', () => {
 
       const mockEvent = {} as any;
       await expect(
-        invokeHandler('sd:setFolderIcon', mockEvent, '/path/to/sd')
+        invokeHandler('sd:setFolderIcon', mockEvent, nativePath('/path/to/sd'))
       ).resolves.not.toThrow();
       expect(mockExecFile).not.toHaveBeenCalled();
 
@@ -528,13 +535,15 @@ describe('SD Handlers', () => {
       const mockEvent = {} as any;
       mocks.database.createStorageDir.mockResolvedValue(undefined);
 
-      await invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir');
+      await invokeHandler('sd:createNew', mockEvent, 'MyNotes', nativePath('/parent/dir'));
 
-      expect(mockFsMkdir).toHaveBeenCalledWith('/parent/dir/MyNotes', { recursive: false });
+      expect(mockFsMkdir).toHaveBeenCalledWith(nativePath('/parent/dir/MyNotes'), {
+        recursive: false,
+      });
       expect(mocks.database.createStorageDir).toHaveBeenCalledWith(
         expect.any(String),
         'MyNotes',
-        '/parent/dir/MyNotes'
+        nativePath('/parent/dir/MyNotes')
       );
     });
 
@@ -542,7 +551,7 @@ describe('SD Handlers', () => {
       const mockEvent = {} as any;
 
       await expect(
-        invokeHandler('sd:createNew', mockEvent, 'My/Notes', '/parent/dir')
+        invokeHandler('sd:createNew', mockEvent, 'My/Notes', nativePath('/parent/dir'))
       ).rejects.toThrow(/invalid/i);
 
       expect(mockFsMkdir).not.toHaveBeenCalled();
@@ -551,9 +560,9 @@ describe('SD Handlers', () => {
     it('should reject empty names', async () => {
       const mockEvent = {} as any;
 
-      await expect(invokeHandler('sd:createNew', mockEvent, '  ', '/parent/dir')).rejects.toThrow(
-        /invalid/i
-      );
+      await expect(
+        invokeHandler('sd:createNew', mockEvent, '  ', nativePath('/parent/dir'))
+      ).rejects.toThrow(/invalid/i);
 
       expect(mockFsMkdir).not.toHaveBeenCalled();
     });
@@ -564,7 +573,12 @@ describe('SD Handlers', () => {
       mockFsMkdir.mockRejectedValueOnce(err);
 
       // Should succeed by registering the existing directory instead of throwing
-      const result = await invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir');
+      const result = await invokeHandler(
+        'sd:createNew',
+        mockEvent,
+        'MyNotes',
+        nativePath('/parent/dir')
+      );
       expect(result).toBeTruthy();
     });
 
@@ -576,7 +590,7 @@ describe('SD Handlers', () => {
       // Make fs.access resolve for SD_ID check (parentPath is an existing SD)
       mockFsAccess.mockResolvedValueOnce(undefined);
 
-      await invokeHandler('sd:createNew', mockEvent, 'Work', '/existing/sd');
+      await invokeHandler('sd:createNew', mockEvent, 'Work', nativePath('/existing/sd'));
 
       // Should NOT create a subdirectory
       expect(mockFsMkdir).not.toHaveBeenCalled();
@@ -584,7 +598,7 @@ describe('SD Handlers', () => {
       expect(mocks.database.createStorageDir).toHaveBeenCalledWith(
         expect.any(String),
         'Work',
-        '/existing/sd'
+        nativePath('/existing/sd')
       );
     });
 
@@ -595,13 +609,16 @@ describe('SD Handlers', () => {
       // Write SD_ID file so migrateAndGetSdId reads the same EntityId
       const nodeFs = await import('../../../storage/node-fs-adapter');
       const adapter = new nodeFs.NodeFileSystemAdapter();
-      await adapter.writeFile('/existing/sd/SD_ID', new TextEncoder().encode(existingSdUuid));
+      await adapter.writeFile(
+        nativePath('/existing/sd/SD_ID'),
+        new TextEncoder().encode(existingSdUuid)
+      );
 
       mocks.database.getAllStorageDirs.mockResolvedValue([
         {
           id: existingSdUuid,
           name: 'Old Name',
-          path: '/existing/sd',
+          path: nativePath('/existing/sd'),
           created: 1000,
           isActive: true,
         },
@@ -611,7 +628,7 @@ describe('SD Handlers', () => {
       mockFsAccess.mockResolvedValueOnce(undefined);
 
       await expect(
-        invokeHandler('sd:createNew', mockEvent, 'Work', '/existing/sd')
+        invokeHandler('sd:createNew', mockEvent, 'Work', nativePath('/existing/sd'))
       ).rejects.toThrow('This Storage Space is already added');
     });
 
@@ -627,7 +644,7 @@ describe('SD Handlers', () => {
         // Combined path IS an existing SD
         .mockResolvedValueOnce(undefined); // /parent/dir/MyNotes/SD_ID
 
-      await invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir');
+      await invokeHandler('sd:createNew', mockEvent, 'MyNotes', nativePath('/parent/dir'));
 
       // Should NOT create a subdirectory
       expect(mockFsMkdir).not.toHaveBeenCalled();
@@ -635,7 +652,7 @@ describe('SD Handlers', () => {
       expect(mocks.database.createStorageDir).toHaveBeenCalledWith(
         expect.any(String),
         'MyNotes',
-        '/parent/dir/MyNotes'
+        nativePath('/parent/dir/MyNotes')
       );
     });
 
@@ -647,7 +664,7 @@ describe('SD Handlers', () => {
       const nodeFs = await import('../../../storage/node-fs-adapter');
       const adapter = new nodeFs.NodeFileSystemAdapter();
       await adapter.writeFile(
-        '/parent/dir/MyNotes/SD_ID',
+        nativePath('/parent/dir/MyNotes/SD_ID'),
         new TextEncoder().encode(existingSdUuid)
       );
 
@@ -669,7 +686,7 @@ describe('SD Handlers', () => {
         .mockResolvedValueOnce(undefined); // /parent/dir/MyNotes/SD_ID
 
       await expect(
-        invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir')
+        invokeHandler('sd:createNew', mockEvent, 'MyNotes', nativePath('/parent/dir'))
       ).rejects.toThrow('This Storage Space is already added');
     });
 
@@ -683,7 +700,7 @@ describe('SD Handlers', () => {
       const nodeFs = await import('../../../storage/node-fs-adapter');
       const adapter = new nodeFs.NodeFileSystemAdapter();
       await adapter.writeFile(
-        '/parent/dir/MyNotes/SD_ID',
+        nativePath('/parent/dir/MyNotes/SD_ID'),
         new TextEncoder().encode(existingSdUuid)
       );
 
@@ -698,7 +715,7 @@ describe('SD Handlers', () => {
       ]);
 
       await expect(
-        invokeHandler('sd:createNew', mockEvent, 'MyNotes', '/parent/dir')
+        invokeHandler('sd:createNew', mockEvent, 'MyNotes', nativePath('/parent/dir'))
       ).rejects.toThrow('This Storage Space is already added');
     });
   });

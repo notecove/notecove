@@ -25,6 +25,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server.js';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
 import type { CommentThreadCache } from '@notecove/shared';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'test-note-resolve-001';
@@ -131,7 +132,7 @@ describe('PATCH /cli/notes/:noteId/comments/:threadId', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-comment-resolve-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-comment-resolve-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

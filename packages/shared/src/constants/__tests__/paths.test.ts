@@ -41,7 +41,7 @@ describe('Path Constants', () => {
       });
 
       const dir = getInstanceRegistryDir();
-      expect(dir).toContain('Library/Application Support/Notecove/instances');
+      expect(dir).toContain(path.join('Library', 'Application Support', 'Notecove', 'instances'));
       expect(dir).toContain(os.homedir());
     });
 
@@ -111,7 +111,7 @@ describe('Path Constants', () => {
       });
 
       const dir = getSocketDir();
-      expect(dir).toContain('Library/Application Support/Notecove/sockets');
+      expect(dir).toContain(path.join('Library', 'Application Support', 'Notecove', 'sockets'));
       expect(dir).toContain(os.homedir());
     });
 
@@ -135,7 +135,7 @@ describe('Path Constants', () => {
       process.env.XDG_RUNTIME_DIR = '/run/user/1000';
 
       const dir = getSocketDir();
-      expect(dir).toBe('/run/user/1000/notecove');
+      expect(dir).toBe(path.join('/run/user/1000', 'notecove'));
     });
 
     it('should return fallback path for Linux when XDG_RUNTIME_DIR not available', () => {

@@ -191,6 +191,10 @@ import { ipcMain } from 'electron';
 import * as fs from 'fs/promises';
 import { IPCHandlers } from '../handlers/index';
 import type { Database, ImageCache, EntityId } from '@notecove/shared';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 // Mock types
 interface MockDatabaseAdapter {
@@ -658,7 +662,7 @@ describe('IPCHandlers - Image Operations', () => {
       const handler = registeredHandlers.get('image:getPath');
       const result = (await handler!({} as unknown, sdId, imageId)) as string;
 
-      expect(result).toBe(`/test/sd/media/${imageId}.png`);
+      expect(result).toBe(nativePath(`/test/sd/media/${imageId}.png`));
     });
 
     it('should return null if image not found', async () => {
@@ -698,7 +702,7 @@ describe('IPCHandlers - Image Operations', () => {
       const handler = registeredHandlers.get('image:delete');
       await handler!({} as unknown, sdId, imageId);
 
-      expect(fsPromises.unlink).toHaveBeenCalledWith(`/test/sd/media/${imageId}.png`);
+      expect(fsPromises.unlink).toHaveBeenCalledWith(nativePath(`/test/sd/media/${imageId}.png`));
       expect(mockDatabase.deleteImage).toHaveBeenCalledWith(imageId);
     });
 

@@ -21,8 +21,7 @@ jest.mock('../../sync-note-indexes.js', () => ({
 import { assertMutatingEndpointInRegistry } from '../cli-server';
 import { CLI_MUTATING_ENDPOINTS } from '../cli-endpoint-registry';
 import { createCLIServer } from '../cli-server';
-import { join } from 'path';
-import { tmpdir } from 'os';
+import { testSocketPath } from './test-socket-path';
 
 describe('CLI mutating endpoint registration enforcement', () => {
   describe('assertMutatingEndpointInRegistry', () => {
@@ -56,7 +55,7 @@ describe('CLI mutating endpoint registration enforcement', () => {
     let fastify: Awaited<ReturnType<typeof createCLIServer>>;
 
     beforeAll(async () => {
-      const socketPath = join(tmpdir(), `test-cli-reg-${Date.now()}.sock`);
+      const socketPath = testSocketPath(`cli-reg-${Date.now()}`);
       fastify = await createCLIServer({ socketPath });
       await fastify.ready();
     });

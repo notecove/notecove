@@ -147,7 +147,8 @@ async function buildTree(
 
         const file: ScannedFile = {
           absolutePath: entryPath,
-          relativePath: fileRelativePath,
+          // Forward slashes on every platform: this is the key markdown link targets resolve against
+          relativePath: fileRelativePath.split(path.sep).join('/'),
           name: fileName,
           parentPath: relativePath,
           size: stats.size,

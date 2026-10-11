@@ -21,6 +21,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { StorageDirCache } from '@notecove/shared';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -66,7 +67,7 @@ describe('SD management endpoints', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-sd-mgmt-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`sd-mgmt-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

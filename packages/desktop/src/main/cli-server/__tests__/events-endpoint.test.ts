@@ -28,6 +28,7 @@ import type { HandlerContext } from '../../ipc/handlers/types';
 import type { NotecoveEvent } from '../../events/event-types';
 import type { FastifyInstance } from 'fastify';
 import fs from 'fs';
+import { testSocketPath } from './test-socket-path';
 
 // test-secret is the standard test token — projects/notes/sdAdmin but NO events permission
 const AUTH_HEADER = 'Bearer test-secret';
@@ -170,7 +171,7 @@ describe('GET /cli/events — SSE endpoint', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    socketPath = `/tmp/test-events-ep-${Date.now()}.sock`;
+    socketPath = testSocketPath(`events-ep-${Date.now()}`);
     // createCLIServer both creates AND starts listening on the socket
     server = await createCLIServer({ socketPath });
   });

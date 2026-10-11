@@ -258,7 +258,7 @@ describe('File Scanner', () => {
           absolutePath: '/docs/guides/setup.md',
           relativePath: 'docs/guides/setup.md',
           name: 'setup',
-          parentPath: 'docs/guides',
+          parentPath: path.join('docs', 'guides'),
           size: 0,
           modifiedAt: 0,
         },
@@ -266,7 +266,7 @@ describe('File Scanner', () => {
 
       const folders = getUniqueFolderPaths(files);
 
-      expect(folders).toEqual(['docs', 'docs/guides']);
+      expect(folders).toEqual(['docs', path.join('docs', 'guides')]);
     });
 
     it('sorts by depth then alphabetically', () => {
@@ -275,7 +275,7 @@ describe('File Scanner', () => {
           absolutePath: '/b/deep/file.md',
           relativePath: 'b/deep/file.md',
           name: 'file',
-          parentPath: 'b/deep',
+          parentPath: path.join('b', 'deep'),
           size: 0,
           modifiedAt: 0,
         },
@@ -291,7 +291,7 @@ describe('File Scanner', () => {
           absolutePath: '/c/deeper/nest/file.md',
           relativePath: 'c/deeper/nest/file.md',
           name: 'file',
-          parentPath: 'c/deeper/nest',
+          parentPath: path.join('c', 'deeper', 'nest'),
           size: 0,
           modifiedAt: 0,
         },
@@ -300,7 +300,14 @@ describe('File Scanner', () => {
       const folders = getUniqueFolderPaths(files);
 
       // Depth 1 first (a, b, c), then depth 2 (b/deep, c/deeper), then depth 3
-      expect(folders).toEqual(['a', 'b', 'c', 'b/deep', 'c/deeper', 'c/deeper/nest']);
+      expect(folders).toEqual([
+        'a',
+        'b',
+        'c',
+        path.join('b', 'deep'),
+        path.join('c', 'deeper'),
+        path.join('c', 'deeper', 'nest'),
+      ]);
     });
   });
 });

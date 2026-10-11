@@ -6,6 +6,7 @@ import { EventEmitter } from 'events';
 import { spawnSync } from 'child_process';
 import { InstanceRegistry } from '../instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
+import { itUnixOnly, itWindowsOnly } from './helpers/platform-it';
 
 // Mock the paths module before importing it
 let testDir: string;
@@ -309,7 +310,7 @@ describe('InstanceRegistry', () => {
       expect(await exists(socketPath)).toBe(false);
     });
 
-    it('cleanupStale removes the socket of a dead registered instance', async () => {
+    itUnixOnly('cleanupStale removes the socket of a dead registered instance', async () => {
       const socketPath = path.join(socketDir, 'dead.sock');
       leaveDeadSocket(socketPath);
       expect(await exists(socketPath)).toBe(true);
@@ -323,7 +324,7 @@ describe('InstanceRegistry', () => {
       expect(await exists(socketPath)).toBe(false);
     });
 
-    it('cleanupStale removes orphan sockets nobody is listening on', async () => {
+    itUnixOnly('cleanupStale removes orphan sockets nobody is listening on', async () => {
       const orphan = path.join(socketDir, 'orphan.sock');
       leaveDeadSocket(orphan);
       expect(await exists(orphan)).toBe(true);
@@ -333,7 +334,7 @@ describe('InstanceRegistry', () => {
       expect(await exists(orphan)).toBe(false);
     });
 
-    it('cleanupStale keeps a socket that is accepting connections', async () => {
+    itUnixOnly('cleanupStale keeps a socket that is accepting connections', async () => {
       const live = path.join(socketDir, 'live.sock');
       await listen(live);
 
@@ -378,6 +379,45 @@ describe('InstanceRegistry', () => {
       await InstanceRegistry.cleanupStale();
 
       expect(await exists(other)).toBe(true);
+    });
+
+    // Windows has no socket files: the instance listens on a named pipe, so cleanup only has the
+    // registry entry to deal with and must never try to unlink the pipe path.
+    describe('named pipes (Windows)', () => {
+      const pipePath = (name: string): string => `\\\\.\\pipe\\notecove-test-${name}-${Date.now()}`;
+
+      itWindowsOnly('cleanupStale removes the registry entry of a dead instance', async () => {
+        const instanceFile = getInstanceFilePath('dead-pipe-instance');
+        await fs.writeFile(
+          instanceFile,
+          JSON.stringify(deadInfo('dead-pipe-instance', pipePath('dead')))
+        );
+
+        await InstanceRegistry.cleanupStale();
+
+        expect(await exists(instanceFile)).toBe(false);
+      });
+
+      itWindowsOnly('cleanupStale keeps the registry entry of a live instance', async () => {
+        const registry = new InstanceRegistry('live-pipe-instance', 'profile-1', 'Profile 1');
+        await registry.register(pipePath('live'));
+
+        await InstanceRegistry.cleanupStale();
+
+        expect(await exists(getInstanceFilePath('live-pipe-instance'))).toBe(true);
+      });
+
+      itWindowsOnly(
+        'unregister removes the registry entry and does not touch the pipe',
+        async () => {
+          const registry = new InstanceRegistry('pipe-instance', 'profile-1', 'Profile 1');
+          await registry.register(pipePath('unregister'));
+
+          await registry.unregister();
+
+          expect(await exists(getInstanceFilePath('pipe-instance'))).toBe(false);
+        }
+      );
     });
 
     it('cleanupStale does not throw when the socket directory is missing', async () => {

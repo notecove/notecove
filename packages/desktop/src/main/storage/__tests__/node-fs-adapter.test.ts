@@ -228,7 +228,7 @@ describe('NodeFileSystemAdapter', () => {
     it('should handle absolute paths', () => {
       const result = adapter.joinPath('/root', 'dir', 'file.txt');
 
-      expect(result).toBe('/root/dir/file.txt');
+      expect(result).toBe(join('/root', 'dir', 'file.txt'));
     });
   });
 

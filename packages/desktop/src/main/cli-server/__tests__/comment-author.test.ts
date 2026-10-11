@@ -27,6 +27,7 @@ jest.mock('../../sync-note-indexes.js', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server.js';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'test-note-author-001';
@@ -161,7 +162,7 @@ describe('comment author identity', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-comment-author-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`comment-author-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

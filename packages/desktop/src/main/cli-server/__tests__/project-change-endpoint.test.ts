@@ -16,6 +16,7 @@ jest.mock('electron', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -78,7 +79,7 @@ describe('PATCH /cli/projects/:slugPrefix — project change', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-project-change-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`project-change-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

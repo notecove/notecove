@@ -22,6 +22,7 @@ import type { HandlerContext } from '../../ipc/handlers/types';
 import type { NotecoveEvent } from '../../events/event-types';
 import type { FastifyInstance } from 'fastify';
 import fs from 'fs';
+import { testSocketPath } from './test-socket-path';
 
 const EVENTS_AUTH_HEADER = 'Bearer events-test-secret';
 
@@ -160,7 +161,7 @@ describe('GET /cli/events?detail=', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    socketPath = `/tmp/test-events-detail-${Date.now()}.sock`;
+    socketPath = testSocketPath(`events-detail-${Date.now()}`);
     server = await createCLIServer({ socketPath });
   });
 

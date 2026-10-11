@@ -22,6 +22,7 @@ jest.mock('../../sync-note-indexes.js', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const SD_ID = 'sd-1';
@@ -69,7 +70,7 @@ describe('GET /cli/notes — default field selection', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-list-default-fields-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-list-default-fields-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

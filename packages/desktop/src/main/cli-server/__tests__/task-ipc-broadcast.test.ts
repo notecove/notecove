@@ -37,6 +37,7 @@ jest.mock('../../sync-note-indexes.js', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -165,7 +166,7 @@ describe('CLI task mutation IPC broadcast coverage', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-task-ipc-broadcast-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`task-ipc-broadcast-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

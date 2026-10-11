@@ -21,6 +21,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { BacklinkItem } from '@notecove/shared';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const TASK_ID = 'task-inbound-links-test-abc123';
@@ -106,7 +107,7 @@ describe('GET /cli/tasks/:taskId/inbound-links', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-task-inbound-links-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`task-inbound-links-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

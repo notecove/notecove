@@ -22,6 +22,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { HeadingInfo } from '@notecove/shared';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'note-headings-test-abc123';
@@ -79,7 +80,7 @@ describe('GET /cli/notes/:noteId/headings', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-headings-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-headings-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

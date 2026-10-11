@@ -4,6 +4,7 @@
  */
 
 import { test, expect } from './fixtures';
+import { AUTO_CLEANUP_LOG } from '../src/main/debug-log-paths';
 import type { Page } from './fixtures';
 import path from 'path';
 import fs from 'fs/promises';
@@ -304,7 +305,7 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     // Check auto-cleanup log
     try {
       const fs = await import('fs/promises');
-      const logContent = await fs.readFile('/var/tmp/auto-cleanup.log', 'utf-8');
+      const logContent = await fs.readFile(AUTO_CLEANUP_LOG, 'utf-8');
       console.log('[Test] Auto-cleanup log:', logContent || '(empty)');
     } catch {
       console.log('[Test] Auto-cleanup log: (file not found)');
@@ -373,7 +374,7 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     );
 
     // Clear log file before restart
-    await fs.writeFile('/var/tmp/auto-cleanup.log', '');
+    await fs.writeFile(AUTO_CLEANUP_LOG, '');
 
     // Restart to trigger auto-cleanup
     await electronApp.close();
@@ -390,7 +391,7 @@ test.describe('Auto-cleanup of Recently Deleted notes', () => {
     await window2.waitForSelector('[data-testid="notes-list"]', { timeout: 15000 });
 
     // Check that cleanup was logged to file
-    const logContent = await fs.readFile('/var/tmp/auto-cleanup.log', 'utf-8');
+    const logContent = await fs.readFile(AUTO_CLEANUP_LOG, 'utf-8');
     expect(logContent).toContain('auto-cleanup');
     expect(logContent).toContain('Permanently deleting note');
 

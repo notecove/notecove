@@ -27,6 +27,7 @@ import { markdownToProsemirror, prosemirrorJsonToYXmlFragment } from '@notecove/
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const TASK_ID = 'test-task-mwc123';
@@ -149,7 +150,7 @@ describe('GET /cli/tasks/:taskId?format=markdown-with-comments', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-task-mwc-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`task-mwc-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

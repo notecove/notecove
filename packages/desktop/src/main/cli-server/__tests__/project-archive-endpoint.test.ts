@@ -15,6 +15,7 @@ jest.mock('electron', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -83,7 +84,7 @@ describe('DELETE /cli/projects/:slugPrefix — archive', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-project-archive-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`project-archive-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });
@@ -151,7 +152,7 @@ describe('POST /cli/projects/:slugPrefix/restore', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-project-restore-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`project-restore-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

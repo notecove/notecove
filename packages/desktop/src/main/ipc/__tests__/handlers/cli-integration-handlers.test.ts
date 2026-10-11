@@ -96,11 +96,25 @@ jest.mock('os', () => ({
 }));
 
 import { IPCHandlers } from '../../handlers';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 describe('CLI Integration Handlers (macOS/Linux — wrapper script path)', () => {
   let handlers: IPCHandlers;
   let mocks: AllMocks;
   const mockEvent = createMockEvent();
+
+  // These tests cover the macOS/Linux wrapper-script path, so pin the platform: the handler
+  // branches on process.platform at call time and would take the Windows path on a Windows host.
+  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  beforeAll(() => {
+    Object.defineProperty(process, 'platform', { ...realPlatform, value: 'darwin' });
+  });
+  afterAll(() => {
+    Object.defineProperty(process, 'platform', realPlatform);
+  });
 
   beforeEach(async () => {
     resetUuidCounter();
@@ -141,7 +155,7 @@ describe('CLI Integration Handlers (macOS/Linux — wrapper script path)', () =>
 
     it('returns installPath pointing to ~/.local/bin/notecove', async () => {
       const result = await invokeHandler<any>('cli:getStatus', mockEvent);
-      expect(result.installPath).toBe('/home/testuser/.local/bin/notecove');
+      expect(result.installPath).toBe(nativePath('/home/testuser/.local/bin/notecove'));
     });
 
     it('returns localBinInPath from isLocalBinInPath', async () => {
@@ -165,7 +179,7 @@ describe('CLI Integration Handlers (macOS/Linux — wrapper script path)', () =>
     it('calls installWrapper with the wrapper path and bundled script path', async () => {
       await invokeHandler<any>('cli:install', mockEvent);
       expect(mockInstallWrapper).toHaveBeenCalledWith(
-        '/home/testuser/.local/bin/notecove',
+        nativePath('/home/testuser/.local/bin/notecove'),
         expect.stringContaining('notecove') // bundled script path contains 'notecove'
       );
     });
@@ -187,7 +201,9 @@ describe('CLI Integration Handlers (macOS/Linux — wrapper script path)', () =>
   describe('cli:uninstall', () => {
     it('calls uninstallWrapper with the wrapper path', async () => {
       await invokeHandler<any>('cli:uninstall', mockEvent);
-      expect(mockUninstallWrapper).toHaveBeenCalledWith('/home/testuser/.local/bin/notecove');
+      expect(mockUninstallWrapper).toHaveBeenCalledWith(
+        nativePath('/home/testuser/.local/bin/notecove')
+      );
     });
 
     it('returns success=true on success', async () => {

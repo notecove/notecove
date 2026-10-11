@@ -158,7 +158,7 @@ describe('writeSyncManifest', () => {
   it('writes the file to {sdPath}/diagnostics/desktop.{timestamp}.manifest.json', async () => {
     const filePath = await writeSyncManifest(mockDatabase, 'test-sd-id', testDir);
 
-    expect(filePath).toMatch(/diagnostics\/desktop\.\d+\.manifest\.json$/);
+    expect(filePath).toMatch(/diagnostics[\\/]desktop\.\d+\.manifest\.json$/);
     expect(filePath.startsWith(testDir)).toBe(true);
   });
 

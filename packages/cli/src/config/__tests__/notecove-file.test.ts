@@ -9,6 +9,7 @@ import {
   resetExplicitConfigPath,
 } from '../notecove-file';
 import type { NotecoveConfigFile } from '../types';
+import { itUnixOnly, itWindowsOnly } from '../../__tests__/helpers/platform-it';
 
 function makeConfigFile(overrides?: Partial<NotecoveConfigFile>): NotecoveConfigFile {
   return {
@@ -86,7 +87,7 @@ describe('notecove-file', () => {
       expect(parsed).toEqual(config);
     });
 
-    it('should write config file with owner-only permissions (0600)', () => {
+    itUnixOnly('should write config file with owner-only permissions (0600)', () => {
       const config = makeConfigFile();
 
       const configPath = writeNotecoveConfig(tempDir, config);
@@ -94,6 +95,17 @@ describe('notecove-file', () => {
       const stats = fs.statSync(configPath);
       const mode = stats.mode & 0o777;
       expect(mode).toBe(0o600);
+    });
+
+    // Windows ignores POSIX mode bits, so 0600 cannot be asserted there: the file is protected by
+    // the ACL it inherits from its directory instead. Here we only check it is written intact.
+    itWindowsOnly('should write the config file as a regular, readable file', () => {
+      const config = makeConfigFile();
+
+      const configPath = writeNotecoveConfig(tempDir, config);
+
+      expect(fs.statSync(configPath).isFile()).toBe(true);
+      expect(JSON.parse(fs.readFileSync(configPath, 'utf-8'))).toEqual(config);
     });
 
     it('should write pretty-printed JSON', () => {
@@ -254,6 +266,8 @@ describe('notecove-file', () => {
         expect(result?.path).toBe(path.join(homeDir, '.notecove'));
       } finally {
         // Clean up home temp dir
+        // Windows cannot remove the current working directory
+        process.chdir(originalCwd);
         fs.rmSync(homeDir, { recursive: true, force: true });
       }
     });
@@ -325,6 +339,8 @@ describe('notecove-file', () => {
           const result = findNotecoveConfig();
           expect(result?.path).toBe(configPath);
         } finally {
+          // Windows cannot remove the current working directory
+          process.chdir(originalCwd);
           fs.rmSync(otherDir, { recursive: true, force: true });
         }
       });
@@ -341,6 +357,8 @@ describe('notecove-file', () => {
           const result = findNotecoveConfig();
           expect(result?.path).toBe(configPath);
         } finally {
+          // Windows cannot remove the current working directory
+          process.chdir(originalCwd);
           fs.rmSync(otherDir, { recursive: true, force: true });
         }
       });
@@ -417,6 +435,8 @@ describe('notecove-file', () => {
         expect(result?.config.profileId).toBe('explicit-profile');
         expect(result?.path).toBe(explicitPath);
       } finally {
+        // Windows cannot remove the current working directory
+        process.chdir(originalCwd);
         fs.rmSync(otherDir, { recursive: true, force: true });
       }
     });
@@ -440,6 +460,8 @@ describe('notecove-file', () => {
 
         expect(result?.config.profileId).toBe('explicit-profile');
       } finally {
+        // Windows cannot remove the current working directory
+        process.chdir(originalCwd);
         fs.rmSync(otherDir, { recursive: true, force: true });
       }
     });

@@ -111,7 +111,7 @@ describe('ConfigManager', () => {
 
     it('should return default path if not set', async () => {
       const dbPath = await configManager.getDatabasePath();
-      expect(dbPath).toBe('/mock/userData/notecove.db');
+      expect(dbPath).toBe(join('/mock/userData', 'notecove.db'));
     });
   });
 

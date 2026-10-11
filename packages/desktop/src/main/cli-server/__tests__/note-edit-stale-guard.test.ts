@@ -35,6 +35,7 @@ import {
 } from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'stale-guard-note-abc123';
@@ -46,7 +47,7 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
     sdPath = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-stale-guard-'));
-    server = await createCLIServer({ socketPath: `/tmp/test-stale-guard-${Date.now()}.sock` });
+    server = await createCLIServer({ socketPath: testSocketPath(`stale-guard-${Date.now()}`) });
     await server.ready();
   });
 

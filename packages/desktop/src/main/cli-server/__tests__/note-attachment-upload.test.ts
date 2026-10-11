@@ -28,6 +28,7 @@ import { createCLIServer, setCLIServerContext, computeBodyLimitBytes } from '../
 import { getShardedPath } from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'test-note-attach-ul';
@@ -98,7 +99,7 @@ describe('POST /cli/notes/:noteId/attachments', () => {
     sdPath = join(testDir, 'sd');
     await mkdir(sdPath, { recursive: true });
 
-    const socketPath = `/tmp/test-note-attach-ul-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-attach-ul-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });
@@ -318,7 +319,7 @@ describe('CLI server attachment body size limit (bodyLimit)', () => {
   });
 
   it('sizes the Fastify bodyLimit from the configured maxMB', async () => {
-    const socketPath = `/tmp/test-attach-bl-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`attach-bl-${Date.now()}`);
     const server = await createCLIServer({ socketPath, maxFileSizeMB: 10 });
     try {
       expect(server.initialConfig.bodyLimit).toBe(computeBodyLimitBytes(10));
@@ -328,7 +329,7 @@ describe('CLI server attachment body size limit (bodyLimit)', () => {
   });
 
   it('accepts an upload larger than the old 1 MiB Fastify default', async () => {
-    const socketPath = `/tmp/test-attach-bl2-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`attach-bl2-${Date.now()}`);
     const server = await createCLIServer({ socketPath, maxFileSizeMB: 50 });
     await server.ready();
     try {

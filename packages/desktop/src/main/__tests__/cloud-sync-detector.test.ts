@@ -6,6 +6,7 @@
  * All system calls are injected via deps for testability.
  */
 
+import { join } from 'path';
 import { detectCloudSync } from '../cloud-sync-detector';
 import type { CloudSyncDetectorDeps } from '../cloud-sync-detector';
 
@@ -170,6 +171,27 @@ describe('detectCloudSync', () => {
       const result = await detectCloudSync(sdPath, makeDeps());
       expect(result).not.toBeNull();
       expect(result!.provider).toBe('onedrive');
+    });
+  });
+
+  describe('host-native path separators', () => {
+    // On Windows, SD paths arrive as C:\Users\...\OneDrive\... — build them the way the OS does.
+    it('detects OneDrive when the SD path uses the host separator', async () => {
+      const result = await detectCloudSync(
+        join(HOME, 'OneDrive - Contoso', 'NoteCove'),
+        makeDeps()
+      );
+      expect(result?.provider).toBe('onedrive');
+    });
+
+    it('detects Dropbox when the SD path uses the host separator', async () => {
+      const result = await detectCloudSync(join(HOME, 'Dropbox', 'NoteCove'), makeDeps());
+      expect(result?.provider).toBe('dropbox');
+    });
+
+    it('does not match a sibling folder that merely shares a prefix', async () => {
+      const result = await detectCloudSync(join(HOME, 'Dropbox-old', 'NoteCove'), makeDeps());
+      expect(result).toBeNull();
     });
   });
 

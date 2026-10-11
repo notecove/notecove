@@ -5,10 +5,19 @@
  * including the My Drive subdirectory for both old and modern GDrive clients.
  */
 
-import { getCloudStoragePaths } from '../profile-picker/cloud-storage-paths';
+import { getCloudStoragePaths as getNativeCloudStoragePaths } from '../profile-picker/cloud-storage-paths';
 import type { CloudStoragePathsDeps } from '../profile-picker/cloud-storage-paths';
 
 const HOME = '/Users/testuser';
+
+// The module joins paths with the host's separator while these tests simulate macOS with POSIX
+// fixtures, so compare everything as forward-slash paths.
+const posix = (p: string): string => p.replace(/\\/g, '/');
+
+async function getCloudStoragePaths(deps: CloudStoragePathsDeps): Promise<Record<string, string>> {
+  const paths = await getNativeCloudStoragePaths(deps);
+  return Object.fromEntries(Object.entries(paths).map(([k, v]) => [k, posix(v)]));
+}
 
 function makeStats(isDir: boolean) {
   return { isDirectory: () => isDir } as import('fs').Stats;
@@ -19,16 +28,16 @@ function makeDeps(
   platform: string = 'darwin',
   cloudStorageDirEntries: string[] = []
 ): CloudStoragePathsDeps {
-  const existingSet = new Set(existingDirs);
+  const existingSet = new Set(existingDirs.map(posix));
   return {
     homedir: () => HOME,
     platform: () => platform,
     stat: jest.fn().mockImplementation((p: string) => {
-      if (existingSet.has(p)) return Promise.resolve(makeStats(true));
+      if (existingSet.has(posix(p))) return Promise.resolve(makeStats(true));
       return Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
     }),
     readdir: jest.fn().mockImplementation((p: string) => {
-      if (p === `${HOME}/Library/CloudStorage`) {
+      if (posix(p) === `${HOME}/Library/CloudStorage`) {
         return Promise.resolve(cloudStorageDirEntries);
       }
       return Promise.resolve([]);

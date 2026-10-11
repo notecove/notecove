@@ -39,6 +39,7 @@ import {
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -159,7 +160,7 @@ describe('CLI task CRDT invariant', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-crdt-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`crdt-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });
@@ -395,7 +396,7 @@ describe('PUT /cli/tasks/:taskId/content — tag index sync', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-crdt-content-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`crdt-content-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
     (syncNoteIndexes as jest.Mock).mockClear();
@@ -560,7 +561,7 @@ describe('POST /cli/tasks — SQL cache update', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-task-create-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`task-create-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
     (syncNoteIndexes as jest.Mock).mockClear();
@@ -639,7 +640,7 @@ describe('PUT /cli/tasks/:taskId/content — SQL cache update', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-content-sql-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`content-sql-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
     (syncNoteIndexes as jest.Mock).mockClear();
@@ -679,7 +680,7 @@ describe('PUT /cli/tasks/:taskId/content — CRDT markdown format', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-task-content-markdown-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`task-content-markdown-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });
@@ -786,7 +787,7 @@ describe('GET /cli/tasks/:taskId — CRDT loading behaviour', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-get-crdt-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`get-crdt-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

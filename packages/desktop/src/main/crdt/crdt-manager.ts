@@ -26,12 +26,13 @@ import { appendFileSync } from 'fs';
 import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
 import { dialog } from 'electron';
 import { mainLogger } from '../logger';
+import { CRDT_DEBUG_LOG } from '../debug-log-paths';
 
 // Debug logging to file for E2E testing
 function debugLog(message: string): void {
   if (process.env['NODE_ENV'] === 'test') {
     try {
-      appendFileSync('/tmp/crdt-debug.log', `${new Date().toISOString()} ${message}\n`);
+      appendFileSync(CRDT_DEBUG_LOG, `${new Date().toISOString()} ${message}\n`);
     } catch {
       // Ignore errors
     }

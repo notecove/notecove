@@ -27,6 +27,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server.js';
 import { markdownToProsemirror, prosemirrorJsonToYXmlFragment, NoteDoc } from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'test-note-comments-mark';
@@ -99,7 +100,7 @@ describe('POST /cli/notes/:noteId/comments — content mark', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-comments-mark-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-comments-mark-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

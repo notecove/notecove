@@ -51,6 +51,10 @@ import {
   checkOrInstallRemoteCli,
 } from '../serve-remote-cli';
 import { CLI_VERSION } from '../../version';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -113,15 +117,19 @@ describe('CLI_VERSION', () => {
 
 describe('findLocalBundlePath', () => {
   it('finds bundle in same directory (production mode: dist-bundle/)', () => {
-    (existsSync as jest.Mock).mockImplementation((p: string) => p === '/fake/dist-bundle/cli.cjs');
+    (existsSync as jest.Mock).mockImplementation(
+      (p: string) => p === nodePath.resolve('/fake/dist-bundle/cli.cjs')
+    );
     const result = findLocalBundlePath('/fake/dist-bundle');
-    expect(result).toBe('/fake/dist-bundle/cli.cjs');
+    expect(result).toBe(nodePath.resolve('/fake/dist-bundle/cli.cjs'));
   });
 
   it('finds bundle two levels up from searchDir (dev mode: dist/commands/)', () => {
-    (existsSync as jest.Mock).mockImplementation((p: string) => p === '/fake/dist-bundle/cli.cjs');
+    (existsSync as jest.Mock).mockImplementation(
+      (p: string) => p === nodePath.resolve('/fake/dist-bundle/cli.cjs')
+    );
     const result = findLocalBundlePath('/fake/dist/commands');
-    expect(result).toBe('/fake/dist-bundle/cli.cjs');
+    expect(result).toBe(nodePath.resolve('/fake/dist-bundle/cli.cjs'));
   });
 
   it('throws a descriptive error if bundle not found in any candidate', () => {
@@ -360,9 +368,9 @@ describe('installRemoteCli', () => {
     const scpCalls = mockSpawn.mock.calls.filter((c: unknown[]) => c[0] === 'scp');
     expect(scpCalls).toHaveLength(2);
     // cli.cjs copy
-    expect(scpCalls[0][1]).toContain('/local/dist-bundle/cli.cjs');
+    expect(scpCalls[0][1]).toContain(nativePath('/local/dist-bundle/cli.cjs'));
     // notecove wrapper copy
-    expect(scpCalls[1][1]).toContain('/local/dist-bundle/notecove');
+    expect(scpCalls[1][1]).toContain(nativePath('/local/dist-bundle/notecove'));
   });
 
   it('sets executable bit and creates symlink at ~/.local/bin/notecove', async () => {

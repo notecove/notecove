@@ -16,6 +16,7 @@ import * as Y from 'yjs';
 import * as fs from 'fs/promises';
 import { appendFileSync } from 'fs';
 import * as path from 'path';
+import { AUTO_CLEANUP_LOG, CRDT_DEBUG_LOG } from '../../debug-log-paths';
 import type { HandlerContext } from './types';
 import {
   generateBase32Id,
@@ -93,7 +94,7 @@ function handleLoadNote(ctx: HandlerContext) {
     console.log(`[IPC Handler] handleLoadNote called for note ${noteId}`);
     if (process.env['NODE_ENV'] === 'test') {
       appendFileSync(
-        '/tmp/crdt-debug.log',
+        CRDT_DEBUG_LOG,
         `${new Date().toISOString()} [IPC Handler] handleLoadNote called for note ${noteId}\n`
       );
     }
@@ -160,7 +161,7 @@ function handleLoadNote(ctx: HandlerContext) {
     );
     if (process.env['NODE_ENV'] === 'test') {
       appendFileSync(
-        '/tmp/crdt-debug.log',
+        CRDT_DEBUG_LOG,
         `${new Date().toISOString()} [IPC Handler] About to call crdtManager.loadNote for ${noteId}, sdId: ${sdId}\n`
       );
     }
@@ -662,11 +663,9 @@ async function permanentlyDeleteNote(
   const logMsg = (msg: string) => {
     console.log(msg);
     if (process.env['NODE_ENV'] === 'test') {
-      void fs
-        .appendFile('/var/tmp/auto-cleanup.log', `${new Date().toISOString()} ${msg}\n`)
-        .catch(() => {
-          // Ignore logging errors
-        });
+      void fs.appendFile(AUTO_CLEANUP_LOG, `${new Date().toISOString()} ${msg}\n`).catch(() => {
+        // Ignore logging errors
+      });
     }
   };
 
@@ -794,11 +793,9 @@ export async function runAutoCleanup(ctx: HandlerContext, thresholdDays = 30): P
   const logMsg = (msg: string) => {
     console.log(msg);
     if (process.env['NODE_ENV'] === 'test') {
-      void fs
-        .appendFile('/var/tmp/auto-cleanup.log', `${new Date().toISOString()} ${msg}\n`)
-        .catch(() => {
-          // Ignore logging errors
-        });
+      void fs.appendFile(AUTO_CLEANUP_LOG, `${new Date().toISOString()} ${msg}\n`).catch(() => {
+        // Ignore logging errors
+      });
     }
   };
 

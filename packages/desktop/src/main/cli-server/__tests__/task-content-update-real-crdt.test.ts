@@ -38,6 +38,7 @@ import {
 } from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -170,7 +171,7 @@ describe('PUT /cli/tasks/:taskId/content — real CRDT round-trip (disk persiste
 
     // Set up CLI server with real context
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-task-content-rt-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`task-content-rt-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
     setCLIServerContext(ctx);

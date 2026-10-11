@@ -29,13 +29,16 @@ jest.mock('electron', () => ({
   app: { on: (...args: unknown[]) => appOn(...args) },
 }));
 
-// Imported after the mocks are registered.
+// Imported after the mocks are registered, with the platform pinned to macOS: the module decides
+// at load time whether the native addon applies, and these tests cover the macOS path on any host.
+import './helpers/pretend-darwin';
 import {
   switchToTabPosition,
   isTabSwitchAvailable,
   refreshAllTabHints,
   initTabHints,
 } from '../tabs/tab-switcher.js';
+import './helpers/restore-platform';
 
 const HANDLE = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]);
 

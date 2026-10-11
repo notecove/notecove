@@ -30,6 +30,7 @@ import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server.js';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'test-note-validate01';
@@ -116,7 +117,7 @@ describe('attachment content validation via CLI write paths', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-validate-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-validate-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

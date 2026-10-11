@@ -19,6 +19,7 @@ jest.mock('electron', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'note-abc123';
@@ -115,7 +116,7 @@ describe('POST /cli/open — type checking', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-open-endpoint-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`open-endpoint-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

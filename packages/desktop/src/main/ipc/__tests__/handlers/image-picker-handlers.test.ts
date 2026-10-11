@@ -117,6 +117,10 @@ jest.mock('../../../database/oembed-repository', () => ({
 }));
 
 import { IPCHandlers } from '../../handlers';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 describe('Image Picker Handlers', () => {
   let handlers: IPCHandlers;
@@ -236,7 +240,7 @@ describe('Image Picker Handlers', () => {
 
       await invokeHandler('image:copyToClipboard', mockEvent, 'sd-1', 'img-1');
 
-      expect(mockCreateFromPath).toHaveBeenCalledWith('/mock/sd/media/img-1.png');
+      expect(mockCreateFromPath).toHaveBeenCalledWith(nativePath('/mock/sd/media/img-1.png'));
       expect(mockClipboardWrite).toHaveBeenCalledTimes(1);
       const [clipboardItems] = mockClipboardWrite.mock.calls[0] as [
         { items: Record<string, unknown> }[],
@@ -272,7 +276,7 @@ describe('Image Picker Handlers', () => {
 
       expect(result).toBe('/home/user/photo.png');
       expect(mockFsCopyFile).toHaveBeenCalledWith(
-        '/mock/sd/media/img-1.png',
+        nativePath('/mock/sd/media/img-1.png'),
         '/home/user/photo.png'
       );
     });
@@ -294,7 +298,7 @@ describe('Image Picker Handlers', () => {
 
       await invokeHandler('image:openExternal', mockEvent, 'sd-1', 'img-1');
 
-      expect(mockOpenPath).toHaveBeenCalledWith('/mock/sd/media/img-1.png');
+      expect(mockOpenPath).toHaveBeenCalledWith(nativePath('/mock/sd/media/img-1.png'));
     });
 
     it('throws when file does not exist on disk', async () => {

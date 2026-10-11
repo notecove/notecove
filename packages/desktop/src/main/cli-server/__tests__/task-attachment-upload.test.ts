@@ -28,6 +28,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server.js';
 import { getShardedPath } from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const TASK_ID = 'test-task-attach-ul';
@@ -108,7 +109,7 @@ describe('POST /cli/tasks/:taskId/attachments', () => {
     sdPath = join(testDir, 'sd');
     await mkdir(sdPath, { recursive: true });
 
-    const socketPath = `/tmp/test-task-attach-ul-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`task-attach-ul-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

@@ -242,6 +242,15 @@ describe('View menu — reload shortcut roles', () => {
 });
 
 describe('Window menu — tab switching (Cmd+1..9)', () => {
+  // The tab items only exist on macOS, so build the menu as macOS on any host.
+  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  beforeAll(() => {
+    Object.defineProperty(process, 'platform', { ...realPlatform, value: 'darwin' });
+  });
+  afterAll(() => {
+    Object.defineProperty(process, 'platform', realPlatform);
+  });
+
   beforeEach(() => {
     capturedTemplate = [];
     mockFocusedWindow = null;

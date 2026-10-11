@@ -20,6 +20,7 @@ import type { NoteCache } from '@notecove/shared';
 import type { TaskCache } from '../../database/task-repository';
 import { EventLogRepository } from '../../database/event-log-repository';
 import type { NotecoveEvent } from '../../events/event-types';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const SD_ID = 'sd-test';
@@ -151,7 +152,7 @@ let server: FastifyInstance;
 
 beforeEach(async () => {
   process.env['NODE_ENV'] = 'test';
-  const socketPath = `/tmp/test-context-snapshot-${Date.now()}.sock`;
+  const socketPath = testSocketPath(`context-snapshot-${Date.now()}`);
   server = await createCLIServer({ socketPath });
   await server.ready();
 });

@@ -17,6 +17,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { StorageDirCache } from '@notecove/shared';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -45,7 +46,7 @@ describe('GET /cli/storage-dirs', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-storage-dirs-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`storage-dirs-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

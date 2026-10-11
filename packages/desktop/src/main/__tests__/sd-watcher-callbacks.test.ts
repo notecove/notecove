@@ -11,6 +11,10 @@ import type { ActivityCallbackContext, DeletionCallbackContext } from '../sd-wat
 import { safeBroadcast } from '../safe-broadcast';
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 // Mock electron
 jest.mock('electron', () => ({
@@ -587,7 +591,7 @@ describe('createActivitySyncCallbacks', () => {
 
       // Should check sharded path: tasks/a/b/abcdef1234567890abcdef1234/
       expect(mockExistsSync).toHaveBeenCalledWith(
-        expect.stringContaining('/sd/root/tasks/a/b/abcdef1234567890abcdef1234')
+        expect.stringContaining(nativePath('/sd/root/tasks/a/b/abcdef1234567890abcdef1234'))
       );
       expect(result).toBe(true);
     });
@@ -601,7 +605,7 @@ describe('createActivitySyncCallbacks', () => {
 
       // Should check sharded path: notes/a/b/abcdef1234567890abcdef1234/
       expect(mockExistsSync).toHaveBeenCalledWith(
-        expect.stringContaining('/sd/root/notes/a/b/abcdef1234567890abcdef1234')
+        expect.stringContaining(nativePath('/sd/root/notes/a/b/abcdef1234567890abcdef1234'))
       );
       expect(result).toBe(true);
     });

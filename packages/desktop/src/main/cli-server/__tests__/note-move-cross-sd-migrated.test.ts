@@ -30,6 +30,7 @@ jest.mock('../../utils/note-move-helpers.js', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'note-x-001';
@@ -86,7 +87,7 @@ describe('PATCH /cli/notes/:noteId cross-SD move', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-move-migrated-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-move-migrated-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

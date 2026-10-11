@@ -1,3 +1,4 @@
+import path from 'path';
 import { ipcMain, shell } from 'electron';
 import { registerBasicIPCHandlers } from '../app-ipc-setup';
 
@@ -149,9 +150,11 @@ describe('registerBasicIPCHandlers', () => {
   });
 
   describe('shell:openPath', () => {
+    const SD_DIR = path.resolve('/Users/test/Documents/NoteCove');
+    const NOTE_PATH = path.join(SD_DIR, 'notes', 'note1.md');
     const depsWithSdPaths = {
       ...mockDeps,
-      getAllStorageDirPaths: jest.fn().mockReturnValue(['/Users/test/Documents/NoteCove']),
+      getAllStorageDirPaths: jest.fn().mockReturnValue([SD_DIR]),
     };
 
     function getHandler(channel: string) {
@@ -163,14 +166,14 @@ describe('registerBasicIPCHandlers', () => {
     it('should allow paths within a registered SD directory', async () => {
       registerBasicIPCHandlers(depsWithSdPaths);
       const handler = getHandler('shell:openPath');
-      await handler({}, '/Users/test/Documents/NoteCove/notes/note1.md');
-      expect(shell.openPath).toHaveBeenCalledWith('/Users/test/Documents/NoteCove/notes/note1.md');
+      await handler({}, NOTE_PATH);
+      expect(shell.openPath).toHaveBeenCalledWith(NOTE_PATH);
     });
 
     it('should reject paths outside SD directories', async () => {
       registerBasicIPCHandlers(depsWithSdPaths);
       const handler = getHandler('shell:openPath');
-      await expect(handler({}, '/etc/passwd')).rejects.toThrow();
+      await expect(handler({}, path.resolve('/etc/passwd'))).rejects.toThrow();
       expect(shell.openPath).not.toHaveBeenCalled();
     });
 
@@ -178,7 +181,7 @@ describe('registerBasicIPCHandlers', () => {
       registerBasicIPCHandlers(depsWithSdPaths);
       const handler = getHandler('shell:openPath');
       await expect(
-        handler({}, '/Users/test/Documents/NoteCove/../../../etc/passwd')
+        handler({}, path.join(SD_DIR, '..', '..', '..', 'etc', 'passwd'))
       ).rejects.toThrow();
       expect(shell.openPath).not.toHaveBeenCalled();
     });

@@ -11,7 +11,7 @@ import type { StartupState } from './startup-stage-tracker';
 
 // On macOS, delay showing splash to avoid flicker if startup is fast
 // On Linux/Windows, show immediately since there may be rendering delays
-const SHOW_THRESHOLD_MS = process.platform === 'darwin' ? 500 : 100;
+export const SHOW_THRESHOLD_MS = process.platform === 'darwin' ? 500 : 100;
 
 interface SplashWindowOptions {
   testMode?: boolean;

@@ -6,7 +6,7 @@
  */
 
 import { BrowserWindow } from 'electron';
-import { SplashWindow } from '../splash-window';
+import { SplashWindow, SHOW_THRESHOLD_MS } from '../splash-window';
 import type { StartupState } from '../startup-stage-tracker';
 
 // Mock Electron
@@ -69,8 +69,8 @@ describe('SplashWindow', () => {
     const splash = new SplashWindow('/mock/splash.html');
     splash.create();
 
-    // Advance less than 500ms
-    jest.advanceTimersByTime(400);
+    // Advance to just under the threshold (500ms on macOS, 100ms elsewhere)
+    jest.advanceTimersByTime(SHOW_THRESHOLD_MS - 1);
 
     expect(mockBrowserWindowInstance.show).not.toHaveBeenCalled();
   });

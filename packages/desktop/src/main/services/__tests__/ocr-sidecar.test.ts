@@ -9,6 +9,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { getOcrSidecarPath, readOcrSidecar, writeOcrSidecar } from '../ocr-sidecar';
 
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => path.normalize(p);
+
 describe('OCR sidecar utilities', () => {
   let tmpDir: string;
 
@@ -23,12 +26,12 @@ describe('OCR sidecar utilities', () => {
   describe('getOcrSidecarPath', () => {
     it('returns {attachmentsDir}/{attachmentId}.ocr.txt', () => {
       const result = getOcrSidecarPath('/sd/notes/a/b/note-1/attachments', 'att-abc123');
-      expect(result).toBe('/sd/notes/a/b/note-1/attachments/att-abc123.ocr.txt');
+      expect(result).toBe(nativePath('/sd/notes/a/b/note-1/attachments/att-abc123.ocr.txt'));
     });
 
     it('handles attachment IDs with mixed characters', () => {
       const result = getOcrSidecarPath('/tmp/attachments', 'att-01j9z3r4x5y6w7v8');
-      expect(result).toBe('/tmp/attachments/att-01j9z3r4x5y6w7v8.ocr.txt');
+      expect(result).toBe(nativePath('/tmp/attachments/att-01j9z3r4x5y6w7v8.ocr.txt'));
     });
   });
 

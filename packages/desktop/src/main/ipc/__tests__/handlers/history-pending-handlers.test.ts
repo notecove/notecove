@@ -138,7 +138,7 @@ describe('History Handlers — peer_pending_updates integration', () => {
       await invokeHandler('history:getTimeline', mockEvent, 'note-1');
 
       expect(mockBuildTimeline).toHaveBeenCalledWith(
-        expect.stringContaining('/'),
+        expect.any(String),
         expect.arrayContaining([
           expect.objectContaining({
             instanceId: 'peer-device-A',
@@ -192,7 +192,7 @@ describe('History Handlers — peer_pending_updates integration', () => {
       await invokeHandler('history:reconstructAt', mockEvent, 'note-1', { timestamp: 6000 });
 
       expect(mockBuildTimeline).toHaveBeenCalledWith(
-        expect.stringContaining('/'),
+        expect.any(String),
         expect.arrayContaining([expect.objectContaining({ instanceId: 'peer-device-A' })])
       );
     });

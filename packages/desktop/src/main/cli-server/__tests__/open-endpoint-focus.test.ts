@@ -17,6 +17,7 @@ jest.mock('electron', () => ({
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const ID = 'item-abc123';
@@ -77,7 +78,7 @@ describe('POST /cli/open — raises the window', () => {
   beforeEach(async () => {
     savedE2EHeadless = process.env['E2E_HEADLESS'];
     delete process.env['E2E_HEADLESS'];
-    server = await createCLIServer({ socketPath: `/tmp/test-open-focus-${Date.now()}.sock` });
+    server = await createCLIServer({ socketPath: testSocketPath(`open-focus-${Date.now()}`) });
     await server.ready();
   });
 

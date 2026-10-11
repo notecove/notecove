@@ -105,6 +105,10 @@ jest.mock('../../../storage/node-fs-adapter', () => {
 
 import { IPCHandlers } from '../../handlers';
 import * as Y from 'yjs';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 describe('Note Core Handlers', () => {
   let handlers: IPCHandlers;
@@ -520,10 +524,13 @@ describe('Note Core Handlers', () => {
 
       // Should use sharded path: /test/sd/notes/n/o/note-123/
       // NOT the unsharded path: /test/sd/notes/note-123
-      expect(mockRm).toHaveBeenCalledWith(expect.stringContaining('/notes/n/o/note-123'), {
-        recursive: true,
-        force: true,
-      });
+      expect(mockRm).toHaveBeenCalledWith(
+        expect.stringContaining(nativePath('/notes/n/o/note-123')),
+        {
+          recursive: true,
+          force: true,
+        }
+      );
       // Verify it's NOT the old unsharded path
       expect(mockRm).not.toHaveBeenCalledWith('/test/sd/notes/note-123', expect.anything());
     });
@@ -568,10 +575,13 @@ describe('Note Core Handlers', () => {
 
       // Should use sharded task path: /test/sd/tasks/t/a/task-abc/
       // NOT /test/sd/notes/task-abc (wrong dir, no sharding)
-      expect(mockRm).toHaveBeenCalledWith(expect.stringContaining('/tasks/t/a/task-abc'), {
-        recursive: true,
-        force: true,
-      });
+      expect(mockRm).toHaveBeenCalledWith(
+        expect.stringContaining(nativePath('/tasks/t/a/task-abc')),
+        {
+          recursive: true,
+          force: true,
+        }
+      );
       // Verify it's NOT the old unsharded notes path
       expect(mockRm).not.toHaveBeenCalledWith('/test/sd/notes/task-abc', expect.anything());
     });

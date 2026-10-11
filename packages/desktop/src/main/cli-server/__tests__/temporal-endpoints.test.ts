@@ -24,6 +24,7 @@ import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { NoteCache } from '@notecove/shared';
 import type { TaskCache } from '../../database/task-repository';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const SD_ID = 'sd-test';
@@ -128,7 +129,7 @@ let server: FastifyInstance;
 
 beforeEach(async () => {
   process.env['NODE_ENV'] = 'test';
-  const socketPath = `/tmp/test-temporal-${Date.now()}.sock`;
+  const socketPath = testSocketPath(`temporal-${Date.now()}`);
   server = await createCLIServer({ socketPath });
   await server.ready();
 });

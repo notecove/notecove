@@ -20,6 +20,7 @@ import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { SmartFolderCache } from '../../database/smart-folder-repository';
 import type { FilterConfig, SortConfig, SmartFolder } from '@notecove/shared';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -135,7 +136,7 @@ describe('Smart folder CLI endpoints', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-sf-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`sf-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

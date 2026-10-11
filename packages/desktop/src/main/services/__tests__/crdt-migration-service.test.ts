@@ -16,6 +16,10 @@ import { getShardedPath } from '@notecove/shared';
 import { CrdtMigrationService } from '../crdt-migration-service';
 import type { CRDTManager } from '../../crdt/types';
 import type { DeletionLogger } from '@notecove/shared';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 // Fixed test IDs — first two chars 'ab' so shard = a/b/
 const SOURCE_SD_ID = 'source-sd-00-0000-0000-000000000000';
@@ -152,9 +156,9 @@ describe('CrdtMigrationService', () => {
 
     expect(mockCopyDir).toHaveBeenCalledTimes(2);
     const [, secondCall] = mockCopyDir.mock.calls;
-    expect(secondCall[0]).toContain('media/notes');
+    expect(secondCall[0]).toContain(nativePath('media/notes'));
     expect(secondCall[0]).toContain(ITEM_ID);
-    expect(secondCall[1]).toContain('media/notes');
+    expect(secondCall[1]).toContain(nativePath('media/notes'));
     expect(secondCall[1]).toContain(NEW_ITEM_ID);
   });
 

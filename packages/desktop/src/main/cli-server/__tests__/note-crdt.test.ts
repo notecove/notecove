@@ -40,6 +40,7 @@ import {
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const NOTE_ID = 'test-note-abc123';
@@ -100,7 +101,7 @@ describe('CLI note CRDT — appendContent', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-crdt-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-crdt-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });
@@ -199,7 +200,7 @@ describe('CLI note CRDT — diffContent', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-diff-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-diff-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });
@@ -310,7 +311,7 @@ describe('PATCH /cli/notes/:noteId — tag index sync', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-tag-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-tag-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
     (syncNoteIndexes as jest.Mock).mockClear();
@@ -414,7 +415,7 @@ describe('POST /cli/notes — tag index sync on create', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-note-create-tag-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`note-create-tag-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
     (syncNoteIndexes as jest.Mock).mockClear();

@@ -35,6 +35,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { NotecoveEvent } from '../../events/event-types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -154,7 +155,7 @@ describe('CLI event emission', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
-    const socketPath = `/tmp/test-event-emit-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`event-emit-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

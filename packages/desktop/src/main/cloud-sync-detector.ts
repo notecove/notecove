@@ -10,7 +10,7 @@
  * without hitting the real filesystem or running shell commands.
  */
 
-import { join } from 'path';
+import { posix, sep } from 'path';
 import { homedir as osHomedir } from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -67,6 +67,11 @@ export function createDefaultDeps(): CloudSyncDetectorDeps {
   };
 }
 
+/** Converts the host separator to '/' (a no-op where '/' is already the separator). */
+function toForwardSlashes(p: string): string {
+  return sep === '\\' ? p.replace(/\\/g, '/') : p;
+}
+
 /**
  * Checks whether sdPath lives inside a cloud-synced folder.
  *
@@ -77,11 +82,14 @@ export async function detectCloudSync(
   sdPath: string,
   deps: CloudSyncDetectorDeps
 ): Promise<CloudSyncDetection | null> {
-  const home = deps.homedir();
+  // Everything below compares forward-slash paths, so Windows paths (C:\Users\...) are converted first
+  const join = posix.join;
+  const home = toForwardSlashes(deps.homedir());
 
   // Normalize path for comparison — ensure trailing slash so we don't
   // accidentally match a path that merely starts with the same prefix
-  const normalized = sdPath.endsWith('/') ? sdPath : sdPath + '/';
+  const slashed = toForwardSlashes(sdPath);
+  const normalized = slashed.endsWith('/') ? slashed : slashed + '/';
 
   const underPath = (prefix: string): boolean => {
     const p = prefix.endsWith('/') ? prefix : prefix + '/';

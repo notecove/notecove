@@ -22,6 +22,7 @@ import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { NotecoveEvent } from '../../events/event-types';
 import { EventLogRepository, type EventLogStats } from '../../database/event-log-repository';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
 
@@ -82,7 +83,7 @@ let server: FastifyInstance;
 
 beforeEach(async () => {
   process.env['NODE_ENV'] = 'test';
-  const socketPath = `/tmp/test-activity-log-${Date.now()}.sock`;
+  const socketPath = testSocketPath(`activity-log-${Date.now()}`);
   server = await createCLIServer({ socketPath });
   await server.ready();
 });

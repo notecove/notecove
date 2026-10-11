@@ -9,6 +9,7 @@
 import { mkdtemp, rm, symlink, mkdir, writeFile, readFile, stat, access } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { itUnixOnly, itWindowsOnly } from '../../__tests__/helpers/platform-it';
 
 import {
   isWrapperInstalled,
@@ -99,11 +100,21 @@ describe('wrapper-script-installer', () => {
       expect(content).toContain(`exec "${fakeTarget}" "$@"`);
     });
 
-    it('makes the wrapper script executable', async () => {
+    itUnixOnly('makes the wrapper script executable', async () => {
       await installWrapper(wrapperPath, fakeTarget);
       const st = await stat(wrapperPath);
       // Check that owner execute bit is set
       expect(st.mode & 0o100).toBeTruthy();
+    });
+
+    // Windows has no execute bit (executability comes from the file extension), so the most we can
+    // assert there is that the wrapper lands on disk as a regular, readable file.
+    itWindowsOnly('writes the wrapper as a regular readable file', async () => {
+      const result = await installWrapper(wrapperPath, fakeTarget);
+      expect(result.success).toBe(true);
+      const st = await stat(wrapperPath);
+      expect(st.isFile()).toBe(true);
+      expect(await readFile(wrapperPath, 'utf-8')).toContain(WRAPPER_MARKER);
     });
 
     it('is idempotent — succeeds if wrapper already has correct content', async () => {

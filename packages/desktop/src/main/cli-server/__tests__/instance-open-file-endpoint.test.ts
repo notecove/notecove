@@ -27,6 +27,7 @@ jest.mock('electron', () => ({
 import { createCLIServer, setCLIServerContext, setCLIServerOpenFileTarget } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
+import { testSocketPath } from './test-socket-path';
 
 const { app: mockApp } = jest.requireMock<{
   app: { focus: jest.Mock };
@@ -68,7 +69,7 @@ describe('POST /instance/open-file', () => {
     process.env['NODE_ENV'] = 'test';
     targetWin = makeMockWin();
     setCLIServerOpenFileTarget(() => targetWin as never);
-    const socketPath = `/tmp/test-instance-open-file-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`instance-open-file-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
   });

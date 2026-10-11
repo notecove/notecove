@@ -121,7 +121,7 @@ describe('discoverNewItems', () => {
   it('should scan notes/ directory and discover notes', async () => {
     // Setup: sharded notes directory with one note
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) return ['a'] as any;
       if (p.endsWith('/notes/a')) return ['b'] as any;
       if (p.endsWith('/notes/a/b')) return ['abcdef123456'] as any;
@@ -165,7 +165,7 @@ describe('discoverNewItems', () => {
     });
 
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) throw new Error('ENOENT');
       if (p.endsWith('/tasks')) return ['t'] as any;
       if (p.endsWith('/tasks/t')) return ['a'] as any;
@@ -198,7 +198,7 @@ describe('discoverNewItems', () => {
 
   it('should pass isTask=false hint for notes from notes/ directory', async () => {
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) return ['a'] as any;
       if (p.endsWith('/notes/a')) return ['b'] as any;
       if (p.endsWith('/notes/a/b')) return ['noteid123456'] as any;
@@ -220,7 +220,7 @@ describe('discoverNewItems', () => {
   it('should skip items found in deletion logs', async () => {
     // Setup: one note on disk, but it's in the deletion log
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) return ['a'] as any;
       if (p.endsWith('/notes/a')) return ['b'] as any;
       if (p.endsWith('/notes/a/b')) return ['abcdef123456'] as any;
@@ -266,7 +266,7 @@ describe('discoverNewItems', () => {
     });
 
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) throw new Error('ENOENT');
       if (p.endsWith('/tasks')) return ['t'] as any;
       if (p.endsWith('/tasks/t')) return ['a'] as any;
@@ -325,7 +325,7 @@ describe('discoverNewItems', () => {
     });
 
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) throw new Error('ENOENT');
       if (p.endsWith('/tasks')) return ['o'] as any;
       if (p.endsWith('/tasks/o')) return ['r'] as any;
@@ -389,7 +389,7 @@ describe('discoverNewItems', () => {
     });
 
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) return ['a'] as any;
       if (p.endsWith('/notes/a')) return ['b'] as any;
       if (p.endsWith('/notes/a/b')) return ['taggednoteid12'] as any;
@@ -457,7 +457,7 @@ describe('discoverNewItems', () => {
     mockTaskRepo.upsertTaskFromSync.mockRejectedValue(err);
 
     mockFs.readdir.mockImplementation(async (path) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.endsWith('/notes')) throw new Error('ENOENT');
       if (p.endsWith('/tasks')) return ['f'] as any;
       if (p.endsWith('/tasks/f')) return ['k'] as any;
@@ -562,7 +562,7 @@ describe('discoverAllSDs', () => {
     // First SD: setup a note so discoverNewItems succeeds but then throws
     // We simulate the error by making loadNoteForImport throw for one SD
     (fs.readdir as jest.Mock).mockImplementation(async (path: unknown) => {
-      const p = String(path);
+      const p = String(path).replace(/\\/g, '/');
       if (p.includes('sd-fail') && p.endsWith('/notes')) throw new Error('Permission denied');
       if (p.includes('sd-ok') && p.endsWith('/notes')) return ['a'] as any;
       if (p.includes('sd-ok') && p.endsWith('/notes/a')) return ['b'] as any;

@@ -17,6 +17,7 @@ import { createCLIServer, setCLIServerContext, setCLIServerOpenFileTarget } from
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { BrowserWindow } from 'electron';
+import { testSocketPath } from './test-socket-path';
 
 function makeMockWindow(): BrowserWindow & {
   show: jest.Mock;
@@ -51,7 +52,7 @@ describe('/instance/open-file — E2E_HEADLESS guard', () => {
     savedE2EHeadless = process.env['E2E_HEADLESS'];
     delete process.env['E2E_HEADLESS'];
 
-    const socketPath = `/tmp/test-open-file-headless-${Date.now()}.sock`;
+    const socketPath = testSocketPath(`open-file-headless-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
 

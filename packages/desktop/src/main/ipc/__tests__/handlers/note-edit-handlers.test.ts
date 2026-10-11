@@ -110,11 +110,11 @@ jest.mock('../../../storage/node-fs-adapter', () => {
       }),
       listFiles: jest.fn().mockImplementation(async (dirPath: string) => {
         const files: string[] = [];
-        const prefix = dirPath.endsWith('/') ? dirPath : dirPath + '/';
+        const prefix = dirPath.endsWith(path.sep) ? dirPath : dirPath + path.sep;
         for (const filePath of fileStore.keys()) {
           if (filePath.startsWith(prefix)) {
             const relative = filePath.slice(prefix.length);
-            if (relative && !relative.includes('/')) {
+            if (relative && !relative.includes(path.sep)) {
               files.push(relative);
             }
           }

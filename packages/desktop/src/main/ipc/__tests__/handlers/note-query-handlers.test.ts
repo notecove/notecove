@@ -75,6 +75,10 @@ jest.mock('../../../storage/node-fs-adapter', () => {
 import { IPCHandlers } from '../../handlers';
 import * as Y from 'yjs';
 import * as fs from 'fs/promises';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 describe('Note Query Handlers', () => {
   let handlers: IPCHandlers;
@@ -324,9 +328,9 @@ describe('Note Query Handlers', () => {
 
       // Mock fs.readdir to return some log and snapshot files
       (fs.readdir as jest.Mock).mockImplementation(async (dirPath: string) => {
-        if (dirPath.includes('/logs')) {
+        if (dirPath.includes(nativePath('/logs'))) {
           return ['001.crdtlog', '002.crdtlog'];
-        } else if (dirPath.includes('/snapshots')) {
+        } else if (dirPath.includes(nativePath('/snapshots'))) {
           return ['001.snapshot'];
         }
         return [];
@@ -348,7 +352,7 @@ describe('Note Query Handlers', () => {
 
       // CRITICAL: Verify the directory path contains 'tasks' not 'notes'
       expect(result.noteDirPath).toContain('tasks');
-      expect(result.noteDirPath).not.toContain('/notes/');
+      expect(result.noteDirPath).not.toContain(nativePath('/notes/'));
 
       // CRITICAL: Verify file size is non-zero
       expect(result.totalFileSize).toBeGreaterThan(0);
@@ -433,9 +437,9 @@ describe('Note Query Handlers', () => {
 
       // Mock fs.readdir to return some log files
       (fs.readdir as jest.Mock).mockImplementation(async (dirPath: string) => {
-        if (dirPath.includes('/logs')) {
+        if (dirPath.includes(nativePath('/logs'))) {
           return ['001.crdtlog'];
-        } else if (dirPath.includes('/snapshots')) {
+        } else if (dirPath.includes(nativePath('/snapshots'))) {
           return ['001.snapshot'];
         }
         return [];
@@ -457,7 +461,7 @@ describe('Note Query Handlers', () => {
 
       // CRITICAL: Should use tasks directory, not notes directory
       expect(result.noteDirPath).toContain('tasks');
-      expect(result.noteDirPath).not.toContain('/notes/');
+      expect(result.noteDirPath).not.toContain(nativePath('/notes/'));
 
       // CRITICAL: Should call loadTask, not loadNote
       expect(mocks.appendLogManager.loadTask).toHaveBeenCalledWith(sdId, itemId);
