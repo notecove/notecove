@@ -30,6 +30,7 @@ import {
   registerSdConvertHandlers,
   unregisterSdConvertHandlers,
 } from '../../handlers/sd-convert-handlers';
+import { SdOperations } from '../../../storage/sd-operations';
 
 describe('sd convert handlers', () => {
   const broadcast = jest.fn();
@@ -50,7 +51,12 @@ describe('sd convert handlers', () => {
   });
 
   it('registers and unregisters both channels', () => {
-    expect([...handlers.keys()].sort()).toEqual(['sd:decrypt', 'sd:encrypt', 'sd:unfreeze']);
+    expect([...handlers.keys()].sort()).toEqual([
+      'sd:createEncrypted',
+      'sd:decrypt',
+      'sd:encrypt',
+      'sd:unfreeze',
+    ]);
     unregisterSdConvertHandlers();
     expect(handlers.size).toBe(0);
   });
@@ -101,6 +107,27 @@ describe('sd convert handlers', () => {
       handlers.get('sd:decrypt')!(event, { sdId: 'a', targetPath: '/t', name: 'N' })
     ).rejects.toThrow('locked');
     expect(broadcast).not.toHaveBeenCalledWith('storage_dir.updated', expect.anything());
+  });
+
+  describe('sd:createEncrypted', () => {
+    it('creates the space, returns id + recovery key and announces it', async () => {
+      const spy = jest.spyOn(SdOperations.prototype, 'createEncrypted').mockResolvedValue({
+        sdId: 'n',
+        path: '/p/N',
+        recoveryKey: 'RK',
+        keyId: 'k',
+        mode: 'passwordless',
+      });
+      const input = { name: 'N', parentPath: '/p', passphrase: 'pp' };
+      const res = await handlers.get('sd:createEncrypted')!(event, input);
+      expect(res).toEqual({ sdId: 'n', recoveryKey: 'RK' });
+      expect(spy).toHaveBeenCalledWith(input);
+      expect(broadcast).toHaveBeenCalledWith('storage_dir.updated', {
+        operation: 'create',
+        sdId: 'n',
+      });
+      spy.mockRestore();
+    });
   });
 
   describe('sd:unfreeze', () => {

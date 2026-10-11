@@ -1,0 +1,121 @@
+/**
+ * Passphrase + device-unlock choice for a new encrypted storage space.
+ */
+
+import React from 'react';
+import {
+  FormControl,
+  FormControlLabel,
+  FormLabel,
+  Radio,
+  RadioGroup,
+  TextField,
+  Typography,
+} from '@mui/material';
+
+export const MIN_PASSPHRASE_LENGTH = 8;
+
+export interface EncryptionInput {
+  passphrase: string;
+  confirm: string;
+  mode: 'passwordless' | 'password';
+  localPassword: string;
+}
+
+export const emptyEncryptionInput = (): EncryptionInput => ({
+  passphrase: '',
+  confirm: '',
+  mode: 'passwordless',
+  localPassword: '',
+});
+
+export const isEncryptionInputValid = (v: EncryptionInput): boolean =>
+  v.passphrase.length >= MIN_PASSPHRASE_LENGTH &&
+  v.passphrase === v.confirm &&
+  (v.mode === 'passwordless' || v.localPassword.length > 0);
+
+/** The options to pass to the IPC call for this input. */
+export const toEncryptionOptions = (
+  v: EncryptionInput
+): { passphrase: string; mode?: 'password'; localPassword?: string } =>
+  v.mode === 'password'
+    ? { passphrase: v.passphrase, mode: 'password', localPassword: v.localPassword }
+    : { passphrase: v.passphrase };
+
+export interface EncryptionFieldsProps {
+  value: EncryptionInput;
+  onChange: (value: EncryptionInput) => void;
+  disabled?: boolean;
+}
+
+export const EncryptionFields: React.FC<EncryptionFieldsProps> = ({
+  value,
+  onChange,
+  disabled = false,
+}) => (
+  <>
+    <TextField
+      margin="dense"
+      label="Passphrase"
+      type="password"
+      fullWidth
+      value={value.passphrase}
+      disabled={disabled}
+      helperText={`At least ${MIN_PASSPHRASE_LENGTH} characters`}
+      onChange={(e) => {
+        onChange({ ...value, passphrase: e.target.value });
+      }}
+    />
+    <TextField
+      margin="dense"
+      label="Confirm passphrase"
+      type="password"
+      fullWidth
+      value={value.confirm}
+      disabled={disabled}
+      error={value.confirm.length > 0 && value.confirm !== value.passphrase}
+      onChange={(e) => {
+        onChange({ ...value, confirm: e.target.value });
+      }}
+    />
+    <FormControl sx={{ mt: 1 }} disabled={disabled}>
+      <FormLabel>On this device</FormLabel>
+      <RadioGroup
+        value={value.mode}
+        onChange={(e) => {
+          onChange({ ...value, mode: e.target.value as EncryptionInput['mode'] });
+        }}
+      >
+        <FormControlLabel
+          value="passwordless"
+          control={<Radio />}
+          label="Unlock automatically (key kept in the system keychain)"
+        />
+        <FormControlLabel
+          value="password"
+          control={<Radio />}
+          label="Ask for a password when NoteCove starts"
+        />
+      </RadioGroup>
+    </FormControl>
+    {value.mode === 'password' && (
+      <>
+        <TextField
+          margin="dense"
+          label="Local password"
+          type="password"
+          fullWidth
+          value={value.localPassword}
+          disabled={disabled}
+          onChange={(e) => {
+            onChange({ ...value, localPassword: e.target.value });
+          }}
+        />
+        <Typography variant="caption" color="text.secondary">
+          This password only unlocks the space on this device; the passphrase is still needed on
+          other devices.
+        </Typography>
+      </>
+    )}
+  </>
+);

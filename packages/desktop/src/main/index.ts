@@ -2,7 +2,7 @@
  * Electron Main Process
  */
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
@@ -17,8 +17,8 @@ import {
   getSdMigrationMonitor,
   setSdMigrationMonitor,
 } from './sd-migration-monitor';
+import { createSdKeyService } from './storage/sd-key-service-factory';
 import { SdKeyService } from './storage/sd-key-service';
-import { NodeCryptoProvider } from '@shared/crypto/node-crypto-provider';
 import {
   getSdFileSystem as getEncryptingSdFs,
   getSdKeyRegistry,
@@ -1129,16 +1129,8 @@ void app.whenReady().then(async () => {
     const skippedSdIds = new Set<string>();
 
     // Encrypted SDs: restore cached keys; the rest stay locked and out of every init loop
-    sdKeyService = new SdKeyService({
-      crypto: new NodeCryptoProvider(),
-      registry: getSdKeyRegistry(),
-      safeStorage,
-      cacheDir: join(
-        app.getPath('userData'),
-        'profiles',
-        selectedProfileId ?? instanceId,
-        'sd-keys'
-      ),
+    sdKeyService = createSdKeyService({
+      profileId: selectedProfileId ?? instanceId,
       sdFs: getEncryptingSdFs(),
     });
     sdLifecycle = new SdLifecycle({

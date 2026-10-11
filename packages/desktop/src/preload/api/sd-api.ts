@@ -187,6 +187,17 @@ export const sdApi = {
     localPassword?: string;
   }): Promise<{ newSdId: string; recoveryKey: string }> =>
     ipcRenderer.invoke('sd:encrypt', data) as Promise<{ newSdId: string; recoveryKey: string }>,
+  createEncrypted: (data: {
+    name: string;
+    parentPath: string;
+    passphrase: string;
+    mode?: 'passwordless' | 'password';
+    localPassword?: string;
+  }): Promise<{ sdId: string; recoveryKey: string }> =>
+    ipcRenderer.invoke('sd:createEncrypted', data) as Promise<{
+      sdId: string;
+      recoveryKey: string;
+    }>,
   decrypt: (data: {
     sdId: string;
     targetPath: string;

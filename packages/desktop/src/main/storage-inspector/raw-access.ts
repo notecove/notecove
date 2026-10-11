@@ -24,7 +24,6 @@ export interface RawAccess {
 
 export function createRawAccess(registry: SdKeyRegistry): RawAccess {
   return {
-    // eslint-disable-next-line no-restricted-syntax -- inspector deliberately shows on-disk ciphertext
     readFile: async (path) => new Uint8Array(await readFile(path)),
     stat: async (path) => {
       const st = await stat(path);

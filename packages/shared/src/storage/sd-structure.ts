@@ -128,12 +128,16 @@ export class SyncDirectoryStructure {
     await this.fs.mkdir(paths.deleted);
 
     // Write SD_VERSION file so health checks and version gating work
+    // An existing version file is only replaced when asked to write the encrypted version, so
+    // re-initializing an encrypted SD (every startup) never downgrades it to plaintext.
     const versionPath = this.fs.joinPath(paths.root, VERSION_FILE);
-    const encoder = new TextEncoder();
-    await this.fs.writeFile(
-      versionPath,
-      encoder.encode(String(options.encrypted ? ENCRYPTED_SD_VERSION : CURRENT_SD_VERSION))
-    );
+    if (options.encrypted || !(await this.fs.exists(versionPath))) {
+      const encoder = new TextEncoder();
+      await this.fs.writeFile(
+        versionPath,
+        encoder.encode(String(options.encrypted ? ENCRYPTED_SD_VERSION : CURRENT_SD_VERSION))
+      );
+    }
 
     // Note: folders/ directory is created but subdirectories (folder-tree/, projects/)
     // are created on-demand when first used

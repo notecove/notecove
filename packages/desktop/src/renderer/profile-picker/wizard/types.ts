@@ -16,6 +16,32 @@ export interface CloudProvider {
   path: string;
 }
 
+/** Encryption choices for the first storage directory */
+export interface WizardEncryption {
+  enabled: boolean;
+  passphrase: string;
+  confirm: string;
+  mode: 'passwordless' | 'password';
+  localPassword: string;
+}
+
+export const MIN_PASSPHRASE_LENGTH = 8;
+
+export const emptyWizardEncryption = (): WizardEncryption => ({
+  enabled: false,
+  passphrase: '',
+  confirm: '',
+  mode: 'passwordless',
+  localPassword: '',
+});
+
+/** True when encryption is off, or fully and consistently filled in */
+export const isWizardEncryptionValid = (e: WizardEncryption): boolean =>
+  !e.enabled ||
+  (e.passphrase.length >= MIN_PASSPHRASE_LENGTH &&
+    e.passphrase === e.confirm &&
+    (e.mode === 'passwordless' || e.localPassword.length > 0));
+
 /** Wizard state containing all collected data */
 export interface WizardState {
   /** Profile name entered by user */
@@ -40,6 +66,8 @@ export interface WizardState {
   profilesBasePath: string;
   /** Path of the detected existing SD, or null if no existing SD detected (custom mode) */
   existingSdPath: string | null;
+  /** Create the storage directory encrypted */
+  encryption: WizardEncryption;
 }
 
 /** Props for step components */

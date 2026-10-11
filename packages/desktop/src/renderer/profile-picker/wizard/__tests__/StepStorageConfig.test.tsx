@@ -35,6 +35,13 @@ describe('StepStorageConfig', () => {
     customSdName: '',
     profilesBasePath,
     existingSdPath: null,
+    encryption: {
+      enabled: false,
+      passphrase: '',
+      confirm: '',
+      mode: 'passwordless',
+      localPassword: '',
+    },
     ...extras,
   });
 
@@ -394,5 +401,105 @@ describe('StepStorageConfig', () => {
 
       expect(onNext).toHaveBeenCalled();
     });
+  });
+});
+
+describe('StepStorageConfig encryption', () => {
+  const base = (
+    mode: 'local' | 'custom',
+    extras: Partial<StepProps['state']> = {}
+  ): StepProps['state'] => ({
+    profileName: 'P',
+    mode,
+    storagePath: mode === 'custom' ? '/some/where' : null,
+    cloudProvider: null,
+    username: '',
+    handle: '',
+    availableCloudProviders: [],
+    defaultStoragePath: '/d',
+    customSdName: mode === 'custom' ? 'Notes' : '',
+    profilesBasePath: '/p',
+    existingSdPath: null,
+    encryption: {
+      enabled: false,
+      passphrase: '',
+      confirm: '',
+      mode: 'passwordless',
+      localPassword: '',
+    },
+    ...extras,
+  });
+
+  beforeEach(() => {
+    setWindowProfilePickerAPI({
+      selectStoragePath: jest.fn(),
+      checkExistingSd: jest.fn().mockResolvedValue(false),
+    });
+  });
+  afterEach(() => {
+    clearWindowProfilePickerAPI();
+  });
+
+  const props = (state: StepProps['state'], onStateChange = jest.fn()): StepProps => ({
+    state,
+    onStateChange,
+    onNext: jest.fn(),
+    onBack: jest.fn(),
+    onCancel: jest.fn(),
+  });
+
+  it('offers encryption and enables it through state', () => {
+    const onStateChange = jest.fn();
+    render(<StepStorageConfig {...props(base('local'), onStateChange)} />);
+    fireEvent.click(screen.getByLabelText(/encrypt my notes/i));
+    expect(onStateChange).toHaveBeenCalledWith({
+      encryption: expect.objectContaining({ enabled: true }),
+    });
+  });
+
+  it('hides passphrase fields until enabled', () => {
+    const { rerender } = render(<StepStorageConfig {...props(base('local'))} />);
+    expect(screen.queryByLabelText('Passphrase')).toBeNull();
+    rerender(
+      <StepStorageConfig
+        {...props(base('local', { encryption: { ...base('local').encryption, enabled: true } }))}
+      />
+    );
+    expect(screen.getByLabelText('Passphrase')).toBeInTheDocument();
+    expect(screen.getByLabelText('Confirm passphrase')).toBeInTheDocument();
+  });
+
+  it('blocks Next until the passphrase is valid', () => {
+    const enabled = {
+      enabled: true,
+      passphrase: 'short',
+      confirm: 'short',
+      mode: 'passwordless' as const,
+      localPassword: '',
+    };
+    const { rerender } = render(
+      <StepStorageConfig {...props(base('local', { encryption: enabled }))} />
+    );
+    expect(screen.getByText('Next')).toBeDisabled();
+    rerender(<StepStorageConfig {...props(base('local', {}))} />);
+    expect(screen.getByText('Next')).toBeEnabled();
+  });
+
+  it('asks for a local password in password mode', () => {
+    const enc = {
+      enabled: true,
+      passphrase: 'long enough',
+      confirm: 'long enough',
+      mode: 'password' as const,
+      localPassword: '',
+    };
+    render(<StepStorageConfig {...props(base('local', { encryption: enc }))} />);
+    expect(screen.getByLabelText('Local password')).toBeInTheDocument();
+    expect(screen.getByText('Next')).toBeDisabled();
+  });
+
+  it('does not offer encryption for an existing storage space', () => {
+    render(<StepStorageConfig {...props(base('custom', { existingSdPath: '/some/where' }))} />);
+    expect(screen.queryByLabelText(/encrypt my notes/i)).toBeNull();
   });
 });

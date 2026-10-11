@@ -455,6 +455,16 @@ export class APIClient {
     );
   }
 
+  async createEncryptedStorageDir(params: {
+    name: string;
+    path: string;
+    passphrase: string;
+    mode?: 'passwordless' | 'password';
+    localPassword?: string;
+  }): Promise<{ id: string; name: string; path: string; recoveryKey: string; mode: string }> {
+    return this.request('POST', '/cli/storage-dirs/encrypted', params);
+  }
+
   async renameStorageDir(
     sdId: string,
     name: string

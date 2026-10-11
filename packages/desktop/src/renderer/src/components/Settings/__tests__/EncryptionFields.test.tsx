@@ -1,0 +1,68 @@
+import React, { useState } from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import {
+  EncryptionFields,
+  emptyEncryptionInput,
+  isEncryptionInputValid,
+  type EncryptionInput,
+} from '../EncryptionFields';
+
+const Harness: React.FC<{ onChange: (v: EncryptionInput) => void }> = ({ onChange }) => {
+  const [v, setV] = useState(emptyEncryptionInput());
+  return (
+    <EncryptionFields
+      value={v}
+      onChange={(n) => {
+        setV(n);
+        onChange(n);
+      }}
+    />
+  );
+};
+
+describe('EncryptionFields', () => {
+  it('collects passphrase, confirmation and defaults to remembering on this device', async () => {
+    const onChange = jest.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+    fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
+      target: { value: 'correct horse' },
+    });
+    const last = onChange.mock.calls.at(-1)![0] as EncryptionInput;
+    expect(last).toMatchObject({
+      passphrase: 'correct horse',
+      confirm: 'correct horse',
+      mode: 'passwordless',
+    });
+    expect(screen.queryByLabelText('Local password')).toBeNull();
+  });
+
+  it('asks for a local password in password mode', async () => {
+    const onChange = jest.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByLabelText(/ask for a password/i));
+    fireEvent.change(screen.getByLabelText('Local password'), { target: { value: 'lp-secret' } });
+    expect((onChange.mock.calls.at(-1)![0] as EncryptionInput).localPassword).toBe('lp-secret');
+  });
+
+  it('flags a mismatching confirmation', async () => {
+    render(<Harness onChange={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+    fireEvent.change(screen.getByLabelText('Confirm passphrase'), { target: { value: 'nope' } });
+    expect(screen.getByLabelText('Confirm passphrase')).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('isEncryptionInputValid', () => {
+  const ok = { ...emptyEncryptionInput(), passphrase: 'longenough', confirm: 'longenough' };
+  it('requires 8+ matching characters', () => {
+    expect(isEncryptionInputValid(ok)).toBe(true);
+    expect(isEncryptionInputValid({ ...ok, passphrase: 'short', confirm: 'short' })).toBe(false);
+    expect(isEncryptionInputValid({ ...ok, confirm: 'different1' })).toBe(false);
+  });
+  it('requires a local password in password mode', () => {
+    expect(isEncryptionInputValid({ ...ok, mode: 'password' })).toBe(false);
+    expect(isEncryptionInputValid({ ...ok, mode: 'password', localPassword: 'x' })).toBe(true);
+  });
+});

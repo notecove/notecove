@@ -22,6 +22,13 @@ describe('StepProfileName', () => {
     customSdName: '',
     profilesBasePath: '/Users/test/Library/Application Support/NoteCove/profiles',
     existingSdPath: null,
+    encryption: {
+      enabled: false,
+      passphrase: '',
+      confirm: '',
+      mode: 'passwordless',
+      localPassword: '',
+    },
   };
 
   const createProps = (overrides: Partial<StepProps> = {}): StepProps => ({

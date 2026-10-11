@@ -7,8 +7,7 @@
  */
 
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { join, basename } from 'path';
-import * as fs from 'fs/promises';
+import { join } from 'path';
 import * as os from 'os';
 import { is } from '@electron-toolkit/utils';
 import {
@@ -21,7 +20,8 @@ import {
 import { getSdFileSystem } from '../storage/sd-file-system';
 import { isProfileLocked } from '../profile-launcher';
 import { initializeProfileDatabase } from '../profile-database-init';
-import { setSDFolderIcon } from '../sd-folder-icon';
+import { createProfileWithConfig, type CreateProfileConfig } from '../profile-creation';
+import { createSdKeyService } from '../storage/sd-key-service-factory';
 import { checkIsExistingSd } from '../sd-id-migration';
 import { getCloudStoragePaths } from './cloud-storage-paths';
 
@@ -232,106 +232,16 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
   // Create profile with full wizard configuration
   ipcMain.handle(
     'profile-picker:createProfileWithConfig',
-    async (
-      _event,
-      config: {
-        name: string;
-        mode: ProfileMode;
-        storagePath?: string;
-        customSdName?: string;
-        username?: string;
-        handle?: string;
-      }
-    ) => {
-      const currentConfig = await storage.loadProfiles();
-
-      // Create profile with mode and initialization data
-      const newProfile: Profile = {
-        id: generateProfileId(),
-        name: config.name,
-        isDev: options.isDevBuild,
-        mode: config.mode,
-        created: Date.now(),
-        lastUsed: Date.now(),
-      };
-
-      // Store initialization data for first-launch setup (username/handle only)
-      // Note: storagePath is now handled via database, not profile config
-      if (config.username) {
-        newProfile.initialUsername = config.username;
-      }
-      if (config.handle) {
-        newProfile.initialHandle = config.handle;
-      }
-
-      currentConfig.profiles.push(newProfile);
-      await storage.saveProfiles(currentConfig);
-
-      // Ensure profile data directory exists
-      await storage.ensureProfileDataDir(newProfile.id);
-
-      // Create database and initial storage directory
-      const dbPath = storage.getProfileDatabasePath(newProfile.id);
-
-      // Determine storage path based on mode:
-      // - local/paranoid: use profile directory (~/Library/Application Support/NoteCove/profiles/{id}/storage)
-      // - cloud/custom: use provided storagePath (required for these modes)
-      let storagePath: string;
-      if (config.storagePath) {
-        storagePath = config.storagePath;
-      } else if (config.mode === 'local' || config.mode === 'paranoid') {
-        // Local and paranoid modes default to profile-specific storage
-        storagePath = join(storage.getProfileDataDir(newProfile.id), 'storage');
-      } else {
-        // Cloud and custom modes require an explicit storage path
-        throw new Error(`Storage path is required for ${config.mode} mode`);
-      }
-
-      // For custom mode with sdName: create the subdirectory inside parent path,
-      // unless the parent path or the combined path is already an existing SD.
-      if (config.customSdName) {
-        const trimmedName = config.customSdName.trim();
-        if (!trimmedName || trimmedName.includes('/') || trimmedName.includes('\\')) {
-          throw new Error('Invalid SD name: must be non-empty and contain no path separators');
-        }
-        const parentIsExistingSd = await checkIsExistingSd(storagePath);
-        const combinedPath = join(storagePath, trimmedName);
-        const combinedIsExistingSd = !parentIsExistingSd && (await checkIsExistingSd(combinedPath));
-
-        if (parentIsExistingSd) {
-          // Use the selected folder directly — don't create a nested subdirectory.
-          // storagePath remains unchanged; the user-provided name is used as the display name.
-        } else if (combinedIsExistingSd) {
-          // The parent+name path is an existing SD — use it directly.
-          storagePath = combinedPath;
-        } else {
-          storagePath = combinedPath;
-          try {
-            await fs.mkdir(storagePath, { recursive: false });
-          } catch (err: unknown) {
-            const e = err as NodeJS.ErrnoException;
-            if (e.code === 'EEXIST') {
-              throw new Error(`A folder named "${trimmedName}" already exists at that location`, {
-                cause: err,
-              });
-            }
-            throw err;
-          }
-        }
-      }
-
-      const sdDisplayName =
-        config.customSdName?.trim() ||
-        (config.mode !== 'local' && config.mode !== 'paranoid' ? basename(storagePath) : null) ||
-        'Default';
-      await initializeProfileDatabase(dbPath, storagePath, sdDisplayName);
-      console.log(`[ProfilePicker] Created profile "${config.name}" with SD at ${storagePath}`);
-
-      // Apply folder icon (fire-and-forget, non-fatal)
-      void setSDFolderIcon(storagePath);
-
-      return newProfile;
-    }
+    async (_event, config: CreateProfileConfig) =>
+      createProfileWithConfig(
+        {
+          storage,
+          isDevBuild: options.isDevBuild,
+          createKeyService: (profileId) =>
+            createSdKeyService({ profileId, sdFs: getSdFileSystem() }),
+        },
+        config
+      )
   );
 
   // Get cloud storage paths

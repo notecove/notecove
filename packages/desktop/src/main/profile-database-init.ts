@@ -10,10 +10,23 @@ import { migrateAndGetSdId } from './sd-id-migration';
 import { SyncDirectoryStructure } from '@notecove/shared';
 import { getSdFileSystem } from './storage/sd-file-system';
 import { mainLogger } from './logger';
+import type { SdKeyService, UnlockMode } from './storage/sd-key-service';
+import { ENCRYPTED_SD_VERSION } from '@shared/storage/versioning/types';
+import { generateCompactId } from '@notecove/shared';
+import { prepareSdTarget, cleanSdTarget } from './storage/sd-target';
 
 interface ProfileDatabaseInitResult {
   sdId: string;
   sdUuid: string;
+  /** Only when the storage directory was created encrypted; shown to the user once */
+  recoveryKey?: string;
+}
+
+export interface ProfileEncryption {
+  keyService: SdKeyService;
+  passphrase: string;
+  mode?: UnlockMode;
+  localPassword?: string;
 }
 
 /**
@@ -22,19 +35,51 @@ interface ProfileDatabaseInitResult {
  * @param dbPath - Path to the profile's database file
  * @param storagePath - Path to the storage directory
  * @param sdName - Display name for the storage directory (default: "Default")
- * @returns The created SD's id and uuid
+ * @param encryption - Create the storage directory encrypted with this passphrase
+ * @returns The created SD's id and uuid (and recovery key when encrypted)
  */
 export async function initializeProfileDatabase(
   dbPath: string,
   storagePath: string,
-  sdName = 'Default'
+  sdName = 'Default',
+  encryption?: ProfileEncryption
 ): Promise<ProfileDatabaseInitResult> {
   // Create and initialize database
   const adapter = new BetterSqliteAdapter(dbPath);
   const db = new SqliteDatabase(adapter);
   await db.initialize();
 
+  // Set once keys exist, so a later failure can take them (and the files) back out
+  let undo: (() => Promise<void>) | null = null;
   try {
+    let keys: { keyId: string; recoveryKey: string } | null = null;
+    if (encryption) {
+      // Keys and identity first, so the SD_ID lookup below finds the id the keys were made for
+      const fs = getSdFileSystem();
+      const newId = generateCompactId();
+      const created = await prepareSdTarget(null, storagePath);
+      undo = async () => {
+        await encryption.keyService.forget({ id: newId, path: storagePath }).catch(() => undefined);
+        await cleanSdTarget(storagePath, created);
+      };
+      keys = await encryption.keyService.createSd(
+        { id: newId, path: storagePath },
+        {
+          passphrase: encryption.passphrase,
+          ...(encryption.mode ? { mode: encryption.mode } : {}),
+          ...(encryption.localPassword ? { localPassword: encryption.localPassword } : {}),
+        }
+      );
+      const enc = new TextEncoder();
+      // eslint-disable-next-line no-restricted-syntax -- SD_VERSION/SD_ID are plaintext by design (allowlisted)
+      await fs.writeFile(
+        fs.joinPath(storagePath, 'SD_VERSION'),
+        enc.encode(String(ENCRYPTED_SD_VERSION))
+      );
+      // eslint-disable-next-line no-restricted-syntax -- SD_VERSION/SD_ID are plaintext by design (allowlisted)
+      await fs.writeFile(fs.joinPath(storagePath, 'SD_ID'), enc.encode(newId));
+    }
+
     // Get or create EntityId for this storage directory
     // This ensures the same SD directory gets the same EntityId across machines
     const sdIdResult = await migrateAndGetSdId(storagePath);
@@ -45,16 +90,20 @@ export async function initializeProfileDatabase(
 
     // Create the SD record in database
     await db.createStorageDir(sdId, sdName, storagePath);
+    if (keys) await db.setStorageDirEncryption(sdId, true, keys.keyId);
     mainLogger.info(`[ProfileInit] Created SD "${sdName}" with id ${sdId} at ${storagePath}`);
 
     // Initialize SD directory structure
     const fsAdapter = getSdFileSystem();
     const sdConfig = { id: sdId, path: storagePath, label: sdName };
     const sdStructure = new SyncDirectoryStructure(fsAdapter, sdConfig);
-    await sdStructure.initialize();
+    await sdStructure.initialize(keys ? { encrypted: true } : {});
     mainLogger.info(`[ProfileInit] Initialized SD directory structure at ${storagePath}`);
 
-    return { sdId, sdUuid };
+    return keys ? { sdId, sdUuid, recoveryKey: keys.recoveryKey } : { sdId, sdUuid };
+  } catch (err) {
+    await undo?.();
+    throw err;
   } finally {
     // Close the database - it will be reopened when the main app starts
     await db.close();

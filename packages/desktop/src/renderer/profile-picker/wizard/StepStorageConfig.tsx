@@ -10,6 +10,8 @@
 import React, { useEffect, useRef } from 'react';
 import type { StepProps } from './types';
 import { wizardStyles } from './styles';
+import { EncryptionSection } from './EncryptionSection';
+import { isWizardEncryptionValid } from './types';
 
 export function StepStorageConfig({
   state,
@@ -96,6 +98,7 @@ export function StepStorageConfig({
   };
 
   const canProceed = (): boolean => {
+    if (!isWizardEncryptionValid(state.encryption)) return false;
     switch (state.mode) {
       case 'local':
       case 'paranoid':
@@ -264,6 +267,14 @@ export function StepStorageConfig({
         {(state.mode === 'local' || state.mode === 'paranoid') && renderLocalOrParanoidConfig()}
         {state.mode === 'cloud' && renderCloudConfig()}
         {state.mode === 'custom' && renderCustomConfig()}
+        {!state.existingSdPath && (
+          <EncryptionSection
+            value={state.encryption}
+            onChange={(encryption) => {
+              onStateChange({ encryption });
+            }}
+          />
+        )}
       </div>
 
       <div style={wizardStyles.footer}>

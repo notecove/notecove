@@ -196,6 +196,14 @@ describe('SyncDirectoryStructure', () => {
       const version = new TextDecoder().decode(await fs.readFile('/test/sd/SD_VERSION'));
       expect(version).toBe('2');
     });
+
+    it('does not downgrade an existing encrypted SD_VERSION when initialized without options', async () => {
+      await sdStructure.initialize({ encrypted: true });
+      await sdStructure.initialize();
+
+      const version = new TextDecoder().decode(await fs.readFile('/test/sd/SD_VERSION'));
+      expect(version).toBe('2');
+    });
   });
 
   describe('initializeNote', () => {

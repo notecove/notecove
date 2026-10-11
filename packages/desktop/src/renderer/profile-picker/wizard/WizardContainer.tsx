@@ -7,11 +7,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { ProfileMode } from '@notecove/shared';
 import type { WizardStep, WizardState, CloudProvider } from './types';
+import { emptyWizardEncryption } from './types';
 import { StepProfileName } from './StepProfileName';
 import { StepModeSelection } from './StepModeSelection';
 import { StepStorageConfig } from './StepStorageConfig';
 import { StepUserSettings } from './StepUserSettings';
 import { StepConfirmation } from './StepConfirmation';
+import { StepRecoveryKey } from './StepRecoveryKey';
 import { wizardStyles } from './styles';
 
 interface Profile {
@@ -61,9 +63,11 @@ export function WizardContainer({
     customSdName: '',
     profilesBasePath: '',
     existingSdPath: null,
+    encryption: emptyWizardEncryption(),
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<{ profile: Profile; recoveryKey: string } | null>(null);
 
   // Load cloud providers and default path on mount
   useEffect(() => {
@@ -152,6 +156,7 @@ export function WizardContainer({
       customSdName?: string;
       username?: string;
       handle?: string;
+      encryption?: { passphrase: string; mode?: 'password'; localPassword?: string };
     } = {
       name: state.profileName.trim(),
       mode: state.mode,
@@ -170,10 +175,47 @@ export function WizardContainer({
       config.handle = state.handle.trim();
     }
 
-    const newProfile = await window.profilePickerAPI.createProfileWithConfig(config);
+    // An existing storage space is added as is; it cannot be encrypted here
+    if (state.encryption.enabled && !state.existingSdPath) {
+      config.encryption =
+        state.encryption.mode === 'password'
+          ? {
+              passphrase: state.encryption.passphrase,
+              mode: 'password',
+              localPassword: state.encryption.localPassword,
+            }
+          : { passphrase: state.encryption.passphrase };
+    }
 
+    let created;
+    try {
+      created = await window.profilePickerAPI.createProfileWithConfig(config);
+    } finally {
+      // The passphrases have been sent; don't keep them in renderer state
+      setState((prev) => ({
+        ...prev,
+        encryption: { ...prev.encryption, passphrase: '', confirm: '', localPassword: '' },
+      }));
+    }
+    const { recoveryKey, ...newProfile } = created;
+
+    if (recoveryKey) {
+      setRecovery({ profile: newProfile, recoveryKey });
+      return;
+    }
     onComplete(newProfile);
   };
+
+  if (recovery) {
+    return (
+      <StepRecoveryKey
+        recoveryKey={recovery.recoveryKey}
+        onContinue={() => {
+          onComplete(recovery.profile);
+        }}
+      />
+    );
+  }
 
   // Calculate step indicator
   const visibleSteps = getVisibleSteps(state.mode);

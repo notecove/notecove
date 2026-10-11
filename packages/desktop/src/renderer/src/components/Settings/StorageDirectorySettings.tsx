@@ -20,7 +20,9 @@ import {
   Button,
   Chip,
   Typography,
+  Checkbox,
   Dialog,
+  FormControlLabel,
   DialogTitle,
   DialogContent,
   DialogActions,
@@ -41,6 +43,13 @@ import EditIcon from '@mui/icons-material/Edit';
 import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
 import { ConvertStorageDialog } from './ConvertStorageDialog';
+import {
+  EncryptionFields,
+  emptyEncryptionInput,
+  isEncryptionInputValid,
+  toEncryptionOptions,
+} from './EncryptionFields';
+import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
 
 interface StorageDirectory {
@@ -62,6 +71,10 @@ export const StorageDirectorySettings: React.FC = () => {
   const [newSdName, setNewSdName] = useState('');
   const [newSdPath, setNewSdPath] = useState('');
   const [newSdIsExisting, setNewSdIsExisting] = useState(false);
+  const [encryptNew, setEncryptNew] = useState(false);
+  const [newSdEnc, setNewSdEnc] = useState(emptyEncryptionInput());
+  const [newSdRecoveryKey, setNewSdRecoveryKey] = useState<string | null>(null);
+  const [newSdKeySaved, setNewSdKeySaved] = useState(false);
   const [cloudPaths, setCloudPaths] = useState<Record<string, string>>({});
   const { mode: profileMode } = useProfileMode();
 
@@ -163,22 +176,48 @@ export const StorageDirectorySettings: React.FC = () => {
     }
   };
 
+  const closeAddDialog = () => {
+    setAddDialogOpen(false);
+    setNewSdName('');
+    setNewSdPath('');
+    setNewSdIsExisting(false);
+    setEncryptNew(false);
+    setNewSdEnc(emptyEncryptionInput());
+    setNewSdRecoveryKey(null);
+    setNewSdKeySaved(false);
+  };
+
   const handleAddSd = async () => {
     if (!newSdName.trim() || !newSdPath.trim()) {
       setError('Name and location are required');
       return;
     }
+    if (encryptNew && !isEncryptionInputValid(newSdEnc)) {
+      setError('Enter a passphrase of at least 8 characters and confirm it');
+      return;
+    }
 
     try {
       setError(null);
+      if (encryptNew) {
+        const created = await window.electronAPI.sd.createEncrypted({
+          name: newSdName.trim(),
+          parentPath: newSdPath.trim(),
+          ...toEncryptionOptions(newSdEnc),
+        });
+        await loadSds();
+        setNewSdRecoveryKey(created.recoveryKey);
+        return;
+      }
       await window.electronAPI.sd.createNew(newSdName.trim(), newSdPath.trim());
       await loadSds();
-      setAddDialogOpen(false);
-      setNewSdName('');
-      setNewSdPath('');
-      setNewSdIsExisting(false);
+      closeAddDialog();
     } catch (err: unknown) {
       console.error('Failed to create SD:', err);
+      if (encryptNew && err instanceof Error) {
+        setError(err.message);
+        return;
+      }
       if (err instanceof Error && err.message === 'This Storage Space is already added') {
         setError('This Storage Space is already added to NoteCove.');
       } else if (err instanceof Error && err.message.includes('already exists')) {
@@ -521,6 +560,7 @@ export const StorageDirectorySettings: React.FC = () => {
       <Dialog
         open={addDialogOpen}
         onClose={() => {
+          if (newSdRecoveryKey) return;
           setAddDialogOpen(false);
           setNewSdIsExisting(false);
         }}
@@ -529,82 +569,112 @@ export const StorageDirectorySettings: React.FC = () => {
         aria-labelledby="add-sd-dialog-title"
       >
         <DialogTitle id="add-sd-dialog-title">Add Storage Space</DialogTitle>
-        <DialogContent>
-          <Typography
-            variant="body2"
-            sx={{
-              color: 'text.secondary',
-              mb: 2,
-            }}
-          >
-            A Storage Space keeps your notes in a dedicated folder. Choose where to put it and give
-            it a name — we&apos;ll create the folder for you.
-          </Typography>
-          <TextField
-            autoFocus
-            margin="dense"
-            label="Name"
-            fullWidth
-            variant="outlined"
-            value={newSdName}
-            onChange={(e) => {
-              setNewSdName(e.target.value);
-            }}
-            placeholder="e.g., Work, Personal"
-            sx={{ mb: 2 }}
-          />
-          <Box
-            sx={{
-              display: 'flex',
-              gap: 1,
-            }}
-          >
-            <TextField
-              margin="dense"
-              label="Location"
-              fullWidth
-              variant="outlined"
-              value={newSdPath}
-              onChange={(e) => {
-                setNewSdPath(e.target.value);
-              }}
-              placeholder="Choose where to create the folder"
-            />
-            <Button
-              variant="outlined"
-              onClick={() => {
-                void handleBrowsePath();
-              }}
-              sx={{ mt: 1, mb: 1, flexShrink: 0 }}
-            >
-              Browse...
-            </Button>
-          </Box>
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-              mt: 1,
-              display: 'block',
-            }}
-          >
-            {newSdIsExisting
-              ? 'This folder is already a NoteCove Storage Space. It will be added with the name you provide.'
-              : `A new folder named "${newSdName.trim() || '…'}" will be created inside the chosen location.`}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            onClick={() => {
-              setAddDialogOpen(false);
-            }}
-          >
-            Cancel
-          </Button>
-          <Button onClick={() => void handleAddSd()} variant="contained">
-            Add
-          </Button>
-        </DialogActions>
+        {newSdRecoveryKey ? (
+          <>
+            <DialogContent>
+              <RecoveryKeyPanel
+                recoveryKey={newSdRecoveryKey}
+                saved={newSdKeySaved}
+                onSavedChange={setNewSdKeySaved}
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button variant="contained" disabled={!newSdKeySaved} onClick={closeAddDialog}>
+                Done
+              </Button>
+            </DialogActions>
+          </>
+        ) : (
+          <>
+            <DialogContent>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: 'text.secondary',
+                  mb: 2,
+                }}
+              >
+                A Storage Space keeps your notes in a dedicated folder. Choose where to put it and
+                give it a name — we&apos;ll create the folder for you.
+              </Typography>
+              <TextField
+                autoFocus
+                margin="dense"
+                label="Name"
+                fullWidth
+                variant="outlined"
+                value={newSdName}
+                onChange={(e) => {
+                  setNewSdName(e.target.value);
+                }}
+                placeholder="e.g., Work, Personal"
+                sx={{ mb: 2 }}
+              />
+              <Box
+                sx={{
+                  display: 'flex',
+                  gap: 1,
+                }}
+              >
+                <TextField
+                  margin="dense"
+                  label="Location"
+                  fullWidth
+                  variant="outlined"
+                  value={newSdPath}
+                  onChange={(e) => {
+                    setNewSdPath(e.target.value);
+                  }}
+                  placeholder="Choose where to create the folder"
+                />
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    void handleBrowsePath();
+                  }}
+                  sx={{ mt: 1, mb: 1, flexShrink: 0 }}
+                >
+                  Browse...
+                </Button>
+              </Box>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                  mt: 1,
+                  display: 'block',
+                }}
+              >
+                {newSdIsExisting
+                  ? 'This folder is already a NoteCove Storage Space. It will be added with the name you provide.'
+                  : `A new folder named "${newSdName.trim() || '…'}" will be created inside the chosen location.`}
+              </Typography>
+              {!newSdIsExisting && (
+                <FormControlLabel
+                  sx={{ mt: 1, display: 'block' }}
+                  control={
+                    <Checkbox
+                      checked={encryptNew}
+                      onChange={(e) => {
+                        setEncryptNew(e.target.checked);
+                      }}
+                    />
+                  }
+                  label="Encrypt this storage space"
+                />
+              )}
+              {encryptNew && !newSdIsExisting && (
+                <EncryptionFields value={newSdEnc} onChange={setNewSdEnc} />
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={closeAddDialog}>Cancel</Button>
+              <Button onClick={() => void handleAddSd()} variant="contained">
+                Add
+              </Button>
+            </DialogActions>
+          </>
+        )}
       </Dialog>
 
       {/* Remove SD Confirmation Dialog */}

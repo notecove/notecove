@@ -3451,6 +3451,79 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
   });
 
+  // Storage directory — create encrypted (returns the recovery key; shown once)
+  fastify.post<{
+    Body: {
+      name: string;
+      path: string;
+      passphrase: string;
+      mode?: 'passwordless' | 'password';
+      localPassword?: string;
+    };
+  }>('/cli/storage-dirs/encrypted', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasSdAdminAccess(request)) {
+      reply.code(403).send({
+        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
+      });
+      return;
+    }
+
+    const { name, path: sdPath, passphrase, mode, localPassword } = request.body;
+    if (!name?.trim()) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+    if (!sdPath) {
+      reply.code(400).send({ error: 'path is required' });
+      return;
+    }
+    if (!passphrase) {
+      reply.code(400).send({ error: 'passphrase is required' });
+      return;
+    }
+    if (passphrase.length < 8) {
+      reply.code(400).send({ error: 'passphrase must be at least 8 characters' });
+      return;
+    }
+    if (mode !== undefined && mode !== 'passwordless' && mode !== 'password') {
+      reply.code(400).send({ error: "mode must be 'passwordless' or 'password'" });
+      return;
+    }
+    if (mode === 'password' && !localPassword) {
+      reply.code(400).send({ error: 'localPassword is required when mode is password' });
+      return;
+    }
+
+    try {
+      const { createSdOperations } = await import('../ipc/handlers/sd-operations-factory.js');
+      const result = await createSdOperations(handlerContext).createEncrypted({
+        name,
+        path: sdPath,
+        passphrase,
+        ...(mode ? { mode } : {}),
+        ...(localPassword ? { localPassword } : {}),
+      });
+      emitLocalEvent('storage_dir.updated', null, { sdId: result.sdId, operation: 'create' });
+      handlerContext.broadcastToAll('storage_dir.updated', {
+        operation: 'create',
+        sdId: result.sdId,
+      });
+      reply.code(201).send({
+        id: result.sdId,
+        name: name.trim(),
+        path: result.path,
+        recoveryKey: result.recoveryKey,
+        mode: result.mode,
+      });
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   // Storage directory — rename
   fastify.patch<{
     Params: { sdId: string };

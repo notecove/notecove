@@ -4,13 +4,13 @@
  * The original directory is left on disk, frozen with a MIGRATED_TO marker.
  */
 
-import { mkdir, readdir, rm } from 'fs/promises';
-import { resolve, sep } from 'path';
+import { readdir } from 'fs/promises';
 import type { FileSystemAdapter } from '@notecove/shared';
 import { generateCompactId } from '@notecove/shared';
 import type { SdKeyRegistry } from '@shared/crypto/sd-key-registry';
 import { SdTranscoder } from '@shared/crypto/sd-transcoder';
 import type { SdKeyService, UnlockMode } from './sd-key-service';
+import { cleanSdTarget, prepareSdTarget } from './sd-target';
 
 interface StorageDirRow {
   id: string;
@@ -83,7 +83,7 @@ export class SdConversionService {
     const src = await this.requireSd(opts.sdId);
     if (src.encrypted) throw new Error('This storage directory is already encrypted');
     await this.assertNameFree(opts.name);
-    const created = await this.prepareTarget(src.path, opts.targetPath);
+    const created = await prepareSdTarget(src.path, opts.targetPath);
     const newSdId = this.newId();
     const targetRef = { id: newSdId, path: opts.targetPath };
 
@@ -109,7 +109,7 @@ export class SdConversionService {
     } catch (err) {
       if (copied) await this.thaw(src.path);
       if (keyed) await this.deps.keyService.forget(targetRef).catch(() => undefined);
-      await this.cleanTarget(opts.targetPath, created);
+      await cleanSdTarget(opts.targetPath, created);
       throw err;
     }
   }
@@ -121,7 +121,7 @@ export class SdConversionService {
       throw new Error('This storage directory is locked; unlock it first');
     }
     await this.assertNameFree(opts.name);
-    const created = await this.prepareTarget(src.path, opts.targetPath);
+    const created = await prepareSdTarget(src.path, opts.targetPath);
     const newSdId = this.newId();
 
     let copied = false;
@@ -135,7 +135,7 @@ export class SdConversionService {
       return { newSdId, filesCopied, oldSdRemoved };
     } catch (err) {
       if (copied) await this.thaw(src.path);
-      await this.cleanTarget(opts.targetPath, created);
+      await cleanSdTarget(opts.targetPath, created);
       throw err;
     }
   }
@@ -153,44 +153,6 @@ export class SdConversionService {
     const all = await this.deps.db.getAllStorageDirs();
     if (all.some((d) => d.name.trim().toLowerCase() === wanted)) {
       throw new Error(`A storage space named "${name.trim()}" already exists`);
-    }
-  }
-
-  /** Validates the target and creates it if missing. Returns true when we created it. */
-  private async prepareTarget(sourcePath: string, targetPath: string): Promise<boolean> {
-    const s = resolve(sourcePath);
-    const t = resolve(targetPath);
-    if (t === s || t.startsWith(s + sep)) {
-      throw new Error('The new location cannot be inside the storage directory being converted');
-    }
-    if (s.startsWith(t + sep)) {
-      throw new Error('The new location cannot contain the storage directory being converted');
-    }
-    let entries: string[] | null;
-    try {
-      entries = await readdir(t);
-    } catch {
-      entries = null;
-    }
-    if (entries && entries.length > 0) {
-      throw new Error('The new location is not empty');
-    }
-    if (entries) return false;
-    await mkdir(t, { recursive: true });
-    return true;
-  }
-
-  private async cleanTarget(targetPath: string, created: boolean): Promise<void> {
-    try {
-      if (created) {
-        await rm(targetPath, { recursive: true, force: true });
-        return;
-      }
-      for (const name of await readdir(targetPath)) {
-        await rm(resolve(targetPath, name), { recursive: true, force: true });
-      }
-    } catch {
-      // best effort
     }
   }
 

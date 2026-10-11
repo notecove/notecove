@@ -468,4 +468,113 @@ describe('WizardContainer', () => {
       expect(onCancel).toHaveBeenCalled();
     });
   });
+
+  describe('Encrypted profile', () => {
+    it('passes the encryption choices and shows the recovery key before completing', async () => {
+      mockProfilePickerAPI.createProfileWithConfig.mockResolvedValue({
+        id: 'p',
+        name: 'Secret',
+        isDev: false,
+        mode: 'local',
+        created: 1,
+        lastUsed: 1,
+        recoveryKey: 'AAAA-BBBB-CCCC',
+      });
+      const onComplete = jest.fn();
+      render(<WizardContainer onComplete={onComplete} onCancel={jest.fn()} />);
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Profile Name')).toBeInTheDocument();
+      });
+      fireEvent.change(screen.getByLabelText('Profile Name'), { target: { value: 'Secret' } });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Choose Profile Mode')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Local').closest('div')!);
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Local Storage')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByLabelText(/encrypt my notes/i));
+      expect(screen.getByText('Next')).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+      fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
+        target: { value: 'correct horse' },
+      });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Your Identity')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Review & Create')).toBeInTheDocument();
+      });
+      expect(screen.getByText('Encryption')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Create Profile'));
+
+      await waitFor(() => {
+        expect(mockProfilePickerAPI.createProfileWithConfig).toHaveBeenCalledWith({
+          name: 'Secret',
+          mode: 'local',
+          encryption: { passphrase: 'correct horse' },
+        });
+      });
+      expect(await screen.findByText('Save your recovery key')).toBeInTheDocument();
+      expect(onComplete).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByLabelText('I have saved the recovery key'));
+      fireEvent.click(screen.getByText('Continue'));
+      expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ id: 'p' }));
+      expect(onComplete.mock.calls[0][0]).not.toHaveProperty('recoveryKey');
+    });
+
+    it('clears the passphrases from wizard state once they have been sent', async () => {
+      mockProfilePickerAPI.createProfileWithConfig.mockRejectedValue(new Error('nope'));
+      render(<WizardContainer onComplete={jest.fn()} onCancel={jest.fn()} />);
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Profile Name')).toBeInTheDocument();
+      });
+      fireEvent.change(screen.getByLabelText('Profile Name'), { target: { value: 'Secret' } });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Choose Profile Mode')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Local').closest('div')!);
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Local Storage')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByLabelText(/encrypt my notes/i));
+      fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+      fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
+        target: { value: 'correct horse' },
+      });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Your Identity')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Review & Create')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Create Profile'));
+      await waitFor(() => {
+        expect(mockProfilePickerAPI.createProfileWithConfig).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByText('Back'));
+      await waitFor(() => {
+        expect(screen.getByText('Your Identity')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Back'));
+      await waitFor(() => {
+        expect(screen.getByText('Local Storage')).toBeInTheDocument();
+      });
+      expect(screen.getByLabelText('Passphrase')).toHaveValue('');
+      expect(screen.getByLabelText('Confirm passphrase')).toHaveValue('');
+    });
+  });
 });

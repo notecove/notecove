@@ -79,8 +79,11 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
     customSdName?: string;
     username?: string;
     handle?: string;
-  }): Promise<Profile> =>
-    ipcRenderer.invoke('profile-picker:createProfileWithConfig', config) as Promise<Profile>,
+    encryption?: { passphrase: string; mode?: 'passwordless' | 'password'; localPassword?: string };
+  }): Promise<Profile & { recoveryKey?: string }> =>
+    ipcRenderer.invoke('profile-picker:createProfileWithConfig', config) as Promise<
+      Profile & { recoveryKey?: string }
+    >,
 
   /**
    * Delete a profile
@@ -150,6 +153,7 @@ interface WizardConfig {
   customSdName?: string;
   username?: string;
   handle?: string;
+  encryption?: { passphrase: string; mode?: 'passwordless' | 'password'; localPassword?: string };
 }
 
 /** Profile picker API interface */
@@ -162,7 +166,7 @@ interface ProfilePickerAPI {
   ) => Promise<void>;
   cancel: () => Promise<void>;
   createProfile: (name: string) => Promise<Profile>;
-  createProfileWithConfig: (config: WizardConfig) => Promise<Profile>;
+  createProfileWithConfig: (config: WizardConfig) => Promise<Profile & { recoveryKey?: string }>;
   deleteProfile: (profileId: string) => Promise<void>;
   renameProfile: (profileId: string, newName: string) => Promise<void>;
   getCloudStoragePaths: () => Promise<Record<string, string>>;

@@ -12,6 +12,7 @@ const mockElectronAPI = {
     list: jest.fn(),
     create: jest.fn(),
     createNew: jest.fn(),
+    createEncrypted: jest.fn(),
     setActive: jest.fn(),
     getActive: jest.fn(),
     delete: jest.fn(),
@@ -337,6 +338,80 @@ describe('StorageDirectorySettings', () => {
       fireEvent.contextMenu(await screen.findByText('Secret'));
       fireEvent.click(await screen.findByRole('menuitem', { name: /^decrypt/i }));
       expect(await screen.findByText('Decrypt storage space')).toBeInTheDocument();
+    });
+  });
+
+  describe('encrypted storage space', () => {
+    const openAdd = async () => {
+      mockElectronAPI.sd.list.mockResolvedValue([]);
+      render(<StorageDirectorySettings />);
+      fireEvent.click(await screen.findByText('Add Space'));
+      await screen.findByText('Add Storage Space');
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Vault' } });
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: '/path/to' } });
+    };
+    const clickAdd = () => {
+      const buttons = screen.getAllByRole('button', { name: /^add$/i });
+      fireEvent.click(buttons[buttons.length - 1] as HTMLElement);
+    };
+
+    it('shows no passphrase fields until encryption is chosen', async () => {
+      await openAdd();
+      expect(screen.queryByLabelText('Passphrase')).toBeNull();
+      fireEvent.click(screen.getByLabelText(/encrypt this storage space/i));
+      expect(screen.getByLabelText('Passphrase')).toBeInTheDocument();
+    });
+
+    it('blocks Add until the passphrase is valid', async () => {
+      await openAdd();
+      fireEvent.click(screen.getByLabelText(/encrypt this storage space/i));
+      clickAdd();
+      expect(mockElectronAPI.sd.createEncrypted).not.toHaveBeenCalled();
+      expect(mockElectronAPI.sd.createNew).not.toHaveBeenCalled();
+    });
+
+    it('creates it encrypted, then shows the recovery key before closing', async () => {
+      mockElectronAPI.sd.createEncrypted.mockResolvedValue({ sdId: 'n', recoveryKey: 'AAAA-BBBB' });
+      await openAdd();
+      fireEvent.click(screen.getByLabelText(/encrypt this storage space/i));
+      fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+      fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
+        target: { value: 'correct horse' },
+      });
+      clickAdd();
+
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.createEncrypted).toHaveBeenCalledWith({
+          name: 'Vault',
+          parentPath: '/path/to',
+          passphrase: 'correct horse',
+        });
+      });
+      expect(mockElectronAPI.sd.createNew).not.toHaveBeenCalled();
+      expect(await screen.findByText(/will not be shown again/i)).toBeInTheDocument();
+
+      const done = screen.getByRole('button', { name: 'Done' });
+      expect(done).toBeDisabled();
+      fireEvent.click(screen.getByLabelText('I have saved the recovery key'));
+      fireEvent.click(done);
+      await waitFor(() => {
+        expect(screen.queryByText('Add Storage Space')).not.toBeInTheDocument();
+      });
+    });
+
+    it('shows the error and stays on the form when creation fails', async () => {
+      mockElectronAPI.sd.createEncrypted.mockRejectedValue(
+        new Error('The new location is not empty')
+      );
+      await openAdd();
+      fireEvent.click(screen.getByLabelText(/encrypt this storage space/i));
+      fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+      fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
+        target: { value: 'correct horse' },
+      });
+      clickAdd();
+      expect(await screen.findByText(/not empty/i)).toBeInTheDocument();
+      expect(screen.getByText('Add Storage Space')).toBeInTheDocument();
     });
   });
 });

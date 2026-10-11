@@ -491,6 +491,13 @@ declare global {
           mode?: 'passwordless' | 'password';
           localPassword?: string;
         }) => Promise<{ newSdId: string; recoveryKey: string }>;
+        createEncrypted: (data: {
+          name: string;
+          parentPath: string;
+          passphrase: string;
+          mode?: 'passwordless' | 'password';
+          localPassword?: string;
+        }) => Promise<{ sdId: string; recoveryKey: string }>;
         decrypt: (data: {
           sdId: string;
           targetPath: string;
