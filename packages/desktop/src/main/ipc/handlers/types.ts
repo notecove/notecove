@@ -25,6 +25,7 @@ import type { EventBus } from '../../events/event-bus';
 import type { OpenedEventDebouncer } from '../../events/opened-event-debouncer';
 import type { BibTeXWatcherService } from '../../bibtex/bibtex-watcher-service';
 import type { OcrQueue } from '../../services/ocr-queue';
+import type { SdKeyService } from '../../storage/sd-key-service';
 
 /**
  * Callback type for getting deletion logger by SD
@@ -101,6 +102,8 @@ export interface HandlerDependencies {
   projectWindowManager?: ProjectWindowManager;
   onStorageDirCreated?: OnStorageDirCreatedFn;
   onStorageDirDeleted?: OnStorageDirDeletedFn;
+  /** Per-SD encryption key service (unlock/create keys) */
+  sdKeyService?: SdKeyService;
   getDeletionLogger?: GetDeletionLoggerFn;
   getSyncStatus?: GetSyncStatusFn;
   onUserSettingsChanged?: OnUserSettingsChangedFn;

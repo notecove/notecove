@@ -38,6 +38,9 @@ import FolderIcon from '@mui/icons-material/Folder';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CloudIcon from '@mui/icons-material/Cloud';
 import EditIcon from '@mui/icons-material/Edit';
+import LockIcon from '@mui/icons-material/Lock';
+import LockOpenIcon from '@mui/icons-material/LockOpen';
+import { ConvertStorageDialog } from './ConvertStorageDialog';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
 
 interface StorageDirectory {
@@ -46,6 +49,7 @@ interface StorageDirectory {
   path: string;
   created: number;
   isActive: boolean;
+  encrypted?: boolean;
 }
 
 export const StorageDirectorySettings: React.FC = () => {
@@ -68,6 +72,7 @@ export const StorageDirectorySettings: React.FC = () => {
   } | null>(null);
 
   // Rename dialog state
+  const [convertSd, setConvertSd] = useState<StorageDirectory | null>(null);
   const [renameDialog, setRenameDialog] = useState<{
     open: boolean;
     sd: StorageDirectory | null;
@@ -468,6 +473,9 @@ export const StorageDirectorySettings: React.FC = () => {
                     }}
                   >
                     <Typography variant="subtitle1">{sd.name}</Typography>
+                    {sd.encrypted && (
+                      <Chip icon={<LockIcon />} label="Encrypted" size="small" variant="outlined" />
+                    )}
                     {sd.isActive && (
                       <Chip
                         icon={<CheckCircleIcon />}
@@ -638,7 +646,33 @@ export const StorageDirectorySettings: React.FC = () => {
           <EditIcon fontSize="small" sx={{ mr: 1 }} />
           Rename
         </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setConvertSd(contextMenu?.sd ?? null);
+            handleCloseContextMenu();
+          }}
+        >
+          {contextMenu?.sd.encrypted ? (
+            <LockOpenIcon fontSize="small" sx={{ mr: 1 }} />
+          ) : (
+            <LockIcon fontSize="small" sx={{ mr: 1 }} />
+          )}
+          {contextMenu?.sd.encrypted ? 'Decrypt…' : 'Encrypt…'}
+        </MenuItem>
       </Menu>
+
+      {convertSd && (
+        <ConvertStorageDialog
+          open
+          sd={convertSd}
+          onClose={() => {
+            setConvertSd(null);
+          }}
+          onConverted={() => {
+            void loadSds();
+          }}
+        />
+      )}
 
       {/* Rename SD Dialog */}
       <Dialog

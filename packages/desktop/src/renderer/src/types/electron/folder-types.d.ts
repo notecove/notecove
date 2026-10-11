@@ -25,6 +25,8 @@ export interface SDListItem {
   path: string;
   created: number;
   isActive: boolean;
+  /** True when the SD's files are encrypted (NCE1) */
+  encrypted?: boolean;
 }
 
 /**

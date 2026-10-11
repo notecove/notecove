@@ -308,4 +308,35 @@ describe('StorageDirectorySettings', () => {
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
+
+  describe('encryption', () => {
+    const sds = [
+      { id: 'p', name: 'Plain', path: '/p', created: 1, isActive: true },
+      { id: 'e', name: 'Secret', path: '/e', created: 1, isActive: false, encrypted: true },
+    ];
+
+    beforeEach(() => {
+      mockElectronAPI.sd.list.mockResolvedValue(sds);
+    });
+
+    it('marks encrypted storage spaces', async () => {
+      render(<StorageDirectorySettings />);
+      await screen.findByText('Secret');
+      expect(screen.getAllByText('Encrypted')).toHaveLength(1);
+    });
+
+    it('offers Encrypt for a plaintext space and opens the dialog', async () => {
+      render(<StorageDirectorySettings />);
+      fireEvent.contextMenu(await screen.findByText('Plain'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: /^encrypt/i }));
+      expect(await screen.findByText('Encrypt storage space')).toBeInTheDocument();
+    });
+
+    it('offers Decrypt for an encrypted space', async () => {
+      render(<StorageDirectorySettings />);
+      fireEvent.contextMenu(await screen.findByText('Secret'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: /^decrypt/i }));
+      expect(await screen.findByText('Decrypt storage space')).toBeInTheDocument();
+    });
+  });
 });

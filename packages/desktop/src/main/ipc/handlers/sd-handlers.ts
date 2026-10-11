@@ -9,13 +9,14 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import type { HandlerContext } from './types';
-import type { SqliteDatabase } from '../../database';
 import { setSDFolderIcon } from '../../sd-folder-icon';
 import { checkIsExistingSd } from '../../sd-id-migration';
 import { pinSDOffline } from '../../cloud-sync-pinner';
 import type { CloudSyncProvider } from '../../cloud-sync-detector';
 import { recordCloudSyncWarningDismissed } from '../../cloud-sync-warning-state';
 import { getSdMigrationMonitor } from '../../sd-migration-monitor';
+import { registerSdConvertHandlers, unregisterSdConvertHandlers } from './sd-convert-handlers';
+import { removeStorageDirFromProfile } from './sd-removal';
 
 /**
  * Register all SD-related IPC handlers
@@ -27,6 +28,7 @@ export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:setActive', handleSetActiveStorageDir(ctx));
   ipcMain.handle('sd:getActive', handleGetActiveStorageDir(ctx));
   ipcMain.handle('sd:delete', handleDeleteStorageDir(ctx));
+  registerSdConvertHandlers(ctx);
   ipcMain.handle('sd:rename', handleRenameStorageDir(ctx));
   ipcMain.handle('sd:selectPath', handleSelectSDPath(ctx));
   ipcMain.handle('sd:getCloudStoragePaths', handleGetCloudStoragePaths(ctx));
@@ -47,6 +49,7 @@ export function unregisterSDHandlers(): void {
   ipcMain.removeHandler('sd:setActive');
   ipcMain.removeHandler('sd:getActive');
   ipcMain.removeHandler('sd:delete');
+  unregisterSdConvertHandlers();
   ipcMain.removeHandler('sd:rename');
   ipcMain.removeHandler('sd:selectPath');
   ipcMain.removeHandler('sd:getCloudStoragePaths');
@@ -116,36 +119,7 @@ function handleGetActiveStorageDir(ctx: HandlerContext) {
 
 function handleDeleteStorageDir(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string): Promise<void> => {
-    const db = ctx.database as SqliteDatabase;
-
-    // Fetch projects and smart folders before deletion so we can broadcast
-    // deletion events after the database records are gone.
-    const projects = await db.getProjectRepository().listProjects(sdId);
-    const smartFolders = await db.getSmartFolderRepository().getSmartFoldersBySd(sdId);
-
-    // Clean up watchers, sync state, and cached data before deleting from database
-    if (ctx.onStorageDirDeleted) {
-      await ctx.onStorageDirDeleted(sdId, projects);
-    }
-
-    await ctx.database.deleteStorageDir(sdId);
-
-    // Notify all renderers that each project in the SD is gone.
-    // This causes useProjects() to remove them from the sidebar immediately.
-    for (const project of projects) {
-      ctx.broadcastToAll('project.deleted', { projectId: project.id, sdId });
-    }
-
-    // Notify renderers about removed smart folders
-    for (const sf of smartFolders) {
-      ctx.broadcastToAll('smart_folder.updated', {
-        sdId,
-        operation: 'delete',
-        smartFolderId: sf.id,
-      });
-    }
-
-    ctx.broadcastToAll('storage_dir.updated', { operation: 'delete', sdId });
+    await removeStorageDirFromProfile(ctx, sdId);
   };
 }
 

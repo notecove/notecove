@@ -178,6 +178,37 @@ export const sdApi = {
       ipcRenderer.removeListener('sd:migrationCleared', listener);
     };
   },
+  encrypt: (data: {
+    sdId: string;
+    targetPath: string;
+    name: string;
+    passphrase: string;
+    mode?: 'passwordless' | 'password';
+    localPassword?: string;
+  }): Promise<{ newSdId: string; recoveryKey: string }> =>
+    ipcRenderer.invoke('sd:encrypt', data) as Promise<{ newSdId: string; recoveryKey: string }>,
+  decrypt: (data: {
+    sdId: string;
+    targetPath: string;
+    name: string;
+  }): Promise<{ newSdId: string }> =>
+    ipcRenderer.invoke('sd:decrypt', data) as Promise<{ newSdId: string }>,
+  unfreeze: (sdId: string): Promise<void> =>
+    ipcRenderer.invoke('sd:unfreeze', sdId) as Promise<void>,
+  onConversionProgress: (
+    callback: (data: { sdId: string; filesCopied: number }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { sdId: string; filesCopied: number }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('sd:conversionProgress', listener);
+    return () => {
+      ipcRenderer.removeListener('sd:conversionProgress', listener);
+    };
+  },
   dismissCloudSyncWarning: (data: { sdId: string }): Promise<void> =>
     ipcRenderer.invoke('sd:dismissCloudSyncWarning', data),
 };

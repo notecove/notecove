@@ -5,17 +5,20 @@ import { SdMigratedBanner } from '../SdMigratedBanner';
 const mockGetMigratedSds = jest.fn();
 const mockOnMigrated = jest.fn();
 const mockOnCleared = jest.fn();
+const mockUnfreeze = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetMigratedSds.mockResolvedValue([]);
   mockOnMigrated.mockReturnValue(jest.fn());
   mockOnCleared.mockReturnValue(jest.fn());
+  mockUnfreeze.mockResolvedValue(undefined);
   (window as any).electronAPI = {
     sd: {
       getMigratedSds: mockGetMigratedSds,
       onMigrated: mockOnMigrated,
       onMigrationCleared: mockOnCleared,
+      unfreeze: mockUnfreeze,
     },
   };
 });
@@ -74,6 +77,38 @@ describe('SdMigratedBanner', () => {
     render(<SdMigratedBanner />);
     fireEvent.click(await screen.findByRole('button', { name: /dismiss/i }));
     expect(screen.queryByText(/Work/)).not.toBeInTheDocument();
+  });
+
+  describe('unfreeze', () => {
+    it('asks for confirmation, then unfreezes the SD', async () => {
+      mockGetMigratedSds.mockResolvedValue([info()]);
+      render(<SdMigratedBanner />);
+      fireEvent.click(await screen.findByRole('button', { name: /^unfreeze/i }));
+      expect(mockUnfreeze).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(/changes you make here will not appear in the converted copy/i)
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /unfreeze and keep editing/i }));
+      await waitFor(() => expect(mockUnfreeze).toHaveBeenCalledWith('sd1'));
+    });
+
+    it('does nothing when the confirmation is cancelled', async () => {
+      mockGetMigratedSds.mockResolvedValue([info()]);
+      render(<SdMigratedBanner />);
+      fireEvent.click(await screen.findByRole('button', { name: /^unfreeze/i }));
+      fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+      expect(mockUnfreeze).not.toHaveBeenCalled();
+    });
+
+    it('shows the error when unfreezing fails', async () => {
+      mockUnfreeze.mockRejectedValue(new Error('disk is read-only'));
+      mockGetMigratedSds.mockResolvedValue([info()]);
+      render(<SdMigratedBanner />);
+      fireEvent.click(await screen.findByRole('button', { name: /^unfreeze/i }));
+      fireEvent.click(screen.getByRole('button', { name: /unfreeze and keep editing/i }));
+      expect(await screen.findByText(/could not unfreeze.*disk is read-only/i)).toBeInTheDocument();
+    });
   });
 
   it('unsubscribes on unmount', async () => {

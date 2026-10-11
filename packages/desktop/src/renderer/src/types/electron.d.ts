@@ -483,6 +483,23 @@ declare global {
           error?: string;
         }>;
         dismissCloudSyncWarning: (data: { sdId: string }) => Promise<void>;
+        encrypt: (data: {
+          sdId: string;
+          targetPath: string;
+          name: string;
+          passphrase: string;
+          mode?: 'passwordless' | 'password';
+          localPassword?: string;
+        }) => Promise<{ newSdId: string; recoveryKey: string }>;
+        decrypt: (data: {
+          sdId: string;
+          targetPath: string;
+          name: string;
+        }) => Promise<{ newSdId: string }>;
+        unfreeze: (sdId: string) => Promise<void>;
+        onConversionProgress: (
+          callback: (data: { sdId: string; filesCopied: number }) => void
+        ) => () => void;
         getMigratedSds: () => Promise<
           { sdId: string; name: string; targetSdId: string; direction: 'encrypt' | 'decrypt' }[]
         >;

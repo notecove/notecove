@@ -433,6 +433,69 @@ describe('SdKeyService', () => {
     });
   });
 
+  describe('createSd', () => {
+    const NEW: SdRef = { id: 'sd-new', path: '/new-sd' };
+
+    it('writes key material, registers the SD unlocked and caches the key', async () => {
+      const svc = makeService();
+
+      const created = await svc.createSd(NEW, { passphrase: PASSPHRASE });
+
+      expect(created.recoveryKey).toMatch(/\S+/);
+      expect(created.mode).toBe('passwordless');
+      expect(
+        await new SdKeyMaterial(crypto, sdFs, NEW.path, { argon2Params: FAST }).readKeyId()
+      ).toBe(created.keyId);
+      const r = registry.resolve(NEW.path);
+      expect(r?.state.kind).toBe('unlocked');
+      // a fresh service (restart) restores it from the cache
+      const fresh = makeService(fakeSafeStorage(), { registry: new SdKeyRegistry() });
+      expect(await fresh.restore(NEW)).toEqual({ state: 'unlocked', mode: 'passwordless' });
+    });
+
+    it('unlocks again with the passphrase and with the recovery key', async () => {
+      const svc = makeService();
+      const created = await svc.createSd(NEW, { passphrase: PASSPHRASE });
+      const other = makeService(fakeSafeStorage(), { registry: new SdKeyRegistry() });
+      expect((await other.unlock(NEW, { passphrase: PASSPHRASE })).status).toBe('unlocked');
+      expect((await other.unlock(NEW, { recoveryKey: created.recoveryKey })).status).toBe(
+        'unlocked'
+      );
+    });
+
+    it('supports password mode and then needs the local password', async () => {
+      const svc = makeService();
+      const created = await svc.createSd(NEW, {
+        passphrase: PASSPHRASE,
+        mode: 'password',
+        localPassword: 'local-pw',
+      });
+      expect(created.mode).toBe('password');
+      await svc.lock(NEW);
+      expect((await svc.unlock(NEW, { localPassword: 'local-pw' })).status).toBe('unlocked');
+    });
+
+    it('requires a local password for password mode', async () => {
+      await expect(
+        makeService().createSd(NEW, { passphrase: PASSPHRASE, mode: 'password' })
+      ).rejects.toThrow(/local password/i);
+      expect(registry.resolve(NEW.path)).toBeNull();
+    });
+
+    it('falls back to password mode when no OS keyring is available', async () => {
+      const svc = makeService(fakeSafeStorage({ available: false }));
+      await expect(svc.createSd(NEW, { passphrase: PASSPHRASE })).rejects.toThrow(
+        /local password/i
+      );
+      const ok = await svc.createSd(NEW, { passphrase: PASSPHRASE, localPassword: 'pw' });
+      expect(ok.mode).toBe('password');
+    });
+
+    it('refuses an SD that already has a key set', async () => {
+      await expect(makeService().createSd(SD, { passphrase: 'x' })).rejects.toThrow(/already/i);
+    });
+  });
+
   it('survives a corrupt cache file by treating the SD as locked', async () => {
     await writeFile(cacheFile(), '{not json');
     const result = await makeService().restore(SD);

@@ -203,6 +203,31 @@ export class SdKeyService {
     return { status: 'unlocked', mode };
   }
 
+  /**
+   * Create the key set for a new encrypted SD (KEYINFO plus passphrase and recovery slots),
+   * register it unlocked and cache the key locally. The recovery key is returned once and
+   * is not stored anywhere.
+   */
+  async createSd(
+    sd: SdRef,
+    input: { passphrase: string; mode?: UnlockMode; localPassword?: string }
+  ): Promise<{ keyId: string; recoveryKey: string; mode: UnlockMode }> {
+    const requested = input.mode ?? 'passwordless';
+    const mode: UnlockMode = this.passwordlessAvailable() ? requested : 'password';
+    if (mode === 'password' && !input.localPassword) {
+      throw new Error('A local password is required for password mode');
+    }
+
+    const created = await this.material(sd).create({ passphrase: input.passphrase });
+    try {
+      await this.writeCache(sd.id, created.keyId, created.contentKey, mode, input.localPassword);
+      this.deps.registry.registerUnlocked(sd.path, keyIdToBytes(created.keyId), created.contentKey);
+    } finally {
+      created.contentKey.fill(0);
+    }
+    return { keyId: created.keyId, recoveryKey: created.recoveryKey, mode };
+  }
+
   /** Lock a password-mode SD: forget the key in memory. Passwordless SDs cannot be locked. */
   async lock(sd: SdRef): Promise<{ status: 'locked' } | { status: 'not-lockable' }> {
     const cache = await this.readCache(sd.id);
