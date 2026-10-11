@@ -1,12 +1,12 @@
-version: 1.1.0
+version: 1.2.0
 files:
-  - url: NoteCove-1.1.0-x86_64.AppImage
-    sha512: 0ayHwN2DOMh0J6PSJM1KjTZOchSbAEl0RQR2PlaavNFm+dSuKDBMIXDxggAALInMM8lmuRG8yCVK6c4SmHS9Tg==
-    size: 755860779
-    blockMapSize: 787775
-  - url: NoteCove-1.1.0-amd64.deb
-    sha512: p7yNy1WVysPxSrAFFW1OX6nWK+ojJLj+BoSb1phf7MatcY+7HK+31qltLN1RO4NehwhyNpoaqV0YLsYs17ESzA==
-    size: 519571724
-path: NoteCove-1.1.0-x86_64.AppImage
-sha512: 0ayHwN2DOMh0J6PSJM1KjTZOchSbAEl0RQR2PlaavNFm+dSuKDBMIXDxggAALInMM8lmuRG8yCVK6c4SmHS9Tg==
-releaseDate: '2026-06-07T16:01:21.317Z'
+  - url: NoteCove-1.2.0-x86_64.AppImage
+    sha512: 8fxVUUHR+E+C3K3Pu6/ggfPcnllAEehPb37pzaL0F/FiceU8/tHzdpJj+U+WH+cqbCkPGh+MDrgXEtgZyDgvgA==
+    size: 474418016
+    blockMapSize: 494452
+  - url: NoteCove-1.2.0-amd64.deb
+    sha512: VO/R5fZ7zY3z96KA4RysUrUleoe9882CkvjR5QVRY35Bcbx6Tt/Fp4IvFAYRYnlEkWMDUaXnyRpArOO+3xIV3A==
+    size: 367039940
+path: NoteCove-1.2.0-x86_64.AppImage
+sha512: 8fxVUUHR+E+C3K3Pu6/ggfPcnllAEehPb37pzaL0F/FiceU8/tHzdpJj+U+WH+cqbCkPGh+MDrgXEtgZyDgvgA==
+releaseDate: '2026-10-07T00:26:38.418Z'
