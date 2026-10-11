@@ -59,7 +59,9 @@ export const filterAllowed = (violations: AxeViolation[], allow: AllowEntry[]): 
 
 /** Scans a page and returns the violations that are not allow-listed. */
 export const scanPage = async (page: Page, options: ScanOptions = {}): Promise<AxeViolation[]> => {
-  let builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
+  // Legacy mode: Electron does not support the extra page that the default mode opens
+  // (`browserContext.newPage` -> "Target.createTarget: Not supported").
+  let builder = new AxeBuilder({ page }).setLegacyMode().withTags(WCAG_TAGS);
   if (options.include) builder = builder.include(options.include);
   for (const selector of options.exclude ?? []) builder = builder.exclude(selector);
   const results = await builder.analyze();
