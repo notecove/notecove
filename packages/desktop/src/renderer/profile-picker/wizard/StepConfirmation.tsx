@@ -103,6 +103,13 @@ export function StepConfirmation({
             </div>
           )}
 
+          {state.existingSdPath && state.existingSdEncrypted && (
+            <div style={wizardStyles.summaryRow}>
+              <span style={wizardStyles.summaryLabel}>Encryption</span>
+              <span style={wizardStyles.summaryValue}>Existing encrypted space</span>
+            </div>
+          )}
+
           {state.mode === 'cloud' && state.cloudProvider && (
             <div style={wizardStyles.summaryRow}>
               <span style={wizardStyles.summaryLabel}>Cloud Provider</span>

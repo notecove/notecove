@@ -17,6 +17,8 @@ import {
 
 // Mock electron with handler registry
 /* eslint-disable @typescript-eslint/no-require-imports */
+import * as sdFileSystem from '../../../storage/sd-file-system';
+
 jest.mock('electron', () => ({
   ipcMain: require('./test-utils').createMockIpcMain(),
   BrowserWindow: {
@@ -199,6 +201,25 @@ describe('SD Handlers', () => {
       // Result should match the generated ID
       expect(result).toBe(capturedId);
       expect(result).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    });
+
+    it('refuses an encrypted directory (it needs a passphrase)', async () => {
+      const files: Record<string, string> = { '/enc/SD_ID': 'abc', '/enc/SD_VERSION': '2' };
+      const spy = jest.spyOn(sdFileSystem, 'getSdFileSystem').mockReturnValue({
+        joinPath: (...p: string[]) => p.join('/'),
+        readFile: (p: string) =>
+          p in files
+            ? Promise.resolve(new TextEncoder().encode(files[p]))
+            : Promise.reject(new Error('ENOENT')),
+      } as never);
+      try {
+        await expect(invokeHandler('sd:create', {} as any, 'Work', '/enc')).rejects.toThrow(
+          /encrypted/
+        );
+        expect(mocks.database.createStorageDir).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it('should create first SD as active', async () => {

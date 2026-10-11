@@ -13,6 +13,10 @@ const mockElectronAPI = {
     create: jest.fn(),
     createNew: jest.fn(),
     createEncrypted: jest.fn(),
+    inspectPath: jest
+      .fn()
+      .mockResolvedValue({ isSd: false, encrypted: false, sdId: null, keysPresent: false }),
+    attachEncrypted: jest.fn(),
     setActive: jest.fn(),
     getActive: jest.fn(),
     delete: jest.fn(),
@@ -43,6 +47,12 @@ describe('StorageDirectorySettings', () => {
     jest.clearAllMocks();
     mockElectronAPI.sd.getCloudStoragePaths.mockResolvedValue({});
     mockElectronAPI.sd.checkExistingSd.mockResolvedValue(false);
+    mockElectronAPI.sd.inspectPath.mockResolvedValue({
+      isSd: false,
+      encrypted: false,
+      sdId: null,
+      keysPresent: false,
+    });
   });
 
   it('should load and display SDs on mount', async () => {
@@ -412,6 +422,154 @@ describe('StorageDirectorySettings', () => {
       clickAdd();
       expect(await screen.findByText(/not empty/i)).toBeInTheDocument();
       expect(screen.getByText('Add Storage Space')).toBeInTheDocument();
+    });
+  });
+
+  describe('attaching an existing encrypted storage space', () => {
+    const encryptedInfo = (over = {}) => ({
+      isSd: true,
+      encrypted: true,
+      sdId: 'sdX',
+      keysPresent: true,
+      ...over,
+    });
+    const openAdd = async (info = encryptedInfo()) => {
+      mockElectronAPI.sd.list.mockResolvedValue([]);
+      mockElectronAPI.sd.checkExistingSd.mockResolvedValue(true);
+      mockElectronAPI.sd.inspectPath.mockResolvedValue(info);
+      render(<StorageDirectorySettings />);
+      fireEvent.click(await screen.findByText('Add Space'));
+      await screen.findByText('Add Storage Space');
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Shared' } });
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: '/path/to/enc' } });
+    };
+    const clickAdd = () => {
+      const buttons = screen.getAllByRole('button', { name: /^add$/i });
+      fireEvent.click(buttons[buttons.length - 1] as HTMLElement);
+    };
+
+    it('ignores a slow lookup for a location the user has since changed', async () => {
+      const resolvers: ((v: unknown) => void)[] = [];
+      mockElectronAPI.sd.list.mockResolvedValue([]);
+      mockElectronAPI.sd.checkExistingSd.mockResolvedValue(true);
+      mockElectronAPI.sd.inspectPath.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolvers.push(resolve);
+          })
+      );
+      render(<StorageDirectorySettings />);
+      fireEvent.click(await screen.findByText('Add Space'));
+      await screen.findByText('Add Storage Space');
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: '/enc' } });
+      await waitFor(() => {
+        expect(resolvers).toHaveLength(1);
+      });
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: '/plain' } });
+      await waitFor(() => {
+        expect(resolvers).toHaveLength(2);
+      });
+
+      // Newer (plain) answers first, then the stale encrypted answer arrives
+      resolvers[1]?.({ isSd: true, encrypted: false, sdId: 'b', keysPresent: false });
+      resolvers[0]?.(encryptedInfo());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.queryByLabelText('Passphrase')).not.toBeInTheDocument();
+    });
+
+    it('asks for the passphrase and attaches with it', async () => {
+      mockElectronAPI.sd.attachEncrypted.mockResolvedValue({
+        status: 'attached',
+        sdId: 'sdX',
+        keyId: 'k',
+        mode: 'passwordless',
+      });
+      await openAdd();
+      const field = await screen.findByLabelText('Passphrase');
+      fireEvent.change(field, { target: { value: 'correct horse' } });
+      clickAdd();
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.attachEncrypted).toHaveBeenCalledWith({
+          name: 'Shared',
+          path: '/path/to/enc',
+          secret: { passphrase: 'correct horse' },
+        });
+      });
+      expect(mockElectronAPI.sd.create).not.toHaveBeenCalled();
+      expect(mockElectronAPI.sd.createNew).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(screen.queryByText('Add Storage Space')).not.toBeInTheDocument();
+      });
+    });
+
+    it('can use the recovery key instead', async () => {
+      mockElectronAPI.sd.attachEncrypted.mockResolvedValue({
+        status: 'attached',
+        sdId: 'sdX',
+        keyId: 'k',
+        mode: 'passwordless',
+      });
+      await openAdd();
+      fireEvent.click(await screen.findByLabelText('Use the recovery key instead'));
+      fireEvent.change(screen.getByLabelText('Recovery key'), { target: { value: 'AAAA-BBBB' } });
+      clickAdd();
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.attachEncrypted).toHaveBeenCalledWith(
+          expect.objectContaining({ secret: { recoveryKey: 'AAAA-BBBB' } })
+        );
+      });
+    });
+
+    it('sends password mode and the local password', async () => {
+      mockElectronAPI.sd.attachEncrypted.mockResolvedValue({
+        status: 'attached',
+        sdId: 'sdX',
+        keyId: 'k',
+        mode: 'password',
+      });
+      await openAdd();
+      fireEvent.change(await screen.findByLabelText('Passphrase'), {
+        target: { value: 'correct horse' },
+      });
+      fireEvent.click(screen.getByLabelText(/ask for a password/i));
+      fireEvent.change(screen.getByLabelText('Local password'), { target: { value: 'lp' } });
+      clickAdd();
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.attachEncrypted).toHaveBeenCalledWith({
+          name: 'Shared',
+          path: '/path/to/enc',
+          secret: { passphrase: 'correct horse' },
+          mode: 'password',
+          localPassword: 'lp',
+        });
+      });
+    });
+
+    it('keeps the form open and says so on a wrong passphrase', async () => {
+      mockElectronAPI.sd.attachEncrypted.mockResolvedValue({ status: 'wrong-secret' });
+      await openAdd();
+      fireEvent.change(await screen.findByLabelText('Passphrase'), {
+        target: { value: 'nope nope nope' },
+      });
+      clickAdd();
+      expect(await screen.findByText(/wrong passphrase/i)).toBeInTheDocument();
+      expect(screen.getByText('Add Storage Space')).toBeInTheDocument();
+    });
+
+    it('explains when the keys have not synced yet', async () => {
+      await openAdd(encryptedInfo({ keysPresent: false }));
+      expect(await screen.findByText(/keys are still syncing/i)).toBeInTheDocument();
+      clickAdd();
+      expect(mockElectronAPI.sd.attachEncrypted).not.toHaveBeenCalled();
+    });
+
+    it('does not ask for a secret for a plain existing space', async () => {
+      mockElectronAPI.sd.createNew.mockResolvedValue('id');
+      await openAdd({ isSd: true, encrypted: false, sdId: 'p', keysPresent: false });
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.inspectPath).toHaveBeenCalled();
+      });
+      expect(screen.queryByLabelText('Passphrase')).toBeNull();
     });
   });
 });

@@ -24,7 +24,7 @@ export interface ConversionDb {
   getStorageDir(id: string): Promise<StorageDirRow | null>;
   createStorageDir(id: string, name: string, path: string): Promise<unknown>;
   setStorageDirEncryption(id: string, encrypted: boolean, keyId: string | null): Promise<void>;
-  getAllStorageDirs(): Promise<{ name: string }[]>;
+  getAllStorageDirs(): Promise<{ id: string; name: string; path: string }[]>;
   getActiveStorageDir(): Promise<{ id: string } | null>;
   setActiveStorageDir(id: string): Promise<void>;
 }

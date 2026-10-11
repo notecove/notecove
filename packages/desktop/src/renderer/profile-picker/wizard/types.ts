@@ -42,6 +42,24 @@ export const isWizardEncryptionValid = (e: WizardEncryption): boolean =>
     e.passphrase === e.confirm &&
     (e.mode === 'passwordless' || e.localPassword.length > 0));
 
+/** Secret + device-unlock choice for joining an existing encrypted storage directory */
+export interface WizardAttach {
+  useRecoveryKey: boolean;
+  secret: string;
+  mode: 'passwordless' | 'password';
+  localPassword: string;
+}
+
+export const emptyWizardAttach = (): WizardAttach => ({
+  useRecoveryKey: false,
+  secret: '',
+  mode: 'passwordless',
+  localPassword: '',
+});
+
+export const isWizardAttachValid = (a: WizardAttach): boolean =>
+  a.secret.trim().length > 0 && (a.mode === 'passwordless' || a.localPassword.length > 0);
+
 /** Wizard state containing all collected data */
 export interface WizardState {
   /** Profile name entered by user */
@@ -68,6 +86,10 @@ export interface WizardState {
   existingSdPath: string | null;
   /** Create the storage directory encrypted */
   encryption: WizardEncryption;
+  /** Set when the existing storage directory is encrypted (it then needs a secret) */
+  existingSdEncrypted?: { keysPresent: boolean } | null;
+  /** The secret for joining an existing encrypted storage directory */
+  attach?: WizardAttach;
 }
 
 /** Props for step components */

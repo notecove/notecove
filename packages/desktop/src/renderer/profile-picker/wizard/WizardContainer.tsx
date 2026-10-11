@@ -157,6 +157,11 @@ export function WizardContainer({
       username?: string;
       handle?: string;
       encryption?: { passphrase: string; mode?: 'password'; localPassword?: string };
+      attachEncrypted?: {
+        secret: { passphrase: string } | { recoveryKey: string };
+        mode?: 'password';
+        localPassword?: string;
+      };
     } = {
       name: state.profileName.trim(),
       mode: state.mode,
@@ -187,6 +192,16 @@ export function WizardContainer({
           : { passphrase: state.encryption.passphrase };
     }
 
+    if (state.existingSdPath && state.existingSdEncrypted && state.attach) {
+      const a = state.attach;
+      config.attachEncrypted = {
+        secret: a.useRecoveryKey ? { recoveryKey: a.secret.trim() } : { passphrase: a.secret },
+        ...(a.mode === 'password'
+          ? { mode: 'password' as const, localPassword: a.localPassword }
+          : {}),
+      };
+    }
+
     let created;
     try {
       created = await window.profilePickerAPI.createProfileWithConfig(config);
@@ -195,6 +210,7 @@ export function WizardContainer({
       setState((prev) => ({
         ...prev,
         encryption: { ...prev.encryption, passphrase: '', confirm: '', localPassword: '' },
+        ...(prev.attach ? { attach: { ...prev.attach, secret: '', localPassword: '' } } : {}),
       }));
     }
     const { recoveryKey, ...newProfile } = created;

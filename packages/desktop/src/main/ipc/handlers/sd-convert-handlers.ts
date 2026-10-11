@@ -4,7 +4,12 @@
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
-import type { CreateEncryptedOptions } from '../../storage/sd-operations';
+import {
+  inspectSdPath,
+  type AttachEncryptedOptions,
+  type CreateEncryptedOptions,
+} from '../../storage/sd-operations';
+import { getSdFileSystem } from '../../storage/sd-file-system';
 import { createSdOperations } from './sd-operations-factory';
 import type { UnlockMode } from '../../storage/sd-key-service';
 
@@ -50,6 +55,19 @@ export function registerSdConvertHandlers(ctx: HandlerContext): void {
     }
   );
 
+  ipcMain.handle('sd:inspectPath', (_e: IpcMainInvokeEvent, path: string) =>
+    inspectSdPath(getSdFileSystem(), path)
+  );
+
+  ipcMain.handle(
+    'sd:attachEncrypted',
+    async (_e: IpcMainInvokeEvent, input: AttachEncryptedOptions) => {
+      const result = await createSdOperations(ctx).attachEncrypted(input);
+      if (result.status === 'attached') broadcastSwitchOver(ctx, result.sdId);
+      return result;
+    }
+  );
+
   // Lift the freeze from a storage space whose conversion never finished
   ipcMain.handle('sd:unfreeze', async (_e: IpcMainInvokeEvent, sdId: string): Promise<void> => {
     await createSdOperations(ctx).unfreeze(sdId);
@@ -58,6 +76,8 @@ export function registerSdConvertHandlers(ctx: HandlerContext): void {
 
 export function unregisterSdConvertHandlers(): void {
   ipcMain.removeHandler('sd:createEncrypted');
+  ipcMain.removeHandler('sd:inspectPath');
+  ipcMain.removeHandler('sd:attachEncrypted');
   ipcMain.removeHandler('sd:unfreeze');
   ipcMain.removeHandler('sd:encrypt');
   ipcMain.removeHandler('sd:decrypt');

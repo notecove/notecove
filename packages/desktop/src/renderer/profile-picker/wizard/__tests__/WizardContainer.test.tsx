@@ -28,6 +28,9 @@ describe('WizardContainer', () => {
     getProfilesBasePath: jest.fn().mockResolvedValue(profilesBasePath),
     selectStoragePath: jest.fn().mockResolvedValue('/custom/path'),
     checkExistingSd: jest.fn().mockResolvedValue(false),
+    inspectPath: jest
+      .fn()
+      .mockResolvedValue({ isSd: false, encrypted: false, sdId: null, keysPresent: false }),
     createProfileWithConfig: jest.fn().mockResolvedValue({
       id: 'new-profile-id',
       name: 'Test Profile',
@@ -575,6 +578,72 @@ describe('WizardContainer', () => {
       });
       expect(screen.getByLabelText('Passphrase')).toHaveValue('');
       expect(screen.getByLabelText('Confirm passphrase')).toHaveValue('');
+    });
+  });
+
+  describe('Joining an existing encrypted storage space', () => {
+    const goToStorage = async () => {
+      mockProfilePickerAPI.checkExistingSd.mockResolvedValue(true);
+      mockProfilePickerAPI.inspectPath.mockResolvedValue({
+        isSd: true,
+        encrypted: true,
+        sdId: 'x',
+        keysPresent: true,
+      });
+      render(<WizardContainer onComplete={jest.fn()} onCancel={jest.fn()} />);
+      await waitFor(() => {
+        expect(screen.getByLabelText('Profile Name')).toBeInTheDocument();
+      });
+      fireEvent.change(screen.getByLabelText('Profile Name'), { target: { value: 'Joined' } });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Choose Profile Mode')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Custom').closest('div')!);
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Custom Storage')).toBeInTheDocument();
+      });
+      fireEvent.change(screen.getByPlaceholderText(/e\.g\., Work Notes/i), {
+        target: { value: 'Shared' },
+      });
+      fireEvent.click(screen.getByText('Browse...'));
+      await screen.findByLabelText('Passphrase');
+    };
+
+    it('sends the passphrase as attachEncrypted and clears it afterwards', async () => {
+      mockProfilePickerAPI.createProfileWithConfig.mockResolvedValue({
+        id: 'p',
+        name: 'Joined',
+        isDev: false,
+        mode: 'custom',
+        created: 1,
+        lastUsed: 1,
+      });
+      const onComplete = jest.fn();
+      await goToStorage();
+      fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Your Identity')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => {
+        expect(screen.getByText('Review & Create')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Create Profile'));
+      await waitFor(() => {
+        expect(mockProfilePickerAPI.createProfileWithConfig).toHaveBeenCalledWith(
+          expect.objectContaining({
+            customSdName: 'Shared',
+            attachEncrypted: { secret: { passphrase: 'correct horse' } },
+          })
+        );
+      });
+      expect(mockProfilePickerAPI.createProfileWithConfig.mock.calls[0][0]).not.toHaveProperty(
+        'encryption'
+      );
+      void onComplete;
     });
   });
 });

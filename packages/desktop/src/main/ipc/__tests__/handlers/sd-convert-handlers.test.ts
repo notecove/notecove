@@ -52,9 +52,11 @@ describe('sd convert handlers', () => {
 
   it('registers and unregisters both channels', () => {
     expect([...handlers.keys()].sort()).toEqual([
+      'sd:attachEncrypted',
       'sd:createEncrypted',
       'sd:decrypt',
       'sd:encrypt',
+      'sd:inspectPath',
       'sd:unfreeze',
     ]);
     unregisterSdConvertHandlers();
@@ -126,6 +128,38 @@ describe('sd convert handlers', () => {
         operation: 'create',
         sdId: 'n',
       });
+      spy.mockRestore();
+    });
+  });
+
+  describe('sd:attachEncrypted', () => {
+    const input = { name: 'N', path: '/p', secret: { passphrase: 'pp' } };
+
+    it('announces the new space when attached', async () => {
+      const spy = jest.spyOn(SdOperations.prototype, 'attachEncrypted').mockResolvedValue({
+        status: 'attached',
+        sdId: 'n',
+        keyId: 'k',
+        mode: 'passwordless',
+      });
+      const res = await handlers.get('sd:attachEncrypted')!(event, input);
+      expect(res).toMatchObject({ status: 'attached', sdId: 'n' });
+      expect(spy).toHaveBeenCalledWith(input);
+      expect(broadcast).toHaveBeenCalledWith('storage_dir.updated', {
+        operation: 'create',
+        sdId: 'n',
+      });
+      spy.mockRestore();
+    });
+
+    it('returns a wrong secret to the caller without announcing anything', async () => {
+      const spy = jest
+        .spyOn(SdOperations.prototype, 'attachEncrypted')
+        .mockResolvedValue({ status: 'wrong-secret' });
+      expect(await handlers.get('sd:attachEncrypted')!(event, input)).toEqual({
+        status: 'wrong-secret',
+      });
+      expect(broadcast).not.toHaveBeenCalled();
       spy.mockRestore();
     });
   });

@@ -44,6 +44,12 @@ import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
 import { ConvertStorageDialog } from './ConvertStorageDialog';
 import {
+  AttachEncryptedFields,
+  emptyAttachInput,
+  isAttachInputValid,
+  toAttachOptions,
+} from './AttachEncryptedFields';
+import {
   EncryptionFields,
   emptyEncryptionInput,
   isEncryptionInputValid,
@@ -71,6 +77,11 @@ export const StorageDirectorySettings: React.FC = () => {
   const [newSdName, setNewSdName] = useState('');
   const [newSdPath, setNewSdPath] = useState('');
   const [newSdIsExisting, setNewSdIsExisting] = useState(false);
+  // Set when the chosen folder is an existing *encrypted* storage space
+  const [existingEnc, setExistingEnc] = useState<{ path: string; keysPresent: boolean } | null>(
+    null
+  );
+  const [attachInput, setAttachInput] = useState(emptyAttachInput());
   const [encryptNew, setEncryptNew] = useState(false);
   const [newSdEnc, setNewSdEnc] = useState(emptyEncryptionInput());
   const [newSdRecoveryKey, setNewSdRecoveryKey] = useState<string | null>(null);
@@ -108,6 +119,19 @@ export const StorageDirectorySettings: React.FC = () => {
   // Debounce timer for existing SD detection
   const sdCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Only the most recent detection may report; a slow answer for an older location is dropped
+  const detectSeq = useRef(0);
+  const detectEncrypted = async (path: string | null) => {
+    const seq = ++detectSeq.current;
+    if (!path) {
+      setExistingEnc(null);
+      return;
+    }
+    const info = await window.electronAPI.sd.inspectPath(path);
+    if (seq !== detectSeq.current) return;
+    setExistingEnc(info.isSd && info.encrypted ? { path, keysPresent: info.keysPresent } : null);
+  };
+
   // Debounced check: when name or path changes, detect existing SD
   useEffect(() => {
     if (!addDialogOpen || !newSdPath.trim()) return;
@@ -127,15 +151,19 @@ export const StorageDirectorySettings: React.FC = () => {
         const directIsExisting = await window.electronAPI.sd.checkExistingSd(path);
         if (directIsExisting) {
           setNewSdIsExisting(true);
+          await detectEncrypted(path);
           return;
         }
 
         // Check if the combined path (parent + name) is an existing SD
         if (name) {
-          const combinedIsExisting = await window.electronAPI.sd.checkExistingSd(`${path}/${name}`);
+          const combined = `${path}/${name}`;
+          const combinedIsExisting = await window.electronAPI.sd.checkExistingSd(combined);
           setNewSdIsExisting(combinedIsExisting);
+          await (combinedIsExisting ? detectEncrypted(combined) : detectEncrypted(null));
         } else {
           setNewSdIsExisting(false);
+          await detectEncrypted(null);
         }
       })();
     }, 300);
@@ -181,15 +209,57 @@ export const StorageDirectorySettings: React.FC = () => {
     setNewSdName('');
     setNewSdPath('');
     setNewSdIsExisting(false);
+    setExistingEnc(null);
+    setAttachInput(emptyAttachInput());
     setEncryptNew(false);
     setNewSdEnc(emptyEncryptionInput());
     setNewSdRecoveryKey(null);
     setNewSdKeySaved(false);
   };
 
+  const handleAttachEncrypted = async (path: string) => {
+    if (!existingEnc?.keysPresent) {
+      setError('The encryption keys are still syncing to this folder. Try again in a moment.');
+      return;
+    }
+    if (!isAttachInputValid(attachInput)) {
+      setError(
+        attachInput.mode === 'password' && !attachInput.localPassword
+          ? 'Enter a local password'
+          : `Enter the ${attachInput.useRecoveryKey ? 'recovery key' : 'passphrase'}`
+      );
+      return;
+    }
+    try {
+      setError(null);
+      const result = await window.electronAPI.sd.attachEncrypted({
+        name: newSdName.trim(),
+        path,
+        ...toAttachOptions(attachInput),
+      });
+      if (result.status === 'attached') {
+        await loadSds();
+        closeAddDialog();
+      } else if (result.status === 'wrong-secret') {
+        setError(`Wrong ${attachInput.useRecoveryKey ? 'recovery key' : 'passphrase'}`);
+      } else if (result.status === 'not-synced') {
+        setError('The encryption keys are still syncing to this folder. Try again in a moment.');
+      } else {
+        setError('Enter a local password');
+      }
+    } catch (err: unknown) {
+      console.error('Failed to attach encrypted SD:', err);
+      setError(err instanceof Error ? err.message : 'Failed to add Storage Space');
+    }
+  };
+
   const handleAddSd = async () => {
     if (!newSdName.trim() || !newSdPath.trim()) {
       setError('Name and location are required');
+      return;
+    }
+    if (existingEnc) {
+      await handleAttachEncrypted(existingEnc.path);
       return;
     }
     if (encryptNew && !isEncryptionInputValid(newSdEnc)) {
@@ -649,6 +719,18 @@ export const StorageDirectorySettings: React.FC = () => {
                   ? 'This folder is already a NoteCove Storage Space. It will be added with the name you provide.'
                   : `A new folder named "${newSdName.trim() || '…'}" will be created inside the chosen location.`}
               </Typography>
+              {existingEnc && (
+                <>
+                  <Typography variant="body2" sx={{ mt: 1 }}>
+                    {existingEnc.keysPresent
+                      ? 'This Storage Space is encrypted. Enter its passphrase to add it.'
+                      : 'This Storage Space is encrypted, but its keys are still syncing to this folder. Try again in a moment.'}
+                  </Typography>
+                  {existingEnc.keysPresent && (
+                    <AttachEncryptedFields value={attachInput} onChange={setAttachInput} />
+                  )}
+                </>
+              )}
               {!newSdIsExisting && (
                 <FormControlLabel
                   sx={{ mt: 1, display: 'block' }}

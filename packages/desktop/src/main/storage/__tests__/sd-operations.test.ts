@@ -190,3 +190,209 @@ describe('SdOperations.createEncrypted', () => {
     });
   });
 });
+
+describe('SdOperations attach existing encrypted SD', () => {
+  let root: string;
+  let rows: Map<string, Row>;
+  let added: string[];
+  let removed: string[];
+  let failAddSd: boolean;
+  let creator: SdOperations;
+  let attacher: SdOperations;
+
+  const makeKeys = (cache: string) =>
+    new SdKeyService({
+      crypto: new NodeCryptoProvider(),
+      registry: getSdKeyRegistry(),
+      safeStorage,
+      cacheDir: join(root, cache),
+      sdFs: getSdFileSystem(),
+      argon2Params: FAST,
+    });
+
+  const makeOps = (keyService: SdKeyService, table: Map<string, Row>, newId: string) =>
+    new SdOperations({
+      keyService,
+      db: {
+        getStorageDir: (id) => Promise.resolve(table.get(id) ?? null),
+        getAllStorageDirs: () => Promise.resolve([...table.values()]),
+        createStorageDir: (id, name, path) => {
+          table.set(id, { id, name, path, encrypted: false, keyId: null });
+          return Promise.resolve();
+        },
+        setStorageDirEncryption: (id, encrypted, keyId) => {
+          Object.assign(table.get(id) ?? {}, { encrypted, keyId });
+          return Promise.resolve();
+        },
+        getActiveStorageDir: () => Promise.resolve(null),
+        setActiveStorageDir: () => Promise.resolve(),
+      },
+      fs: getSdFileSystem(),
+      registry: getSdKeyRegistry(),
+      addSd: (id) => {
+        if (failAddSd) return Promise.reject(new Error('init failed'));
+        added.push(id);
+        return Promise.resolve();
+      },
+      removeSd: (id) => {
+        removed.push(id);
+        table.delete(id);
+        return Promise.resolve();
+      },
+      newId: () => newId,
+    });
+
+  let sdPath: string;
+  let recoveryKey: string;
+
+  beforeEach(async () => {
+    resetSdFileSystemForTests();
+    root = await mkdtemp(join(tmpdir(), 'nc-attach-'));
+    rows = new Map();
+    added = [];
+    removed = [];
+    failAddSd = false;
+    // "Device A" makes the SD, then forgets it entirely
+    const aKeys = makeKeys('cacheA');
+    creator = makeOps(aKeys, new Map(), 'sd-from-a');
+    const made = await creator.createEncrypted({
+      name: 'Shared',
+      parentPath: root,
+      passphrase: 'correct horse',
+    });
+    sdPath = made.path;
+    recoveryKey = made.recoveryKey;
+    await aKeys.forget({ id: made.sdId, path: sdPath });
+    added = [];
+    // "Device B" is a different profile (own key cache)
+    attacher = makeOps(makeKeys('cacheB'), rows, 'unused');
+  });
+
+  afterEach(async () => {
+    resetSdFileSystemForTests();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const attach = (over = {}) =>
+    attacher.attachEncrypted({
+      name: 'Mine',
+      path: sdPath,
+      secret: { passphrase: 'correct horse' },
+      ...over,
+    });
+
+  it('inspects a path: encrypted SD, plain SD, and not an SD', async () => {
+    expect(await attacher.inspectPath(sdPath)).toEqual({
+      isSd: true,
+      encrypted: true,
+      sdId: 'sd-from-a',
+      keysPresent: true,
+    });
+
+    const plain = join(root, 'plain');
+    await mkdir(plain);
+    await writeFile(join(plain, 'SD_ID'), 'plain1');
+    await writeFile(join(plain, 'SD_VERSION'), '1');
+    expect(await attacher.inspectPath(plain)).toMatchObject({ isSd: true, encrypted: false });
+
+    const empty = join(root, 'empty');
+    await mkdir(empty);
+    expect(await attacher.inspectPath(empty)).toMatchObject({ isSd: false, encrypted: false });
+  });
+
+  it('attaches with the passphrase, flags the row, and brings the SD up', async () => {
+    const result = await attach();
+    expect(result).toMatchObject({ status: 'attached', sdId: 'sd-from-a', mode: 'passwordless' });
+    expect(rows.get('sd-from-a')).toMatchObject({
+      name: 'Mine',
+      path: sdPath,
+      encrypted: true,
+      keyId: expect.any(String),
+    });
+    expect(added).toEqual(['sd-from-a']);
+    expect(getSdKeyRegistry().resolve(sdPath)?.state.kind).toBe('unlocked');
+  });
+
+  it('attaches with the recovery key', async () => {
+    const result = await attach({ secret: { recoveryKey } });
+    expect(result.status).toBe('attached');
+  });
+
+  it('reports a wrong passphrase without adding anything', async () => {
+    expect(await attach({ secret: { passphrase: 'nope nope nope' } })).toEqual({
+      status: 'wrong-secret',
+    });
+    expect(rows.size).toBe(0);
+    expect(added).toEqual([]);
+  });
+
+  it('reports keys that have not synced yet, retryably', async () => {
+    await rm(join(sdPath, 'keys'), { recursive: true });
+    expect(await attach()).toEqual({ status: 'not-synced' });
+    expect(rows.size).toBe(0);
+  });
+
+  it('asks for a local password when password mode is requested without one', async () => {
+    expect(await attach({ mode: 'password' })).toEqual({ status: 'local-password-required' });
+    expect(rows.size).toBe(0);
+  });
+
+  it('supports password mode with a local password', async () => {
+    const result = await attach({ mode: 'password', localPassword: 'local pw' });
+    expect(result).toMatchObject({ status: 'attached', mode: 'password' });
+  });
+
+  it('rolls back the row and the key when bringing the SD up fails', async () => {
+    failAddSd = true;
+    await expect(attach()).rejects.toThrow('init failed');
+    expect(removed).toEqual(['sd-from-a']);
+    expect(rows.size).toBe(0);
+    expect(getSdKeyRegistry().resolve(sdPath)).toBeNull();
+  });
+
+  it('refuses a plain SD, a non-SD folder, a duplicate and a taken name', async () => {
+    const plain = join(root, 'plain');
+    await mkdir(plain);
+    await writeFile(join(plain, 'SD_ID'), 'plain1');
+    await writeFile(join(plain, 'SD_VERSION'), '1');
+    await expect(attach({ path: plain })).rejects.toThrow(/not encrypted/);
+
+    const empty = join(root, 'empty');
+    await mkdir(empty);
+    await expect(attach({ path: empty })).rejects.toThrow(/storage directory/);
+
+    await attach();
+    await expect(attach({ name: 'Other' })).rejects.toThrow(/already/);
+    rows.delete('sd-from-a');
+    rows.set('x', { id: 'x', name: 'mine', path: '/else', encrypted: false, keyId: null });
+    await expect(attach()).rejects.toThrow(/named "Mine"/);
+  });
+
+  it('classifies refusals: bad input vs conflict with what is already there', async () => {
+    const empty = join(root, 'empty');
+    await mkdir(empty);
+    await expect(attach({ path: empty })).rejects.toMatchObject({
+      name: 'AttachEncryptedError',
+      kind: 'invalid',
+    });
+    await expect(attach({ name: 'a/b' })).rejects.toMatchObject({ kind: 'invalid' });
+    await attach();
+    await expect(attach({ name: 'Other' })).rejects.toMatchObject({ kind: 'conflict' });
+    rows.delete('sd-from-a');
+    rows.set('x', { id: 'x', name: 'mine', path: '/else', encrypted: false, keyId: null });
+    await expect(attach()).rejects.toMatchObject({ kind: 'conflict' });
+  });
+
+  it('rolls back when the folder changes identity while it is being unlocked', async () => {
+    const real = attacher.inspectPath.bind(attacher);
+    const spy = jest
+      .spyOn(attacher, 'inspectPath')
+      .mockImplementationOnce(real)
+      .mockImplementationOnce(async (p) => ({ ...(await real(p)), sdId: 'someone-else' }));
+    await expect(attach()).rejects.toMatchObject({ kind: 'conflict' });
+    spy.mockRestore();
+    expect(rows.size).toBe(0);
+    expect(added).toEqual([]);
+    expect(getSdKeyRegistry().resolve(sdPath)?.state.kind).not.toBe('unlocked');
+  });
+});

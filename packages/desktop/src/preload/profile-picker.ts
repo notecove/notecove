@@ -80,6 +80,11 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
     username?: string;
     handle?: string;
     encryption?: { passphrase: string; mode?: 'passwordless' | 'password'; localPassword?: string };
+    attachEncrypted?: {
+      secret: { passphrase: string } | { recoveryKey: string };
+      mode?: 'passwordless' | 'password';
+      localPassword?: string;
+    };
   }): Promise<Profile & { recoveryKey?: string }> =>
     ipcRenderer.invoke('profile-picker:createProfileWithConfig', config) as Promise<
       Profile & { recoveryKey?: string }
@@ -143,7 +148,18 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
    */
   checkExistingSd: (folderPath: string): Promise<boolean> =>
     ipcRenderer.invoke('profile-picker:checkExistingSd', folderPath) as Promise<boolean>,
+
+  /** Is the folder a storage directory, and is it encrypted (and its keys present)? */
+  inspectPath: (folderPath: string): Promise<SdPathInfo> =>
+    ipcRenderer.invoke('profile-picker:inspectPath', folderPath) as Promise<SdPathInfo>,
 });
+
+interface SdPathInfo {
+  isSd: boolean;
+  encrypted: boolean;
+  sdId: string | null;
+  keysPresent: boolean;
+}
 
 /** Wizard configuration for creating a profile */
 interface WizardConfig {
@@ -154,6 +170,11 @@ interface WizardConfig {
   username?: string;
   handle?: string;
   encryption?: { passphrase: string; mode?: 'passwordless' | 'password'; localPassword?: string };
+  attachEncrypted?: {
+    secret: { passphrase: string } | { recoveryKey: string };
+    mode?: 'passwordless' | 'password';
+    localPassword?: string;
+  };
 }
 
 /** Profile picker API interface */
@@ -175,6 +196,7 @@ interface ProfilePickerAPI {
   selectStoragePath: (defaultPath?: string) => Promise<string | null>;
   getLockedProfileIds: () => Promise<string[]>;
   checkExistingSd: (folderPath: string) => Promise<boolean>;
+  inspectPath: (folderPath: string) => Promise<SdPathInfo>;
 }
 
 // Type declaration for window

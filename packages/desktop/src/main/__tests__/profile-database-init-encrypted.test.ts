@@ -124,4 +124,75 @@ describe('initializeProfileDatabase with encryption', () => {
     expect(result.recoveryKey).toBeUndefined();
     expect(encryption).toEqual([]);
   });
+
+  describe('attaching an existing encrypted SD', () => {
+    let storage: string;
+    let recoveryKey: string;
+
+    // "Another device" made the SD; this profile has never seen its key
+    beforeEach(async () => {
+      storage = join(root, 'shared');
+      const made = await initializeProfileDatabase(join(root, 'a.db'), storage, 'Shared', {
+        keyService,
+        passphrase: 'correct horse',
+      });
+      recoveryKey = made.recoveryKey ?? '';
+      await keyService.forget({ id: made.sdId, path: storage });
+      created.length = 0;
+      encryption.length = 0;
+    });
+
+    const attach = (secret: { passphrase: string } | { recoveryKey: string }, extra = {}) =>
+      initializeProfileDatabase(join(root, 'b.db'), storage, 'Mine', {
+        keyService,
+        secret,
+        ...extra,
+      });
+
+    it('unlocks with the passphrase, flags the row, and keeps the folder intact', async () => {
+      const result = await attach({ passphrase: 'correct horse' });
+      expect(result.recoveryKey).toBeUndefined();
+      expect(created).toEqual([{ id: result.sdId, name: 'Mine', path: storage }]);
+      expect(encryption).toEqual([{ id: result.sdId, encrypted: true, keyId: expect.any(String) }]);
+      expect(await readFile(join(storage, 'SD_VERSION'), 'utf8')).toBe('2');
+      expect(getSdKeyRegistry().resolve(storage)?.state.kind).toBe('unlocked');
+    });
+
+    it('unlocks with the recovery key', async () => {
+      await attach({ recoveryKey });
+      expect(encryption).toHaveLength(1);
+    });
+
+    it('fails on a wrong passphrase without creating a row or touching the folder', async () => {
+      await expect(attach({ passphrase: 'nope nope nope' })).rejects.toThrow(/wrong passphrase/i);
+      expect(created).toEqual([]);
+      expect(existsSync(join(storage, 'keys', 'KEYINFO'))).toBe(true);
+      expect(existsSync(join(storage, 'SD_ID'))).toBe(true);
+    });
+
+    it('fails clearly when the keys have not synced yet', async () => {
+      await rm(join(storage, 'keys'), { recursive: true });
+      await expect(attach({ passphrase: 'correct horse' })).rejects.toThrow(/still syncing/i);
+      expect(created).toEqual([]);
+    });
+
+    it('needs a local password for password mode', async () => {
+      await expect(attach({ passphrase: 'correct horse' }, { mode: 'password' })).rejects.toThrow(
+        /local password/i
+      );
+    });
+
+    it('forgets the key but leaves the folder when a later step fails', async () => {
+      const { SqliteDatabase } = jest.requireMock('../database');
+      SqliteDatabase.mockImplementationOnce(() => ({
+        initialize: jest.fn().mockResolvedValue(undefined),
+        createStorageDir: jest.fn().mockRejectedValue(new Error('db down')),
+        setStorageDirEncryption: jest.fn(),
+        close: jest.fn().mockResolvedValue(undefined),
+      }));
+      await expect(attach({ passphrase: 'correct horse' })).rejects.toThrow('db down');
+      expect(existsSync(join(storage, 'SD_ID'))).toBe(true);
+      expect(getSdKeyRegistry().resolve(storage)).toBeFalsy();
+    });
+  });
 });

@@ -17,6 +17,8 @@ import { recordCloudSyncWarningDismissed } from '../../cloud-sync-warning-state'
 import { getSdMigrationMonitor } from '../../sd-migration-monitor';
 import { registerSdConvertHandlers, unregisterSdConvertHandlers } from './sd-convert-handlers';
 import { removeStorageDirFromProfile } from './sd-removal';
+import { getSdFileSystem } from '../../storage/sd-file-system';
+import { assertNotEncryptedSd } from '../../storage/sd-operations';
 
 /**
  * Register all SD-related IPC handlers
@@ -75,6 +77,9 @@ function handleListStorageDirs(ctx: HandlerContext) {
 function handleCreateStorageDir(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, name: string, sdPath: string): Promise<string> => {
     const { database, onStorageDirCreated, broadcastToAll } = ctx;
+
+    // Encrypted directories need a passphrase: sd:attachEncrypted
+    await assertNotEncryptedSd(getSdFileSystem(), sdPath);
 
     // Use unified SD ID system (SD_ID file, with .sd-id migration)
     const { migrateAndGetSdId } = await import('../../sd-id-migration');

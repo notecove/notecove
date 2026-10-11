@@ -8,12 +8,14 @@
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import { migrateAndGetSdId } from './sd-id-migration';
 import { SyncDirectoryStructure } from '@notecove/shared';
-import { getSdFileSystem } from './storage/sd-file-system';
+import { getSdFileSystem, getSdKeyRegistry } from './storage/sd-file-system';
 import { mainLogger } from './logger';
-import type { SdKeyService, UnlockMode } from './storage/sd-key-service';
+import type { SdKeyService, SdUnlockInput, UnlockMode } from './storage/sd-key-service';
 import { ENCRYPTED_SD_VERSION } from '@shared/storage/versioning/types';
 import { generateCompactId } from '@notecove/shared';
 import { prepareSdTarget, cleanSdTarget } from './storage/sd-target';
+import { inspectSdPath } from './storage/sd-inspect';
+import { keyIdFromBytes } from '@shared/crypto/sd-key-material';
 
 interface ProfileDatabaseInitResult {
   sdId: string;
@@ -25,6 +27,14 @@ interface ProfileDatabaseInitResult {
 export interface ProfileEncryption {
   keyService: SdKeyService;
   passphrase: string;
+  mode?: UnlockMode;
+  localPassword?: string;
+}
+
+/** Join an existing encrypted storage directory instead of creating one */
+export interface ProfileAttachEncrypted {
+  keyService: SdKeyService;
+  secret: Extract<SdUnlockInput, { passphrase: string } | { recoveryKey: string }>;
   mode?: UnlockMode;
   localPassword?: string;
 }
@@ -42,7 +52,7 @@ export async function initializeProfileDatabase(
   dbPath: string,
   storagePath: string,
   sdName = 'Default',
-  encryption?: ProfileEncryption
+  encryption?: ProfileEncryption | ProfileAttachEncrypted
 ): Promise<ProfileDatabaseInitResult> {
   // Create and initialize database
   const adapter = new BetterSqliteAdapter(dbPath);
@@ -52,8 +62,12 @@ export async function initializeProfileDatabase(
   // Set once keys exist, so a later failure can take them (and the files) back out
   let undo: (() => Promise<void>) | null = null;
   try {
-    let keys: { keyId: string; recoveryKey: string } | null = null;
-    if (encryption) {
+    let keys: { keyId: string; recoveryKey?: string } | null = null;
+    if (encryption && 'secret' in encryption) {
+      keys = await attachExisting(encryption, storagePath, (u) => {
+        undo = u;
+      });
+    } else if (encryption) {
       // Keys and identity first, so the SD_ID lookup below finds the id the keys were made for
       const fs = getSdFileSystem();
       const newId = generateCompactId();
@@ -100,7 +114,7 @@ export async function initializeProfileDatabase(
     await sdStructure.initialize(keys ? { encrypted: true } : {});
     mainLogger.info(`[ProfileInit] Initialized SD directory structure at ${storagePath}`);
 
-    return keys ? { sdId, sdUuid, recoveryKey: keys.recoveryKey } : { sdId, sdUuid };
+    return keys?.recoveryKey ? { sdId, sdUuid, recoveryKey: keys.recoveryKey } : { sdId, sdUuid };
   } catch (err) {
     await undo?.();
     throw err;
@@ -108,4 +122,39 @@ export async function initializeProfileDatabase(
     // Close the database - it will be reopened when the main app starts
     await db.close();
   }
+}
+
+/** Unlock an existing encrypted SD for this profile; the folder itself is never modified. */
+async function attachExisting(
+  attach: ProfileAttachEncrypted,
+  storagePath: string,
+  setUndo: (undo: () => Promise<void>) => void
+): Promise<{ keyId: string }> {
+  const info = await inspectSdPath(getSdFileSystem(), storagePath);
+  if (!info.isSd || !info.sdId || !info.encrypted) {
+    throw new Error('That folder is not an encrypted storage directory');
+  }
+  if (!info.keysPresent) {
+    throw new Error('The encryption keys are still syncing to this folder. Try again in a moment.');
+  }
+  const ref = { id: info.sdId, path: storagePath };
+  setUndo(async () => {
+    await attach.keyService.forget(ref).catch(() => undefined);
+  });
+  const outcome = await attach.keyService.unlock(ref, attach.secret, {
+    ...(attach.mode ? { mode: attach.mode } : {}),
+    ...(attach.localPassword ? { localPassword: attach.localPassword } : {}),
+  });
+  if (outcome.status === 'wrong-secret') {
+    throw new Error(`Wrong ${'recoveryKey' in attach.secret ? 'recovery key' : 'passphrase'}`);
+  }
+  if (outcome.status === 'not-synced') {
+    throw new Error('The encryption keys are still syncing to this folder. Try again in a moment.');
+  }
+  if (outcome.status !== 'unlocked') {
+    throw new Error('A local password is required for password unlock mode');
+  }
+  const state = getSdKeyRegistry().resolve(storagePath)?.state;
+  if (state?.kind !== 'unlocked') throw new Error('Storage directory did not unlock');
+  return { keyId: keyIdFromBytes(state.keyId) };
 }

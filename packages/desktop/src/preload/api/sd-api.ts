@@ -198,6 +198,29 @@ export const sdApi = {
       sdId: string;
       recoveryKey: string;
     }>,
+  inspectPath: (
+    path: string
+  ): Promise<{ isSd: boolean; encrypted: boolean; sdId: string | null; keysPresent: boolean }> =>
+    ipcRenderer.invoke('sd:inspectPath', path) as Promise<{
+      isSd: boolean;
+      encrypted: boolean;
+      sdId: string | null;
+      keysPresent: boolean;
+    }>,
+  attachEncrypted: (data: {
+    name: string;
+    path: string;
+    secret: { passphrase: string } | { recoveryKey: string };
+    mode?: 'passwordless' | 'password';
+    localPassword?: string;
+  }): Promise<
+    | { status: 'attached'; sdId: string; keyId: string; mode: 'passwordless' | 'password' }
+    | { status: 'wrong-secret' | 'not-synced' | 'local-password-required' }
+  > =>
+    ipcRenderer.invoke('sd:attachEncrypted', data) as Promise<
+      | { status: 'attached'; sdId: string; keyId: string; mode: 'passwordless' | 'password' }
+      | { status: 'wrong-secret' | 'not-synced' | 'local-password-required' }
+    >,
   decrypt: (data: {
     sdId: string;
     targetPath: string;

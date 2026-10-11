@@ -503,3 +503,196 @@ describe('StepStorageConfig encryption', () => {
     expect(screen.queryByLabelText(/encrypt my notes/i)).toBeNull();
   });
 });
+
+describe('StepStorageConfig existing encrypted storage space', () => {
+  const state = (extras: Partial<StepProps['state']> = {}): StepProps['state'] => ({
+    profileName: 'P',
+    mode: 'custom',
+    storagePath: '/some/enc',
+    cloudProvider: null,
+    username: '',
+    handle: '',
+    availableCloudProviders: [],
+    defaultStoragePath: '/d',
+    customSdName: 'Shared',
+    profilesBasePath: '/p',
+    existingSdPath: '/some/enc',
+    encryption: {
+      enabled: false,
+      passphrase: '',
+      confirm: '',
+      mode: 'passwordless',
+      localPassword: '',
+    },
+    ...extras,
+  });
+  const props = (s: StepProps['state'], onStateChange = jest.fn()): StepProps => ({
+    state: s,
+    onStateChange,
+    onNext: jest.fn(),
+    onBack: jest.fn(),
+    onCancel: jest.fn(),
+  });
+  const attach = (extras = {}) => ({
+    useRecoveryKey: false,
+    secret: '',
+    mode: 'passwordless' as const,
+    localPassword: '',
+    ...extras,
+  });
+
+  afterEach(() => {
+    clearWindowProfilePickerAPI();
+  });
+
+  it('detects that an existing storage space is encrypted', async () => {
+    setWindowProfilePickerAPI({
+      selectStoragePath: jest.fn(),
+      checkExistingSd: jest.fn().mockResolvedValue(true),
+      inspectPath: jest
+        .fn()
+        .mockResolvedValue({ isSd: true, encrypted: true, sdId: 'x', keysPresent: true }),
+    });
+    const onStateChange = jest.fn();
+    render(<StepStorageConfig {...props(state({ existingSdPath: null }), onStateChange)} />);
+    await waitFor(() => {
+      expect(onStateChange).toHaveBeenCalledWith({
+        existingSdPath: '/some/enc',
+      });
+      expect(onStateChange).toHaveBeenCalledWith({ existingSdEncrypted: { keysPresent: true } });
+    });
+  });
+
+  it('asks for the passphrase instead of offering to encrypt, and gates Next on it', () => {
+    const s = state({ existingSdEncrypted: { keysPresent: true }, attach: attach() });
+    const { rerender } = render(<StepStorageConfig {...props(s)} />);
+    expect(screen.queryByLabelText(/encrypt my notes/i)).toBeNull();
+    expect(screen.getByLabelText('Passphrase')).toBeInTheDocument();
+    expect(screen.getByText('Next')).toBeDisabled();
+
+    rerender(
+      <StepStorageConfig
+        {...props(
+          state({
+            existingSdEncrypted: { keysPresent: true },
+            attach: attach({ secret: 'correct horse' }),
+          })
+        )}
+      />
+    );
+    expect(screen.getByText('Next')).not.toBeDisabled();
+  });
+
+  it('writes the typed passphrase into wizard state', () => {
+    const onStateChange = jest.fn();
+    render(
+      <StepStorageConfig
+        {...props(
+          state({ existingSdEncrypted: { keysPresent: true }, attach: attach() }),
+          onStateChange
+        )}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+    expect(onStateChange).toHaveBeenCalledWith({
+      attach: expect.objectContaining({ secret: 'correct horse' }),
+    });
+  });
+
+  it('switches to the recovery key', () => {
+    const onStateChange = jest.fn();
+    render(
+      <StepStorageConfig
+        {...props(
+          state({ existingSdEncrypted: { keysPresent: true }, attach: attach() }),
+          onStateChange
+        )}
+      />
+    );
+    fireEvent.click(screen.getByText('Use the recovery key instead'));
+    expect(onStateChange).toHaveBeenCalledWith({
+      attach: expect.objectContaining({ useRecoveryKey: true, secret: '' }),
+    });
+  });
+
+  it('blocks Next while the keys are still syncing', () => {
+    render(
+      <StepStorageConfig
+        {...props(
+          state({ existingSdEncrypted: { keysPresent: false }, attach: attach({ secret: 'x' }) })
+        )}
+      />
+    );
+    expect(screen.getByText(/still syncing/i)).toBeInTheDocument();
+    expect(screen.getByText('Next')).toBeDisabled();
+  });
+});
+
+describe('StepStorageConfig encrypted detection races', () => {
+  afterEach(() => {
+    clearWindowProfilePickerAPI();
+  });
+
+  it('ignores a slow answer for a path the user has since left', async () => {
+    const resolvers: ((v: unknown) => void)[] = [];
+    setWindowProfilePickerAPI({
+      selectStoragePath: jest.fn(),
+      checkExistingSd: jest.fn().mockResolvedValue(true),
+      inspectPath: jest.fn(
+        () =>
+          new Promise((resolve) => {
+            resolvers.push(resolve);
+          })
+      ),
+    });
+    const onStateChange = jest.fn();
+    const base: StepProps['state'] = {
+      profileName: 'P',
+      mode: 'custom',
+      storagePath: '/enc',
+      cloudProvider: null,
+      username: '',
+      handle: '',
+      availableCloudProviders: [],
+      defaultStoragePath: '/d',
+      customSdName: '',
+      profilesBasePath: '/p',
+      existingSdPath: '/enc',
+      encryption: {
+        enabled: false,
+        passphrase: '',
+        confirm: '',
+        mode: 'passwordless',
+        localPassword: '',
+      },
+    };
+    const mk = (state: StepProps['state']): StepProps => ({
+      state,
+      onStateChange,
+      onNext: jest.fn(),
+      onBack: jest.fn(),
+      onCancel: jest.fn(),
+    });
+    const { rerender } = render(<StepStorageConfig {...mk(base)} />);
+    await waitFor(() => {
+      expect(resolvers).toHaveLength(1);
+    });
+    rerender(<StepStorageConfig {...mk({ ...base, storagePath: '/plain' })} />);
+    await waitFor(() => {
+      expect(resolvers).toHaveLength(2);
+    });
+
+    // The newer lookup (plain folder) answers first, then the stale one (encrypted)
+    resolvers[1]?.({ isSd: true, encrypted: false, sdId: 'b', keysPresent: false });
+    await waitFor(() => {
+      expect(onStateChange).toHaveBeenCalledWith({ existingSdEncrypted: null });
+    });
+    resolvers[0]?.({ isSd: true, encrypted: true, sdId: 'a', keysPresent: true });
+    await new Promise((r) => setTimeout(r, 20));
+
+    const detections = onStateChange.mock.calls
+      .map(([arg]) => arg as Record<string, unknown>)
+      .filter((arg) => 'existingSdEncrypted' in arg);
+    expect(detections[detections.length - 1]).toEqual({ existingSdEncrypted: null });
+  });
+});

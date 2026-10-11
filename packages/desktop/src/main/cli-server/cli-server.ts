@@ -3426,6 +3426,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { database, broadcastToAll, onStorageDirCreated } = handlerContext;
       const db = database as SqliteDatabase;
 
+      // Encrypted directories need a secret: POST /cli/storage-dirs/attach-encrypted
+      const [{ assertNotEncryptedSd }, { getSdFileSystem }] = await Promise.all([
+        import('../storage/sd-inspect.js'),
+        import('../storage/sd-file-system.js'),
+      ]);
+      try {
+        await assertNotEncryptedSd(getSdFileSystem(), sdPath);
+      } catch (err) {
+        reply.code(409).send({ error: err instanceof Error ? err.message : String(err) });
+        return;
+      }
+
       let id: string;
       if (providedSdId) {
         id = providedSdId;
@@ -3521,6 +3533,94 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       });
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Storage directory — what is at a path (plain / encrypted / not an SD)
+  fastify.post<{ Body: { path: string } }>('/cli/storage-dirs/inspect', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasSdAdminAccess(request)) {
+      reply.code(403).send({
+        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
+      });
+      return;
+    }
+    if (!request.body.path) {
+      reply.code(400).send({ error: 'path is required' });
+      return;
+    }
+    const { createSdOperations } = await import('../ipc/handlers/sd-operations-factory.js');
+    reply.send(await createSdOperations(handlerContext).inspectPath(request.body.path));
+  });
+
+  // Storage directory — attach an existing encrypted one (passphrase or recovery key)
+  fastify.post<{
+    Body: {
+      name: string;
+      path: string;
+      passphrase?: string;
+      recoveryKey?: string;
+      mode?: 'passwordless' | 'password';
+      localPassword?: string;
+    };
+  }>('/cli/storage-dirs/attach-encrypted', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (!hasSdAdminAccess(request)) {
+      reply.code(403).send({
+        error: 'SD admin access not authorized. Run notecove init --sd-admin to request it.',
+      });
+      return;
+    }
+
+    const { name, path: sdPath, passphrase, recoveryKey, mode, localPassword } = request.body;
+    if (!name?.trim()) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+    if (!sdPath) {
+      reply.code(400).send({ error: 'path is required' });
+      return;
+    }
+    if (!passphrase && !recoveryKey) {
+      reply.code(400).send({ error: 'passphrase or recoveryKey is required' });
+      return;
+    }
+    if (mode !== undefined && mode !== 'passwordless' && mode !== 'password') {
+      reply.code(400).send({ error: "mode must be 'passwordless' or 'password'" });
+      return;
+    }
+
+    try {
+      const { createSdOperations } = await import('../ipc/handlers/sd-operations-factory.js');
+      const result = await createSdOperations(handlerContext).attachEncrypted({
+        name,
+        path: sdPath,
+        secret: passphrase ? { passphrase } : { recoveryKey: recoveryKey as string },
+        ...(mode ? { mode } : {}),
+        ...(localPassword ? { localPassword } : {}),
+      });
+      if (result.status !== 'attached') {
+        // wrong-secret / not-synced / local-password-required: caller re-prompts or retries
+        reply.code(422).send({ status: result.status });
+        return;
+      }
+      emitLocalEvent('storage_dir.updated', null, { sdId: result.sdId, operation: 'create' });
+      handlerContext.broadcastToAll('storage_dir.updated', {
+        operation: 'create',
+        sdId: result.sdId,
+      });
+      reply.code(201).send({ id: result.sdId, name: name.trim(), path: sdPath, mode: result.mode });
+    } catch (error: unknown) {
+      const { AttachEncryptedError } = await import('../storage/sd-operations.js');
+      const code =
+        error instanceof AttachEncryptedError ? (error.kind === 'conflict' ? 409 : 400) : 500;
+      reply.code(code).send({ error: error instanceof Error ? error.message : String(error) });
     }
   });
 

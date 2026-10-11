@@ -21,6 +21,7 @@ import { getSdFileSystem } from '../storage/sd-file-system';
 import { isProfileLocked } from '../profile-launcher';
 import { initializeProfileDatabase } from '../profile-database-init';
 import { createProfileWithConfig, type CreateProfileConfig } from '../profile-creation';
+import { inspectSdPath } from '../storage/sd-inspect';
 import { createSdKeyService } from '../storage/sd-key-service-factory';
 import { checkIsExistingSd } from '../sd-id-migration';
 import { getCloudStoragePaths } from './cloud-storage-paths';
@@ -305,6 +306,11 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
   ipcMain.handle('profile-picker:checkExistingSd', async (_event, folderPath: string) => {
     return checkIsExistingSd(folderPath);
   });
+
+  // Is the folder an encrypted storage directory (so the wizard must ask for a secret)?
+  ipcMain.handle('profile-picker:inspectPath', (_event, folderPath: string) =>
+    inspectSdPath(getSdFileSystem(), folderPath)
+  );
 }
 
 /**
@@ -324,6 +330,7 @@ function unregisterIPCHandlers(): void {
   ipcMain.removeHandler('profile-picker:selectStoragePath');
   ipcMain.removeHandler('profile-picker:getLockedProfileIds');
   ipcMain.removeHandler('profile-picker:checkExistingSd');
+  ipcMain.removeHandler('profile-picker:inspectPath');
 }
 
 /**

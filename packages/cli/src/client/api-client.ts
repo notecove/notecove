@@ -465,6 +465,46 @@ export class APIClient {
     return this.request('POST', '/cli/storage-dirs/encrypted', params);
   }
 
+  async inspectStorageDirPath(path: string): Promise<{
+    isSd: boolean;
+    encrypted: boolean;
+    sdId: string | null;
+    keysPresent: boolean;
+  }> {
+    return this.request('POST', '/cli/storage-dirs/inspect', { path });
+  }
+
+  /**
+   * Attach an existing encrypted storage directory. Resolves with a status instead of
+   * throwing for secret problems so the caller can re-prompt or retry.
+   */
+  async attachEncryptedStorageDir(params: {
+    name: string;
+    path: string;
+    passphrase?: string;
+    recoveryKey?: string;
+    mode?: 'passwordless' | 'password';
+    localPassword?: string;
+  }): Promise<
+    | { status: 'attached'; id: string; name: string; path: string; mode: string }
+    | { status: 'wrong-secret' | 'not-synced' | 'local-password-required' }
+  > {
+    try {
+      const res = await this.request<{ id: string; name: string; path: string; mode: string }>(
+        'POST',
+        '/cli/storage-dirs/attach-encrypted',
+        params
+      );
+      return { status: 'attached', ...res };
+    } catch (err) {
+      const m = /"status":"(wrong-secret|not-synced|local-password-required)"/.exec(
+        err instanceof Error ? err.message : ''
+      );
+      if (m) return { status: m[1] as 'wrong-secret' | 'not-synced' | 'local-password-required' };
+      throw err;
+    }
+  }
+
   async renameStorageDir(
     sdId: string,
     name: string

@@ -14,7 +14,9 @@ import {
 import { initializeProfileDatabase } from './profile-database-init';
 import { setSDFolderIcon } from './sd-folder-icon';
 import { checkIsExistingSd } from './sd-id-migration';
-import type { SdKeyService, UnlockMode } from './storage/sd-key-service';
+import type { SdKeyService, SdUnlockInput, UnlockMode } from './storage/sd-key-service';
+import { inspectSdPath } from './storage/sd-inspect';
+import { getSdFileSystem } from './storage/sd-file-system';
 
 export interface CreateProfileConfig {
   name: string;
@@ -25,6 +27,12 @@ export interface CreateProfileConfig {
   handle?: string;
   /** Create the first storage directory encrypted */
   encryption?: { passphrase: string; mode?: UnlockMode; localPassword?: string };
+  /** Join an existing encrypted storage directory with its passphrase or recovery key */
+  attachEncrypted?: {
+    secret: Extract<SdUnlockInput, { passphrase: string } | { recoveryKey: string }>;
+    mode?: UnlockMode;
+    localPassword?: string;
+  };
 }
 
 export interface ProfileCreationDeps {
@@ -37,7 +45,10 @@ export async function createProfileWithConfig(
   deps: ProfileCreationDeps,
   config: CreateProfileConfig
 ): Promise<Profile & { recoveryKey?: string }> {
-  const enc = config.encryption;
+  const enc = config.encryption ?? config.attachEncrypted;
+  if (config.encryption && config.attachEncrypted) {
+    throw new Error('Choose either creating or joining an encrypted storage directory');
+  }
   if (enc) {
     if (enc.mode !== undefined && enc.mode !== 'passwordless' && enc.mode !== 'password') {
       throw new Error('Invalid unlock mode');
@@ -135,13 +146,24 @@ export async function createProfileWithConfig(
     if (config.encryption && (await checkIsExistingSd(storagePath))) {
       throw new Error('An existing storage directory cannot be created encrypted');
     }
+    // A freshly created folder cannot be an SD; only look when the user picked an existing one
+    if (config.attachEncrypted || !createdDir) {
+      const info = await inspectSdPath(getSdFileSystem(), storagePath);
+      if (config.attachEncrypted && !(info.isSd && info.encrypted)) {
+        throw new Error('That folder is not an encrypted storage directory');
+      }
+      if (!config.attachEncrypted && info.isSd && info.encrypted) {
+        throw new Error(
+          'That storage directory is encrypted. Enter its passphrase or recovery key to add it.'
+        );
+      }
+    }
+    const keyed = config.encryption ?? config.attachEncrypted;
     const { recoveryKey } = await initializeProfileDatabase(
       dbPath,
       storagePath,
       sdDisplayName,
-      config.encryption
-        ? { keyService: deps.createKeyService(newProfile.id), ...config.encryption }
-        : undefined
+      keyed ? { keyService: deps.createKeyService(newProfile.id), ...keyed } : undefined
     );
     console.log(`[ProfilePicker] Created profile "${config.name}" with SD at ${storagePath}`);
 

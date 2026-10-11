@@ -7,11 +7,12 @@
  * - Custom: Directory picker
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type { StepProps } from './types';
 import { wizardStyles } from './styles';
 import { EncryptionSection } from './EncryptionSection';
-import { isWizardEncryptionValid } from './types';
+import { AttachSection } from './AttachSection';
+import { emptyWizardAttach, isWizardAttachValid, isWizardEncryptionValid } from './types';
 
 export function StepStorageConfig({
   state,
@@ -21,6 +22,34 @@ export function StepStorageConfig({
   onCancel,
 }: StepProps): React.ReactElement {
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The latest callback, so effects and detectEncrypted need not re-run when its identity changes
+  const onStateChangeRef = useRef(onStateChange);
+  onStateChangeRef.current = onStateChange;
+  const notify = useCallback((update: Partial<StepProps['state']>): void => {
+    onStateChangeRef.current(update);
+  }, []);
+
+  // Only the most recent detection may report; a slow answer for an older path is dropped
+  const detectSeq = useRef(0);
+
+  // Is the existing storage space encrypted? Then it needs a secret instead of an encryption choice.
+  const detectEncrypted = useCallback(
+    async (path: string | null): Promise<void> => {
+      const seq = ++detectSeq.current;
+      if (!path || !window.profilePickerAPI) {
+        notify({ existingSdEncrypted: null });
+        return;
+      }
+      const result = await window.profilePickerAPI
+        .inspectPath(path)
+        .then((info) => (info.isSd && info.encrypted ? { keysPresent: info.keysPresent } : null))
+        .catch(() => null);
+      if (seq !== detectSeq.current) return;
+      notify({ existingSdEncrypted: result });
+    },
+    [notify]
+  );
 
   // Debounced check: when name or path changes, check if either the path itself
   // or the combined path (path + name) is an existing SD.
@@ -35,14 +64,17 @@ export function StepStorageConfig({
 
     const name = state.customSdName.trim();
 
+    let cancelled = false;
     debounceTimer.current = setTimeout(() => {
       void (async () => {
         if (!window.profilePickerAPI || !state.storagePath) return;
 
         // Check if the selected path itself is an existing SD
         const directIsExisting = await window.profilePickerAPI.checkExistingSd(state.storagePath);
+        if (cancelled) return;
         if (directIsExisting) {
-          onStateChange({ existingSdPath: state.storagePath });
+          notify({ existingSdPath: state.storagePath });
+          await detectEncrypted(state.storagePath);
           return;
         }
 
@@ -50,19 +82,23 @@ export function StepStorageConfig({
         if (name) {
           const combinedPath = `${state.storagePath}/${name}`;
           const combinedIsExisting = await window.profilePickerAPI.checkExistingSd(combinedPath);
-          onStateChange({ existingSdPath: combinedIsExisting ? combinedPath : null });
+          if (cancelled) return;
+          notify({ existingSdPath: combinedIsExisting ? combinedPath : null });
+          await detectEncrypted(combinedIsExisting ? combinedPath : null);
         } else {
-          onStateChange({ existingSdPath: null });
+          notify({ existingSdPath: null });
+          await detectEncrypted(null);
         }
       })();
     }, 300);
 
     return () => {
+      cancelled = true;
       if (debounceTimer.current) {
         clearTimeout(debounceTimer.current);
       }
     };
-  }, [state.customSdName, state.storagePath, state.mode]);
+  }, [state.customSdName, state.storagePath, state.mode, notify, detectEncrypted]);
 
   const handleSelectCustomPath = async (): Promise<void> => {
     if (!window.profilePickerAPI) return;
@@ -87,6 +123,7 @@ export function StepStorageConfig({
         existingSdPath: isExistingSd ? selectedPath : null,
         customSdName: baseName,
       });
+      await detectEncrypted(isExistingSd ? selectedPath : null);
     }
   };
 
@@ -99,6 +136,10 @@ export function StepStorageConfig({
 
   const canProceed = (): boolean => {
     if (!isWizardEncryptionValid(state.encryption)) return false;
+    if (state.existingSdPath && state.existingSdEncrypted) {
+      if (!state.existingSdEncrypted.keysPresent) return false;
+      if (!isWizardAttachValid(state.attach ?? emptyWizardAttach())) return false;
+    }
     switch (state.mode) {
       case 'local':
       case 'paranoid':
@@ -267,6 +308,15 @@ export function StepStorageConfig({
         {(state.mode === 'local' || state.mode === 'paranoid') && renderLocalOrParanoidConfig()}
         {state.mode === 'cloud' && renderCloudConfig()}
         {state.mode === 'custom' && renderCustomConfig()}
+        {state.existingSdPath && state.existingSdEncrypted && (
+          <AttachSection
+            keysPresent={state.existingSdEncrypted.keysPresent}
+            value={state.attach ?? emptyWizardAttach()}
+            onChange={(attach) => {
+              onStateChange({ attach });
+            }}
+          />
+        )}
         {!state.existingSdPath && (
           <EncryptionSection
             value={state.encryption}

@@ -118,4 +118,76 @@ describe('createProfileWithConfig', () => {
     ).rejects.toThrow(/unlock mode/);
     expect(await profiles()).toHaveLength(0);
   });
+
+  describe('existing encrypted storage directory', () => {
+    let sd: string;
+    beforeEach(async () => {
+      sd = join(root, 'enc');
+      await mkdir(sd);
+      await writeFile(join(sd, 'SD_ID'), 'abc');
+      await writeFile(join(sd, 'SD_VERSION'), '2');
+    });
+
+    it('attaches with the secret and never reports a recovery key', async () => {
+      mockInit.mockResolvedValue({ sdId: 'abc', sdUuid: 'abc' });
+      const result = await createProfileWithConfig(deps, {
+        name: 'Joined',
+        mode: 'custom',
+        storagePath: sd,
+        attachEncrypted: {
+          secret: { passphrase: 'correct horse' },
+          mode: 'password',
+          localPassword: 'lp',
+        },
+      });
+      expect(result.recoveryKey).toBeUndefined();
+      expect(mockInit).toHaveBeenCalledWith(
+        expect.any(String),
+        sd,
+        expect.any(String),
+        expect.objectContaining({
+          secret: { passphrase: 'correct horse' },
+          mode: 'password',
+          localPassword: 'lp',
+        })
+      );
+      expect(createKeyService).toHaveBeenCalledWith(result.id);
+    });
+
+    it('refuses an encrypted folder when no secret was given, leaving nothing behind', async () => {
+      await expect(
+        createProfileWithConfig(deps, { name: 'X', mode: 'custom', storagePath: sd })
+      ).rejects.toThrow(/encrypted/);
+      expect(await profiles()).toHaveLength(0);
+      expect(mockInit).not.toHaveBeenCalled();
+    });
+
+    it('rolls the profile back when the secret is wrong, keeping the folder', async () => {
+      mockInit.mockRejectedValue(new Error('Wrong passphrase'));
+      await expect(
+        createProfileWithConfig(deps, {
+          name: 'X',
+          mode: 'custom',
+          storagePath: sd,
+          attachEncrypted: { secret: { passphrase: 'nope nope nope' } },
+        })
+      ).rejects.toThrow(/wrong passphrase/i);
+      expect(await profiles()).toHaveLength(0);
+      expect(existsSync(join(sd, 'SD_ID'))).toBe(true);
+    });
+
+    it('rejects attach options for a folder that is not an encrypted storage directory', async () => {
+      const plain = join(root, 'plain');
+      await mkdir(plain);
+      await expect(
+        createProfileWithConfig(deps, {
+          name: 'X',
+          mode: 'custom',
+          storagePath: plain,
+          attachEncrypted: { secret: { passphrase: 'correct horse' } },
+        })
+      ).rejects.toThrow(/not an encrypted storage directory/);
+      expect(await profiles()).toHaveLength(0);
+    });
+  });
 });
