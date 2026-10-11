@@ -91,6 +91,29 @@ describe('getTipTapEditorStyles', () => {
     });
   });
 
+  describe('root layout (toolbar pinning, GitHub #32)', () => {
+    it('fills remaining space in the flex column instead of height:100%', () => {
+      const styles = getTipTapEditorStyles(lightTheme) as Record<string, unknown>;
+
+      // height:100% next to the breadcrumb overflows the pane and lets the
+      // pane scroll, moving the toolbar out of view.
+      expect(styles['height']).toBeUndefined();
+      expect(styles['flex']).toBe(1);
+      expect(styles['minHeight']).toBe(0);
+    });
+
+    it('sizes to content in sticky-toolbar mode (outer container scrolls)', () => {
+      const styles = getTipTapEditorStyles(lightTheme, { stickyToolbar: true }) as Record<
+        string,
+        unknown
+      >;
+
+      expect(styles['height']).toBeUndefined();
+      expect(styles['flex']).toBeUndefined();
+      expect(styles['minHeight']).toBeUndefined();
+    });
+  });
+
   describe('strikethrough option', () => {
     it('applies strikethrough to checked items by default', () => {
       const styles = getTipTapEditorStyles(lightTheme) as Record<string, unknown>;

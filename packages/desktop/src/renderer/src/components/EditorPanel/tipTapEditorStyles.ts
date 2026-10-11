@@ -62,7 +62,13 @@ export function getTipTapEditorStyles(
     // container and must grow to fit its content rather than filling a fixed
     // parent. Omitting height:100% lets ProseMirror content flow into the
     // outer scroll so nothing creates an inner scroll layer under the toolbar.
-    ...(stickyToolbar ? {} : { height: '100%' }),
+    //
+    // In the normal (non-sticky) mode the editor is a flex child of EditorPanel's
+    // column, below the breadcrumb/banners. It must fill the *remaining* space
+    // (flex: 1, minHeight: 0) rather than height:100%, which overflows the pane
+    // by the breadcrumb's height and lets caret scrolling move the toolbar
+    // out of view (GitHub #32).
+    ...(stickyToolbar ? {} : { flex: 1, minHeight: 0 }),
     display: 'flex',
     flexDirection: 'column',
     position: 'relative',
