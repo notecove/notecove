@@ -17,16 +17,20 @@ import {
   Toc as TocIcon,
   ContentCopy as ContentCopyIcon,
   Link as LinkIcon,
+  DeleteOutlined as DeleteOutlinedIcon,
 } from '@mui/icons-material';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { IS_MINIMAL_WINDOW, IS_POOLED_WINDOW } from '../../hooks/useWindowMode';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
+import { DeleteNoteDialog } from '../NotesListPanel/NotesListPanelDialogs';
 
 interface NoteBreadcrumbProps {
   noteId: string | null;
   noteTitle?: string | null | undefined;
   noteFolderId?: string | null | undefined;
   noteSdId?: string | null | undefined;
+  /** Whether the note is in Recently Deleted (the delete button is hidden for such notes) */
+  isNoteDeleted?: boolean | undefined;
   /** Whether the back button should be enabled */
   canGoBack?: boolean | undefined;
   /** Whether the forward button should be enabled */
@@ -48,6 +52,7 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
   noteTitle,
   noteFolderId,
   noteSdId,
+  isNoteDeleted = false,
   canGoBack = false,
   canGoForward = false,
   onGoBack,
@@ -56,6 +61,7 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
   const [sdName, setSdName] = useState<string>('');
   const [folderPath, setFolderPath] = useState<{ name: string; id: string }[]>([]);
   const [pinned, setPinned] = useState<boolean>(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const { outlineTocVisible, setOutlineTocVisible } = useOutlineTocSettings();
 
   // Fetch SD name
@@ -180,6 +186,16 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
     if (!noteId) return;
     window.electronAPI.note.togglePin(noteId).catch((err: unknown) => {
       console.error('[NoteBreadcrumb] Failed to toggle pin:', err);
+    });
+  }, [noteId]);
+
+  // Selecting the next note (or closing a minimal window) after the delete is handled by
+  // useSelectionState's note:deleted listener, so this only issues the delete.
+  const handleConfirmDelete = useCallback(() => {
+    setDeleteDialogOpen(false);
+    if (!noteId) return;
+    window.electronAPI.note.delete(noteId).catch((err: unknown) => {
+      console.error('[NoteBreadcrumb] Failed to delete note:', err);
     });
   }, [noteId]);
 
@@ -439,6 +455,28 @@ export const NoteBreadcrumb: React.FC<NoteBreadcrumbProps> = ({
           )}
         </IconButton>
       </Tooltip>
+
+      {/* Delete (hidden for notes already in the trash) */}
+      {!isNoteDeleted && (
+        <>
+          <Tooltip title="Delete note">
+            <IconButton
+              size="small"
+              onClick={() => setDeleteDialogOpen(true)}
+              aria-label="Delete note"
+              sx={{ ml: 1 }}
+            >
+              <DeleteOutlinedIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+          <DeleteNoteDialog
+            open={deleteDialogOpen}
+            noteCount={0}
+            onCancel={() => setDeleteDialogOpen(false)}
+            onConfirm={handleConfirmDelete}
+          />
+        </>
+      )}
     </Box>
   );
 };

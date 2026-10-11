@@ -11,7 +11,7 @@
  * NoteBreadcrumb.test.tsx to avoid conflicts.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 jest.mock('../../../hooks/useWindowMode', () => ({
@@ -36,6 +36,7 @@ const mockSdList = jest.fn();
 const mockFolderList = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockOnPinned = jest.fn(() => () => {});
+const mockDeleteNote = jest.fn().mockResolvedValue(undefined);
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -50,6 +51,7 @@ Object.defineProperty(window, 'electronAPI', {
       getMetadata: mockGetMetadata,
       togglePin: jest.fn().mockResolvedValue(undefined),
       onPinned: mockOnPinned,
+      delete: mockDeleteNote,
     },
     menu: {
       onToggleOutline: jest.fn(() => () => {}),
@@ -98,6 +100,25 @@ describe('NoteBreadcrumb in pooled window (IS_POOLED_WINDOW=true)', () => {
     it('renders a loading skeleton while noteSdId is undefined', () => {
       render(<NoteBreadcrumb noteId="note-abc" noteSdId={undefined} />);
       expect(screen.getByTestId('breadcrumb-skeleton')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('NoteBreadcrumb delete button in pooled window', () => {
+  it('shows the delete button and deletes the note once confirmed', async () => {
+    render(
+      <NoteBreadcrumb
+        noteId="note-abc"
+        noteSdId="sd-1"
+        noteFolderId="folder-1"
+        noteTitle="My Note"
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Delete note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(mockDeleteNote).toHaveBeenCalledWith('note-abc');
     });
   });
 });

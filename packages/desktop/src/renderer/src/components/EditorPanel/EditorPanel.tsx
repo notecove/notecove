@@ -417,6 +417,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 noteTitle={noteTitle}
                 noteFolderId={noteFolderId}
                 noteSdId={noteSdId}
+                isNoteDeleted={isNoteDeleted}
                 canGoBack={canGoBack}
                 canGoForward={canGoForward}
                 onGoBack={onGoBack}

@@ -75,6 +75,7 @@ NoteCove provides a safety net for deleted notes and folders.
 - Items remain in Recently Deleted for 30 days
 - After 30 days, items are permanently deleted
 - You can restore items anytime before permanent deletion
+- **Desktop:** you can also delete the open note with the trash button in the editor's breadcrumb bar (after the pin button); you'll be asked to confirm
 
 **Restoring items:**
 

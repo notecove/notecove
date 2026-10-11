@@ -21,6 +21,7 @@ const mockSdList = jest.fn();
 const mockFolderList = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockOnPinned = jest.fn(() => () => {});
+const mockDeleteNote = jest.fn().mockResolvedValue(undefined);
 const mockEmitSelected = jest.fn().mockResolvedValue(undefined);
 
 Object.defineProperty(window, 'electronAPI', {
@@ -36,6 +37,7 @@ Object.defineProperty(window, 'electronAPI', {
       getMetadata: mockGetMetadata,
       togglePin: jest.fn().mockResolvedValue(undefined),
       onPinned: mockOnPinned,
+      delete: mockDeleteNote,
     },
     menu: {
       onToggleOutline: jest.fn(() => () => {}),
@@ -123,5 +125,24 @@ describe('NoteBreadcrumb in minimal window mode', () => {
     });
 
     expect(screen.getByText('Projects')).not.toHaveStyle({ cursor: 'pointer' });
+  });
+});
+
+describe('NoteBreadcrumb delete button in minimal window', () => {
+  it('shows the delete button and deletes the note once confirmed', async () => {
+    render(
+      <NoteBreadcrumb
+        noteId="note-abc"
+        noteSdId="sd-1"
+        noteFolderId="folder-1"
+        noteTitle="My Note"
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Delete note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(mockDeleteNote).toHaveBeenCalledWith('note-abc');
+    });
   });
 });

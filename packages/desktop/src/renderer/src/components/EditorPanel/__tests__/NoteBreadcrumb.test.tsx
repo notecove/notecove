@@ -35,6 +35,7 @@ const mockSdList = jest.fn();
 const mockFolderList = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockOnPinned = jest.fn(() => () => {});
+const mockDeleteNote = jest.fn().mockResolvedValue(undefined);
 type FolderUpdatedData = { sdId: string; operation: string; folderId: string };
 let folderUpdatedCallbacks: ((data: FolderUpdatedData) => void)[] = [];
 const mockFolderOnUpdated = jest.fn((cb: (data: FolderUpdatedData) => void) => {
@@ -63,6 +64,7 @@ Object.defineProperty(window, 'electronAPI', {
       getMetadata: mockGetMetadata,
       togglePin: jest.fn().mockResolvedValue(undefined),
       onPinned: mockOnPinned,
+      delete: mockDeleteNote,
     },
     menu: {
       onToggleOutline: mockOnToggleOutline,
@@ -91,6 +93,7 @@ beforeEach(() => {
   mockSdList.mockResolvedValue([{ id: 'sd-1', name: 'My SD' }]);
   mockFolderList.mockResolvedValue([{ id: 'folder-1', name: 'Notes', parentId: null }]);
   mockGetMetadata.mockResolvedValue({ pinned: false });
+  mockDeleteNote.mockResolvedValue(undefined);
   mockOutlineTocVisible = true;
 });
 
@@ -543,5 +546,60 @@ describe('NoteBreadcrumb copy buttons', () => {
     renderBreadcrumb({ noteId: null });
     expect(screen.queryByLabelText('Copy note ID')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Copy note link')).not.toBeInTheDocument();
+  });
+});
+
+describe('NoteBreadcrumb delete button', () => {
+  const props = {
+    noteId: 'note-abc',
+    noteSdId: 'sd-1',
+    noteFolderId: 'folder-1',
+    noteTitle: 'My Note',
+  };
+
+  it('renders a "Delete note" button after the pin button', () => {
+    renderBreadcrumb(props);
+    const pin = screen.getByLabelText('Pin note');
+    const del = screen.getByLabelText('Delete note');
+    expect(pin.compareDocumentPosition(del) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('does not render the delete button when there is no note', () => {
+    renderBreadcrumb({ noteId: null });
+    expect(screen.queryByLabelText('Delete note')).not.toBeInTheDocument();
+  });
+
+  it('does not render the delete button when the note is already in the trash', () => {
+    renderBreadcrumb({ ...props, isNoteDeleted: true });
+    expect(screen.queryByLabelText('Delete note')).not.toBeInTheDocument();
+  });
+
+  it('asks for confirmation and does not delete until confirmed', () => {
+    renderBreadcrumb(props);
+    fireEvent.click(screen.getByLabelText('Delete note'));
+    expect(screen.getByText('Delete Note?')).toBeInTheDocument();
+    expect(mockDeleteNote).not.toHaveBeenCalled();
+  });
+
+  it('deletes the note and closes the dialog when confirmed', async () => {
+    renderBreadcrumb(props);
+    fireEvent.click(screen.getByLabelText('Delete note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(mockDeleteNote).toHaveBeenCalledWith('note-abc');
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Delete Note?')).not.toBeInTheDocument();
+    });
+  });
+
+  it('does not delete when the dialog is cancelled', async () => {
+    renderBreadcrumb(props);
+    fireEvent.click(screen.getByLabelText('Delete note'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Delete Note?')).not.toBeInTheDocument();
+    });
+    expect(mockDeleteNote).not.toHaveBeenCalled();
   });
 });
