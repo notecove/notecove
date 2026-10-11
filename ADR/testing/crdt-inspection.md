@@ -114,6 +114,43 @@ const validation = await inspector.validateItem(noteId, 'note');
 
 4. **Error Handling**: Gracefully handles missing files, corrupted data, partial syncs. Methods return `null` when the requested item doesn't exist.
 
+## Encrypted SD Plaintext Scanner
+
+For storage directories with encryption enabled, the scan verifies that nothing but the allowlist
+(`SD_ID`, `SD_VERSION`, `MIGRATED_TO`, `keys/KEYINFO`, `keys/*.slot`) is readable on disk. It reads
+raw bytes (never the decrypting adapter), so it sees exactly what a thief of the directory would,
+and needs no key: for each file it checks the NCE1 header and then walks the frame chain using the
+plaintext length fields, so bytes appended after a valid header or frame are caught. Only headers
+and 4-byte length fields are read from encrypted files.
+
+- Core: `packages/shared/src/crypto/sd-plaintext-scan.ts` (`scanSdForPlaintext`, `assertNoPlaintext`
+  over an injected read-only `SdScanDisk`; no Node imports).
+- Jest / e2e helper: `packages/desktop/e2e/utils/sd-plaintext-scanner.ts`, a Node wrapper that takes
+  a path.
+- CLI: `admin-cli sd-scan-plaintext <sd-path> [--known <text>]... [--allow-plain] [--json]`.
+  Exit 0 when clean, 1 on any violation. No secret needed.
+
+```typescript
+import { assertNoPlaintext, scanSdForPlaintext } from './utils/sd-plaintext-scanner';
+
+// After an e2e scenario: throws a readable report if anything leaked
+await assertNoPlaintext(sdPath, { knownPlaintext: ['my secret note title'] });
+
+// Or inspect the result
+const { ok, violations, encryptedFiles, allowlistedFiles, tornTails } =
+  await scanSdForPlaintext(sdPath);
+```
+
+Violations: `not-encrypted` (no NCE1 magic, or a symlink / other non-regular entry), `bad-header`
+(truncated or unsupported version), `bad-frames` (bytes after the header do not form a valid frame
+chain), `known-plaintext` (a supplied string found in an allowlisted or non-NCE1 file),
+`known-plaintext-in-name` (in a file or directory name), `sd-not-encrypted` (`SD_VERSION` is not 2,
+or `SD_VERSION` / `keys/KEYINFO` is missing; waived with `expectEncrypted: false` / `--allow-plain`).
+
+Ignored: empty files (they cannot leak) and `.DS_Store`. A final incomplete frame (crash mid-append)
+is tolerated and listed in `tornTails`. Temp files left by temp+rename are reported, correctly,
+as `not-encrypted`. Run it after every encrypted e2e scenario.
+
 ## Common Patterns
 
 ### Verify Note Content After Sync

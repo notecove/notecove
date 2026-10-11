@@ -99,6 +99,11 @@
       "require": "./dist/cjs/crypto/sd-transcoder.js",
       "import": "./dist/esm/crypto/sd-transcoder.js"
     },
+    "./crypto/sd-plaintext-scan": {
+      "types": "./dist/esm/crypto/sd-plaintext-scan.d.ts",
+      "require": "./dist/cjs/crypto/sd-plaintext-scan.js",
+      "import": "./dist/esm/crypto/sd-plaintext-scan.js"
+    },
     "./crypto/encrypting-fs-adapter": {
       "types": "./dist/esm/crypto/encrypting-fs-adapter.d.ts",
       "require": "./dist/cjs/crypto/encrypting-fs-adapter.js",

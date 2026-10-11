@@ -216,7 +216,8 @@ and is covered in the warning popup text.
 - `notecove sd status | unlock | lock`. These are not CRDT-mutating, so they are excluded from
   the CLI endpoint-sync registry.
 - admin-cli: `sd-keyinfo`, `decrypt-cat` (pipe into `dump-crdtlog` / `dump-snapshot`),
-  `sd-encrypt`, `sd-decrypt`, and every read/write command is key-aware.
+  `sd-encrypt`, `sd-decrypt`, `sd-scan-plaintext` (audit for plaintext, no secret needed), and every
+  read/write command is key-aware.
 - The storage inspector and binary parser understand the NCE1 layer.
 - Testing: a no-plaintext SD scanner (crdt-inspection) runs after e2e scenarios and is reusable
   as a Jest helper; existing storage suites are parameterised over the encrypting adapter.
