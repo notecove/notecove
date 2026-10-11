@@ -5,21 +5,18 @@
  * A + AA) in each of the five theme presets, in the real Electron renderer so color-contrast
  * and target-size are evaluated with real layout.
  *
- * Known, not-yet-fixed violations live in ALLOW (report mode). The goal is an empty list;
- * see ADR/testing/accessibility.md. Set A11Y_REPORT_FILE=/path.json to dump every violation
- * (ignoring ALLOW) as JSON for triage instead of failing.
+ * Strict: any violation fails the test (see ADR/testing/accessibility.md). Set
+ * A11Y_REPORT_FILE=/path.jsonl to dump every violation as JSON for triage instead of failing.
  */
 
 import { appendFileSync } from 'fs';
 import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
-import { scanPage, formatViolations, type AllowEntry, type AxeViolation } from './utils/axe-scan';
+import { scanPage, formatViolations, type AxeViolation } from './utils/axe-scan';
+import { clickMenu } from './utils/app-menu';
 
 const THEMES = ['light', 'vs-code-dark', 'github-dark', 'warm-dark', 'high-contrast'] as const;
 type Theme = (typeof THEMES)[number];
-
-/** Known violations to fix (report mode). Keyed by surface so an entry cannot hide new problems elsewhere. */
-const ALLOW: Record<string, AllowEntry[]> = {};
 
 interface Surface {
   name: string;
@@ -43,18 +40,6 @@ const SURFACES: Surface[] = [
   },
   { name: 'feature-flags', menu: ['Tools', 'Advanced', 'Feature Flags...'], kind: 'dialog' },
 ];
-
-const clickMenu = async (app: ElectronApplication, path: string[]): Promise<void> => {
-  await app.evaluate(({ Menu }, labels) => {
-    let items = Menu.getApplicationMenu()?.items ?? [];
-    for (const [i, label] of labels.entries()) {
-      const item = items.find((m) => m.label === label);
-      if (!item) throw new Error(`Menu item not found: ${labels.slice(0, i + 1).join(' > ')}`);
-      if (i === labels.length - 1) item.click();
-      else items = item.submenu?.items ?? [];
-    }
-  }, path);
-};
 
 const record = (label: string, violations: AxeViolation[]): void => {
   const file = process.env.A11Y_REPORT_FILE;
@@ -133,17 +118,17 @@ test.describe('Accessibility audit (axe, WCAG 2.2 AA)', () => {
           }
           // A window can still be navigating when it first appears; retry once if so.
           const include = surface.kind === 'dialog' ? '[role="dialog"]' : undefined;
-          const scan = async (allow: AllowEntry[]): Promise<AxeViolation[]> => {
+          const scan = async (): Promise<AxeViolation[]> => {
             try {
-              return await scanPage(opened.page, { allow, include });
+              return await scanPage(opened.page, { include });
             } catch (err) {
               if (!String(err).includes('Execution context was destroyed')) throw err;
               await opened.page.waitForLoadState('load');
-              return scanPage(opened.page, { allow, include });
+              return scanPage(opened.page, { include });
             }
           };
-          record(label, await scan([]));
-          const violations = await scan(ALLOW[surface.name] ?? []);
+          const violations = await scan();
+          record(label, violations);
           if (violations.length > 0) failures.push(`${label}\n${formatViolations(violations)}`);
           await opened.close();
         });
