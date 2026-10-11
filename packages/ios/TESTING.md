@@ -15,7 +15,7 @@
 xcodebuild test \
   -project NoteCove.xcodeproj \
   -scheme NoteCove \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' \
   -only-testing:NoteCoveTests
 
 # Run with xcbeautify for prettier output
@@ -72,7 +72,7 @@ The project uses code coverage gates to prevent regressions:
 xcodebuild test \
   -project NoteCove.xcodeproj \
   -scheme NoteCove \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' \
   -enableCodeCoverage YES \
   -resultBundlePath ./test-results.xcresult
 

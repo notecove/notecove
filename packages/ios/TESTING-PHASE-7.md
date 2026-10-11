@@ -102,20 +102,20 @@ Before running tests, you must:
 
 ```bash
 # Run all integration tests
-xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' -only-testing:NoteCoveTests/TaskTrackingIntegrationTests
+xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' -only-testing:NoteCoveTests/TaskTrackingIntegrationTests
 
 # Run specific test
-xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' -only-testing:NoteCoveTests/TaskTrackingIntegrationTests/testProjectDatabaseRoundTrip
+xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' -only-testing:NoteCoveTests/TaskTrackingIntegrationTests/testProjectDatabaseRoundTrip
 ```
 
 ### Running UI Tests
 
 ```bash
 # Run all UI tests
-xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' -only-testing:NoteCoveUITests/TaskTrackingUITests
+xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' -only-testing:NoteCoveUITests/TaskTrackingUITests
 
 # Run specific test
-xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' -only-testing:NoteCoveUITests/TaskTrackingUITests/testFullNavigationFlow
+xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' -only-testing:NoteCoveUITests/TaskTrackingUITests/testFullNavigationFlow
 ```
 
 ### Running from Xcode

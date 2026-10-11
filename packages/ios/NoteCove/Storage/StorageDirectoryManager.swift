@@ -356,11 +356,27 @@ final class StorageDirectoryManager: ObservableObject {
     /// Current SD format version
     nonisolated static let currentSDVersion = 1
 
+    /// SD_VERSION used by encrypted storage directories. iOS does not support these yet and must
+    /// refuse them without writing anything into them.
+    nonisolated static let encryptedSDVersion = 2
+
     /// Read and validate the SD_VERSION file at the given URL.
     /// - Returns: The version number (defaults to 1 if file is missing)
-    /// - Throws: `StorageDirectoryError.incompatibleVersion` if version is too new or corrupt
+    /// - Throws: `StorageDirectoryError.encryptedStorageDirectory` if the directory is encrypted,
+    ///   `StorageDirectoryError.incompatibleVersion` if version is too new or corrupt
     nonisolated static func readAndValidateVersion(at url: URL) throws -> Int {
         let versionURL = url.appendingPathComponent("SD_VERSION")
+
+        // Encrypted SDs are recognised by their keys/ directory as well as by SD_VERSION (as on
+        // desktop). The directory is checked, not just KEYINFO, because while iCloud is still
+        // downloading the files may exist only as placeholders (and a missing SD_VERSION reads as
+        // version 1), which must not let an encrypted SD through.
+        var isDirectory: ObjCBool = false
+        let keysURL = url.appendingPathComponent("keys")
+        if FileManager.default.fileExists(atPath: keysURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            NSLog("[StorageDirectoryManager] Refusing encrypted storage directory (keys/ present)")
+            throw StorageDirectoryError.encryptedStorageDirectory
+        }
 
         guard FileManager.default.fileExists(atPath: versionURL.path) else {
             // Missing SD_VERSION — treat as version 1 (lenient for pre-versioning SDs)
@@ -373,6 +389,11 @@ final class StorageDirectoryManager: ObservableObject {
         guard let version = Int(content), version > 0 else {
             NSLog("[StorageDirectoryManager] SD_VERSION contains invalid content: '%@'", content)
             throw StorageDirectoryError.incompatibleVersion(version: 0)
+        }
+
+        if version == encryptedSDVersion {
+            NSLog("[StorageDirectoryManager] Refusing encrypted storage directory (SD_VERSION 2)")
+            throw StorageDirectoryError.encryptedStorageDirectory
         }
 
         if version > currentSDVersion {
@@ -1086,7 +1107,8 @@ final class StorageDirectoryManager: ObservableObject {
 
     /// Async SD validation — no Thread.sleep, safe on any thread.
     /// nonisolated static so it can be called from background tasks without hopping to main actor.
-    private nonisolated static func _validateSDAsync(at url: URL) async throws -> StorageDirectoryInfo {
+    /// Internal (not private) so tests can exercise the whole validation path
+    nonisolated static func _validateSDAsync(at url: URL) async throws -> StorageDirectoryInfo {
         NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: checking URL %@", url.path)
 
         // Check SD_ID file - it might be an iCloud placeholder
@@ -1430,6 +1452,7 @@ enum StorageDirectoryError: LocalizedError {
     case iCloudNotConfigured
     case folderNotFound
     case incompatibleVersion(version: Int)
+    case encryptedStorageDirectory
     case unknown(Error)
 
     var errorDescription: String? {
@@ -1452,6 +1475,9 @@ enum StorageDirectoryError: LocalizedError {
             return "The selected folder no longer exists."
         case .incompatibleVersion(let version):
             return "This storage directory uses format version \(version), which is not supported by this version of NoteCove."
+        case .encryptedStorageDirectory:
+            return "This storage directory is encrypted, which is not supported on iPhone and iPad yet. "
+                + "Use it from NoteCove on your Mac, or choose an unencrypted storage directory."
         case .unknown(let error):
             return "An unexpected error occurred: \(error.localizedDescription)"
         }
@@ -1472,6 +1498,8 @@ enum StorageDirectoryError: LocalizedError {
             return "The folder may have been moved or deleted"
         case .incompatibleVersion:
             return "Update NoteCove to the latest version to open this storage directory"
+        case .encryptedStorageDirectory:
+            return "Use it from NoteCove on your Mac, or choose an unencrypted storage directory"
         default:
             return nil
         }

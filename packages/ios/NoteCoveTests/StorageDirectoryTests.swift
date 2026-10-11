@@ -199,6 +199,85 @@ final class StorageDirectoryTests: XCTestCase {
         }
     }
 
+    // MARK: - Encrypted storage directories (not supported on iOS yet)
+
+    private func assertThrowsEncrypted(_ file: StaticString = #filePath, _ line: UInt = #line) {
+        XCTAssertThrowsError(try StorageDirectoryManager.readAndValidateVersion(at: testDir), file: file, line: line) { error in
+            guard let sdError = error as? StorageDirectoryError else {
+                XCTFail("Expected StorageDirectoryError, got \(error)", file: file, line: line)
+                return
+            }
+            if case .encryptedStorageDirectory = sdError {
+                // Expected
+            } else {
+                XCTFail("Expected encryptedStorageDirectory, got \(sdError)", file: file, line: line)
+            }
+        }
+    }
+
+    func testReadAndValidateVersionRefusesEncryptedVersion2() throws {
+        try "2\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+        assertThrowsEncrypted()
+    }
+
+    func testReadAndValidateVersionRefusesKeyInfoEvenWithoutVersionFile() throws {
+        let keysDir = testDir.appendingPathComponent("keys")
+        try FileManager.default.createDirectory(at: keysDir, withIntermediateDirectories: true)
+        try "{}".write(to: keysDir.appendingPathComponent("KEYINFO"), atomically: true, encoding: .utf8)
+        assertThrowsEncrypted()
+    }
+
+    func testReadAndValidateVersionRefusesKeyInfoEvenWithVersion1() throws {
+        try "1\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+        let keysDir = testDir.appendingPathComponent("keys")
+        try FileManager.default.createDirectory(at: keysDir, withIntermediateDirectories: true)
+        try "{}".write(to: keysDir.appendingPathComponent("KEYINFO"), atomically: true, encoding: .utf8)
+        assertThrowsEncrypted()
+    }
+
+    func testReadAndValidateVersionRefusesKeysDirectoryWhoseFilesHaveNotDownloaded() throws {
+        // iCloud: keys/ exists but KEYINFO is only a placeholder; SD_VERSION is not downloaded either
+        let keysDir = testDir.appendingPathComponent("keys")
+        try FileManager.default.createDirectory(at: keysDir, withIntermediateDirectories: true)
+        try Data().write(to: keysDir.appendingPathComponent(".KEYINFO.icloud"))
+        assertThrowsEncrypted()
+    }
+
+    func testValidationPathRefusesEncryptedStorageDirectory() async throws {
+        try "01ARZ3NDEKTSV4RRFFQ69G5FAV".write(
+            to: testDir.appendingPathComponent("SD_ID"), atomically: true, encoding: .utf8)
+        try "2\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+
+        do {
+            _ = try await StorageDirectoryManager._validateSDAsync(at: testDir)
+            XCTFail("Expected the encrypted storage directory to be refused")
+        } catch StorageDirectoryError.encryptedStorageDirectory {
+            // Expected
+        }
+    }
+
+    func testValidationPathStillAcceptsPlainStorageDirectory() async throws {
+        try "01ARZ3NDEKTSV4RRFFQ69G5FAV".write(
+            to: testDir.appendingPathComponent("SD_ID"), atomically: true, encoding: .utf8)
+        try "1\n".write(to: testDir.appendingPathComponent("SD_VERSION"), atomically: true, encoding: .utf8)
+
+        let info = try await StorageDirectoryManager._validateSDAsync(at: testDir)
+        XCTAssertEqual(info.id, "01ARZ3NDEKTSV4RRFFQ69G5FAV")
+    }
+
+    func testEncryptedErrorTextIsSelfContainedBecauseTheFolderPickerShowsOnlyTheDescription() {
+        let text = StorageDirectoryError.encryptedStorageDirectory.errorDescription ?? ""
+        XCTAssertTrue(text.contains("Mac"), "Should say where it can be used instead: \(text)")
+        XCTAssertTrue(text.localizedCaseInsensitiveContains("unencrypted"), "Should offer an alternative: \(text)")
+    }
+
+    func testEncryptedErrorExplainsAndSuggestsAWayForward() {
+        let error = StorageDirectoryError.encryptedStorageDirectory
+        XCTAssertTrue(error.errorDescription?.localizedCaseInsensitiveContains("encrypted") ?? false)
+        XCTAssertTrue(error.errorDescription?.contains("not supported") ?? false)
+        XCTAssertNotNil(error.recoverySuggestion)
+    }
+
     // MARK: - SD ID Generation Tests
 
     func testGenerateSdIdProducesValidBase32Id() throws {

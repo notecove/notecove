@@ -51,7 +51,7 @@ Location: `packages/ios/NoteCoveUITests/`
 xcodebuild test \
   -project packages/ios/NoteCove.xcodeproj \
   -scheme NoteCove \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' \
   -only-testing:NoteCoveTests
 
 # With prettier output
@@ -83,7 +83,7 @@ xcodebuild test ... | xcbeautify
 xcodebuild test \
   -project NoteCove.xcodeproj \
   -scheme NoteCove \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' \
   -enableCodeCoverage YES \
   -resultBundlePath ./test-results.xcresult
 

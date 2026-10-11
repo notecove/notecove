@@ -211,6 +211,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveShareTests
+        # These bundles compile the app/extension sources directly and `@testable import` them;
+        # Xcode 27 explicit modules cannot resolve that module name
+        SWIFT_ENABLE_EXPLICIT_MODULES: NO
         TEST_HOST: ""
         BUNDLE_LOADER: ""
     dependencies:
@@ -236,6 +239,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveWidgetTests
+        # These bundles compile the app/extension sources directly and `@testable import` them;
+        # Xcode 27 explicit modules cannot resolve that module name
+        SWIFT_ENABLE_EXPLICIT_MODULES: NO
         TEST_HOST: ""
         BUNDLE_LOADER: ""
     dependencies:

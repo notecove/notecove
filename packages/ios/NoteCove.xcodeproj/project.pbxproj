@@ -16771,6 +16771,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.notecove.NoteCoveWidgetTests;
 				SDKROOT = iphoneos;
+				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "";
 			};
@@ -16847,6 +16848,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.notecove.NoteCoveWidgetTests;
 				SDKROOT = iphoneos;
+				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "";
 			};
@@ -16953,6 +16955,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.notecove.NoteCoveShareTests;
 				SDKROOT = iphoneos;
+				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "";
 			};
@@ -16970,6 +16973,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.notecove.NoteCoveShareTests;
 				SDKROOT = iphoneos;
+				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "";
 			};

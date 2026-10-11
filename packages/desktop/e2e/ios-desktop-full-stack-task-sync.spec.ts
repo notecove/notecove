@@ -45,7 +45,7 @@ test.setTimeout(600000);
 const BUNDLE_ID = 'io.notecove.NoteCove';
 // Absolute path: this test file lives in packages/desktop/e2e/, repo root is three levels up.
 const IOS_PROJECT = join(__dirname, '..', '..', '..', 'packages', 'ios', 'NoteCove.xcodeproj');
-const SIMULATOR_NAME = 'iPhone 17 Pro';
+const SIMULATOR_NAME = 'iPhone 17';
 const XCTEST_TARGET = 'NoteCoveUITests/CrossPlatformSyncTests/testCreateTestDataForDesktopSync';
 
 let app: ElectronApplication;

@@ -2,7 +2,7 @@ import XCTest
 
 /// Captures screenshots for the website by navigating through the app.
 /// Run with: xcodebuild test -project NoteCove.xcodeproj -scheme NoteCove
-///   -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+///   -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0'
 ///   -only-testing:NoteCoveUITests/ScreenshotCapture
 final class ScreenshotCapture: XCTestCase {
 

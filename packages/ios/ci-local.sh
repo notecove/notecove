@@ -10,7 +10,7 @@ set -e
 
 # Configuration
 MIN_COVERAGE=8  # Minimum code coverage percentage (baseline: 10%, starting at 8% with room for variance)
-SIMULATOR="platform=iOS Simulator,name=iPhone 17,OS=26.2"
+SIMULATOR="platform=iOS Simulator,name=iPhone 17,OS=27.0"
 PROJECT="NoteCove.xcodeproj"
 SCHEME="NoteCove"
 FAST_MODE=false

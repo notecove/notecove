@@ -100,7 +100,7 @@ NoteCove for iOS brings powerful note-taking capabilities to your iPhone and iPa
 
 ```bash
 # Run all tests
-xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+xcodebuild test -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0'
 
 # Run specific test suite
 xcodebuild test -scheme NoteCove -only-testing:NoteCoveTests/FeatureParityIntegrationTests

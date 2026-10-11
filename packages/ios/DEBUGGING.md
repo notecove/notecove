@@ -244,7 +244,7 @@ Run tests that verify debug functionality:
 xcodebuild test \
   -project NoteCove.xcodeproj \
   -scheme NoteCove \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2' \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' \
   -only-testing:NoteCoveTests/SharedUtilitiesBridgeTests
 ```
 
