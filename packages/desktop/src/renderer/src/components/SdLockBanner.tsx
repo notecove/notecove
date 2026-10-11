@@ -15,6 +15,9 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 
+/** Matches the main process's rule for local passwords */
+const MIN_LOCAL_PASSWORD_LENGTH = 8;
+
 type Mode = 'passwordless' | 'password';
 
 interface LockedSd {
@@ -83,7 +86,10 @@ function UnlockDialog({
     }
   };
 
-  const canSubmit = !busy && secret !== '';
+  const canSubmit =
+    !busy &&
+    secret !== '' &&
+    (!needsLocalPassword || newLocalPassword.length >= MIN_LOCAL_PASSWORD_LENGTH);
   const submitOnEnter = (e: KeyboardEvent<HTMLElement>): void => {
     if (e.key === 'Enter' && canSubmit) void submit();
   };
@@ -116,7 +122,7 @@ function UnlockDialog({
             onChange={(e) => setNewLocalPassword(e.target.value)}
             onKeyDown={submitOnEnter}
             margin="dense"
-            helperText="Required to unlock on this device with a password."
+            helperText={`Required to unlock on this device with a password. At least ${MIN_LOCAL_PASSWORD_LENGTH} characters.`}
           />
         )}
         {failure && (

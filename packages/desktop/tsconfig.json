@@ -27,5 +27,7 @@
     }
   },
   "include": ["src"],
+  /* Imports the notecove CLI sources, which are checked by the CLI package's own (looser) tsconfig */
+  "exclude": ["src/main/cli-server/__tests__/cli-sd-encryption-integration.test.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

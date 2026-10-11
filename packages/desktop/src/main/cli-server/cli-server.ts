@@ -766,6 +766,65 @@ async function sendSdLockError(reply: FastifyReply, error: unknown): Promise<voi
 }
 
 /**
+ * Run a storage-space conversion (encrypt / decrypt / unfreeze) for an sd-admin request.
+ * A converted copy is announced like a newly created storage directory.
+ */
+async function runSdConversion(
+  request: { resolvedScope?: ResolvedAccessScope },
+  reply: FastifyReply,
+  fn: (
+    ops: import('../storage/sd-operations.js').SdOperations,
+    ctx: HandlerContext
+  ) => Promise<{ newSdId?: string } & Record<string, unknown>>
+): Promise<void> {
+  if (!handlerContext) {
+    void reply.code(503).send({ error: 'Server not ready' });
+    return;
+  }
+  if (denyUnlessSdAdmin(request, reply)) return;
+  try {
+    const { createSdOperations } = await import('../ipc/handlers/sd-operations-factory.js');
+    const body = await fn(createSdOperations(handlerContext), handlerContext);
+    if (body.newSdId) {
+      emitLocalEvent('storage_dir.updated', null, { sdId: body.newSdId, operation: 'create' });
+      handlerContext.broadcastToAll('storage_dir.updated', {
+        operation: 'create',
+        sdId: body.newSdId,
+      });
+    }
+    void reply.code(200).send(body);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    void reply.code(/not found/i.test(message) ? 404 : 500).send({ error: message });
+  }
+}
+
+/** Conversions in flight, so a CLI can poll how far along one is (the UI gets a broadcast). */
+const runningConversions = new Map<
+  string,
+  { operation: 'encrypt' | 'decrypt'; filesCopied: number }
+>();
+
+/** Tracks `sdId` in `runningConversions` for the duration of `run`; `run` gets the progress hook. */
+async function trackConversion<T>(
+  sdId: string,
+  operation: 'encrypt' | 'decrypt',
+  ctx: HandlerContext,
+  run: (onProgress: (p: { filesCopied: number }) => void) => Promise<T>
+): Promise<T> {
+  const state = { operation, filesCopied: 0 };
+  runningConversions.set(sdId, state);
+  try {
+    return await run((p) => {
+      state.filesCopied = p.filesCopied;
+      ctx.broadcastToAll('sd:conversionProgress', { sdId, ...p });
+    });
+  } finally {
+    runningConversions.delete(sdId);
+  }
+}
+
+/**
  * Run an encrypted-SD settings operation for an sd-admin request. Handles the not-ready and
  * access checks and maps SdLockError / failures to HTTP statuses. `fn` returns the reply body;
  * a body whose `status` is not in `okStatuses` is answered with `failCode` instead of 200.
@@ -3673,6 +3732,90 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(code).send({ error: error instanceof Error ? error.message : String(error) });
     }
   });
+
+  // Storage directories that were converted elsewhere and are now frozen (MIGRATED_TO)
+  fastify.get('/cli/storage-dirs/migrated', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (denyUnlessSdAdmin(request, reply)) return;
+    const { getSdMigrationMonitor } = await import('../sd-migration-monitor.js');
+    return getSdMigrationMonitor()?.current() ?? [];
+  });
+
+  // Encrypt a plaintext storage directory: copies it into targetPath under a new identity
+  fastify.post<{
+    Params: { sdId: string };
+    Body: {
+      targetPath?: string;
+      name?: string;
+      passphrase?: string;
+      mode?: string;
+      localPassword?: string;
+    };
+  }>('/cli/storage-dirs/:sdId/encrypt', async (request, reply) => {
+    const { targetPath, name, passphrase, mode, localPassword } = request.body ?? {};
+    if (!targetPath) return reply.code(400).send({ error: 'targetPath is required' });
+    if (!name?.trim()) return reply.code(400).send({ error: 'name is required' });
+    if (!passphrase || passphrase.length < 8) {
+      return reply.code(400).send({ error: 'passphrase is required (at least 8 characters)' });
+    }
+    if (mode !== undefined && mode !== 'passwordless' && mode !== 'password') {
+      return reply.code(400).send({ error: "mode must be 'passwordless' or 'password'" });
+    }
+    await runSdConversion(request, reply, async (ops, ctx) => {
+      const result = await trackConversion(request.params.sdId, 'encrypt', ctx, (onProgress) =>
+        ops.encrypt({
+          sdId: request.params.sdId,
+          targetPath,
+          name,
+          passphrase,
+          ...(mode ? { mode } : {}),
+          ...(localPassword ? { localPassword } : {}),
+          onProgress,
+        })
+      );
+      return { newSdId: result.newSdId, recoveryKey: result.recoveryKey };
+    });
+  });
+
+  // Decrypt an encrypted storage directory into a new plaintext one at targetPath
+  fastify.post<{
+    Params: { sdId: string };
+    Body: { targetPath?: string; name?: string };
+  }>('/cli/storage-dirs/:sdId/decrypt', async (request, reply) => {
+    const { targetPath, name } = request.body ?? {};
+    if (!targetPath) return reply.code(400).send({ error: 'targetPath is required' });
+    if (!name?.trim()) return reply.code(400).send({ error: 'name is required' });
+    await runSdConversion(request, reply, async (ops, ctx) => {
+      const result = await trackConversion(request.params.sdId, 'decrypt', ctx, (onProgress) =>
+        ops.decrypt({ sdId: request.params.sdId, targetPath, name, onProgress })
+      );
+      return { newSdId: result.newSdId };
+    });
+  });
+
+  // How far along an encrypt/decrypt of this storage directory is (for CLI progress display)
+  fastify.get<{ Params: { sdId: string } }>(
+    '/cli/storage-dirs/:sdId/conversion-progress',
+    async (request, reply) => {
+      if (denyUnlessSdAdmin(request, reply)) return;
+      const state = runningConversions.get(request.params.sdId);
+      return state ? { active: true, ...state } : { active: false };
+    }
+  );
+
+  // Lift the freeze from a storage directory whose conversion never finished
+  fastify.post<{ Params: { sdId: string } }>(
+    '/cli/storage-dirs/:sdId/unfreeze',
+    async (request, reply) => {
+      await runSdConversion(request, reply, async (ops) => {
+        await ops.unfreeze(request.params.sdId);
+        return { success: true };
+      });
+    }
+  );
 
   // Encrypted storage directories — lock state of each
   fastify.get('/cli/storage-dirs/lock-states', async (request, reply) => {

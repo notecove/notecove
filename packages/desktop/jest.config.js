@@ -53,6 +53,8 @@ module.exports = {
     '.*changelogs\\.json$': '<rootDir>/src/__mocks__/changelogs.json',
     // Mock chokidar (its readdirp dep fails in Jest's jsdom environment)
     '^chokidar$': '<rootDir>/src/__mocks__/chokidar.ts',
+    // chalk is ESM-only; tests that import the notecove CLI sources get a pass-through
+    '^chalk$': '<rootDir>/src/__mocks__/chalk.ts',
     // Mock jose (ESM-only JWT library, incompatible with Jest CJS mode)
     '^jose$': '<rootDir>/src/__mocks__/jose.ts',
     // Mock pdfjs-dist legacy build (ESM module using import.meta, incompatible with Jest/CJS)
@@ -60,6 +62,14 @@ module.exports = {
     '^pdfjs-dist/legacy/build/pdf\\.mjs$': '<rootDir>/src/__mocks__/pdfjs-dist-legacy.ts',
   },
   transformIgnorePatterns: [
-    '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid|diff))',
+    '/node_modules/(?!(@minoru/react-dnd-treeview|react-dnd|dnd-core|@react-dnd|uuid|diff|commander|\\.pnpm/commander@))',
   ],
+  // commander is ESM-only; the notecove CLI integration tests need the real parser
+  transform: {
+    '^.+\\.tsx?$': 'ts-jest',
+    '^.+/node_modules/.pnpm/commander@[^/]+/.+\\.js$': [
+      'ts-jest',
+      { tsconfig: { allowJs: true, ignoreDeprecations: '6.0' } },
+    ],
+  },
 };

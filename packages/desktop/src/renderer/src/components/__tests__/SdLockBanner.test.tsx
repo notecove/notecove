@@ -76,6 +76,40 @@ describe('SdLockBanner', () => {
     await waitFor(() => expect(mockUnlock).toHaveBeenCalledWith('sd1', { passphrase: 'pp' }));
   });
 
+  describe('new local password', () => {
+    const reachNewPasswordField = async () => {
+      mockGetLockStates.mockResolvedValue([state({ mode: null })]);
+      mockUnlock.mockResolvedValueOnce({ status: 'local-password-required' });
+      render(<SdLockBanner />);
+      fireEvent.change(await screen.findByLabelText(/passphrase/i), { target: { value: 'pp' } });
+      fireEvent.click(screen.getByRole('button', { name: /^unlock$/i }));
+      return screen.findByLabelText(/new local password/i);
+    };
+
+    it('shows the minimum length and keeps Unlock disabled while it is too short', async () => {
+      const field = await reachNewPasswordField();
+      expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
+      fireEvent.change(field, { target: { value: 'short' } });
+      expect(screen.getByRole('button', { name: /^unlock$/i })).toBeDisabled();
+      fireEvent.keyDown(field, { key: 'Enter' });
+      expect(mockUnlock).toHaveBeenCalledTimes(1);
+    });
+
+    it('submits once the new local password is long enough', async () => {
+      const field = await reachNewPasswordField();
+      mockUnlock.mockResolvedValueOnce({ status: 'unlocked', mode: 'password' });
+      fireEvent.change(field, { target: { value: 'long enough' } });
+      fireEvent.click(screen.getByRole('button', { name: /^unlock$/i }));
+      await waitFor(() =>
+        expect(mockUnlock).toHaveBeenLastCalledWith(
+          'sd1',
+          { passphrase: 'pp' },
+          { mode: 'password', localPassword: 'long enough' }
+        )
+      );
+    });
+  });
+
   it('can switch to a recovery key', async () => {
     mockGetLockStates.mockResolvedValue([state({ mode: null })]);
     mockUnlock.mockResolvedValue({ status: 'unlocked', mode: 'passwordless' });

@@ -20,6 +20,33 @@ export class ApiError extends Error {
   }
 }
 
+/** A non-2xx response that carried no `{error}` message: keeps the status code and raw body. */
+export class HttpStatusError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly body: string
+  ) {
+    super(`Request failed: ${statusCode} ${body}`);
+    this.name = 'HttpStatusError';
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The `status` string of a 409/422 error body, if the error is one */
+function statusBody(err: unknown): string | undefined {
+  if (!(err instanceof HttpStatusError)) return undefined;
+  if (err.statusCode !== 409 && err.statusCode !== 422) return undefined;
+  const parsed = parseJson(err.body) as { status?: unknown } | undefined;
+  return typeof parsed?.status === 'string' ? parsed.status : undefined;
+}
+
 /** Internal to api-client — not exported; no external consumers exist (verified by knip). */
 interface AttachmentUploadResult {
   attachmentId: string;
@@ -72,10 +99,10 @@ export class APIClient {
                 const context = typeof parsed.context === 'string' ? parsed.context : undefined;
                 error = new ApiError(parsed.error, context);
               } else {
-                error = new Error(`Request failed: ${res.statusCode} ${data}`);
+                error = new HttpStatusError(res.statusCode!, data);
               }
             } catch {
-              error = new Error(`Request failed: ${res.statusCode} ${data}`);
+              error = new HttpStatusError(res.statusCode!, data);
             }
             logError(error);
             reject(error);
@@ -497,12 +524,170 @@ export class APIClient {
       );
       return { status: 'attached', ...res };
     } catch (err) {
-      const m = /"status":"(wrong-secret|not-synced|local-password-required)"/.exec(
-        err instanceof Error ? err.message : ''
-      );
-      if (m) return { status: m[1] as 'wrong-secret' | 'not-synced' | 'local-password-required' };
+      const status = statusBody(err);
+      if (
+        status === 'wrong-secret' ||
+        status === 'not-synced' ||
+        status === 'local-password-required'
+      ) {
+        return { status };
+      }
       throw err;
     }
+  }
+
+  /**
+   * Like `request`, but a 409/422 whose body is `{status, ...}` resolves with that body so callers
+   * can re-prompt or explain, instead of throwing.
+   */
+  private async requestWithStatus<T extends { status: string }>(
+    method: string,
+    path: string,
+    body?: unknown
+  ): Promise<T> {
+    try {
+      return await this.request<T>(method, path, body);
+    } catch (err) {
+      if (err instanceof HttpStatusError && (err.statusCode === 409 || err.statusCode === 422)) {
+        const parsed = parseJson(err.body) as { status?: unknown } | undefined;
+        if (typeof parsed?.status === 'string') return parsed as T;
+      }
+      throw err;
+    }
+  }
+
+  async getStorageDirLockStates(): Promise<
+    { sdId: string; name: string; locked: boolean; mode: 'passwordless' | 'password' | null }[]
+  > {
+    const { storageDirs } = await this.request<{
+      storageDirs: {
+        sdId: string;
+        name: string;
+        locked: boolean;
+        mode: 'passwordless' | 'password' | null;
+      }[];
+    }>('GET', '/cli/storage-dirs/lock-states');
+    return storageDirs;
+  }
+
+  async getConversionProgress(
+    sdId: string
+  ): Promise<
+    { active: false } | { active: true; operation: 'encrypt' | 'decrypt'; filesCopied: number }
+  > {
+    return this.request('GET', `/cli/storage-dirs/${encodeURIComponent(sdId)}/conversion-progress`);
+  }
+
+  async getMigratedStorageDirs(): Promise<
+    { sdId: string; name: string; targetSdId: string; direction: 'encrypt' | 'decrypt' }[]
+  > {
+    return this.request('GET', '/cli/storage-dirs/migrated');
+  }
+
+  async unlockStorageDir(
+    sdId: string,
+    input: { passphrase: string } | { recoveryKey: string } | { localPassword: string },
+    opts: { mode?: 'passwordless' | 'password'; newLocalPassword?: string } = {}
+  ): Promise<
+    | { status: 'unlocked'; mode: 'passwordless' | 'password' }
+    | { status: 'wrong-secret' | 'not-synced' | 'local-password-required' | 'no-cached-key' }
+  > {
+    return this.requestWithStatus('POST', `/cli/storage-dirs/${sdId}/unlock`, {
+      ...input,
+      ...opts,
+    });
+  }
+
+  async lockStorageDir(sdId: string): Promise<{ status: 'locked' | 'not-lockable' }> {
+    return this.requestWithStatus('POST', `/cli/storage-dirs/${sdId}/lock`);
+  }
+
+  async getStorageDirEncryption(sdId: string): Promise<{
+    sdId: string;
+    name: string;
+    locked: boolean;
+    mode: 'passwordless' | 'password' | null;
+    passwordlessAvailable: boolean;
+    slots: { slotId: string; kind: 'passphrase' | 'recovery'; createdAt: number }[];
+  }> {
+    return this.request('GET', `/cli/storage-dirs/${sdId}/encryption`);
+  }
+
+  async setStorageDirUnlockMode(
+    sdId: string,
+    mode: 'passwordless' | 'password',
+    localPassword?: string
+  ): Promise<{
+    status: 'changed' | 'locked' | 'local-password-required' | 'passwordless-unavailable';
+  }> {
+    return this.requestWithStatus('POST', `/cli/storage-dirs/${sdId}/unlock-mode`, {
+      mode,
+      ...(localPassword ? { localPassword } : {}),
+    });
+  }
+
+  async changeStorageDirLocalPassword(
+    sdId: string,
+    oldPassword: string,
+    newPassword: string
+  ): Promise<{ status: 'changed' | 'wrong-secret' | 'not-password-mode' }> {
+    return this.requestWithStatus('POST', `/cli/storage-dirs/${sdId}/local-password`, {
+      oldPassword,
+      newPassword,
+    });
+  }
+
+  async changeStorageDirPassphrase(
+    sdId: string,
+    oldPassphrase: string,
+    newPassphrase: string
+  ): Promise<{ status: 'changed' | 'wrong-secret' | 'not-synced' }> {
+    return this.requestWithStatus('POST', `/cli/storage-dirs/${sdId}/passphrase`, {
+      oldPassphrase,
+      newPassphrase,
+    });
+  }
+
+  async removeStorageDirSlot(
+    sdId: string,
+    slotId: string
+  ): Promise<
+    | { status: 'removed' }
+    | { status: 'refused'; reason: 'last-passphrase-slot' | 'recovery-slot-protected' }
+  > {
+    return this.requestWithStatus('DELETE', `/cli/storage-dirs/${sdId}/slots/${slotId}`);
+  }
+
+  async encryptStorageDir(
+    sdId: string,
+    params: {
+      targetPath: string;
+      name: string;
+      passphrase: string;
+      mode?: 'passwordless' | 'password';
+      localPassword?: string;
+    }
+  ): Promise<{ newSdId: string; recoveryKey: string }> {
+    return this.request('POST', `/cli/storage-dirs/${sdId}/encrypt`, params);
+  }
+
+  async decryptStorageDir(
+    sdId: string,
+    params: { targetPath: string; name: string }
+  ): Promise<{ newSdId: string }> {
+    return this.request('POST', `/cli/storage-dirs/${sdId}/decrypt`, params);
+  }
+
+  async unfreezeStorageDir(sdId: string): Promise<{ success: boolean }> {
+    return this.request('POST', `/cli/storage-dirs/${sdId}/unfreeze`);
+  }
+
+  async getAutoLockMinutes(): Promise<number> {
+    return (await this.request<{ minutes: number }>('GET', '/cli/settings/auto-lock')).minutes;
+  }
+
+  async setAutoLockMinutes(minutes: number): Promise<void> {
+    await this.request('POST', '/cli/settings/auto-lock', { minutes });
   }
 
   async renameStorageDir(

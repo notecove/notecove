@@ -14,6 +14,8 @@ export interface ResolveSecretOptions {
   /** True when a person can be prompted (stdin and stderr are TTYs) */
   interactive?: boolean;
   prompt?: (message: string) => Promise<string>;
+  /** The option that names the file, shown in the "nothing provided" message */
+  fileOption?: string;
   /** Ask twice (for choosing a new secret) */
   confirm?: boolean;
 }
@@ -44,7 +46,7 @@ export async function resolveSecret(opts: ResolveSecretOptions): Promise<string>
   }
 
   if (!value) {
-    const sources = ['--passphrase-file <path|->'];
+    const sources = [`${opts.fileOption ?? '--passphrase-file'} <path|->`];
     if (opts.envVar) sources.push(`the ${opts.envVar} environment variable`);
     throw new Error(`No ${opts.label} provided. Use ${sources.join(' or ')}.`);
   }

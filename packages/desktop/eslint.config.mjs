@@ -45,7 +45,12 @@ export default tseslint.config(
         ...globals.es2022,
       },
       parserOptions: {
-        projectService: true,
+        projectService: {
+          // Excluded from tsconfig.json because it imports the notecove CLI sources
+          allowDefaultProject: [
+            'src/main/cli-server/__tests__/cli-sd-encryption-integration.test.ts',
+          ],
+        },
         tsconfigRootDir: import.meta.dirname,
         ecmaFeatures: {
           jsx: true,

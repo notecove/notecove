@@ -1,5 +1,5 @@
 import http from 'http';
-import { APIClient, ApiError } from '../api-client';
+import { APIClient, ApiError, HttpStatusError } from '../api-client';
 
 jest.mock('http');
 jest.mock('../../utils/logger', () => ({
@@ -771,5 +771,149 @@ describe('APIClient smart folder methods', () => {
 
     const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
     expect(opts.path).toBe('/cli/smart-folders/sf-1/query?limit=10');
+  });
+});
+
+describe('APIClient encrypted storage directory operations', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const lastCall = () => {
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    return opts;
+  };
+
+  it('unlockStorageDir posts the secret and returns the outcome', async () => {
+    const req = mockHttpRequest(makeResponse(200, '{"status":"unlocked","mode":"password"}'));
+    const res = await client.unlockStorageDir('a', { passphrase: 'pp' }, { mode: 'password' });
+    expect(res).toEqual({ status: 'unlocked', mode: 'password' });
+    expect(lastCall().path).toBe('/cli/storage-dirs/a/unlock');
+    expect(lastCall().method).toBe('POST');
+    expect(JSON.parse(String(req.write.mock.calls[0][0]))).toEqual({
+      passphrase: 'pp',
+      mode: 'password',
+    });
+  });
+
+  it('unlockStorageDir resolves a status for 422 instead of throwing', async () => {
+    mockHttpRequest(makeResponse(422, '{"status":"wrong-secret"}'));
+    expect(await client.unlockStorageDir('a', { passphrase: 'x' })).toEqual({
+      status: 'wrong-secret',
+    });
+  });
+
+  it("getStorageDirLockStates unwraps the server's { storageDirs } envelope", async () => {
+    mockHttpRequest(
+      makeResponse(
+        200,
+        '{"storageDirs":[{"sdId":"a","name":"Work","locked":true,"mode":"password"}]}'
+      )
+    );
+    expect(await client.getStorageDirLockStates()).toEqual([
+      { sdId: 'a', name: 'Work', locked: true, mode: 'password' },
+    ]);
+    expect(lastCall().path).toBe('/cli/storage-dirs/lock-states');
+  });
+
+  it('lockStorageDir resolves not-lockable for 409', async () => {
+    mockHttpRequest(makeResponse(409, '{"status":"not-lockable"}'));
+    expect(await client.lockStorageDir('a')).toEqual({ status: 'not-lockable' });
+    expect(lastCall().path).toBe('/cli/storage-dirs/a/lock');
+  });
+
+  it('request errors expose the HTTP status code and raw body', async () => {
+    mockHttpRequest(makeResponse(502, 'bad gateway'));
+    const err = await client.lockStorageDir('a').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpStatusError);
+    expect(err).toMatchObject({ statusCode: 502, body: 'bad gateway' });
+    expect((err as Error).message).toBe('Request failed: 502 bad gateway');
+  });
+
+  it('does not swallow a status body on other HTTP codes', async () => {
+    mockHttpRequest(makeResponse(500, '{"status":"locked"}'));
+    await expect(client.lockStorageDir('a')).rejects.toBeInstanceOf(HttpStatusError);
+  });
+
+  it('does not swallow 409/422 bodies without a status', async () => {
+    mockHttpRequest(makeResponse(409, '{"message":"nope"}'));
+    await expect(client.lockStorageDir('a')).rejects.toBeInstanceOf(HttpStatusError);
+  });
+
+  it('attachEncryptedStorageDir resolves a status for 422 and rethrows others', async () => {
+    mockHttpRequest(makeResponse(422, '{"status":"wrong-secret"}'));
+    expect(
+      await client.attachEncryptedStorageDir({ name: 'n', path: '/p', passphrase: 'x' })
+    ).toEqual({ status: 'wrong-secret' });
+    jest.clearAllMocks();
+    mockHttpRequest(makeResponse(500, '{"status":"wrong-secret"}'));
+    await expect(
+      client.attachEncryptedStorageDir({ name: 'n', path: '/p', passphrase: 'x' })
+    ).rejects.toBeInstanceOf(HttpStatusError);
+  });
+
+  it('getConversionProgress reads the polling endpoint', async () => {
+    mockHttpRequest(makeResponse(200, '{"active":true,"operation":"encrypt","filesCopied":3}'));
+    expect(await client.getConversionProgress('a')).toEqual({
+      active: true,
+      operation: 'encrypt',
+      filesCopied: 3,
+    });
+    expect(lastCall().path).toBe('/cli/storage-dirs/a/conversion-progress');
+  });
+
+  it('still throws for errors that carry no status', async () => {
+    mockHttpRequest(makeResponse(404, '{"error":"Storage directory not found"}'));
+    await expect(client.lockStorageDir('zzz')).rejects.toThrow('Storage directory not found');
+  });
+
+  it('changeStorageDirPassphrase posts old and new', async () => {
+    const req = mockHttpRequest(makeResponse(200, '{"status":"changed"}'));
+    expect(await client.changeStorageDirPassphrase('a', 'old', 'new passphrase')).toEqual({
+      status: 'changed',
+    });
+    expect(lastCall().path).toBe('/cli/storage-dirs/a/passphrase');
+    expect(JSON.parse(String(req.write.mock.calls[0][0]))).toEqual({
+      oldPassphrase: 'old',
+      newPassphrase: 'new passphrase',
+    });
+  });
+
+  it('removeStorageDirSlot uses DELETE and resolves refusals', async () => {
+    mockHttpRequest(makeResponse(409, '{"status":"refused","reason":"last-passphrase-slot"}'));
+    expect(await client.removeStorageDirSlot('a', 's1')).toEqual({
+      status: 'refused',
+      reason: 'last-passphrase-slot',
+    });
+    expect(lastCall().method).toBe('DELETE');
+    expect(lastCall().path).toBe('/cli/storage-dirs/a/slots/s1');
+  });
+
+  it('encryptStorageDir and decryptStorageDir post to their routes', async () => {
+    mockHttpRequest(makeResponse(200, '{"newSdId":"n","recoveryKey":"RK"}'));
+    expect(
+      await client.encryptStorageDir('a', { targetPath: '/t', name: 'E', passphrase: 'pppppppp' })
+    ).toEqual({ newSdId: 'n', recoveryKey: 'RK' });
+    expect(lastCall().path).toBe('/cli/storage-dirs/a/encrypt');
+    jest.clearAllMocks();
+    mockHttpRequest(makeResponse(200, '{"newSdId":"n"}'));
+    await client.decryptStorageDir('a', { targetPath: '/t', name: 'P' });
+    expect(lastCall().path).toBe('/cli/storage-dirs/a/decrypt');
+  });
+
+  it('auto-lock getters and setters use /cli/settings/auto-lock', async () => {
+    mockHttpRequest(makeResponse(200, '{"minutes":15}'));
+    expect(await client.getAutoLockMinutes()).toBe(15);
+    expect(lastCall().path).toBe('/cli/settings/auto-lock');
+    jest.clearAllMocks();
+    const req = mockHttpRequest(makeResponse(200, '{"minutes":30}'));
+    await client.setAutoLockMinutes(30);
+    expect(JSON.parse(String(req.write.mock.calls[0][0]))).toEqual({ minutes: 30 });
   });
 });
