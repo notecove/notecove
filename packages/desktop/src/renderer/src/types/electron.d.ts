@@ -539,6 +539,41 @@ declare global {
         onLockStateChanged: (
           callback: (data: { sdId: string; state: 'locked' | 'unlocked' }) => void
         ) => () => void;
+        encryption: {
+          details: (sdId: string) => Promise<{
+            sdId: string;
+            name: string;
+            locked: boolean;
+            mode: 'passwordless' | 'password' | null;
+            passwordlessAvailable: boolean;
+            slots: { slotId: string; kind: 'passphrase' | 'recovery'; createdAt: number }[];
+          }>;
+          setUnlockMode: (
+            sdId: string,
+            mode: 'passwordless' | 'password',
+            localPassword?: string
+          ) => Promise<{
+            status: 'changed' | 'locked' | 'local-password-required' | 'passwordless-unavailable';
+            mode?: 'passwordless' | 'password';
+          }>;
+          changeLocalPassword: (
+            sdId: string,
+            oldPassword: string,
+            newPassword: string
+          ) => Promise<{ status: 'changed' | 'wrong-secret' | 'not-password-mode' }>;
+          changePassphrase: (
+            sdId: string,
+            oldPassphrase: string,
+            newPassphrase: string
+          ) => Promise<{ status: 'changed' | 'wrong-secret' | 'not-synced' }>;
+          removeSlot: (
+            sdId: string,
+            slotId: string
+          ) => Promise<
+            | { status: 'removed' }
+            | { status: 'refused'; reason: 'last-passphrase-slot' | 'recovery-slot-protected' }
+          >;
+        };
         unfreeze: (sdId: string) => Promise<void>;
         onConversionProgress: (
           callback: (data: { sdId: string; filesCopied: number }) => void

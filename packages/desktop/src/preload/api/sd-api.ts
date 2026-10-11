@@ -4,6 +4,14 @@
 
 import { ipcRenderer } from 'electron';
 
+export interface SdEncryptionDetailsDto {
+  sdId: string;
+  name: string;
+  locked: boolean;
+  mode: 'passwordless' | 'password' | null;
+  passwordlessAvailable: boolean;
+  slots: { slotId: string; kind: 'passphrase' | 'recovery'; createdAt: number }[];
+}
 export const sdApi = {
   list: (): Promise<
     {
@@ -260,6 +268,55 @@ export const sdApi = {
     return () => {
       ipcRenderer.removeListener('sd:lockStateChanged', listener);
     };
+  },
+  encryption: {
+    details: (sdId: string): Promise<SdEncryptionDetailsDto> =>
+      ipcRenderer.invoke('sd:encryption:details', sdId) as Promise<SdEncryptionDetailsDto>,
+    setUnlockMode: (
+      sdId: string,
+      mode: 'passwordless' | 'password',
+      localPassword?: string
+    ): Promise<{
+      status: 'changed' | 'locked' | 'local-password-required' | 'passwordless-unavailable';
+      mode?: 'passwordless' | 'password';
+    }> =>
+      ipcRenderer.invoke('sd:encryption:setUnlockMode', sdId, mode, localPassword) as Promise<{
+        status: 'changed' | 'locked' | 'local-password-required' | 'passwordless-unavailable';
+        mode?: 'passwordless' | 'password';
+      }>,
+    changeLocalPassword: (
+      sdId: string,
+      oldPassword: string,
+      newPassword: string
+    ): Promise<{ status: 'changed' | 'wrong-secret' | 'not-password-mode' }> =>
+      ipcRenderer.invoke(
+        'sd:encryption:changeLocalPassword',
+        sdId,
+        oldPassword,
+        newPassword
+      ) as Promise<{ status: 'changed' | 'wrong-secret' | 'not-password-mode' }>,
+    changePassphrase: (
+      sdId: string,
+      oldPassphrase: string,
+      newPassphrase: string
+    ): Promise<{ status: 'changed' | 'wrong-secret' | 'not-synced' }> =>
+      ipcRenderer.invoke(
+        'sd:encryption:changePassphrase',
+        sdId,
+        oldPassphrase,
+        newPassphrase
+      ) as Promise<{ status: 'changed' | 'wrong-secret' | 'not-synced' }>,
+    removeSlot: (
+      sdId: string,
+      slotId: string
+    ): Promise<
+      | { status: 'removed' }
+      | { status: 'refused'; reason: 'last-passphrase-slot' | 'recovery-slot-protected' }
+    > =>
+      ipcRenderer.invoke('sd:encryption:removeSlot', sdId, slotId) as Promise<
+        | { status: 'removed' }
+        | { status: 'refused'; reason: 'last-passphrase-slot' | 'recovery-slot-protected' }
+      >,
   },
   unfreeze: (sdId: string): Promise<void> =>
     ipcRenderer.invoke('sd:unfreeze', sdId) as Promise<void>,

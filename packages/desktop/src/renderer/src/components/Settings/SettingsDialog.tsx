@@ -24,6 +24,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import { SecuritySettings } from './SecuritySettings';
 import { StorageDirectorySettings } from './StorageDirectorySettings';
 import { UserSettings } from './UserSettings';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -196,6 +197,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         label: 'Appearance',
         electronOnly: false,
         component: <AppearanceSettings themePreset={themePreset} />,
+      },
+      {
+        label: 'Security',
+        electronOnly: true,
+        component: <SecuritySettings />,
       },
       {
         label: 'Link Previews',

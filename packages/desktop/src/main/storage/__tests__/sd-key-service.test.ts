@@ -388,6 +388,49 @@ describe('SdKeyService', () => {
     });
   });
 
+  describe('slots', () => {
+    it('listSlots() lists the passphrase and recovery slots', async () => {
+      const slots = await makeService().listSlots(SD);
+      expect(slots.map((s) => s.kind).sort()).toEqual(['passphrase', 'recovery']);
+    });
+
+    it('removeSlot() deletes an extra passphrase slot', async () => {
+      const service = makeService();
+      await service.unlock(SD, { passphrase: PASSPHRASE });
+      const added = await new SdKeyMaterial(crypto, sdFs, SD.path, {
+        argon2Params: FAST,
+      }).addPassphraseSlot(contentKey, 'second passphrase');
+
+      expect(await service.removeSlot(SD, added)).toEqual({ status: 'removed' });
+      expect((await service.listSlots(SD)).map((s) => s.slotId)).not.toContain(added);
+    });
+
+    it('removeSlot() refuses the last passphrase slot', async () => {
+      const service = makeService();
+      const only = (await service.listSlots(SD)).find((s) => s.kind === 'passphrase');
+      expect(await service.removeSlot(SD, only?.slotId as string)).toEqual({
+        status: 'refused',
+        reason: 'last-passphrase-slot',
+      });
+      expect(await service.listSlots(SD)).toHaveLength(2);
+    });
+
+    it('removeSlot() of an unknown slot is a no-op (another device may have removed it)', async () => {
+      const service = makeService();
+      expect(await service.removeSlot(SD, 'no-such-slot')).toEqual({ status: 'removed' });
+      expect(await service.listSlots(SD)).toHaveLength(2);
+    });
+
+    it('removeSlot() refuses the recovery slot', async () => {
+      const service = makeService();
+      const rec = (await service.listSlots(SD)).find((s) => s.kind === 'recovery');
+      expect(await service.removeSlot(SD, rec?.slotId as string)).toEqual({
+        status: 'refused',
+        reason: 'recovery-slot-protected',
+      });
+    });
+  });
+
   describe('forget', () => {
     it('removes the cache file and unregisters the SD', async () => {
       const svc = makeService();

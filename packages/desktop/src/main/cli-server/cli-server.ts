@@ -765,6 +765,36 @@ async function sendSdLockError(reply: FastifyReply, error: unknown): Promise<voi
   void reply.code(code).send({ error: error instanceof Error ? error.message : String(error) });
 }
 
+/**
+ * Run an encrypted-SD settings operation for an sd-admin request. Handles the not-ready and
+ * access checks and maps SdLockError / failures to HTTP statuses. `fn` returns the reply body;
+ * a body whose `status` is not in `okStatuses` is answered with `failCode` instead of 200.
+ */
+async function runSdEncryptionOp(
+  request: { resolvedScope?: ResolvedAccessScope },
+  reply: FastifyReply,
+  fn: (
+    ops: import('../storage/sd-encryption-operations.js').SdEncryptionOperations
+  ) => Promise<unknown>,
+  opts: { okStatuses?: string[]; failCode?: number } = {}
+): Promise<void> {
+  if (!handlerContext) {
+    void reply.code(503).send({ error: 'Server not ready' });
+    return;
+  }
+  if (denyUnlessSdAdmin(request, reply)) return;
+  try {
+    const { createSdEncryptionOperations } =
+      await import('../ipc/handlers/sd-operations-factory.js');
+    const body = await fn(createSdEncryptionOperations(handlerContext));
+    const status = (body as { status?: string } | null)?.status;
+    const ok = !opts.okStatuses || status === undefined || opts.okStatuses.includes(status);
+    void reply.code(ok ? 200 : (opts.failCode ?? 422)).send(body);
+  } catch (error: unknown) {
+    await sendSdLockError(reply, error);
+  }
+}
+
 /** Send 403 and return true unless the request has SD admin access. Use as `if (deny…) return;` */
 function denyUnlessSdAdmin(
   request: { resolvedScope?: ResolvedAccessScope },
@@ -3728,6 +3758,118 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       } catch (error: unknown) {
         await sendSdLockError(reply, error);
       }
+    }
+  );
+
+  // Encrypted storage directory — settings: details (mode, key slots)
+  fastify.get<{ Params: { sdId: string } }>(
+    '/cli/storage-dirs/:sdId/encryption',
+    async (request, reply) => {
+      await runSdEncryptionOp(request, reply, (ops) => ops.details(request.params.sdId));
+    }
+  );
+
+  // Encrypted storage directory — settings: switch this device's unlock mode
+  fastify.post<{
+    Params: { sdId: string };
+    Body: { mode?: string; localPassword?: string };
+  }>('/cli/storage-dirs/:sdId/unlock-mode', async (request, reply) => {
+    const { mode, localPassword } = request.body ?? {};
+    if (mode !== 'passwordless' && mode !== 'password') {
+      reply.code(400).send({ error: "mode must be 'passwordless' or 'password'" });
+      return;
+    }
+    await runSdEncryptionOp(
+      request,
+      reply,
+      (ops) => ops.setUnlockMode(request.params.sdId, mode, localPassword),
+      { okStatuses: ['changed'] }
+    );
+  });
+
+  // Encrypted storage directory — settings: change the local password (password mode)
+  fastify.post<{
+    Params: { sdId: string };
+    Body: { oldPassword?: string; newPassword?: string };
+  }>('/cli/storage-dirs/:sdId/local-password', async (request, reply) => {
+    const { oldPassword, newPassword } = request.body ?? {};
+    if (!oldPassword || !newPassword) {
+      reply.code(400).send({ error: 'oldPassword and newPassword are required' });
+      return;
+    }
+    await runSdEncryptionOp(
+      request,
+      reply,
+      (ops) => ops.changeLocalPassword(request.params.sdId, oldPassword, newPassword),
+      { okStatuses: ['changed'] }
+    );
+  });
+
+  // Encrypted storage directory — settings: change the SD passphrase (does not revoke key holders)
+  fastify.post<{
+    Params: { sdId: string };
+    Body: { oldPassphrase?: string; newPassphrase?: string };
+  }>('/cli/storage-dirs/:sdId/passphrase', async (request, reply) => {
+    const { oldPassphrase, newPassphrase } = request.body ?? {};
+    if (!oldPassphrase || !newPassphrase) {
+      reply.code(400).send({ error: 'oldPassphrase and newPassphrase are required' });
+      return;
+    }
+    await runSdEncryptionOp(
+      request,
+      reply,
+      (ops) => ops.changePassphrase(request.params.sdId, oldPassphrase, newPassphrase),
+      { okStatuses: ['changed'] }
+    );
+  });
+
+  // Encrypted storage directory — settings: remove a key slot (not the last passphrase / recovery)
+  fastify.delete<{ Params: { sdId: string; slotId: string } }>(
+    '/cli/storage-dirs/:sdId/slots/:slotId',
+    async (request, reply) => {
+      await runSdEncryptionOp(
+        request,
+        reply,
+        (ops) => ops.removeSlot(request.params.sdId, request.params.slotId),
+        { okStatuses: ['removed'], failCode: 409 }
+      );
+    }
+  );
+
+  // App setting: lock password-protected encrypted storage spaces after this many idle minutes (0 = off)
+  fastify.get('/cli/settings/auto-lock', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (denyUnlessSdAdmin(request, reply)) return;
+    const { AUTO_LOCK_STATE_KEY, parseAutoLockMinutes } = await import('../sd-auto-lock.js');
+    return {
+      minutes: parseAutoLockMinutes(await handlerContext.database.getState(AUTO_LOCK_STATE_KEY)),
+    };
+  });
+
+  fastify.post<{ Body: { minutes?: unknown } }>(
+    '/cli/settings/auto-lock',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+      if (denyUnlessSdAdmin(request, reply)) return;
+      const minutes = request.body?.minutes;
+      if (
+        typeof minutes !== 'number' ||
+        !Number.isInteger(minutes) ||
+        minutes < 0 ||
+        minutes > 10080
+      ) {
+        reply.code(400).send({ error: 'minutes must be an integer from 0 (off) to 10080' });
+        return;
+      }
+      const { AUTO_LOCK_STATE_KEY } = await import('../sd-auto-lock.js');
+      await handlerContext.database.setState(AUTO_LOCK_STATE_KEY, String(minutes));
+      return { minutes };
     }
   );
 

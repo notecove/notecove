@@ -64,9 +64,17 @@ export class SdLockOperations {
   }
 
   private async encryptedRef(sdId: string): Promise<{ id: string; path: string }> {
-    const sd = (await this.deps.db.getAllStorageDirs()).find((s) => s.id === sdId);
-    if (!sd) throw new SdLockError('not-found', 'Storage directory not found');
-    if (!sd.encrypted) throw new SdLockError('invalid', 'That storage directory is not encrypted');
-    return { id: sd.id, path: sd.path };
+    return (await resolveEncryptedSd(this.deps.db, sdId)).ref;
   }
+}
+
+/** Look up an encrypted storage directory; throws SdLockError when unknown or not encrypted */
+export async function resolveEncryptedSd(
+  db: SdLockDeps['db'],
+  sdId: string
+): Promise<{ name: string; ref: { id: string; path: string } }> {
+  const sd = (await db.getAllStorageDirs()).find((s) => s.id === sdId);
+  if (!sd) throw new SdLockError('not-found', 'Storage directory not found');
+  if (!sd.encrypted) throw new SdLockError('invalid', 'That storage directory is not encrypted');
+  return { name: sd.name, ref: { id: sd.id, path: sd.path } };
 }

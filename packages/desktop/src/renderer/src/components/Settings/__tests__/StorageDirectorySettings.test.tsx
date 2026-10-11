@@ -24,6 +24,7 @@ const mockElectronAPI = {
     selectPath: jest.fn(),
     checkExistingSd: jest.fn().mockResolvedValue(false),
     getCloudStoragePaths: jest.fn().mockResolvedValue({}),
+    encryption: { details: jest.fn() },
   },
   user: {
     getCurrentProfile: jest.fn().mockResolvedValue({
@@ -348,6 +349,26 @@ describe('StorageDirectorySettings', () => {
       fireEvent.contextMenu(await screen.findByText('Secret'));
       fireEvent.click(await screen.findByRole('menuitem', { name: /^decrypt/i }));
       expect(await screen.findByText('Decrypt storage space')).toBeInTheDocument();
+    });
+
+    it('offers Encryption settings only for an encrypted space', async () => {
+      mockElectronAPI.sd.encryption.details.mockResolvedValue({
+        sdId: 'e',
+        name: 'Secret',
+        locked: false,
+        mode: 'password',
+        passwordlessAvailable: true,
+        slots: [],
+      });
+      render(<StorageDirectorySettings />);
+      fireEvent.contextMenu(await screen.findByText('Plain'));
+      await screen.findByRole('menuitem', { name: /^encrypt/i });
+      expect(screen.queryByRole('menuitem', { name: /encryption settings/i })).toBeNull();
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+
+      fireEvent.contextMenu(await screen.findByText('Secret'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: /encryption settings/i }));
+      expect(await screen.findByText(/Encryption — Secret/)).toBeInTheDocument();
     });
   });
 

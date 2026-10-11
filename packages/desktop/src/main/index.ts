@@ -2,7 +2,7 @@
  * Electron Main Process
  */
 
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
@@ -103,6 +103,8 @@ import {
   setupProtocolHandlers,
   type PathValidator,
 } from './protocol-handlers';
+import { SdAutoLock } from './sd-auto-lock';
+import { SdLockOperations } from './storage/sd-lock-operations';
 import { safeBroadcast } from './safe-broadcast';
 import {
   registerWindowAllClosedHandler,
@@ -249,6 +251,7 @@ let configManager: ConfigManager | null = null;
 let selectedProfileId: string | null = null;
 let sdKeyService: SdKeyService | null = null;
 let sdLifecycle: SdLifecycle | null = null;
+let sdAutoLock: SdAutoLock | null = null;
 let handleNewStorageDirRef: (sdId: string, sdPath: string) => Promise<void> = () =>
   Promise.reject(new Error('SD init handler not ready'));
 let teardownSdRef: (sdId: string) => Promise<void> = () => Promise.resolve();
@@ -1347,6 +1350,21 @@ void app.whenReady().then(async () => {
     void migrationMonitor.checkOnce();
     migrationMonitor.start(30_000);
 
+    // Lock password-mode encrypted storage spaces after the idle time set in Settings → Security
+    if (sdKeyService && sdLifecycle && database) {
+      const db = database;
+      sdAutoLock = new SdAutoLock({
+        getSetting: (key) => db.getState(key),
+        getIdleSeconds: () => powerMonitor.getSystemIdleTime(),
+        lockOps: new SdLockOperations({
+          lifecycle: sdLifecycle,
+          keyService: sdKeyService,
+          db: { getAllStorageDirs: () => db.getAllStorageDirs() },
+        }),
+      });
+      sdAutoLock.start(30_000);
+    }
+
     // Wire deletion logger into CRDTManager for cross-instance purge discovery
     crdtManager.setDeletionLoggerCallback((sdId) => sdWatcherManager?.getDeletionLogger(sdId));
 
@@ -2118,6 +2136,7 @@ void app.whenReady().then(async () => {
       }
       mpcIpcHandler?.unregister();
       getSdMigrationMonitor()?.stop();
+      sdAutoLock?.stop();
       getDecryptedTempService().wipeAllSync();
       eventLogPurger?.stop();
       windowPool?.destroy();

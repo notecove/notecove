@@ -42,7 +42,9 @@ import CloudIcon from '@mui/icons-material/Cloud';
 import EditIcon from '@mui/icons-material/Edit';
 import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
+import SettingsIcon from '@mui/icons-material/Settings';
 import { ConvertStorageDialog } from './ConvertStorageDialog';
+import { SdEncryptionDialog } from './SdEncryptionDialog';
 import {
   AttachEncryptedFields,
   emptyAttachInput,
@@ -97,6 +99,7 @@ export const StorageDirectorySettings: React.FC = () => {
 
   // Rename dialog state
   const [convertSd, setConvertSd] = useState<StorageDirectory | null>(null);
+  const [encryptionSd, setEncryptionSd] = useState<StorageDirectory | null>(null);
   const [renameDialog, setRenameDialog] = useState<{
     open: boolean;
     sd: StorageDirectory | null;
@@ -811,7 +814,28 @@ export const StorageDirectorySettings: React.FC = () => {
           )}
           {contextMenu?.sd.encrypted ? 'Decrypt…' : 'Encrypt…'}
         </MenuItem>
+        {contextMenu?.sd.encrypted && (
+          <MenuItem
+            onClick={() => {
+              setEncryptionSd(contextMenu.sd);
+              handleCloseContextMenu();
+            }}
+          >
+            <SettingsIcon fontSize="small" sx={{ mr: 1 }} />
+            Encryption settings…
+          </MenuItem>
+        )}
       </Menu>
+
+      {encryptionSd && (
+        <SdEncryptionDialog
+          open
+          sd={encryptionSd}
+          onClose={() => {
+            setEncryptionSd(null);
+          }}
+        />
+      )}
 
       {convertSd && (
         <ConvertStorageDialog

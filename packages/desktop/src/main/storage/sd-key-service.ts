@@ -25,7 +25,13 @@ import {
   type Argon2idParams,
   type CryptoProvider,
 } from '@shared/crypto/crypto-provider';
-import { SdKeyMaterial, keyIdFromBytes, keyIdToBytes } from '@shared/crypto/sd-key-material';
+import {
+  SdKeyError,
+  SdKeyMaterial,
+  keyIdFromBytes,
+  keyIdToBytes,
+  type SlotSummary,
+} from '@shared/crypto/sd-key-material';
 import type { SdKeyRegistry } from '@shared/crypto/sd-key-registry';
 import type { FileSystemAdapter } from '@notecove/shared';
 
@@ -307,6 +313,37 @@ export class SdKeyService {
       result.contentKey.fill(0);
     }
     return { status: 'changed' };
+  }
+
+  /** Key slots on disk for the SD (passphrase and recovery), oldest first as stored */
+  async listSlots(sd: SdRef): Promise<SlotSummary[]> {
+    return this.material(sd).listSlots();
+  }
+
+  /**
+   * Remove one key slot, e.g. a passphrase that was shared with someone. Refused (nothing
+   * deleted) for the last passphrase slot and for the recovery slot. This does not rotate the
+   * content key: anyone who already unlocked the SD still holds it.
+   */
+  async removeSlot(
+    sd: SdRef,
+    slotId: string
+  ): Promise<
+    | { status: 'removed' }
+    | { status: 'refused'; reason: 'last-passphrase-slot' | 'recovery-slot-protected' }
+  > {
+    try {
+      await this.material(sd).removeSlot([slotId]);
+      return { status: 'removed' };
+    } catch (err) {
+      if (
+        err instanceof SdKeyError &&
+        (err.code === 'last-passphrase-slot' || err.code === 'recovery-slot-protected')
+      ) {
+        return { status: 'refused', reason: err.code };
+      }
+      throw err;
+    }
   }
 
   /** Drop everything held for the SD (it is being removed from this profile). */
