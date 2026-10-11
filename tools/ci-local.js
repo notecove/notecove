@@ -58,7 +58,7 @@ const checks = [
     : [
         {
           name: 'iOS Build',
-          cmd: "cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -quiet",
+          cmd: "cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' -quiet",
         },
         {
           name: 'iOS Data Flow Lint',
