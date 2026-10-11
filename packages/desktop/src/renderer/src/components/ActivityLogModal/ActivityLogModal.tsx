@@ -19,7 +19,7 @@ import {
   Chip,
   CircularProgress,
   IconButton,
-  Paper,
+  Dialog,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
@@ -96,17 +96,6 @@ export function ActivityLogModal({ open, onClose }: ActivityLogModalProps): JSX.
     }
   }, [open, fetchEvents, fetchStats]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
-
   const handleSearch = (): void => {
     void fetchEvents(typeFilter);
   };
@@ -119,34 +108,29 @@ export function ActivityLogModal({ open, onClose }: ActivityLogModalProps): JSX.
 
   if (!open) return null;
 
+  // MUI Dialog provides role=dialog, aria-modal, the focus trap, focus restore and Escape
   return (
-    <Box
+    <Dialog
+      open
+      onClose={onClose}
+      maxWidth={false}
+      aria-labelledby="activity-log-title"
       data-testid="activity-log-modal"
-      onKeyDown={handleKeyDown}
-      sx={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1400,
-        bgcolor: 'rgba(0,0,0,0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+      slotProps={{
+        paper: {
+          elevation: 8,
+          sx: {
+            width: '90vw',
+            maxWidth: 1000,
+            maxHeight: '80vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          },
+        },
       }}
     >
-      <Paper
-        elevation={8}
-        sx={{
-          width: '90vw',
-          maxWidth: 1000,
-          maxHeight: '80vh',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
+      <Box onKeyDown={handleKeyDown} sx={{ display: 'contents' }}>
         {/* Header */}
         <Box
           sx={{
@@ -159,7 +143,9 @@ export function ActivityLogModal({ open, onClose }: ActivityLogModalProps): JSX.
             borderColor: 'divider',
           }}
         >
-          <Typography variant="h6">Activity Log</Typography>
+          <Typography variant="h6" component="h2" id="activity-log-title">
+            Activity Log
+          </Typography>
           <IconButton
             onClick={onClose}
             size="small"
@@ -286,7 +272,7 @@ export function ActivityLogModal({ open, onClose }: ActivityLogModalProps): JSX.
             </Table>
           )}
         </Box>
-      </Paper>
-    </Box>
+      </Box>
+    </Dialog>
   );
 }

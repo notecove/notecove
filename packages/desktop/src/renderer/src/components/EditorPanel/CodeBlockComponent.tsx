@@ -229,6 +229,7 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
               value={currentLanguage}
               onChange={handleLanguageChange}
               displayEmpty
+              SelectDisplayProps={{ 'aria-label': 'Code language' }}
               sx={{
                 fontSize: '0.75rem',
                 color: colors.foreground,

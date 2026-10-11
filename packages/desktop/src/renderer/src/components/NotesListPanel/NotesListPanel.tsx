@@ -1510,13 +1510,18 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
           </Box>
         ) : (
           // Virtualized item list — one absolute-positioned row per virtual item
-          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
+          <div
+            role="list"
+            aria-label="Notes and tasks"
+            style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}
+          >
             {virtualizer.getVirtualItems().map((vItem) => {
               const entry = virtualEntries[vItem.index];
               if (!entry) return null;
               return (
                 <div
                   key={vItem.key}
+                  role="presentation"
                   data-index={vItem.index}
                   ref={virtualizer.measureElement}
                   style={{

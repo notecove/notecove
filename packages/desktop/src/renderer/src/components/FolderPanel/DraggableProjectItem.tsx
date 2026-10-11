@@ -111,73 +111,88 @@ export const DraggableProjectItem: React.FC<DraggableProjectItemProps> = ({
   }, [preview]);
 
   return (
-    <ListItemButton
+    // The options button is a sibling of the row button: nested interactive controls are not
+    // accessible (WCAG 4.1.2)
+    <Box
+      component="li"
       ref={itemRef}
-      onClick={onClick}
       sx={{
-        pl: 2.5,
-        py: 0.5,
+        display: 'flex',
+        listStyle: 'none',
+        alignItems: 'center',
         opacity: isDragging ? 0.4 : 1,
+        '&:hover': { backgroundColor: 'action.hover' },
       }}
     >
-      <Box
-        ref={dragHandleRef}
+      <ListItemButton
+        onClick={onClick}
         sx={{
-          display: 'flex',
-          alignItems: 'center',
-          mr: 0.5,
-          cursor: project.deleted ? 'default' : 'grab',
-          color: 'text.disabled',
-          '&:hover': { color: project.deleted ? 'text.disabled' : 'text.secondary' },
+          pl: 2.5,
+          py: 0.5,
+          flex: 1,
+          minWidth: 0,
+          '&:hover': { backgroundColor: 'transparent' },
         }}
       >
-        <DragIndicatorIcon sx={{ fontSize: 16 }} />
-      </Box>
-      <ListItemIcon sx={{ minWidth: 28 }}>
-        <ProjectIcon
+        <Box
+          ref={dragHandleRef}
           sx={{
-            fontSize: 16,
-            color: project.deleted ? 'text.disabled' : 'primary.main',
+            display: 'flex',
+            alignItems: 'center',
+            mr: 0.5,
+            cursor: project.deleted ? 'default' : 'grab',
+            color: 'text.disabled',
+            '&:hover': { color: project.deleted ? 'text.disabled' : 'text.secondary' },
           }}
+        >
+          <DragIndicatorIcon sx={{ fontSize: 16 }} />
+        </Box>
+        <ListItemIcon sx={{ minWidth: 28 }}>
+          <ProjectIcon
+            sx={{
+              fontSize: 16,
+              color: project.deleted ? 'text.disabled' : 'primary.main',
+            }}
+          />
+        </ListItemIcon>
+        <ListItemText
+          primary={
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  color: project.deleted ? 'text.disabled' : undefined,
+                }}
+              >
+                {project.name}
+              </Typography>
+              {project.deleted && (
+                <Chip
+                  label="Deleted"
+                  size="small"
+                  color="error"
+                  variant="outlined"
+                  sx={{ height: 18, '& .MuiChip-label': { px: 0.5, fontSize: '0.65rem' } }}
+                />
+              )}
+            </Box>
+          }
         />
-      </ListItemIcon>
-      <ListItemText
-        primary={
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography
-              variant="body2"
-              sx={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                color: project.deleted ? 'text.disabled' : undefined,
-              }}
-            >
-              {project.name}
-            </Typography>
-            {project.deleted && (
-              <Chip
-                label="Deleted"
-                size="small"
-                color="error"
-                variant="outlined"
-                sx={{ height: 18, '& .MuiChip-label': { px: 0.5, fontSize: '0.65rem' } }}
-              />
-            )}
-          </Box>
-        }
-      />
+      </ListItemButton>
       <IconButton
         size="small"
-        aria-label="Project options"
+        aria-label={`Options for ${project.name}`}
         onClick={(e) => {
           e.stopPropagation();
           onMenuOpen(e);
         }}
-        sx={{ p: 0.25, opacity: 0.6, '&:hover': { opacity: 1 } }}
+        sx={{ p: 0.5, mr: 1, opacity: 0.6, '&:hover': { opacity: 1 } }}
       >
         <MoreVertIcon sx={{ fontSize: 16 }} />
       </IconButton>
-    </ListItemButton>
+    </Box>
   );
 };

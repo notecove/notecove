@@ -72,6 +72,8 @@ export const wizardStyles = {
 
   inputFocused: {
     borderColor: '#0066cc',
+    // outline is removed on inputs, so the focus ring is drawn here (WCAG 2.4.7)
+    boxShadow: '0 0 0 2px #0066cc',
   } as React.CSSProperties,
 
   label: {

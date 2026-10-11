@@ -194,7 +194,7 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
               {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
             </IconButton>
           </Tooltip>
-          <IconButton onClick={onClose} size="small">
+          <IconButton onClick={onClose} size="small" aria-label="Close">
             <CloseIcon />
           </IconButton>
         </Box>

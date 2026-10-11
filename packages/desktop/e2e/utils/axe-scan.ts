@@ -61,6 +61,19 @@ export const filterAllowed = (violations: AxeViolation[], allow: AllowEntry[]): 
 export const scanPage = async (page: Page, options: ScanOptions = {}): Promise<AxeViolation[]> => {
   // Legacy mode: Electron does not support the extra page that the default mode opens
   // (`browserContext.newPage` -> "Target.createTarget: Not supported").
+  // Colors blend while dialogs/tabs fade in; scanning mid-transition reports colors nobody sees.
+  // Infinite animations (spinners) never finish, so only wait on finite ones, with a cap.
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => undefined))
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ])
+  );
   let builder = new AxeBuilder({ page }).setLegacyMode().withTags(WCAG_TAGS);
   if (options.include) builder = builder.include(options.include);
   for (const selector of options.exclude ?? []) builder = builder.exclude(selector);

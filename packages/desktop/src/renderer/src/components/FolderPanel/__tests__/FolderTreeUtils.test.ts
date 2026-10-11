@@ -5,7 +5,12 @@
  */
 
 import { type NodeModel } from '@minoru/react-dnd-treeview';
-import { filterTreeNodes, buildTreeNodes, buildMultiSDTreeNodes } from '../FolderTreeUtils';
+import {
+  filterTreeNodes,
+  buildTreeNodes,
+  buildMultiSDTreeNodes,
+  getFolderAndDescendantIds,
+} from '../FolderTreeUtils';
 import type { FolderData, StorageDirectory } from '../FolderTreeUtils';
 
 // Helper to build a simple folder
@@ -177,5 +182,17 @@ describe('filterTreeNodes', () => {
       expect(result.expandedIds).toContain('sd:sd2');
       expect(result.expandedIds).toContain('beta');
     });
+  });
+});
+
+describe('getFolderAndDescendantIds', () => {
+  const tree = [folder('a', 'A'), folder('b', 'B', 'a'), folder('c', 'C', 'b'), folder('d', 'D')];
+
+  it('includes the folder and all nested descendants', () => {
+    expect(getFolderAndDescendantIds(tree, 'a').sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('returns only the folder when it has no children', () => {
+    expect(getFolderAndDescendantIds(tree, 'd')).toEqual(['d']);
   });
 });

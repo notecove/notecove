@@ -433,3 +433,14 @@ export function filterTreeNodes(nodes: NodeModel[], query: string): FilterResult
 
   return { filtered, expandedIds };
 }
+
+/** The folder's own id plus the ids of everything nested under it (invalid move targets). */
+export function getFolderAndDescendantIds(folders: FolderData[], folderId: string): string[] {
+  const ids = [folderId];
+  for (let i = 0; i < ids.length; i++) {
+    for (const f of folders) {
+      if (f.parentId === ids[i] && !ids.includes(f.id)) ids.push(f.id);
+    }
+  }
+  return ids;
+}

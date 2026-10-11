@@ -247,6 +247,8 @@ export function TaskDetailPanel({
               // between the container edge and the stuck toolbar where content
               // bleeds through. Top spacing is applied to the metadata wrapper.
               pt: 0,
+              // Keep keyboard-focused fields out from under the sticky toolbar (WCAG 2.4.11)
+              scrollPaddingTop: '56px',
               px: 2,
               pb: 2,
             }}

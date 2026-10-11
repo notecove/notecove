@@ -137,6 +137,7 @@ const DraggableTaskCardBase: React.FC<DraggableTaskCardProps> = ({
   return (
     <Box
       ref={ref}
+      role="listitem"
       sx={{
         opacity: isDragging ? 0.4 : 1,
         cursor: 'move',

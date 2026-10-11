@@ -50,7 +50,7 @@ export function getTipTapEditorStyles(
   const completedContentStyles = strikethroughEnabled
     ? {
         textDecoration: 'line-through',
-        opacity: 0.6,
+        // No opacity dimming: it pushes text.secondary below 4.5:1 contrast (WCAG 1.4.3)
         color: theme.palette.text.secondary,
       }
     : {

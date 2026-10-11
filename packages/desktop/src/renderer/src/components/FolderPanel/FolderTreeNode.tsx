@@ -131,7 +131,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
       data-testid={`folder-tree-node-${nodeId}`}
       data-active-sd={belongsToActiveSD ? 'true' : undefined}
       aria-label={node.text}
-      aria-selected={isSelected}
+      aria-current={isSelected ? 'true' : undefined}
       sx={{
         pl: depth * 2,
         py: 0,

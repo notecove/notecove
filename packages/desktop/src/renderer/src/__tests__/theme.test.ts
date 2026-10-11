@@ -12,7 +12,7 @@ describe('Theme', () => {
       const lightTheme = createAppTheme(preset);
 
       expect(lightTheme.palette.mode).toBe('light');
-      expect(lightTheme.palette.primary.main).toBe('#2196F3');
+      expect(lightTheme.palette.primary.main).toBe('#1565C0');
       expect(lightTheme.palette.background.default).toBe('#FAFAFA');
       expect(lightTheme.palette.background.paper).toBe('#FFFFFF');
     });
@@ -35,7 +35,7 @@ describe('Theme', () => {
 
       expect(darkTheme.palette.mode).toBe('dark');
       expect(darkTheme.palette.text.primary).toBe('#C9D1D9');
-      expect(darkTheme.palette.text.secondary).toBe('#8B949E');
+      expect(darkTheme.palette.text.secondary).toBe('#9BA5B0');
       expect(darkTheme.palette.background.default).toBe('#0D1117');
       expect(darkTheme.palette.background.paper).toBe('#161B22');
       expect(darkTheme.palette.primary.main).toBe('#58A6FF');

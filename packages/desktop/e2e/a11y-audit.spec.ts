@@ -26,10 +26,6 @@ interface Surface {
   /** Menu path to click (labels from src/main/menu.ts); empty for the main window itself. */
   menu: string[];
   kind: 'main' | 'window' | 'dialog';
-  /** Dialogs only: test id of the surface when it is not an ARIA dialog (itself an a11y finding). */
-  testId?: string;
-  /** Dialogs only: test id of a button that closes it (Escape does not work for it). */
-  closeTestId?: string;
 }
 
 const SURFACES: Surface[] = [
@@ -44,8 +40,6 @@ const SURFACES: Surface[] = [
     name: 'activity-log',
     menu: ['Tools', 'Advanced', 'Activity Log...'],
     kind: 'dialog',
-    testId: 'activity-log-modal',
-    closeTestId: 'activity-log-close-btn',
   },
   { name: 'feature-flags', menu: ['Tools', 'Advanced', 'Feature Flags...'], kind: 'dialog' },
 ];
@@ -102,15 +96,12 @@ const openSurface = async (
   }
 
   await clickMenu(app, surface.menu);
-  const dialog = surface.testId
-    ? main.getByTestId(surface.testId)
-    : main.getByRole('dialog').first();
+  const dialog = main.getByRole('dialog').first();
   await dialog.waitFor({ state: 'visible', timeout: 15000 });
   return {
     page: main,
     close: async () => {
-      if (surface.closeTestId) await main.getByTestId(surface.closeTestId).click();
-      else await main.keyboard.press('Escape');
+      await main.keyboard.press('Escape');
       // Strict: a dialog left open would be scanned again as the next surface
       await dialog.waitFor({ state: 'hidden', timeout: 5000 });
     },
@@ -141,12 +132,7 @@ test.describe('Accessibility audit (axe, WCAG 2.2 AA)', () => {
             return;
           }
           // A window can still be navigating when it first appears; retry once if so.
-          const include =
-            surface.kind === 'dialog'
-              ? surface.testId
-                ? `[data-testid="${surface.testId}"]`
-                : '[role="dialog"]'
-              : undefined;
+          const include = surface.kind === 'dialog' ? '[role="dialog"]' : undefined;
           const scan = async (allow: AllowEntry[]): Promise<AxeViolation[]> => {
             try {
               return await scanPage(opened.page, { allow, include });

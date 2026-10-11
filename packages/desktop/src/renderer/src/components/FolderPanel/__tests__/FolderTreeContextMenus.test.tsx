@@ -20,6 +20,7 @@ describe('FolderContextMenu', () => {
     onClose: noop,
     onRename: noop,
     onMoveToTopLevel: noop,
+    onMoveTo: noop,
     onDelete: noop,
     onCopyId: noop,
     onCopyLink: noop,
@@ -42,6 +43,14 @@ describe('FolderContextMenu', () => {
     render(<FolderContextMenu {...baseProps} onCopyLink={onCopyLink} />);
     fireEvent.click(screen.getByText('Copy Folder Link'));
     expect(onCopyLink).toHaveBeenCalledTimes(1);
+  });
+
+  // WCAG 2.5.7: moving a folder under another folder must not require dragging
+  it('calls onMoveTo when "Move to..." is clicked', () => {
+    const onMoveTo = jest.fn();
+    render(<FolderContextMenu {...baseProps} onMoveTo={onMoveTo} />);
+    fireEvent.click(screen.getByText('Move to...'));
+    expect(onMoveTo).toHaveBeenCalledTimes(1);
   });
 });
 

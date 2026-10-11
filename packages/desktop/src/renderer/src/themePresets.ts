@@ -31,7 +31,8 @@ export const THEME_PRESETS: ThemePreset[] = [
     colors: {
       backgroundDefault: '#FAFAFA',
       backgroundPaper: '#FFFFFF',
-      primaryMain: '#2196F3',
+      // 5.5:1 on the page background (the brand #2196F3 is only 3.1:1)
+      primaryMain: '#1565C0',
     },
   },
   {
@@ -52,7 +53,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     mode: 'dark',
     colors: {
       textPrimary: '#C9D1D9',
-      textSecondary: '#8B949E',
+      textSecondary: '#9BA5B0',
       backgroundDefault: '#0D1117',
       backgroundPaper: '#161B22',
       primaryMain: '#58A6FF',

@@ -220,6 +220,13 @@ beforeEach(() => {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('TaskDetailPanel', () => {
+  // WCAG 2.4.11: the sticky toolbar must not cover a field focused by keyboard
+  it('reserves scroll padding for the sticky toolbar so focused fields are not hidden', async () => {
+    render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+    const scrollContainer = await screen.findByTestId('task-detail-scroll-container');
+    expect(scrollContainer).toHaveStyle({ scrollPaddingTop: '56px' });
+  });
+
   describe('SearchPanel positioning', () => {
     it('renders SearchPanel outside the scroll container when showSearchPanel is true', async () => {
       const { container } = render(

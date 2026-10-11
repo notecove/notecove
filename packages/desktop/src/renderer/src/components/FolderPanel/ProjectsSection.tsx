@@ -225,67 +225,79 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
       data-testid="projects-section"
     >
       {/* Section Header - fixed height, always visible */}
-      <ListItemButton
-        onClick={handleToggle}
+      {/* Buttons are siblings, not children, of the toggle: nested interactive controls are
+          not accessible (WCAG 4.1.2) */}
+      <Box
         sx={{
-          py: 0.5,
-          px: 2,
+          display: 'flex',
+          alignItems: 'center',
           flex: '0 0 auto',
+          pr: 2,
           '&:hover': {
             backgroundColor: 'action.hover',
           },
         }}
       >
-        <ListItemIcon sx={{ minWidth: 28 }}>
-          {!collapsed ? (
-            <ExpandMoreIcon sx={{ fontSize: 18 }} />
-          ) : (
-            <ChevronRightIcon sx={{ fontSize: 18 }} />
-          )}
-        </ListItemIcon>
-        <ListItemText
-          primary="Projects"
-          slotProps={{
-            primary: {
-              variant: 'subtitle2',
-              sx: { fontWeight: 600 },
+        <ListItemButton
+          onClick={handleToggle}
+          sx={{
+            py: 0.5,
+            px: 2,
+            flex: 1,
+            '&:hover': {
+              backgroundColor: 'transparent',
             },
           }}
-        />
-        {activeProjects.length > 0 && (
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-              mr: 1,
+        >
+          <ListItemIcon sx={{ minWidth: 28 }}>
+            {!collapsed ? (
+              <ExpandMoreIcon sx={{ fontSize: 18 }} />
+            ) : (
+              <ChevronRightIcon sx={{ fontSize: 18 }} />
+            )}
+          </ListItemIcon>
+          <ListItemText
+            primary="Projects"
+            slotProps={{
+              primary: {
+                variant: 'subtitle2',
+                sx: { fontWeight: 600 },
+              },
             }}
-          >
-            {activeProjects.length}
-          </Typography>
-        )}
+          />
+          {activeProjects.length > 0 && (
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                mr: 1,
+              }}
+            >
+              {activeProjects.length}
+            </Typography>
+          )}
+        </ListItemButton>
         <IconButton
           size="small"
           onClick={(e) => {
-            e.stopPropagation();
             setOverflowAnchor(e.currentTarget);
           }}
           title="Project options"
-          sx={{ p: 0.25, mr: 0.5 }}
+          sx={{ p: 0.5, mr: 0.5 }}
         >
           <MoreHorizIcon sx={{ fontSize: 18 }} />
         </IconButton>
         <IconButton
           size="small"
-          onClick={(e) => {
-            e.stopPropagation();
+          onClick={() => {
             setCreateDialogOpen(true);
           }}
           title="Create project"
-          sx={{ p: 0.25 }}
+          sx={{ p: 0.5 }}
         >
           <AddIcon sx={{ fontSize: 18 }} />
         </IconButton>
-      </ListItemButton>
+      </Box>
 
       {/* Overflow Menu */}
       <Menu

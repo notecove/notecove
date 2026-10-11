@@ -12,12 +12,19 @@ export const createAppTheme = (preset: ThemePreset, _systemTheme?: 'dark' | 'lig
   return createTheme({
     palette: {
       mode,
+      // Pick light or dark text for filled buttons/chips so it meets 4.5:1 (MUI's default is 3:1)
+      contrastThreshold: 4.5,
       primary: {
         main: colors.primaryMain,
       },
+      // The status colors below are MUI defaults darkened/lightened so they are readable as text
+      // (4.5:1) on this mode's backgrounds; see themeContrast.test.ts
       secondary: {
-        main: '#1976D2',
+        main: mode === 'dark' ? '#90CAF9' : '#1565C0',
       },
+      error: { main: mode === 'dark' ? '#F28B82' : '#C62828' },
+      warning: { main: mode === 'dark' ? '#FFB74D' : '#A84300' },
+      info: { main: mode === 'dark' ? '#4FC3F7' : '#01579B' },
       ...((colors.textPrimary ?? colors.textSecondary) && {
         text: {
           ...(colors.textPrimary && { primary: colors.textPrimary }),
@@ -41,6 +48,9 @@ export const createAppTheme = (preset: ThemePreset, _systemTheme?: 'dark' | 'lig
       ].join(','),
     },
     components: {
+      // Default accessible names (WCAG 4.1.2); call sites can pass a more specific aria-label
+      MuiCircularProgress: { defaultProps: { 'aria-label': 'Loading' } },
+      MuiLinearProgress: { defaultProps: { 'aria-label': 'Progress' } },
       MuiCssBaseline: {
         styleOverrides: {
           body: {

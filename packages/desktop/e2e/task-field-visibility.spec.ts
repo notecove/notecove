@@ -114,9 +114,9 @@ async function switchToListView(projectWindow: Page): Promise<void> {
 async function openProjectSettings(page: Page, projectName: string): Promise<void> {
   const projectsSection = page.locator('[data-testid="projects-section"]');
   await expect(projectsSection).toBeVisible({ timeout: 5000 });
-  const projectRow = projectsSection.locator('[role="button"]', { hasText: projectName });
-  await expect(projectRow).toBeVisible({ timeout: 5000 });
-  await projectRow.locator('[aria-label="Project options"]').click();
+  const optionsButton = projectsSection.locator(`[aria-label="Options for ${projectName}"]`);
+  await expect(optionsButton).toBeVisible({ timeout: 5000 });
+  await optionsButton.click();
   await expect(page.locator('[role="menu"]')).toBeVisible({ timeout: 5000 });
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   await expect(page.locator('[role="dialog"]')).toBeVisible({ timeout: 5000 });

@@ -121,7 +121,7 @@ describe('getTipTapEditorStyles', () => {
 
       expect(contentStyles).toBeDefined();
       expect(contentStyles?.['textDecoration']).toBe('line-through');
-      expect(contentStyles?.['opacity']).toBe(0.6);
+      expect(contentStyles?.['opacity']).toBeUndefined();
     });
 
     it('applies strikethrough to nope items by default', () => {
@@ -130,7 +130,7 @@ describe('getTipTapEditorStyles', () => {
 
       expect(contentStyles).toBeDefined();
       expect(contentStyles?.['textDecoration']).toBe('line-through');
-      expect(contentStyles?.['opacity']).toBe(0.6);
+      expect(contentStyles?.['opacity']).toBeUndefined();
     });
 
     it('applies strikethrough when explicitly enabled', () => {
@@ -140,11 +140,11 @@ describe('getTipTapEditorStyles', () => {
 
       const checkedStyles = getTaskItemContentStyles(styles, 'checked');
       expect(checkedStyles?.['textDecoration']).toBe('line-through');
-      expect(checkedStyles?.['opacity']).toBe(0.6);
+      expect(checkedStyles?.['opacity']).toBeUndefined();
 
       const nopeStyles = getTaskItemContentStyles(styles, 'nope');
       expect(nopeStyles?.['textDecoration']).toBe('line-through');
-      expect(nopeStyles?.['opacity']).toBe(0.6);
+      expect(nopeStyles?.['opacity']).toBeUndefined();
     });
 
     it('removes strikethrough when disabled', () => {

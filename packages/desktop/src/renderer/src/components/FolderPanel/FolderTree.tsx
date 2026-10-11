@@ -35,7 +35,9 @@ import {
   buildTreeNodes,
   buildMultiSDTreeNodes,
   filterTreeNodes,
+  getFolderAndDescendantIds,
 } from './FolderTreeUtils';
+import { FolderPickerDialog } from '../FolderPickerDialog';
 import { FolderTreeNode, FolderDragPreview, DropPlaceholder } from './FolderTreeNode';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
@@ -325,6 +327,33 @@ export const FolderTree: FC<FolderTreeProps> = ({
     sds,
     onTrashContextMenu: handleTrashContextMenu,
   });
+
+  // "Move to..." folder picker: the non-drag way to nest a folder (WCAG 2.5.7)
+  const [moveFolderTarget, setMoveFolderTarget] = useState<FolderData | null>(null);
+
+  const moveTargetSdFolders = moveFolderTarget
+    ? allFlatFoldersRef.current.filter((f) => f.sdId === moveFolderTarget.sdId)
+    : [];
+
+  const handleMoveToClick = useCallback((): void => {
+    const target = allFlatFoldersRef.current.find((f) => f.id === contextMenu?.folderId) ?? null;
+    handleCloseContextMenu();
+    setMoveFolderTarget(target);
+  }, [contextMenu, handleCloseContextMenu]);
+
+  const handleMoveFolderConfirm = useCallback(
+    async (sdId: string, newParentId: string | null): Promise<void> => {
+      const target = moveFolderTarget;
+      setMoveFolderTarget(null);
+      if (!target || sdId !== target.sdId) return;
+      try {
+        await window.electronAPI.folder.move(target.sdId, target.id, newParentId);
+      } catch (err) {
+        console.error('Failed to move folder:', err);
+      }
+    },
+    [moveFolderTarget]
+  );
 
   // SD context menu hook
   const {
@@ -828,10 +857,31 @@ export const FolderTree: FC<FolderTreeProps> = ({
         onClose={handleCloseContextMenu}
         onRename={handleRenameClick}
         onMoveToTopLevel={() => void handleMoveToTopLevel()}
+        onMoveTo={handleMoveToClick}
         onDelete={() => void handleDeleteClick()}
         onCopyId={() => void handleCopyFolderId()}
         onCopyLink={() => void handleCopyFolderLink()}
       />
+
+      {moveFolderTarget && (
+        <FolderPickerDialog
+          open
+          onClose={() => setMoveFolderTarget(null)}
+          onConfirm={(sdId, parentId) => void handleMoveFolderConfirm(sdId, parentId)}
+          title={`Move "${moveFolderTarget.name}" to...`}
+          confirmLabel="Move"
+          folders={[
+            {
+              sdId: moveFolderTarget.sdId,
+              sdName: sds.find((sd) => sd.id === moveFolderTarget.sdId)?.name ?? '',
+              folders: moveTargetSdFolders.filter((f) => !f.deleted),
+            },
+          ]}
+          preSelectedSdId={moveFolderTarget.sdId}
+          preSelectedFolderId={moveFolderTarget.parentId}
+          disabledFolderIds={getFolderAndDescendantIds(moveTargetSdFolders, moveFolderTarget.id)}
+        />
+      )}
 
       <TrashContextMenu
         anchorEl={trashContextMenu?.anchorEl ?? null}

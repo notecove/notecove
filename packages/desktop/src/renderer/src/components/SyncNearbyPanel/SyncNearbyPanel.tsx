@@ -126,7 +126,7 @@ export const SyncNearbyPanel: React.FC = () => {
       {syncState.status === 'discovering' && (
         <Box data-testid="nearby-status-discovering">
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-            <CircularProgress size={18} />
+            <CircularProgress size={18} aria-label="Looking for nearby devices" />
             <Typography
               variant="body2"
               sx={{
@@ -186,7 +186,7 @@ export const SyncNearbyPanel: React.FC = () => {
         syncState.status === 'computing') && (
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <CircularProgress size={18} />
+            <CircularProgress size={18} aria-label="Sync in progress" />
             <Typography
               variant="body2"
               sx={{

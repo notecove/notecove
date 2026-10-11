@@ -201,56 +201,69 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Section Header - fixed height, always visible */}
-      <ListItemButton
-        onClick={handleToggle}
+      {/* Buttons are siblings, not children, of the toggle: nested interactive controls are
+          not accessible (WCAG 4.1.2) */}
+      <Box
         sx={{
-          py: 0.5,
-          px: 2,
+          display: 'flex',
+          alignItems: 'center',
           flex: '0 0 auto',
+          pr: 2,
           '&:hover': {
             backgroundColor: 'action.hover',
           },
         }}
       >
-        <ListItemIcon sx={{ minWidth: 28 }}>
-          {!collapsed ? (
-            <ExpandMoreIcon sx={{ fontSize: 18 }} />
-          ) : (
-            <ChevronRightIcon sx={{ fontSize: 18 }} />
-          )}
-        </ListItemIcon>
-        <ListItemText
-          primary="Smart Folders"
-          slotProps={{
-            primary: {
-              variant: 'subtitle2',
-              sx: { fontWeight: 600 },
+        <ListItemButton
+          onClick={handleToggle}
+          sx={{
+            py: 0.5,
+            px: 2,
+            flex: 1,
+            '&:hover': {
+              backgroundColor: 'transparent',
             },
           }}
-        />
-        {smartFolders.length > 0 && (
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-              mr: 1,
+        >
+          <ListItemIcon sx={{ minWidth: 28 }}>
+            {!collapsed ? (
+              <ExpandMoreIcon sx={{ fontSize: 18 }} />
+            ) : (
+              <ChevronRightIcon sx={{ fontSize: 18 }} />
+            )}
+          </ListItemIcon>
+          <ListItemText
+            primary="Smart Folders"
+            slotProps={{
+              primary: {
+                variant: 'subtitle2',
+                sx: { fontWeight: 600 },
+              },
             }}
-          >
-            {smartFolders.length}
-          </Typography>
-        )}
+          />
+          {smartFolders.length > 0 && (
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                mr: 1,
+              }}
+            >
+              {smartFolders.length}
+            </Typography>
+          )}
+        </ListItemButton>
         <IconButton
           size="small"
-          onClick={(e) => {
-            e.stopPropagation();
+          onClick={() => {
             onCreateClick();
           }}
           title="Create smart folder"
-          sx={{ p: 0.25 }}
+          sx={{ p: 0.5 }}
         >
           <AddIcon sx={{ fontSize: 18 }} />
         </IconButton>
-      </ListItemButton>
+      </Box>
 
       {/* Smart Folders List - scrollable content, hidden when panel is collapsed */}
       <Box sx={{ flex: 1, overflow: 'auto', display: collapsed ? 'none' : undefined }}>
