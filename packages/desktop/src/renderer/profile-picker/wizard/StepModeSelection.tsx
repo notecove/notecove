@@ -8,6 +8,7 @@ import React from 'react';
 import type { ProfileMode } from '@notecove/shared';
 import type { StepProps } from './types';
 import { wizardStyles } from './styles';
+import { onActivateKey } from './keyboard';
 
 interface ModeOption {
   mode: ProfileMode;
@@ -77,14 +78,21 @@ export function StepModeSelection({
         </p>
       </div>
 
-      <div style={wizardStyles.content}>
+      <div style={wizardStyles.content} role="radiogroup" aria-label="Profile mode">
         {modeOptions.map((option) => (
           <div
             key={option.mode}
             data-testid={`mode-card-${option.mode}`}
+            role="radio"
+            aria-checked={state.mode === option.mode}
+            aria-disabled={!option.available}
+            tabIndex={option.available ? 0 : -1}
             onClick={() => {
               handleModeSelect(option.mode);
             }}
+            onKeyDown={onActivateKey(() => {
+              handleModeSelect(option.mode);
+            })}
             style={{
               ...wizardStyles.modeCard,
               ...(state.mode === option.mode ? wizardStyles.modeCardSelected : {}),

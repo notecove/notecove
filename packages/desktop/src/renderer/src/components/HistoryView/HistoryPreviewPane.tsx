@@ -759,6 +759,8 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
                     slotProps={{ htmlInput: { 'data-testid': 'history-tag-name-input' } }}
                     sx={{ flex: 1 }}
                     disabled={savingTag}
+                    // Opened by a user action; moving focus to the field is the expected behavior
+                    // eslint-disable-next-line jsx-a11y/no-autofocus
                     autoFocus
                   />
                   <Button

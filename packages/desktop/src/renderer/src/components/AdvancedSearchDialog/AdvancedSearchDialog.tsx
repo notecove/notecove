@@ -330,6 +330,8 @@ export function AdvancedSearchDialog({
                   value={filter.textSearch || ''}
                   onChange={(e) => handleTextSearchChange(e.target.value)}
                   size="small"
+                  // Opened by a user action; moving focus to the field is the expected behavior
+                  // eslint-disable-next-line jsx-a11y/no-autofocus
                   autoFocus
                   slotProps={{
                     input: {

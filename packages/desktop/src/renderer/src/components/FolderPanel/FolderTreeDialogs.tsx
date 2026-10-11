@@ -96,6 +96,8 @@ export const RenameFolderDialog: FC<RenameFolderDialogProps> = ({
       <DialogTitle>Rename Folder</DialogTitle>
       <DialogContent>
         <TextField
+          // Opened by a user action; moving focus to the field is the expected behavior
+          // eslint-disable-next-line jsx-a11y/no-autofocus
           autoFocus
           margin="dense"
           label="Folder Name"
@@ -234,6 +236,8 @@ export const SDRenameDialog: FC<SDRenameDialogProps> = ({
       <DialogTitle>Rename Storage Directory</DialogTitle>
       <DialogContent>
         <TextField
+          // Opened by a user action; moving focus to the field is the expected behavior
+          // eslint-disable-next-line jsx-a11y/no-autofocus
           autoFocus
           margin="dense"
           label="Name"

@@ -16,7 +16,11 @@ const exhaustiveUpdateOrigin = require('../eslint-rules/exhaustive-update-origin
 const jsxA11yWarnConfig = {
   plugins: { 'jsx-a11y': jsxA11y },
   rules: Object.fromEntries(
-    Object.entries(jsxA11y.configs.recommended.rules ?? {}).map(([rule, _]) => [rule, 'warn'])
+    Object.entries(jsxA11y.flatConfigs.recommended.rules ?? {}).map(([rule, setting]) => {
+      const [severity, ...options] = Array.isArray(setting) ? setting : [setting];
+      // Keep the recommended options and 'off' rules; only downgrade errors to warnings
+      return [rule, severity === 'off' || severity === 0 ? 'off' : ['warn', ...options]];
+    })
   ),
 };
 

@@ -46,7 +46,7 @@ export const DeleteNoteDialog: FC<DeleteNoteDialogProps> = ({
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>Cancel</Button>
-        <Button onClick={onConfirm} color="error" autoFocus>
+        <Button onClick={onConfirm} color="error">
           Delete
         </Button>
       </DialogActions>
@@ -85,7 +85,7 @@ export const DeleteTaskDialog: FC<DeleteTaskDialogProps> = ({
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>Cancel</Button>
-        <Button onClick={onConfirm} color="error" autoFocus>
+        <Button onClick={onConfirm} color="error">
           Delete
         </Button>
       </DialogActions>
@@ -126,7 +126,7 @@ export const PermanentDeleteDialog: FC<PermanentDeleteDialogProps> = ({
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>Cancel</Button>
-        <Button onClick={onConfirm} color="error" autoFocus>
+        <Button onClick={onConfirm} color="error">
           Delete Permanently
         </Button>
       </DialogActions>

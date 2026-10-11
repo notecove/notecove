@@ -314,6 +314,8 @@ export const StateConfigList: React.FC<StateConfigListProps> = ({
                 setEditDialog((prev) => ({ ...prev, name: e.target.value }));
               }}
               fullWidth
+              // Opened by a user action; moving focus to the field is the expected behavior
+              // eslint-disable-next-line jsx-a11y/no-autofocus
               autoFocus
               disabled={saving}
             />

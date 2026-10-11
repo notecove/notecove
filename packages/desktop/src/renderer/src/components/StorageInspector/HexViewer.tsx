@@ -109,6 +109,10 @@ interface HexRowProps {
   fields: ParsedField[] | undefined;
   highlightRange: { start: number; end: number } | null | undefined;
   onByteClick: ((offset: number) => void) | undefined;
+  /** Offset of the byte that is the grid's single tab stop */
+  activeOffset: number;
+  onCellKeyDown: (e: React.KeyboardEvent, offset: number) => void;
+  onCellFocus: (offset: number) => void;
 }
 
 const HexRow: React.FC<HexRowProps> = ({
@@ -118,6 +122,9 @@ const HexRow: React.FC<HexRowProps> = ({
   fields,
   highlightRange,
   onByteClick,
+  activeOffset,
+  onCellKeyDown,
+  onCellFocus,
 }) => {
   const hexParts: React.ReactNode[] = [];
   const asciiParts: React.ReactNode[] = [];
@@ -137,6 +144,17 @@ const HexRow: React.FC<HexRowProps> = ({
       hexParts.push(
         <span
           key={`hex-${i}`}
+          role="gridcell"
+          data-byte-offset={byteOffset}
+          aria-label={`Byte at offset ${byteOffset} value 0x${formatHex(byte)}`}
+          aria-selected={highlighted}
+          tabIndex={byteOffset === activeOffset ? 0 : -1}
+          onFocus={() => {
+            onCellFocus(byteOffset);
+          }}
+          onKeyDown={(e) => {
+            onCellKeyDown(e, byteOffset);
+          }}
           onClick={() => onByteClick?.(byteOffset)}
           style={{
             color: color ?? 'inherit',
@@ -152,6 +170,8 @@ const HexRow: React.FC<HexRowProps> = ({
       hexParts.push(<span key={`space-${i}`}> </span>);
 
       asciiParts.push(
+        // Mouse-only duplicate of the hex cell (aria-hidden); keyboard users use the hex grid
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
         <span
           key={`ascii-${i}`}
           onClick={() => onByteClick?.(byteOffset)}
@@ -173,6 +193,7 @@ const HexRow: React.FC<HexRowProps> = ({
 
   return (
     <Box
+      role="row"
       sx={{
         display: 'flex',
         fontFamily: 'monospace',
@@ -185,6 +206,7 @@ const HexRow: React.FC<HexRowProps> = ({
     >
       {/* Offset column */}
       <Box
+        role="rowheader"
         sx={{
           width: '80px',
           flexShrink: 0,
@@ -197,6 +219,7 @@ const HexRow: React.FC<HexRowProps> = ({
 
       {/* Hex column */}
       <Box
+        role="presentation"
         sx={{
           width: '400px',
           flexShrink: 0,
@@ -207,6 +230,7 @@ const HexRow: React.FC<HexRowProps> = ({
 
       {/* ASCII column */}
       <Box
+        aria-hidden="true"
         sx={{
           flexGrow: 1,
           color: 'grey.400',
@@ -230,6 +254,8 @@ export const HexViewer: React.FC<HexViewerProps> = ({
 }) => {
   const [currentPage, setCurrentPage] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [activeOffset, setActiveOffset] = useState<number | null>(null);
+  const pendingFocusRef = useRef<number | null>(null);
 
   // Auto-navigate to page containing highlighted bytes when highlight changes
   useEffect(() => {
@@ -259,7 +285,7 @@ export const HexViewer: React.FC<HexViewerProps> = ({
         const targetScrollTop = rowIndex * rowHeight;
 
         // Scroll the container to show the highlighted row
-        scrollContainerRef.current.scrollTo({
+        scrollContainerRef.current.scrollTo?.({
           top: Math.max(0, targetScrollTop - 100), // Offset by 100px to show context above
           behavior: 'smooth',
         });
@@ -332,6 +358,77 @@ export const HexViewer: React.FC<HexViewerProps> = ({
     [fields, onHighlightChange]
   );
 
+  // The grid has one tab stop: the active byte if it is on this page, else the page's first byte
+  const pageStart = currentPage * BYTES_PER_PAGE;
+  const tabStopOffset =
+    activeOffset !== null &&
+    activeOffset >= pageStart &&
+    activeOffset < Math.min(pageStart + BYTES_PER_PAGE, data.length)
+      ? activeOffset
+      : pageStart;
+
+  // Move DOM focus to the byte chosen by the keyboard once its page has rendered
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (target === null) return;
+    const el = scrollContainerRef.current?.querySelector<HTMLElement>(
+      `[data-byte-offset="${target}"]`
+    );
+    if (el) {
+      pendingFocusRef.current = null;
+      el.focus();
+    }
+  });
+
+  const handleCellKeyDown = useCallback(
+    (e: React.KeyboardEvent, offset: number) => {
+      const last = data.length - 1;
+      const rowStart = offset - (offset % BYTES_PER_ROW);
+      let next: number;
+      switch (e.key) {
+        case 'ArrowRight':
+          next = offset + 1;
+          break;
+        case 'ArrowLeft':
+          next = offset - 1;
+          break;
+        case 'ArrowDown':
+          next = offset + BYTES_PER_ROW;
+          break;
+        case 'ArrowUp':
+          next = offset - BYTES_PER_ROW;
+          break;
+        case 'PageDown':
+          next = offset + BYTES_PER_ROW * 16;
+          break;
+        case 'PageUp':
+          next = offset - BYTES_PER_ROW * 16;
+          break;
+        case 'Home':
+          next = rowStart;
+          break;
+        case 'End':
+          next = Math.min(rowStart + BYTES_PER_ROW - 1, last);
+          break;
+        case 'Enter':
+        case ' ':
+          e.preventDefault();
+          handleByteClick(offset);
+          return;
+        default:
+          return;
+      }
+      e.preventDefault();
+      // Page keys clamp to the ends; single-step keys stop at the edge instead of jumping
+      if (e.key === 'PageDown' || e.key === 'PageUp') next = Math.min(Math.max(next, 0), last);
+      if (next < 0 || next > last || next === offset) return;
+      pendingFocusRef.current = next;
+      setActiveOffset(next);
+      setCurrentPage(Math.floor(next / BYTES_PER_PAGE));
+    },
+    [data.length, handleByteClick]
+  );
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Header */}
@@ -358,7 +455,12 @@ export const HexViewer: React.FC<HexViewerProps> = ({
       </Box>
 
       {/* Hex content */}
-      <Box ref={scrollContainerRef} sx={{ flexGrow: 1, overflow: 'auto' }}>
+      <Box
+        ref={scrollContainerRef}
+        role="grid"
+        aria-label="Hex dump"
+        sx={{ flexGrow: 1, overflow: 'auto' }}
+      >
         {rows.map((row) => (
           <HexRow
             key={row.offset}
@@ -368,6 +470,9 @@ export const HexViewer: React.FC<HexViewerProps> = ({
             fields={fields}
             highlightRange={highlightRange}
             onByteClick={onHighlightChange ? handleByteClick : undefined}
+            activeOffset={tabStopOffset}
+            onCellKeyDown={handleCellKeyDown}
+            onCellFocus={setActiveOffset}
           />
         ))}
       </Box>

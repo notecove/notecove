@@ -349,6 +349,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           backgroundColor: 'black',
         }}
       >
+        {/* User-uploaded video: no caption track exists to reference */}
+        {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
         <video
           ref={videoRef}
           src={`nc-video://${videoPath}`}

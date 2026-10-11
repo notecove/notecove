@@ -506,6 +506,8 @@ export function CommentTextField({
         contentEditable={disabled ? undefined : true}
         suppressContentEditableWarning
         role="textbox"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled || undefined}
         aria-multiline="true"
         aria-placeholder={placeholder}
         data-placeholder={placeholder}

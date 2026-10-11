@@ -47,3 +47,17 @@ describe('CommentTextField - D-06 focus-visible accessibility', () => {
     expect(focusedBorder).not.toBe(initialBorder);
   });
 });
+
+describe('CommentTextField - keyboard reachability (WCAG 2.1.1)', () => {
+  it('is tabbable when enabled and not when disabled', () => {
+    const { rerender } = renderWithTheme(<CommentTextField value="" onChange={jest.fn()} />);
+    expect(screen.getByRole('textbox')).toHaveAttribute('tabindex', '0');
+    rerender(
+      <ThemeProvider theme={theme}>
+        <CommentTextField value="" onChange={jest.fn()} disabled />
+      </ThemeProvider>
+    );
+    expect(screen.getByRole('textbox')).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-disabled', 'true');
+  });
+});

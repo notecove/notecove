@@ -46,3 +46,13 @@ describe('EmojiTextField - D-06 focus-visible accessibility', () => {
     expect(focusedStyle).not.toBe(initialStyle);
   });
 });
+
+describe('EmojiTextField - keyboard reachability (WCAG 2.1.1)', () => {
+  it('is tabbable when enabled and not when disabled', () => {
+    const { rerender } = render(<EmojiTextField value="" onChange={jest.fn()} />);
+    expect(screen.getByRole('textbox')).toHaveAttribute('tabindex', '0');
+    rerender(<EmojiTextField value="" onChange={jest.fn()} disabled />);
+    expect(screen.getByRole('textbox')).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-disabled', 'true');
+  });
+});

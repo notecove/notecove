@@ -13,6 +13,7 @@ import { wizardStyles } from './styles';
 import { EncryptionSection } from './EncryptionSection';
 import { AttachSection } from './AttachSection';
 import { emptyWizardAttach, isWizardAttachValid, isWizardEncryptionValid } from './types';
+import { onActivateKey } from './keyboard';
 
 export function StepStorageConfig({
   state,
@@ -156,7 +157,7 @@ export function StepStorageConfig({
   const renderLocalOrParanoidConfig = (): React.ReactElement => (
     <>
       <div style={wizardStyles.fieldGroup}>
-        <label style={wizardStyles.label}>Storage Location</label>
+        <div style={wizardStyles.label}>Storage Location</div>
         <div style={wizardStyles.pathDisplay}>
           {`${state.profilesBasePath}/<profile-id>/storage`}
         </div>
@@ -179,14 +180,26 @@ export function StepStorageConfig({
   const renderCloudConfig = (): React.ReactElement => (
     <>
       <div style={wizardStyles.fieldGroup}>
-        <label style={wizardStyles.label}>Select Cloud Storage Provider</label>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div id="cloud-provider-label" style={wizardStyles.label}>
+          Select Cloud Storage Provider
+        </div>
+        <div
+          role="radiogroup"
+          aria-labelledby="cloud-provider-label"
+          style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
+        >
           {state.availableCloudProviders.map((provider) => (
             <div
               key={provider.name}
+              role="radio"
+              aria-checked={state.cloudProvider === provider.name}
+              tabIndex={0}
               onClick={() => {
                 handleCloudProviderSelect(provider.name, provider.path);
               }}
+              onKeyDown={onActivateKey(() => {
+                handleCloudProviderSelect(provider.name, provider.path);
+              })}
               style={{
                 ...wizardStyles.providerOption,
                 ...(state.cloudProvider === provider.name
@@ -205,7 +218,7 @@ export function StepStorageConfig({
 
       {state.storagePath && (
         <div style={wizardStyles.fieldGroup}>
-          <label style={wizardStyles.label}>Notes Folder</label>
+          <div style={wizardStyles.label}>Notes Folder</div>
           <div style={wizardStyles.pathDisplay}>{state.storagePath}/NoteCove</div>
         </div>
       )}
@@ -223,8 +236,11 @@ export function StepStorageConfig({
   const renderCustomConfig = (): React.ReactElement => (
     <>
       <div style={wizardStyles.fieldGroup}>
-        <label style={wizardStyles.label}>Folder Name</label>
+        <label style={wizardStyles.label} htmlFor="customSdName">
+          Folder Name
+        </label>
         <input
+          id="customSdName"
           type="text"
           value={state.customSdName}
           onChange={handleCustomSdNameChange}
@@ -241,7 +257,7 @@ export function StepStorageConfig({
       </div>
 
       <div style={wizardStyles.fieldGroup}>
-        <label style={wizardStyles.label}>Location</label>
+        <div style={wizardStyles.label}>Location</div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           {state.storagePath ? (
             <div style={{ ...wizardStyles.pathDisplay, flex: 1 }}>{state.storagePath}</div>

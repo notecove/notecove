@@ -247,6 +247,7 @@ const HistoryVideo: React.FC<HistoryVideoProps> = ({
   return (
     <Box sx={{ my: 1 }}>
       {/* Video element — captions not applicable for user-uploaded videos */}
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption -- user-attached video has no caption track */}
       <video
         src={`nc-video://${videoPath}`}
         controls

@@ -757,6 +757,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                         placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
                         minRows={2}
                         maxRows={6}
+                        // Opened by a user action; moving focus to the field is the expected behavior
+                        // eslint-disable-next-line jsx-a11y/no-autofocus
                         autoFocus
                         sx={{ mb: 1 }}
                       />
@@ -903,6 +905,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                         placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
                         minRows={2}
                         maxRows={6}
+                        // Opened by a user action; moving focus to the field is the expected behavior
+                        // eslint-disable-next-line jsx-a11y/no-autofocus
                         autoFocus
                         sx={{ mb: 1 }}
                       />
@@ -994,6 +998,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
               void handleDeleteConfirm();
             }}
             color="error"
+            // Opened by a user action; moving focus to the field is the expected behavior
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             data-testid="delete-confirm-button"
           >

@@ -255,6 +255,8 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
             value={name}
             onChange={handleNameChange}
             onKeyDown={handleKeyDown}
+            // Opened by a user action; moving focus to the field is the expected behavior
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             fullWidth
             required

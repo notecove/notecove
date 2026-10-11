@@ -3,7 +3,6 @@
  * report a known violation (otherwise every `*.a11y.test.tsx` built on it proves nothing).
  */
 
-/* eslint-disable jsx-a11y/control-has-associated-label -- the unnamed buttons are the deliberate violations under test */
 import { render } from '@testing-library/react';
 import { getA11yViolations, expectNoA11yViolations, formatA11yViolations } from './a11y-test-utils';
 

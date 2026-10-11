@@ -243,6 +243,8 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
                                     htmlInput: { 'data-testid': 'history-tag-rename-input' },
                                   }}
                                   sx={{ '& input': { py: 0.25, fontSize: '0.7rem' }, width: 100 }}
+                                  // Opened by a user action; moving focus to the field is the expected behavior
+                                  // eslint-disable-next-line jsx-a11y/no-autofocus
                                   autoFocus
                                 />
                               </Box>

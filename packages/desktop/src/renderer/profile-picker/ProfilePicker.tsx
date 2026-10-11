@@ -262,11 +262,17 @@ export function ProfilePicker(): React.ReactElement {
       {/* Scrollable Middle */}
       <div data-testid="profile-list-container" style={styles.scrollableMiddle}>
         {/* Profile list */}
-        <div style={styles.profileList}>
+        <div
+          style={styles.profileList}
+          role={profiles.length > 0 ? 'radiogroup' : undefined}
+          aria-label={profiles.length > 0 ? 'Profiles' : undefined}
+        >
           {profiles.length === 0 ? (
             <div style={styles.emptyState}>No profiles yet. Create one to get started.</div>
           ) : (
             profiles.map((profile) => (
+              // Mouse convenience for the whole row; keyboard users use the focusable radio inside it
+              // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
               <div
                 key={profile.id}
                 data-testid={`profile-item-${profile.id}`}
@@ -295,6 +301,8 @@ export function ProfilePicker(): React.ReactElement {
                         }
                       }}
                       style={styles.renameInput}
+                      // Focus moves here because the user just chose Rename
+                      // eslint-disable-next-line jsx-a11y/no-autofocus
                       autoFocus
                       onClick={(e) => {
                         e.stopPropagation();
@@ -324,7 +332,21 @@ export function ProfilePicker(): React.ReactElement {
                   </div>
                 ) : (
                   <>
-                    <div style={styles.profileInfo}>
+                    <div
+                      style={styles.profileInfo}
+                      role="radio"
+                      aria-checked={selectedId === profile.id}
+                      tabIndex={0}
+                      onFocus={() => {
+                        setSelectedId(profile.id);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedId(profile.id);
+                        }
+                      }}
+                    >
                       <div style={styles.profileName}>
                         {profile.name}
                         {profile.isDev && <span style={styles.devBadge}>DEV</span>}

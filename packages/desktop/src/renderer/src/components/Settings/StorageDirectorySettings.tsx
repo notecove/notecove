@@ -671,6 +671,8 @@ export const StorageDirectorySettings: React.FC = () => {
                 give it a name — we&apos;ll create the folder for you.
               </Typography>
               <TextField
+                // Opened by a user action; moving focus to the field is the expected behavior
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- see above
                 autoFocus
                 margin="dense"
                 label="Name"
@@ -861,6 +863,8 @@ export const StorageDirectorySettings: React.FC = () => {
         <DialogTitle id="rename-sd-dialog-title">Rename Storage Directory</DialogTitle>
         <DialogContent>
           <TextField
+            // Opened by a user action; moving focus to the field is the expected behavior
+            // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             margin="dense"
             label="Name"

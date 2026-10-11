@@ -355,6 +355,8 @@ export function EmojiTextField({
             contentEditable={disabled ? undefined : true}
             suppressContentEditableWarning
             role="textbox"
+            tabIndex={disabled ? -1 : 0}
+            aria-disabled={disabled || undefined}
             aria-label={inputProps?.['aria-label']}
             data-placeholder={placeholder}
             onInput={handleInput}

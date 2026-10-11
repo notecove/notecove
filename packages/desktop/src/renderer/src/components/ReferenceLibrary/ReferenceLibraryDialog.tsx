@@ -431,6 +431,8 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
                   placeholder="Search by title, author, citekey, year…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  // Opened by a user action; moving focus to the field is the expected behavior
+                  // eslint-disable-next-line jsx-a11y/no-autofocus
                   autoFocus
                   slotProps={{
                     input: {

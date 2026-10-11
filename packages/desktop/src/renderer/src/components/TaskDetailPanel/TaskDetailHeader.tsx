@@ -364,7 +364,7 @@ export function TaskDetailHeader({
           <Button onClick={handleDeleteCancel} disabled={isDeleting}>
             Cancel
           </Button>
-          <Button onClick={handleDeleteConfirm} color="error" disabled={isDeleting} autoFocus>
+          <Button onClick={handleDeleteConfirm} color="error" disabled={isDeleting}>
             {isDeleting ? 'Deleting...' : 'Delete'}
           </Button>
         </DialogActions>
