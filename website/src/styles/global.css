@@ -61,7 +61,7 @@
 
 @layer base {
   html {
-    @apply scroll-smooth;
+    @apply motion-safe:scroll-smooth;
   }
   body {
     @apply bg-white text-navy-900 antialiased;
@@ -81,4 +81,9 @@
   .section-subheading {
     @apply mt-4 text-lg leading-relaxed text-navy-600;
   }
+}
+
+/* github-dark renders comments as #6a737d, only 3:1 on the code background (WCAG 1.4.3) */
+.astro-code span[style*='#6A737D' i] {
+  color: #959da5 !important;
 }

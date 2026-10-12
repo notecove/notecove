@@ -5,7 +5,8 @@ interface Props {
   title: string;
 }
 
-const { title } = Astro.props;
+// Markdown pages pass their front matter as `frontmatter`, not as direct props
+const title = Astro.props.title ?? Astro.props.frontmatter?.title;
 ---
 
 <BaseLayout title={title}>

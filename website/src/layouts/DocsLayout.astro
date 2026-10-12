@@ -58,7 +58,7 @@ const sidebarSections = [
           {sidebarSections.map(({ label, pages, basePath }) => (
             pages.length > 0 && (
               <div>
-                <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-400">
+                <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-500">
                   {label}
                 </h3>
                 <ul class="space-y-1">
@@ -135,5 +135,15 @@ const sidebarSections = [
       chevron?.classList.add('rotate-180');
       toggle.setAttribute('aria-expanded', 'true');
     }
+  });
+
+  // GFM task-list checkboxes render without a label; name each by its list item text (WCAG 4.1.2)
+  document.querySelectorAll<HTMLInputElement>('li.task-list-item > input[type="checkbox"]').forEach((box) => {
+    const item = box.closest('li');
+    if (!item || box.hasAttribute('aria-label')) return;
+    const clone = item.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('ul, ol, input').forEach((n) => n.remove());
+    const label = clone.textContent?.replace(/\s+/g, ' ').trim();
+    if (label) box.setAttribute('aria-label', label);
   });
 </script>

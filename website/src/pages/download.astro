@@ -23,7 +23,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <h2 class="section-heading text-center">Downloads</h2>
       <p class="section-subheading mx-auto max-w-2xl text-center" id="version-info"></p>
 
-      <div id="all-downloads-loading" class="mt-10 text-center text-navy-400">
+      <div id="all-downloads-loading" class="mt-10 text-center text-navy-500">
         Loading available downloads...
       </div>
 
@@ -37,7 +37,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             <h3 class="text-lg font-semibold text-navy-900">macOS</h3>
           </div>
           <div id="mac-downloads" class="mt-4 space-y-3">
-            <p class="text-sm text-navy-400">Loading...</p>
+            <p class="text-sm text-navy-500">Loading...</p>
           </div>
         </div>
 
@@ -50,7 +50,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             <h3 class="text-lg font-semibold text-navy-900">Linux</h3>
           </div>
           <div id="linux-downloads" class="mt-4 space-y-3">
-            <p class="text-sm text-navy-400">Loading...</p>
+            <p class="text-sm text-navy-500">Loading...</p>
           </div>
         </div>
 
@@ -63,7 +63,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             <h3 class="text-lg font-semibold text-navy-900">Windows</h3>
           </div>
           <div id="win-downloads" class="mt-4 space-y-3">
-            <p class="text-sm text-navy-400">Loading...</p>
+            <p class="text-sm text-navy-500">Loading...</p>
           </div>
         </div>
       </div>
@@ -71,7 +71,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <!-- Homebrew install -->
       <div class="mt-12 rounded-xl border border-navy-200 bg-navy-50 p-6">
         <h3 class="text-base font-semibold text-navy-900">Install via Homebrew</h3>
-        <p class="mt-1 text-sm text-navy-500">macOS only. Requires <a href="https://brew.sh" class="text-ocean-600 hover:text-ocean-700">Homebrew</a>.</p>
+        <p class="mt-1 text-sm text-navy-500">macOS only. Requires <a href="https://brew.sh" class="text-ocean-700 underline hover:text-ocean-800">Homebrew</a>.</p>
         <pre class="mt-4 overflow-x-auto rounded-lg bg-navy-900 px-4 py-3 text-sm text-navy-100"><code>brew tap notecove/notecove
 brew install --cask notecove</code></pre>
       </div>
@@ -114,7 +114,7 @@ brew install --cask notecove</code></pre>
     const size = formatSize(entry.size);
     return `<a href="${baseUrl}${entry.url}" class="flex items-center justify-between rounded-lg border border-navy-200 px-4 py-3 text-sm font-medium text-navy-700 transition-colors hover:border-ocean-300 hover:bg-ocean-50">
       <span>${label}</span>
-      <span class="text-navy-400">${size}</span>
+      <span class="text-navy-500">${size}</span>
     </a>`;
   }
 
@@ -147,17 +147,17 @@ brew install --cask notecove</code></pre>
     if (dl['mac-arm64']) macHtml += downloadLink(baseUrl, dl['mac-arm64'], 'macOS (Apple Silicon) .dmg');
     if (dl['mac-x64']) macHtml += downloadLink(baseUrl, dl['mac-x64'], 'macOS (Intel) .dmg');
     if (dl['mac-universal']) macHtml += downloadLink(baseUrl, dl['mac-universal'], 'macOS (Universal) .dmg');
-    macDownloads.innerHTML = macHtml || '<p class="text-sm text-navy-400">No macOS downloads available.</p>';
+    macDownloads.innerHTML = macHtml || '<p class="text-sm text-navy-500">No macOS downloads available.</p>';
 
     // Linux downloads
     let linuxHtml = '';
     if (dl['linux-x64']) linuxHtml += downloadLink(baseUrl, dl['linux-x64'], 'Linux (x64) .AppImage');
-    linuxDownloads.innerHTML = linuxHtml || '<p class="text-sm text-navy-400">No Linux downloads available yet.</p>';
+    linuxDownloads.innerHTML = linuxHtml || '<p class="text-sm text-navy-500">No Linux downloads available yet.</p>';
 
     // Windows downloads
     let winHtml = '';
     if (dl['win-x64']) winHtml += downloadLink(baseUrl, dl['win-x64'], 'Windows (x64) .exe');
-    winDownloads.innerHTML = winHtml || '<p class="text-sm text-navy-400">No Windows downloads available yet.</p>';
+    winDownloads.innerHTML = winHtml || '<p class="text-sm text-navy-500">No Windows downloads available yet.</p>';
 
     allDownloadsLoading.classList.add('hidden');
     allDownloadsEl.classList.remove('hidden');
