@@ -75,6 +75,7 @@ ADR/
 | [property-testing.md](./testing/property-testing.md)                     | Property-based testing strategies for CRDT convergence                                              | Active | testing, property, crdt                                  |
 | [future-strategies.md](./testing/future-strategies.md)                   | Planned but not yet implemented testing strategies                                                  | Draft  | testing, future, planned                                 |
 | [critical-test-protection.md](./testing/critical-test-protection.md)     | Three-layer CI enforcement: catalog, skip detection, coverage thresholds for CRDT/replication tests | Active | testing, ci, enforcement, crdt, sync, critical, catalog  |
+| [accessibility.md](./testing/accessibility.md)                           | WCAG 2.2 AA testing layers, manual screen reader checks, rules for new UI, known limitations        | Active | testing, accessibility, a11y, wcag, axe, voiceover       |
 
 ### Security
 
@@ -120,6 +121,7 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | Testing strategy for a new feature                                                                          | `testing/README.md` (strategy catalog)                                                                     |
 | Adding a new mutating CLI endpoint                                                                          | `testing/cli-endpoint-sync-coverage.md` (registry, startup check, cross-machine test)                      |
 | Adding, renaming, or removing a core CRDT/replication test                                                  | `testing/critical-test-protection.md` (update catalog; understand skip detection scope)                    |
+| Adding or changing renderer UI, popups, drag-and-drop, theme colours, or website styles                     | `testing/accessibility.md` (WCAG 2.2 AA rules, a11y tests, VoiceOver script)                               |
 | Temporal analytics / hot-cold CLI queries                                                                   | `integration/temporal-insight-engine.md`                                                                   |
 | Activity Log feature (EventLogSink, EventLogRepository, ActivityLogModal, `notecove activity` CLI)          | `integration/activity-log.md` — **read before touching any EventLog\* class or `event_log` table**         |
 | Website, SEO, agent-legibility, or llms.txt/JSON-LD/semantic HTML changes                                   | `architecture/agent-legibility.md`                                                                         |
@@ -176,6 +178,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-10-12: Added `testing/accessibility.md` (WCAG 2.2 AA: axe/keyboard/screen-reader/zoom e2e, VoiceOver script, rules for new UI, known limitations)
 - 2026-09-26: Added `integration/cli-json-output-conventions.md` (`--json-format` docs must change with the response shape; expensive/internal fields opt-in via `--fields`, never default or faked)
 - 2026-05-19: Added `architecture/headless-disconnected-mode.md` (headless Electron daemon for Linux VM, SSH sync link protocol, event streaming for near-real-time Mac→VM sync, `notecove open` forwarding, setup UX)
 - 2026-05-14: Added `architecture/agent-legibility.md` (website machine-readability for LLMs/AI agents: llms.txt, JSON-LD, semantic HTML, sitemap)

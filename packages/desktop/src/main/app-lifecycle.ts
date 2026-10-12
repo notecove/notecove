@@ -18,6 +18,7 @@ import type { IPCHandlers } from './ipc';
 import type { WindowStateManager } from './window-state-manager';
 import type { ProfileLock } from '@notecove/shared';
 import type { InstanceRegistry } from './instance-registry';
+import { flushZoom } from './zoom-persistence';
 
 /**
  * Mutable references to app-level managers.
@@ -254,6 +255,9 @@ function handleWillQuit(event: Electron.Event, managers: AppManagers): void {
 
   void (async () => {
     try {
+      // Save zoom while the database is still open (windows' own close saves can lose this race)
+      await flushZoom();
+
       // 0. Dispose window state manager
       if (managers.windowStateManager) {
         managers.windowStateManager.dispose();

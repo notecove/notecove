@@ -185,6 +185,43 @@ describe('KanbanBoard', () => {
     });
   });
 
+  it('does not announce or steal focus later when a keyboard move fails', async () => {
+    const onTaskStateChange = jest.fn().mockRejectedValue(new Error('boom'));
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, title: 'Fails', stateId: MOCK_UUIDS.state1 }),
+      createMockTask({ id: MOCK_UUIDS.task2, title: 'Other', stateId: MOCK_UUIDS.state1 }),
+    ];
+    const { rerender } = render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={tasks} onTaskStateChange={onTaskStateChange} />
+      </DndWrapper>
+    );
+    const other = screen.getByRole('button', { name: /Other/ });
+    fireEvent.keyDown(screen.getByRole('button', { name: /Fails/ }), {
+      key: 'ArrowRight',
+      altKey: true,
+    });
+    await waitFor(() => {
+      expect(onTaskStateChange).toHaveBeenCalled();
+    });
+    other.focus();
+
+    // An unrelated update arrives later; focus must stay where the user put it
+    rerender(
+      <DndWrapper>
+        <KanbanBoard
+          {...defaultProps}
+          tasks={tasks.map((t) => ({ ...t }))}
+          onTaskStateChange={onTaskStateChange}
+        />
+      </DndWrapper>
+    );
+    expect(other).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('');
+    errorSpy.mockRestore();
+  });
+
   it('Alt+ArrowLeft in the first column does nothing', () => {
     const tasks = [
       createMockTask({ id: MOCK_UUIDS.task1, title: 'Stay put', stateId: MOCK_UUIDS.state1 }),

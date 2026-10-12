@@ -10,24 +10,11 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const exhaustiveUpdateOrigin = require('../eslint-rules/exhaustive-update-origin.cjs');
 
-// jsx-a11y rules are configured as 'warn' during the WCAG remediation effort
-// (Phase A agents fix violations file-by-file; 'error' would block parallel commits).
-// After all Phase A agents complete, upgrade to jsxA11y.flatConfigs.recommended.
-const jsxA11yWarnConfig = {
-  plugins: { 'jsx-a11y': jsxA11y },
-  rules: Object.fromEntries(
-    Object.entries(jsxA11y.flatConfigs.recommended.rules ?? {}).map(([rule, setting]) => {
-      const [severity, ...options] = Array.isArray(setting) ? setting : [setting];
-      // Keep the recommended options and 'off' rules; only downgrade errors to warnings
-      return [rule, severity === 'off' || severity === 0 ? 'off' : ['warn', ...options]];
-    })
-  ),
-};
-
+// jsx-a11y recommended rules run as errors (WCAG 2.2 AA, GitHub issue #29).
 export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
-  jsxA11yWarnConfig,
+  jsxA11y.flatConfigs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
     plugins: {

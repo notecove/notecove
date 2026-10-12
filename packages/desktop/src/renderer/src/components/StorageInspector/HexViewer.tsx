@@ -171,7 +171,7 @@ const HexRow: React.FC<HexRowProps> = ({
 
       asciiParts.push(
         // Mouse-only duplicate of the hex cell (aria-hidden); keyboard users use the hex grid
-        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- mouse-only duplicate; keyboard users have an equivalent control
         <span
           key={`ascii-${i}`}
           onClick={() => onByteClick?.(byteOffset)}

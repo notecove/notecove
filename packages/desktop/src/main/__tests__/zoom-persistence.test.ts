@@ -7,6 +7,7 @@ import { EventEmitter } from 'events';
 import {
   attachZoomPersistence,
   clampZoomFactor,
+  flushZoom,
   setZoomStore,
   type ZoomStore,
 } from '../zoom-persistence';
@@ -24,8 +25,11 @@ class FakeWindow extends EventEmitter {
   isDestroyed = () => false;
 }
 
-const attach = (win: FakeWindow): void =>
+const attached: FakeWindow[] = [];
+const attach = (win: FakeWindow): void => {
+  attached.push(win);
   attachZoomPersistence(win as unknown as Parameters<typeof attachZoomPersistence>[0]);
+};
 
 describe('zoom persistence', () => {
   let saved: number | null;
@@ -43,7 +47,11 @@ describe('zoom persistence', () => {
     setZoomStore(store);
   });
 
-  afterEach(() => setZoomStore(null));
+  afterEach(() => {
+    setZoomStore(null);
+    // Drop windows from the module's registry so tests stay independent
+    for (const win of attached.splice(0)) win.emit('closed');
+  });
 
   it('clamps to the range Chromium supports and rejects junk', () => {
     expect(clampZoomFactor(2)).toBe(2);
@@ -75,6 +83,22 @@ describe('zoom persistence', () => {
     win.webContents.factor = 1.5;
     win.emit('close');
     expect(store.set).toHaveBeenCalledWith(1.5);
+  });
+
+  it('flushZoom saves the zoom of a live window before the database closes', async () => {
+    const win = new FakeWindow();
+    attach(win);
+    win.webContents.factor = 2;
+    await flushZoom();
+    expect(store.set).toHaveBeenCalledWith(2);
+  });
+
+  it('flushZoom ignores windows that have closed', async () => {
+    const win = new FakeWindow();
+    attach(win);
+    win.emit('closed');
+    await flushZoom();
+    expect(store.set).not.toHaveBeenCalled();
   });
 
   it('does nothing before a store is configured', () => {

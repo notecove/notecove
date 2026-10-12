@@ -350,7 +350,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         }}
       >
         {/* User-uploaded video: no caption track exists to reference */}
-        {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+        {/* eslint-disable-next-line jsx-a11y/media-has-caption -- user-supplied attachment, no caption track available */}
         <video
           ref={videoRef}
           src={`nc-video://${videoPath}`}

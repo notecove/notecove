@@ -272,7 +272,7 @@ export function ProfilePicker(): React.ReactElement {
           ) : (
             profiles.map((profile) => (
               // Mouse convenience for the whole row; keyboard users use the focusable radio inside it
-              // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+              // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- mouse-only duplicate; keyboard users have an equivalent control
               <div
                 key={profile.id}
                 data-testid={`profile-item-${profile.id}`}
@@ -302,7 +302,7 @@ export function ProfilePicker(): React.ReactElement {
                       }}
                       style={styles.renameInput}
                       // Focus moves here because the user just chose Rename
-                      // eslint-disable-next-line jsx-a11y/no-autofocus
+                      // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this dialog/panel opens (WCAG 2.4.3)
                       autoFocus
                       onClick={(e) => {
                         e.stopPropagation();

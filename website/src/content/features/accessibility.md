@@ -3,7 +3,7 @@ title: 'Accessibility'
 order: 99
 ---
 
-NoteCove is built to WCAG 2.1 AA standards on both desktop and iOS, so you can use it comfortably regardless of how you interact with your device.
+The NoteCove desktop app and this website are built to WCAG 2.2 AA, and the iOS app has VoiceOver, Dynamic Type and contrast support (a full iOS audit is planned). You should be able to use NoteCove comfortably however you interact with your device.
 
 ## Screen Reader Support
 
@@ -18,6 +18,10 @@ The editor and interface include full semantic markup for screen readers:
 - **Toolbar**: The formatting toolbar has `role="toolbar"` and every button has a descriptive `aria-label`
 - **Dialogs**: Every dialog is associated with its title via `aria-labelledby`
 - **Icon buttons**: All icon-only buttons throughout the app have descriptive `aria-label` attributes
+- **Headings and lists**: Panel titles are headings with a sensible outline, and note and task lists tell you how many items there are and where you are in them
+- **Suggestions**: The @-mention, emoji and `[[` link pickers announce how many suggestions there are and which one is selected as you arrow through them
+- **Kanban boards**: Each column is a named region with a list of cards. Cards are focusable buttons; press `Alt+Left` or `Alt+Right` to move a card to the neighbouring column (the move is announced). Custom boards, whose columns are filters, do not allow moving cards between columns.
+- **Comments**: Comment boxes are labelled ("Add a comment", "Reply", "Edit comment")
 
 ### iOS
 
@@ -61,6 +65,14 @@ The OS `prefers-reduced-motion` media query is respected — animations and tran
 
 Animations in the sidebar and onboarding views are disabled when Reduce Motion is enabled in iOS Settings.
 
+## Zoom and Reflow
+
+The desktop app reflows rather than clipping when you zoom: at 400% zoom the three panes collapse into Folders / Notes / Editor tabs, and the website scrolls wide tables inside their own container instead of the whole page. Your zoom level is remembered between launches. Increasing text spacing does not hide editor content.
+
+## Colour Contrast
+
+All text and interface colours meet WCAG AA contrast (4.5:1 for text) in every built-in theme. To get there, the light theme's primary blue is slightly darker than in earlier versions, and some status colours were darkened.
+
 ## System Theme Detection
 
 ### Desktop
@@ -95,6 +107,12 @@ Common actions have hardware keyboard shortcuts when a keyboard is connected:
 ## Font Sizes
 
 All font sizes in the desktop app use `rem` units, so they scale with your browser/OS font size preference rather than being fixed in pixels.
+
+## Known Limitations
+
+- A link preview chip in the editor contains a link inside a link, which some screen readers announce twice.
+- Kanban cards can be moved between columns by keyboard, but not reordered within a column.
+- Screen reader behaviour is checked with VoiceOver on macOS before releases; NVDA, Narrator and Orca are checked manually and less often.
 
 ## Reporting Issues
 

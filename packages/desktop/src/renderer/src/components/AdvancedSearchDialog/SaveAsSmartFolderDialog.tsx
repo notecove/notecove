@@ -141,7 +141,7 @@ export const SaveAsSmartFolderDialog: React.FC<SaveAsSmartFolderDialogProps> = (
             value={name}
             onChange={(e) => setName(e.target.value)}
             // Opened by a user action; moving focus to the field is the expected behavior
-            // eslint-disable-next-line jsx-a11y/no-autofocus
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this dialog/panel opens (WCAG 2.4.3)
             autoFocus
             fullWidth
             required

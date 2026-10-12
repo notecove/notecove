@@ -330,14 +330,25 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [announcement, setAnnouncement] = useState('');
   const pendingFocusTaskId = useRef<string | null>(null);
   const sortedColumns = board.columns.slice().sort((a, b) => a.order - b.order);
-  const handleKeyboardMove = (taskId: string, fromColumnId: string, direction: -1 | 1) => {
+  const handleKeyboardMove = async (
+    taskId: string,
+    fromColumnId: string,
+    direction: -1 | 1
+  ): Promise<void> => {
     const from = sortedColumns.findIndex((c) => c.id === fromColumnId);
     const target = sortedColumns[from + direction];
     if (from < 0 || !target?.stateId) return;
     const task = (tasksByColumn[fromColumnId] ?? []).find((t) => t.taskId === taskId);
+    // Set before the call: the card may remount before the promise settles
     pendingFocusTaskId.current = taskId;
-    setAnnouncement(`Moved ${task?.title ?? 'task'} to ${target.name}`);
-    void handleTaskDrop(taskId, target.id, target.stateId);
+    try {
+      await handleTaskDrop(taskId, target.id, target.stateId);
+      setAnnouncement(`Moved ${task?.title ?? 'task'} to ${target.name}`);
+    } catch (error) {
+      // Nothing moved: do not announce a move or pull focus on a later unrelated update
+      pendingFocusTaskId.current = null;
+      console.error('[KanbanBoard] Keyboard move failed:', error);
+    }
   };
   // The card remounts in its new column; give it focus back so keyboard users can keep moving it
   useEffect(() => {
@@ -453,7 +464,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           onTaskDrop={(taskId, columnId, stateId) => void handleTaskDrop(taskId, columnId, stateId)}
           {...(board.boardType !== 'custom' && {
             onTaskKeyboardMove: (taskId: string, direction: -1 | 1) => {
-              handleKeyboardMove(taskId, column.id, direction);
+              void handleKeyboardMove(taskId, column.id, direction);
             },
           })}
           {...(onTaskDoubleClick && { onTaskDoubleClick })}

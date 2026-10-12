@@ -244,7 +244,7 @@ export const HistorySessionList: React.FC<HistorySessionListProps> = ({
                                   }}
                                   sx={{ '& input': { py: 0.25, fontSize: '0.7rem' }, width: 100 }}
                                   // Opened by a user action; moving focus to the field is the expected behavior
-                                  // eslint-disable-next-line jsx-a11y/no-autofocus
+                                  // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this dialog/panel opens (WCAG 2.4.3)
                                   autoFocus
                                 />
                               </Box>

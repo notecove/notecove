@@ -17,6 +17,7 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 5;
 
 let store: ZoomStore | null = null;
+const liveWindows = new Set<BrowserWindow>();
 
 export function setZoomStore(next: ZoomStore | null): void {
   store = next;
@@ -28,6 +29,11 @@ export function clampZoomFactor(value: number): number {
 }
 
 export function attachZoomPersistence(win: BrowserWindow): void {
+  liveWindows.add(win);
+  win.on('closed', () => {
+    liveWindows.delete(win);
+  });
+
   win.webContents.on('did-finish-load', () => {
     const current = store;
     if (!current) return;
@@ -49,4 +55,20 @@ export function attachZoomPersistence(win: BrowserWindow): void {
       console.error('[Zoom] Failed to save zoom level:', error);
     });
   });
+}
+
+/**
+ * Save the zoom of a still-open window. The per-window 'close' save can lose the race with the
+ * database closing during quit, so the quit path awaits this first.
+ */
+export async function flushZoom(): Promise<void> {
+  const current = store;
+  if (!current) return;
+  const win = [...liveWindows].reverse().find((w) => !w.isDestroyed());
+  if (!win) return;
+  try {
+    await current.set(clampZoomFactor(win.webContents.getZoomFactor()));
+  } catch (error) {
+    console.error('[Zoom] Failed to save zoom level:', error);
+  }
 }
