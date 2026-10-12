@@ -6,6 +6,7 @@ import React from 'react';
 import type { WizardEncryption } from './types';
 import { MIN_PASSPHRASE_LENGTH } from './types';
 import { wizardStyles } from './styles';
+import { ENCRYPTION_SCOPE_NOTICE } from '../../src/components/Settings/encryption-scope-notice';
 
 interface EncryptionSectionProps {
   value: WizardEncryption;
@@ -43,6 +44,9 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
 
       {value.enabled && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
+          <p role="note" style={{ margin: 0, fontSize: '13px', color: '#555' }}>
+            {ENCRYPTION_SCOPE_NOTICE}
+          </p>
           <div>
             <label htmlFor="enc-passphrase" style={wizardStyles.label}>
               Passphrase

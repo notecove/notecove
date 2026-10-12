@@ -1128,24 +1128,29 @@ export class FileSyncSimulator {
           direction,
         });
 
-        const completionTimeout = setTimeout(async () => {
-          if (!this.stopped) {
-            // Re-read source file to get current content (file may have grown since partial sync)
-            try {
-              const currentContent = await readFile(sourceFilePath);
-              this.config.logger.log(
-                `Completing partial sync: ${relativePath} (${direction}) - ${currentContent.length} bytes`
-              );
-              await writeFilePromise(destFilePath, currentContent);
-            } catch (err) {
-              // File may have been deleted
-              if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-                this.config.logger.error(`Error completing partial sync for ${relativePath}:`, err);
+        const completionTimeout = setTimeout(() => {
+          void (async () => {
+            if (!this.stopped) {
+              // Re-read source file to get current content (file may have grown since partial sync)
+              try {
+                const currentContent = await readFile(sourceFilePath);
+                this.config.logger.log(
+                  `Completing partial sync: ${relativePath} (${direction}) - ${currentContent.length} bytes`
+                );
+                await writeFilePromise(destFilePath, currentContent);
+              } catch (err) {
+                // File may have been deleted
+                if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+                  this.config.logger.error(
+                    `Error completing partial sync for ${relativePath}:`,
+                    err
+                  );
+                }
               }
             }
-          }
-          this.pendingSyncs.delete(completionKey);
-          this.pendingPartialCompletions.delete(completionKey);
+            this.pendingSyncs.delete(completionKey);
+            this.pendingPartialCompletions.delete(completionKey);
+          })();
         }, completionDelay);
 
         this.pendingSyncs.set(completionKey, completionTimeout);

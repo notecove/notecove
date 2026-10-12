@@ -7,6 +7,7 @@ import {
   isEncryptionInputValid,
   type EncryptionInput,
 } from '../EncryptionFields';
+import { ENCRYPTION_SCOPE_NOTICE } from '../encryption-scope-notice';
 
 const Harness: React.FC<{ onChange: (v: EncryptionInput) => void }> = ({ onChange }) => {
   const [v, setV] = useState(emptyEncryptionInput());
@@ -51,6 +52,14 @@ describe('EncryptionFields', () => {
     fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
     fireEvent.change(screen.getByLabelText('Confirm passphrase'), { target: { value: 'nope' } });
     expect(screen.getByLabelText('Confirm passphrase')).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('EncryptionFields scope notice', () => {
+  it('says the local database and caches are not encrypted', () => {
+    render(<Harness onChange={jest.fn()} />);
+    expect(screen.getByRole('note')).toHaveTextContent(ENCRYPTION_SCOPE_NOTICE);
+    expect(ENCRYPTION_SCOPE_NOTICE).toMatch(/local database/i);
   });
 });
 

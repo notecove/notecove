@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { ENCRYPTION_SCOPE_NOTICE } from '@notecove/shared';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { resolveSecret } from '../../utils/secret-input.js';
 import { fail, isInteractive, resolveSd, withConversionProgress } from './shared.js';
@@ -69,6 +70,7 @@ export function createEncryptCommand() {
         console.log(chalk.green(`✓ Encrypted "${sd.name}" into "${name}" (${result.newSdId})`));
         console.log(chalk.bold('Recovery key (store it somewhere safe; it is shown only once):'));
         console.log(result.recoveryKey);
+        console.log(chalk.yellow(ENCRYPTION_SCOPE_NOTICE));
         console.log(
           chalk.dim(`"${sd.name}" is now frozen. "sd unfreeze" makes it editable again.`)
         );

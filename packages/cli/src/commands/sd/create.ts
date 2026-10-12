@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import fs from 'fs/promises';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { ENCRYPTION_SCOPE_NOTICE } from '@notecove/shared';
 import { resolveSecret } from '../../utils/secret-input.js';
 import chalk from 'chalk';
 
@@ -119,6 +120,8 @@ async function createEncrypted(
     console.log(chalk.yellow('Recovery key (shown once - store it somewhere safe):'));
     console.log(sd.recoveryKey);
   }
+  console.log('');
+  console.log(chalk.yellow(ENCRYPTION_SCOPE_NOTICE));
 }
 
 export const createCommand = createCreateCommand();

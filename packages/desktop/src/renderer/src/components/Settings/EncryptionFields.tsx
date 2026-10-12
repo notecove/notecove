@@ -4,6 +4,7 @@
 
 import React from 'react';
 import {
+  Alert,
   FormControl,
   FormControlLabel,
   FormLabel,
@@ -12,6 +13,8 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+
+import { ENCRYPTION_SCOPE_NOTICE } from './encryption-scope-notice';
 
 export const MIN_PASSPHRASE_LENGTH = 8;
 
@@ -54,6 +57,9 @@ export const EncryptionFields: React.FC<EncryptionFieldsProps> = ({
   disabled = false,
 }) => (
   <>
+    <Alert severity="info" role="note" sx={{ mt: 1 }}>
+      {ENCRYPTION_SCOPE_NOTICE}
+    </Alert>
     <TextField
       margin="dense"
       label="Passphrase"

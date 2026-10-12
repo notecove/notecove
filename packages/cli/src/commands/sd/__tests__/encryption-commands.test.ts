@@ -1,3 +1,4 @@
+import { ENCRYPTION_SCOPE_NOTICE } from '@notecove/shared';
 import { createEncryptCommand, createDecryptCommand } from '../convert';
 import { createChangePassphraseCommand } from '../change-passphrase';
 import { createUnlockModeCommand } from '../unlock-mode';
@@ -61,6 +62,7 @@ describe('sd encryption commands', () => {
       });
       expect(out()).toContain('RK-1234');
       expect(out()).toMatch(/recovery key/i);
+      expect(out()).toContain(ENCRYPTION_SCOPE_NOTICE);
     });
 
     it('password mode sends a local password', async () => {

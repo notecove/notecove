@@ -26,7 +26,14 @@
       "@shared/*": ["../shared/src/*"]
     }
   },
-  "include": ["src"],
+  /* The e2e files below are kept clean; the rest of e2e/ has not been brought under tsc yet */
+  "include": [
+    "src",
+    "e2e/encrypted-sd-*.spec.ts",
+    "e2e/utils/encrypted-sd-helpers.ts",
+    "e2e/utils/sd-plaintext-scanner.ts",
+    "e2e/utils/sync-simulator.ts"
+  ],
   /* Imports the notecove CLI sources, which are checked by the CLI package's own (looser) tsconfig */
   "exclude": ["src/main/cli-server/__tests__/cli-sd-encryption-integration.test.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]

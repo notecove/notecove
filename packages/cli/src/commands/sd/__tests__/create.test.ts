@@ -1,3 +1,4 @@
+import { ENCRYPTION_SCOPE_NOTICE } from '@notecove/shared';
 import { createCreateCommand } from '../create';
 import * as utils from '../../../utils/index';
 import { createMockAPIClient } from '../../../__tests__/test-utils';
@@ -60,6 +61,7 @@ describe('sd create command', () => {
     const out = log.mock.calls.flat().join('\n');
     expect(out).toContain('RK-ABCD');
     expect(out).not.toContain('correct horse');
+    expect(out).toContain(ENCRYPTION_SCOPE_NOTICE);
   });
 
   it('forwards password mode with the local password from a file', async () => {
@@ -86,6 +88,7 @@ describe('sd create command', () => {
     await command.parseAsync(['node', 't', 'Vault', '--path', '/v', '--encrypted', '--json']);
     const json = JSON.parse(log.mock.calls[0][0] as string);
     expect(json.recoveryKey).toBe('RK-ABCD');
+    expect(log.mock.calls).toHaveLength(1);
   });
 
   it('can write the recovery key to a file instead of printing it', async () => {

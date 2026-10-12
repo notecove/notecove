@@ -47,9 +47,20 @@ export async function getLockState(page: Page, sdId: string): Promise<'locked' |
   return state.locked ? 'locked' : 'unlocked';
 }
 
+export interface NoteRow {
+  id: string;
+  title: string;
+  deleted: boolean;
+}
+
+/** All notes of an SD, including deleted ones */
+export async function listNotes(page: Page, sdId: string): Promise<NoteRow[]> {
+  return (await page.evaluate((id) => window.electronAPI.note.list(id), sdId)) as NoteRow[];
+}
+
 /** Titles of the notes in an SD (including deleted ones) */
 export async function noteTitles(page: Page, sdId: string): Promise<string[]> {
-  const notes = await page.evaluate((id) => window.electronAPI.note.list(id), sdId);
+  const notes = await listNotes(page, sdId);
   return notes.map((n) => n.title);
 }
 
@@ -70,7 +81,7 @@ export async function attachEncryptedSdWhenSynced(
       if (result.status === 'attached') sdId = result.sdId;
     } catch (err) {
       if (!String(err).includes('not a NoteCove storage directory')) throw err;
-      throw new Error('SD marker files still syncing');
+      throw new Error('SD marker files still syncing', { cause: err });
     }
   }).toPass({ timeout });
   return sdId;
