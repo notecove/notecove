@@ -257,12 +257,15 @@ export class ProjectsManager {
       // from the CRDT) because in a new-profile-pointing-at-existing-SD scenario, the original
       // SD ID doesn't exist in storage_dirs, which would cause a FK violation that gets
       // silently swallowed and leaves the project out of the DB entirely.
+      // sd_id is also re-homed on conflict: a converted (encrypted/decrypted) copy of an SD keeps
+      // its project IDs, and the old SD's row would otherwise be deleted along with the old SD.
       const db = this.database.getAdapter();
       try {
         await db.exec(
           `INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id, deleted, purged, created, modified, sort_order)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
+             sd_id = excluded.sd_id,
              name = excluded.name,
              slug_prefix = excluded.slug_prefix,
              description = excluded.description,

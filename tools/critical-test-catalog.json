@@ -476,7 +476,8 @@
       "type": "jest",
       "tests": [
         "new encrypted SD is ciphertext on disk and decrypts to a different directory",
-        "plaintext SD is encrypted to another location; a second profile sees edits both ways"
+        "plaintext SD is encrypted to another location; a second profile sees edits both ways",
+        "projects survive encrypting a plaintext SD"
       ]
     },
     {

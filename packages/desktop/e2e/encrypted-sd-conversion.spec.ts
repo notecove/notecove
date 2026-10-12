@@ -122,4 +122,40 @@ test.describe('encrypted SD conversion', () => {
 
     await expectNoPlaintextOnDisk([encPath], [fromOne, fromTwo, 'from the first profile']);
   });
+
+  test('projects survive encrypting a plaintext SD', async ({ launchInstance }) => {
+    const name = uniqueName('enc-projects');
+    const { window: page } = await launchInstance({ name });
+    await waitForEditorReady(page, { timeout: 20000 });
+
+    const sds = (await page.evaluate(() => window.electronAPI.sd.list())) as { id: string }[];
+    const plainSd = sds[0];
+    if (!plainSd) throw new Error('profile has no SD');
+
+    await page.evaluate((o) => window.electronAPI.project.create(o), {
+      sdId: plainSd.id,
+      name: 'Keep Me',
+      slugPrefix: 'KEEP',
+    });
+
+    const { newSdId } = await page.evaluate((o) => window.electronAPI.sd.encrypt(o), {
+      sdId: plainSd.id,
+      targetPath: join(parent, 'SealedProjects'),
+      name: 'SealedProjects',
+      passphrase: PASSPHRASE,
+    });
+
+    await expect
+      .poll(
+        async () => {
+          const projects = (await page.evaluate(
+            (id) => window.electronAPI.project.listBySd(id, false),
+            newSdId
+          )) as { slugPrefix: string }[];
+          return projects.map((p) => p.slugPrefix);
+        },
+        { timeout: 15000 }
+      )
+      .toContain('KEEP');
+  });
 });
