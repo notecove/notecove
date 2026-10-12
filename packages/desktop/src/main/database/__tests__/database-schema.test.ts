@@ -6,6 +6,8 @@
  */
 
 import { createTestDatabase, cleanupTestDatabase, type TestDatabaseContext } from './test-utils';
+import { BetterSqliteAdapter } from '../adapter';
+import { SqliteDatabase } from '../database';
 
 describe('SqliteDatabase - Schema', () => {
   let ctx: TestDatabaseContext;
@@ -39,6 +41,26 @@ describe('SqliteDatabase - Schema', () => {
       const version = await ctx.db.getCurrentVersion();
       expect(typeof version).toBe('number');
       expect(version).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Schema repair', () => {
+    it('adds storage_dirs encryption columns to a database whose recorded version already says 52', async () => {
+      // Another branch can use the same version number for a different migration, so a
+      // profile opened by it is at v52 without our columns and the v52 migration never runs.
+      const adapter = ctx.db.getAdapter();
+      await adapter.exec('ALTER TABLE storage_dirs DROP COLUMN encrypted');
+      await adapter.exec('ALTER TABLE storage_dirs DROP COLUMN key_id');
+      await ctx.db.close();
+
+      const reopened = new SqliteDatabase(new BetterSqliteAdapter(ctx.dbPath));
+      await reopened.initialize();
+      ctx = { db: reopened, dbPath: ctx.dbPath };
+
+      const columns = await reopened
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('storage_dirs')");
+      expect(columns.map((c) => c.name)).toEqual(expect.arrayContaining(['encrypted', 'key_id']));
     });
   });
 

@@ -198,6 +198,11 @@ export class SchemaRepository {
     // Repair: ensure columns that may have been missed by migrations that
     // previously swallowed ALTER TABLE errors (see v25 migration fix)
     await this.addColumnIfNotExists('notes', 'list_position', 'TEXT');
+
+    // Repair: a profile opened by another branch that reused version 52 for a different
+    // migration is recorded at v52 without these columns, so migration v52 never runs
+    await this.addColumnIfNotExists('storage_dirs', 'encrypted', 'INTEGER NOT NULL DEFAULT 0');
+    await this.addColumnIfNotExists('storage_dirs', 'key_id', 'TEXT');
   }
 
   /**
