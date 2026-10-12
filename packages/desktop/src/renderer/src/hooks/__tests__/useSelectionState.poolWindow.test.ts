@@ -25,7 +25,11 @@ const mockNoteGetInfo = jest.fn();
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {
-    sd: { onUpdated: jest.fn().mockReturnValue(() => {}), list: jest.fn().mockResolvedValue([]) },
+    sd: {
+      onUpdated: jest.fn().mockReturnValue(() => {}),
+      onLockStateChanged: jest.fn().mockReturnValue(() => {}),
+      list: jest.fn().mockResolvedValue([]),
+    },
     task: {
       get: jest.fn(),
       onDeleted: jest.fn().mockReturnValue(() => {}),

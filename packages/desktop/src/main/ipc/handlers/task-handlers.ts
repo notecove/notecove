@@ -8,7 +8,6 @@
 import { migrateWithPlaintextConfirmation } from '../../storage/plaintext-move-confirmation';
 import { askPlaintextMoveConfirmation } from '../../storage/plaintext-move-dialog';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { dirname } from 'path';
 import type { HandlerContext } from './types';
 import type {
   EntityId,
