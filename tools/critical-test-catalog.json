@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "minimumEntries": 50,
+  "minimumEntries": 451,
   "description": "Registry of critical test descriptions that must exist and not be skipped. CI fails if any listed test is missing or .skip'd. Rename tolerance is intentional: renaming a protected test requires updating this catalog (code review surface).",
   "entries": [
     {
@@ -459,6 +459,260 @@
         "orders by timestamp, not by profile id prefix",
         "compares timestamps numerically, not as strings",
         "does not skip when a timestamp cannot be parsed"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/encrypted-sd-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "two instances attach the same encrypted SD and see each other edits",
+        "a wrong passphrase attaches nothing and leaves the SD usable for the right one",
+        "edits flow both ways and torn files heal; disk stays ciphertext",
+        "attaching before the keys arrive reports not-synced, then succeeds after sync"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/encrypted-sd-conversion.spec.ts",
+      "type": "jest",
+      "tests": [
+        "new encrypted SD is ciphertext on disk and decrypts to a different directory",
+        "plaintext SD is encrypted to another location; a second profile sees edits both ways"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/encrypted-sd-lifecycle.spec.ts",
+      "type": "jest",
+      "tests": [
+        "password-mode attach is prompted to unlock, then decrypts",
+        "note moves encrypted → plaintext → encrypted, verified from another profile",
+        "unlock modes, manual lock, and auto-lock after idle",
+        "enabling encryption warns about the local database and needs the recovery key saved",
+        "second instance on an SD encrypted elsewhere sees it frozen with a banner"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/nce1.test.ts",
+      "type": "jest",
+      "tests": [
+        "is HEADER_BYTES long and round-trips",
+        "starts with the NCE1 magic",
+        "draws a fresh salt for every file",
+        "rejects a wrong magic",
+        "rejects an unknown version",
+        "rejects a short header",
+        "rejects a keyId that is not 16 bytes",
+        "differs per salt and per content key",
+        "is deterministic for the same inputs and 32 bytes",
+        "adds FRAME_OVERHEAD_BYTES to the plaintext length",
+        "uses a different nonce for each frame, even with equal plaintext",
+        "does not contain the plaintext",
+        "refuses a frame larger than MAX_FRAME_PLAINTEXT_BYTES",
+        "reports logical offsets, logical size and no torn tail",
+        "works on a header-only file",
+        "reports a torn final frame and where valid data ends",
+        "treats a stub shorter than a length prefix as torn",
+        "throws on an impossible frame length",
+        "round-trips a log",
+        "drops an incomplete final frame and reports it",
+        "throws on tamper in a non-final frame",
+        "throws on a complete but corrupt final frame by default",
+        "can tolerate a corrupt final frame when the key is already verified",
+        "rejects the wrong key rather than returning an empty file",
+        "rejects a header whose keyId was altered",
+        "rejects frames moved to another file with a different salt",
+        "splits into BLOB_FRAME_BYTES frames",
+        "encodes an empty blob as header only",
+        "reads a range spanning frames identically to slicing the plaintext",
+        "only decrypts the frames the range overlaps",
+        "clamps a range past the end and returns empty for an empty range",
+        "a cut at any byte keeps exactly the complete frames, with stable logical offsets",
+        "crash, drop own torn tail, append more: every complete frame is readable exactly once",
+        "never repeats a (fileKey, nonce) pair across rewrites of the same path",
+        "range reads equal slicing the plaintext for random ranges"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/encrypting-fs-adapter.test.ts",
+      "type": "jest",
+      "tests": [
+        "resolves paths under a registered root, respecting path boundaries",
+        "prefers the longest matching root",
+        "lock() zeroes the held key, flips state and notifies listeners",
+        "unregister() makes the root unencrypted again",
+        "round-trips writeFile/readFile and stores only ciphertext",
+        "passes unencrypted roots straight through",
+        "writes an empty file as header only and reads it back empty",
+        "treats a zero-byte physical file as empty",
+        "appendFile builds a log of frames and readFile concatenates them",
+        "stat reports the logical (plaintext) size",
+        "exists/listFiles/mkdir/deleteFile work on names unchanged",
+        "does not expose seekWrite so callers fall back to rewriting",
+        "each write uses a fresh salt, so identical content gives different ciphertext",
+        "refuses legacy .yjson paths inside an encrypted SD",
+        "does not treat nested or look-alike names as allowlisted",
+        "works while the SD is locked",
+        "content operations throw SdLockedError",
+        "structural operations still work",
+        "lock drops decrypted data; re-unlock reads again",
+        "rejects a plaintext file inside an encrypted SD and never mixes it",
+        "rejects a file encrypted under a different key id",
+        "rejects the right key id with the wrong key material (non-final frame)",
+        "detects a flipped bit in a middle frame",
+        "reads ignore an incomplete final frame",
+        "appendFile cuts back an incomplete tail before appending",
+        "appendFile cuts back a complete final frame that fails authentication",
+        "a lone header with trailing garbage shorter than a frame is cut back on append",
+        "preserves decryptability across rename (snapshot .tmp -> final)",
+        "rename over an existing file replaces its cached content",
+        "refuses to rename between an encrypted SD and another root",
+        "a compressed (.zst) log written via writeFile is wrapped and round-trips bytes exactly",
+        "write new, then delete original, leaves only the encrypted copy",
+        "does not decrypt again when the file is unchanged",
+        "decrypts only the new frames after the file grows",
+        "append followed by stat does not rescan or decrypt the whole file",
+        "invalidates when the file shrinks",
+        "invalidates when the file is rewritten at the same path (different salt, larger size)",
+        "invalidates when a different file with a different salt appears (e.g. sync replaced it)",
+        "bounds memory with an LRU",
+        "stays appendable and readable when a single file exceeds maxCachedBytes",
+        "serialises concurrent appends to a warm file",
+        "writes a single header when two first-appends race on a new file",
+        "keeps cache accounting consistent across interleaved reads and appends",
+        "does not write a frame when the SD is locked while appending to a new file",
+        "does not cache plaintext or misread when locked mid-read",
+        "returns the requested plaintext range and the logical total size",
+        "reads only the physical frames overlapping the range",
+        "spans frame boundaries and clamps past the end",
+        "handles empty and exact-multiple files",
+        "falls back to a full decrypt for files that are not uniform blob frames",
+        "detects tampering in the frames it reads",
+        "throws SdLockedError when the SD is locked",
+        "passes through for plaintext paths"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-key-material.test.ts",
+      "type": "jest",
+      "tests": [
+        "writes KEYINFO, one passphrase slot and one recovery slot",
+        "never stores the content key, passphrase or recovery key in the clear",
+        "refuses to overwrite an existing KEYINFO",
+        "uses 26-character Crockford base32 ids, with paths inside the 256-character limit",
+        "round-trips keyId through the 16-byte NCE1 header form",
+        "unlocks with the passphrase",
+        "unlocks with the recovery key, ignoring case, spaces and dashes",
+        "reports wrong-secret for a wrong passphrase or recovery key",
+        "reports not-synced (retryable) when KEYINFO has not arrived",
+        "reports not-synced when KEYINFO is here but no slot is",
+        "treats slots for a different keyId as not yet available",
+        "skips a partially synced or garbage slot file and still unlocks via another",
+        "rejects a slot whose wrapped key was tampered with",
+        "binds a slot to its slotId: a renamed slot file does not unlock",
+        "binds a slot to its kind: relabelling a passphrase slot as recovery does not unlock",
+        "does not let a hostile slot force unbounded KDF work",
+        "a second passphrase slot unlocks alongside the first",
+        "rejects a content key of the wrong length",
+        "removes only the named slot",
+        "refuses to remove the last passphrase slot",
+        "refuses a request that would remove every passphrase slot, deleting nothing",
+        "never removes the recovery slot via removeSlot",
+        "treats an already-missing slot as success (idempotent)",
+        "two devices deleting the same slot is safe",
+        "the new passphrase works, the old one does not, and recovery is untouched",
+        "writes the new slot before deleting the old one",
+        "succeeds when the old slot was already removed elsewhere",
+        "refuses to use a recovery slot id as the slot being replaced",
+        "concurrent changes on two devices leave two valid passphrase slots, never zero",
+        "the new recovery key works, the old one does not, and passphrase slots are untouched"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-transcoder.test.ts",
+      "type": "jest",
+      "tests": [
+        "encrypts a plain SD into a new directory with a new SD_ID",
+        "round-trips encrypt then decrypt byte-for-byte",
+        "does not copy SD_ID, SD_VERSION, MIGRATED_TO or keys/ from the source",
+        "is refused before anything is written, source untouched",
+        "a crash mid-copy leaves the target without SD_ID, and a rerun completes",
+        "unfreezes the source when the copy fails cleanly",
+        "refuses a source already migrated to a different target",
+        "refuses to overwrite a target that is already an SD",
+        "re-copies a file another instance appended to while copying",
+        "fails verification (and unfreezes) if the source never settles"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-plaintext-scan.test.ts",
+      "type": "jest",
+      "tests": [
+        "passes a clean encrypted SD and counts files",
+        "flags a non-NCE1 file",
+        "flags plaintext appended after a valid header",
+        "flags plaintext appended after a valid frame",
+        "accepts a torn final frame and reports it",
+        "accepts a header-only file and a file ending with a partial length field",
+        "tolerates a file that has only received the start of a valid header",
+        "flags a short file that is not the start of a valid header",
+        "flags a complete header with an unsupported version",
+        "flags known plaintext in an allowlisted file and in names",
+        "flags known plaintext in a non-NCE1 file as known-plaintext",
+        "flags symlinks and other non-regular entries",
+        "requires SD_VERSION 2 and keys/KEYINFO when encryption is expected",
+        "ignores .DS_Store and empty files",
+        "reads only headers and length fields from encrypted files",
+        "assertNoPlaintext resolves when clean and throws a readable report otherwise"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-freeze.test.ts",
+      "type": "jest",
+      "tests": [
+        "tracks frozen roots by prefix, not by registration",
+        "rejects every write kind with SdFrozenError",
+        "still reads",
+        "leaves other directories writable",
+        "keeps MIGRATED_TO writable so the freeze can be lifted",
+        "writes again after unfreeze"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/encrypted-storage-suites.test.ts",
+      "type": "jest",
+      "tests": [
+        "round-trips records across rotation with identical offsets",
+        "reports a size and offsets that do not depend on encryption",
+        "resumes reading from an offset after the file has grown",
+        "old protocol (no seekWrite): write, flip status byte, read back complete",
+        "new protocol: .tmp then rename, compressed bytes survive intact",
+        "ActivityLogger appends lines that read back whole",
+        "DeletionSync sees entries appended after its first poll (size-based skip works)",
+        "saves updates and reloads an identical Y.Doc from disk",
+        "rotates to .crdtlog.zst, deletes the original, and still loads everything",
+        "applies only new records when resuming from a vector clock",
+        "picks up another instance, skips unchanged polls, then sees new entries",
+        "saves, reads back, lists and deletes an image"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/node-crypto-provider.test.ts",
+      "type": "jest",
+      "tests": [
+        "round-trips",
+        "rejects a flipped ciphertext bit",
+        "rejects a flipped tag bit",
+        "rejects the wrong key",
+        "rejects the wrong nonce",
+        "rejects different aad",
+        "rejects input shorter than a tag",
+        "rejects bad key and nonce lengths",
+        "never leaks plaintext in the error message",
+        "derives different keys for different salts",
+        "returns the requested length",
+        "does not repeat",
+        "produces different output for a different passphrase",
+        "rejects a salt shorter than 8 bytes",
+        "uses production parameters no weaker than the OWASP minimum"
       ]
     }
   ]

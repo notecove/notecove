@@ -42,6 +42,7 @@ The catalog lists specific `it()` / `test()` descriptions (Jest) or `func testXx
 - All property-based tests (`packages/shared/src/storage/__tests__/property-based/`)
 - Core unit tests: `activity-sync.test.ts`, `deletion-sync.test.ts`, `activity-logger.test.ts`, `binary-format.test.ts`, `activity-sync-persistent.test.ts`, `crash-recovery.test.ts`
 - Core E2E sync specs: `note-sync.spec.ts`, `task-sync.spec.ts`, `cross-machine-sync-*.spec.ts`
+- Encryption at rest (added 2026-10-12): `packages/shared/src/crypto/__tests__/{nce1,encrypting-fs-adapter,sd-key-material,sd-transcoder,sd-plaintext-scan,sd-freeze}.test.ts` (format, tamper and wrong-key rejection, nonce uniqueness, torn-tail handling, slot rules, conversion and freeze, plaintext scanner) and the e2e specs `encrypted-sd-{sync,conversion,lifecycle}.spec.ts`. For these files every test is listed, not a sample. `SdKeyRegistry` is tested inside `encrypting-fs-adapter.test.ts`, so it is covered by that entry
 - iOS XCTest files: `SequenceVerificationTests.swift`, `CustomStateSyncTests.swift`, `FeatureParityIntegrationTests.swift`, `ProjectCRDTTests.swift`, `SmartFolderCRDTTests.swift`, `SDWriteRoutingTests.swift`
 
 **Rename tolerance is intentional.** If a protected test is renamed, this script fails CI, forcing an explicit catalog update. This is a code-review surface, not a nuisance.
@@ -69,7 +70,7 @@ Scans a protected set of directories and files for skip patterns. Reports file a
 
 **XCTest patterns detected:** `XCTSkip(`, `XCTSkipIf(`, `XCTSkipUnless(`
 
-**Protected scope:** Property-based tests and core unit tests (zero-tolerance). E2E specs and some iOS files are excluded from skip detection because they may have legitimate documented skips (known bugs with comments, conditional XCTSkip in test bodies). Those files are still covered by the catalog checker.
+**Protected scope:** Property-based tests and core unit tests (zero-tolerance). The encryption crypto unit tests and the three encrypted-SD e2e specs are also in scope. E2E specs and some iOS files are excluded from skip detection because they may have legitimate documented skips (known bugs with comments, conditional XCTSkip in test bodies). Those files are still covered by the catalog checker.
 
 **Adding a legitimate documented skip:**
 
@@ -86,12 +87,18 @@ If a test must be skipped due to a known bug:
 
 Per-file coverage floors for core sync modules. Set 3 points below the measured baseline to create a floor without failing on minor fluctuations.
 
-| File                 | Statements | Branches | Functions | Lines | Baseline Date |
-| -------------------- | ---------- | -------- | --------- | ----- | ------------- |
-| `activity-sync.ts`   | 73%        | 65%      | 76%       | 75%   | 2026-04-21    |
-| `deletion-sync.ts`   | 88%        | 78%      | 97%       | 91%   | 2026-04-21    |
-| `activity-logger.ts` | 94%        | 83%      | 97%       | 96%   | 2026-04-21    |
-| `binary-format.ts`   | 96%        | 89%      | 97%       | 96%   | 2026-04-21    |
+| File                              | Statements | Branches | Functions | Lines | Baseline Date |
+| --------------------------------- | ---------- | -------- | --------- | ----- | ------------- |
+| `activity-sync.ts`                | 73%        | 65%      | 76%       | 75%   | 2026-04-21    |
+| `deletion-sync.ts`                | 88%        | 78%      | 97%       | 91%   | 2026-04-21    |
+| `activity-logger.ts`              | 94%        | 83%      | 97%       | 96%   | 2026-04-21    |
+| `binary-format.ts`                | 96%        | 89%      | 97%       | 96%   | 2026-04-21    |
+| `crypto/nce1.ts`                  | 96%        | 92%      | 96%       | 96%   | 2026-10-12    |
+| `crypto/encrypting-fs-adapter.ts` | 89%        | 78%      | 96%       | 93%   | 2026-10-12    |
+| `crypto/sd-key-material.ts`       | 86%        | 73%      | 95%       | 94%   | 2026-10-12    |
+| `crypto/sd-key-registry.ts`       | 94%        | 78%      | 91%       | 96%   | 2026-10-12    |
+| `crypto/sd-plaintext-scan.ts`     | 96%        | 94%      | 96%       | 96%   | 2026-10-12    |
+| `crypto/sd-transcoder.ts`         | 94%        | 87%      | 96%       | 95%   | 2026-10-12    |
 
 Coverage thresholds are enforced when running `pnpm test:coverage` (the full CI coverage step). They are NOT enforced during the regular `pnpm test` run.
 

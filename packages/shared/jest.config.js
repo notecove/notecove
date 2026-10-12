@@ -71,6 +71,43 @@ export default {
       functions: 97,
       lines: 96,
     },
+    // Encryption at rest. Baselines measured 2026-10-12 (crypto tests only), ~3 points below.
+    './src/crypto/nce1.ts': {
+      statements: 96,
+      branches: 92,
+      functions: 96,
+      lines: 96,
+    },
+    './src/crypto/encrypting-fs-adapter.ts': {
+      statements: 89,
+      branches: 78,
+      functions: 96,
+      lines: 93,
+    },
+    './src/crypto/sd-key-material.ts': {
+      statements: 86,
+      branches: 73,
+      functions: 95,
+      lines: 94,
+    },
+    './src/crypto/sd-key-registry.ts': {
+      statements: 94,
+      branches: 78,
+      functions: 91,
+      lines: 96,
+    },
+    './src/crypto/sd-plaintext-scan.ts': {
+      statements: 96,
+      branches: 94,
+      functions: 96,
+      lines: 96,
+    },
+    './src/crypto/sd-transcoder.ts': {
+      statements: 94,
+      branches: 87,
+      functions: 96,
+      lines: 95,
+    },
   },
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],

@@ -55,6 +55,18 @@ const PROTECTED_PATHS = [
   'packages/desktop/e2e/cross-machine-sync-instances.spec.ts',
   'packages/desktop/e2e/cross-machine-sync-note-move.spec.ts',
   'packages/desktop/e2e/cross-machine-sync-move-conflict.spec.ts',
+  // Encryption at rest: crypto layer unit tests and encrypted-SD e2e scenarios, zero-tolerance
+  'packages/shared/src/crypto/__tests__/nce1.test.ts',
+  'packages/shared/src/crypto/__tests__/encrypting-fs-adapter.test.ts',
+  'packages/shared/src/crypto/__tests__/sd-key-material.test.ts',
+  'packages/shared/src/crypto/__tests__/sd-transcoder.test.ts',
+  'packages/shared/src/crypto/__tests__/sd-plaintext-scan.test.ts',
+  'packages/shared/src/crypto/__tests__/sd-freeze.test.ts',
+  'packages/shared/src/crypto/__tests__/encrypted-storage-suites.test.ts',
+  'packages/shared/src/crypto/__tests__/node-crypto-provider.test.ts',
+  'packages/desktop/e2e/encrypted-sd-sync.spec.ts',
+  'packages/desktop/e2e/encrypted-sd-conversion.spec.ts',
+  'packages/desktop/e2e/encrypted-sd-lifecycle.spec.ts',
   // iOS XCTest files without conditional XCTSkip
   // note-sync.spec.ts, task-sync.spec.ts: have known-bug test.skip (cross-instance restore bug)
   // ProjectCRDTTests.swift: has conditional XCTSkip in test bodies
