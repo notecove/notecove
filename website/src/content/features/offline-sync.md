@@ -218,7 +218,7 @@ Even with sync, maintain backups:
 
 Protect your synced data:
 
-1. **Encryption**: Use cloud provider's encryption features
+1. **Encryption**: Use [encrypted storage spaces](/docs/features/encrypted-storage) so the provider only sees ciphertext
 2. **2FA**: Enable two-factor auth on cloud account
 3. **Local encryption**: Use FileVault (Mac) or BitLocker (Windows)
 4. **Access control**: Don't share sync folder publicly
