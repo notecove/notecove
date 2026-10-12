@@ -5,12 +5,13 @@
  * Phase 4: Kanban (Desktop)
  */
 
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { countMatchingCriteria, getFolderPathForNote } from '@notecove/shared';
 import type { FolderInfo } from '@notecove/shared';
 import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from './KanbanColumn';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 import { useNoteTags } from '../../hooks/useNoteTags';
 import type { TaskCache, TaskFieldVisibilityConfig } from '../../types/electron';
 
@@ -324,6 +325,31 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
   };
 
+  // Keyboard alternative to dragging a card between columns (WCAG 2.5.7). State-based boards only:
+  // custom boards ban cross-column moves.
+  const [announcement, setAnnouncement] = useState('');
+  const pendingFocusTaskId = useRef<string | null>(null);
+  const sortedColumns = board.columns.slice().sort((a, b) => a.order - b.order);
+  const handleKeyboardMove = (taskId: string, fromColumnId: string, direction: -1 | 1) => {
+    const from = sortedColumns.findIndex((c) => c.id === fromColumnId);
+    const target = sortedColumns[from + direction];
+    if (from < 0 || !target?.stateId) return;
+    const task = (tasksByColumn[fromColumnId] ?? []).find((t) => t.taskId === taskId);
+    pendingFocusTaskId.current = taskId;
+    setAnnouncement(`Moved ${task?.title ?? 'task'} to ${target.name}`);
+    void handleTaskDrop(taskId, target.id, target.stateId);
+  };
+  // The card remounts in its new column; give it focus back so keyboard users can keep moving it
+  useEffect(() => {
+    const id = pendingFocusTaskId.current;
+    if (!id) return;
+    const card = document.querySelector<HTMLElement>(`[data-testid="task-card-${id}"]`);
+    if (card) {
+      card.focus();
+      pendingFocusTaskId.current = null;
+    }
+  }, [tasksByColumn]);
+
   // Handle task reordering within a column
   const handleTaskReorder = async (taskId: string, columnId: string, targetIndex: number) => {
     if (!onTaskPositionChange || reorderInProgress.current) return;
@@ -415,30 +441,31 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         alignItems: 'stretch',
       }}
     >
-      {board.columns
-        .slice()
-        .sort((a, b) => a.order - b.order)
-        .map((column) => (
-          <KanbanColumn
-            key={column.id}
-            column={column}
-            tasks={tasksByColumn[column.id] ?? []}
-            selectedTaskId={selectedTaskId ?? null}
-            isCustomBoard={board.boardType === 'custom'}
-            onTaskClick={onTaskClick}
-            onTaskDrop={(taskId, columnId, stateId) =>
-              void handleTaskDrop(taskId, columnId, stateId)
-            }
-            {...(onTaskDoubleClick && { onTaskDoubleClick })}
-            {...(onTaskContextMenu && { onTaskContextMenu })}
-            {...(selectedTaskIds && { selectedTaskIds })}
-            {...(fieldVisibility && { fieldVisibility })}
-            {...(onTaskPositionChange && {
-              onTaskReorder: (taskId, columnId, targetIndex) =>
-                void handleTaskReorder(taskId, columnId, targetIndex),
-            })}
-          />
-        ))}
+      <LiveAnnouncement message={announcement} />
+      {sortedColumns.map((column) => (
+        <KanbanColumn
+          key={column.id}
+          column={column}
+          tasks={tasksByColumn[column.id] ?? []}
+          selectedTaskId={selectedTaskId ?? null}
+          isCustomBoard={board.boardType === 'custom'}
+          onTaskClick={onTaskClick}
+          onTaskDrop={(taskId, columnId, stateId) => void handleTaskDrop(taskId, columnId, stateId)}
+          {...(board.boardType !== 'custom' && {
+            onTaskKeyboardMove: (taskId: string, direction: -1 | 1) => {
+              handleKeyboardMove(taskId, column.id, direction);
+            },
+          })}
+          {...(onTaskDoubleClick && { onTaskDoubleClick })}
+          {...(onTaskContextMenu && { onTaskContextMenu })}
+          {...(selectedTaskIds && { selectedTaskIds })}
+          {...(fieldVisibility && { fieldVisibility })}
+          {...(onTaskPositionChange && {
+            onTaskReorder: (taskId, columnId, targetIndex) =>
+              void handleTaskReorder(taskId, columnId, targetIndex),
+          })}
+        />
+      ))}
     </Box>
   );
 };

@@ -63,6 +63,8 @@ interface CommentTextFieldProps {
   onChange: (value: string) => void;
   onEscape?: () => void;
   placeholder?: string;
+  /** Accessible name; a placeholder is not a name (WCAG 4.1.2). Defaults to "Comment". */
+  ariaLabel?: string;
   autoFocus?: boolean;
   disabled?: boolean;
   minRows?: number;
@@ -83,6 +85,7 @@ export function CommentTextField({
   onChange,
   onEscape,
   placeholder,
+  ariaLabel = 'Comment',
   autoFocus = false,
   disabled = false,
   minRows = 2,
@@ -506,6 +509,7 @@ export function CommentTextField({
         contentEditable={disabled ? undefined : true}
         suppressContentEditableWarning
         role="textbox"
+        aria-label={ariaLabel}
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled || undefined}
         aria-multiline="true"

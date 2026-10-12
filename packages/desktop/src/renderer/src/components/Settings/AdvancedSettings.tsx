@@ -244,7 +244,7 @@ export const AdvancedSettings: React.FC = () => {
     <Box>
       <Stack spacing={3}>
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="h6" gutterBottom>
+          <Typography variant="h6" component="h3" gutterBottom>
             Activity Log Retention
           </Typography>
           <Typography
@@ -285,7 +285,7 @@ export const AdvancedSettings: React.FC = () => {
         </Paper>
 
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="h6" gutterBottom>
+          <Typography variant="h6" component="h3" gutterBottom>
             Semantic Search
           </Typography>
           <Typography
@@ -324,7 +324,7 @@ export const AdvancedSettings: React.FC = () => {
         </Typography>
 
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="h6" gutterBottom>
+          <Typography variant="h6" component="h3" gutterBottom>
             Polling Rate
           </Typography>
 
@@ -360,7 +360,7 @@ export const AdvancedSettings: React.FC = () => {
         </Paper>
 
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="h6" gutterBottom>
+          <Typography variant="h6" component="h3" gutterBottom>
             Timing
           </Typography>
 
@@ -416,7 +416,7 @@ export const AdvancedSettings: React.FC = () => {
         </Paper>
 
         <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="h6" gutterBottom>
+          <Typography variant="h6" component="h3" gutterBottom>
             Advanced
           </Typography>
 

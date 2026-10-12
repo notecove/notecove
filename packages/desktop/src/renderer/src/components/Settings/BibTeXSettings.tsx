@@ -187,7 +187,7 @@ export const BibTeXSettings: React.FC<BibTeXSettingsProps> = ({ onOpenReferenceL
 
   return (
     <Box>
-      <Typography variant="h6" gutterBottom>
+      <Typography variant="h6" component="h3" gutterBottom>
         BibTeX Integration
       </Typography>
       <Typography

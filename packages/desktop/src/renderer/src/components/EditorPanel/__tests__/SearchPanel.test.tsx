@@ -2,7 +2,7 @@
  * SearchPanel Tests
  */
 
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import type { Editor } from '@tiptap/react';
 import { SearchPanel } from '../SearchPanel';
@@ -61,6 +61,38 @@ describe('SearchPanel', () => {
       // Must NOT call setSearchTerm when the editor is already destroyed —
       // doing so would throw because commandManager is null after editor.destroy().
       expect(editor.commands.setSearchTerm).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('screen reader announcements (WCAG 4.1.3)', () => {
+    const renderWith = (results: unknown[], resultIndex: number, searchTerm: string) =>
+      render(
+        <SearchPanel
+          editor={createMockEditor({ storage: { searchAndReplace: { results, resultIndex } } })}
+          onClose={jest.fn()}
+          searchTerm={searchTerm}
+          onSearchTermChange={jest.fn()}
+        />
+      );
+
+    it('announces the current match and total', () => {
+      renderWith([{}, {}, {}], 1, 'a');
+      expect(screen.getByRole('status')).toHaveTextContent('Match 2 of 3');
+    });
+
+    it('announces when there are no matches', () => {
+      renderWith([], 0, 'zzz');
+      expect(screen.getByRole('status')).toHaveTextContent('No matches');
+    });
+
+    it('keeps the live region mounted but empty without a search term', () => {
+      renderWith([], 0, '');
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('hides the visual 1/3 counter from assistive tech to avoid double speech', () => {
+      renderWith([{}, {}, {}], 0, 'a');
+      expect(screen.getByText('1/3')).toHaveAttribute('aria-hidden', 'true');
     });
   });
 });

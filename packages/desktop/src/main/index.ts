@@ -2,6 +2,7 @@
  * Electron Main Process
  */
 
+import { setZoomStore } from './zoom-persistence';
 import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
@@ -878,6 +879,17 @@ void app.whenReady().then(async () => {
 
     // Initialize database (with profile ID if selected)
     database = await initializeDatabase(selectedProfileId ?? undefined);
+    {
+      const zoomDb = database;
+      setZoomStore({
+        get: async () => {
+          const raw = await zoomDb.getState(AppStateKey.ZoomFactor);
+          const parsed = raw === null ? Number.NaN : Number(raw);
+          return Number.isFinite(parsed) ? parsed : null;
+        },
+        set: (factor) => zoomDb.setState(AppStateKey.ZoomFactor, String(factor)),
+      });
+    }
     startupTracker.addMark('db-opened');
 
     startupTracker.advance('profile');

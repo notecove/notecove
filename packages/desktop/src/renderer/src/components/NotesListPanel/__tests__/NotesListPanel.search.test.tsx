@@ -721,4 +721,62 @@ describe('NotesListPanel - Search', () => {
       unmount();
     });
   });
+
+  describe('screen reader announcements (WCAG 4.1.3)', () => {
+    const makeNote = (id: string, title: string) => ({
+      type: 'note' as const,
+      noteId: id,
+      title,
+      sdId: 'default',
+      folderId: 'folder-1',
+      modified: Date.now(),
+      contentPreview: `${title} preview`,
+      snippet: `${title} snippet`,
+    });
+
+    const search = async (found: ReturnType<typeof makeNote>[]) => {
+      jest.useRealTimers();
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue(found);
+      const view = render(<NotesListPanel {...defaultProps} selectedFolderId="all-notes" />, {
+        wrapper: TestWrapper,
+      });
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search notes...')).toBeInTheDocument();
+      });
+      fireEvent.change(screen.getByPlaceholderText('Search notes...'), {
+        target: { value: 'matching' },
+      });
+      return view;
+    };
+
+    it('announces the number of search results', async () => {
+      const { unmount } = await search([makeNote('n1', 'Alpha'), makeNote('n2', 'Beta')]);
+      await waitFor(() => {
+        expect(screen.getByTestId('notes-list-announcement')).toHaveTextContent('2 results');
+      });
+      unmount();
+    });
+
+    it('announces when a search finds nothing', async () => {
+      const { unmount } = await search([]);
+      await waitFor(() => {
+        expect(screen.getByTestId('notes-list-announcement')).toHaveTextContent(/^No results$/);
+      });
+      unmount();
+    });
+
+    it('announces nothing when not searching', async () => {
+      jest.useRealTimers();
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('notes-list-announcement')).toBeEmptyDOMElement();
+      });
+      unmount();
+    });
+  });
 });

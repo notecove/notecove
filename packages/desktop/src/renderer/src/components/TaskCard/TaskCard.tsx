@@ -59,6 +59,9 @@ interface TaskCardProps {
   onClick?: (event: React.MouseEvent) => void;
   onDoubleClick?: () => void;
   onContextMenu?: (event: React.MouseEvent) => void;
+  /** Make the card a keyboard-focusable button (used where the card is the only way to open it) */
+  focusable?: boolean;
+  onKeyDown?: (event: React.KeyboardEvent) => void;
   /** Which fields to show. Defaults to all visible. */
   fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
@@ -89,6 +92,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onClick,
   onDoubleClick,
   onContextMenu,
+  focusable = false,
+  onKeyDown,
   fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
 }) => {
   const slug = task.slug;
@@ -98,6 +103,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
+      {...(focusable && {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': `${task.slug.short} ${task.title}, ${task.stateName}`,
+        'aria-pressed': selected ?? false,
+        onKeyDown,
+      })}
       data-testid={`task-card-${task.id}`}
       data-selected={selected ? 'true' : 'false'}
       sx={{
@@ -109,6 +121,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         backgroundColor: selected ? 'action.selected' : 'background.paper',
         cursor: 'pointer',
         transition: 'all 0.2s ease',
+        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
         // Reduce opacity for completed tasks
         opacity: task.isTerminal ? 0.6 : 1,
         '&:hover': {

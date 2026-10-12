@@ -9,10 +9,10 @@
  * - "Re-index All" button to trigger a full background re-index
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import { useState, useEffect, useCallback, type JSX } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   Button,
@@ -143,24 +143,30 @@ export function SemanticIndexStatusDialog({
   if (!open) return null;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle
-        sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}
-      >
-        <Typography variant="h6" component="span">
-          Semantic Index Status
-        </Typography>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-          {!statsLoading && (
-            <IconButton size="small" onClick={() => void loadStats()} aria-label="Refresh stats">
-              <RefreshIcon fontSize="small" />
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby="semantic-index-status-title"
+    >
+      <DialogHeader
+        titleId="semantic-index-status-title"
+        title="Semantic Index Status"
+        sx={{ pb: 1 }}
+        actions={
+          <>
+            {!statsLoading && (
+              <IconButton size="small" onClick={() => void loadStats()} aria-label="Refresh stats">
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            )}
+            <IconButton size="small" onClick={onClose} aria-label="Close">
+              <CloseIcon fontSize="small" />
             </IconButton>
-          )}
-          <IconButton size="small" onClick={onClose} aria-label="Close">
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </Box>
-      </DialogTitle>
+          </>
+        }
+      />
 
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {statsError && (

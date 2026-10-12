@@ -118,6 +118,37 @@ describe('AdvancedSearchDialog', () => {
     expect(screen.getByText('Results (2 items)')).toBeInTheDocument();
   });
 
+  describe('screen reader announcements (WCAG 4.1.3)', () => {
+    const runQuery = async (results: unknown[], count: number): Promise<void> => {
+      mockQueryDirect.mockResolvedValue(results);
+      mockCountDirect.mockResolvedValue(count);
+      render(<AdvancedSearchDialog {...defaultProps} />);
+      await act(async () => {
+        jest.advanceTimersByTime(600);
+      });
+    };
+
+    it('announces the result count', async () => {
+      await runQuery(
+        [
+          { item_type: 'note', id: 'n1', title: 'Alpha Note', sd_id: 'sd-1' },
+          { item_type: 'note', id: 'n2', title: 'Gamma Note', sd_id: 'sd-1' },
+        ],
+        2
+      );
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent('2 results');
+      });
+    });
+
+    it('announces when nothing matches', async () => {
+      await runQuery([], 0);
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent(/^No results$/);
+      });
+    });
+  });
+
   it('calls onSelectNote when clicking a note result', async () => {
     mockQueryDirect.mockResolvedValue([
       { item_type: 'note', id: 'n1', title: 'Click Me', sd_id: 'sd-1' },

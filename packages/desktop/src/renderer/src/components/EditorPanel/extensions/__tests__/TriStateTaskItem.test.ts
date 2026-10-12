@@ -573,4 +573,32 @@ describe('TriStateTaskItem Commands', () => {
   // because input rules only trigger on actual typing, not programmatic insertion.
   // See tests: "should NOT convert to task when [] is typed in middle of list item"
   //            "should NOT convert when [] appears after space mid-line"
+
+  describe('screen reader semantics (WCAG 4.1.2)', () => {
+    const checkboxFor = (state: string) => {
+      editor.commands.setContent(
+        `<ul><li data-type="taskItem" data-checked="${state}"><p>Buy milk</p></li></ul>`
+      );
+      return editor.view.dom.querySelector('.task-checkbox') as HTMLElement;
+    };
+
+    it.each([
+      ['unchecked', 'false', 'Task, not done'],
+      ['checked', 'true', 'Task, done'],
+      ['nope', 'mixed', "Task, won't do"],
+    ])('exposes %s as a checkbox with aria-checked=%s', (state, ariaChecked, label) => {
+      const box = checkboxFor(state);
+      expect(box.getAttribute('role')).toBe('checkbox');
+      expect(box.getAttribute('aria-checked')).toBe(ariaChecked);
+      expect(box.getAttribute('aria-label')).toBe(label);
+    });
+
+    it('updates aria-checked when the state changes', () => {
+      checkboxFor('unchecked');
+      editor.commands.setTextSelection(3);
+      editor.commands.setTaskItemState('checked');
+      const updated = editor.view.dom.querySelector('.task-checkbox') as HTMLElement;
+      expect(updated.getAttribute('aria-checked')).toBe('true');
+    });
+  });
 });

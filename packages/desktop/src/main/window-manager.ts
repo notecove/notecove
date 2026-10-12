@@ -7,6 +7,7 @@ import { app, BrowserWindow, dialog, screen } from 'electron';
 import { join } from 'path';
 import { is } from '@electron-toolkit/utils';
 import { loopRecorder } from './loop-recorder';
+import { attachZoomPersistence } from './zoom-persistence';
 
 /**
  * Check if app.getAppPath() returns dist-electron/main (vs package root or asar).
@@ -279,6 +280,7 @@ export function createWindow(
   }
 
   const newWindow = new BrowserWindow(windowOptions);
+  attachZoomPersistence(newWindow);
 
   // Capture renderer console output into the loop recorder
   newWindow.webContents.on('console-message', (_event, level, message, line, sourceId) => {

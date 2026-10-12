@@ -130,6 +130,48 @@ describe('QuickSearchDialog', () => {
     });
   });
 
+  describe('screen reader announcements (WCAG 4.1.3)', () => {
+    const search = async (): Promise<void> => {
+      render(<QuickSearchDialog {...defaultProps} />);
+      fireEvent.change(screen.getByPlaceholderText(/search notes and tasks/i), {
+        target: { value: 'test' },
+      });
+      act(() => {
+        jest.advanceTimersByTime(300);
+      });
+    };
+
+    it('announces the number of results', async () => {
+      mockSearchUnified.mockResolvedValue([mockNoteResult, mockTaskResult]);
+      await search();
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent('2 results');
+      });
+    });
+
+    it('announces a single result in the singular', async () => {
+      mockSearchUnified.mockResolvedValue([mockNoteResult]);
+      await search();
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent('1 result');
+      });
+      expect(screen.getByRole('status')).not.toHaveTextContent('1 results');
+    });
+
+    it('announces when there are no results', async () => {
+      mockSearchUnified.mockResolvedValue([]);
+      await search();
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toHaveTextContent('No results found');
+      });
+    });
+
+    it('announces nothing before the user has typed a query', () => {
+      render(<QuickSearchDialog {...defaultProps} />);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+  });
+
   it('should call onSelectNote when a note result is clicked', async () => {
     mockSearchUnified.mockResolvedValue([mockNoteResult]);
     render(<QuickSearchDialog {...defaultProps} />);

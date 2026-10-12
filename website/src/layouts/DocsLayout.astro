@@ -137,6 +137,18 @@ const sidebarSections = [
     }
   });
 
+  // Wide tables scroll inside their own focusable region instead of the whole page (WCAG 1.4.10, 2.1.1)
+  document.querySelectorAll<HTMLTableElement>('.prose table').forEach((table) => {
+    if (table.closest('.table-scroll')) return;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'table-scroll';
+    wrapper.tabIndex = 0;
+    wrapper.setAttribute('role', 'region');
+    wrapper.setAttribute('aria-label', table.querySelector('caption')?.textContent?.trim() || 'Table');
+    table.replaceWith(wrapper);
+    wrapper.appendChild(table);
+  });
+
   // GFM task-list checkboxes render without a label; name each by its list item text (WCAG 4.1.2)
   document.querySelectorAll<HTMLInputElement>('li.task-list-item > input[type="checkbox"]').forEach((box) => {
     const item = box.closest('li');

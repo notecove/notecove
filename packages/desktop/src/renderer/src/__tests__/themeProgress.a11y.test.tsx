@@ -5,7 +5,7 @@
 
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { ThemeProvider, CircularProgress, LinearProgress } from '@mui/material';
+import { ThemeProvider, CircularProgress, LinearProgress, Typography } from '@mui/material';
 import { createAppTheme } from '../theme';
 import { getPresetById } from '../themePresets';
 
@@ -26,5 +26,21 @@ describe('theme progress indicators', () => {
   it('lets a call site provide a more specific name', () => {
     renderThemed(<CircularProgress aria-label="Syncing" />);
     expect(screen.getByRole('progressbar', { name: 'Syncing' })).toBeInTheDocument();
+  });
+});
+
+describe('theme heading levels', () => {
+  it('renders variant h6 panel titles as level 2 headings, not level 6', () => {
+    renderThemed(<Typography variant="h6">Folders</Typography>);
+    expect(screen.getByRole('heading', { name: 'Folders', level: 2 })).toBeInTheDocument();
+  });
+
+  it('lets a call site choose another level explicitly', () => {
+    renderThemed(
+      <Typography variant="h6" component="h3">
+        Section
+      </Typography>
+    );
+    expect(screen.getByRole('heading', { name: 'Section', level: 3 })).toBeInTheDocument();
   });
 });

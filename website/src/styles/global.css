@@ -87,3 +87,33 @@
 .astro-code span[style*='#6A737D' i] {
   color: #959da5 !important;
 }
+
+/* Long paths, identifiers and headings must wrap instead of forcing sideways scroll at 320px or
+   under WCAG text-spacing overrides (WCAG 1.4.10 / 1.4.12). Code blocks keep scrolling in place. */
+h1,
+h2,
+h3,
+h4 {
+  overflow-wrap: anywhere;
+}
+:not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.table-scroll:focus-visible {
+  outline: 2px solid #1565c0;
+  outline-offset: 2px;
+}
+
+.prose pre {
+  max-width: 100%;
+}
+
+.prose li,
+.prose p {
+  overflow-wrap: anywhere;
+}

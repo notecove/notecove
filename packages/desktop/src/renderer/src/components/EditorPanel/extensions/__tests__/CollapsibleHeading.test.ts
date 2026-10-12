@@ -144,6 +144,17 @@ describe('CollapsibleHeading Extension', () => {
     });
   });
 
+  describe('screen reader semantics', () => {
+    it('hides the triangle glyph from assistive technology and reports expanded state', () => {
+      editor.commands.setContent('<h1>Title</h1><p>Body</p>');
+      const toggle = editor.view.dom.querySelector('.heading-collapse-toggle') as HTMLElement;
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      const glyph = toggle.querySelector('[aria-hidden="true"]');
+      expect(glyph?.textContent).toBe('▾');
+      expect(toggle.getAttribute('aria-label')).toBe('Toggle heading collapse');
+    });
+  });
+
   describe('NodeView and toggle', () => {
     it('should render heading with toggle button', () => {
       editor.commands.setContent('<h1>Test Heading</h1>');

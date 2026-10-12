@@ -86,6 +86,7 @@ export const AttachmentSettings: React.FC = () => {
     <Box>
       <Typography
         variant="h6"
+        component="h3"
         sx={{
           mb: 2,
         }}

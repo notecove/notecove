@@ -11,6 +11,7 @@
  * calling the appropriate onSelectNote / onSelectTask callback.
  */
 
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 import React, { useEffect, useState } from 'react';
 import {
   Popper,
@@ -143,11 +144,21 @@ export const CommentLinkAutocomplete: React.FC<CommentLinkAutocompleteProps> = (
       modifiers={[{ name: 'offset', options: { offset: [0, 4] } }]}
     >
       <Paper elevation={8} sx={{ minWidth: 260, maxWidth: 400 }}>
-        <List dense sx={{ py: 0.5 }}>
+        <LiveAnnouncement
+          message={`${String(items.length)} suggestion${items.length === 1 ? '' : 's'}. ${items[selectedIndex]?.title ?? ''} selected.`}
+        />
+        <List
+          dense
+          sx={{ py: 0.5 }}
+          role="listbox"
+          aria-label={isTask ? 'Task suggestions' : 'Note suggestions'}
+        >
           {isTask
             ? tasks.map((task, i) => (
                 <ListItemButton
                   key={task.id}
+                  role="option"
+                  aria-selected={i === selectedIndex}
                   selected={i === selectedIndex}
                   onClick={() => {
                     onSelectTask({ id: task.id, title: task.title });
@@ -170,6 +181,8 @@ export const CommentLinkAutocomplete: React.FC<CommentLinkAutocompleteProps> = (
             : notes.map((note, i) => (
                 <ListItemButton
                   key={note.id}
+                  role="option"
+                  aria-selected={i === selectedIndex}
                   selected={i === selectedIndex}
                   onClick={() => {
                     onSelectNote({ id: note.id, title: note.title });

@@ -215,6 +215,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
         }}
       >
         <ListItemButton
+          aria-expanded={!collapsed}
           onClick={handleToggle}
           sx={{
             py: 0.5,
@@ -236,6 +237,7 @@ export const SmartFolderPanel: React.FC<SmartFolderPanelProps> = ({
             primary="Smart Folders"
             slotProps={{
               primary: {
+                component: 'span',
                 variant: 'subtitle2',
                 sx: { fontWeight: 600 },
               },

@@ -9,10 +9,10 @@
  * In browser mode, some tabs are hidden as they require Electron features.
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   Button,
@@ -293,21 +293,19 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         },
       }}
     >
-      <DialogTitle id="settings-dialog-title">
-        Settings
-        <IconButton
-          aria-label="close"
-          onClick={handleClose}
-          sx={{
-            position: 'absolute',
-            right: 8,
-            top: 8,
-            color: (theme) => theme.palette.grey[500],
-          }}
-        >
-          <CloseIcon />
-        </IconButton>
-      </DialogTitle>
+      <DialogHeader
+        titleId="settings-dialog-title"
+        title="Settings"
+        actions={
+          <IconButton
+            aria-label="close"
+            onClick={handleClose}
+            sx={{ color: (theme) => theme.palette.grey[500] }}
+          >
+            <CloseIcon />
+          </IconButton>
+        }
+      />
       <DialogContent dividers>
         <Box
           ref={tabsContainerRef}

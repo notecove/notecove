@@ -2,7 +2,7 @@
  * KanbanColumn Component Tests
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -125,6 +125,67 @@ describe('KanbanColumn', () => {
     );
 
     expect(screen.getByText('No tasks')).toBeInTheDocument();
+  });
+
+  describe('accessibility (WCAG 1.3.1, 2.1.1, 2.5.7)', () => {
+    const twoTasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, taskId: MOCK_UUIDS.task1, title: 'First Task' }),
+      createMockTask({ id: MOCK_UUIDS.task2, taskId: MOCK_UUIDS.task2, title: 'Second Task' }),
+    ];
+
+    it('exposes the column as a named region with an h3 heading and a task list', () => {
+      render(
+        <DndWrapper>
+          <KanbanColumn {...defaultProps} tasks={twoTasks} />
+        </DndWrapper>
+      );
+      expect(screen.getByRole('region', { name: 'To Do' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 3, name: 'To Do' })).toBeInTheDocument();
+      const list = screen.getByRole('list', { name: 'To Do tasks' });
+      expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    });
+
+    it('makes each card a focusable button named by slug, title and state', () => {
+      render(
+        <DndWrapper>
+          <KanbanColumn {...defaultProps} tasks={twoTasks} />
+        </DndWrapper>
+      );
+      const card = screen.getByRole('button', { name: /First Task/ });
+      expect(card).toHaveAttribute('tabindex', '0');
+      expect(card).toHaveAccessibleName(/To Do/);
+    });
+
+    it('selects a card with Enter and Space', () => {
+      render(
+        <DndWrapper>
+          <KanbanColumn {...defaultProps} tasks={twoTasks} />
+        </DndWrapper>
+      );
+      const card = screen.getByRole('button', { name: /First Task/ });
+      fireEvent.keyDown(card, { key: 'Enter' });
+      fireEvent.keyDown(card, { key: ' ' });
+      expect(defaultProps.onTaskClick).toHaveBeenCalledTimes(2);
+      expect(defaultProps.onTaskClick.mock.calls[0][0]).toBe(MOCK_UUIDS.task1);
+    });
+
+    it('moves a card to the neighbouring column with Alt+Arrow (alternative to dragging)', () => {
+      const onTaskKeyboardMove = jest.fn();
+      render(
+        <DndWrapper>
+          <KanbanColumn
+            {...defaultProps}
+            tasks={twoTasks}
+            onTaskKeyboardMove={onTaskKeyboardMove}
+          />
+        </DndWrapper>
+      );
+      const card = screen.getByRole('button', { name: /First Task/ });
+      fireEvent.keyDown(card, { key: 'ArrowRight', altKey: true });
+      fireEvent.keyDown(card, { key: 'ArrowLeft', altKey: true });
+      expect(onTaskKeyboardMove).toHaveBeenNthCalledWith(1, MOCK_UUIDS.task1, 1);
+      expect(onTaskKeyboardMove).toHaveBeenNthCalledWith(2, MOCK_UUIDS.task1, -1);
+    });
   });
 
   it('renders task cards', () => {

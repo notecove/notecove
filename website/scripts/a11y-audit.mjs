@@ -99,10 +99,58 @@ for (const scheme of SCHEMES) {
   }
 }
 
+// Reflow (WCAG 1.4.10) and text spacing (WCAG 1.4.12). 320 and 640 CSS px are what a 1280px
+// window shows at 400% and 200% zoom.
+const REFLOW_WIDTHS = [320, 640];
+const TEXT_SPACING_CSS = `* { line-height: 1.5 !important; letter-spacing: 0.12em !important;
+  word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }`;
+const reflowContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const reflowPage = await reflowContext.newPage();
+for (const width of REFLOW_WIDTHS) {
+  await reflowPage.setViewportSize({ width, height: 800 });
+  for (const route of routes) {
+    for (const spacing of [false, true]) {
+      const label = `${route} [reflow ${width}px${spacing ? ', text-spacing' : ''}]`;
+      await reflowPage.goto(base + route, { waitUntil: 'load' });
+      if (spacing) await reflowPage.addStyleTag({ content: TEXT_SPACING_CSS });
+      await reflowPage.waitForTimeout(150);
+      const problems = await reflowPage.evaluate(() => {
+        const vw = document.documentElement.clientWidth;
+        const out = [];
+        if (document.documentElement.scrollWidth > vw + 1) {
+          out.push(`page scrolls sideways (${document.documentElement.scrollWidth}px > ${vw}px)`);
+        }
+        if (document.documentElement.scrollWidth > vw + 1) {
+          // name what sticks out, ignoring content that scrolls inside its own container
+          const scrollers = 'pre, table, .overflow-x-auto, [data-allow-hscroll]';
+          for (const el of document.body.querySelectorAll('*')) {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.right > vw + 1 && !el.closest(scrollers)) {
+              out.push(`wide: ${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)} right=${Math.round(r.right)}`);
+              if (out.length > 4) break;
+            }
+          }
+        }
+        for (const el of document.body.querySelectorAll('*')) {
+          if (el.closest('.sr-only')) continue;
+          const cs = getComputedStyle(el);
+          const clipsY = cs.overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 2;
+          if (clipsY && el.clientHeight > 0 && el.textContent.trim()) {
+            out.push(`text clipped in ${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)}`);
+          }
+        }
+        return out.slice(0, 5);
+      });
+      if (problems.length > 0) failures.push(`${label}\n  ${problems.join('\n  ')}`);
+    }
+  }
+}
+await reflowContext.close();
+
 await browser.close();
 server.close();
 
-console.log(`Scanned ${routes.length} pages x ${SCHEMES.length} schemes x ${VIEWPORTS.length} viewports`);
+console.log(`Scanned ${routes.length} pages x ${SCHEMES.length} schemes x ${VIEWPORTS.length} viewports, plus reflow/text-spacing at ${REFLOW_WIDTHS.join('/')}px`);
 if (failures.length > 0) {
   console.error(`\n${failures.length} violation group(s):\n\n${failures.join('\n\n')}`);
   process.exit(1);

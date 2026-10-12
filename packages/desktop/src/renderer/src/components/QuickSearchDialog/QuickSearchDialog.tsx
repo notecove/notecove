@@ -23,6 +23,7 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import type { UnifiedSearchResult } from '@notecove/shared';
 import type { RecentItem } from '../../utils/recentlyOpened';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 
 interface QuickSearchDialogProps {
   open: boolean;
@@ -50,6 +51,8 @@ export function QuickSearchDialog({
 }: QuickSearchDialogProps): JSX.Element | null {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<UnifiedSearchResult[]>([]);
+  // Spoken result count (WCAG 4.1.3); empty until a search has completed for the query
+  const [announcement, setAnnouncement] = useState('');
   const [recentlyModified, setRecentlyModified] = useState<UnifiedSearchResult[]>([]);
   const [resolvedRecent, setResolvedRecent] = useState<ResolvedRecentItem[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -117,6 +120,7 @@ export function QuickSearchDialog({
     if (open) {
       setQuery('');
       setResults([]);
+      setAnnouncement('');
       setSelectedIndex(-1);
       // Focus input after dialog renders
       setTimeout(() => inputRef.current?.focus(), 50);
@@ -134,6 +138,7 @@ export function QuickSearchDialog({
 
     if (!value.trim()) {
       setResults([]);
+      setAnnouncement('');
       return;
     }
 
@@ -142,6 +147,11 @@ export function QuickSearchDialog({
         try {
           const searchResults = await window.electronAPI.note.searchUnified(value, 20);
           setResults(searchResults);
+          setAnnouncement(
+            searchResults.length === 0
+              ? 'No results found'
+              : `${searchResults.length} ${searchResults.length === 1 ? 'result' : 'results'}`
+          );
         } catch (error) {
           console.error('[QuickSearch] Search failed:', error);
         }
@@ -310,6 +320,8 @@ export function QuickSearchDialog({
           }}
         />
       </Box>
+
+      <LiveAnnouncement message={announcement} />
 
       {items.length > 0 && (
         <List dense sx={{ py: 0, maxHeight: '50vh', overflow: 'auto' }}>

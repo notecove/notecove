@@ -2,7 +2,7 @@
  * KanbanBoard Component Tests
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -161,6 +161,46 @@ describe('KanbanBoard', () => {
     expect(screen.getByText('Done')).toBeInTheDocument();
   });
 
+  it('Alt+ArrowRight on a card changes its state to the next column and announces it', async () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, title: 'Move me', stateId: MOCK_UUIDS.state1 }),
+    ];
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+
+    fireEvent.keyDown(screen.getByRole('button', { name: /Move me/ }), {
+      key: 'ArrowRight',
+      altKey: true,
+    });
+
+    expect(defaultProps.onTaskStateChange).toHaveBeenCalledWith(
+      MOCK_UUIDS.task1,
+      MOCK_UUIDS.state2
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Moved Move me to Doing');
+    });
+  });
+
+  it('Alt+ArrowLeft in the first column does nothing', () => {
+    const tasks = [
+      createMockTask({ id: MOCK_UUIDS.task1, title: 'Stay put', stateId: MOCK_UUIDS.state1 }),
+    ];
+    render(
+      <DndWrapper>
+        <KanbanBoard {...defaultProps} tasks={tasks} />
+      </DndWrapper>
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: /Stay put/ }), {
+      key: 'ArrowLeft',
+      altKey: true,
+    });
+    expect(defaultProps.onTaskStateChange).not.toHaveBeenCalled();
+  });
+
   it('renders empty state message when no columns', () => {
     const board = createMockBoard({ columns: [] });
     render(
@@ -312,8 +352,8 @@ describe('KanbanBoard', () => {
       </DndWrapper>
     );
 
-    const columnHeaders = screen.getAllByRole('heading', { level: 6 });
-    // Should be sorted by order: To Do, Doing, Done (using subtitle2 which is h6)
+    const columnHeaders = screen.getAllByRole('heading', { level: 3 });
+    // Should be sorted by order: To Do, Doing, Done (h3 column headings)
     const columnTexts = columnHeaders.map((h) => h.textContent);
     expect(columnTexts).toEqual(['To Do', 'Doing', 'Done']);
   });

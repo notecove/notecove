@@ -10,9 +10,9 @@
  * can be expanded by dragging the resize handle.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
-import { Box, useTheme } from '@mui/material';
+import { Box, Tab, Tabs, useMediaQuery, useTheme } from '@mui/material';
 
 interface ThreePanelLayoutProps {
   leftPanel: React.ReactNode;
@@ -24,7 +24,14 @@ interface ThreePanelLayoutProps {
   leftPaneCollapsed?: boolean;
   /** Whether the middle pane should be collapsed */
   middlePaneCollapsed?: boolean;
+  /** At narrow widths, a change in this value brings the editor back to the front */
+  editorSignal?: unknown;
 }
+
+/** Below this CSS width (400% zoom on a 1280px window is 320px) panes stack instead of tiling */
+const NARROW_QUERY = '(max-width:799.95px)';
+
+type NarrowPane = 'left' | 'middle' | 'right';
 
 export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
   leftPanel,
@@ -34,8 +41,15 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
   initialSizes,
   leftPaneCollapsed = false,
   middlePaneCollapsed = false,
+  editorSignal,
 }) => {
   const theme = useTheme();
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const [narrowPane, setNarrowPane] = useState<NarrowPane>('right');
+
+  useEffect(() => {
+    setNarrowPane('right');
+  }, [editorSignal]);
   const leftPanelRef = usePanelRef();
   const middlePanelRef = usePanelRef();
 
@@ -77,6 +91,53 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
       panel.expand();
     }
   }, [middlePaneCollapsed]);
+
+  if (narrow) {
+    const paneSx = (pane: NarrowPane, background: string) => ({
+      flex: 1,
+      minHeight: 0,
+      overflow: 'auto',
+      display: narrowPane === pane ? 'block' : 'none',
+      backgroundColor: background,
+    });
+    return (
+      <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <Tabs
+          value={narrowPane}
+          onChange={(_e, value: NarrowPane) => {
+            setNarrowPane(value);
+          }}
+          aria-label="Panes"
+          variant="fullWidth"
+          sx={{
+            flex: '0 0 auto',
+            minHeight: 40,
+            borderBottom: `1px solid ${theme.palette.divider}`,
+          }}
+        >
+          <Tab value="left" label="Folders" sx={{ minHeight: 40, minWidth: 0 }} />
+          <Tab value="middle" label="Notes" sx={{ minHeight: 40, minWidth: 0 }} />
+          <Tab value="right" label="Editor" sx={{ minHeight: 40, minWidth: 0 }} />
+        </Tabs>
+        <Box
+          component="nav"
+          aria-label="Primary navigation"
+          sx={paneSx('left', theme.palette.background.default)}
+        >
+          {leftPanel}
+        </Box>
+        <Box sx={paneSx('middle', theme.palette.background.paper)}>{middlePanel}</Box>
+        <Box
+          component="main"
+          id="main-editor"
+          aria-label="Main editor"
+          sx={paneSx('right', theme.palette.background.paper)}
+        >
+          {rightPanel}
+        </Box>
+      </Box>
+    );
+  }
 
   return (
     <Box

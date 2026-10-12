@@ -280,6 +280,21 @@ export const TriStateTaskItem = Node.create<TriStateTaskItemOptions>({
           checkbox.textContent = '✗';
           checkbox.classList.add('task-checkbox-nope');
         }
+
+        // Screen readers get a real checkbox with state, not a "✓" glyph (WCAG 4.1.2)
+        checkbox.setAttribute('role', 'checkbox');
+        checkbox.setAttribute(
+          'aria-checked',
+          state === 'checked' ? 'true' : state === 'nope' ? 'mixed' : 'false'
+        );
+        checkbox.setAttribute(
+          'aria-label',
+          state === 'checked'
+            ? 'Task, done'
+            : state === 'nope'
+              ? "Task, won't do"
+              : 'Task, not done'
+        );
       };
 
       // Click handler for cycling through states

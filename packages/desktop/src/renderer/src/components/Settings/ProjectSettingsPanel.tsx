@@ -189,7 +189,7 @@ export const ProjectSettingsPanel: React.FC<ProjectSettingsPanelProps> = ({
         <IconButton onClick={onClose} sx={{ mr: 1 }} aria-label="Back">
           <ArrowBackIcon />
         </IconButton>
-        <Typography variant="h6" sx={{ flexGrow: 1 }}>
+        <Typography variant="h6" component="h3" sx={{ flexGrow: 1 }}>
           {project.name} Settings
         </Typography>
         <Typography

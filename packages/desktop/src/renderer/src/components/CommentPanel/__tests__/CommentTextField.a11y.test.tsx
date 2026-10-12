@@ -61,3 +61,15 @@ describe('CommentTextField - keyboard reachability (WCAG 2.1.1)', () => {
     expect(screen.getByRole('textbox')).toHaveAttribute('aria-disabled', 'true');
   });
 });
+
+describe('CommentTextField - accessible name (WCAG 4.1.2)', () => {
+  it('uses the supplied label as the textbox name', () => {
+    renderWithTheme(<CommentTextField value="" onChange={jest.fn()} ariaLabel="Reply" />);
+    expect(screen.getByRole('textbox', { name: 'Reply' })).toBeInTheDocument();
+  });
+
+  it('is never unnamed: falls back to "Comment"', () => {
+    renderWithTheme(<CommentTextField value="" onChange={jest.fn()} placeholder="Write..." />);
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toBeInTheDocument();
+  });
+});

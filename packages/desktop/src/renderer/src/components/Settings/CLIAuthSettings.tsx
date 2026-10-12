@@ -269,7 +269,7 @@ export function CLIAuthSettings(): React.ReactElement {
 
   return (
     <Box>
-      <Typography variant="h6" gutterBottom>
+      <Typography variant="h6" component="h3" gutterBottom>
         CLI Authorization Keys
       </Typography>
 

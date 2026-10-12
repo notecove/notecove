@@ -159,6 +159,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
     <Box>
       <Typography
         variant="h6"
+        component="h3"
         sx={{
           mb: 2,
         }}

@@ -1174,6 +1174,7 @@ function App(): React.ReactElement | null {
                                     onLayoutChange={handleLayoutChange}
                                     initialSizes={initialPanelSizes}
                                     leftPaneCollapsed={leftPaneCollapsed}
+                                    editorSignal={selectedNoteId ?? selectedTaskId}
                                     middlePaneCollapsed={middlePaneCollapsed}
                                   />
                                 </Box>

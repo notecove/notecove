@@ -455,7 +455,9 @@ export const StorageDirectorySettings: React.FC = () => {
           mb: 2,
         }}
       >
-        <Typography variant="h6">Storage Spaces</Typography>
+        <Typography variant="h6" component="h3">
+          Storage Spaces
+        </Typography>
         <Button
           variant="contained"
           startIcon={<AddIcon />}

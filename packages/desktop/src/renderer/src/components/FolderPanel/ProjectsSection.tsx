@@ -239,6 +239,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         }}
       >
         <ListItemButton
+          aria-expanded={!collapsed}
           onClick={handleToggle}
           sx={{
             py: 0.5,
@@ -260,6 +261,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             primary="Projects"
             slotProps={{
               primary: {
+                component: 'span',
                 variant: 'subtitle2',
                 sx: { fontWeight: 600 },
               },

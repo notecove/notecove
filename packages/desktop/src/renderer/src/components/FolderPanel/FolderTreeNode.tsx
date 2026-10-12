@@ -125,6 +125,8 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
   // Get the SD ID for this node (for task drop validation)
   const nodeSdId = nodeData.sdId ?? activeSdId ?? '';
 
+  const canToggle = (node.droppable ?? isSDNode) && !noExpand && hasChildren;
+
   const nodeContent = (
     <ListItemButton
       dense
@@ -132,6 +134,19 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
       data-active-sd={belongsToActiveSD ? 'true' : undefined}
       aria-label={node.text}
       aria-current={isSelected ? 'true' : undefined}
+      aria-expanded={canToggle ? isExpanded : undefined}
+      onKeyDown={(e) => {
+        if (!canToggle || e.target !== e.currentTarget) return;
+        if (e.key === 'ArrowRight' && !isExpanded) {
+          e.preventDefault();
+          onToggle();
+          onToggleExpand(node.id, true);
+        } else if (e.key === 'ArrowLeft' && isExpanded) {
+          e.preventDefault();
+          onToggle();
+          onToggleExpand(node.id, false);
+        }
+      }}
       sx={{
         pl: depth * 2,
         py: 0,
@@ -171,9 +186,10 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
       }}
     >
       {/* Expand/collapse chevron */}
-      {(node.droppable ?? isSDNode) && !noExpand && hasChildren && (
+      {canToggle && (
         <Box
           component="span"
+          aria-hidden="true"
           onClick={(e) => {
             e.stopPropagation();
             onToggle();

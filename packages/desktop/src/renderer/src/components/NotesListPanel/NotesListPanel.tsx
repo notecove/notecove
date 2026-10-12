@@ -65,6 +65,7 @@ import {
 } from './hooks';
 import type { IntermixedEntry } from './hooks';
 import { useNoteTags } from '../../hooks/useNoteTags';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 
 interface NotesListPanelProps {
   selectedNoteId: string | null;
@@ -1466,6 +1467,17 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         </Box>
       )}
 
+      <LiveAnnouncement
+        data-testid="notes-list-announcement"
+        message={
+          !isSearching || loading || tasksLoading
+            ? ''
+            : filteredNotes.length + filteredTasks.length === 0
+              ? 'No results'
+              : `${filteredNotes.length + filteredTasks.length} ${filteredNotes.length + filteredTasks.length === 1 ? 'result' : 'results'}`
+        }
+      />
+
       {/* Notes and Tasks List or Status */}
       <Box ref={listContainerRef} sx={{ flexGrow: 1, overflow: 'auto' }} data-testid="notes-list">
         {virtualEntries.length === 0 ? (
@@ -1523,7 +1535,19 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
                   key={vItem.key}
                   role="presentation"
                   data-index={vItem.index}
-                  ref={virtualizer.measureElement}
+                  ref={(el) => {
+                    virtualizer.measureElement(el);
+                    // Only the visible window is in the DOM, so tell assistive tech the real list
+                    // size and position (WCAG 1.3.1). Rows render their own listitem element.
+                    el?.querySelector<HTMLElement>('li, [role="listitem"]')?.setAttribute(
+                      'aria-setsize',
+                      String(virtualEntries.length)
+                    );
+                    el?.querySelector<HTMLElement>('li, [role="listitem"]')?.setAttribute(
+                      'aria-posinset',
+                      String(vItem.index + 1)
+                    );
+                  }}
                   style={{
                     position: 'absolute',
                     top: 0,

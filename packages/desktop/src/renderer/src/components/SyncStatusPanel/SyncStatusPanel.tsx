@@ -8,10 +8,10 @@
  * - Export diagnostics functionality
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   Button,
@@ -179,26 +179,35 @@ export const SyncStatusPanel: React.FC<SyncStatusPanelProps> = ({ open, onClose 
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth data-testid="sync-status-panel">
-      <DialogTitle
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <Typography variant="h6">Sync Status</Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Tooltip title="Refresh">
-            <IconButton onClick={() => void fetchStatus()} size="small" disabled={loading}>
-              {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="md"
+      fullWidth
+      data-testid="sync-status-panel"
+      aria-labelledby="sync-status-panel-title"
+    >
+      <DialogHeader
+        titleId="sync-status-panel-title"
+        title="Sync Status"
+        actions={
+          <>
+            <Tooltip title="Refresh">
+              <IconButton
+                onClick={() => void fetchStatus()}
+                size="small"
+                disabled={loading}
+                aria-label="Refresh"
+              >
+                {loading ? <CircularProgress size={20} /> : <RefreshIcon />}
+              </IconButton>
+            </Tooltip>
+            <IconButton onClick={onClose} size="small" aria-label="Close">
+              <CloseIcon />
             </IconButton>
-          </Tooltip>
-          <IconButton onClick={onClose} size="small" aria-label="Close">
-            <CloseIcon />
-          </IconButton>
-        </Box>
-      </DialogTitle>
+          </>
+        }
+      />
 
       <DialogContent dividers>
         {error && (

@@ -5,10 +5,10 @@
  * Allows users to enable/disable experimental or optional features.
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   Button,
@@ -100,24 +100,17 @@ export const FeatureFlagsDialog: React.FC<FeatureFlagsDialogProps> = ({ open, on
       }}
       aria-labelledby="feature-flags-dialog-title"
     >
-      <DialogTitle
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          pb: 1,
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <ScienceIcon color="primary" />
-          <Typography variant="h6" id="feature-flags-dialog-title">
-            Feature Flags
-          </Typography>
-        </Box>
-        <IconButton aria-label="close" onClick={handleClose} sx={{ color: 'text.secondary' }}>
-          <CloseIcon />
-        </IconButton>
-      </DialogTitle>
+      <DialogHeader
+        titleId="feature-flags-dialog-title"
+        title="Feature Flags"
+        icon={<ScienceIcon color="primary" aria-hidden="true" />}
+        sx={{ pb: 1 }}
+        actions={
+          <IconButton aria-label="close" onClick={handleClose} sx={{ color: 'text.secondary' }}>
+            <CloseIcon />
+          </IconButton>
+        }
+      />
 
       <Divider />
 

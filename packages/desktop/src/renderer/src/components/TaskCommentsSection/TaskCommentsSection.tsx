@@ -188,6 +188,7 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
           value={newCommentText}
           onChange={setNewCommentText}
           placeholder="Add a comment... (@ mention, :emoji:, [[ link)"
+          ariaLabel="Add a comment"
           minRows={2}
           maxRows={6}
           sx={{ mb: 1 }}
@@ -382,6 +383,7 @@ function CommentThread({
               value={editText}
               onChange={onEditTextChange}
               placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
+              ariaLabel="Edit comment"
               minRows={2}
               maxRows={6}
               // Opened by a user action; moving focus to the field is the expected behavior
@@ -501,6 +503,7 @@ function CommentThread({
               value={replyText}
               onChange={onReplyTextChange}
               placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
+              ariaLabel="Reply"
               minRows={2}
               maxRows={6}
               // Opened by a user action; moving focus to the field is the expected behavior

@@ -4,10 +4,10 @@
  * Multi-step dialog for importing markdown files/folders into NoteCove.
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   Button,
@@ -697,18 +697,17 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
       fullWidth
       aria-labelledby="import-dialog-title"
     >
-      <DialogTitle id="import-dialog-title">
-        Import Markdown
-        {step !== 'importing' && (
-          <IconButton
-            aria-label="close"
-            onClick={handleClose}
-            sx={{ position: 'absolute', right: 8, top: 8 }}
-          >
-            <CloseIcon />
-          </IconButton>
-        )}
-      </DialogTitle>
+      <DialogHeader
+        titleId="import-dialog-title"
+        title="Import Markdown"
+        actions={
+          step !== 'importing' && (
+            <IconButton aria-label="close" onClick={handleClose}>
+              <CloseIcon />
+            </IconButton>
+          )
+        }
+      />
 
       {step === 'select' && renderSelectStep()}
       {step === 'configure' && renderConfigureStep()}

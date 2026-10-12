@@ -261,7 +261,11 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
         wrapper.setAttribute('data-collapsed', String(collapsed));
         wrapper.setAttribute('data-level', String(headingLevel));
         // Use smaller triangles that look cleaner
-        toggleButton.textContent = collapsed ? '▸' : '▾';
+        toggleButton.textContent = '';
+        const glyph = document.createElement('span');
+        glyph.setAttribute('aria-hidden', 'true');
+        glyph.textContent = collapsed ? '▸' : '▾';
+        toggleButton.appendChild(glyph);
         toggleButton.setAttribute('aria-expanded', String(!collapsed));
       };
 

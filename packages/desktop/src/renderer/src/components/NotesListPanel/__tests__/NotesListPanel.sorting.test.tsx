@@ -54,6 +54,29 @@ describe('NotesListPanel sorting', () => {
     expect(items[2]).toHaveTextContent('Banana');
   });
 
+  it('exposes list size and position on each row (WCAG 1.3.1, virtualized list)', async () => {
+    mockElectronAPI.note.list.mockResolvedValue(testNotes);
+
+    await act(async () => {
+      render(
+        <TestWrapper>
+          <NotesListPanel {...defaultProps} selectedFolderId="folder-123" />
+        </TestWrapper>
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Apple')).toBeInTheDocument();
+    });
+
+    const items = within(screen.getByTestId('notes-list')).getAllByRole('listitem');
+    expect(items.length).toBeGreaterThan(0);
+    items.forEach((item, i) => {
+      expect(item).toHaveAttribute('aria-setsize', '3');
+      expect(item).toHaveAttribute('aria-posinset', String(i + 1));
+    });
+  });
+
   it('should always show pinned items first regardless of sort', async () => {
     const notesWithPinned = [
       createTestNote({ id: 'note-a', title: 'Apple', modified: 1000, pinned: false }),

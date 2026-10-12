@@ -23,6 +23,8 @@ import type { TocHeading } from './extensions/headingUtils';
 const TOC_VISIBILITY_THRESHOLD = 800;
 /** Fixed width of the TOC sidebar (px) */
 const TOC_PANEL_WIDTH = 180;
+/** Below this container width the outline stacks above the editor instead of beside it (WCAG 1.4.10) */
+const TOC_STACK_THRESHOLD = 480;
 
 const SIDE_PANEL_STORAGE_KEY = 'notecove-comment-panel-size';
 const DEFAULT_SIDE_PANEL_SIZE = 40; // 40% of editor width
@@ -127,6 +129,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const [containerWidth, setContainerWidth] = useState(0);
   // TOC is visible when the user has toggled it on and there are headings to show
   const showToc = outlineTocVisible && tocHeadings.length > 0;
+  const stackToc = containerWidth > 0 && containerWidth < TOC_STACK_THRESHOLD;
   // Track saved panel size
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
     const saved = localStorage.getItem(SIDE_PANEL_STORAGE_KEY);
@@ -378,16 +381,23 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   return (
     <Box
       ref={containerRef}
-      sx={{ height: '100%', display: 'flex', flexDirection: 'row', position: 'relative' }}
+      sx={{
+        height: '100%',
+        display: 'flex',
+        flexDirection: stackToc ? 'column' : 'row',
+        position: 'relative',
+      }}
     >
       {/* Outline TOC — fixed-width sidebar, outside Group */}
       {showToc && (
         <Box
           sx={{
-            width: TOC_PANEL_WIDTH,
+            width: stackToc ? '100%' : TOC_PANEL_WIDTH,
             flexShrink: 0,
-            height: '100%',
-            borderRight: `1px solid ${theme.palette.divider}`,
+            height: stackToc ? 'auto' : '100%',
+            maxHeight: stackToc ? '30%' : undefined,
+            borderRight: stackToc ? undefined : `1px solid ${theme.palette.divider}`,
+            borderBottom: stackToc ? `1px solid ${theme.palette.divider}` : undefined,
             backgroundColor: theme.palette.background.paper,
             overflow: 'hidden',
           }}

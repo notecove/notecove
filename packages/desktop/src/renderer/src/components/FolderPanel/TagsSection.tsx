@@ -121,6 +121,7 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
     >
       {/* Section Header - fixed height, always visible */}
       <ListItemButton
+        aria-expanded={!collapsed}
         onClick={onToggleCollapse}
         sx={{
           py: 0.5,
@@ -142,6 +143,7 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
           primary="Tags"
           slotProps={{
             primary: {
+              component: 'span',
               variant: 'subtitle2',
               sx: { fontWeight: 600 },
             },

@@ -589,6 +589,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <CommentIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
           <Typography
+            component="h2"
             variant="subtitle2"
             sx={{
               fontWeight: 600,
@@ -755,6 +756,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                         onChange={setEditText}
                         onEscape={handleCancelEdit}
                         placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
+                        ariaLabel="Edit comment"
                         minRows={2}
                         maxRows={6}
                         // Opened by a user action; moving focus to the field is the expected behavior
@@ -903,6 +905,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                         value={replyText}
                         onChange={setReplyText}
                         placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
+                        ariaLabel="Reply"
                         minRows={2}
                         maxRows={6}
                         // Opened by a user action; moving focus to the field is the expected behavior

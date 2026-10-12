@@ -45,6 +45,8 @@ interface DraggableTaskCardProps {
   onContextMenu?: (event: React.MouseEvent) => void;
   /** Callback for reordering within column */
   onReorder?: (dragTaskId: string, hoverIndex: number) => void;
+  /** Keyboard alternative to dragging between columns: -1 = previous column, 1 = next */
+  onKeyboardMove?: (direction: -1 | 1) => void;
   /** Which fields to show */
   fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
@@ -58,6 +60,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   onDoubleClick,
   onContextMenu,
   onReorder,
+  onKeyboardMove,
   fieldVisibility,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -128,6 +131,7 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
   return (
     <Box
       ref={ref}
+      role="listitem"
       onContextMenu={onContextMenu}
       sx={{
         opacity: isDragging ? 0.5 : 1,
@@ -142,6 +146,22 @@ export const DraggableTaskCard: React.FC<DraggableTaskCardProps> = ({
       <TaskCard
         task={task}
         selected={selected || isMultiSelected || false}
+        focusable
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onClick?.(event as unknown as React.MouseEvent);
+          } else if (event.altKey && onKeyboardMove) {
+            if (event.key === 'ArrowLeft') {
+              event.preventDefault();
+              onKeyboardMove(-1);
+            } else if (event.key === 'ArrowRight') {
+              event.preventDefault();
+              onKeyboardMove(1);
+            }
+          }
+        }}
         {...(onClick && { onClick })}
         {...(onDoubleClick && { onDoubleClick })}
         {...(fieldVisibility && { fieldVisibility })}

@@ -5,7 +5,7 @@
  * Phase 4: Kanban (Desktop)
  */
 
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { useDrop } from 'react-dnd';
 import { Box, Typography, Paper } from '@mui/material';
 import { DraggableTaskCard, ItemTypes, type TaskDragItem } from './DraggableTaskCard';
@@ -42,6 +42,8 @@ interface KanbanColumnProps {
   onTaskDrop: (taskId: string, columnId: string, stateId: string | null) => void;
   /** Callback for reordering within column (custom boards) */
   onTaskReorder?: (taskId: string, columnId: string, targetIndex: number) => void;
+  /** Keyboard alternative to dragging a card to another column (-1 previous, 1 next) */
+  onTaskKeyboardMove?: (taskId: string, direction: -1 | 1) => void;
   /** Set of multi-selected task IDs for visual feedback */
   selectedTaskIds?: Set<string>;
   /** Which fields to show on each task card */
@@ -82,9 +84,11 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onTaskContextMenu,
   onTaskDrop,
   onTaskReorder,
+  onTaskKeyboardMove,
   selectedTaskIds,
   fieldVisibility,
 }) => {
+  const headingId = useId();
   // Set up drop zone
   const [{ isOver, canDrop, isDragging }, drop] = useDrop(
     () => ({
@@ -126,6 +130,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
       ref={drop as unknown as React.Ref<HTMLDivElement>}
       elevation={0}
+      component="section"
+      aria-labelledby={headingId}
       data-testid={`kanban-column-${column.stateId || column.id}`}
       sx={{
         display: 'flex',
@@ -169,6 +175,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             />
           )}
           <Typography
+            id={headingId}
+            component="h3"
             variant="subtitle2"
             sx={{
               fontWeight: 600,
@@ -194,6 +202,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       {/* Task List */}
       <Box
         ref={taskListRef}
+        role={tasks.length > 0 ? 'list' : undefined}
+        aria-label={tasks.length > 0 ? `${column.name} tasks` : undefined}
         data-testid="task-list-scroll-container"
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
@@ -238,6 +248,9 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               {...(onTaskReorder && {
                 onReorder: (dragTaskId: string, hoverIndex: number) =>
                   onTaskReorder(dragTaskId, column.id, hoverIndex),
+              })}
+              {...(onTaskKeyboardMove && {
+                onKeyboardMove: (direction: -1 | 1) => onTaskKeyboardMove(task.taskId, direction),
               })}
               {...(fieldVisibility && { fieldVisibility })}
             />

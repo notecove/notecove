@@ -2,7 +2,7 @@
  * SyncStatusIndicator Component Tests
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { SyncStatusIndicator } from '../SyncStatusIndicator';
@@ -41,6 +41,33 @@ describe('SyncStatusIndicator', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('sync-status-indicator')).not.toBeInTheDocument();
     });
+  });
+
+  it('keeps a mounted status region while idle so later syncs are announced', async () => {
+    mockGetActiveSyncs.mockResolvedValue([]);
+
+    renderWithTheme(<SyncStatusIndicator />);
+
+    const region = await screen.findByRole('status');
+    expect(region).toBeEmptyDOMElement();
+  });
+
+  it('announces the sync through the same region that was mounted while idle', async () => {
+    let notify: (syncs: { sdId: string; noteId: string }[]) => void = () => {};
+    mockOnActiveSyncsChanged.mockImplementation((cb: typeof notify) => {
+      notify = cb;
+      return () => {};
+    });
+
+    renderWithTheme(<SyncStatusIndicator />);
+    const region = await screen.findByRole('status');
+
+    act(() => {
+      notify([{ sdId: 'sd1', noteId: 'note1' }]);
+    });
+
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region).toHaveTextContent('Syncing 1 note');
   });
 
   it('should render when there are active syncs', async () => {
@@ -117,7 +144,7 @@ describe('SyncStatusIndicator', () => {
 
       await waitFor(() => {
         const indicator = screen.getByTestId('sync-status-indicator');
-        expect(indicator).toHaveAttribute('role', 'status');
+        expect(indicator.closest('[role="status"]')).toBe(screen.getByRole('status'));
       });
     });
 
@@ -128,7 +155,7 @@ describe('SyncStatusIndicator', () => {
 
       await waitFor(() => {
         const indicator = screen.getByTestId('sync-status-indicator');
-        expect(indicator).toHaveAttribute('aria-live', 'polite');
+        expect(indicator.closest('[aria-live]')).toHaveAttribute('aria-live', 'polite');
       });
     });
   });

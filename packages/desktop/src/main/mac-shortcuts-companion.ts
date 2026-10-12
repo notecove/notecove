@@ -40,6 +40,8 @@ function getCompanionAppPath(): string | null {
  */
 export function launchMacShortcutsCompanion(): void {
   if (process.platform !== 'darwin') return;
+  // The VoiceOver audit script opts out: the companion steals focus and has no windows
+  if (process.env['NOTECOVE_SKIP_MAC_SHORTCUTS_COMPANION'] === '1') return;
 
   const appPath = getCompanionAppPath();
   if (!appPath) {

@@ -20,6 +20,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import type { Editor } from '@tiptap/react';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 
 interface SearchPanelProps {
   editor: Editor | null;
@@ -258,6 +259,16 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
         gap: 1,
       }}
     >
+      <LiveAnnouncement
+        message={
+          !searchTerm
+            ? ''
+            : totalMatches > 0
+              ? `Match ${currentMatch} of ${totalMatches}`
+              : 'No matches'
+        }
+      />
+
       {/* Search Input Row */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <TextField
@@ -277,6 +288,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
               endAdornment: searchTerm && (
                 <Typography
                   variant="caption"
+                  aria-hidden="true"
                   sx={{
                     color: 'text.secondary',
                     mr: 1,

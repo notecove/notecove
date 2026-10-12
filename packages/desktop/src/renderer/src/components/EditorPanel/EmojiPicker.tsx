@@ -5,10 +5,10 @@
  * Supports both Unicode emojis and custom emoji packs (blob emojis).
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   Box,
   TextField,
@@ -189,21 +189,16 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ open, onClose, onSelec
       }}
       aria-labelledby="emoji-picker-dialog-title"
     >
-      <DialogTitle
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          pb: 1,
-        }}
-      >
-        <Typography variant="h6" id="emoji-picker-dialog-title">
-          Select Emoji
-        </Typography>
-        <IconButton onClick={handleClose} size="small" aria-label="Close emoji picker">
-          <Close />
-        </IconButton>
-      </DialogTitle>
+      <DialogHeader
+        titleId="emoji-picker-dialog-title"
+        title="Select Emoji"
+        sx={{ pb: 1 }}
+        actions={
+          <IconButton onClick={handleClose} size="small" aria-label="Close emoji picker">
+            <Close />
+          </IconButton>
+        }
+      />
 
       <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column' }}>
         {/* Search bar */}

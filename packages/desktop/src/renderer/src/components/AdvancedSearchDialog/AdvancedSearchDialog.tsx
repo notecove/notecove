@@ -11,10 +11,11 @@
  *  - "Edit" on a smart folder context menu (edit mode)
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 import { useState, useEffect, useCallback, useRef, type JSX } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   Button,
@@ -275,6 +276,7 @@ export function AdvancedSearchDialog({
         onClose={onClose}
         maxWidth="md"
         fullWidth
+        aria-labelledby="advanced-search-dialog-title"
         slotProps={{
           paper: {
             sx: {
@@ -285,21 +287,16 @@ export function AdvancedSearchDialog({
           },
         }}
       >
-        <DialogTitle
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            pb: 1,
-          }}
-        >
-          <Typography variant="h6" component="span">
-            {editMode ? `Edit: ${editFolderName}` : 'Advanced Search'}
-          </Typography>
-          <IconButton onClick={onClose} size="small" aria-label="close">
-            <CloseIcon />
-          </IconButton>
-        </DialogTitle>
+        <DialogHeader
+          titleId="advanced-search-dialog-title"
+          title={editMode ? `Edit: ${editFolderName}` : 'Advanced Search'}
+          sx={{ pb: 1 }}
+          actions={
+            <IconButton onClick={onClose} size="small" aria-label="close">
+              <CloseIcon />
+            </IconButton>
+          }
+        />
 
         <DialogContent
           sx={{
@@ -376,6 +373,15 @@ export function AdvancedSearchDialog({
 
               {/* Results Preview */}
               <Box sx={{ mt: 2 }}>
+                <LiveAnnouncement
+                  message={
+                    resultsLoading || resultCount === null
+                      ? ''
+                      : resultCount === 0
+                        ? 'No results'
+                        : `${resultCount} ${resultCount === 1 ? 'result' : 'results'}`
+                  }
+                />
                 <Typography variant="subtitle2" sx={{ mb: 1 }}>
                   Results{resultCount !== null ? ` (${resultCount} items)` : ''}
                 </Typography>

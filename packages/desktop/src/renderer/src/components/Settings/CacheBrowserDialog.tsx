@@ -5,10 +5,10 @@
  * Shows cached favicons, thumbnails, and fetch cache entries.
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Dialog,
-  DialogTitle,
   DialogContent,
   DialogActions,
   Button,
@@ -147,23 +147,29 @@ export const CacheBrowserDialog: React.FC<CacheBrowserDialogProps> = ({ open, on
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <Typography variant="h6">Cache Browser</Typography>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="md"
+      fullWidth
+      aria-labelledby="cache-browser-title"
+    >
+      <DialogHeader
+        titleId="cache-browser-title"
+        title="Cache Browser"
+        actions={
           <Tooltip title="Refresh">
-            <IconButton onClick={() => void loadData()} disabled={loading} size="small">
+            <IconButton
+              onClick={() => void loadData()}
+              disabled={loading}
+              size="small"
+              aria-label="Refresh"
+            >
               <RefreshIcon />
             </IconButton>
           </Tooltip>
-        </Box>
-      </DialogTitle>
+        }
+      />
       <DialogContent dividers>
         {loading ? (
           <Box

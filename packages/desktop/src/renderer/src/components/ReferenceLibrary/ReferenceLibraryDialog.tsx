@@ -8,6 +8,7 @@
  * Opened via Cmd+Shift+R or from the BibTeX settings tab.
  */
 
+import { DialogHeader } from '../DialogHeader/DialogHeader';
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   Dialog,
@@ -378,41 +379,50 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
 
   return (
     <>
-      <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pb: 1 }}>
-          <ReferenceIcon fontSize="small" color="action" />
-          <Box sx={{ flex: 1 }}>
-            Reference Library
-            {references.length > 0 && (
-              <Typography
-                component="span"
-                variant="caption"
-                sx={{
-                  color: 'text.secondary',
-                  ml: 1,
-                }}
-              >
-                {references.length} reference{references.length !== 1 ? 's' : ''}
-              </Typography>
-            )}
-          </Box>
-          {toDelete.length > 0 && (
-            <Tooltip title="Review and remove duplicate citekeys">
-              <Button
-                size="small"
-                color="warning"
-                startIcon={<DedupeIcon fontSize="small" />}
-                onClick={() => setDedupConfirm(true)}
-                sx={{ mr: 0.5 }}
-              >
-                {toDelete.length} duplicate{toDelete.length !== 1 ? 's' : ''}
-              </Button>
-            </Tooltip>
-          )}
-          <IconButton size="small" onClick={onClose} edge="end">
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </DialogTitle>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        maxWidth="sm"
+        fullWidth
+        aria-labelledby="reference-library-title"
+      >
+        <DialogHeader
+          titleId="reference-library-title"
+          title="Reference Library"
+          icon={<ReferenceIcon fontSize="small" color="action" aria-hidden="true" />}
+          sx={{ pb: 1 }}
+          actions={
+            <>
+              {references.length > 0 && (
+                <Typography
+                  component="span"
+                  variant="caption"
+                  sx={{
+                    color: 'text.secondary',
+                  }}
+                >
+                  {references.length} reference{references.length !== 1 ? 's' : ''}
+                </Typography>
+              )}
+              {toDelete.length > 0 && (
+                <Tooltip title="Review and remove duplicate citekeys">
+                  <Button
+                    size="small"
+                    color="warning"
+                    startIcon={<DedupeIcon fontSize="small" />}
+                    onClick={() => setDedupConfirm(true)}
+                    sx={{ mr: 0.5 }}
+                  >
+                    {toDelete.length} duplicate{toDelete.length !== 1 ? 's' : ''}
+                  </Button>
+                </Tooltip>
+              )}
+              <IconButton size="small" onClick={onClose} edge="end" aria-label="Close">
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </>
+          }
+        />
 
         <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column', minHeight: 400 }}>
           {selected ? (

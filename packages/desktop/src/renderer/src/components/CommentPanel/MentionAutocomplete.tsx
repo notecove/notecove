@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 import {
   Popper,
   Paper,
@@ -123,10 +124,16 @@ export const MentionAutocomplete: React.FC<MentionAutocompleteProps> = ({
       ]}
     >
       <Paper elevation={8} sx={{ minWidth: 200 }}>
-        <List dense sx={{ py: 0.5 }}>
+        {/* Focus stays in the comment box, so the count and active option are announced here */}
+        <LiveAnnouncement
+          message={`${String(filtered.length)} suggestion${filtered.length === 1 ? '' : 's'}. ${filtered[selectedIndex]?.name ?? ''} selected.`}
+        />
+        <List dense sx={{ py: 0.5 }} role="listbox" aria-label="Mention suggestions">
           {filtered.map((user, i) => (
             <ListItemButton
               key={user.profileId}
+              role="option"
+              aria-selected={i === selectedIndex}
               selected={i === selectedIndex}
               onClick={() => {
                 onSelect(user);

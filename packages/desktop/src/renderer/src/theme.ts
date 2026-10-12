@@ -51,6 +51,9 @@ export const createAppTheme = (preset: ThemePreset, _systemTheme?: 'dark' | 'lig
       // Default accessible names (WCAG 4.1.2); call sites can pass a more specific aria-label
       MuiCircularProgress: { defaultProps: { 'aria-label': 'Loading' } },
       MuiLinearProgress: { defaultProps: { 'aria-label': 'Progress' } },
+      // Panel and section titles use variant h6 for size; expose them as level 2 headings so the
+      // app has a real outline instead of a run of level 6 headings (WCAG 1.3.1)
+      MuiTypography: { defaultProps: { variantMapping: { h6: 'h2' } } },
       MuiCssBaseline: {
         styleOverrides: {
           body: {
