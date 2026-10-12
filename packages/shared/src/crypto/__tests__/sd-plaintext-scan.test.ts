@@ -149,9 +149,37 @@ describe('scanSdForPlaintext', () => {
     expect(r.encryptedFiles).toBe(3);
   });
 
-  it('flags a truncated header and an unsupported version', async () => {
+  it('tolerates a file that has only received the start of a valid header', async () => {
     const d = cleanSd();
-    d.put('notes/n1/logs/torn.crdtlog', Uint8Array.from([...NCE1_MAGIC, 1, 7]));
+    const full = header();
+    d.put('notes/n1/logs/a.crdtlog', full.slice(0, 1));
+    d.put('notes/n1/logs/b.crdtlog', full.slice(0, 5));
+    d.put('notes/n1/logs/c.crdtlog', full.slice(0, 30));
+    d.put('notes/n1/logs/d.crdtlog', full.slice(0, full.length - 1));
+    const r = await scanSdForPlaintext(d);
+    expect(r.violations).toEqual([]);
+    expect(r.tornTails.sort()).toEqual([
+      'notes/n1/logs/a.crdtlog',
+      'notes/n1/logs/b.crdtlog',
+      'notes/n1/logs/c.crdtlog',
+      'notes/n1/logs/d.crdtlog',
+    ]);
+  });
+
+  it('flags a short file that is not the start of a valid header', async () => {
+    const d = cleanSd();
+    d.put('notes/n1/logs/plain.crdtlog', enc('hi'));
+    d.put('notes/n1/logs/wrongver.crdtlog', Uint8Array.from([...NCE1_MAGIC, 9, 1, 2]));
+    expect((await scanSdForPlaintext(d)).violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'notes/n1/logs/plain.crdtlog', reason: 'not-encrypted' }),
+        expect.objectContaining({ path: 'notes/n1/logs/wrongver.crdtlog', reason: 'bad-header' }),
+      ])
+    );
+  });
+
+  it('flags a complete header with an unsupported version', async () => {
+    const d = cleanSd();
     d.put(
       'notes/n1/logs/v9.crdtlog',
       (() => {
@@ -161,7 +189,6 @@ describe('scanSdForPlaintext', () => {
     );
     expect((await scanSdForPlaintext(d)).violations).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ path: 'notes/n1/logs/torn.crdtlog', reason: 'bad-header' }),
         expect.objectContaining({ path: 'notes/n1/logs/v9.crdtlog', reason: 'bad-header' }),
       ])
     );

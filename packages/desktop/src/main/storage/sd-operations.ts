@@ -164,6 +164,8 @@ export class SdOperations {
     if (!info.isSd || !info.sdId) {
       throw new AttachEncryptedError('invalid', 'That folder is not a NoteCove storage directory');
     }
+    // A torn/empty SD_VERSION mid-sync says nothing about encryption yet; let the caller retry
+    if (!info.encrypted && info.versionPending) return { status: 'not-synced' };
     if (!info.encrypted) {
       throw new AttachEncryptedError('invalid', 'That storage directory is not encrypted');
     }

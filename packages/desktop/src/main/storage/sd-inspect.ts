@@ -12,6 +12,8 @@ export interface SdPathInfo {
   sdId: string | null;
   /** keys/KEYINFO is present (false while keys are still syncing) */
   keysPresent: boolean;
+  /** SD_VERSION is empty or garbled: a write still in flight, so `encrypted` is unknown */
+  versionPending: boolean;
 }
 
 const ENCRYPTED_ATTACH_HINT =
@@ -36,13 +38,16 @@ export async function inspectSdPath(fs: FileSystemAdapter, path: string): Promis
     }
   };
   const sdId = (await text('SD_ID')) || null;
-  const version = Number(await text('SD_VERSION'));
+  const versionText = await text('SD_VERSION');
+  const version = Number(versionText);
+  const versionPending = versionText !== null && (versionText === '' || Number.isNaN(version));
   const keysPresent = (await text('keys', 'KEYINFO')) !== null;
   return {
     isSd: sdId !== null,
     encrypted: sdId !== null && version >= ENCRYPTED_SD_VERSION,
     sdId,
     keysPresent,
+    versionPending,
   };
 }
 

@@ -61,7 +61,7 @@ export function clearMacOSSavedState(): void {
  * Use this helper instead of electron.launch() directly to prevent
  * the "unexpectedly quit" dialog.
  */
-async function launchElectronClean(
+export async function launchElectronClean(
   options: Parameters<typeof electron.launch>[0]
 ): Promise<ReturnType<typeof electron.launch>> {
   // Clear saved state before launching
@@ -246,7 +246,7 @@ export const test = base.extend<TestFixtures>({
       } as Record<string, string>;
 
       if (options.storageDir) {
-        env.TEST_STORAGE_DIR = options.storageDir;
+        env['TEST_STORAGE_DIR'] = options.storageDir;
       }
 
       // Default budget covers parallel multi-instance launches under contention;

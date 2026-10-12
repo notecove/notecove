@@ -94,11 +94,18 @@ describe('scanSdForPlaintext', () => {
     ]);
   });
 
-  it('flags a truncated NCE1 header', async () => {
+  it('tolerates a file that has only received the start of an NCE1 header', async () => {
     await writeFile(join(sd, 'notes', 'n1', 'logs', 'torn.crdtlog'), Buffer.from('NCE1\x01abc'));
     const result = await scanSdForPlaintext(sd);
+    expect(result.violations).toEqual([]);
+    expect(result.tornTails).toContain('notes/n1/logs/torn.crdtlog');
+  });
+
+  it('flags a short file that is not the start of an NCE1 header', async () => {
+    await writeFile(join(sd, 'notes', 'n1', 'logs', 'short.crdtlog'), Buffer.from('hello'));
+    const result = await scanSdForPlaintext(sd);
     expect(result.violations).toEqual([
-      expect.objectContaining({ path: 'notes/n1/logs/torn.crdtlog', reason: 'bad-header' }),
+      expect.objectContaining({ path: 'notes/n1/logs/short.crdtlog', reason: 'not-encrypted' }),
     ]);
   });
 

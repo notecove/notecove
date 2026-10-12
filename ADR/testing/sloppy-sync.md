@@ -133,6 +133,14 @@ Simulates real cloud sync behavior where files may arrive incomplete:
 // - Partial metadata files
 ```
 
+Caveats:
+
+- The simulator echoes a partial copy back to the file's origin through its change detection. A
+  file that is rewritten once under partial syncing and never again can stay cut short on both
+  sides. Files under 2 bytes are never split. Use `setPartialSyncProbability()` to sync static
+  files (keys, SD markers) whole and enable partial writes only for the edits under test.
+- `e2e/encrypted-sd-sync.spec.ts` shows the pattern for encrypted SDs.
+
 ## Debugging Sync Issues
 
 Enable verbose logging:

@@ -9,8 +9,9 @@
  * are caught. Only headers and 4-byte length fields are read from encrypted files.
  *
  * Empty files and `.DS_Store` are ignored. A final incomplete frame (crash mid-append) is
- * tolerated and reported in `tornTails`. This module must stay free of Node imports; paths are
- * '/'-separated and relative to the SD root, with '' as the root.
+ * tolerated and reported in `tornTails`, as is a file holding only the start of a valid header.
+ * This module must stay free of Node imports; paths are '/'-separated and relative to the SD
+ * root, with '' as the root.
  */
 
 import {
@@ -58,7 +59,7 @@ export interface ScanResult {
   violations: PlaintextViolation[];
   encryptedFiles: number;
   allowlistedFiles: number;
-  /** Encrypted files whose last frame is incomplete (tolerated) */
+  /** Encrypted files that end early, in a frame or in the header (tolerated: may still be arriving) */
   tornTails: string[];
 }
 
@@ -79,6 +80,12 @@ function classifyHeader(head: Uint8Array): FileClass {
   const magicMatches = NCE1_MAGIC.every((b, i) => head[i] === b);
   if (!magicMatches) return 'not-nce1';
   return head.length < HEADER_BYTES || head[4] !== NCE1_VERSION ? 'bad-header' : 'ok';
+}
+
+/** The bytes are the start of a valid header: the magic and version, as far as they go */
+function isHeaderPrefix(head: Uint8Array): boolean {
+  const expected = [...NCE1_MAGIC, NCE1_VERSION];
+  return head.every((b, i) => i >= expected.length || b === expected[i]);
 }
 
 /** Walks frame length fields; returns whether the chain is well formed and whether it ends torn */
@@ -142,7 +149,11 @@ export async function scanSdForPlaintext(
   const scanOther = async (rel: string, size: number): Promise<void> => {
     const head = await disk.readRange(rel, 0, Math.min(size, HEADER_BYTES));
     const kind = classifyHeader(head);
-    if (kind === 'bad-header') {
+    if (head.length < HEADER_BYTES && isHeaderPrefix(head)) {
+      // The rest of the file has not arrived yet (or the write was cut short): nothing readable
+      encryptedFiles++;
+      tornTails.push(rel);
+    } else if (kind === 'bad-header') {
       violations.push({ path: rel, reason: 'bad-header' });
     } else if (kind === 'ok') {
       const frames = await walkFrames(disk, rel, size);

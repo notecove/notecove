@@ -507,7 +507,7 @@ function readVarint(buffer: Buffer, offset: number): { value: number; offset: nu
       throw new Error('Unexpected end of buffer while reading varint');
     }
 
-    byte = buffer[offset++];
+    byte = buffer[offset++] as number;
     result |= (byte & 0x7f) << shift;
     shift += 7;
   } while (byte & 0x80);
@@ -668,13 +668,22 @@ export class FileSyncSimulator {
   // Track pending sync operations (source file -> pending promise)
   private pendingSyncOperations: Map<string, Promise<void>> = new Map();
   // Debug logging
-  private debugSync = process.env.DEBUG_SYNC === '1';
+  private debugSync = process.env['DEBUG_SYNC'] === '1';
 
   constructor(
     private sd1Path: string,
     private sd2Path: string,
     private config: FileSyncSimulatorConfig = defaultFileSyncConfig
   ) {}
+
+  /**
+   * Change the partial-sync probability mid-test. Partial copies are echoed back to their origin
+   * by the simulator's change detection, so files that never change again (keys, SD markers)
+   * stay cut short: sync those with 0, then raise it for append-only or rewritten files.
+   */
+  setPartialSyncProbability(probability: number): void {
+    this.config = { ...this.config, partialSyncProbability: probability };
+  }
 
   /**
    * Get the number of pending sync operations
@@ -1078,13 +1087,16 @@ export class FileSyncSimulator {
       }
 
       // Determine if we should do partial sync
-      const shouldPartialSync = Math.random() < this.config.partialSyncProbability;
+      // Files under 2 bytes (e.g. SD_VERSION) are never split: a zero-byte partial gets echoed
+      // back as the "current" file and replaces the real content on the other side.
+      const shouldPartialSync =
+        content.length >= 2 && Math.random() < this.config.partialSyncProbability;
 
       if (shouldPartialSync) {
         // Partial sync: write part of the file
         const [minRatio, maxRatio] = this.config.partialSyncRatio;
         const ratio = minRatio + Math.random() * (maxRatio - minRatio);
-        const bytesToWrite = Math.floor(content.length * ratio);
+        const bytesToWrite = Math.max(1, Math.floor(content.length * ratio));
         const partialContent = content.slice(0, bytesToWrite);
 
         this.config.logger.log(

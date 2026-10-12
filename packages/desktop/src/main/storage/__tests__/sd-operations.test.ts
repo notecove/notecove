@@ -287,6 +287,7 @@ describe('SdOperations attach existing encrypted SD', () => {
       encrypted: true,
       sdId: 'sd-from-a',
       keysPresent: true,
+      versionPending: false,
     });
 
     const plain = join(root, 'plain');
@@ -330,6 +331,21 @@ describe('SdOperations attach existing encrypted SD', () => {
     await rm(join(sdPath, 'keys'), { recursive: true });
     expect(await attach()).toEqual({ status: 'not-synced' });
     expect(rows.size).toBe(0);
+  });
+
+  it('reports retryably when SD_VERSION is still empty mid-sync, instead of "not encrypted"', async () => {
+    await writeFile(join(sdPath, 'SD_VERSION'), '');
+    expect(await attacher.inspectPath(sdPath)).toMatchObject({ isSd: true, versionPending: true });
+    expect(await attach()).toEqual({ status: 'not-synced' });
+    expect(rows.size).toBe(0);
+  });
+
+  it('still rejects a plain SD that has no SD_VERSION file as not encrypted', async () => {
+    const legacy = join(root, 'legacy');
+    await mkdir(legacy);
+    await writeFile(join(legacy, 'SD_ID'), 'legacy1');
+    expect(await attacher.inspectPath(legacy)).toMatchObject({ isSd: true, versionPending: false });
+    await expect(attach({ path: legacy })).rejects.toMatchObject({ kind: 'invalid' });
   });
 
   it('asks for a local password when password mode is requested without one', async () => {

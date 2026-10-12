@@ -121,7 +121,7 @@ export async function waitForFileSyncBarrier(
  * that can't be resolved (e.g., waiting for files from other instances that don't exist).
  * Consider using waitForFileSyncBarrier + Playwright retrying assertions instead.
  */
-async function waitForSyncBarrier(
+export async function waitForSyncBarrier(
   simulator: FileSyncSimulator,
   windows: Page[],
   options: WaitForSyncBarrierOptions = {}
@@ -238,7 +238,7 @@ export async function getFirstWindow(app: ElectronApplication, timeoutMs = 90000
  * file sync operations, simulating how iCloud might sync a note incrementally rather than
  * all at once.
  */
-async function typeWithMultipleSyncs(window: Page, text: string): Promise<void> {
+export async function typeWithMultipleSyncs(window: Page, text: string): Promise<void> {
   // Split text into words
   const words = text.split(' ');
 
@@ -402,7 +402,7 @@ export async function createProject(
               sdId: string;
               name: string;
               slugPrefix: string;
-              defaultFolderId?: string;
+              defaultFolderId?: string | undefined;
             }) => Promise<{ id: string; name: string; slugPrefix: string }>;
           };
         };
@@ -430,7 +430,7 @@ export async function createTask(
             create: (input: {
               projectId: string;
               title: string;
-              stateId?: string;
+              stateId?: string | undefined;
             }) => Promise<{ id: string; title: string; projectId: string }>;
           };
         };
@@ -722,7 +722,7 @@ export async function togglePinNote(window: Page, noteId: string): Promise<void>
 /**
  * Update a note's title (metadata)
  */
-async function updateNoteTitle(window: Page, noteId: string, title: string): Promise<void> {
+export async function updateNoteTitle(window: Page, noteId: string, title: string): Promise<void> {
   return window.evaluate(
     async ({ noteId, title }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1247,7 +1247,7 @@ export async function togglePinTask(window: Page, taskId: string): Promise<void>
 /**
  * Set task board position (kanban)
  */
-async function setTaskBoardPosition(
+export async function setTaskBoardPosition(
   window: Page,
   taskId: string,
   projectId: string,
