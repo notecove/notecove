@@ -104,6 +104,7 @@ function UnlockDialog({
           This storage space is encrypted and locked.
         </DialogContentText>
         <TextField
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- dialog opened by a user action
           autoFocus
           fullWidth
           type="password"

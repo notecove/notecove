@@ -8,7 +8,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { StepModeSelection } from '../StepModeSelection';
 import { StepStorageConfig } from '../StepStorageConfig';
-import type { StepProps } from '../types';
+import { emptyWizardEncryption, type StepProps } from '../types';
 import { expectNoA11yViolations } from '../../../src/__tests__/a11y-test-utils';
 import {
   setWindowProfilePickerAPI,
@@ -30,6 +30,7 @@ const baseState: StepProps['state'] = {
   customSdName: '',
   profilesBasePath: '/Users/test/profiles',
   existingSdPath: null,
+  encryption: emptyWizardEncryption(),
 };
 
 const props = (state: Partial<StepProps['state']> = {}): StepProps => ({
