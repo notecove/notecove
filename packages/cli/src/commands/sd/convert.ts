@@ -15,7 +15,7 @@ interface EncryptOptions {
 export function createEncryptCommand() {
   return new Command('encrypt')
     .description(
-      'Encrypt a storage directory by copying it into a new encrypted one (the original is frozen)'
+      'Encrypt a storage directory by copying it into a new encrypted one (the original is frozen) (beta)'
     )
     .argument('<sd>', 'Storage directory ID or name')
     .argument('<name>', 'Name for the new encrypted storage directory')
@@ -87,7 +87,7 @@ interface DecryptOptions {
 export function createDecryptCommand() {
   return new Command('decrypt')
     .description(
-      'Decrypt an unlocked storage directory by copying it into a new plain one (the original is frozen)'
+      'Decrypt an unlocked storage directory by copying it into a new plain one (the original is frozen) (beta)'
     )
     .argument('<sd>', 'Storage directory ID or name')
     .argument('<name>', 'Name for the new decrypted storage directory')

@@ -21,7 +21,7 @@ export function createCreateCommand() {
     .argument('<name>', 'Name for the storage directory')
     .requiredOption('--path <path>', 'Path to the storage directory')
     .option('--json', 'Output as JSON')
-    .option('--encrypted', 'Create an encrypted storage directory')
+    .option('--encrypted', 'Create an encrypted storage directory (beta)')
     .option(
       '--passphrase-file <path>',
       'Read the encryption passphrase from a file ("-" for stdin). Also: NOTECOVE_PASSPHRASE, or a hidden prompt'

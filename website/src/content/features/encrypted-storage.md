@@ -1,5 +1,5 @@
 ---
-title: 'Encrypted Storage Spaces'
+title: 'Encrypted Storage Spaces (Beta)'
 order: 21
 ---
 

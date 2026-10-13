@@ -34,6 +34,7 @@ import {
   MenuItem,
   Snackbar,
 } from '@mui/material';
+import { BetaChip } from './BetaChip';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import FolderIcon from '@mui/icons-material/Folder';
@@ -744,18 +745,21 @@ export const StorageDirectorySettings: React.FC = () => {
                 </>
               )}
               {!newSdIsExisting && (
-                <FormControlLabel
-                  sx={{ mt: 1, display: 'block' }}
-                  control={
-                    <Checkbox
-                      checked={encryptNew}
-                      onChange={(e) => {
-                        setEncryptNew(e.target.checked);
-                      }}
-                    />
-                  }
-                  label="Encrypt this storage space"
-                />
+                <Box sx={{ mt: 1, display: 'flex', alignItems: 'center' }}>
+                  <FormControlLabel
+                    sx={{ mr: 0 }}
+                    control={
+                      <Checkbox
+                        checked={encryptNew}
+                        onChange={(e) => {
+                          setEncryptNew(e.target.checked);
+                        }}
+                      />
+                    }
+                    label="Encrypt this storage space"
+                  />
+                  <BetaChip />
+                </Box>
               )}
               {encryptNew && !newSdIsExisting && (
                 <EncryptionFields value={newSdEnc} onChange={setNewSdEnc} />
@@ -826,6 +830,7 @@ export const StorageDirectorySettings: React.FC = () => {
             <LockIcon fontSize="small" sx={{ mr: 1 }} />
           )}
           {contextMenu?.sd.encrypted ? 'Decrypt…' : 'Encrypt…'}
+          <BetaChip />
         </MenuItem>
         {contextMenu?.sd.encrypted && (
           <MenuItem

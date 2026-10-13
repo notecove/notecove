@@ -51,6 +51,17 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
           }}
         />
         Encrypt my notes
+        <span
+          style={{
+            fontSize: '11px',
+            padding: '1px 6px',
+            borderRadius: '10px',
+            border: '1px solid #ed6c02',
+            color: '#ed6c02',
+          }}
+        >
+          Beta
+        </span>
       </label>
 
       {value.enabled && (

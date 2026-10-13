@@ -6,7 +6,7 @@
  */
 
 import { type FC, type MouseEvent } from 'react';
-import { Box, Typography, ListItemButton, ListItemText, Chip } from '@mui/material';
+import { Box, Typography, ListItemButton, ListItemText, Chip, Tooltip } from '@mui/material';
 import { type NodeModel } from '@minoru/react-dnd-treeview';
 import { DroppableFolderNode } from './DroppableFolderNode';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -14,6 +14,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FolderIcon from '@mui/icons-material/Folder';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import StorageIcon from '@mui/icons-material/Storage';
+import LockIcon from '@mui/icons-material/Lock';
 import DeleteIcon from '@mui/icons-material/Delete';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 
@@ -103,6 +104,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
   const nodeData = node.data as {
     isSD?: boolean;
     isActive?: boolean;
+    encrypted?: boolean;
     path?: string;
     isSpecial?: boolean;
     sdId?: string;
@@ -252,6 +254,16 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
           )
         );
       })()}
+
+      {isSDNode && nodeData.encrypted && (
+        <Tooltip title="Encrypted storage space">
+          <LockIcon
+            fontSize="inherit"
+            aria-label="Encrypted storage space"
+            sx={{ ml: 0.5, color: 'text.secondary' }}
+          />
+        </Tooltip>
+      )}
 
       {isSDNode && isActiveSD && (
         <Chip

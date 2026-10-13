@@ -26,6 +26,7 @@ export interface StorageDirectory {
   path: string;
   created: number;
   isActive: boolean;
+  encrypted?: boolean;
 }
 
 // ============================================================================
@@ -243,6 +244,7 @@ export function buildMultiSDTreeNodes(
         sdId: sd.id,
         isActive: sd.id === activeSdId,
         path: sd.path,
+        encrypted: sd.encrypted === true,
       },
     });
 

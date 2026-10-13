@@ -24,6 +24,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { BetaChip } from './BetaChip';
 import DeleteIcon from '@mui/icons-material/Delete';
 
 const MIN_PASSPHRASE_LENGTH = 8;
@@ -184,7 +185,10 @@ export const SdEncryptionDialog: React.FC<SdEncryptionDialogProps> = ({ open, sd
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Encryption — {sd.name}</DialogTitle>
+      <DialogTitle>
+        Encryption — {sd.name}
+        <BetaChip />
+      </DialogTitle>
       <DialogContent>
         {message && (
           <Alert severity={message.severity} sx={{ mb: 2 }}>

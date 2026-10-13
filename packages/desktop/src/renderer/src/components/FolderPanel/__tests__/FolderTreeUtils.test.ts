@@ -153,6 +153,21 @@ describe('filterTreeNodes', () => {
       multiTree = buildMultiSDTreeNodes(sds, foldersBySd, 'sd1');
     });
 
+    it('should flag encrypted SDs on their header node', () => {
+      const tree = buildMultiSDTreeNodes(
+        [
+          { ...sds[0]!, encrypted: true },
+          { ...sds[1]!, encrypted: false },
+        ],
+        foldersBySd,
+        'sd1'
+      );
+      const enc = (id: string): unknown =>
+        (tree.find((n) => n.id === id)?.data as { encrypted?: boolean }).encrypted;
+      expect(enc('sd:sd1')).toBe(true);
+      expect(enc('sd:sd2')).toBe(false);
+    });
+
     it('should keep SD headers that contain matching folders', () => {
       const result = filterTreeNodes(multiTree, 'alpha');
       const ids = result.filtered.map((n) => n.id);

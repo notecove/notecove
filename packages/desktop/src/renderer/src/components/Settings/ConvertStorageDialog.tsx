@@ -25,6 +25,7 @@ import {
   toEncryptionOptions,
 } from './EncryptionFields';
 import { ENCRYPTION_BETA_CONVERT_NOTE } from '@notecove/shared';
+import { BetaChip } from './BetaChip';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 
 export interface ConvertStorageDialogProps {
@@ -115,6 +116,7 @@ export const ConvertStorageDialog: React.FC<ConvertStorageDialogProps> = ({
     >
       <DialogTitle id="convert-sd-title">
         {decrypting ? 'Decrypt storage space' : 'Encrypt storage space'}
+        <BetaChip />
       </DialogTitle>
 
       {phase === 'recovery' && result?.recoveryKey ? (
