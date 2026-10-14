@@ -1061,14 +1061,22 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
 
   const noteSyncState: UseNoteSyncState = useMemo(() => ({ setIsLoading }), []);
 
+  // Stable callback for heading extraction — called on update, after load, and after remote updates
+  const extractAndReportHeadings = useCallback(() => {
+    if (!editor || editor.isDestroyed || !onHeadingsChange) return;
+    onHeadingsChange(extractHeadingsFromDoc(editor.getJSON()));
+  }, [editor, onHeadingsChange]);
+
   // Use the note sync hook for loading, updating, and syncing notes
   const noteSyncOptions = useMemo(
     () => ({
       isNewlyCreated,
       readOnly,
       ...(onNoteLoaded && { onNoteLoaded }),
+      // Remote updates (CLI, other window, sync) skip onUpdate, so refresh the outline here
+      onRemoteUpdateApplied: extractAndReportHeadings,
     }),
-    [isNewlyCreated, readOnly, onNoteLoaded]
+    [isNewlyCreated, readOnly, onNoteLoaded, extractAndReportHeadings]
   );
   const { showSyncIndicator } = useNoteSync(
     noteId,
@@ -1093,12 +1101,6 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     }),
     [editor]
   );
-
-  // Stable callback for heading extraction — called on update and after load
-  const extractAndReportHeadings = useCallback(() => {
-    if (!editor || editor.isDestroyed || !onHeadingsChange) return;
-    onHeadingsChange(extractHeadingsFromDoc(editor.getJSON()));
-  }, [editor, onHeadingsChange]);
 
   // Sync readOnly prop to editor's editable state (handles async metadata updates)
   useEffect(() => {

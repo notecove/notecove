@@ -22,6 +22,12 @@ interface UseNoteSyncOptions {
   readOnly?: boolean;
   /** Callback when note has finished loading */
   onNoteLoaded?: () => void;
+  /**
+   * Callback after a remote note:updated (CLI, other window, sync) has been applied to the
+   * Y.Doc. TipTap's onUpdate is suppressed during that apply (see isApplyingRemoteUpdateRef),
+   * so derived UI such as the outline TOC must refresh from here instead.
+   */
+  onRemoteUpdateApplied?: () => void;
 }
 
 /**
@@ -83,7 +89,7 @@ export function useNoteSync(
   state: UseNoteSyncState,
   options: UseNoteSyncOptions = {}
 ): UseNoteSyncReturn {
-  const { isNewlyCreated = false, readOnly = false, onNoteLoaded } = options;
+  const { isNewlyCreated = false, readOnly = false, onNoteLoaded, onRemoteUpdateApplied } = options;
 
   // Use refs for values that should not trigger note unload/reload when they change.
   // isNewlyCreated transitions true→false after the initial H1 setup; including it in
@@ -93,6 +99,8 @@ export function useNoteSync(
   isNewlyCreatedRef.current = isNewlyCreated;
   const onNoteLoadedRef = useRef(onNoteLoaded);
   onNoteLoadedRef.current = onNoteLoaded;
+  const onRemoteUpdateAppliedRef = useRef(onRemoteUpdateApplied);
+  onRemoteUpdateAppliedRef.current = onRemoteUpdateApplied;
 
   const {
     isLoadingRef,
@@ -349,8 +357,14 @@ export function useNoteSync(
       // Guard isApplyingRemoteUpdateRef so TipTap's onUpdate skips title extraction
       // while the Y.Doc state is being patched (editor.state may be transiently empty).
       refs.isApplyingRemoteUpdateRef.current = true;
-      Y.applyUpdate(yDoc, update, 'remote');
-      refs.isApplyingRemoteUpdateRef.current = false;
+      try {
+        Y.applyUpdate(yDoc, update, 'remote');
+      } finally {
+        refs.isApplyingRemoteUpdateRef.current = false;
+      }
+      // onUpdate was skipped while applying, so let the parent refresh derived state
+      // (e.g. outline headings) now that the editor reflects the final content.
+      onRemoteUpdateAppliedRef.current?.();
     };
 
     const cleanupNoteUpdate = window.electronAPI.note.onUpdated(handleNoteUpdate);

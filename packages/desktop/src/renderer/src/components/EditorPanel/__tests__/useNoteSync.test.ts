@@ -432,4 +432,46 @@ describe('useNoteSync', () => {
       expect(mockElectronAPI.note.unload).toHaveBeenCalledWith(noteId);
     });
   });
+  describe('remote update notification', () => {
+    it('calls onRemoteUpdateApplied after a remote note:updated is applied, with the flag cleared and content applied', async () => {
+      const noteId = 'test-note';
+      const yDoc = new Y.Doc();
+      const editor = createMockEditor();
+      const refs = createRefs();
+      const state = { setIsLoading: jest.fn() };
+      const seen: { flag: boolean; length: number }[] = [];
+      const onRemoteUpdateApplied = jest.fn(() => {
+        seen.push({
+          flag: refs.isApplyingRemoteUpdateRef.current,
+          length: yDoc.getXmlFragment('content').length,
+        });
+      });
+
+      mockElectronAPI.note.loadAndGetState.mockResolvedValue(Y.encodeStateAsUpdate(new Y.Doc()));
+      let handler: ((id: string, update: Uint8Array) => void) | undefined;
+      mockElectronAPI.note.onUpdated.mockImplementation(((
+        h: (id: string, update: Uint8Array) => void
+      ) => {
+        handler = h;
+        return jest.fn();
+      }) as never);
+
+      renderHook(() => useNoteSync(noteId, editor, yDoc, refs, state, { onRemoteUpdateApplied }));
+      await act(async () => {
+        await flushPromises();
+      });
+      expect(handler).toBeDefined();
+
+      // Remote write adds a paragraph
+      const remote = new Y.Doc();
+      const paragraph = new Y.XmlElement('paragraph');
+      remote.getXmlFragment('content').insert(0, [paragraph]);
+      act(() => {
+        handler?.(noteId, Y.encodeStateAsUpdate(remote));
+      });
+
+      expect(onRemoteUpdateApplied).toHaveBeenCalledTimes(1);
+      expect(seen[0]).toEqual({ flag: false, length: 1 });
+    });
+  });
 });

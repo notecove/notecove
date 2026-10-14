@@ -28,6 +28,8 @@ interface MockEditor {
 }
 
 let capturedOnUpdate: EditorUpdateCallback | null = null;
+// Options passed to useNoteSync (name must start with `mock` for jest.mock hoisting)
+let mockNoteSyncOptions: { onRemoteUpdateApplied?: () => void } | null = null;
 
 const mockEditor: MockEditor = {
   isDestroyed: false,
@@ -99,8 +101,9 @@ jest.mock('../useNoteSync', () => {
       _yDoc: unknown,
       refs: { isLoadingRef?: { current: boolean } },
       state: { setIsLoading?: (v: boolean) => void },
-      options: { onNoteLoaded?: () => void }
+      options: { onNoteLoaded?: () => void; onRemoteUpdateApplied?: () => void }
     ) => {
+      mockNoteSyncOptions = options;
       // Simulate note load completing in an effect (mirrors real behaviour)
       useEffect(() => {
         if (refs?.isLoadingRef) refs.isLoadingRef.current = false;
@@ -228,6 +231,7 @@ describe('TipTapEditor — outline TOC', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     capturedOnUpdate = null;
+    mockNoteSyncOptions = null;
     mockEditor.getJSON.mockReturnValue({
       type: 'doc',
       content: [
@@ -255,6 +259,44 @@ describe('TipTapEditor — outline TOC', () => {
         { id: 'h_abcdefgh', text: 'Hello World', level: 1 },
       ]);
     });
+  });
+
+  it('re-reports headings when a remote update has been applied (CLI / other window / sync)', async () => {
+    const onHeadingsChange = jest.fn();
+
+    renderEditor({ onHeadingsChange });
+    await waitFor(() => {
+      expect(onHeadingsChange).toHaveBeenCalled();
+    });
+    onHeadingsChange.mockClear();
+
+    // A remote write adds an H2; onUpdate is skipped for remote updates, so the
+    // outline must be refreshed via the post-apply callback passed to useNoteSync.
+    mockEditor.getJSON.mockReturnValue({
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1, id: 'h_abcdefgh', collapsed: false },
+          content: [{ type: 'text', text: 'Hello World' }],
+        },
+        {
+          type: 'heading',
+          attrs: { level: 2, id: 'h_ijklmnop', collapsed: false },
+          content: [{ type: 'text', text: 'Added by CLI' }],
+        },
+      ],
+    });
+
+    expect(mockNoteSyncOptions?.onRemoteUpdateApplied).toBeDefined();
+    act(() => {
+      mockNoteSyncOptions?.onRemoteUpdateApplied?.();
+    });
+
+    expect(onHeadingsChange).toHaveBeenCalledWith([
+      { id: 'h_abcdefgh', text: 'Hello World', level: 1 },
+      { id: 'h_ijklmnop', text: 'Added by CLI', level: 2 },
+    ]);
   });
 
   it('exposes scrollToAndExpandHeading via imperative handle', async () => {
