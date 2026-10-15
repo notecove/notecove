@@ -9,8 +9,10 @@
 
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { ReactNodeViewRenderer } from '@tiptap/react';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { all, createLowlight } from 'lowlight';
 import { CodeBlockComponent } from '../CodeBlockComponent';
+import { getCodeBlockLineRange } from './codeBlockLineRange';
 
 /**
  * Supported languages for syntax highlighting.
@@ -76,6 +78,32 @@ export const NotecoveCodeBlock = CodeBlockLowlight.extend({
 
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockComponent);
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      ...(this.parent?.() ?? []),
+      new Plugin({
+        key: new PluginKey('codeBlockTripleClick'),
+        props: {
+          // Triple-click selects one logical line (terminal-style), not the whole block
+          handleTripleClick(view, pos) {
+            const $pos = view.state.doc.resolve(pos);
+            if ($pos.parent.type.name !== 'codeBlock') {
+              return false;
+            }
+            const blockStart = $pos.start();
+            const { from, to } = getCodeBlockLineRange($pos.parent.textContent, pos - blockStart);
+            view.dispatch(
+              view.state.tr.setSelection(
+                TextSelection.create(view.state.doc, blockStart + from, blockStart + to)
+              )
+            );
+            return true;
+          },
+        },
+      }),
+    ];
   },
 
   addKeyboardShortcuts() {
