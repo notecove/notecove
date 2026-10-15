@@ -229,9 +229,13 @@ describe('CheckboxSettingsContext', () => {
         expect(screen.getByTestId('isLoading')).toHaveTextContent('false');
       });
 
-      expect(getCheckboxStrikethrough()).toBe(false);
-      expect(getCheckboxAutoReorder()).toBe(true);
-      expect(getCheckboxNopeEnabled()).toBe(false);
+      // The module-level store is updated by an effect in CheckboxSettingsSync, so
+      // wait for it rather than asserting immediately after isLoading flips.
+      await waitFor(() => {
+        expect(getCheckboxStrikethrough()).toBe(false);
+        expect(getCheckboxAutoReorder()).toBe(true);
+        expect(getCheckboxNopeEnabled()).toBe(false);
+      });
     });
   });
 

@@ -33,6 +33,7 @@ import { themeApi } from './api/theme-api';
 import { oembedApi } from './api/oembed-api';
 import { checkboxSettingsApi } from './api/checkbox-settings-api';
 import { fontSettingsApi } from './api/font-settings-api';
+import { pageWidthApi } from './api/page-width-api';
 import { spellcheckSettingsApi } from './api/spellcheck-settings-api';
 import { taskApi } from './api/task-api';
 import { projectApi } from './api/project-api';
@@ -155,6 +156,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Font settings operations
   fontSettings: fontSettingsApi,
+  pageWidth: pageWidthApi,
 
   // Spellcheck settings and suggestions
   spellcheckSettings: spellcheckSettingsApi,

@@ -20,6 +20,8 @@ import {
   type ProfileMode,
   type HeadingInfo,
   buildFolderPath,
+  isValidPageWidth,
+  pageWidthStateKey,
 } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database/database';
 import { getSdFileSystem, getSdKeyRegistry } from '../../storage/sd-file-system';
@@ -113,6 +115,10 @@ export function registerMiscHandlers(ctx: HandlerContext): void {
   // Font operations (for cross-window sync)
   ipcMain.handle('font:set', handleSetFont(ctx));
 
+  // Page width (wide page mode) operations
+  ipcMain.handle('pageWidth:setItem', handleSetItemPageWidth(ctx));
+  ipcMain.handle('pageWidth:setDefault', handleSetDefaultPageWidth(ctx));
+
   // File size settings
   ipcMain.handle('settings:getFileSizes', handleGetFileSizes(ctx));
   ipcMain.handle('settings:setFileSizes', handleSetFileSizes(ctx));
@@ -159,6 +165,9 @@ export function unregisterMiscHandlers(): void {
 
   ipcMain.removeHandler('theme:set');
   ipcMain.removeHandler('font:set');
+
+  ipcMain.removeHandler('pageWidth:setItem');
+  ipcMain.removeHandler('pageWidth:setDefault');
 
   ipcMain.removeHandler('settings:getFileSizes');
   ipcMain.removeHandler('settings:setFileSizes');
@@ -725,6 +734,33 @@ function handleSetFont(ctx: HandlerContext) {
 
     // Broadcast to all windows
     broadcastToAll('font:changed', fontFamily);
+  };
+}
+
+/**
+ * Set the page width (wide page mode) for one note/task and broadcast to all windows.
+ * Local-only: stored in app_state, not synced.
+ */
+function handleSetItemPageWidth(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, itemId: string, width: unknown): Promise<void> => {
+    if (!isValidPageWidth(width)) {
+      throw new Error(`Invalid page width: ${String(width)}`);
+    }
+    await ctx.database.setState(pageWidthStateKey(itemId), width);
+    ctx.broadcastToAll('pageWidth:changed', { itemId, width });
+  };
+}
+
+/**
+ * Set the default page width (for items without a per-item choice) and broadcast.
+ */
+function handleSetDefaultPageWidth(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, width: unknown): Promise<void> => {
+    if (!isValidPageWidth(width)) {
+      throw new Error(`Invalid page width: ${String(width)}`);
+    }
+    await ctx.database.setState(AppStateKey.PageWidthDefault, width);
+    ctx.broadcastToAll('pageWidth:changed', { itemId: null, width });
   };
 }
 

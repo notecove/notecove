@@ -374,6 +374,11 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
+  pageWidth: {
+    setItem: jest.fn().mockResolvedValue(undefined),
+    setDefault: jest.fn().mockResolvedValue(undefined),
+    onChanged: jest.fn(() => () => {}),
+  },
   fontSettings: {
     set: jest.fn().mockResolvedValue(undefined),
     onChanged: jest.fn((_callback: (fontFamily: string) => void) => () => {

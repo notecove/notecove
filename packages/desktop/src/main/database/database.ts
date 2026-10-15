@@ -33,6 +33,7 @@ import type {
   BacklinkItem,
 } from '@notecove/shared';
 import type { EntityId } from '@notecove/shared';
+import { pageWidthStateKey } from '@notecove/shared';
 
 import { NoteRepository } from './note-repository';
 import { FolderRepository } from './folder-repository';
@@ -188,7 +189,9 @@ export class SqliteDatabase implements Database {
   }
 
   async deleteNote(noteId: EntityId): Promise<void> {
-    return this.noteRepo.deleteNote(noteId);
+    await this.noteRepo.deleteNote(noteId);
+    // Drop the local-only per-note page width choice (wide page mode)
+    await this.appStateRepo.deleteState(pageWidthStateKey(noteId));
   }
 
   async deleteTask(taskId: EntityId): Promise<void> {

@@ -197,6 +197,16 @@ The formatting toolbar provides quick access to common operations:
 - **Paragraph styles**: Headings, paragraph, code block
 - **Lists**: Bullet, numbered, task lists
 - **Insert**: Links, images, tables
+- **Wide page** (desktop only): Toggle between the normal reading width and full pane width for the current note or task. See [Wide page mode](#wide-page-mode)
+
+### Wide page mode
+
+_Desktop only._ By default the editor keeps lines to a comfortable reading width. When long lines wrap awkwardly (wide tables, code blocks, or long URLs), click the **Wide page** button at the end of the toolbar to let the content fill the whole pane. Click it again (**Normal width**) to go back.
+
+- The choice is remembered **per note** (and per task description) on this computer. It is not synced, so each device keeps its own setting.
+- Other windows showing the same note update immediately.
+- Notes and tasks you haven't toggled follow **Default page width** in Settings → Appearance (Normal unless you change it).
+- Printing, presentation mode, and exports are not affected.
 
 ## Keyboard Shortcuts
 

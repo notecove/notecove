@@ -196,6 +196,7 @@ export enum AppStateKey {
   SelectedFolderId = 'selectedFolderId', // Currently selected folder in main window
   LinkDisplayPreference = 'linkDisplayPreference', // 'none' | 'chip' | 'unfurl' | 'secure'
   BodyFontFamily = 'bodyFontFamily', // 'system' | 'serif' | 'monospace' (default: 'system')
+  PageWidthDefault = 'pageWidthDefault', // 'normal' | 'wide' (default: 'normal'); per-item overrides use pageWidth:{itemId}
   ZoomFactor = 'zoomFactor', // Page zoom factor (e.g. '2' for 200%), restored on launch (WCAG 1.4.4)
 
   // Checkbox behavior settings

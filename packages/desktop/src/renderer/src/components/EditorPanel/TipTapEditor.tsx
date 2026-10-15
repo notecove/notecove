@@ -75,6 +75,7 @@ import { ImageLightbox } from './ImageLightbox';
 import { PDFViewerWrapper, openPDFViewer } from './PDFViewerWrapper';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
+import { usePageWidth } from '../../contexts/PageWidthContext';
 import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { ImageContextMenu } from './ImageContextMenu';
 import { PDFContextMenu, openPDFContextMenu } from './PDFContextMenu';
@@ -210,6 +211,11 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   const theme = useTheme();
   const { strikethrough } = useCheckboxSettings();
   const { fontFamilyCss } = useFontSettings();
+  const {
+    isWide: widePageMode,
+    isLoading: widePageLoading,
+    toggle: toggleWidePage,
+  } = usePageWidth(noteId);
   const { spellcheckEnabled } = useSpellcheckSettings();
   const [yDoc] = useState(() => {
     // CRITICAL: Use noteId as GUID to match main process's Y.Doc
@@ -1877,6 +1883,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         strikethroughEnabled: strikethrough,
         fontFamily: fontFamilyCss,
         stickyToolbar,
+        wideMode: widePageMode,
       })}
     >
       <EditorToolbar
@@ -1894,6 +1901,9 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         commentCount={openCommentCount}
         hideCommentButtons={hideCommentButtons}
         sticky={stickyToolbar}
+        widePageMode={widePageMode}
+        widePageLoading={widePageLoading}
+        onWidePageToggle={() => void toggleWidePage()}
         {...(onAttachmentsPanelClick && { onAttachmentsPanelClick })}
       />
       {/* Sync indicator - shows briefly when external updates arrive */}

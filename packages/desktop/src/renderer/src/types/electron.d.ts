@@ -1417,6 +1417,14 @@ declare global {
         onChanged: (callback: (fontFamily: FontFamily) => void) => () => void;
       };
 
+      pageWidth: {
+        setItem: (itemId: string, width: 'normal' | 'wide') => Promise<void>;
+        setDefault: (width: 'normal' | 'wide') => Promise<void>;
+        onChanged: (
+          callback: (data: { itemId: string | null; width: 'normal' | 'wide' }) => void
+        ) => () => void;
+      };
+
       spellcheckSettings: {
         onChanged: (callback: () => void) => () => void;
         onDictionaryChanged: (callback: () => void) => () => void;

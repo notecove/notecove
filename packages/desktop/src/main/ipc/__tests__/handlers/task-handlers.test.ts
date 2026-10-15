@@ -18,7 +18,11 @@ import {
   type AllMocks,
 } from './test-utils';
 import type { CreateTaskInput, UpdateTaskInput } from '@notecove/shared';
-import { collectCrdtLinkItems, rewriteTaskLinksInCrdts } from '../../handlers/task-handlers';
+import {
+  collectCrdtLinkItems,
+  rewriteTaskLinksInCrdts,
+  permanentlyDeleteTask,
+} from '../../handlers/task-handlers';
 
 // Mock electron with handler registry
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -807,5 +811,31 @@ describe('collectCrdtLinkItems', () => {
 
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual({ id: 'task-body-1', sdId: 'sd-1', isTask: true });
+  });
+});
+
+describe('permanentlyDeleteTask page width cleanup', () => {
+  it('removes the per-task page width row (wide page mode)', async () => {
+    const deleteState = jest.fn().mockResolvedValue(undefined);
+    const ctx = {
+      crdtManager: {
+        getVectorClock: jest.fn().mockReturnValue({}),
+        unloadNote: jest.fn().mockResolvedValue(undefined),
+      },
+      database: {
+        getTaskRepository: () => ({
+          getTask: jest.fn().mockResolvedValue({ id: 'task-9', sdId: 'sd-1', deleted: true }),
+          hardDeleteTask: jest.fn().mockResolvedValue(undefined),
+        }),
+        getStorageDir: jest.fn().mockResolvedValue(null),
+        deleteState,
+      },
+      getDeletionLogger: undefined,
+      broadcastToAll: jest.fn(),
+    };
+
+    await permanentlyDeleteTask(ctx as never, 'task-9' as never);
+
+    expect(deleteState).toHaveBeenCalledWith('pageWidth:task-9');
   });
 });

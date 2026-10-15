@@ -43,6 +43,9 @@ import {
   EmojiEmotions,
   // Attachments panel icon
   Collections as CollectionsIcon,
+  // Page width toggle icons
+  WidthWide,
+  WidthNormal,
 } from '@mui/icons-material';
 import { type Editor, useEditorState } from '@tiptap/react';
 import {
@@ -130,6 +133,19 @@ interface EditorToolbarProps {
    * Toggles the attachments side panel open/closed.
    */
   onAttachmentsPanelClick?: () => void;
+  /**
+   * Whether wide page mode is on for the current note/task.
+   */
+  widePageMode?: boolean;
+  /**
+   * Toggles wide page mode. The toggle button is hidden when not provided.
+   */
+  onWidePageToggle?: () => void;
+  /**
+   * True while the stored page width is still loading; disables the toggle so a click
+   * can't flip from the default instead of the stored choice.
+   */
+  widePageLoading?: boolean;
 }
 
 /**
@@ -178,6 +194,9 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
   hideCommentButtons = false,
   sticky = false,
   onAttachmentsPanelClick,
+  widePageMode = false,
+  onWidePageToggle,
+  widePageLoading = false,
 }) => {
   // Use useEditorState to efficiently track formatting state
   // Only re-renders when these specific values change, not on every transaction
@@ -873,6 +892,25 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
           <Redo fontSize="small" />
         </IconButton>
       </Tooltip>
+
+      {onWidePageToggle && (
+        <>
+          <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
+          <Tooltip title={widePageMode ? 'Normal width' : 'Wide page'}>
+            <IconButton
+              size="small"
+              onClick={onWidePageToggle}
+              disabled={widePageLoading}
+              aria-label={widePageMode ? 'Normal width' : 'Wide page'}
+              aria-pressed={widePageMode}
+              color={widePageMode ? 'primary' : 'default'}
+              data-testid="wide-page-toggle"
+            >
+              {widePageMode ? <WidthNormal fontSize="small" /> : <WidthWide fontSize="small" />}
+            </IconButton>
+          </Tooltip>
+        </>
+      )}
     </Box>
   );
 };

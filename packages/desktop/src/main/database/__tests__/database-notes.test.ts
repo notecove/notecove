@@ -156,6 +156,20 @@ describe('SqliteDatabase - Notes', () => {
     });
   });
 
+  describe('page width cleanup', () => {
+    it('removes the per-note page width row when a note is deleted', async () => {
+      const testNote = createTestNote();
+      await ctx.db.upsertNote(testNote);
+      await ctx.db.setState(`pageWidth:${testNote.id}`, 'wide');
+      await ctx.db.setState('pageWidth:other-note', 'wide');
+
+      await ctx.db.deleteNote(testNote.id);
+
+      expect(await ctx.db.getState(`pageWidth:${testNote.id}`)).toBeNull();
+      expect(await ctx.db.getState('pageWidth:other-note')).toBe('wide');
+    });
+  });
+
   describe('Get Note', () => {
     it('should return null for non-existent note', async () => {
       const note = await ctx.db.getNote('non-existent' as EntityId);

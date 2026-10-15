@@ -349,4 +349,48 @@ describe('EditorToolbar', () => {
       expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
     });
   });
+  describe('wide page toggle', () => {
+    it('is hidden when no onWidePageToggle handler is provided', () => {
+      render(<EditorToolbar editor={createMockEditor()} />);
+      expect(screen.queryByRole('button', { name: /wide page|normal width/i })).toBeNull();
+    });
+
+    it('shows "Wide page" unpressed when in normal width and calls the handler', () => {
+      const onWidePageToggle = jest.fn();
+      render(
+        <EditorToolbar
+          editor={createMockEditor()}
+          widePageMode={false}
+          onWidePageToggle={onWidePageToggle}
+        />
+      );
+      const button = screen.getByRole('button', { name: 'Wide page' });
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(button);
+      expect(onWidePageToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it('is disabled while the stored width is still loading', () => {
+      const onWidePageToggle = jest.fn();
+      render(
+        <EditorToolbar
+          editor={createMockEditor()}
+          widePageLoading
+          onWidePageToggle={onWidePageToggle}
+        />
+      );
+      const button = screen.getByRole('button', { name: 'Wide page' });
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(onWidePageToggle).not.toHaveBeenCalled();
+    });
+
+    it('shows "Normal width" pressed when in wide mode', () => {
+      render(
+        <EditorToolbar editor={createMockEditor()} widePageMode onWidePageToggle={jest.fn()} />
+      );
+      const button = screen.getByRole('button', { name: 'Normal width' });
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
 });

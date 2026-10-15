@@ -24,6 +24,7 @@ import {
 import { AppStateKey, FONT_FAMILIES, type BodyFontFamily } from '@notecove/shared';
 import { useCheckboxSettings } from '../../contexts/CheckboxSettingsContext';
 import { useFontSettings } from '../../contexts/FontSettingsContext';
+import { useDefaultPageWidth } from '../../contexts/PageWidthContext';
 import { useWordCountSettings, type NumberFormat } from '../../contexts/WordCountSettingsContext';
 import { useSpellcheckSettings } from '../../contexts/SpellcheckSettingsContext';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
@@ -50,6 +51,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
   } = useCheckboxSettings();
 
   const { fontFamily, setFontFamily, isLoading: fontLoading } = useFontSettings();
+  const { defaultWidth, setDefaultWidth, isLoading: pageWidthLoading } = useDefaultPageWidth();
 
   const {
     showWordCount,
@@ -300,6 +302,36 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           }}
         >
           Choose the font family for editor body text
+        </Typography>
+      </Box>
+
+      <Box sx={{ mt: 3 }}>
+        <FormControl fullWidth size="small" disabled={pageWidthLoading}>
+          <InputLabel id="default-page-width-label">Default page width</InputLabel>
+          <Select
+            labelId="default-page-width-label"
+            id="default-page-width-select"
+            data-testid="default-page-width-select"
+            value={defaultWidth}
+            label="Default page width"
+            onChange={(event: SelectChangeEvent<'normal' | 'wide'>) => {
+              void setDefaultWidth(event.target.value);
+            }}
+          >
+            <MenuItem value="normal">Normal</MenuItem>
+            <MenuItem value="wide">Wide</MenuItem>
+          </Select>
+        </FormControl>
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            mt: 1,
+          }}
+        >
+          Width for notes and tasks that have no page width of their own. Use the toolbar button to
+          change a single note or task.
         </Typography>
       </Box>
 

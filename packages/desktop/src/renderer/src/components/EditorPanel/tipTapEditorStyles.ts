@@ -30,6 +30,8 @@ interface TipTapEditorStyleOptions {
    * scroll instead of creating an inner scroll layer beneath the sticky toolbar.
    */
   stickyToolbar?: boolean;
+  /** When true, removes the max-width cap so the editor fills the pane (wide page mode). */
+  wideMode?: boolean;
 }
 
 /**
@@ -44,7 +46,12 @@ export function getTipTapEditorStyles(
   theme: Theme,
   options?: TipTapEditorStyleOptions
 ): SxProps<Theme> {
-  const { strikethroughEnabled = true, fontFamily, stickyToolbar = false } = options ?? {};
+  const {
+    strikethroughEnabled = true,
+    fontFamily,
+    stickyToolbar = false,
+    wideMode = false,
+  } = options ?? {};
 
   // Styles for completed checkbox content (checked and nope states)
   const completedContentStyles = strikethroughEnabled
@@ -84,7 +91,8 @@ export function getTipTapEditorStyles(
       // Preserve tab characters and multiple spaces while still allowing text wrap
       whiteSpace: 'pre-wrap',
       // Max-width constraint for comfortable reading (like Google Docs / Dropbox Paper)
-      maxWidth: EDITOR_MAX_WIDTH,
+      // Wide page mode removes the cap so content fills the pane
+      ...(wideMode ? {} : { maxWidth: EDITOR_MAX_WIDTH }),
       marginLeft: 'auto',
       marginRight: 'auto',
       '& h1': {

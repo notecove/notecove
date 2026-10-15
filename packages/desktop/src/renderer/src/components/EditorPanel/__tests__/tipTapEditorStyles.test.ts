@@ -174,4 +174,22 @@ describe('getTipTapEditorStyles', () => {
       expect(nopeCheckbox?.['backgroundColor']).toBe(lightTheme.palette.error.main);
     });
   });
+  describe('wideMode option', () => {
+    it('omits maxWidth on .ProseMirror when wideMode is true', () => {
+      const styles = getTipTapEditorStyles(lightTheme, { wideMode: true }) as Record<
+        string,
+        unknown
+      >;
+      const proseMirrorStyles = resolveStylePath(styles, 'ProseMirror');
+      expect(proseMirrorStyles).toBeDefined();
+      expect(proseMirrorStyles!['maxWidth']).toBeUndefined();
+    });
+
+    it('keeps EDITOR_MAX_WIDTH when wideMode is false or unset', () => {
+      const unset = getTipTapEditorStyles(lightTheme) as Record<string, unknown>;
+      const off = getTipTapEditorStyles(lightTheme, { wideMode: false }) as Record<string, unknown>;
+      expect(resolveStylePath(unset, 'ProseMirror')!['maxWidth']).toBe(EDITOR_MAX_WIDTH);
+      expect(resolveStylePath(off, 'ProseMirror')!['maxWidth']).toBe(EDITOR_MAX_WIDTH);
+    });
+  });
 });

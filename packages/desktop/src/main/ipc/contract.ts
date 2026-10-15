@@ -173,6 +173,10 @@ export interface IPCCommandContract {
     result: number;
   };
 
+  // --- Page width (wide page mode) ---
+  'pageWidth:setItem': { params: [itemId: string, width: 'normal' | 'wide']; result: void };
+  'pageWidth:setDefault': { params: [width: 'normal' | 'wide']; result: void };
+
   // --- Tag / Link ---
   'tag:getAll': {
     params: [];
@@ -266,6 +270,8 @@ interface IPCEventContract {
   'note:external-update': [data: { operation: string; noteIds: string[] }];
   'folder:updated': [folderId: string];
   'task:permanentDeleted': [taskId: string];
+  /** itemId null = the default page width changed */
+  'pageWidth:changed': [data: { itemId: string | null; width: 'normal' | 'wide' }];
   'presentation:slideChanged': [noteId: string, slideIndex: number];
 
   // --- Nearby Sync (MPC) ---

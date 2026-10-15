@@ -29,7 +29,7 @@ import type {
   TaskRepository,
 } from '../../database/task-repository';
 import type { SqliteDatabase } from '../../database';
-import { getShardedPath } from '@notecove/shared';
+import { getShardedPath, pageWidthStateKey } from '@notecove/shared';
 import { TaskDeletionService } from '../../services/task-deletion-service.js';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
 import { rewriteTaskReferencesForMove } from '../../utils/task-reference-rewriter.js';
@@ -1288,6 +1288,8 @@ export async function permanentlyDeleteTask(
 
     // Hard delete from database (also cleans up relationships)
     await taskRepo.hardDeleteTask(taskId);
+    // Drop the local-only per-task page width choice (wide page mode)
+    await database.deleteState(pageWidthStateKey(taskId));
     logMsg(`[permanentlyDeleteTask] Hard deleted task ${taskId} from database`);
 
     broadcastToAll('task:permanentDeleted', taskId);

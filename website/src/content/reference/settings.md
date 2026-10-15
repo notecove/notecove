@@ -26,6 +26,7 @@ Configure your identity for use across NoteCove:
 
 - **Dark Mode**: toggle between light and dark themes
 - **Font Family**: body font for the editor
+- **Default Page Width** (desktop): Normal or Wide, for notes and tasks where you haven't used the toolbar's Wide page button. See [Wide page mode](/docs/features/rich-text-editing#wide-page-mode)
 - **Link Display**: control how links render in the editor
 - **Spellcheck**: toggle spellcheck underlines on or off
 - **Checkbox Settings**: strikethrough on check, auto-reorder completed items, nope mode
