@@ -24,6 +24,9 @@ packages:
   zstd:
     url: https://github.com/awxkee/zstd.swift
     minorVersion: 1.0.0
+  Argon2Swift:
+    url: https://github.com/tmthecoder/Argon2Swift
+    revision: 53543623fefe68461b7eeea03d7f96677c2fd76d # tag 1.0.4; pinned by revision because it depends on a branch of phc-winner-argon2
   NoteCoveIntents:
     path: NoteCoveIntents
 
@@ -107,6 +110,7 @@ targets:
       - package: GRDB
       - package: zstd
         product: zstd
+      - package: Argon2Swift
       - package: NoteCoveIntents
       - target: NoteCoveWidget
         embed: true
