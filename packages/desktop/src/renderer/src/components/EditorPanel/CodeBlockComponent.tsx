@@ -9,7 +9,7 @@
  * @see plans/syntax-highlighting-triple-quotes/PLAN.md
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import { NodeViewWrapper, NodeViewContent } from '@tiptap/react';
 import type { NodeViewProps } from '@tiptap/react';
 import {
@@ -24,6 +24,7 @@ import {
 } from '@mui/material';
 import { ContentCopy, Check, FormatListNumbered } from '@mui/icons-material';
 import { SUPPORTED_LANGUAGES } from './extensions/CodeBlockLowlight';
+import { measureLineHeights } from './codeBlockLineHeights';
 
 /**
  * Display names for languages in the dropdown
@@ -83,6 +84,37 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
 
   // Calculate line count for line numbers
   const lineCount = node.textContent.split('\n').length;
+
+  // Rendered height of each logical line. Long lines wrap onto several visual rows, so the
+  // gutter rows must match them for each number to sit next to its own line (GH #39).
+  // null until measured (and in environments without layout): rows then default to one line.
+  const codeRef = useRef<HTMLElement>(null);
+  const [lineHeights, setLineHeights] = useState<number[] | null>(null);
+
+  useLayoutEffect(() => {
+    const codeEl = codeRef.current;
+    if (!showLineNumbers || !codeEl) {
+      setLineHeights(null);
+      return;
+    }
+    const measure = (): void => {
+      const next = measureLineHeights(codeEl);
+      setLineHeights((prev) =>
+        prev === next ||
+        (prev && next && prev.length === next.length && prev.every((h, i) => h === next[i]))
+          ? prev
+          : next
+      );
+    };
+    measure();
+    // Re-measure when wrapping changes (window resize, zoom, side panels)
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(codeEl);
+    return () => {
+      observer.disconnect();
+    };
+  }, [showLineNumbers, node.textContent]);
 
   // Handle language change
   const handleLanguageChange = useCallback(
@@ -309,13 +341,19 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
               }}
             >
               {Array.from({ length: lineCount }, (_, i) => (
-                <div key={i + 1}>{i + 1}</div>
+                <div
+                  key={i + 1}
+                  style={lineHeights?.length === lineCount ? { height: lineHeights[i] } : undefined}
+                >
+                  {i + 1}
+                </div>
               ))}
             </Box>
           )}
 
           {/* Code Content - editable area */}
           <code
+            ref={codeRef}
             className={currentLanguage ? `language-${currentLanguage}` : undefined}
             style={{
               display: 'block',

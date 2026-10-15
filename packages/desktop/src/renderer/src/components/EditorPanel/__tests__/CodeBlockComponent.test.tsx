@@ -9,6 +9,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material';
 import { CodeBlockComponent } from '../CodeBlockComponent';
+import * as lineHeights from '../codeBlockLineHeights';
 import type { NodeViewProps } from '@tiptap/react';
 
 // Mock clipboard API
@@ -226,6 +227,23 @@ describe('CodeBlockComponent', () => {
       expect(lineNumberGutter).toHaveTextContent('1');
       expect(lineNumberGutter).toHaveTextContent('2');
       expect(lineNumberGutter).toHaveTextContent('3');
+    });
+
+    it('sizes gutter rows to the measured line heights so numbers follow wrapped lines (GH #39)', () => {
+      const spy = jest.spyOn(lineHeights, 'measureLineHeights').mockReturnValue([66, 22, 44]);
+      const props = createMockNodeViewProps({
+        node: {
+          attrs: { language: 'javascript', showLineNumbers: true },
+          textContent: 'a very long wrapped line\nline 2\nline 3',
+          type: { name: 'codeBlock' },
+        },
+      } as unknown as Partial<NodeViewProps>);
+
+      renderWithTheme(<CodeBlockComponent {...props} />);
+
+      const rows = Array.from(screen.getByTestId('line-number-gutter').children);
+      expect(rows.map((r) => (r as HTMLElement).style.height)).toEqual(['66px', '22px', '44px']);
+      spy.mockRestore();
     });
 
     it('toggles line numbers when button is clicked', () => {
