@@ -1,0 +1,1 @@
+{"version":1,"kind":"recovery","keyId":"7yfb96sbcdmanxsegvnxb4r1t8","createdAt":1792025656167,"kdf":{"name":"hkdf-sha256","salt":"ab70771162d088517bff713ab90faaca"},"nonce":"b05840d81b38214071aa0c9e","wrapped":"3d3c604d6ff2a2c398ba7d5fcc4a14fcbf9403aa6e4c9a2c31795cbb4e37de8c516e2011e706776e23f7f3b64d1c3c4d"}

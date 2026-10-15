@@ -1,0 +1,1 @@
+{"version":1,"kind":"passphrase","keyId":"fm2zgfvanzj9g5wv4yjpwte73c","createdAt":1792025655842,"kdf":{"name":"argon2id","salt":"e3eeae98a5ceefc0541b902bf1be8057","memoryKiB":1024,"iterations":1,"parallelism":1},"nonce":"0e19bb935c94798d97a92900","wrapped":"658028549b40299954a1a566bbf29ca7edffadebdad8db9189fd1dba43b1702845c5bd7511cd69241fd19f6e633c5854"}
