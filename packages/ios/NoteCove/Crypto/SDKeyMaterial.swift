@@ -49,8 +49,15 @@ enum SDNotSyncedReason: Equatable {
     case noSlots
 }
 
+/// Reported before each (slow) key derivation so the UI can show a spinner. Delivered off the main thread.
+enum SDUnlockProgress: Equatable {
+    case derivingKey(slot: Int, of: Int)
+}
+
 enum SDUnlockResult: Equatable {
     case unlocked(contentKey: Data, keyId: String, slotId: String)
+    /// The calling task was cancelled; no (further) key derivation was started
+    case cancelled
     /// Retryable: the key files have not (all) arrived through sync yet
     case notSynced(SDNotSyncedReason)
     case wrongSecret
@@ -104,7 +111,9 @@ final class SDKeyMaterial {
         readSlots(keyId: readKeyId()).map { SDSlotSummary(slotId: $0.slotId, kind: $0.kind, createdAt: $0.createdAt) }
     }
 
-    func unlock(_ secret: SDUnlockSecret) async -> SDUnlockResult {
+    /// Argon2id runs off the calling actor, so this is safe to await from the main actor. Cancellation is
+    /// checked before each derivation (a derivation already running cannot be interrupted).
+    func unlock(_ secret: SDUnlockSecret, onProgress: (@Sendable (SDUnlockProgress) -> Void)? = nil) async -> SDUnlockResult {
         guard let keyId = readKeyId() else { return .notSynced(.noKeyInfo) }
         let slots = readSlots(keyId: keyId)
         if slots.isEmpty { return .notSynced(.noSlots) }
@@ -120,7 +129,10 @@ final class SDKeyMaterial {
             if recoveryBytes == nil { return .wrongSecret }
         }
 
-        for slot in slots where slot.kind == wanted {
+        let candidates = slots.filter { $0.kind == wanted }
+        for (index, slot) in candidates.enumerated() {
+            if Task.isCancelled { return .cancelled }
+            onProgress?(.derivingKey(slot: index + 1, of: candidates.count))
             let kek: Data?
             switch secret {
             case .passphrase(let pass):
@@ -128,6 +140,7 @@ final class SDKeyMaterial {
             case .recoveryKey:
                 kek = recoveryBytes.map { Self.recoveryKek($0, salt: slot.salt) }
             }
+            if Task.isCancelled { return .cancelled }
             guard let kek else { continue }
             if let contentKey = try? SDCrypto.aesGcmOpen(
                 key: kek, nonce: slot.nonce, sealed: slot.wrapped,
