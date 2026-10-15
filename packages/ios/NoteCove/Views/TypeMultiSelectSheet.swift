@@ -30,10 +30,12 @@ struct TypeMultiSelectSheet: View {
                             if selectedTypeIds.isEmpty {
                                 Image(systemName: "checkmark")
                                     .foregroundStyle(.blue)
+                                    .accessibilityHidden(true)
                             }
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedTypeIds.isEmpty ? .isSelected : [])
                 }
 
                 Section("Types") {
@@ -49,16 +51,19 @@ struct TypeMultiSelectSheet: View {
                                 Image(systemName: iconIdToSFSymbol(type.icon))
                                     .foregroundStyle(.secondary)
                                     .frame(width: 24)
+                                    .accessibilityHidden(true)
                                 Text(type.name)
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 if selectedTypeIds.contains(type.id) {
                                     Image(systemName: "checkmark")
                                         .foregroundStyle(.blue)
+                                        .accessibilityHidden(true)
                                 }
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selectedTypeIds.contains(type.id) ? .isSelected : [])
                     }
                 }
             }

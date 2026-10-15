@@ -352,6 +352,7 @@ struct OnboardingView: View {
                 Text("Welcome to NoteCove")
                     .font(.largeTitle)
                     .fontWeight(.bold)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text("Your notes, everywhere.")
                     .font(.title3)
@@ -387,6 +388,7 @@ struct OnboardingView: View {
                 Text("Where should we store your notes?")
                     .font(.title2)
                     .fontWeight(.semibold)
+                    .accessibilityAddTraits(.isHeader)
                     .multilineTextAlignment(.center)
             }
 
@@ -473,6 +475,7 @@ struct OnboardingView: View {
                 Text(selectedLocation == .cloud ? "Cloud Storage" : "Local Storage")
                     .font(.title2)
                     .fontWeight(.semibold)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text("How would you like to set up?")
                     .font(.body)
@@ -571,6 +574,7 @@ struct OnboardingView: View {
                 Text("You're all set!")
                     .font(.largeTitle)
                     .fontWeight(.bold)
+                    .accessibilityAddTraits(.isHeader)
 
                 if let activeSD = storageManager.activeDirectory {
                     Text("Connected to \(activeSD.name)")
@@ -612,6 +616,7 @@ struct OnboardingView: View {
                 Text("Set up your profile")
                     .font(.title2)
                     .fontWeight(.semibold)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text("Optional - You can do this later in Settings")
                     .font(.body)

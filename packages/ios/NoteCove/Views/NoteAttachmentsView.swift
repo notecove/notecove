@@ -25,6 +25,7 @@ struct NoteAttachmentsView: View {
                         Image(systemName: "paperclip")
                             .font(.system(size: 44))
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                         Text("No attachments")
                             .font(.body)
                             .foregroundStyle(.secondary)
@@ -82,6 +83,7 @@ private struct AttachmentRow: View {
                 .font(.title3)
                 .foregroundStyle(iconColor)
                 .frame(width: 32)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(attachment.metadata.filename)
@@ -102,6 +104,7 @@ private struct AttachmentRow: View {
                     .foregroundStyle(Color.accentColor)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Share \(attachment.metadata.filename)")
         }
         .padding(.vertical, 4)
     }

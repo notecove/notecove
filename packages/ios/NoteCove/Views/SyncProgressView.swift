@@ -4,6 +4,17 @@ import SwiftUI
 struct SyncProgressView: View {
     @ObservedObject var syncService: BackgroundSyncService
     var onContinue: (() -> Void)?
+    private var state: SyncState {
+        #if DEBUG
+        // Accessibility UI tests cannot catch the (very short) real syncing state; this flag holds it.
+        if ProcessInfo.processInfo.arguments.contains("--test-hold-sync-progress") {
+            return .syncing(progress: SyncProgress(
+                totalNotes: 8, syncedNotes: 3, totalTasks: 2, syncedTasks: 1,
+                pendingDownloads: 0, isDownloadingFromCloud: false))
+        }
+        #endif
+        return syncService.syncState
+    }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -14,7 +25,7 @@ struct SyncProgressView: View {
 
             progressContent
 
-            if case .syncing(let progress) = syncService.syncState,
+            if case .syncing(let progress) = state,
                progress.isDownloadingFromCloud {
                 cloudDownloadMessage
             }
@@ -34,7 +45,7 @@ struct SyncProgressView: View {
 
     @ViewBuilder
     private var progressContent: some View {
-        switch syncService.syncState {
+        switch state {
         case .notStarted:
             ProgressView()
                 .accessibilityLabel("Sync progress")
@@ -93,7 +104,7 @@ struct SyncProgressView: View {
     }
 
     private var showContinueButton: Bool {
-        switch syncService.syncState {
+        switch state {
         case .syncing(let progress) where progress.fractionComplete > 0.1:
             return true
         case .pendingDownloads:

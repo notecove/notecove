@@ -96,6 +96,7 @@ struct NoteInfoView: View {
             Text("Basic Information")
                 .font(.headline)
                 .foregroundColor(.primary)
+                .accessibilityAddTraits(.isHeader)
 
             InfoRow(label: "Title", value: info.title)
 
@@ -123,6 +124,7 @@ struct NoteInfoView: View {
             Text("Timestamps")
                 .font(.headline)
                 .foregroundColor(.primary)
+                .accessibilityAddTraits(.isHeader)
 
             InfoRow(label: "Created", value: formatDate(info.created))
             InfoRow(label: "Last Modified", value: formatDate(info.modified))
@@ -135,6 +137,7 @@ struct NoteInfoView: View {
             Text("Document Statistics")
                 .font(.headline)
                 .foregroundColor(.primary)
+                .accessibilityAddTraits(.isHeader)
 
             InfoRow(label: "Characters", value: formatNumber(info.characterCount))
             InfoRow(label: "Words", value: formatNumber(info.wordCount))
@@ -148,6 +151,7 @@ struct NoteInfoView: View {
             Text("Advanced Information")
                 .font(.headline)
                 .foregroundColor(.primary)
+                .accessibilityAddTraits(.isHeader)
 
             // Vector Clock
             VStack(alignment: .leading, spacing: 8) {

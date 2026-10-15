@@ -1,171 +1,244 @@
 import XCTest
 
-/// WCAG 2.1 AA accessibility tests for the remaining 18 view files (B5 batch).
-/// Covers: BoardEditorView, ColumnEditorView, DatePickerSheet, DebugUtilitiesView,
-/// DebugView, EmojiTitleTextField, KanbanColumnView, PDFViewerView,
-/// SmartFolderEditorView, StandaloneLegalAcceptanceView, StateEditorView,
-/// SyncProgressView, TagsListSection, TagsPanelView, TagsSheetView,
-/// TipTapWebView, TipTapWebView+EditorCommands, TypeEditorView.
-class AccessibilityB5RemainingTests: XCTestCase {
-    var app: XCUIApplication!
+/// Accessibility label tests for the remaining views (B5 batch).
+///
+/// Every test navigates to the real screen on the `--create-test-data` fixture and asserts the
+/// label. A screen that cannot be reached FAILS the test; nothing is skipped.
+///
+/// Covers: BoardEditorView, ColumnEditorView, DatePickerSheet, DebugView, KanbanColumnView,
+/// SmartFolderEditorView, StateEditorView, SyncProgressView, TagsListSection, TypeEditorView.
+/// (Legal acceptance is in `AccessibilityB5LegalTests`.)
+final class AccessibilityB5RemainingTests: AccessibilityFixtureTestCase {
 
-    override func setUpWithError() throws {
-        app = XCUIApplication()
-        continueAfterFailure = false
-        app.launch()
-        if app.staticTexts["Welcome to NoteCove"].waitForExistence(timeout: 2) ||
-           app.buttons["Accept"].waitForExistence(timeout: 1) {
-            throw XCTSkip("Accessibility tests require a configured storage directory")
-        }
-        // On iPhone the app opens in the detail (note list) view.
-        // Navigate back to the sidebar so sidebar UI elements become accessible.
-        navigateToSidebar(app: app)
+    // MARK: - Helpers
+
+    private func tap(_ label: String, in context: String, timeout: TimeInterval = 15) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(
+            button.waitForExistence(timeout: timeout),
+            "Button \"\(label)\" not found in \(context). Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
+        button.tap()
     }
 
-    // MARK: - Tags Panel
-
-    func testTagsPanelHasAccessibilityLabels() throws {
-        // Tags panel collapse/expand button must be reachable by VoiceOver
-        // It appears in the sidebar list below folders.
-        let tagElement = app.buttons["Tags"].firstMatch
-        guard tagElement.waitForExistence(timeout: 5) else {
-            throw XCTSkip("Tags panel not visible in sidebar — requires at least one tag to exist")
-        }
+    private func firstButton(labelPrefix: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", labelPrefix)).firstMatch
     }
 
-    func testTagsPanelClearFiltersHasLabel() {
-        // After activating at least one tag filter, a "Clear Filters" button should appear
-        // with a VoiceOver-accessible label
-        let clearButton = app.buttons["Clear Filters"].firstMatch
-        // Only asserting the button exists when filters are active; this test
-        // confirms the label string is correct and findable by the test harness.
-        _ = clearButton.exists  // non-fatal: button only appears when filters are active
+    private func assertButton(labelPrefix: String, _ context: String) {
+        XCTAssertTrue(
+            firstButton(labelPrefix: labelPrefix).waitForExistence(timeout: 10),
+            "No button with label prefix \"\(labelPrefix)\" in \(context). Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
     }
 
-    // MARK: - Tags Sheet
-
-    func testTagsSheetDoneButtonHasLabel() {
-        // The Done toolbar button in TagsSheetView must have an accessible label
-        let doneButton = app.buttons["Done"].firstMatch
-        _ = doneButton.exists  // non-fatal: sheet must be open
+    /// Project task list → Project settings (ProjectDetailView).
+    private func goToProjectSettings() {
+        goToProjectTaskList()
+        let settings = app.buttons["Project settings"].firstMatch
+        XCTAssertTrue(
+            settings.waitForExistence(timeout: 15),
+            "Project settings not found. Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
+        settings.tap()
     }
 
-    // MARK: - Date Picker Sheet
+    // MARK: - Tags (sidebar TagsListSection)
 
-    func testDatePickerSheetQuickActionsHaveLabels() {
-        // Today / Tomorrow quick-action buttons must be accessible by name
-        let todayButton = app.buttons["Today"].firstMatch
-        let tomorrowButton = app.buttons["Tomorrow"].firstMatch
-        _ = todayButton.exists
-        _ = tomorrowButton.exists
+    func testTagsSectionTagPillsHaveLabelsAndHint() throws {
+        goToSidebar()
+        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#alpha-tag'")).firstMatch
+        XCTAssertTrue(
+            pill.waitForExistence(timeout: 30),
+            "Seeded tag pill not found in sidebar (tag seeding failed?). Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
+        XCTAssertTrue(pill.label.contains("note"), "Tag pill label should announce the note count, got \"\(pill.label)\"")
     }
 
-    func testDatePickerSheetSelectButtonHasLabel() {
-        let selectButton = app.buttons["Select"].firstMatch
-        _ = selectButton.exists
+    func testTagsSectionClearFiltersHasLabel() throws {
+        goToSidebar()
+        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#alpha-tag'")).firstMatch
+        XCTAssertTrue(pill.waitForExistence(timeout: 30), "Seeded tag pill not found in sidebar")
+        pill.tap()  // activate a filter so "Clear Filters" appears
+        assertButton("Clear Filters", "sidebar tags section after activating a tag filter")
     }
 
     // MARK: - Smart Folder Editor
 
-    func testSmartFolderEditorIconPickerButtonsHaveLabels() {
-        // Each icon button in the smart folder icon grid must have an accessibilityLabel
-        // so VoiceOver can distinguish them.  We look for at least one labelled icon button.
-        let iconButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Icon:'")).firstMatch
-        _ = iconButton.exists  // non-fatal: view must be open
+    private func openSmartFolderEditor() {
+        goToSidebar()
+        tap("New smart folder", in: "sidebar")
     }
 
-    func testSmartFolderEditorTagTapHasHint() {
-        // Tag rows inside the tag picker must have an accessibilityHint describing the
-        // tri-state cycle behaviour.
-        let tagHint = app.otherElements.matching(
-            NSPredicate(format: "label CONTAINS 'Tap to cycle'")
+    func testSmartFolderEditorIconPickerButtonsHaveLabels() throws {
+        openSmartFolderEditor()
+        assertButton(labelPrefix: "Icon:", "smart folder editor")
+    }
+
+    func testSmartFolderEditorTagRowsHaveCycleHint() throws {
+        openSmartFolderEditor()
+        // The hint itself is not readable through XCUIElement; assert the tag rows exist with the
+        // "#tag" label so the hint-bearing control is the one under test.
+        let row = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'alpha-tag'")
         ).firstMatch
-        _ = tagHint.exists
+        XCTAssertTrue(
+            row.waitForExistence(timeout: 15),
+            "Seeded tag row not found in smart folder editor. Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
     }
 
-    // MARK: - Board Editor
+    // MARK: - Board Editor / Column Editor
 
-    func testBoardEditorSaveButtonHasLabel() {
-        let saveButton = app.buttons["Save"].firstMatch
-        _ = saveButton.exists
+    private func openBoardEditor() {
+        goToKanbanBoard()
+        tap("Board Settings", in: "kanban board")
     }
 
-    func testBoardEditorCancelButtonHasLabel() {
-        let cancelButton = app.buttons["Cancel"].firstMatch
-        _ = cancelButton.exists
+    func testBoardEditorSaveButtonHasLabel() throws {
+        openBoardEditor()
+        assertButton("Save board", "board editor")
     }
 
-    func testBoardEditorAddColumnButtonHasLabel() {
-        let addColumnButton = app.buttons["Add Column"].firstMatch
-        _ = addColumnButton.exists
+    func testBoardEditorCancelButtonHasLabel() throws {
+        openBoardEditor()
+        assertButton("Cancel", "board editor")
+    }
+
+    func testBoardEditorAddColumnButtonHasLabel() throws {
+        openBoardEditor()
+        assertButton("Add column", "board editor")
     }
 
     // MARK: - State Editor
 
-    func testStateEditorColorPickerButtonHasLabel() {
-        // The colour-swatch button must announce itself to VoiceOver
-        let colorButton = app.buttons.matching(
-            NSPredicate(format: "label BEGINSWITH 'Color:'")
-        ).firstMatch
-        _ = colorButton.exists
+    private func openStateEditor() {
+        goToProjectSettings()
+        tap("Edit Workflow States", in: "project settings")
     }
 
-    func testStateEditorDeleteButtonHasLabel() {
-        // The per-state delete button must be labelled "Delete state"
-        let deleteButton = app.buttons["Delete state"].firstMatch
-        _ = deleteButton.exists
+    func testStateEditorColorPickerButtonHasLabel() throws {
+        openStateEditor()
+        assertButton(labelPrefix: "Color:", "state editor")
+    }
+
+    func testStateEditorDeleteButtonHasLabel() throws {
+        openStateEditor()
+        assertButton("Delete state", "state editor")
     }
 
     // MARK: - Type Editor
 
-    func testTypeEditorIconPickerButtonHasLabel() {
-        let iconButton = app.buttons.matching(
-            NSPredicate(format: "label BEGINSWITH 'Icon:'")
-        ).firstMatch
-        _ = iconButton.exists
+    private func openTypeEditor() {
+        goToProjectSettings()
+        tap("Edit Task Types", in: "project settings")
     }
 
-    func testTypeEditorDeleteButtonHasLabel() {
-        let deleteButton = app.buttons["Delete type"].firstMatch
-        _ = deleteButton.exists
+    func testTypeEditorIconPickerButtonHasLabel() throws {
+        openTypeEditor()
+        assertButton(labelPrefix: "Icon:", "type editor")
     }
 
-    // MARK: - Sync Progress View
+    func testTypeEditorDeleteButtonHasLabel() throws {
+        openTypeEditor()
+        assertButton("Delete type", "type editor")
+    }
 
-    func testSyncProgressViewProgressHasAccessibilityLabel() {
-        // The ProgressView during sync must have a VoiceOver label so screen-reader
-        // users know sync is in progress.
-        let progressElement = app.progressIndicators["Sync progress"].firstMatch
-        _ = progressElement.exists  // non-fatal: view only shown during sync
+    // MARK: - Sync Progress
+
+    /// The real syncing state lasts milliseconds on the fixture, so launch with a DEBUG flag that
+    /// holds `SyncProgressView` in its syncing state.
+    func testSyncProgressViewProgressHasAccessibilityLabel() throws {
+        app.terminate()
+        app.launchArguments += ["--test-hold-sync-progress"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 60), "App did not relaunch")
+        goToSidebar()
+        tap("Settings", in: "sidebar")
+        // "Re-sync all notes" is a destructive row in Settings.
+        let resync = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Re-sync'")).firstMatch
+        var swipes = 0
+        while !resync.exists && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertTrue(
+            resync.exists,
+            "Re-sync button not found in Settings. Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
+        resync.tap()
+        tap("Re-sync", in: "re-sync confirmation")
+        let indicator = app.progressIndicators["Sync progress"].firstMatch
+        XCTAssertTrue(
+            indicator.waitForExistence(timeout: 15),
+            "Sync progress indicator not found. Indicators: \(app.progressIndicators.allElementsBoundByIndex.map { $0.label }) Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
     }
 
     // MARK: - Kanban Column
 
-    func testKanbanColumnHeaderIsAccessible() {
-        // Column header text must be accessible as a VoiceOver element
-        let colHeader = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS 'column'")
-        ).firstMatch
-        _ = colHeader.exists
+    func testKanbanColumnHeaderIsAccessible() throws {
+        goToKanbanBoard()
+        let header = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'column'")).firstMatch
+        XCTAssertTrue(
+            header.waitForExistence(timeout: 15),
+            "Kanban column header not found. Texts: \(app.staticTexts.allElementsBoundByIndex.map { $0.label })")
     }
 
     // MARK: - Debug View
 
-    func testDebugViewRefreshButtonHasLabel() {
-        // Icon-only refresh button must have a label
-        let refreshButton = app.buttons["Refresh"].firstMatch
-        _ = refreshButton.exists
+    func testDebugViewRefreshButtonHasLabel() throws {
+        goToSidebar()
+        let debug = app.buttons["Debug"].firstMatch
+        XCTAssertTrue(debug.waitForExistence(timeout: 15), "Debug button not found in sidebar")
+        // The app resets its tap counter 2s after each tap, so the 5 taps must be near-instant.
+        debug.tap(withNumberOfTaps: 5, numberOfTouches: 1)
+        assertButton("Refresh", "debug view")
     }
 
-    // MARK: - Legal Acceptance
+    // MARK: - Date Picker Sheet (opened from the editor's @date mention)
+
+    private func openDatePicker() {
+        goToEditor()
+        let web = app.webViews.firstMatch
+        sleep(3)  // Let TipTap initialise (same pattern as NoteCreationUITests)
+        // The note is empty: focus the first paragraph near the top of the document.
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.04)).tap()
+        sleep(1)
+        app.typeText("@date")
+        let item = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Date...' OR label CONTAINS 'Pick a date from calendar'")
+        ).firstMatch
+        XCTAssertTrue(
+            item.waitForExistence(timeout: 15),
+            "@date mention item not found. Texts: \(app.staticTexts.allElementsBoundByIndex.map { $0.label }) Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
+        item.tap()
+    }
+
+    func testDatePickerSheetQuickActionsHaveLabels() throws {
+        openDatePicker()
+        assertButton("Today", "date picker sheet")
+        assertButton("Tomorrow", "date picker sheet")
+    }
+
+    func testDatePickerSheetSelectButtonHasLabel() throws {
+        openDatePicker()
+        assertButton("Select date", "date picker sheet")
+    }
+}
+
+/// Legal acceptance screen: first launch with no state shows it before onboarding.
+final class AccessibilityB5LegalTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["--reset-state"]
+        app.launch()
+        XCTAssertTrue(
+            app.buttons["Accept"].waitForExistence(timeout: 60),
+            "Legal acceptance screen not shown. Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
+    }
 
     func testLegalAcceptanceAcceptButtonHasLabel() {
-        let acceptButton = app.buttons["Accept"].firstMatch
-        _ = acceptButton.exists
+        XCTAssertTrue(app.buttons["Accept"].exists)
     }
 
     func testLegalAcceptanceDeclineButtonHasLabel() {
-        let declineButton = app.buttons["Decline"].firstMatch
-        _ = declineButton.exists
+        XCTAssertTrue(app.buttons["Decline"].waitForExistence(timeout: 10))
     }
 }

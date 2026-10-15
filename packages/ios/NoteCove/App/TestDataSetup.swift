@@ -112,6 +112,19 @@ class TestDataSetup {
         try? await BackgroundSyncService.shared.fullSync()
         log("Second fullSync completed")
 
+        // Seed tags so the sidebar tag pills (and their accessibility labels) are reachable by the
+        // accessibility UITests. Tags normally come from note content; written to the DB cache directly.
+        do {
+            let dbManager = DatabaseManager.shared
+            if var note = try dbManager.getNotesBySd(sdId: storageDir.id).first {
+                note.contentText += " #alpha-tag #beta-tag"
+                try dbManager.upsertNote(note)
+                log("✅ Seeded tags on note \(note.id)")
+            }
+        } catch {
+            log("❌ Failed to seed tags: \(error)")
+        }
+
         // Notify UI to reload — FolderTreeView now uses GRDB observation so no
         // foldersDidChange post is needed; NoteListView still uses notesDidChange.
         NotificationCenter.default.post(name: .notesDidChange, object: nil)
@@ -173,6 +186,8 @@ class TestDataSetup {
 
         log("About to create \(projects.count) projects")
         var alphaProjectId: String?
+        // Comment seeded on Alpha task 1; written to the DB cache after fullSync (FK needs the task row).
+        var seededComment: CommentThreadRecord?
         var betaProjectId: String?
         for (name, slugPrefix) in projects {
             do {
@@ -209,6 +224,24 @@ class TestDataSetup {
                 )
                 log("  ✅ Added state 'To Do' to Alpha")
 
+                // A board makes the kanban header (New Board / Board Settings) render; the
+                // accessibility UITests (AccessibilityB2) need those controls on screen.
+                try await crdtManager.addBoard(
+                    sdId: sdId,
+                    projectId: alphaId,
+                    board: KanbanBoardConfig(
+                        id: "alpha-board",
+                        name: "Alpha Board",
+                        boardType: "state-based",
+                        columns: [
+                            KanbanColumnConfig(
+                                id: "alpha-col-todo", name: "To Do", stateId: stateId,
+                                filter: nil, color: nil, sortOrder: 0)
+                        ]
+                    )
+                )
+                log("  ✅ Added board to Alpha")
+
                 // Add types unique to Alpha — used by TypePickerUITests to verify isolation
                 try await crdtManager.addProjectType(
                     sdId: sdId,
@@ -240,8 +273,34 @@ class TestDataSetup {
                         typeId: nil,
                         folderId: nil
                     )
+                    if i == 1 {
+                        // Seed one comment thread so comment-panel UI (Resolve/Delete buttons) is
+                        // reachable by the accessibility UITests (AccessibilityB4).
+                        // The task doc must be open (loaded) before a comment can be added to it.
+                        _ = try await TaskDataBridge.shared.loadTaskState(taskId: taskId, sdId: sdId)
+                        let input = CommentThreadInput(
+                            noteId: taskId,
+                            anchorStartBase64: "",
+                            anchorEndBase64: "",
+                            originalText: "",
+                            authorId: "test-author",
+                            authorName: "Test Author",
+                            authorHandle: "@tester",
+                            content: "Seeded test comment"
+                        )
+                        let threadId = try await TaskDataBridge.shared.addCommentThread(
+                            noteId: taskId, thread: input, sdId: sdId, itemType: "task")
+                        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+                        seededComment = CommentThreadRecord(
+                            id: threadId, noteId: taskId, anchorStart: Data(), anchorEnd: Data(),
+                            originalText: "", authorId: "test-author", authorName: "Test Author",
+                            authorHandle: "@tester", content: "Seeded test comment",
+                            created: nowMs, modified: nowMs, resolved: false,
+                            resolvedBy: nil, resolvedAt: nil)
+                        await TaskDataBridge.shared.closeTask(taskId: taskId)
+                    }
                 }
-                log("  ✅ Created 15 tasks in Alpha")
+                log("  ✅ Created 15 tasks in Alpha (task 1 has a seeded comment)")
             } catch {
                 log("  ❌ Failed to set up Alpha state/task: \(error)")
             }
@@ -291,6 +350,15 @@ class TestDataSetup {
         log("About to run fullSync...")
         try? await BackgroundSyncService.shared.fullSync()
         log("fullSync completed")
+
+        if let seededComment {
+            do {
+                try DatabaseManager.shared.upsertCommentThread(seededComment)
+                log("  ✅ Seeded comment written to DB cache")
+            } catch {
+                log("  ❌ Failed to write seeded comment to DB: \(error)")
+            }
+        }
 
         log("✅ Test projects created")
     }

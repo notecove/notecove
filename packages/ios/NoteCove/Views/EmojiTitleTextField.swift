@@ -52,6 +52,11 @@ struct EmojiTitleTextField: View {
         let results = searchEmojis(query: query)
         suggestions = results
         showSuggestions = !results.isEmpty
+        if !results.isEmpty {
+            // Tell VoiceOver users the suggestion grid appeared (it is not focused automatically).
+            let count = results.count
+            AccessibilityNotification.Announcement("\(count) emoji suggestion\(count == 1 ? "" : "s") available").post()
+        }
     }
 
     private func searchEmojis(query: String) -> [EmojiSuggestion] {
