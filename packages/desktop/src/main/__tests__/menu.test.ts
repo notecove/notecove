@@ -55,6 +55,7 @@ import { Menu } from 'electron';
 import { createMenu } from '../menu';
 import type { MenuDependencies } from '../menu';
 import { switchToTabPosition } from '../tabs/tab-switcher';
+import { registerWindow, noteWindowFocused } from '../window-list';
 
 const mockSwitchToTabPosition = switchToTabPosition as jest.Mock;
 
@@ -320,5 +321,98 @@ describe('Tools menu — Attachments Browser', () => {
     const item = findMenuItem(capturedTemplate, 'Attachments Browser');
     (item!.click as () => void)();
     expect(createWindow).toHaveBeenCalledWith({ attachmentsBrowser: true });
+  });
+});
+
+describe('Window menu — window list and switcher (GH #41)', () => {
+  type Fake = {
+    id: number;
+    getTitle: jest.Mock;
+    isDestroyed: jest.Mock;
+    isMinimized: jest.Mock;
+    restore: jest.Mock;
+    show: jest.Mock;
+    focus: jest.Mock;
+    webContents: { send: jest.Mock };
+  };
+  const fake = (id: number, title: string): Fake => ({
+    id,
+    getTitle: jest.fn(() => title),
+    isDestroyed: jest.fn(() => false),
+    isMinimized: jest.fn(() => false),
+    restore: jest.fn(),
+    show: jest.fn(),
+    focus: jest.fn(),
+    webContents: { send: jest.fn() },
+  });
+
+  const windowSubmenu = (): MenuItemConstructorOptions[] => {
+    const windowMenu = capturedTemplate.find((i) => i.label === 'Window');
+    return windowMenu!.submenu as MenuItemConstructorOptions[];
+  };
+
+  beforeEach(() => {
+    capturedTemplate = [];
+    mockFocusedWindow = null;
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+  });
+
+  it('has a "Switch Window..." item with Cmd/Ctrl+Shift+K that opens the switcher in the focused window', () => {
+    const focused = fake(1, 'NoteCove - A');
+    registerWindow(focused as never, {});
+    mockFocusedWindow = focused as unknown as typeof mockFocusedWindow;
+    createMenu(makeBaseDeps());
+    const item = findMenuItem(windowSubmenu(), 'Switch Window...');
+    expect(item).toBeDefined();
+    expect(item!.accelerator).toBe('CmdOrCtrl+Shift+K');
+    (item!.click as () => void)();
+    expect(focused.webContents.send).toHaveBeenCalledWith('menu:window-switcher');
+  });
+
+  it('opens the switcher in a listed window when the focused window is a utility window', () => {
+    const listed = fake(1, 'NoteCove - A');
+    const about = fake(2, 'About NoteCove');
+    registerWindow(listed as never, {});
+    registerWindow(about as never, { about: true });
+    noteWindowFocused(listed as never);
+    mockFocusedWindow = about as unknown as typeof mockFocusedWindow;
+    createMenu(makeBaseDeps({ allWindows: [listed as never, about as never] }));
+    const item = findMenuItem(windowSubmenu(), 'Switch Window...');
+    (item!.click as () => void)();
+    expect(listed.webContents.send).toHaveBeenCalledWith('menu:window-switcher');
+    expect(about.webContents.send).not.toHaveBeenCalled();
+  });
+
+  it('lists one item per open window, with the focused one checked', () => {
+    const a = fake(1, 'NoteCove - Groceries');
+    const b = fake(2, 'NoteCove - Taxes');
+    registerWindow(a as never, {});
+    registerWindow(b as never, { minimal: true, noteId: 'n' });
+    mockFocusedWindow = b as unknown as typeof mockFocusedWindow;
+    createMenu(makeBaseDeps({ allWindows: [a as never, b as never] }));
+
+    const items = windowSubmenu().filter((i) => i.type === 'checkbox');
+    expect(items.map((i) => i.label)).toEqual(['Groceries', 'Taxes']);
+    expect(items.map((i) => i.checked)).toEqual([false, true]);
+  });
+
+  it('raises the window when its menu item is clicked', () => {
+    const a = fake(1, 'NoteCove - Groceries');
+    registerWindow(a as never, {});
+    createMenu(makeBaseDeps({ allWindows: [a as never] }));
+    const item = windowSubmenu().find((i) => i.label === 'Groceries');
+    (item!.click as () => void)();
+    expect(a.focus).toHaveBeenCalled();
+  });
+
+  it('no longer uses the native macOS window list role', () => {
+    createMenu(makeBaseDeps());
+    expect(findMenuItemByRole(windowSubmenu(), 'window')).toBeUndefined();
   });
 });

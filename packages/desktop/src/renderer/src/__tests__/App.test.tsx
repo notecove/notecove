@@ -152,6 +152,7 @@ const mockElectronAPI = {
     onNewFolder: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onWindowSwitcher: jest.fn(() => () => {}),
     onQuickOpen: jest.fn(() => () => {
       /* unsubscribe */
     }),

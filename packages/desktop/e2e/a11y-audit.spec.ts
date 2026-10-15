@@ -39,6 +39,7 @@ const SURFACES: Surface[] = [
     kind: 'dialog',
   },
   { name: 'feature-flags', menu: ['Tools', 'Advanced', 'Feature Flags...'], kind: 'dialog' },
+  { name: 'switch-window', menu: ['Window', 'Switch Window...'], kind: 'dialog' },
 ];
 
 const record = (label: string, violations: AxeViolation[]): void => {

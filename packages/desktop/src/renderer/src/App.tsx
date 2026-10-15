@@ -87,6 +87,7 @@ import { useSystemTheme } from './hooks/useSystemTheme';
 import { useWindowMode } from './hooks/useWindowMode';
 import { useRecentlyOpened } from './hooks/useRecentlyOpened';
 import { QuickSearchDialog } from './components/QuickSearchDialog/QuickSearchDialog';
+import { WindowSwitcherHost } from './components/WindowSwitcherDialog/WindowSwitcherDialog';
 import { AdvancedSearchDialog } from './components/AdvancedSearchDialog/AdvancedSearchDialog';
 import { SemanticIndexStatusDialog } from './components/SemanticIndexStatusDialog/SemanticIndexStatusDialog';
 import { ActivityLogModal } from './components/ActivityLogModal/ActivityLogModal';
@@ -714,6 +715,7 @@ function App(): React.ReactElement | null {
         >
           <AttachmentsBrowserWindow />
         </Box>
+        <WindowSwitcherHost />
       </ThemeProvider>
     );
   }
@@ -729,6 +731,7 @@ function App(): React.ReactElement | null {
             <SmartFolderItemDragLayer />
             <ProjectWindow projectId={projectWindowId} />
           </DndProvider>
+          <WindowSwitcherHost />
         </StorageDirectoryProvider>
       </ThemeProvider>
     );
@@ -874,6 +877,7 @@ function App(): React.ReactElement | null {
                         <CheckboxSettingsSync />
                         <DndProvider backend={HTML5Backend}>
                           <NoteDragLayer />
+                          <WindowSwitcherHost />
                           <TaskDragLayer />
                           <SmartFolderItemDragLayer />
                           <Box
@@ -1270,6 +1274,7 @@ function App(): React.ReactElement | null {
                                     }}
                                   />
                                 )}
+                                <WindowSwitcherHost />
                                 <QuickSearchDialog
                                   open={quickSearchOpen}
                                   onClose={() => setQuickSearchOpen(false)}

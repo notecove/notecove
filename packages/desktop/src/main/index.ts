@@ -90,6 +90,14 @@ import {
   getRendererHtmlPath,
 } from './window-manager';
 import { WindowPool, canClaimFromPool } from './window-pool';
+import {
+  registerWindow,
+  listWindows,
+  raiseWindowById,
+  createMenuRefresher,
+  noteWindowFocused,
+  setProfileNameForTitles,
+} from './window-list';
 import type { WindowConfig } from '../preload/api/window-api';
 import { is } from '@electron-toolkit/utils';
 import { ensureDefaultNote } from './note-init';
@@ -522,6 +530,7 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
       if (syncStatusWindow === poolWin) syncStatusWindow = null;
       if (lastFocusedMainWindow === poolWin) lastFocusedMainWindow = null;
     });
+    trackWindowForList(poolWin, options);
     return poolWin;
   }
 
@@ -587,6 +596,7 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
     }
   });
 
+  trackWindowForList(result.window, options);
   return result.window;
 }
 
@@ -703,6 +713,27 @@ function createMenu(): void {
     };
   }
   createMenuImpl(deps);
+}
+
+// Window menu list / Switch Window dialog (GH #41): rebuild the menu (debounced) when the
+// set of windows, their titles, or the focused window changes.
+const windowMenuRefresher = createMenuRefresher(
+  () => allWindows,
+  () => BrowserWindow.getFocusedWindow()?.id,
+  createMenu
+);
+
+function trackWindowForList(win: BrowserWindow, options: CreateWindowOptions | undefined): void {
+  registerWindow(win, options);
+  win.on('focus', () => {
+    noteWindowFocused(win);
+    windowMenuRefresher.schedule();
+  });
+  // Blur too: when the app loses focus no window is checked in the Window menu
+  win.on('blur', windowMenuRefresher.schedule);
+  win.on('page-title-updated', windowMenuRefresher.schedule);
+  win.on('closed', windowMenuRefresher.schedule);
+  windowMenuRefresher.schedule();
 }
 
 void app.whenReady().then(async () => {
@@ -824,6 +855,7 @@ void app.whenReady().then(async () => {
 
     selectedProfileId = profileResult?.profileId ?? null;
     selectedProfileName = profileResult?.profileName ?? null;
+    setProfileNameForTitles(selectedProfileName);
     setSelectedProfileMode(profileResult?.profileMode ?? 'local');
     profileLock = profileResult?.profileLock ?? null;
     // Capture initialization data from wizard (username/handle only)
@@ -1729,6 +1761,14 @@ void app.whenReady().then(async () => {
       });
       mpcIpcHandler.register();
     }
+
+    // Window switcher (GH #41): list switchable windows and raise one
+    ipcMain.handle('windows:list', (event) =>
+      listWindows(allWindows, BrowserWindow.fromWebContents(event.sender)?.id)
+    );
+    ipcMain.handle('windows:raise', (_event, id: unknown) =>
+      typeof id === 'number' ? raiseWindowById(allWindows, id) : false
+    );
 
     // Register IPC handler for opening sync status window
     ipcMain.handle('sync:openWindow', () => {

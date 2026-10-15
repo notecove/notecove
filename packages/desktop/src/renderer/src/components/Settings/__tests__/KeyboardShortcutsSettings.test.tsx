@@ -40,4 +40,11 @@ describe('KeyboardShortcutsSettings', () => {
     // The row should contain some key representation
     expect(boldRow?.textContent).toMatch(/B/);
   });
+
+  it('lists the Switch Window shortcut (GH #41)', () => {
+    render(<KeyboardShortcutsSettings />);
+    const row = screen.getByText('Switch Window').closest('tr');
+    expect(row).not.toBeNull();
+    expect(row!.textContent).toMatch(/Shift\+K|⇧K/);
+  });
 });

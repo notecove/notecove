@@ -139,6 +139,7 @@ const mockElectronAPI = {
   menu: {
     onNewNote: jest.fn(() => () => {}),
     onNewFolder: jest.fn(() => () => {}),
+    onWindowSwitcher: jest.fn(() => () => {}),
     onQuickOpen: jest.fn(() => () => {}),
     onFind: jest.fn(() => () => {}),
     onFindInNote: jest.fn(() => () => {}),

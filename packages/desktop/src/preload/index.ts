@@ -14,7 +14,7 @@ import { sdApi } from './api/sd-api';
 import { syncApi, pollingApi } from './api/sync-api';
 import { appStateApi, configApi, shellApi, clipboardApi, profileApi, appApi } from './api/app-api';
 import { diagnosticsApi } from './api/diagnostics-api';
-import { windowStateApi, windowApi, menuApi, shutdownApi } from './api/window-api';
+import { windowStateApi, windowApi, windowsApi, menuApi, shutdownApi } from './api/window-api';
 import { imageApi, thumbnailApi } from './api/image-api';
 import { attachmentApi } from './api/attachment-api';
 import { attachmentBrowserApi } from './api/attachment-browser-api';
@@ -120,6 +120,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Window operations
   window: windowApi,
+
+  // Switchable window list (GH #41)
+  windows: windowsApi,
 
   // Storage inspector operations
   inspector: inspectorApi,

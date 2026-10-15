@@ -674,6 +674,7 @@ declare global {
         onNewNote: (callback: () => void) => () => void;
         onNewFolder: (callback: () => void) => () => void;
         onQuickOpen: (callback: () => void) => () => void;
+        onWindowSwitcher: (callback: () => void) => () => void;
         onFind: (callback: () => void) => () => void;
         onFindInNote: (callback: () => void) => () => void;
         onAdvancedSearch: (callback: () => void) => () => void;
@@ -957,6 +958,18 @@ declare global {
         getSavedState: (windowId: string) => Promise<SavedWindowState | null>;
         reportVisibleNotes: (windowId: string, notes: VisibleNoteEntry[]) => Promise<void>;
         reportVisibleTasks: (windowId: string, tasks: VisibleTaskEntry[]) => Promise<void>;
+      };
+
+      windows: {
+        list: () => Promise<
+          {
+            id: number;
+            title: string;
+            kind: 'main' | 'note' | 'project' | 'attachments';
+            focused: boolean;
+          }[]
+        >;
+        raise: (id: number) => Promise<boolean>;
       };
 
       window: {

@@ -17,6 +17,7 @@ import { launchProfileAlongside, isProfileLocked } from './profile-launcher';
 import { getLegalUrls } from './legal-config';
 import { safeBroadcast } from './safe-broadcast';
 import { switchToTabPosition } from './tabs/tab-switcher';
+import { listWindows, raiseWindow, getSwitcherTarget } from './window-list';
 
 /**
  * Dependencies required by the menu system
@@ -196,6 +197,24 @@ export function createMenu(deps: MenuDependencies): void {
     autoUpdateService,
     onThemeChanged,
   } = deps;
+
+  // Window menu entries: one checkbox item per open window, the focused one checked
+  const windowListItems = (): Electron.MenuItemConstructorOptions[] => {
+    const entries = listWindows(allWindows, BrowserWindow.getFocusedWindow()?.id);
+    if (entries.length === 0) return [];
+    return [
+      { type: 'separator' },
+      ...entries.map((entry): Electron.MenuItemConstructorOptions => ({
+        label: entry.title,
+        type: 'checkbox',
+        checked: entry.focused,
+        click: () => {
+          const win = allWindows.find((w) => !w.isDestroyed() && w.id === entry.id);
+          if (win) raiseWindow(win);
+        },
+      })),
+    ];
+  };
 
   const template: Electron.MenuItemConstructorOptions[] = [
     // macOS application menu
@@ -874,13 +893,22 @@ export function createMenu(deps: MenuDependencies): void {
         { role: 'minimize' },
         { role: 'zoom' },
         ...(isMac
-          ? [
-              { type: 'separator' as const },
-              { role: 'front' as const },
-              { type: 'separator' as const },
-              { role: 'window' as const },
-            ]
+          ? [{ type: 'separator' as const }, { role: 'front' as const }]
           : [{ role: 'close' as const }]),
+        { type: 'separator' as const },
+        {
+          label: 'Switch Window...',
+          accelerator: 'CmdOrCtrl+Shift+K',
+          click: () => {
+            const target = getSwitcherTarget(allWindows, BrowserWindow.getFocusedWindow());
+            if (target) {
+              target.webContents.send('menu:window-switcher');
+            }
+          },
+        },
+        // One item per open window (replaces the native macOS `window` role list, which
+        // only shows raw titles and no window kinds). Rebuilt via createMenuRefresher.
+        ...windowListItems(),
         ...(isMac
           ? [
               { type: 'separator' as const },

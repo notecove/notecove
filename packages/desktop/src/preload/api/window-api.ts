@@ -125,6 +125,20 @@ export interface WindowConfig {
 // events that arrive before React mounts and registers a callback.
 const windowConfigureBuffer = createWindowConfigureBuffer(ipcRenderer);
 
+/** Windows that can be switched to (Window menu / Switch Window dialog) */
+export const windowsApi = {
+  list: (): Promise<
+    {
+      id: number;
+      title: string;
+      kind: 'main' | 'note' | 'project' | 'attachments';
+      focused: boolean;
+    }[]
+  > => ipcRenderer.invoke('windows:list') as Promise<never>,
+  raise: (id: number): Promise<boolean> =>
+    ipcRenderer.invoke('windows:raise', id) as Promise<boolean>,
+};
+
 export const windowApi = {
   /**
    * Listen for window configuration sent from main when this pool window is claimed.
@@ -295,6 +309,15 @@ export const menuApi = {
     ipcRenderer.on('menu:new-folder', listener);
     return () => {
       ipcRenderer.removeListener('menu:new-folder', listener);
+    };
+  },
+  onWindowSwitcher: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:window-switcher', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:window-switcher', listener);
     };
   },
   onQuickOpen: (callback: () => void): (() => void) => {
