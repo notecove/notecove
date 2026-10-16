@@ -34,6 +34,7 @@ import { rewriteWikilinksForMove } from '../utils/note-move-helpers.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
+import { threadToCache, replyToCache } from '../database/comment-cache-mapping';
 import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 import type { FilterConfig, SortConfig } from '@notecove/shared';
@@ -84,6 +85,12 @@ import {
   isSettingsOperation,
   type SettingsOperationResult,
 } from './project-settings-operations';
+import { commentContentJsonFromInput, commentPlainText } from '@notecove/shared/comments';
+import {
+  projectCommentThread,
+  resolveCommentFields,
+  withMarkdownContent,
+} from './comment-response';
 import { RevisionTagsDoc, type RevisionTag, NoteDoc } from '@shared/crdt';
 import {
   TimelineBuilder,
@@ -552,7 +559,11 @@ function extractContentFromDoc(
       const threads = noteDoc.getCommentThreads();
       // Build a simple comment block from historical threads
       if (threads.length > 0) {
-        const commentLines = threads.map((t) => `<!-- thread: ${t.id} - ${t.content} -->`);
+        const commentLines = threads.map((t) => {
+          // Single line, and no `--` that would terminate the HTML comment early
+          const text = commentPlainText(t).replace(/\s+/g, ' ').replace(/--/g, '- -');
+          return `<!-- thread: ${t.id} - ${text} -->`;
+        });
         content = `${markdown}\n\n${commentLines.join('\n')}`;
       } else {
         content = markdown;
@@ -1046,6 +1057,23 @@ export async function resolveMediaImage(
 /**
  * Create and start the CLI server on a Unix socket or named pipe.
  */
+type ParsedCommentInput = { ok: true; contentJson: string } | { ok: false; error: string };
+
+/** Convert CLI comment input (markdown by default, or ProseMirror JSON) to a stored contentJson. */
+function parseCommentInput(content: string, format: string | undefined): ParsedCommentInput {
+  if (format !== undefined && format !== 'markdown' && format !== 'prosemirror') {
+    return { ok: false, error: 'format must be "markdown" or "prosemirror"' };
+  }
+  try {
+    return {
+      ok: true,
+      contentJson: commentContentJsonFromInput(content, format),
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function createCLIServer(options: CLIServerOptions): Promise<FastifyInstance> {
   const { socketPath } = options;
   const maxMB = options.maxFileSizeMB ?? FILE_SIZE_DEFAULTS.maxMB;
@@ -1542,7 +1570,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                   const threadsWithReplies = await Promise.all(
                     rawThreads.map(async (thread: CommentThreadCache) => {
                       const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-                      return { ...thread, replies };
+                      return withMarkdownContent(thread, replies);
                     })
                   );
 
@@ -2741,6 +2769,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Get comments for a task
   fastify.get<{
     Params: { taskId: string };
+    Querystring: { fields?: string };
   }>('/cli/tasks/:taskId/comments', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -2748,6 +2777,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId } = request.params;
+    const fieldSelection = resolveCommentFields(request.query.fields);
+    if (!fieldSelection.ok) {
+      reply.code(400).send({ error: fieldSelection.error });
+      return;
+    }
 
     try {
       const { database } = handlerContext;
@@ -2773,10 +2807,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const threadsWithReplies = await Promise.all(
         threads.map(async (thread: CommentThreadCache) => {
           const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-          return {
-            ...thread,
-            replies,
-          };
+          return projectCommentThread(thread, replies, fieldSelection.includeContentJson);
         })
       );
 
@@ -2792,7 +2823,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/comments');
   fastify.post<{
     Params: { taskId: string };
-    Body: { content: string; authorName?: string };
+    Body: { content: string; format?: string; authorName?: string };
   }>('/cli/tasks/:taskId/comments', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -2800,10 +2831,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId } = request.params;
-    const { content, authorName: bodyAuthorName } = request.body;
+    const { content, format, authorName: bodyAuthorName } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Comment content is required' });
+      return;
+    }
+    const parsedContent = parseCommentInput(content, format);
+    if (!parsedContent.ok) {
+      reply.code(400).send({ error: parsedContent.error });
       return;
     }
 
@@ -2850,7 +2886,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           authorId: profileId,
           authorName: username,
           authorHandle: handle,
-          content: content.trim(),
+          content: '',
+          contentJson: parsedContent.contentJson,
           created: now,
           modified: now,
           resolved: false,
@@ -2861,22 +2898,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Update database cache
         const createdThread = noteDoc.getCommentThread(threadId);
         if (createdThread) {
-          await db.upsertCommentThread({
-            id: createdThread.id,
-            noteId: createdThread.noteId,
-            anchorStart: createdThread.anchorStart,
-            anchorEnd: createdThread.anchorEnd,
-            originalText: createdThread.originalText,
-            authorId: createdThread.authorId,
-            authorName: createdThread.authorName,
-            authorHandle: createdThread.authorHandle,
-            content: createdThread.content,
-            created: createdThread.created,
-            modified: createdThread.modified,
-            resolved: createdThread.resolved,
-            resolvedBy: null,
-            resolvedAt: null,
-          });
+          await db.upsertCommentThread(threadToCache(createdThread));
         }
 
         // Broadcast the update
@@ -2906,7 +2928,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   assertMutatingEndpointInRegistry('POST', '/cli/tasks/:taskId/comments/:threadId/replies');
   fastify.post<{
     Params: { taskId: string; threadId: string };
-    Body: { content: string; authorName?: string };
+    Body: { content: string; format?: string; authorName?: string };
   }>('/cli/tasks/:taskId/comments/:threadId/replies', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -2914,10 +2936,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { taskId, threadId } = request.params;
-    const { content, authorName: bodyAuthorName } = request.body;
+    const { content, format, authorName: bodyAuthorName } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Reply content is required' });
+      return;
+    }
+    const parsedContent = parseCommentInput(content, format);
+    if (!parsedContent.ok) {
+      reply.code(400).send({ error: parsedContent.error });
       return;
     }
 
@@ -2968,7 +2995,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           authorId: profileId,
           authorName: username,
           authorHandle: handle,
-          content: content.trim(),
+          content: '',
+          contentJson: parsedContent.contentJson,
           created: now,
           modified: now,
         };
@@ -2978,16 +3006,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         // Update database cache
         const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
         if (createdReply) {
-          await db.upsertCommentReply({
-            id: createdReply.id,
-            threadId: createdReply.threadId,
-            authorId: createdReply.authorId,
-            authorName: createdReply.authorName,
-            authorHandle: createdReply.authorHandle,
-            content: createdReply.content,
-            created: createdReply.created,
-            modified: createdReply.modified,
-          });
+          await db.upsertCommentReply(replyToCache(createdReply));
         }
 
         // Broadcast the update
@@ -5107,7 +5126,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                   const threadsWithReplies = await Promise.all(
                     rawThreads.map(async (thread: CommentThreadCache) => {
                       const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-                      return { ...thread, replies };
+                      return withMarkdownContent(thread, replies);
                     })
                   );
 
@@ -6667,6 +6686,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // Get comments for a note
   fastify.get<{
     Params: { noteId: string };
+    Querystring: { fields?: string };
   }>('/cli/notes/:noteId/comments', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -6674,6 +6694,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId } = request.params;
+    const fieldSelection = resolveCommentFields(request.query.fields);
+    if (!fieldSelection.ok) {
+      reply.code(400).send({ error: fieldSelection.error });
+      return;
+    }
 
     if (denyUnlessNotesAccess(request, reply)) return;
 
@@ -6705,10 +6730,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const threadsWithReplies = await Promise.all(
         threads.map(async (thread: CommentThreadCache) => {
           const replies: CommentReplyCache[] = await db.getRepliesForThread(thread.id);
-          return {
-            ...thread,
-            replies,
-          };
+          return projectCommentThread(thread, replies, fieldSelection.includeContentJson);
         })
       );
 
@@ -6730,6 +6752,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       markColStart?: number;
       markColEnd?: number;
       markText?: string;
+      format?: string;
       authorName?: string;
     };
   }>('/cli/notes/:noteId/comments', async (request, reply) => {
@@ -6741,6 +6764,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     const { noteId } = request.params;
     const {
       content,
+      format,
       markLine,
       markColStart,
       markColEnd,
@@ -6750,6 +6774,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Comment content is required' });
+      return;
+    }
+    const parsedContent = parseCommentInput(content, format);
+    if (!parsedContent.ok) {
+      reply.code(400).send({ error: parsedContent.error });
       return;
     }
 
@@ -6849,7 +6878,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           authorId: profileId,
           authorName: username,
           authorHandle: handle,
-          content: content.trim(),
+          content: '',
+          contentJson: parsedContent.contentJson,
           created: now,
           modified: now,
           resolved: false,
@@ -6859,22 +6889,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
         const createdThread = noteDoc.getCommentThread(threadId);
         if (createdThread) {
-          await db.upsertCommentThread({
-            id: createdThread.id,
-            noteId: createdThread.noteId,
-            anchorStart: createdThread.anchorStart,
-            anchorEnd: createdThread.anchorEnd,
-            originalText: createdThread.originalText,
-            authorId: createdThread.authorId,
-            authorName: createdThread.authorName,
-            authorHandle: createdThread.authorHandle,
-            content: createdThread.content,
-            created: createdThread.created,
-            modified: createdThread.modified,
-            resolved: createdThread.resolved,
-            resolvedBy: null,
-            resolvedAt: null,
-          });
+          await db.upsertCommentThread(threadToCache(createdThread));
         }
 
         emitLocalEvent(
@@ -6903,7 +6918,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   assertMutatingEndpointInRegistry('POST', '/cli/notes/:noteId/comments/:threadId/replies');
   fastify.post<{
     Params: { noteId: string; threadId: string };
-    Body: { content: string; authorName?: string };
+    Body: { content: string; format?: string; authorName?: string };
   }>('/cli/notes/:noteId/comments/:threadId/replies', async (request, reply) => {
     if (!handlerContext) {
       reply.code(503).send({ error: 'Server not ready' });
@@ -6911,10 +6926,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const { noteId, threadId } = request.params;
-    const { content, authorName: bodyAuthorName } = request.body;
+    const { content, format, authorName: bodyAuthorName } = request.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
       reply.code(400).send({ error: 'Reply content is required' });
+      return;
+    }
+    const parsedContent = parseCommentInput(content, format);
+    if (!parsedContent.ok) {
+      reply.code(400).send({ error: parsedContent.error });
       return;
     }
 
@@ -6970,7 +6990,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           authorId: profileId,
           authorName: username,
           authorHandle: handle,
-          content: content.trim(),
+          content: '',
+          contentJson: parsedContent.contentJson,
           created: now,
           modified: now,
         };
@@ -6979,16 +7000,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
         const createdReply = noteDoc.getReplies(threadId).find((r) => r.id === replyId);
         if (createdReply) {
-          await db.upsertCommentReply({
-            id: createdReply.id,
-            threadId: createdReply.threadId,
-            authorId: createdReply.authorId,
-            authorName: createdReply.authorName,
-            authorHandle: createdReply.authorHandle,
-            content: createdReply.content,
-            created: createdReply.created,
-            modified: createdReply.modified,
-          });
+          await db.upsertCommentReply(replyToCache(createdReply));
         }
 
         emitLocalEvent(
@@ -7084,22 +7096,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
         const updatedThread = noteDoc.getCommentThread(threadId);
         if (updatedThread) {
-          await db.upsertCommentThread({
-            id: updatedThread.id,
-            noteId: updatedThread.noteId,
-            anchorStart: updatedThread.anchorStart,
-            anchorEnd: updatedThread.anchorEnd,
-            originalText: updatedThread.originalText,
-            authorId: updatedThread.authorId,
-            authorName: updatedThread.authorName,
-            authorHandle: updatedThread.authorHandle,
-            content: updatedThread.content,
-            created: updatedThread.created,
-            modified: updatedThread.modified,
-            resolved: updatedThread.resolved,
-            resolvedBy: updatedThread.resolvedBy ?? null,
-            resolvedAt: updatedThread.resolvedAt ?? null,
-          });
+          await db.upsertCommentThread(threadToCache(updatedThread));
         }
 
         emitLocalEvent(

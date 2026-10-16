@@ -266,6 +266,35 @@ describe('buildCommentBlock', () => {
     expect(block).toContain('- Drew: This needs revisiting');
   });
 
+  it('indents continuation lines of multi-line markdown so they stay in the bullet', () => {
+    const thread: ResolvedThread = {
+      id: 'abcdef1234567890',
+      authorName: 'Drew',
+      content: 'First line\n\n- item one\n- item two',
+      originalText: '',
+      resolved: false,
+      line: null,
+      col: null,
+      endCol: null,
+      replies: [
+        {
+          id: 'r1',
+          threadId: 'abcdef1234567890',
+          authorId: 'a',
+          authorName: 'Bot',
+          authorHandle: 'bot',
+          content: 'Reply\nmore',
+          contentJson: null,
+          created: 1,
+          modified: 1,
+        },
+      ],
+    };
+    const block = buildCommentBlock([thread]);
+    expect(block).toContain('- Drew: First line\n  \n  - item one\n  - item two');
+    expect(block).toContain('  - Bot: Reply\n    more');
+  });
+
   it('marks resolved threads with [Resolved]', () => {
     const thread: ResolvedThread = {
       id: 'abcdef1234567890',
@@ -317,6 +346,7 @@ describe('buildCommentBlock', () => {
           authorHandle: 'claude',
           authorId: 'claude-id',
           content: 'Answer',
+          contentJson: null,
           created: 0,
           modified: 0,
         },

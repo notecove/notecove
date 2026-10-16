@@ -7,6 +7,12 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { CommentThread, CommentReply, CommentReaction } from '@notecove/shared/comments';
+import {
+  threadToCache,
+  replyToCache,
+  cacheToThread,
+  cacheToReply,
+} from '../../database/comment-cache-mapping';
 
 /**
  * Register all comment-related IPC handlers
@@ -51,14 +57,7 @@ function handleGetCommentThreads(ctx: HandlerContext) {
     const { database } = ctx;
 
     const cached = await database.getCommentThreadsForNote(noteId);
-    return cached.map((t): CommentThread => {
-      const { resolvedBy, resolvedAt, ...rest } = t;
-      return {
-        ...rest,
-        ...(resolvedBy !== null && { resolvedBy }),
-        ...(resolvedAt !== null && { resolvedAt }),
-      };
-    });
+    return cached.map(cacheToThread);
   };
 }
 
@@ -81,22 +80,7 @@ function handleAddCommentThread(ctx: HandlerContext) {
       // Update database cache
       const threadData = noteDoc.getCommentThread(threadId);
       if (threadData) {
-        await database.upsertCommentThread({
-          id: threadData.id,
-          noteId: threadData.noteId,
-          anchorStart: threadData.anchorStart,
-          anchorEnd: threadData.anchorEnd,
-          originalText: threadData.originalText,
-          authorId: threadData.authorId,
-          authorName: threadData.authorName,
-          authorHandle: threadData.authorHandle,
-          content: threadData.content,
-          created: threadData.created,
-          modified: threadData.modified,
-          resolved: threadData.resolved,
-          resolvedBy: threadData.resolvedBy ?? null,
-          resolvedAt: threadData.resolvedAt ?? null,
-        });
+        await database.upsertCommentThread(threadToCache(threadData));
       }
 
       // Broadcast the update
@@ -121,7 +105,9 @@ function handleUpdateCommentThread(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     noteId: string,
     threadId: string,
-    updates: Partial<Pick<CommentThread, 'content' | 'resolved' | 'resolvedBy' | 'resolvedAt'>>
+    updates: Partial<
+      Pick<CommentThread, 'content' | 'contentJson' | 'resolved' | 'resolvedBy' | 'resolvedAt'>
+    >
   ): Promise<{ success: boolean; error?: string }> => {
     const { crdtManager, database, broadcastToAll } = ctx;
 
@@ -136,22 +122,7 @@ function handleUpdateCommentThread(ctx: HandlerContext) {
       // Update database cache
       const threadData = noteDoc.getCommentThread(threadId);
       if (threadData) {
-        await database.upsertCommentThread({
-          id: threadData.id,
-          noteId: threadData.noteId,
-          anchorStart: threadData.anchorStart,
-          anchorEnd: threadData.anchorEnd,
-          originalText: threadData.originalText,
-          authorId: threadData.authorId,
-          authorName: threadData.authorName,
-          authorHandle: threadData.authorHandle,
-          content: threadData.content,
-          created: threadData.created,
-          modified: threadData.modified,
-          resolved: threadData.resolved,
-          resolvedBy: threadData.resolvedBy ?? null,
-          resolvedAt: threadData.resolvedAt ?? null,
-        });
+        await database.upsertCommentThread(threadToCache(threadData));
       }
 
       // Broadcast the update
@@ -230,16 +201,7 @@ function handleAddCommentReply(ctx: HandlerContext) {
       const replies = noteDoc.getReplies(threadId);
       const replyData = replies.find((r) => r.id === replyId);
       if (replyData) {
-        await database.upsertCommentReply({
-          id: replyData.id,
-          threadId: replyData.threadId,
-          authorId: replyData.authorId,
-          authorName: replyData.authorName,
-          authorHandle: replyData.authorHandle,
-          content: replyData.content,
-          created: replyData.created,
-          modified: replyData.modified,
-        });
+        await database.upsertCommentReply(replyToCache(replyData));
       }
 
       // Broadcast the update
@@ -265,7 +227,7 @@ function handleUpdateCommentReply(ctx: HandlerContext) {
     noteId: string,
     threadId: string,
     replyId: string,
-    updates: Partial<Pick<CommentReply, 'content'>>
+    updates: Partial<Pick<CommentReply, 'content' | 'contentJson'>>
   ): Promise<{ success: boolean; error?: string }> => {
     const { crdtManager, database, broadcastToAll } = ctx;
 
@@ -281,16 +243,7 @@ function handleUpdateCommentReply(ctx: HandlerContext) {
       const replies = noteDoc.getReplies(threadId);
       const replyData = replies.find((r) => r.id === replyId);
       if (replyData) {
-        await database.upsertCommentReply({
-          id: replyData.id,
-          threadId: replyData.threadId,
-          authorId: replyData.authorId,
-          authorName: replyData.authorName,
-          authorHandle: replyData.authorHandle,
-          content: replyData.content,
-          created: replyData.created,
-          modified: replyData.modified,
-        });
+        await database.upsertCommentReply(replyToCache(replyData));
       }
 
       // Broadcast the update
@@ -355,7 +308,7 @@ function handleGetCommentReplies(ctx: HandlerContext) {
   ): Promise<CommentReply[]> => {
     const { database } = ctx;
 
-    return database.getRepliesForThread(threadId);
+    return (await database.getRepliesForThread(threadId)).map(cacheToReply);
   };
 }
 

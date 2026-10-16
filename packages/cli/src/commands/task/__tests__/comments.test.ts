@@ -85,7 +85,12 @@ describe('task comments command', () => {
         'Drew',
       ]);
 
-      expect(mockClient.createComment).toHaveBeenCalledWith(TASK_ID, 'My comment', 'Drew');
+      expect(mockClient.createComment).toHaveBeenCalledWith(
+        TASK_ID,
+        'My comment',
+        'Drew',
+        undefined
+      );
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Comment added'));
     });
 
@@ -220,7 +225,8 @@ describe('task comments command', () => {
         TASK_ID,
         'thread-1',
         'My reply',
-        'Drew'
+        'Drew',
+        undefined
       );
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Reply added'));
     });
@@ -404,6 +410,73 @@ describe('task comments command', () => {
         expect.stringContaining('Could not determine project')
       );
       expect(mockClient.replyToComment).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('rich comment input and output', () => {
+    it('add passes --format prosemirror to the client', async () => {
+      mockClient.createComment.mockResolvedValue({ success: true, threadId: 't', thread: {} });
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'TEST-8gv',
+        '{"type":"doc"}',
+        '--format',
+        'prosemirror',
+        '--user',
+        'Drew',
+      ]);
+      expect(mockClient.createComment).toHaveBeenCalledWith(
+        TASK_ID,
+        '{"type":"doc"}',
+        'Drew',
+        'prosemirror'
+      );
+    });
+
+    it('reply passes --format prosemirror to the client', async () => {
+      mockClient.replyToComment.mockResolvedValue({ success: true, replyId: 'r' });
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'reply',
+        'TEST-8gv',
+        'thread-1',
+        '{"type":"doc"}',
+        '--format',
+        'prosemirror',
+        '--user',
+        'Drew',
+      ]);
+      expect(mockClient.replyToComment).toHaveBeenCalledWith(
+        TASK_ID,
+        'thread-1',
+        '{"type":"doc"}',
+        'Drew',
+        'prosemirror'
+      );
+    });
+
+    it('list forwards --fields contentJson', async () => {
+      mockClient.getTask = jest.fn().mockResolvedValue({ id: TASK_ID, slug: { full: 'TEST-8gv' } });
+      mockClient.getTaskComments.mockResolvedValue([]);
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'list',
+        'TEST-8gv',
+        '--json',
+        '--fields',
+        'contentJson',
+      ]);
+      expect(mockClient.getTaskComments).toHaveBeenCalledWith(TASK_ID, 'contentJson');
     });
   });
 });

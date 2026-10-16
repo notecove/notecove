@@ -263,6 +263,9 @@ export class NoteDoc {
       threadMap.set('authorName', thread.authorName);
       threadMap.set('authorHandle', thread.authorHandle);
       threadMap.set('content', thread.content);
+      if (thread.contentJson !== undefined) {
+        threadMap.set('contentJson', thread.contentJson);
+      }
       threadMap.set('created', thread.created);
       threadMap.set('modified', thread.modified);
       threadMap.set('resolved', thread.resolved);
@@ -288,7 +291,9 @@ export class NoteDoc {
    */
   updateCommentThread(
     threadId: string,
-    updates: Partial<Pick<CommentThread, 'content' | 'resolved' | 'resolvedBy' | 'resolvedAt'>>
+    updates: Partial<
+      Pick<CommentThread, 'content' | 'contentJson' | 'resolved' | 'resolvedBy' | 'resolvedAt'>
+    >
   ): void {
     const threadMap = this.comments.get(threadId);
     if (!threadMap) {
@@ -298,6 +303,9 @@ export class NoteDoc {
     this.doc.transact(() => {
       if (updates.content !== undefined) {
         threadMap.set('content', updates.content);
+      }
+      if (updates.contentJson !== undefined) {
+        threadMap.set('contentJson', updates.contentJson);
       }
       if (updates.resolved !== undefined) {
         threadMap.set('resolved', updates.resolved);
@@ -358,6 +366,9 @@ export class NoteDoc {
       replyMap.set('authorName', reply.authorName);
       replyMap.set('authorHandle', reply.authorHandle);
       replyMap.set('content', reply.content);
+      if (reply.contentJson !== undefined) {
+        replyMap.set('contentJson', reply.contentJson);
+      }
       replyMap.set('created', reply.created);
       replyMap.set('modified', reply.modified);
 
@@ -373,7 +384,7 @@ export class NoteDoc {
   updateReply(
     threadId: string,
     replyId: string,
-    updates: Partial<Pick<CommentReply, 'content'>>
+    updates: Partial<Pick<CommentReply, 'content' | 'contentJson'>>
   ): void {
     const threadMap = this.comments.get(threadId);
     if (!threadMap) return;
@@ -387,6 +398,9 @@ export class NoteDoc {
         if (replyMap.get('id') === replyId) {
           if (updates.content !== undefined) {
             replyMap.set('content', updates.content);
+          }
+          if (updates.contentJson !== undefined) {
+            replyMap.set('contentJson', updates.contentJson);
           }
           replyMap.set('modified', Date.now());
           break;
@@ -502,6 +516,10 @@ export class NoteDoc {
     // Only set optional properties if they have values (exactOptionalPropertyTypes)
     const resolvedBy = map.get('resolvedBy') as string | undefined;
     const resolvedAt = map.get('resolvedAt') as number | undefined;
+    const contentJson = map.get('contentJson') as string | undefined;
+    if (contentJson !== undefined) {
+      thread.contentJson = contentJson;
+    }
     if (resolvedBy !== undefined) {
       thread.resolvedBy = resolvedBy;
     }
@@ -512,7 +530,7 @@ export class NoteDoc {
   }
 
   private mapToReply(map: Y.Map<unknown>): CommentReply {
-    return {
+    const reply: CommentReply = {
       id: map.get('id') as EntityId,
       threadId: map.get('threadId') as EntityId,
       authorId: map.get('authorId') as string,
@@ -522,6 +540,12 @@ export class NoteDoc {
       created: map.get('created') as number,
       modified: map.get('modified') as number,
     };
+    // Only set optional properties if they have values (exactOptionalPropertyTypes)
+    const contentJson = map.get('contentJson') as string | undefined;
+    if (contentJson !== undefined) {
+      reply.contentJson = contentJson;
+    }
+    return reply;
   }
 
   private mapToReaction(map: Y.Map<unknown>): CommentReaction {
@@ -572,7 +596,11 @@ export class NoteDoc {
         const changedKeys = Array.from(events.keysChanged);
         const isContentChange = changedKeys.some(
           (key) =>
-            key === 'content' || key === 'resolved' || key === 'resolvedBy' || key === 'resolvedAt'
+            key === 'content' ||
+            key === 'contentJson' ||
+            key === 'resolved' ||
+            key === 'resolvedBy' ||
+            key === 'resolvedAt'
         );
 
         if (isContentChange) {

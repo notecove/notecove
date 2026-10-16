@@ -59,6 +59,7 @@ function makeThread(overrides: Partial<CommentThreadCache> = {}): CommentThreadC
     authorName: 'Alice',
     authorHandle: 'alice',
     content: 'This needs fixing',
+    contentJson: null,
     created: 1000,
     modified: 1000,
     resolved: false,

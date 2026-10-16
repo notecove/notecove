@@ -96,7 +96,7 @@ describe('note comments command', () => {
       const cmd = createTestCommand();
       await cmd.parseAsync(['node', 'test', 'comments', 'list', 'note-123']);
 
-      expect(mockClient.getNoteComments).toHaveBeenCalledWith('note-123');
+      expect(mockClient.getNoteComments).toHaveBeenCalledWith('note-123', undefined);
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('This is a comment'));
     });
 
@@ -213,7 +213,8 @@ describe('note comments command', () => {
         'note-123',
         'My comment',
         undefined,
-        'Drew'
+        'Drew',
+        undefined
       );
       expect(consoleLogSpy).toHaveBeenCalledWith(
         expect.stringContaining('Comment added successfully')
@@ -283,7 +284,8 @@ describe('note comments command', () => {
         'note-123',
         'Content flag comment',
         undefined,
-        'Drew'
+        'Drew',
+        undefined
       );
     });
 
@@ -314,7 +316,8 @@ describe('note comments command', () => {
         'note-123',
         'Comment from file',
         undefined,
-        'Drew'
+        'Drew',
+        undefined
       );
     });
 
@@ -345,7 +348,8 @@ describe('note comments command', () => {
         'note-123',
         'Stdin comment',
         undefined,
-        'Drew'
+        'Drew',
+        undefined
       );
     });
 
@@ -401,7 +405,8 @@ describe('note comments command', () => {
         'note-123',
         'Comment on selection',
         { markLine: 2, markColStart: 3, markColEnd: 10 },
-        'Drew'
+        'Drew',
+        undefined
       );
     });
 
@@ -441,7 +446,8 @@ describe('note comments command', () => {
           markColEnd: 6,
           markText: 'Hello',
         },
-        'Drew'
+        'Drew',
+        undefined
       );
     });
 
@@ -554,7 +560,8 @@ describe('note comments command', () => {
         'note-123',
         'thread-1',
         'My reply',
-        'Drew'
+        'Drew',
+        undefined
       );
       expect(consoleLogSpy).toHaveBeenCalledWith(
         expect.stringContaining('Reply added successfully')
@@ -653,6 +660,92 @@ describe('note comments command', () => {
       ).rejects.toThrow('process.exit called');
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Thread not found');
+    });
+  });
+
+  describe('rich comment input and output', () => {
+    it('add passes --format prosemirror to the client', async () => {
+      mockClient.createNoteComment.mockResolvedValue({ success: true, threadId: 't', thread: {} });
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'add',
+        'note-123',
+        '{"type":"doc"}',
+        '--format',
+        'prosemirror',
+        '--user',
+        'Drew',
+      ]);
+      expect(mockClient.createNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        '{"type":"doc"}',
+        undefined,
+        'Drew',
+        'prosemirror'
+      );
+    });
+
+    it('add rejects an unknown --format', async () => {
+      const cmd = createTestCommand();
+      await expect(
+        cmd.parseAsync([
+          'node',
+          'test',
+          'comments',
+          'add',
+          'note-123',
+          'x',
+          '--format',
+          'html',
+          '--user',
+          'Drew',
+        ])
+      ).rejects.toThrow('process.exit called');
+      expect(mockClient.createNoteComment).not.toHaveBeenCalled();
+    });
+
+    it('reply passes --format prosemirror to the client', async () => {
+      mockClient.replyToNoteComment.mockResolvedValue({ success: true, replyId: 'r' });
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'reply',
+        'note-123',
+        'thread-1',
+        '{"type":"doc"}',
+        '--format',
+        'prosemirror',
+        '--user',
+        'Drew',
+      ]);
+      expect(mockClient.replyToNoteComment).toHaveBeenCalledWith(
+        'note-123',
+        'thread-1',
+        '{"type":"doc"}',
+        'Drew',
+        'prosemirror'
+      );
+    });
+
+    it('list forwards --fields contentJson', async () => {
+      mockClient.getNoteComments.mockResolvedValue([]);
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'comments',
+        'list',
+        'note-123',
+        '--json',
+        '--fields',
+        'contentJson',
+      ]);
+      expect(mockClient.getNoteComments).toHaveBeenCalledWith('note-123', 'contentJson');
     });
   });
 });

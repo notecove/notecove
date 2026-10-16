@@ -61,7 +61,9 @@ CommentThread:
   authorId      string
   authorName    string
   authorHandle  string
-  content       string
+  content       string   comment text as markdown (rich comments are rendered to markdown; legacy plain text as-is)
+  contentJson   string | null   opt-in via \`task comments list --fields contentJson\` (not in default output):
+                                the ProseMirror doc as a JSON string; null for legacy plain-text comments
   created       number
   modified      number
   resolved      boolean
@@ -75,7 +77,8 @@ CommentReply:
   authorId      string
   authorName    string
   authorHandle  string
-  content       string
+  content       string   reply text as markdown
+  contentJson   string | null   opt-in via --fields contentJson (see CommentThread)
   created       number
   modified      number
 

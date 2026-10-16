@@ -561,6 +561,8 @@ export interface CommentThreadCache {
   authorName: string;
   authorHandle: string;
   content: string;
+  /** Serialized ProseMirror doc for rich comments; null for legacy plain-text comments */
+  contentJson: string | null;
   created: number;
   modified: number;
   resolved: boolean;
@@ -579,6 +581,8 @@ export interface CommentReplyCache {
   authorName: string;
   authorHandle: string;
   content: string;
+  /** Serialized ProseMirror doc for rich replies; null for legacy plain-text replies */
+  contentJson: string | null;
   created: number;
   modified: number;
 }
@@ -670,6 +674,7 @@ export interface OEmbedFetchCache {
  * - v51: Added attachments_fts (FTS5 over filename, PDF title/author, extracted text) for the Attachments Browser
  * - v52: Added encrypted and key_id columns to storage_dirs
  * - v53: Added sort_json column to kanban_columns for per-column card sorting
+ * - v54: Added content_json (rich comment ProseMirror doc) to comment_threads and comment_replies
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -677,7 +682,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 53;
+export const SCHEMA_VERSION = 54;
 
 /**
  * SQL schema definitions
@@ -1137,6 +1142,7 @@ export const SCHEMA_SQL = {
       author_name TEXT NOT NULL,
       author_handle TEXT NOT NULL,
       content TEXT NOT NULL,
+      content_json TEXT,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL,
       resolved INTEGER NOT NULL DEFAULT 0,
@@ -1162,6 +1168,7 @@ export const SCHEMA_SQL = {
       author_name TEXT NOT NULL,
       author_handle TEXT NOT NULL,
       content TEXT NOT NULL,
+      content_json TEXT,
       created INTEGER NOT NULL,
       modified INTEGER NOT NULL,
       FOREIGN KEY (thread_id) REFERENCES comment_threads(id) ON DELETE CASCADE

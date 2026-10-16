@@ -1505,3 +1505,93 @@ describe('createActivitySyncCallbacks - embedding indexing on remote changes', (
     // No error, no indexing — test passes if no throw occurs
   });
 });
+
+describe('createActivitySyncCallbacks - rich comment sync to SQL cache', () => {
+  function setup(threads: Record<string, unknown>[]) {
+    const noteDoc = {
+      getMetadata: jest.fn().mockReturnValue({
+        isTask: false,
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        title: null,
+      }),
+      hasMetadata: jest.fn().mockReturnValue(true),
+      getRelationships: jest.fn().mockReturnValue({ blockers: [], discoveredFrom: [] }),
+      getCommentThreads: jest.fn().mockReturnValue(threads),
+    };
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest.fn().mockReturnValue(noteDoc),
+      getDocument: jest.fn().mockReturnValue(new Y.Doc()),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue({
+        id: 'note-1',
+        sdId: 'test-sd',
+        title: 'Existing',
+        folderId: 'folder-1',
+        created: 1000,
+        modified: 2000,
+        deleted: false,
+        pinned: false,
+        contentText: 'old content',
+      }),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      upsertCommentThread: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue({
+        getTask: jest.fn().mockResolvedValue(null),
+        upsertTaskFromSync: jest.fn().mockResolvedValue({ id: 'test-task' }),
+        syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+      }),
+      getState: jest.fn().mockResolvedValue(null),
+    };
+    const context: ActivityCallbackContext = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd/path',
+      crdtManager: crdtManager as any,
+      database: database as any,
+    };
+    return { database, callbacks: createActivitySyncCallbacks(context) };
+  }
+
+  const baseThread = {
+    id: 'thread-1',
+    noteId: 'note-1',
+    anchorStart: new Uint8Array([1]),
+    anchorEnd: new Uint8Array([2]),
+    originalText: 'sel',
+    authorId: 'a',
+    authorName: 'A',
+    authorHandle: '@a',
+    content: '',
+    created: 1,
+    modified: 1,
+    resolved: false,
+  };
+
+  it('carries contentJson of a remote thread into the cache', async () => {
+    const contentJson = '{"type":"doc","content":[]}';
+    const { database, callbacks } = setup([{ ...baseThread, contentJson }]);
+    await callbacks.reloadNote('note-1', 'test-sd');
+    expect(database.upsertCommentThread).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'thread-1', contentJson })
+    );
+  });
+
+  it('caches null contentJson for a legacy remote thread', async () => {
+    const { database, callbacks } = setup([{ ...baseThread, content: 'plain' }]);
+    await callbacks.reloadNote('note-1', 'test-sd');
+    expect(database.upsertCommentThread).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'thread-1', content: 'plain', contentJson: null })
+    );
+  });
+});

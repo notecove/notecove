@@ -310,6 +310,11 @@ export function charOffsetToRelativeAnchor(
   return result ?? new Uint8Array(0);
 }
 
+/** Indent every line after the first so multi-line markdown stays inside its list bullet. */
+function indentContinuation(text: string, spaces: number): string {
+  return text.split('\n').join('\n' + ' '.repeat(spaces));
+}
+
 /**
  * Render an array of resolved comment threads as a markdown comment block.
  *
@@ -343,10 +348,10 @@ export function buildCommentBlock(threads: ResolvedThread[]): string {
     }
 
     lines.push(header);
-    lines.push(`- ${thread.authorName}: ${thread.content}`);
+    lines.push(`- ${thread.authorName}: ${indentContinuation(thread.content, 2)}`);
 
     for (const reply of thread.replies) {
-      lines.push(`  - ${reply.authorName}: ${reply.content}`);
+      lines.push(`  - ${reply.authorName}: ${indentContinuation(reply.content, 4)}`);
     }
 
     lines.push('');

@@ -18,3 +18,13 @@ export {
   COMMENT_MAX_LENGTH,
   COMMENT_WARN_LENGTH,
 } from './types.js';
+
+export {
+  commentPlainText,
+  commentMarkdown,
+  markdownToCommentJson,
+  sanitizeCommentDoc,
+  commentContentJsonFromInput,
+  type CommentContentFields,
+  type CommentInputFormat,
+} from './rich-content.js';

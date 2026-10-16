@@ -18,3 +18,22 @@ export function userOption(): Option {
       return value.trim();
     });
 }
+
+/**
+ * Shared --format option for `comments add|reply` on notes and tasks.
+ * Markdown is the default; prosemirror takes a ProseMirror doc serialized as JSON.
+ */
+export function commentFormatOption(): Option {
+  return new Option(
+    '--format <format>',
+    'How the comment text is interpreted: markdown (default) or prosemirror (a ProseMirror doc as JSON)'
+  ).choices(['markdown', 'prosemirror']);
+}
+
+/** Shared --fields option for `comments list`: opt in to bulky fields. */
+export function commentFieldsOption(): Option {
+  return new Option(
+    '--fields <list>',
+    'Extra fields to include (comma-separated). Allowed: contentJson (the ProseMirror doc of rich comments; null for legacy comments). `content` is always markdown.'
+  );
+}

@@ -20,9 +20,9 @@ export class CommentRepository {
     await this.adapter.exec(
       `INSERT INTO comment_threads (
         id, note_id, anchor_start, anchor_end, original_text,
-        author_id, author_name, author_handle, content,
+        author_id, author_name, author_handle, content, content_json,
         created, modified, resolved, resolved_by, resolved_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         note_id = excluded.note_id,
         anchor_start = excluded.anchor_start,
@@ -32,6 +32,7 @@ export class CommentRepository {
         author_name = excluded.author_name,
         author_handle = excluded.author_handle,
         content = excluded.content,
+        content_json = excluded.content_json,
         created = excluded.created,
         modified = excluded.modified,
         resolved = excluded.resolved,
@@ -47,6 +48,7 @@ export class CommentRepository {
         thread.authorName,
         thread.authorHandle,
         thread.content,
+        thread.contentJson,
         thread.created,
         thread.modified,
         thread.resolved ? 1 : 0,
@@ -67,6 +69,7 @@ export class CommentRepository {
       author_name: string;
       author_handle: string;
       content: string;
+      content_json: string | null;
       created: number;
       modified: number;
       resolved: number;
@@ -88,6 +91,7 @@ export class CommentRepository {
       author_name: string;
       author_handle: string;
       content: string;
+      content_json: string | null;
       created: number;
       modified: number;
       resolved: number;
@@ -116,6 +120,7 @@ export class CommentRepository {
     author_name: string;
     author_handle: string;
     content: string;
+    content_json: string | null;
     created: number;
     modified: number;
     resolved: number;
@@ -132,6 +137,7 @@ export class CommentRepository {
       authorName: row.author_name,
       authorHandle: row.author_handle,
       content: row.content,
+      contentJson: row.content_json ?? null,
       created: row.created,
       modified: row.modified,
       resolved: row.resolved === 1,
@@ -145,14 +151,15 @@ export class CommentRepository {
   async upsertCommentReply(reply: CommentReplyCache): Promise<void> {
     await this.adapter.exec(
       `INSERT INTO comment_replies (
-        id, thread_id, author_id, author_name, author_handle, content, created, modified
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        id, thread_id, author_id, author_name, author_handle, content, content_json, created, modified
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         thread_id = excluded.thread_id,
         author_id = excluded.author_id,
         author_name = excluded.author_name,
         author_handle = excluded.author_handle,
         content = excluded.content,
+        content_json = excluded.content_json,
         created = excluded.created,
         modified = excluded.modified`,
       [
@@ -162,6 +169,7 @@ export class CommentRepository {
         reply.authorName,
         reply.authorHandle,
         reply.content,
+        reply.contentJson,
         reply.created,
         reply.modified,
       ]
@@ -176,6 +184,7 @@ export class CommentRepository {
       author_name: string;
       author_handle: string;
       content: string;
+      content_json: string | null;
       created: number;
       modified: number;
     }>('SELECT * FROM comment_replies WHERE id = ?', [replyId]);
@@ -191,6 +200,7 @@ export class CommentRepository {
       author_name: string;
       author_handle: string;
       content: string;
+      content_json: string | null;
       created: number;
       modified: number;
     }>('SELECT * FROM comment_replies WHERE thread_id = ? ORDER BY created ASC', [threadId]);
@@ -213,6 +223,7 @@ export class CommentRepository {
     author_name: string;
     author_handle: string;
     content: string;
+    content_json: string | null;
     created: number;
     modified: number;
   }): CommentReplyCache {
@@ -223,6 +234,7 @@ export class CommentRepository {
       authorName: row.author_name,
       authorHandle: row.author_handle,
       content: row.content,
+      contentJson: row.content_json ?? null,
       created: row.created,
       modified: row.modified,
     };

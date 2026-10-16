@@ -78,6 +78,9 @@ export interface ShowTaskOptions {
   json?: boolean;
 }
 
+/** How comment text passed to `comments add|reply` is interpreted. */
+export type CommentInputFormat = 'markdown' | 'prosemirror';
+
 interface CommentReplyResponse {
   id: string;
   threadId: string;
@@ -85,6 +88,8 @@ interface CommentReplyResponse {
   authorName: string;
   authorHandle: string;
   content: string;
+  /** Serialized ProseMirror doc; only present with --fields contentJson (null for legacy comments) */
+  contentJson?: string | null;
   created: number;
   modified: number;
 }
@@ -97,6 +102,8 @@ export interface CommentThreadResponse {
   authorName: string;
   authorHandle: string;
   content: string;
+  /** Serialized ProseMirror doc; only present with --fields contentJson (null for legacy comments) */
+  contentJson?: string | null;
   created: number;
   modified: number;
   resolved: boolean;

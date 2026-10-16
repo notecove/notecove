@@ -5,21 +5,25 @@ import {
   getProjectSlug,
   resolveSlugOrExit,
 } from '../../utils/index.js';
-import { userOption } from '../../utils/options.js';
+import { userOption, commentFormatOption, commentFieldsOption } from '../../utils/options.js';
+import type { CommentInputFormat } from '../../types.js';
 import chalk from 'chalk';
 
 interface ListCommentsOptions {
   project?: string;
   json?: boolean;
+  fields?: string;
 }
 
 interface AddCommentOptions {
   json?: boolean;
+  format?: CommentInputFormat;
   user: string;
 }
 
 interface ReplyCommentOptions {
   json?: boolean;
+  format?: CommentInputFormat;
   user: string;
 }
 
@@ -32,6 +36,7 @@ export function createTaskCommentsCommand(): Command {
     .description('List comments on a task')
     .argument('<slug>', 'Task slug (e.g., PROJ-8gv) or ID')
     .option('--project <slug>', 'Project slug prefix')
+    .addOption(commentFieldsOption())
     .option('--json', 'Output as JSON')
     .action(async (slug: string, options: ListCommentsOptions) => {
       const { config } = getConfigOrFail();
@@ -44,7 +49,7 @@ export function createTaskCommentsCommand(): Command {
         const task = await client.getTask(taskId);
 
         // Get comments for the task
-        const comments = await client.getTaskComments(task.id);
+        const comments = await client.getTaskComments(task.id, options.fields);
 
         if (options.json) {
           console.log(JSON.stringify(comments, null, 2));
@@ -109,6 +114,7 @@ export function createTaskCommentsCommand(): Command {
     .description('Add a comment to a task')
     .argument('<slug>', 'Full task slug with project prefix (e.g., PROJ-8gv)')
     .argument('<content>', 'Comment content')
+    .addOption(commentFormatOption())
     .addOption(userOption())
     .addOption(new Option('--project <slug>').hideHelp()) // parsed by commander but NOT forwarded to action — value deliberately discarded
     .option('--json', 'Output as JSON')
@@ -132,7 +138,7 @@ export function createTaskCommentsCommand(): Command {
         const taskId = await resolveSlugOrExit(client, slug, projectSlug);
 
         // Create the comment
-        const result = await client.createComment(taskId, content, options.user);
+        const result = await client.createComment(taskId, content, options.user, options.format);
 
         if (options.json) {
           console.log(JSON.stringify(result, null, 2));
@@ -160,6 +166,7 @@ export function createTaskCommentsCommand(): Command {
     .argument('<slug>', 'Full task slug with project prefix (e.g., PROJ-8gv)')
     .argument('<thread-id>', 'Comment thread ID to reply to')
     .argument('<content>', 'Reply content')
+    .addOption(commentFormatOption())
     .addOption(userOption())
     .addOption(new Option('--project <slug>').hideHelp()) // parsed by commander but NOT forwarded to action — value deliberately discarded
     .option('--json', 'Output as JSON')
@@ -184,7 +191,13 @@ export function createTaskCommentsCommand(): Command {
           const taskId = await resolveSlugOrExit(client, slug, projectSlug);
 
           // Create the reply
-          const result = await client.replyToComment(taskId, threadId, content, options.user);
+          const result = await client.replyToComment(
+            taskId,
+            threadId,
+            content,
+            options.user,
+            options.format
+          );
 
           if (options.json) {
             console.log(JSON.stringify(result, null, 2));

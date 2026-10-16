@@ -1,11 +1,13 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
-import { userOption } from '../../utils/options.js';
+import { userOption, commentFormatOption, commentFieldsOption } from '../../utils/options.js';
+import type { CommentInputFormat } from '../../types.js';
 import { readContentFromPath } from '../../utils/content-source.js';
 import chalk from 'chalk';
 
 interface NoteCommentsOptions {
   json?: boolean;
+  fields?: string;
 }
 
 interface NoteCommentsAddOptions {
@@ -16,11 +18,13 @@ interface NoteCommentsAddOptions {
   markColStart?: string;
   markColEnd?: string;
   markText?: string;
+  format?: CommentInputFormat;
   user: string;
 }
 
 interface NoteCommentsReplyOptions {
   json?: boolean;
+  format?: CommentInputFormat;
   user: string;
 }
 
@@ -110,13 +114,14 @@ export function createNoteCommentsCommand(): Command {
     .command('list')
     .description('List comments on a note')
     .argument('<note-id>', 'Note ID (full or prefix)')
+    .addOption(commentFieldsOption())
     .option('--json', 'Output as JSON')
     .action(async (noteId: string, options: NoteCommentsOptions) => {
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
       try {
-        const comments = await client.getNoteComments(noteId);
+        const comments = await client.getNoteComments(noteId, options.fields);
 
         if (options.json) {
           console.log(JSON.stringify(comments, null, 2));
@@ -186,6 +191,7 @@ export function createNoteCommentsCommand(): Command {
     .option('--mark-col-start <n>', 'Start column (1-indexed) of the text selection')
     .option('--mark-col-end <n>', 'End column (1-indexed, exclusive) of the text selection')
     .option('--mark-text <text>', 'Expected text at the selection (validated against document)')
+    .addOption(commentFormatOption())
     .addOption(userOption())
     .option('--json', 'Output as JSON')
     .action(
@@ -205,7 +211,13 @@ export function createNoteCommentsCommand(): Command {
           }
 
           const markParams = resolveMarkParams(options); // exits on invalid input
-          const result = await client.createNoteComment(noteId, content, markParams, options.user);
+          const result = await client.createNoteComment(
+            noteId,
+            content,
+            markParams,
+            options.user,
+            options.format
+          );
 
           if (options.json) {
             console.log(JSON.stringify(result, null, 2));
@@ -234,6 +246,7 @@ export function createNoteCommentsCommand(): Command {
     .argument('<note-id>', 'Note ID (full or prefix)')
     .argument('<thread-id>', 'Comment thread ID to reply to')
     .argument('<content>', 'Reply content')
+    .addOption(commentFormatOption())
     .addOption(userOption())
     .option('--json', 'Output as JSON')
     .action(
@@ -247,7 +260,13 @@ export function createNoteCommentsCommand(): Command {
         const client = await getClient(config);
 
         try {
-          const result = await client.replyToNoteComment(noteId, threadId, content, options.user);
+          const result = await client.replyToNoteComment(
+            noteId,
+            threadId,
+            content,
+            options.user,
+            options.format
+          );
 
           if (options.json) {
             console.log(JSON.stringify(result, null, 2));

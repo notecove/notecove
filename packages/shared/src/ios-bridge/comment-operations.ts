@@ -107,7 +107,10 @@ export function updateCommentThread(
   noteId: string,
   threadId: string,
   updates: Partial<
-    Pick<SerializedCommentThread, 'content' | 'resolved' | 'resolvedBy' | 'resolvedAt'>
+    Pick<
+      SerializedCommentThread,
+      'content' | 'contentJson' | 'resolved' | 'resolvedBy' | 'resolvedAt'
+    >
   >
 ): string {
   const noteDoc = openNotes.get(noteId);
@@ -174,7 +177,8 @@ export function updateCommentReply(
   noteId: string,
   threadId: string,
   replyId: string,
-  content: string
+  content: string,
+  contentJson?: string
 ): string {
   const noteDoc = openNotes.get(noteId);
   if (!noteDoc) {
@@ -184,7 +188,10 @@ export function updateCommentReply(
   // Capture state vector before mutation for delta encoding
   const sv = Y.encodeStateVector(noteDoc.doc);
 
-  noteDoc.updateReply(threadId, replyId, { content });
+  noteDoc.updateReply(threadId, replyId, {
+    content,
+    ...(contentJson !== undefined && { contentJson }),
+  });
 
   const update = Y.encodeStateAsUpdate(noteDoc.doc, sv);
   return uint8ArrayToBase64(update);

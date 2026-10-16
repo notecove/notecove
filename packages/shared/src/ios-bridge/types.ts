@@ -114,6 +114,8 @@ export interface SerializedCommentThread {
   authorName: string;
   authorHandle: string;
   content: string;
+  /** Serialized ProseMirror doc (rich comment); absent for legacy comments */
+  contentJson?: string;
   created: number;
   modified: number;
   resolved: boolean;
@@ -128,6 +130,8 @@ export interface SerializedCommentReply {
   authorName: string;
   authorHandle: string;
   content: string;
+  /** Serialized ProseMirror doc (rich reply); absent for legacy replies */
+  contentJson?: string;
   created: number;
   modified: number;
 }

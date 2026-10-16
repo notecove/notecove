@@ -79,6 +79,7 @@ async function syncCommentThreadsToDb(
         authorName: thread.authorName || '',
         authorHandle: thread.authorHandle || '',
         content: thread.content || '',
+        contentJson: thread.contentJson ?? null,
         created: thread.created || Date.now(),
         modified: thread.modified || Date.now(),
         resolved: thread.resolved ?? false,

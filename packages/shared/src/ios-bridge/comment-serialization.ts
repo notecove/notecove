@@ -34,6 +34,7 @@ export function serializeCommentThread(thread: CommentThread): SerializedComment
     authorName: thread.authorName,
     authorHandle: thread.authorHandle,
     content: thread.content,
+    ...(thread.contentJson !== undefined && { contentJson: thread.contentJson }),
     created: thread.created,
     modified: thread.modified,
     resolved: thread.resolved,
@@ -57,6 +58,7 @@ export function deserializeCommentThread(
     authorName: serialized.authorName,
     authorHandle: serialized.authorHandle,
     content: serialized.content,
+    ...(serialized.contentJson !== undefined && { contentJson: serialized.contentJson }),
     created: serialized.created,
     modified: serialized.modified,
     resolved: serialized.resolved,
@@ -76,6 +78,7 @@ export function serializeCommentReply(reply: CommentReply): SerializedCommentRep
     authorName: reply.authorName,
     authorHandle: reply.authorHandle,
     content: reply.content,
+    ...(reply.contentJson !== undefined && { contentJson: reply.contentJson }),
     created: reply.created,
     modified: reply.modified,
   };

@@ -40,8 +40,18 @@ export interface CommentThread {
   /** Author's @handle at creation time */
   authorHandle: string;
 
-  /** Comment content (may contain @mentions) */
+  /**
+   * Comment content (may contain @mentions).
+   * Legacy plain text. Empty for rich comments: read it via commentPlainText().
+   */
   content: string;
+
+  /**
+   * Rich content as a serialized ProseMirror doc (JSON string).
+   * Absent on legacy comments, which render from `content`.
+   * Plain value (last-writer-wins): comments are not edited collaboratively.
+   */
+  contentJson?: string;
 
   /** Creation timestamp (ms since epoch) */
   created: number;
@@ -80,8 +90,11 @@ export interface CommentReply {
   /** Author's @handle at creation time */
   authorHandle: string;
 
-  /** Reply content (may contain @mentions) */
+  /** Reply content (may contain @mentions). Legacy plain text; empty for rich replies. */
   content: string;
+
+  /** Rich content as a serialized ProseMirror doc (JSON string); absent on legacy replies. */
+  contentJson?: string;
 
   /** Creation timestamp (ms since epoch) */
   created: number;

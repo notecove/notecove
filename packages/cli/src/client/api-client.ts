@@ -5,6 +5,7 @@ import type { NotecoveConfig, CLIAccessScope } from '../config/types.js';
 import type {
   TaskResponse,
   CommentThreadResponse,
+  CommentInputFormat,
   ProjectResponse,
   ProjectChangeResponse,
 } from '../types.js';
@@ -353,19 +354,25 @@ export class APIClient {
     );
   }
 
-  async getTaskComments(taskId: string): Promise<CommentThreadResponse[]> {
-    return this.request<CommentThreadResponse[]>('GET', `/cli/tasks/${taskId}/comments`);
+  async getTaskComments(taskId: string, fields?: string): Promise<CommentThreadResponse[]> {
+    const query = fields ? `?fields=${encodeURIComponent(fields)}` : '';
+    return this.request<CommentThreadResponse[]>('GET', `/cli/tasks/${taskId}/comments${query}`);
   }
 
   async createComment(
     taskId: string,
     content: string,
-    authorName?: string
+    authorName?: string,
+    format?: CommentInputFormat
   ): Promise<{ success: boolean; threadId: string; thread: CommentThreadResponse }> {
     return this.request<{ success: boolean; threadId: string; thread: CommentThreadResponse }>(
       'POST',
       `/cli/tasks/${taskId}/comments`,
-      { content, ...(authorName !== undefined ? { authorName } : {}) }
+      {
+        content,
+        ...(authorName !== undefined ? { authorName } : {}),
+        ...(format !== undefined ? { format } : {}),
+      }
     );
   }
 
@@ -373,18 +380,24 @@ export class APIClient {
     taskId: string,
     threadId: string,
     content: string,
-    authorName?: string
+    authorName?: string,
+    format?: CommentInputFormat
   ): Promise<{ success: boolean; replyId: string }> {
     return this.request<{ success: boolean; replyId: string }>(
       'POST',
       `/cli/tasks/${taskId}/comments/${threadId}/replies`,
-      { content, ...(authorName !== undefined ? { authorName } : {}) }
+      {
+        content,
+        ...(authorName !== undefined ? { authorName } : {}),
+        ...(format !== undefined ? { format } : {}),
+      }
     );
   }
 
   // Note comment operations
-  async getNoteComments(noteId: string): Promise<CommentThreadResponse[]> {
-    return this.request<CommentThreadResponse[]>('GET', `/cli/notes/${noteId}/comments`);
+  async getNoteComments(noteId: string, fields?: string): Promise<CommentThreadResponse[]> {
+    const query = fields ? `?fields=${encodeURIComponent(fields)}` : '';
+    return this.request<CommentThreadResponse[]>('GET', `/cli/notes/${noteId}/comments${query}`);
   }
 
   async createNoteComment(
@@ -396,12 +409,18 @@ export class APIClient {
       markColEnd: number;
       markText?: string;
     },
-    authorName?: string
+    authorName?: string,
+    format?: CommentInputFormat
   ): Promise<{ success: boolean; threadId: string; thread: CommentThreadResponse }> {
     return this.request<{ success: boolean; threadId: string; thread: CommentThreadResponse }>(
       'POST',
       `/cli/notes/${noteId}/comments`,
-      { content, ...markParams, ...(authorName !== undefined ? { authorName } : {}) }
+      {
+        content,
+        ...markParams,
+        ...(authorName !== undefined ? { authorName } : {}),
+        ...(format !== undefined ? { format } : {}),
+      }
     );
   }
 
@@ -409,12 +428,17 @@ export class APIClient {
     noteId: string,
     threadId: string,
     content: string,
-    authorName?: string
+    authorName?: string,
+    format?: CommentInputFormat
   ): Promise<{ success: boolean; replyId: string }> {
     return this.request<{ success: boolean; replyId: string }>(
       'POST',
       `/cli/notes/${noteId}/comments/${threadId}/replies`,
-      { content, ...(authorName !== undefined ? { authorName } : {}) }
+      {
+        content,
+        ...(authorName !== undefined ? { authorName } : {}),
+        ...(format !== undefined ? { format } : {}),
+      }
     );
   }
 

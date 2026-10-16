@@ -203,6 +203,8 @@ export class SchemaRepository {
     // migration is recorded at v52 without these columns, so migration v52 never runs
     await this.addColumnIfNotExists('storage_dirs', 'encrypted', 'INTEGER NOT NULL DEFAULT 0');
     await this.addColumnIfNotExists('storage_dirs', 'key_id', 'TEXT');
+    await this.addColumnIfNotExists('comment_threads', 'content_json', 'TEXT');
+    await this.addColumnIfNotExists('comment_replies', 'content_json', 'TEXT');
   }
 
   /**
@@ -444,6 +446,11 @@ export class SchemaRepository {
     // Migration v52 -> v53: Per-column card sort (GH #54)
     if (fromVersion < 53) {
       await this.migrateToVersion53();
+    }
+
+    // Migration v53 -> v54: Rich comment content (GH #53)
+    if (fromVersion < 54) {
+      await this.migrateToVersion54();
     }
   }
 
@@ -1537,6 +1544,20 @@ export class SchemaRepository {
     console.log(
       `[Database] Migration to v50 complete — processed ${notes.length} note(s), inserted up to ${backfilled} link(s)`
     );
+  }
+
+  /**
+   * Migration v53 -> v54:
+   * - content_json (nullable) on comment_threads and comment_replies. Legacy rows stay NULL
+   *   and keep rendering from `content`. Cache only: repopulated from the CRDT on sync.
+   */
+  private async migrateToVersion54(): Promise<void> {
+    console.log('[Database] Migrating to v54: Adding content_json to comment tables');
+
+    await this.addColumnIfNotExists('comment_threads', 'content_json', 'TEXT');
+    await this.addColumnIfNotExists('comment_replies', 'content_json', 'TEXT');
+
+    await this.recordVersion(54, 'Add content_json to comment_threads and comment_replies');
   }
 
   /**
