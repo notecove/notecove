@@ -84,7 +84,7 @@ struct AddStorageView: View {
 
                 Text("A Storage Space is a folder on disk where your notes live.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             }
@@ -119,13 +119,13 @@ struct AddStorageView: View {
 
                     Text(location.subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .accessibilityHidden(true)
             }
             .padding()
@@ -156,7 +156,7 @@ struct AddStorageView: View {
 
                 Text("How would you like to set up?")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
 
             VStack(spacing: 16) {
@@ -180,7 +180,7 @@ struct AddStorageView: View {
             Button("Back") {
                 currentStep = .locationChoice
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.ncSecondary)
             .padding(.bottom, 32)
         }
     }
@@ -209,13 +209,13 @@ struct AddStorageView: View {
 
                     Text(action.subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .accessibilityHidden(true)
             }
             .padding()
@@ -250,7 +250,7 @@ struct AddStorageView: View {
                 VStack(spacing: 12) {
                     Text("In the next screen, navigate to where you want your notes stored, then tap")
                         .font(.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .multilineTextAlignment(.center)
 
                     Label("New Folder", systemImage: "folder.badge.plus")
@@ -264,7 +264,7 @@ struct AddStorageView: View {
 
                     Text("to create a folder for your Storage Space, then open it to select it.")
                         .font(.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 40)
@@ -288,7 +288,7 @@ struct AddStorageView: View {
             Button("Back") {
                 currentStep = .actionChoice
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.ncSecondary)
             .padding(.bottom, 32)
         }
     }
@@ -304,7 +304,7 @@ struct AddStorageView: View {
 
             Text("Setting up storage...")
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
 
             Spacer()
         }
@@ -326,7 +326,7 @@ struct AddStorageView: View {
 
             Text("Your new storage is ready to use.")
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
 
             if selectedLocation == .cloud && downloadService.isDownloading {
                 VStack(spacing: 8) {
@@ -338,7 +338,7 @@ struct AddStorageView: View {
 
                     Text("Downloading files for offline access (\(downloadService.downloadedFiles)/\(downloadService.totalFiles))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Downloading \(downloadService.downloadedFiles) of \(downloadService.totalFiles) files")

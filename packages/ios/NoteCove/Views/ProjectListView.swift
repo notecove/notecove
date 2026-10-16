@@ -33,9 +33,9 @@ struct ProjectListView: View {
                 VStack(spacing: 16) {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.largeTitle)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Text(error)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Button("Retry") {
                         startObservingProjects()
                     }
@@ -45,13 +45,13 @@ struct ProjectListView: View {
                 VStack(spacing: 16) {
                     Image(systemName: "folder.badge.gearshape")
                         .font(.largeTitle)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Text("No Projects")
                         .font(.title2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Text("Create a project to start tracking tasks")
                         .font(.subheadline)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.ncTertiary)
                         .multilineTextAlignment(.center)
 
                     Button {
@@ -333,15 +333,15 @@ struct ProjectRowView: View {
                 HStack(spacing: 4) {
                     Text(project.slugPrefix)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
 
                     if !project.states.isEmpty {
                         Text("•")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                         Text("\(project.states.count) states")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                     }
                 }
             }
@@ -350,7 +350,7 @@ struct ProjectRowView: View {
 
             Image(systemName: "chevron.right")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.ncTertiary)
         }
         .padding(.vertical, 4)
         .accessibilityLabel(project.name)

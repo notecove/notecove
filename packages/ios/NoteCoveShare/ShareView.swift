@@ -90,7 +90,7 @@ struct ShareView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") { performSave() }
                             .disabled(viewModel.selectedSdId.isEmpty || viewModel.isLoading)
-                            .tint(ncTeal)
+                            .tint(.ncBrandTeal)
                     }
                 }
             }
@@ -130,7 +130,7 @@ struct ShareView: View {
                 Section("URL") {
                     Text(url.absoluteString)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .lineLimit(2)
                 }
             }
@@ -139,7 +139,7 @@ struct ShareView: View {
                 Section("Content") {
                     Text(text)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .lineLimit(3)
                 }
             }
@@ -154,6 +154,7 @@ struct ShareView: View {
                                     .scaledToFill()
                                     .frame(width: 60, height: 60)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .accessibilityLabel("Image \(idx + 1) of \(viewModel.content.images.count)")
                             }
                         }
                     }
@@ -165,15 +166,22 @@ struct ShareView: View {
     private var savedView: some View {
         VStack(spacing: 16) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 52))
-                .foregroundStyle(ncTeal)
+                .font(.largeTitle)
+                .foregroundStyle(Color.ncBrandTeal)
+                .accessibilityHidden(true)
             Text("Saved to NoteCove")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             Text("Open NoteCove to view your note.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .onAppear {
+            // The sheet is about to dismiss; make sure VoiceOver users hear that the save worked.
+            AccessibilityNotification.Announcement("Saved to NoteCove").post()
+        }
     }
 
     private func errorView(message: String) -> some View {
@@ -181,15 +189,17 @@ struct ShareView: View {
             Image(systemName: "exclamationmark.triangle")
                 .font(.largeTitle)
                 .foregroundStyle(.orange)
+                .accessibilityHidden(true)
             Text(message)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
             Button("Open NoteCove") {
                 onCancel()
             }
             .buttonStyle(.bordered)
         }
         .padding()
+        .onAppear { AccessibilityNotification.Announcement(message).post() }
     }
 
     // MARK: - Save

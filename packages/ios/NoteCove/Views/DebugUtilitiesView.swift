@@ -86,7 +86,7 @@ struct TagExtractionTester: View {
             Section("Extracted Tags (\(extractedTags.count))") {
                 if extractedTags.isEmpty {
                     Text("No tags found")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                         .italic()
                 } else {
                     ForEach(extractedTags, id: \.self) { tag in
@@ -96,7 +96,7 @@ struct TagExtractionTester: View {
                             Spacer()
                             Text("Tag")
                                 .font(.caption)
-                                .foregroundColor(.secondary)
+                                .foregroundColor(.ncSecondary)
                         }
                     }
                 }
@@ -228,7 +228,7 @@ struct FolderPathTester: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Folder Path:")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundColor(.ncSecondary)
                         Text(folderPath.isEmpty ? "(none)" : folderPath)
                             .font(.body)
                     }
@@ -236,7 +236,7 @@ struct FolderPathTester: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Note Path:")
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundColor(.ncSecondary)
                         Text(notePath ?? "(none)")
                             .font(.body)
                     }
@@ -293,12 +293,12 @@ struct NoteStateInspector: View {
             Section("Instructions") {
                 Text("This inspector shows the internal state of notes from the database.")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
             }
 
             Section("Recent Notes") {
                 Text("Note inspection coming soon")
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
                     .italic()
             }
 
@@ -355,7 +355,7 @@ struct AppStateDebugger: View {
             Section("Legal Acceptance Status") {
                 LabeledContent("Current Version") {
                     Text(currentVersion.isEmpty ? "Loading..." : currentVersion)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 LabeledContent("Accepted Version") {
@@ -402,7 +402,7 @@ struct AppStateDebugger: View {
             Section {
                 Text("Tip: After changing the accepted version, kill and restart the app to see the legal acceptance screen.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
         }
         .onAppear {
@@ -485,7 +485,7 @@ struct DebugPathRegistration: View {
                 Text("Enter a host Mac filesystem path to register as a storage directory. " +
                      "The folder must contain an SD_ID file.")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
             }
 
             Section("Path") {
@@ -514,15 +514,15 @@ struct DebugPathRegistration: View {
                 let dirs = StorageDirectoryManager.shared.registeredDirectories
                 if dirs.isEmpty {
                     Text("None")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                         .italic()
                 } else {
                     ForEach(dirs) { dir in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(dir.name).font(.body)
-                            Text(dir.id).font(.caption2).foregroundColor(.secondary)
+                            Text(dir.id).font(.caption2).foregroundColor(.ncSecondary)
                             if let url = dir.url {
-                                Text(url.path).font(.caption2).foregroundColor(.secondary)
+                                Text(url.path).font(.caption2).foregroundColor(.ncSecondary)
                             }
                         }
                     }
@@ -629,7 +629,7 @@ struct SmartFolderDebugger: View {
             } else if folders.isEmpty {
                 Section {
                     Text("No smart folders found")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .italic()
                 }
             } else {

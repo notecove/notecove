@@ -23,7 +23,7 @@ struct EmojiPickerSheet: View {
                 // Search bar
                 HStack {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     TextField("Search emojis...", text: $searchQuery)
                         .textFieldStyle(.plain)
                         .textInputAutocapitalization(.never)
@@ -71,9 +71,9 @@ struct EmojiPickerSheet: View {
                     VStack(spacing: 8) {
                         Image(systemName: "face.smiling")
                             .font(.largeTitle)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Text(searchQuery.isEmpty ? "No emojis in this category" : "No emojis found")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -460,7 +460,7 @@ struct EmojiVariantSheet: View {
 
                             Text("Default")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
 
                         // Variants
@@ -496,7 +496,7 @@ struct EmojiVariantSheet: View {
                                             .trimmingCharacters(in: .whitespaces)
                                         Text(toneName)
                                             .font(.caption2)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(.ncSecondary)
                                             .lineLimit(2)
                                             .multilineTextAlignment(.center)
                                             .frame(width: 64)

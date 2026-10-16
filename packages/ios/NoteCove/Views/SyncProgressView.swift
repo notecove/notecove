@@ -85,7 +85,7 @@ struct SyncProgressView: View {
                     .font(.headline)
                 Text("Notes will appear as they sync")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
         }
     }
@@ -97,7 +97,7 @@ struct SyncProgressView: View {
                 .accessibilityHidden(true)
             Text("Downloading from iCloud - this may take some time")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Downloading from iCloud, this may take some time")

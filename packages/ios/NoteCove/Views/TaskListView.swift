@@ -85,9 +85,9 @@ struct TaskListView: View {
                         VStack(spacing: 16) {
                             Image(systemName: "exclamationmark.triangle")
                                 .font(.largeTitle)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                             Text(error)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                             Button("Retry") {
                                 startObservingTasks()
                             }
@@ -265,19 +265,19 @@ struct TaskListView: View {
         VStack(spacing: 16) {
             Image(systemName: "checklist")
                 .font(.largeTitle)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
             Text("No Tasks")
                 .font(.title2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
 
             if let selectedState = project.states.first(where: { $0.id == selectedStateId }) {
                 Text("No tasks in \(selectedState.name) state")
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.ncTertiary)
             } else {
                 Text("Tap + to create your first task")
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.ncTertiary)
             }
 
             Button(action: {
@@ -538,7 +538,7 @@ struct TaskRowView: View {
                 HStack(spacing: 8) {
                     Text(task.slugShort)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.1))
@@ -557,7 +557,7 @@ struct TaskRowView: View {
                                 .frame(width: 8, height: 8)
                             Text(state.name)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                     }
                 }
@@ -571,7 +571,7 @@ struct TaskRowView: View {
                     if task.hasDescription {
                         Text("*")
                             .font(.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
                 }
 
@@ -581,11 +581,11 @@ struct TaskRowView: View {
                         Label {
                             Text(type.name)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         } icon: {
                             Image(systemName: iconIdToSFSymbol(type.icon))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                     }
 
@@ -599,7 +599,7 @@ struct TaskRowView: View {
                     if task.childCount > 0 {
                         Label("\(task.childCount)", systemImage: "arrow.down.right")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                     }
 
                     if task.blockerCount > 0 {

@@ -3,17 +3,9 @@ import WidgetKit
 
 // MARK: - Brand palette (mirrors SmartFolderWidgetView)
 
-private let ncNavy  = Color(red: 0.10, green: 0.16, blue: 0.28)
-private let ncNavy2 = Color(red: 0.13, green: 0.20, blue: 0.34)
-private let ncTeal  = Color(red: 0.18, green: 0.73, blue: 0.57)
+private let ncTeal = WidgetPalette.teal
 
-private var ncBackground: some ShapeStyle {
-    LinearGradient(
-        colors: [ncNavy, ncNavy2],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-}
+private var ncBackground: some ShapeStyle { WidgetPalette.background }
 
 // MARK: - Deep link URL builder
 
@@ -49,12 +41,12 @@ private struct QuickAddHomeView: View {
                 Text(name)
                     .font(.caption)
                     .fontWeight(.medium)
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(.white.opacity(WidgetPalette.secondaryTextOpacity))
                     .lineLimit(2)
             } else {
                 Text("Tap to add a task")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(WidgetPalette.subduedTextOpacity))
                     .lineLimit(2)
             }
         }
@@ -72,6 +64,7 @@ private struct QuickAddHomeView: View {
                 .padding(.trailing, -8)
                 .padding(.bottom, -8)
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .containerBackground(ncBackground, for: .widget)
         .widgetURL(quickAddURL(projectId: entry.projectId))

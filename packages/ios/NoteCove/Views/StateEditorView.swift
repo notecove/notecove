@@ -254,7 +254,7 @@ struct StateRowEditor: View {
 
                 Text("Terminal")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .accessibilityHidden(true)
 
                 // Delete button

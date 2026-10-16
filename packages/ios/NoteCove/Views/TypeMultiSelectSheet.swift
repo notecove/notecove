@@ -49,7 +49,7 @@ struct TypeMultiSelectSheet: View {
                         } label: {
                             HStack {
                                 Image(systemName: iconIdToSFSymbol(type.icon))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.ncSecondary)
                                     .frame(width: 24)
                                     .accessibilityHidden(true)
                                 Text(type.name)

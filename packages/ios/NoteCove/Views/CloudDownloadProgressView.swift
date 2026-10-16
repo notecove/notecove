@@ -17,7 +17,7 @@ struct CloudDownloadProgressView: View {
 
             Text("\(pendingCount) file\(pendingCount == 1 ? "" : "s") remaining")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
                 .monospacedDigit()
 
             ProgressView()

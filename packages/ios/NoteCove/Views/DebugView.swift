@@ -344,12 +344,12 @@ struct FileRowView: View {
                     if !file.isDirectory {
                         Text(formatBytes(file.sizeBytes))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
 
                     Text(file.modifiedAt, style: .relative)
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.ncTertiary)
                 }
             }
         }
@@ -466,19 +466,19 @@ struct ActivityLogRowView: View {
                 Spacer()
                 Text(entry.timestamp)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
 
             if !entry.details.isEmpty {
                 Text(entry.details)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .lineLimit(2)
             }
 
             Text("Instance: \(entry.instanceId)")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.ncTertiary)
         }
         .padding(.vertical, 2)
     }

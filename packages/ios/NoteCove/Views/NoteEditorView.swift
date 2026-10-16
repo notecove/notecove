@@ -106,9 +106,9 @@ struct NoteEditorView: View {
                 VStack(spacing: 16) {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.largeTitle)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Text(error)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if yjsStateBase64 != nil || storageManager.activeDirectory != nil {
@@ -154,7 +154,7 @@ struct NoteEditorView: View {
                                 Spacer()
                                 Text("\(count) words")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.ncSecondary)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 2)
                             }
@@ -182,11 +182,11 @@ struct NoteEditorView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "house.fill")
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
 
                             Text(breadcrumbPath)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                         .lineLimit(1)
                     }

@@ -94,7 +94,7 @@ struct CreateTaskView: View {
                                     capturedTypes.first { $0.id == id }?.name
                                 }
                                 Text(selectedNames.isEmpty ? "None" : selectedNames.joined(separator: ", "))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.ncSecondary)
                             }
                         }
                         .accessibilityIdentifier("TypePicker")

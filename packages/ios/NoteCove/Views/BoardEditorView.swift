@@ -137,13 +137,13 @@ struct BoardEditorView: View {
                         if let state = project.states.first(where: { $0.id == stateId }) {
                             Text(state.name)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                     } else if boardType == "custom", let filterJson = column.wrappedValue.filter {
                         if let filter = KanbanFilterMatcher.parseFilter(json: filterJson) {
                             Text(filterSummary(filter))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                                 .lineLimit(1)
                         }
                     }

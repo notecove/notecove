@@ -24,14 +24,14 @@ struct NoteAttachmentsView: View {
                     VStack(spacing: 16) {
                         Image(systemName: "paperclip")
                             .font(.system(size: 44))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                             .accessibilityHidden(true)
                         Text("No attachments")
                             .font(.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Text("Attachments added to this note will appear here.")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
                     }
@@ -91,7 +91,7 @@ private struct AttachmentRow: View {
                     .lineLimit(2)
                 Text(formattedSize)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
 
             Spacer()

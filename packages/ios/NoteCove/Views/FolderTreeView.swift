@@ -98,7 +98,7 @@ struct FolderTreeView: View {
                 ProgressView("Loading...")
             } else if let error = errorMessage {
                 Text(error)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
                     .font(.caption)
             } else {
                 // Show each registered SD
@@ -335,8 +335,9 @@ struct FolderTreeView: View {
             } label: {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
+                    .foregroundStyle(.ncSecondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isExpanded ? "Collapse \(sd.name)" : "Expand \(sd.name)")
@@ -412,8 +413,9 @@ struct FolderTreeView: View {
                 } label: {
                     Image(systemName: isFolderExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
+                        .foregroundStyle(.ncSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isFolderExpanded ? "Collapse folder" : "Expand folder")
@@ -479,6 +481,17 @@ struct FolderTreeView: View {
                 showingDeleteConfirmation = true
             } label: {
                 Label("Delete", systemImage: "trash")
+            }
+        }
+        .accessibilityActions {
+            let siblings = getSiblings(of: item.folder)
+            let currentIndex = siblings.firstIndex { $0.id == item.folder.id } ?? 0
+            Button("Move to Folder") { folderToMove = item.folder }
+            if currentIndex > 0 {
+                Button("Move Up") { reorderFolder(item.folder, toIndex: currentIndex - 1) }
+            }
+            if currentIndex < siblings.count - 1 {
+                Button("Move Down") { reorderFolder(item.folder, toIndex: currentIndex + 1) }
             }
         }
     }
@@ -854,7 +867,7 @@ struct FolderTreeView: View {
             if deletedNoteCount > 0 {
                 Text("\(deletedNoteCount)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Color.secondary.opacity(0.2))

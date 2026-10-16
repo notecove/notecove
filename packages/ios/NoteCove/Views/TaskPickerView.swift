@@ -123,10 +123,10 @@ struct TaskPickerView: View {
                     VStack(spacing: 16) {
                         Image(systemName: "magnifyingglass")
                             .font(.largeTitle)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Text(searchText.isEmpty ? "No tasks available" : "No matching tasks")
                             .font(.title3)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -247,16 +247,16 @@ struct TaskPickerRow: View {
                 HStack(spacing: 6) {
                     Text(task.slugShort)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .fontDesign(.monospaced)
 
                     if let state = state {
                         Text("•")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                         Text(state.name)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
 
                     if let priority = task.priority {

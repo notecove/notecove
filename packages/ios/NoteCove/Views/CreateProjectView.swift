@@ -81,7 +81,7 @@ struct CreateProjectView: View {
                         } else if !slugPrefix.isEmpty {
                             Text("Tasks will have IDs like \(slugPrefix)-asd, \(slugPrefix)-wyz, etc.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                     }
 
@@ -222,7 +222,7 @@ struct CreateProjectView: View {
                 if state.wrappedValue.isTerminal {
                     Text("Terminal")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
             }
         }
@@ -254,7 +254,7 @@ struct CreateProjectView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: iconIdToSFSymbol(type.wrappedValue.icon))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .frame(width: 20)
 
                 Text(type.wrappedValue.name.isEmpty ? "Untitled" : type.wrappedValue.name)

@@ -92,7 +92,7 @@ struct LicenseSettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Enter your license key to unlock premium features.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
 
                 TextField("Paste license key…", text: $licenseKey, axis: .vertical)
                     .lineLimit(3...6)

@@ -16,19 +16,26 @@ struct EditorSearchPanel: View {
 
     @FocusState private var isSearchFieldFocused: Bool
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(spacing: 8) {
+        // At accessibility text sizes the controls no longer fit beside the field: wrap them below it.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
             // Search text field
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .font(.system(size: 14))
+                    .foregroundStyle(.ncSecondary)
+                    .font(.subheadline)
+                    .accessibilityHidden(true)
 
                 TextField("Search in note", text: $searchText)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .accessibilityLabel("Search in note")
                     .focused($isSearchFieldFocused)
                     .onChange(of: searchText) { _, newValue in
@@ -41,19 +48,23 @@ struct EditorSearchPanel: View {
                         TipTapWebView.setSearchTerm("", in: webView)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                            .font(.system(size: 14))
+                            .foregroundStyle(.ncSecondary)
+                            .font(.subheadline)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
 
+            HStack(spacing: 8) {
             // Match counter
             Text(matchCounterText)
-                .font(.system(size: 13, weight: .medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(totalMatches == 0 && !searchText.isEmpty ? .red : .secondary)
                 .monospacedDigit()
                 .frame(minWidth: 44)
@@ -64,8 +75,8 @@ struct EditorSearchPanel: View {
                 TipTapWebView.previousMatch(in: webView)
             } label: {
                 Image(systemName: "chevron.up")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
+                    .font(.body.weight(.medium))
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -77,8 +88,8 @@ struct EditorSearchPanel: View {
                 TipTapWebView.nextMatch(in: webView)
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 44, height: 44)
+                    .font(.body.weight(.medium))
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -91,7 +102,7 @@ struct EditorSearchPanel: View {
                 TipTapWebView.setCaseSensitive(isCaseSensitive, in: webView)
             } label: {
                 Text("Aa")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(isCaseSensitive ? .white : .secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
@@ -108,19 +119,21 @@ struct EditorSearchPanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Case Sensitive")
+            .accessibilityAddTraits(isCaseSensitive ? .isSelected : [])
 
             // Close
             Button {
                 onClose()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.ncSecondary)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close Search")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

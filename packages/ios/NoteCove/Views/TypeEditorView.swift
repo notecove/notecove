@@ -211,7 +211,7 @@ struct TypeRowEditor: View {
                     showingIconPicker.toggle()
                 } label: {
                     Image(systemName: type.icon)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .frame(width: 32, height: 32)
                         .background(Color.secondary.opacity(0.1))
                         .cornerRadius(6)

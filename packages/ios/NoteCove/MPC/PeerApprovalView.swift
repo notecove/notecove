@@ -21,16 +21,16 @@ struct PeerApprovalView: View {
                         .font(.title2).fontWeight(.semibold)
                     Text("\(peerInfo.hostname) wants to sync notes and tasks with this device.")
                         .multilineTextAlignment(.center)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                     Text("NoteCove \(peerInfo.appVersion)")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                 }
 
                 if !peerInfo.sharedSdKeys.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Shared storage (\(peerInfo.sharedSdKeys.count)):")
-                            .font(.subheadline).foregroundColor(.secondary)
+                            .font(.subheadline).foregroundColor(.ncSecondary)
                         ForEach(peerInfo.sharedSdKeys, id: \.self) { key in
                             Label(key, systemImage: "folder")
                                 .font(.subheadline)
@@ -43,7 +43,7 @@ struct PeerApprovalView: View {
 
                 Text("Auto-declining in \(secondsRemaining)s")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
 
                 HStack(spacing: 16) {
                     Button(action: { decide(false) }) {

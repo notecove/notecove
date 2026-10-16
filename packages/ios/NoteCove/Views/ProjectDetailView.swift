@@ -64,7 +64,7 @@ struct ProjectDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("Description")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Spacer()
                         Button {
                             if isEditingDescription {
@@ -89,17 +89,17 @@ struct ProjectDetailView: View {
                     } else if let desc = project.description, !desc.isEmpty {
                         Text(desc)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     } else {
                         Text("No description")
                             .font(.subheadline)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                     }
                 }
 
                 HStack {
                     Text("Slug Prefix")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Spacer()
                     Text(project.slugPrefix)
                         .font(.system(.body, design: .monospaced))
@@ -107,15 +107,15 @@ struct ProjectDetailView: View {
 
                 HStack {
                     Text("Storage")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Spacer()
                     Text(storageManager.getDirectory(id: project.sdId)?.name ?? project.sdId)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 HStack {
                     Text("Tasks")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Spacer()
                     Text("\(taskCount)")
                 }
@@ -136,7 +136,7 @@ struct ProjectDetailView: View {
                         if state.isTerminal {
                             Text("Terminal")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                     }
                 }
@@ -163,7 +163,7 @@ struct ProjectDetailView: View {
                 ForEach(project.types.sorted(by: { $0.sortOrder < $1.sortOrder })) { type in
                     HStack {
                         Image(systemName: iconIdToSFSymbol(type.icon))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                             .frame(width: 24)
 
                         Text(type.name)

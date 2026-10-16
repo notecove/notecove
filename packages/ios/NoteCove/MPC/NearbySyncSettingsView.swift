@@ -21,7 +21,7 @@ struct NearbySyncSettingsView: View {
             Section("Trusted Devices") {
                 if coordinator.trustedPeers.isEmpty {
                     Text("No trusted devices yet.")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                         .font(.subheadline)
                 } else {
                     ForEach(coordinator.trustedPeers, id: \.instanceId) { peer in
@@ -64,14 +64,14 @@ struct NearbySyncSettingsView: View {
                 ProgressView()
                     .scaleEffect(0.8)
                 Text("Looking for nearby devices…")
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
                     .font(.subheadline)
                 Spacer()
             }
             if coordinator.discoveredPeers.isEmpty {
                 Text("No devices found yet — make sure both devices are on the same network and have Nearby Sync open.")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
             } else {
                 ForEach(coordinator.discoveredPeers) { peer in
                     Button(action: { coordinator.invitePeer(peer) }) {
@@ -166,7 +166,7 @@ private struct SyncProgressRow: View {
             ProgressView()
                 .scaleEffect(0.8)
             Text(status)
-                .foregroundColor(.secondary)
+                .foregroundColor(.ncSecondary)
                 .font(.subheadline)
             Spacer()
         }
@@ -189,11 +189,11 @@ private struct TrustedPeerRow: View {
                 .font(.body)
             Text("Approved \(approvedDate)")
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundColor(.ncSecondary)
             if !peer.sharedSdKeys.isEmpty {
                 Text("\(peer.sharedSdKeys.count) shared storage\(peer.sharedSdKeys.count == 1 ? "" : "s")")
                     .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
             }
         }
     }

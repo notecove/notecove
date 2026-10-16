@@ -27,7 +27,7 @@ struct KanbanTaskCard: View {
                     HStack(spacing: 6) {
                         Text(task.slugShort)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.1))
@@ -50,7 +50,7 @@ struct KanbanTaskCard: View {
                         if task.hasDescription {
                             Text("*")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                     }
 
@@ -60,10 +60,10 @@ struct KanbanTaskCard: View {
                             HStack(spacing: 2) {
                                 Image(systemName: iconIdToSFSymbol(type.icon))
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.ncSecondary)
                                 Text(type.name)
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.ncSecondary)
                             }
                         }
 
@@ -72,7 +72,7 @@ struct KanbanTaskCard: View {
                         if task.childCount > 0 {
                             Label("\(task.childCount)", systemImage: "arrow.down.right")
                                 .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.ncTertiary)
                         }
 
                         if task.blockerCount > 0 {
@@ -101,9 +101,7 @@ struct KanbanTaskCard: View {
                 }
             }
             if let onMove = onMoveToState {
-                let otherStates = project.states
-                    .sorted(by: { $0.sortOrder < $1.sortOrder })
-                    .filter { $0.id != task.stateId }
+                let otherStates = KanbanMoveTargets.targets(from: project.states, excluding: task.stateId)
                 if !otherStates.isEmpty {
                     Section("Move to") {
                         ForEach(otherStates) { targetState in
@@ -117,8 +115,33 @@ struct KanbanTaskCard: View {
                 }
             }
         }
+        .modifier(KanbanMoveAccessibilityActions(
+            targets: KanbanMoveTargets.targets(from: project.states, excluding: task.stateId),
+            onMove: onMoveToState,
+            onFocus: onFocusSubtree))
         .draggable(task.id)
     }
 
 }
 
+
+/// VoiceOver custom actions mirroring the context menu, so cards can be moved without dragging.
+private struct KanbanMoveAccessibilityActions: ViewModifier {
+    let targets: [StateConfig]
+    let onMove: ((String) -> Void)?
+    let onFocus: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityActions {
+                if let onFocus {
+                    Button("Focus on subtree") { onFocus() }
+                }
+                if let onMove {
+                    ForEach(targets) { state in
+                        Button(KanbanMoveTargets.actionName(for: state)) { onMove(state.id) }
+                    }
+                }
+            }
+    }
+}

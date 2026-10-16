@@ -201,7 +201,7 @@ struct CommentThreadRow: View {
                         .fontWeight(.semibold)
                     Text(thread.authorHandle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 Spacer()
@@ -216,7 +216,7 @@ struct CommentThreadRow: View {
                 // Timestamp
                 Text(thread.created, style: .relative)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
 
             // Original text quote
@@ -228,7 +228,7 @@ struct CommentThreadRow: View {
 
                     Text(thread.originalText)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 4)
@@ -258,7 +258,7 @@ struct CommentThreadRow: View {
                     .font(.caption)
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
                 .accessibilityLabel(replies.isEmpty ? "Reply to comment" : "\(replies.count) \(replies.count == 1 ? "reply" : "replies"), double tap to \(showReplies ? "hide" : "show")")
 
                 Button {
@@ -297,7 +297,7 @@ struct CommentThreadRow: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
                 .accessibilityLabel("Comment options")
                 .accessibilityHint("Double tap to open options for this comment")
@@ -438,13 +438,13 @@ struct CommentReplyRow: View {
 
                 Text(reply.authorHandle)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
 
                 Spacer()
 
                 Text(reply.created, style: .relative)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
 
             Text(reply.content)

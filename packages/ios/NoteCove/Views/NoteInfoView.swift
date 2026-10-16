@@ -67,7 +67,7 @@ struct NoteInfoView: View {
                     }
                 } else {
                     Text("Note not found")
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                 }
             }
             .navigationTitle("Note Info")
@@ -105,12 +105,12 @@ struct NoteInfoView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Storage Directory")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
                 Text(info.sdName)
                     .font(.body)
                 Text(info.sdPath)
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
                     .lineLimit(2)
             }
 
@@ -158,7 +158,7 @@ struct NoteInfoView: View {
                 HStack {
                     Text("Vector Clock")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                     Spacer()
                     Button {
                         copyToClipboard(vectorClockJson(info.vectorClock))
@@ -173,7 +173,7 @@ struct NoteInfoView: View {
                 if info.vectorClock.isEmpty {
                     Text("(empty)")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                         .italic()
                 } else {
                     ForEach(Array(info.vectorClock.keys.sorted()), id: \.self) { instanceId in
@@ -192,7 +192,7 @@ struct NoteInfoView: View {
                 HStack {
                     Text("Log Files")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                     Spacer()
                     ProgressView()
                         .scaleEffect(0.7)
@@ -209,7 +209,7 @@ struct NoteInfoView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Status")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.ncSecondary)
                 HStack(spacing: 8) {
                     if info.deleted {
                         StatusChip(text: "Deleted", color: .red)
@@ -507,7 +507,7 @@ struct InfoRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundColor(.ncSecondary)
             HStack {
                 Text(value)
                     .font(monospace ? .system(.body, design: .monospaced) : .body)
@@ -536,13 +536,13 @@ struct VectorClockEntryView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(instanceId)
                 .font(.system(.caption2, design: .monospaced))
-                .foregroundColor(.secondary)
+                .foregroundColor(.ncSecondary)
                 .lineLimit(1)
             Text("seq: \(entry.sequence), offset: \(entry.offset)")
                 .font(.system(.caption, design: .monospaced))
             Text(entry.file)
                 .font(.system(.caption2, design: .monospaced))
-                .foregroundColor(.secondary)
+                .foregroundColor(.ncSecondary)
                 .lineLimit(1)
         }
         .padding(8)

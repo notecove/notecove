@@ -56,7 +56,7 @@ struct TagsSheetView: View {
 
                     Text("(\(count))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .accessibilityHidden(true)
                 }
 

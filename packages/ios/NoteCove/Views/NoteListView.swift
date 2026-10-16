@@ -124,9 +124,9 @@ struct NoteListView: View {
                 VStack(spacing: 16) {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.largeTitle)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Text(error)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -144,12 +144,12 @@ struct NoteListView: View {
                         VStack(spacing: 12) {
                             Image(systemName: "magnifyingglass")
                                 .font(.title)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.ncTertiary)
                             Text("No results found")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                             Text("Try a different search term")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.ncTertiary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 40)
@@ -235,7 +235,7 @@ struct NoteListView: View {
                                 } else {
                                     // Project was deleted - show task but disable navigation
                                     DeletedTaskRowView(task: task, project: nil)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.ncSecondary)
                                         .contextMenu {
                                             Button(role: .destructive) {
                                                 permanentlyDeleteTask(task)
@@ -1586,7 +1586,7 @@ struct NoteRowView: View {
             if let folderPath = getFolderPath() {
                 Text(folderPath)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .lineLimit(1)
             }
 
@@ -1596,7 +1596,7 @@ struct NoteRowView: View {
             } else {
                 Text(note.preview)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .lineLimit(2)
             }
 
@@ -1607,7 +1607,7 @@ struct NoteRowView: View {
 
             Text(note.modifiedAt, style: .relative)
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.ncTertiary)
         }
         .padding(.vertical, 4)
     }
@@ -1630,8 +1630,14 @@ struct TagsRowView: View {
     /// Maximum number of tags to display before showing "+N more"
     private let maxDisplayTags = 3
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(spacing: 4) {
+        // At accessibility sizes chips are too wide to share a row, so stack them rather than wrap text inside a chip.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
+        layout {
             ForEach(Array(tags.prefix(maxDisplayTags)), id: \.self) { tag in
                 TagChipView(tag: tag)
             }
@@ -1639,7 +1645,7 @@ struct TagsRowView: View {
             if tags.count > maxDisplayTags {
                 Text("+\(tags.count - maxDisplayTags)")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
         }
     }
@@ -1652,6 +1658,7 @@ struct TagChipView: View {
     var body: some View {
         Text("#\(tag)")
             .font(.caption2)
+            .lineLimit(1)
             .foregroundStyle(.blue)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

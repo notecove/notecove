@@ -89,7 +89,7 @@ struct SmartFolderEditorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Icon")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
                     ForEach(SmartFolderIcon.allCases, id: \.self) { icon in
@@ -132,7 +132,7 @@ struct SmartFolderEditorView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Item Types")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                 Toggle("Notes", isOn: $includeNotes)
                 Toggle("Tasks", isOn: $includeTasks)
             }
@@ -212,7 +212,7 @@ struct SmartFolderEditorView: View {
         if availableTags.isEmpty {
             Text("No tags in this space yet")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
                 .accessibilityLabel("No tags available for filtering")
         }
         ForEach(availableTags, id: \.id) { (tag: TagRecord) in
@@ -231,7 +231,7 @@ struct SmartFolderEditorView: View {
                         .accessibilityHidden(true)
                 } else {
                     Image(systemName: "circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .accessibilityHidden(true)
                 }
             }
@@ -246,7 +246,7 @@ struct SmartFolderEditorView: View {
         if !includedTagIds.isEmpty || !excludedTagIds.isEmpty {
             Text("Tap to cycle: neutral → include → exclude")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
         }
     }
 
@@ -275,7 +275,7 @@ struct SmartFolderEditorView: View {
                     date.wrappedValue = nil
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear \(label) date")
@@ -358,7 +358,7 @@ struct SmartFolderEditorView: View {
             ForEach(selectedProjects.filter { !$0.states.isEmpty }, id: \.id) { project in
                 Text(project.name)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .padding(.top, 4)
                 ForEach(project.states, id: \.id) { state in
                     stateRow(state, projectId: project.id)
@@ -402,7 +402,7 @@ struct SmartFolderEditorView: View {
             ForEach(selectedProjects.filter { !$0.types.isEmpty }, id: \.id) { project in
                 Text(project.name)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .padding(.top, 4)
                 ForEach(project.types, id: \.id) { taskType in
                     typeRow(taskType, projectId: project.id)

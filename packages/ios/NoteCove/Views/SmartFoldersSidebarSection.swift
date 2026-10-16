@@ -26,8 +26,9 @@ struct SmartFoldersSidebarSection: View {
                 } label: {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
+                        .foregroundStyle(.ncSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isExpanded ? "Collapse smart folders" : "Expand smart folders")
@@ -35,7 +36,7 @@ struct SmartFoldersSidebarSection: View {
 
                 Label("Smart Folders", systemImage: "line.3.horizontal.decrease")
                     .fontWeight(.medium)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .font(.caption)
                     .accessibilityLabel("Smart Folders section")
 
@@ -46,7 +47,9 @@ struct SmartFoldersSidebarSection: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("New smart folder")

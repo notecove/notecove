@@ -3,17 +3,9 @@ import WidgetKit
 
 // MARK: - Brand palette
 
-private let ncNavy  = Color(red: 0.10, green: 0.16, blue: 0.28)
-private let ncNavy2 = Color(red: 0.13, green: 0.20, blue: 0.34)
-private let ncTeal  = Color(red: 0.18, green: 0.73, blue: 0.57)
+private let ncTeal = WidgetPalette.teal
 
-private var ncBackground: some ShapeStyle {
-    LinearGradient(
-        colors: [ncNavy, ncNavy2],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-}
+private var ncBackground: some ShapeStyle { WidgetPalette.background }
 
 // MARK: - Helpers
 
@@ -64,7 +56,7 @@ private struct ItemRowView: View {
                 Text(showPreview ? (item.preview ?? "") : " ")
                     .font(.caption2)
                     .lineLimit(1)
-                    .foregroundStyle(.white.opacity(showPreview && item.preview?.isEmpty == false ? 0.6 : 0))
+                    .foregroundStyle(.white.opacity(showPreview && item.preview?.isEmpty == false ? WidgetPalette.subduedTextOpacity : 0))
             }
         }
         .padding(.horizontal, 6)
@@ -118,7 +110,7 @@ private struct SmartFolderHomeView: View {
                 Spacer()
                 Text("No items")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(WidgetPalette.subduedTextOpacity))
                     .frame(maxWidth: .infinity, alignment: .center)
                 Spacer()
             } else if family == .systemSmall {
@@ -159,6 +151,7 @@ private struct SmartFolderHomeView: View {
                 .padding(.trailing, -8)
                 .padding(.bottom, -8)
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
         .containerBackground(ncBackground, for: .widget)
     }

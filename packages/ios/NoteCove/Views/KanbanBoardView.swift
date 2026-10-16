@@ -118,9 +118,9 @@ struct KanbanBoardView: View {
                     VStack(spacing: 16) {
                         Image(systemName: "exclamationmark.triangle")
                             .font(.largeTitle)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Text(error)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Button("Retry") {
                             startObservingTasks()
                         }
@@ -130,13 +130,13 @@ struct KanbanBoardView: View {
                     VStack(spacing: 16) {
                         Image(systemName: "rectangle.3.group")
                             .font(.largeTitle)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Text("No states configured")
                             .font(.title3)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         Text("Add states in project settings to use the board view")
                             .font(.subheadline)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if isCustomBoard {
@@ -226,7 +226,7 @@ struct KanbanBoardView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.down.right.and.arrow.up.left")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     Text("Focused: \(focusTitle)")
                         .font(.caption)
                         .lineLimit(1)
@@ -236,7 +236,7 @@ struct KanbanBoardView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
                     .accessibilityLabel("Clear subtree filter")
                 }

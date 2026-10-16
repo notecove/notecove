@@ -213,7 +213,7 @@ struct ContentView: View {
                         // Hidden debug access: tap 5 times to reveal
                         Button(action: handleDebugTap) {
                             Image(systemName: "ant")
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.ncTertiary)
                         }
                         .accessibilityLabel("Debug")
                         .accessibilityHint("Tap five times to open debug panel")
@@ -636,13 +636,13 @@ struct ContentView: View {
             if let error = storageManager.accessError {
                 VStack(spacing: 8) {
                     Text(error.errorDescription ?? "Unknown error")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .multilineTextAlignment(.center)
 
                     if let suggestion = error.recoverySuggestion {
                         Text(suggestion)
                             .font(.callout)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                             .multilineTextAlignment(.center)
                     }
                 }
@@ -716,12 +716,12 @@ struct ContentView: View {
         VStack(spacing: 16) {
             Image(systemName: "doc.text")
                 .font(.system(size: 48))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
                 .accessibilityHidden(true)
 
             Text("Select a note")
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("No note selected. Select a note from the list.")
@@ -731,12 +731,12 @@ struct ContentView: View {
         VStack(spacing: 16) {
             Image(systemName: "folder.badge.gearshape")
                 .font(.system(size: 48))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
                 .accessibilityHidden(true)
 
             Text("Select a project")
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("No project selected. Select a project from the list.")

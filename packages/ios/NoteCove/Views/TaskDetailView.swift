@@ -277,7 +277,7 @@ struct TaskDetailView: View {
             HStack {
                 Text(task.slugShort)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .fontDesign(.monospaced)
 
                 Spacer()
@@ -327,7 +327,7 @@ struct TaskDetailView: View {
                 HStack {
                     Text("State")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
 
                     Spacer()
 
@@ -358,7 +358,7 @@ struct TaskDetailView: View {
                 HStack {
                     Text("Priority")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
 
                     Spacer()
 
@@ -387,7 +387,7 @@ struct TaskDetailView: View {
                         HStack {
                             Text("Type")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
 
                             Spacer()
 
@@ -400,7 +400,7 @@ struct TaskDetailView: View {
 
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
@@ -464,7 +464,7 @@ struct TaskDetailView: View {
             } else {
                 Text("No content")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.secondary.opacity(0.05))
@@ -484,7 +484,7 @@ struct TaskDetailView: View {
                     Text("Parent Task")
                         .font(.subheadline)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
 
                     Spacer()
 
@@ -493,7 +493,7 @@ struct TaskDetailView: View {
                             removeParentTask()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("RemoveParentButton")
@@ -545,12 +545,12 @@ struct TaskDetailView: View {
                     Text("Blocked By")
                         .font(.subheadline)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
 
                     if !blockerTasks.isEmpty {
                         Text("(\(blockerTasks.count))")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                     }
 
                     Spacer()
@@ -580,7 +580,7 @@ struct TaskDetailView: View {
                                     removeBlocker(blocker)
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.ncSecondary)
                                         .padding(.trailing, 12)
                                 }
                                 .buttonStyle(.plain)
@@ -595,7 +595,7 @@ struct TaskDetailView: View {
                 } else {
                     Text("No blockers")
                         .font(.subheadline)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.ncTertiary)
                         .padding(.vertical, 4)
                 }
             }
@@ -606,12 +606,12 @@ struct TaskDetailView: View {
                     Text("Discovered From")
                         .font(.subheadline)
                         .fontWeight(.semibold)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
 
                     if !discoveredFromTasks.isEmpty {
                         Text("(\(discoveredFromTasks.count))")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                     }
 
                     Spacer()
@@ -641,7 +641,7 @@ struct TaskDetailView: View {
                                     removeDiscoveredFrom(source)
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.ncSecondary)
                                         .padding(.trailing, 12)
                                 }
                                 .buttonStyle(.plain)
@@ -656,7 +656,7 @@ struct TaskDetailView: View {
                 } else {
                     Text("No source tasks")
                         .font(.subheadline)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.ncTertiary)
                         .padding(.vertical, 4)
                 }
             }
@@ -711,7 +711,7 @@ struct TaskDetailView: View {
                 if commentCount > 0 {
                     Text("(\(commentCount))")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 Spacer()
@@ -736,7 +736,7 @@ struct TaskDetailView: View {
             if commentThreads.isEmpty {
                 Text("No comments yet")
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.ncTertiary)
                     .padding(.vertical, 4)
             } else {
                 // Show all comment threads inline
@@ -1513,11 +1513,11 @@ struct RelationshipGroup<Content: View>: View {
                 Text(title)
                     .font(.subheadline)
                     .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
 
                 Text("(\(count))")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.ncTertiary)
             }
 
             VStack(spacing: 0) {
@@ -1550,7 +1550,7 @@ struct TaskLinkRow: View {
             // Slug
             Text(task.slugShort)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
                 .fontDesign(.monospaced)
 
             // Title
@@ -1563,7 +1563,7 @@ struct TaskLinkRow: View {
 
             Image(systemName: "chevron.right")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.ncTertiary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -1595,7 +1595,7 @@ struct MetadataRow: View {
         HStack {
             Text(label)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
 
             Spacer()
 
@@ -1631,13 +1631,13 @@ struct MoveToProjectSheet: View {
             Form {
                 Section("Current Project") {
                     Text(currentProject.name)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 Section("Move To") {
                     if availableProjects.isEmpty {
                         Text("No other projects available")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     } else {
                         Picker("Project", selection: $selectedProjectId) {
                             Text("Select a project...").tag(nil as String?)
@@ -1665,7 +1665,7 @@ struct MoveToProjectSheet: View {
                                         if state.isTerminal {
                                             Text("(done)")
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(.ncSecondary)
                                         }
                                     }
                                     .tag(state.id as String?)
@@ -1682,7 +1682,7 @@ struct MoveToProjectSheet: View {
                        let currentTypeName = currentProject.types.first(where: { $0.id == typeId })?.name {
                         Text("Type \"\(currentTypeName)\" will be preserved.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
 
                     // Type mapping (only shown when no match found)

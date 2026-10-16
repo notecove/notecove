@@ -33,7 +33,7 @@ struct DeletedTaskRowView: View {
                     if project != nil {
                         Text(task.slugShort)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.1))
@@ -42,7 +42,7 @@ struct DeletedTaskRowView: View {
                         // Project was deleted
                         Text("(Project deleted)")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.ncTertiary)
                             .italic()
                     }
 
@@ -59,7 +59,7 @@ struct DeletedTaskRowView: View {
                                 .frame(width: 8, height: 8)
                             Text(state.name)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                         }
                     }
                 }
@@ -74,7 +74,7 @@ struct DeletedTaskRowView: View {
                     Label {
                         Text(type.name)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     } icon: {
                         Text(type.icon ?? "📋")
                             .font(.caption)

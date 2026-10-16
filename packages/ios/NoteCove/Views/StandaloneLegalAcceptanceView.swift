@@ -59,7 +59,7 @@ struct LegalAcceptanceContentView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Review the complete legal documents:")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
 
                         let urls = LegalURLs.current()
 
@@ -107,7 +107,7 @@ struct LegalAcceptanceContentView: View {
                     Text("Decline")
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.ncSecondary)
                 }
                 .accessibilityLabel("Decline")
                 .accessibilityHint("Declines the Terms of Service")

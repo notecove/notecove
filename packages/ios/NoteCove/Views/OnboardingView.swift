@@ -356,7 +356,7 @@ struct OnboardingView: View {
 
                 Text("Your notes, everywhere.")
                     .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
 
             Spacer()
@@ -408,7 +408,7 @@ struct OnboardingView: View {
                         .foregroundStyle(.orange)
                         .font(.callout)
                     Text("Please select your NoteCove folder again.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .font(.caption)
                 }
                 .padding(.horizontal)
@@ -417,7 +417,7 @@ struct OnboardingView: View {
             Button("Back") {
                 currentStep = .welcome
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.ncSecondary)
             .padding(.bottom, 32)
         }
     }
@@ -441,13 +441,13 @@ struct OnboardingView: View {
 
                     Text(location.subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .accessibilityHidden(true)
             }
             .padding()
@@ -479,7 +479,7 @@ struct OnboardingView: View {
 
                 Text("How would you like to set up?")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
             }
 
             VStack(spacing: 16) {
@@ -503,7 +503,7 @@ struct OnboardingView: View {
             Button("Back") {
                 currentStep = .locationChoice
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.ncSecondary)
             .padding(.bottom, 32)
         }
     }
@@ -527,7 +527,7 @@ struct OnboardingView: View {
 
                     Text(action.subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 Spacer()
@@ -554,7 +554,7 @@ struct OnboardingView: View {
 
             Text(selectedAction == .createNew ? "Creating your storage..." : "Connecting to storage...")
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
 
             Spacer()
         }
@@ -579,7 +579,7 @@ struct OnboardingView: View {
                 if let activeSD = storageManager.activeDirectory {
                     Text("Connected to \(activeSD.name)")
                         .font(.title3)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                 }
             }
 
@@ -620,7 +620,7 @@ struct OnboardingView: View {
 
                 Text("Optional - You can do this later in Settings")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             }
@@ -629,7 +629,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Name")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     TextField("Your Name", text: $username)
                         .textFieldStyle(.roundedBorder)
                         .textContentType(.name)
@@ -639,10 +639,10 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Mention Handle")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                     HStack {
                         Text("@")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                         TextField("yourhandle", text: $userHandle)
                             .textFieldStyle(.roundedBorder)
                             .textContentType(.username)
@@ -659,7 +659,7 @@ struct OnboardingView: View {
                     } else {
                         Text("Used for @mentions in notes")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
                 }
             }
@@ -685,7 +685,7 @@ struct OnboardingView: View {
                 Button("Skip for now") {
                     appState.completeOnboarding()
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ncSecondary)
                 .accessibilityLabel("Skip for now")
                 .accessibilityHint("Continue without setting up a profile")
             }

@@ -19,7 +19,7 @@ struct PlaceholderEditorView: View {
 
                 Text("Note content will be rendered here using TipTap WebView")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ncSecondary)
                     .italic()
 
                 Spacer()
@@ -170,7 +170,8 @@ struct EditorFormattingToolbar: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.body)
-                .frame(width: 32, height: 32)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
@@ -200,7 +201,7 @@ struct CommentInputSheet: View {
 
                         Text(selectedText)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                             .lineLimit(3)
                     }
                     .padding(.vertical, 8)

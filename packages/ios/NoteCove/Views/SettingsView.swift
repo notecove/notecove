@@ -196,7 +196,7 @@ struct SettingsView: View {
 
                         HStack {
                             Text("@")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                             TextField("yourhandle", text: $userHandle)
                                 .textContentType(.username)
                                 .autocapitalization(.none)
@@ -255,6 +255,7 @@ struct SettingsView: View {
                     Text("Appearance")
                 } footer: {
                     Text("Choose how NoteCove appears.")
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 // Privacy section
@@ -266,6 +267,7 @@ struct SettingsView: View {
                     Text("Privacy")
                 } footer: {
                     Text("When enabled, disables all network features including link previews and external content loading. Your notes stay completely offline.")
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 // Link Display section
@@ -282,6 +284,7 @@ struct SettingsView: View {
                     Text("Links")
                 } footer: {
                     Text(linkDisplayMode.description)
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 // Storage section - show all registered SDs
@@ -289,7 +292,7 @@ struct SettingsView: View {
                     ForEach(storageManager.registeredDirectories) { dir in
                         HStack {
                             Image(systemName: dir.type == "icloud" ? "icloud" : "externaldrive")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                                 .frame(width: 24)
 
                             VStack(alignment: .leading, spacing: 4) {
@@ -308,7 +311,7 @@ struct SettingsView: View {
                                 }
                                 Text(dir.type == "icloud" ? "iCloud" : "Local")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.ncSecondary)
                                 if dir.type == "icloud" {
                                     if downloadService.isDownloading {
                                         HStack(spacing: 4) {
@@ -316,7 +319,7 @@ struct SettingsView: View {
                                                 .controlSize(.mini)
                                             Text("Downloading \(downloadService.downloadedFiles)/\(downloadService.totalFiles)")
                                                 .font(.caption2)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(.ncSecondary)
                                         }
                                     }
                                     Toggle("Keep Downloaded", isOn: Binding(
@@ -409,6 +412,7 @@ struct SettingsView: View {
                     Text("Storage Locations")
                 } footer: {
                     Text("Swipe left on a storage location to rename or remove it. The active location is used for new notes.")
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 // Search section
@@ -432,6 +436,7 @@ struct SettingsView: View {
                     Text("Search")
                 } footer: {
                     Text("When enabled, search can find notes by meaning, not just exact words. Requires AI model inference and indexes notes in the background.")
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 // Nearby Sync section
@@ -445,6 +450,7 @@ struct SettingsView: View {
                     Text("Device Sync")
                 } footer: {
                     Text("Sync notes and tasks directly with nearby devices over Wi-Fi or Bluetooth.")
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 // Data section
@@ -468,6 +474,7 @@ struct SettingsView: View {
                     Text("Data")
                 } footer: {
                     Text("Re-syncs all notes from storage files. Use this if notes appear out of date or missing. Write Sync Diagnostic captures a snapshot of all entities for troubleshooting sync issues.")
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 #if DEBUG
@@ -482,6 +489,7 @@ struct SettingsView: View {
                     Text("Developer")
                 } footer: {
                     Text("Debug utilities for testing shared utilities and inspecting app state. Only available in DEBUG builds.")
+                        .foregroundStyle(.ncSecondary)
                 }
                 #endif
 
@@ -503,30 +511,31 @@ struct SettingsView: View {
                     Text("Legal")
                 } footer: {
                     Text("Review the Terms of Service and Privacy Policy.")
+                        .foregroundStyle(.ncSecondary)
                 }
 
                 // About section
                 Section {
                     LabeledContent("Version") {
                         Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
 
                     LabeledContent("Build") {
                         Text(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                     }
 
                     LabeledContent("Profile ID") {
                         Text(ProfileID.shared.id)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                     }
 
                     LabeledContent("Instance ID") {
                         Text(appState.instanceId)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ncSecondary)
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                     }
@@ -534,6 +543,7 @@ struct SettingsView: View {
                     Text("About")
                 } footer: {
                     Text("Profile ID identifies your user account. Instance ID identifies this device installation.")
+                        .foregroundStyle(.ncSecondary)
                 }
             }
             .navigationTitle("Settings")

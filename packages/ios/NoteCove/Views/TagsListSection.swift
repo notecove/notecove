@@ -13,14 +13,14 @@ struct TagsListSection: View {
                 if tagCounts.isEmpty {
                     Text("No tags")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.ncTertiary)
                         .padding(.vertical, 8)
                 } else {
                     VStack(spacing: 8) {
                         // Search field
                         HStack {
                             Image(systemName: "magnifyingglass")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ncSecondary)
                                 .font(.caption)
                                 .accessibilityHidden(true)
 
@@ -32,7 +32,7 @@ struct TagsListSection: View {
                             if !searchText.isEmpty {
                                 Button(action: { searchText = "" }) {
                                     Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.ncSecondary)
                                         .font(.caption)
                                 }
                                 .buttonStyle(.plain)
@@ -57,7 +57,7 @@ struct TagsListSection: View {
                             Button(action: clearAllFilters) {
                                 Label("Clear Filters", systemImage: "xmark.circle")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.ncSecondary)
                             }
                             .buttonStyle(.plain)
                             .frame(maxWidth: .infinity, alignment: .leading)

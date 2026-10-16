@@ -33,7 +33,7 @@ struct TagsPanelView: View {
                 HStack {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ncSecondary)
                         .accessibilityHidden(true)
 
                     Text("Tags")
@@ -65,7 +65,7 @@ struct TagsPanelView: View {
                     // Empty state
                     Text("No tags")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.ncTertiary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                 } else {
@@ -81,7 +81,7 @@ struct TagsPanelView: View {
                                 Button(action: clearAllFilters) {
                                     Label("Clear Filters", systemImage: "xmark.circle")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.ncSecondary)
                                 }
                                 .buttonStyle(.plain)
                                 .padding(.horizontal, 12)
