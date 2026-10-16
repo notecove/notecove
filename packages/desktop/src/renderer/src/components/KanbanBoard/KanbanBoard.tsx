@@ -13,6 +13,7 @@ import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from './Kanban
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 import { useNoteTags } from '../../hooks/useNoteTags';
+import { buildAncestorMap, toFilterableTask } from '../../utils/project-adhoc-filter';
 import type { TaskCache, TaskFieldVisibilityConfig } from '../../types/electron';
 
 /** Board position entry from the database */
@@ -30,8 +31,13 @@ interface KanbanBoardProps {
     boardType: 'state-based' | 'custom';
     columns: KanbanColumnConfig[];
   };
-  /** All tasks for this project */
+  /** Tasks to display (may already be narrowed by an ad hoc filter) */
   tasks: TaskCache[];
+  /**
+   * All tasks of the project, used to resolve ancestry for subtree column filters
+   * when `tasks` has been narrowed. Defaults to `tasks`.
+   */
+  allTasks?: TaskCache[];
   /** Project states for mapping */
   states: Array<{
     id: string;
@@ -117,6 +123,7 @@ function mapTaskToKanbanTask(
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   board,
   tasks,
+  allTasks,
   states,
   projectSlugPrefix,
   projectId,
@@ -150,6 +157,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     [tasks]
   );
   const tagsMap = useNoteTags(taskIds);
+
+  // Ancestry for subtree column filters (from the unfiltered task list)
+  const ancestorMap = useMemo(
+    () => buildAncestorMap((allTasks ?? tasks).filter((t) => t != null)),
+    [allTasks, tasks]
+  );
 
   // Guard against concurrent reorder operations (hover fires continuously)
   const reorderInProgress = useRef(false);
@@ -209,21 +222,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         }
       } else {
         // Custom boards: build filterable task for filter checking
-        const state = states.find((s) => s.id === task.stateId);
-        const filterableTask = {
-          stateId: task.stateId,
-          typeId: task.typeId ?? null,
-          typeIds: task.typeIds ?? (task.typeId ? [task.typeId] : []),
-          priority: task.priority,
-          hasUncompletedBlockers: task.hasUncompletedBlockers ?? false,
-          blockerCount: task.blockerCount ?? 0,
-          isTerminal: state?.isTerminal ?? false,
-          parentTaskId: task.parentTaskId,
-          childCount: task.childCount,
-          hasGrandchildren: task.hasGrandchildren,
-          hasGreatGrandchildren: task.hasGreatGrandchildren,
-          hashtags: (tagsMap?.[task.id] ?? []).map((t) => t.name),
-        };
+        const filterableTask = toFilterableTask(task, { states, ancestors: ancestorMap, tagsMap });
 
         // Check for explicit position first, but verify it still matches the column's filter
         const explicitPosition = positionsByTaskId.get(task.id);
@@ -306,6 +305,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     getSdName,
     activeSdId,
     tagsMap,
+    ancestorMap,
   ]);
 
   // Handle task drop on column (from cross-column drop)

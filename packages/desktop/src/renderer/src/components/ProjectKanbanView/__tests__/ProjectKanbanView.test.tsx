@@ -2,6 +2,7 @@
  * ProjectKanbanView Component Tests
  */
 
+import type { ProjectAdhocFilter } from '../../../hooks/useProjectAdhocFilter';
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
@@ -279,6 +280,122 @@ describe('ProjectKanbanView', () => {
 
       // Should NOT deselect - detail panel should stay open
       expect(onTaskSelect).not.toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('Ad hoc filters', () => {
+    const adhocTask = (id: string, over: Partial<TaskCache> = {}): TaskCache =>
+      ({
+        id,
+        title: `Task ${id}`,
+        projectId: MOCK_PROJECT_ID,
+        stateId: 'state-1',
+        typeId: null,
+        typeIds: [],
+        priority: 3,
+        parentTaskId: null,
+        deleted: false,
+        created: 1,
+        modified: 2,
+        slug: { full: `PROJ-${id}:x`, short: `PROJ-${id}`, uniquePrefix: id, rest: '' },
+        ...over,
+      }) as unknown as TaskCache;
+    const hierarchy = [
+      adhocTask('a'),
+      adhocTask('b', { parentTaskId: 'a' }),
+      adhocTask('c', { stateId: 'state-2' }),
+    ];
+
+    it('filters by the popover filter (subtree includes the root)', async () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: hierarchy as never[], loading: false });
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} adhocFilter={{ subtreeTaskId: 'a' }} />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(screen.getByText('2 tasks')).toBeInTheDocument();
+      });
+    });
+
+    it('applies typed operators from the search box without text-searching them', async () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: hierarchy as never[], loading: false });
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} searchQuery="state:Done" />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(screen.getByText('1 tasks')).toBeInTheDocument();
+      });
+      expect(mockUseSearchTasks).toHaveBeenLastCalledWith('', { projectId: MOCK_PROJECT_ID });
+    });
+
+    it('sends only the free text to search', () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: hierarchy as never[], loading: false });
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} searchQuery="login state:Done" />
+        </DndWrapper>
+      );
+      expect(mockUseSearchTasks).toHaveBeenLastCalledWith('login', { projectId: MOCK_PROJECT_ID });
+    });
+
+    it('announces the result count when a filter is active, and nothing otherwise', async () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: hierarchy as never[], loading: false });
+      const { rerender } = render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-result-announcement')).toBeInTheDocument();
+      });
+      expect(screen.getByTestId('filter-result-announcement')).toBeEmptyDOMElement();
+
+      rerender(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} adhocFilter={{ subtreeTaskId: 'a' }} />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-result-announcement')).toHaveTextContent('2 tasks match');
+      });
+
+      rerender(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} adhocFilter={{ priorities: [1] }} />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-result-announcement')).toHaveTextContent(
+          'No tasks match'
+        );
+      });
+    });
+
+    it('uses a shared adhoc filter passed from the project window instead of its own', async () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: hierarchy as never[], loading: false });
+      const applySpy = jest.fn(<T,>(list: T[]) =>
+        list.filter((t) => ['a', 'b'].includes((t as { id: string }).id))
+      );
+      const shared = {
+        text: '',
+        filters: [{ subtreeTaskId: 'a' }],
+        unresolved: [],
+        active: true,
+        apply: applySpy as unknown as ProjectAdhocFilter['apply'],
+        pickerTasks: [],
+      };
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} adhoc={shared} />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(screen.getByText('2 tasks')).toBeInTheDocument();
+      });
+      expect(applySpy).toHaveBeenCalled();
     });
   });
 

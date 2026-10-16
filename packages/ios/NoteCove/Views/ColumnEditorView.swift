@@ -14,6 +14,12 @@ struct ColumnEditorView: View {
     @State private var selectedBlockerFilter: Set<String> = []
     @State private var isTerminalFilter: Bool?
 
+    /// True if this column's filter has criteria iOS can't edit (set on desktop). Editing is
+    /// blocked so saving can't silently drop them.
+    private var hasDesktopOnlyCriteria: Bool {
+        boardType != "state-based" && KanbanFilterMatcher.hasDesktopOnlyCriteria(json: column.filter)
+    }
+
     var body: some View {
         Form {
             // Column name
@@ -46,13 +52,15 @@ struct ColumnEditorView: View {
 
             if boardType == "state-based" {
                 stateBasedSection
+            } else if hasDesktopOnlyCriteria {
+                desktopOnlySection
             } else {
                 customFilterSection
             }
         }
         .navigationTitle("Edit Column")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { loadFilter() }
+        .onAppear { if !hasDesktopOnlyCriteria { loadFilter() } }
         .onChange(of: selectedStateIds) { _ in serializeFilter() }
         .onChange(of: selectedTypeIds) { _ in serializeFilter() }
         .onChange(of: selectedPriorities) { _ in serializeFilter() }
@@ -80,6 +88,32 @@ struct ColumnEditorView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Desktop-only filter
+
+    private var desktopOnlySection: some View {
+        Section("Column Filter") {
+            Text("This column's filter uses criteria that can only be edited on desktop. It still applies on this device.")
+                .font(.callout)
+                .accessibilityLabel("This column's filter must be edited on desktop. It still applies on this device.")
+            if let json = column.filter,
+               let filter = KanbanFilterMatcher.parseFilter(json: json) {
+                Text("Editable here: \(editableSummary(filter))")
+                    .font(.caption)
+                    .foregroundStyle(.ncSecondary)
+            }
+        }
+    }
+
+    private func editableSummary(_ filter: KanbanColumnFilter) -> String {
+        var parts: [String] = []
+        if let ids = filter.stateIds, !ids.isEmpty { parts.append("states") }
+        if let ids = filter.typeIds, !ids.isEmpty { parts.append("types") }
+        if let p = filter.priorities, !p.isEmpty { parts.append("priority") }
+        if let b = filter.blockerFilter, !b.isEmpty { parts.append("blockers") }
+        if filter.isTerminal != nil { parts.append("completion state") }
+        return parts.isEmpty ? "nothing" : parts.joined(separator: ", ")
     }
 
     // MARK: - Custom Filter Section
@@ -194,6 +228,8 @@ struct ColumnEditorView: View {
     }
 
     private func serializeFilter() {
+        // Never rewrite a filter that has criteria we can't represent
+        guard !hasDesktopOnlyCriteria else { return }
         var dict: [String: Any] = [:]
 
         if !selectedStateIds.isEmpty {

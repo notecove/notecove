@@ -10,10 +10,14 @@ final class KanbanFilterTests: XCTestCase {
         typeId: String? = nil,
         priority: TaskPriority? = .medium,
         blockerCount: Int = 0,
-        totalBlockerCount: Int = 0
+        totalBlockerCount: Int = 0,
+        id: String = UUID().uuidString,
+        parentTaskId: String? = nil,
+        createdAtMs: Int64? = nil,
+        modifiedAtMs: Int64? = nil
     ) -> NCTask {
         NCTask(
-            id: UUID().uuidString,
+            id: id,
             sdId: "sd-1",
             title: "Test Task",
             folderId: nil,
@@ -21,15 +25,15 @@ final class KanbanFilterTests: XCTestCase {
             stateId: stateId,
             typeId: typeId,
             priority: priority,
-            parentTaskId: nil,
+            parentTaskId: parentTaskId,
             slugShort: "TST-1",
             slugFull: "task/TST/1",
             childCount: 0,
             blockerCount: blockerCount,
             totalBlockerCount: totalBlockerCount,
             discoveredFromCount: 0,
-            createdAt: Date(),
-            modifiedAt: Date(),
+            createdAt: createdAtMs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) } ?? Date(),
+            modifiedAt: modifiedAtMs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) } ?? Date(),
             deleted: false
         )
     }
@@ -391,5 +395,113 @@ final class KanbanFilterTests: XCTestCase {
         let todoTask = makeTask(stateId: "todo")
         let bestCol = KanbanFilterMatcher.bestMatchingColumn(task: todoTask, columns: columns, states: states)
         XCTAssertNil(bestCol, "Task that doesn't match any filter should return nil")
+    }
+
+    // MARK: - Subtree and date criteria (GH #47)
+
+    func testParseFilterReadsSubtreeAndDates() {
+        let json = #"{"subtreeTaskId":"root","createdAfter":1000,"createdBefore":2000,"modifiedAfter":3000,"modifiedBefore":4000}"#
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertEqual(filter?.subtreeTaskId, "root")
+        XCTAssertEqual(filter?.createdAfter, 1000)
+        XCTAssertEqual(filter?.createdBefore, 2000)
+        XCTAssertEqual(filter?.modifiedAfter, 3000)
+        XCTAssertEqual(filter?.modifiedBefore, 4000)
+    }
+
+    func testSubtreeMatchesRootItself() {
+        let filter = KanbanColumnFilter(subtreeTaskId: "root")
+        let task = makeTask(id: "root")
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false))
+    }
+
+    func testSubtreeMatchesDescendantViaAncestorIds() {
+        let filter = KanbanColumnFilter(subtreeTaskId: "root")
+        let task = makeTask(id: "leaf", parentTaskId: "mid")
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, ancestorIds: ["mid", "root"]))
+    }
+
+    func testSubtreeRejectsUnrelatedTask() {
+        let filter = KanbanColumnFilter(subtreeTaskId: "root")
+        let task = makeTask(id: "other")
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, ancestorIds: ["x"]))
+    }
+
+    func testCreatedAfterIsInclusiveAndCreatedBeforeIsExclusive() {
+        let filter = KanbanColumnFilter(createdAfter: 1000, createdBefore: 2000)
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(createdAtMs: 1000), filter: filter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(createdAtMs: 1999), filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(createdAtMs: 999), filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(createdAtMs: 2000), filter: filter, isTerminal: false))
+    }
+
+    func testModifiedRange() {
+        let filter = KanbanColumnFilter(modifiedAfter: 1000, modifiedBefore: 2000)
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(modifiedAtMs: 1500), filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(modifiedAtMs: 2500), filter: filter, isTerminal: false))
+    }
+
+    func testCountMatchingCriteriaCountsSubtreeAndEachDateBound() {
+        let filter = KanbanColumnFilter(subtreeTaskId: "root", createdAfter: 0, modifiedBefore: Int64.max)
+        let count = KanbanFilterMatcher.countMatchingCriteria(
+            task: makeTask(id: "root", createdAtMs: 10, modifiedAtMs: 10), filter: filter, isTerminal: false)
+        XCTAssertEqual(count, 3)
+    }
+
+    func testEmptySubtreeStringIsNoCriterion() {
+        let filter = KanbanColumnFilter(subtreeTaskId: "")
+        XCTAssertEqual(
+            KanbanFilterMatcher.countMatchingCriteria(task: makeTask(), filter: filter, isTerminal: false), 0)
+    }
+
+    func testBestMatchingColumnUsesAncestors() {
+        let columns = [
+            KanbanColumnConfig(id: "c1", name: "All", stateId: nil, filter: nil, color: nil, sortOrder: 0),
+            KanbanColumnConfig(id: "c2", name: "Epic", stateId: nil, filter: #"{"subtreeTaskId":"root"}"#, color: nil, sortOrder: 1),
+        ]
+        let task = makeTask(id: "leaf", parentTaskId: "root")
+        let best = KanbanFilterMatcher.bestMatchingColumn(
+            task: task, columns: columns, states: [], ancestorIds: ["root"])
+        XCTAssertEqual(best?.id, "c2")
+    }
+
+    func testAncestorIdsWalksParentChainAndStopsOnCycles() {
+        let parents = ["c": "b", "b": "a"]
+        XCTAssertEqual(NCTask.ancestorIds(of: "c", parentById: parents), ["b", "a"])
+        XCTAssertEqual(NCTask.ancestorIds(of: "a", parentById: parents), [])
+        let cyclic = ["x": "y", "y": "x"]
+        XCTAssertEqual(Set(NCTask.ancestorIds(of: "x", parentById: cyclic)), ["y"])
+    }
+
+    // MARK: - Desktop-only criteria guard (allowlist)
+
+    func testEditableKeysAreNotDesktopOnly() {
+        let json = #"{"stateIds":["a"],"typeIds":["b"],"priorities":[1],"blockerFilter":["none"],"hasBlockers":true,"isTerminal":false}"#
+        XCTAssertFalse(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: json))
+    }
+
+    func testTagsDepthsSubtreeAndDatesAreDesktopOnly() {
+        for key in ["tagIds", "depths", "subtreeTaskId", "createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore"] {
+            let json = "{\"stateIds\":[\"a\"],\"\(key)\":1}"
+            XCTAssertTrue(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: json), key)
+        }
+    }
+
+    func testUnknownFutureKeysAreDesktopOnly() {
+        XCTAssertTrue(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: #"{"someFutureField":["x"]}"#))
+    }
+
+    func testNilOrInvalidJsonIsNotDesktopOnly() {
+        XCTAssertFalse(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: nil))
+        XCTAssertFalse(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: "not json"))
+        XCTAssertFalse(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: "{}"))
     }
 }

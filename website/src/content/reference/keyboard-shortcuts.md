@@ -67,13 +67,13 @@ order: 1
 
 ## Search
 
-| Action          | macOS         | Windows/Linux  |
-| --------------- | ------------- | -------------- |
-| Find in note    | `Cmd+F`       | `Ctrl+F`       |
-| Find note       | `Cmd+Shift+F` | `Ctrl+Shift+F` |
-| Advanced Search | `Cmd+Alt+F`   | `Ctrl+Alt+F`   |
-| Find next       | `Enter`       | `Enter`        |
-| Find previous   | `Shift+Enter` | `Shift+Enter`  |
+| Action                                             | macOS         | Windows/Linux  |
+| -------------------------------------------------- | ------------- | -------------- |
+| Find in note                                       | `Cmd+F`       | `Ctrl+F`       |
+| Find note (in a project window: focus task search) | `Cmd+Shift+F` | `Ctrl+Shift+F` |
+| Advanced Search                                    | `Cmd+Alt+F`   | `Ctrl+Alt+F`   |
+| Find next                                          | `Enter`       | `Enter`        |
+| Find previous                                      | `Shift+Enter` | `Shift+Enter`  |
 
 ## View
 

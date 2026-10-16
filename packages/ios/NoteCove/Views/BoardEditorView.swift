@@ -141,7 +141,9 @@ struct BoardEditorView: View {
                         }
                     } else if boardType == "custom", let filterJson = column.wrappedValue.filter {
                         if let filter = KanbanFilterMatcher.parseFilter(json: filterJson) {
-                            Text(filterSummary(filter))
+                            Text(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: filterJson)
+                                 ? filterSummary(filter) + " · Desktop-only criteria"
+                                 : filterSummary(filter))
                                 .font(.caption)
                                 .foregroundStyle(.ncSecondary)
                                 .lineLimit(1)

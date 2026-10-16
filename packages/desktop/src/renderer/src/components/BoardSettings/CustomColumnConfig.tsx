@@ -31,7 +31,7 @@ import {
 } from '@mui/icons-material';
 import { useState } from 'react';
 import type { KanbanColumnConfig, StateConfig, TypeConfig } from '@notecove/shared';
-import { FilterBuilder } from './FilterBuilder';
+import { FilterBuilder, type FilterBuilderTask } from './FilterBuilder';
 import { ColorPickerPopover } from './ColorPickerPopover';
 
 interface CustomColumnConfigProps {
@@ -43,9 +43,17 @@ interface CustomColumnConfigProps {
   states?: StateConfig[];
   /** Available project types for filtering */
   types?: TypeConfig[];
+  /** Project tasks, for the "subtree of" picker in column filters */
+  tasks?: FilterBuilderTask[];
 }
 
-export function CustomColumnConfig({ columns, onChange, states, types }: CustomColumnConfigProps) {
+export function CustomColumnConfig({
+  columns,
+  onChange,
+  states,
+  types,
+  tasks,
+}: CustomColumnConfigProps) {
   // Track which column's filter is expanded
   const [expandedColumnId, setExpandedColumnId] = useState<string | null>(null);
 
@@ -174,7 +182,12 @@ export function CustomColumnConfig({ columns, onChange, states, types }: CustomC
               <ListItem
                 secondaryAction={
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
-                    <IconButton size="small" onClick={() => handleToggleExpanded(column.id)}>
+                    <IconButton
+                      size="small"
+                      aria-label={`Edit filter for ${column.name}`}
+                      aria-expanded={expandedColumnId === column.id}
+                      onClick={() => handleToggleExpanded(column.id)}
+                    >
                       <ConfigIcon fontSize="small" />
                     </IconButton>
                     <IconButton
@@ -250,6 +263,7 @@ export function CustomColumnConfig({ columns, onChange, states, types }: CustomC
                     onChange={(filter) => handleUpdateFilter(column.id, filter)}
                     states={states ?? []}
                     types={types ?? []}
+                    {...(tasks && { tasks })}
                   />
                 </Box>
               </Collapse>

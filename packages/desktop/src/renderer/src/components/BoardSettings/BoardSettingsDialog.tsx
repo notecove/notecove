@@ -29,6 +29,7 @@ import type {
 } from '@notecove/shared';
 import { StateColumnConfig } from './StateColumnConfig';
 import { CustomColumnConfig } from './CustomColumnConfig';
+import type { FilterBuilderTask } from './FilterBuilder';
 
 interface BoardSettingsDialogProps {
   /** Whether the dialog is open */
@@ -45,6 +46,8 @@ interface BoardSettingsDialogProps {
   states: StateConfig[];
   /** Project types (for custom board filtering) */
   types?: TypeConfig[];
+  /** Project tasks (for the subtree picker in custom column filters) */
+  tasks?: FilterBuilderTask[];
   /** Project ID */
   projectId: string;
   /** Whether this is the only board (prevents deletion) */
@@ -59,6 +62,7 @@ export function BoardSettingsDialog({
   board,
   states,
   types,
+  tasks,
   projectId: _projectId,
   isOnlyBoard = false,
 }: BoardSettingsDialogProps) {
@@ -179,6 +183,7 @@ export function BoardSettingsDialog({
                 onChange={setColumns}
                 states={states}
                 types={types ?? []}
+                {...(tasks && { tasks })}
               />
             )}
           </Box>

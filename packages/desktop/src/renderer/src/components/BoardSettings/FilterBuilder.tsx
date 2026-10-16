@@ -13,9 +13,13 @@ import {
   FormControlLabel,
   FormLabel,
   Checkbox,
+  Radio,
+  RadioGroup,
   FormGroup,
   Typography,
   Chip,
+  TextField,
+  Autocomplete,
 } from '@mui/material';
 import type {
   KanbanColumnFilter,
@@ -51,6 +55,38 @@ const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
   { value: 5, label: 'Lowest' },
 ];
 
+/** A task offered in the subtree picker */
+export interface FilterBuilderTask {
+  id: string;
+  /** Display slug, e.g. PRJ-12 */
+  slug: string;
+  title: string;
+}
+
+type DateKey = 'createdAfter' | 'createdBefore' | 'modifiedAfter' | 'modifiedBefore';
+
+const DATE_INPUTS: Array<{ key: DateKey; label: string; inclusiveEnd: boolean }> = [
+  { key: 'createdAfter', label: 'Created from', inclusiveEnd: false },
+  { key: 'createdBefore', label: 'Created to', inclusiveEnd: true },
+  { key: 'modifiedAfter', label: 'Modified from', inclusiveEnd: false },
+  { key: 'modifiedBefore', label: 'Modified to', inclusiveEnd: true },
+];
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** Local YYYY-MM-DD for a timestamp */
+function toDateInputValue(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** Parse a YYYY-MM-DD input value to the local start of that day (+ days offset) */
+function fromDateInputValue(value: string, dayOffset: number): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + dayOffset).getTime();
+}
+
 interface FilterBuilderProps {
   /** Current filter (JSON string or undefined) */
   filter: string | undefined;
@@ -62,9 +98,18 @@ interface FilterBuilderProps {
   types?: TypeConfig[];
   /** Available hashtags for tag filtering (e.g. ['#urgent', '#review']) */
   tags?: string[];
+  /** Tasks offered in the "subtree of" picker. Without it, a set subtree shows as a chip. */
+  tasks?: FilterBuilderTask[];
 }
 
-export function FilterBuilder({ filter, onChange, states, types, tags }: FilterBuilderProps) {
+export function FilterBuilder({
+  filter,
+  onChange,
+  states,
+  types,
+  tags,
+  tasks,
+}: FilterBuilderProps) {
   // Parse the filter into state
   const [filterState, setFilterState] = useState<KanbanColumnFilter>(() => {
     return parseFilter(filter) ?? {};
@@ -204,6 +249,35 @@ export function FilterBuilder({ filter, onChange, states, types, tags }: FilterB
         updated.depths = newDepths;
       } else {
         delete updated.depths;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Set or clear the subtree root
+  const handleSetSubtree = useCallback(
+    (taskId: string | null) => {
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (taskId) {
+        updated.subtreeTaskId = taskId;
+      } else {
+        delete updated.subtreeTaskId;
+      }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Set or clear a date bound. "to" fields are inclusive of the chosen day.
+  const handleDateChange = useCallback(
+    (key: DateKey, value: string, inclusiveEnd: boolean) => {
+      const updated: KanbanColumnFilter = { ...filterState };
+      const ms = value ? fromDateInputValue(value, inclusiveEnd ? 1 : 0) : null;
+      if (ms === null) {
+        delete updated[key];
+      } else {
+        updated[key] = ms;
       }
       updateFilter(updated);
     },
@@ -385,35 +459,29 @@ export function FilterBuilder({ filter, onChange, states, types, tags }: FilterB
         <FormLabel component="legend">
           <Typography variant="caption">Completion Status</Typography>
         </FormLabel>
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+        <RadioGroup
+          row
+          value={filterState.isTerminal === undefined ? 'any' : String(filterState.isTerminal)}
+          onChange={(e) => {
+            handleToggleTerminal(e.target.value === 'any' ? null : e.target.value === 'true');
+          }}
+        >
           <FormControlLabel
-            control={
-              <Checkbox
-                checked={filterState.isTerminal === true}
-                indeterminate={filterState.isTerminal === undefined}
-                onChange={() => {
-                  if (filterState.isTerminal === true) {
-                    handleToggleTerminal(false);
-                  } else if (filterState.isTerminal === false) {
-                    handleToggleTerminal(null);
-                  } else {
-                    handleToggleTerminal(true);
-                  }
-                }}
-                size="small"
-              />
-            }
-            label={
-              <Typography variant="body2">
-                {filterState.isTerminal === true
-                  ? 'Completed only'
-                  : filterState.isTerminal === false
-                    ? 'In progress only'
-                    : 'Any'}
-              </Typography>
-            }
+            value="any"
+            control={<Radio size="small" />}
+            label={<Typography variant="body2">Any</Typography>}
           />
-        </Box>
+          <FormControlLabel
+            value="true"
+            control={<Radio size="small" />}
+            label={<Typography variant="body2">Completed only</Typography>}
+          />
+          <FormControlLabel
+            value="false"
+            control={<Radio size="small" />}
+            label={<Typography variant="body2">In progress only</Typography>}
+          />
+        </RadioGroup>
       </FormControl>
 
       {/* Depth Filter */}
@@ -436,6 +504,54 @@ export function FilterBuilder({ filter, onChange, states, types, tags }: FilterB
             />
           ))}
         </FormGroup>
+      </FormControl>
+
+      {/* Subtree Filter */}
+      {tasks ? (
+        <Autocomplete
+          size="small"
+          options={tasks}
+          value={tasks.find((t) => t.id === filterState.subtreeTaskId) ?? null}
+          getOptionLabel={(t) => `${t.slug} ${t.title}`}
+          isOptionEqualToValue={(a, b) => a.id === b.id}
+          onChange={(_e, value) => handleSetSubtree(value?.id ?? null)}
+          renderInput={(params) => <TextField {...params} label="Subtree of (includes the task)" />}
+        />
+      ) : (
+        filterState.subtreeTaskId && (
+          <Chip
+            size="small"
+            label={`Subtree of ${filterState.subtreeTaskId}`}
+            onDelete={() => handleSetSubtree(null)}
+            onClick={() => handleSetSubtree(null)}
+            aria-label="Remove subtree filter"
+          />
+        )
+      )}
+
+      {/* Date Filters */}
+      <FormControl component="fieldset" variant="standard">
+        <FormLabel component="legend">
+          <Typography variant="caption">Dates</Typography>
+        </FormLabel>
+        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, pt: 1 }}>
+          {DATE_INPUTS.map(({ key, label, inclusiveEnd }) => {
+            const stored = filterState[key];
+            return (
+              <TextField
+                key={key}
+                type="date"
+                size="small"
+                label={label}
+                value={
+                  stored === undefined ? '' : toDateInputValue(inclusiveEnd ? stored - 1 : stored)
+                }
+                onChange={(e) => handleDateChange(key, e.target.value, inclusiveEnd)}
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+            );
+          })}
+        </Box>
       </FormControl>
 
       {/* Summary */}

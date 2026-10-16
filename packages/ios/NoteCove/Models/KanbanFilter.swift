@@ -14,6 +14,16 @@ struct KanbanColumnFilter {
     var blockerFilter: [String]?
     /// Tasks must be terminal (true) or non-terminal (false)
     var isTerminal: Bool?
+    /// Tasks must be this task or one of its descendants
+    var subtreeTaskId: String?
+    /// Created at or after this time (ms since epoch, inclusive)
+    var createdAfter: Int64?
+    /// Created before this time (ms since epoch, exclusive)
+    var createdBefore: Int64?
+    /// Modified at or after this time (ms since epoch, inclusive)
+    var modifiedAfter: Int64?
+    /// Modified before this time (ms since epoch, exclusive)
+    var modifiedBefore: Int64?
 }
 
 /// Sentinel value for matching tasks with no type assigned.
@@ -28,7 +38,13 @@ enum KanbanFilterMatcher {
     ///   - task: The task to check
     ///   - filter: The filter to match against (nil = match all)
     ///   - isTerminal: Whether the task's current state is terminal
-    static func matchesFilter(task: NCTask, filter: KanbanColumnFilter?, isTerminal: Bool) -> Bool {
+    ///   - ancestorIds: IDs of the task's ancestors (excluding itself); needed for `subtreeTaskId`
+    static func matchesFilter(
+        task: NCTask,
+        filter: KanbanColumnFilter?,
+        isTerminal: Bool,
+        ancestorIds: [String] = []
+    ) -> Bool {
         guard let filter = filter else { return true }
 
         // stateIds: OR within array
@@ -76,19 +92,39 @@ enum KanbanFilterMatcher {
             }
         }
 
+        // subtreeTaskId: the task itself or any descendant
+        if let subtreeId = filter.subtreeTaskId, !subtreeId.isEmpty {
+            if task.id != subtreeId && !ancestorIds.contains(subtreeId) {
+                return false
+            }
+        }
+
+        // Date ranges: after = inclusive, before = exclusive (epoch ms)
+        let createdMs = Self.epochMs(task.createdAt)
+        let modifiedMs = Self.epochMs(task.modifiedAt)
+        if let after = filter.createdAfter, createdMs < after { return false }
+        if let before = filter.createdBefore, createdMs >= before { return false }
+        if let after = filter.modifiedAfter, modifiedMs < after { return false }
+        if let before = filter.modifiedBefore, modifiedMs >= before { return false }
+
         return true
     }
 
     /// Count how many filter criteria match a task. Used for specificity scoring.
     /// - Returns: -1 if no match, 0 if empty/nil filter, 1-5 for number of matching criteria
-    static func countMatchingCriteria(task: NCTask, filter: KanbanColumnFilter?, isTerminal: Bool) -> Int {
+    static func countMatchingCriteria(
+        task: NCTask,
+        filter: KanbanColumnFilter?,
+        isTerminal: Bool,
+        ancestorIds: [String] = []
+    ) -> Int {
         guard let filter = filter else { return 0 }
 
         if isFilterEmpty(filter) {
             return 0
         }
 
-        if !matchesFilter(task: task, filter: filter, isTerminal: isTerminal) {
+        if !matchesFilter(task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds) {
             return -1
         }
 
@@ -98,6 +134,11 @@ enum KanbanFilterMatcher {
         if let priorities = filter.priorities, !priorities.isEmpty { count += 1 }
         if let blockerFilter = filter.blockerFilter, !blockerFilter.isEmpty { count += 1 }
         if filter.isTerminal != nil { count += 1 }
+        if let subtreeId = filter.subtreeTaskId, !subtreeId.isEmpty { count += 1 }
+        for bound in [filter.createdAfter, filter.createdBefore, filter.modifiedAfter, filter.modifiedBefore]
+        where bound != nil {
+            count += 1
+        }
 
         return count
     }
@@ -127,6 +168,11 @@ enum KanbanFilterMatcher {
         }
 
         filter.isTerminal = dict["isTerminal"] as? Bool
+        filter.subtreeTaskId = dict["subtreeTaskId"] as? String
+        filter.createdAfter = (dict["createdAfter"] as? NSNumber)?.int64Value
+        filter.createdBefore = (dict["createdBefore"] as? NSNumber)?.int64Value
+        filter.modifiedAfter = (dict["modifiedAfter"] as? NSNumber)?.int64Value
+        filter.modifiedBefore = (dict["modifiedBefore"] as? NSNumber)?.int64Value
 
         return filter
     }
@@ -137,7 +183,8 @@ enum KanbanFilterMatcher {
     static func bestMatchingColumn(
         task: NCTask,
         columns: [KanbanColumnConfig],
-        states: [StateConfig]
+        states: [StateConfig],
+        ancestorIds: [String] = []
     ) -> KanbanColumnConfig? {
         let isTerminal = states.first(where: { $0.id == task.stateId })?.isTerminal ?? false
         let sortedColumns = columns.sorted(by: { $0.sortOrder < $1.sortOrder })
@@ -147,7 +194,8 @@ enum KanbanFilterMatcher {
 
         for column in sortedColumns {
             let filter: KanbanColumnFilter? = column.filter.flatMap { parseFilter(json: $0) }
-            let score = countMatchingCriteria(task: task, filter: filter, isTerminal: isTerminal)
+            let score = countMatchingCriteria(
+                task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds)
             if score > bestScore {
                 bestScore = score
                 bestColumn = column
@@ -157,7 +205,28 @@ enum KanbanFilterMatcher {
         return bestScore >= 0 ? bestColumn : nil
     }
 
+    /// Filter keys the iOS column editor can read AND write back. This is an allowlist on
+    /// purpose: any other key in a column's filter JSON (tags, depths, subtree, dates, or a
+    /// field added to desktop later) is "desktop-only", so editing on iOS can't silently drop it.
+    static let iosEditableFilterKeys: Set<String> = [
+        "stateIds", "typeIds", "priorities", "blockerFilter", "hasBlockers", "isTerminal",
+    ]
+
+    /// True if the filter JSON has any criterion the iOS editor cannot edit.
+    static func hasDesktopOnlyCriteria(json: String?) -> Bool {
+        guard let json = json,
+              let data = json.data(using: .utf8),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        return !Set(dict.keys).isSubset(of: iosEditableFilterKeys)
+    }
+
     // MARK: - Private
+
+    private static func epochMs(_ date: Date) -> Int64 {
+        Int64((date.timeIntervalSince1970 * 1000).rounded())
+    }
 
     /// Determine a task's blocker status string for filter matching.
     private static func blockerStatus(task: NCTask) -> String {
@@ -176,6 +245,9 @@ enum KanbanFilterMatcher {
         let noPriorities = filter.priorities == nil || filter.priorities!.isEmpty
         let noBlockers = filter.blockerFilter == nil || filter.blockerFilter!.isEmpty
         let noTerminal = filter.isTerminal == nil
-        return noStates && noTypes && noPriorities && noBlockers && noTerminal
+        let noSubtree = filter.subtreeTaskId == nil || filter.subtreeTaskId!.isEmpty
+        let noDates = filter.createdAfter == nil && filter.createdBefore == nil
+            && filter.modifiedAfter == nil && filter.modifiedBefore == nil
+        return noStates && noTypes && noPriorities && noBlockers && noTerminal && noSubtree && noDates
     }
 }

@@ -216,6 +216,27 @@ Filter tasks within a project using the search box in the project window header:
 - Selected task is automatically deselected if filtered out by search
 - Shows "No matching tasks" when search returns no results
 
+#### Ad Hoc Filters
+
+Beyond plain text, the project window search box understands filter operators, and a **Filter tasks** button next to it opens a filter popover with the same criteria as custom board columns. Press `Cmd+Shift+F` (`Ctrl+Shift+F` on Windows/Linux) in a project window to jump to the search box.
+
+| Operator                 | Example                 | Matches                                           |
+| ------------------------ | ----------------------- | ------------------------------------------------- |
+| `state:`                 | `state:"in progress"`   | Tasks in that state                               |
+| `type:`                  | `type:bug`, `type:none` | Tasks of that type (or with no type)              |
+| `tag:`                   | `tag:urgent`            | Tasks with that hashtag (repeat for all-of)       |
+| `priority:`              | `priority:1`            | Priority 1-5                                      |
+| `blocked:`               | `blocked:open`          | `none`, `completed` or `open` blockers            |
+| `depth:`                 | `depth:leaf`            | `root`, `leaf`, `parent`, `has-parent`, and so on |
+| `under:`                 | `under:PROJ-12`         | That task and everything beneath it               |
+| `created:` / `modified:` | `created:>=2026-01-01`  | A date, or a range using `>`, `>=`, `<`, `<=`     |
+
+Everything else you type is searched as text. Operators that can't be resolved (for example an unknown state) are searched as text and flagged under the search box.
+
+- **Subtree focus**: Pick a subtree in the popover, or right-click a task card and choose **Focus on subtree**. It shows as a chip under the header and works in both Kanban and List views.
+- **Combined with columns**: Ad hoc filters are applied on top of each board column's own filter.
+- **Session only**: Ad hoc filters are per project window and are not saved. Use **Clear filters** to reset them.
+
 ## Kanban Boards
 
 Kanban boards are displayed in project windows, providing a visual workflow view.
@@ -230,6 +251,9 @@ Create multiple boards per project with different filters:
 
 - **State Filters**: Show only specific states
 - **Type Filters**: Show only specific types
+- **Tag, Priority, Blocker and Depth Filters**: Narrow columns by hashtag (all-of), priority, blocker status or task depth
+- **Subtree Filter**: Show only one task and its descendants
+- **Date Filters**: Created/modified date ranges
 - **Multiple Views**: Different boards for different purposes (e.g., "Current Sprint", "Backlog Review")
 
 ### Board Features
@@ -482,7 +506,7 @@ iOS includes full task management support:
 - **Task Creation**: Create tasks within projects from the task list
 - **Task Links in Notes**: Type `[[T:` in notes to autocomplete task references — renders as clickable chips showing slug, state, and title. Tap a task link to open the task detail view.
 - **Move Tasks**: Move tasks between projects with state/type mapping
-- **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns
+- **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns. Columns using criteria that are only editable on desktop (tags, depth, subtree, dates) still filter on iOS, but must be edited on desktop
 - **Context Menu**: Long-press task cards to move between states
 - **Live Updates**: GRDB observation ensures the board updates in real-time as changes sync. Task link chips update automatically when task state or title changes.
 - **Cross-Platform Sync**: Changes made on iOS replicate to desktop and vice versa via the activity log

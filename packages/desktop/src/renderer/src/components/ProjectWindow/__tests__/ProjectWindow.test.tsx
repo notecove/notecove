@@ -2,7 +2,7 @@
  * ProjectWindow Component Tests
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -10,6 +10,9 @@ import { ProjectWindow } from '../ProjectWindow';
 
 // Captured onViewBacklinks callback so tests can fire it
 let capturedViewBacklinksCallback: (() => void) | null = null;
+
+// Captured onFind callback (menu "Find Note", Cmd+Shift+F)
+let capturedFindCallback: (() => void) | null = null;
 
 // Captured onViewHistory callback so tests can fire it
 let capturedViewHistoryCallback: (() => void) | null = null;
@@ -31,6 +34,10 @@ const mockElectronAPI = {
   },
   menu: {
     onFindInNote: jest.fn(() => jest.fn()), // Returns cleanup function
+    onFind: jest.fn((cb: () => void) => {
+      capturedFindCallback = cb;
+      return jest.fn(); // cleanup
+    }),
     onViewBacklinks: jest.fn((cb: () => void) => {
       capturedViewBacklinksCallback = cb;
       return jest.fn(); // cleanup
@@ -259,6 +266,40 @@ describe('ProjectWindow', () => {
       fireEvent.click(clearButton);
 
       expect(searchInput).toHaveValue('');
+    });
+
+    it('focuses and selects the search box on Cmd+Shift+F', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+      const searchInput = screen.getByPlaceholderText('Search tasks...');
+      fireEvent.change(searchInput, { target: { value: 'abc' } });
+      expect(searchInput).not.toHaveFocus();
+
+      fireEvent.keyDown(window, { key: 'F', metaKey: true, shiftKey: true });
+
+      expect(searchInput).toHaveFocus();
+    });
+
+    it('focuses the search box on the menu Find command', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+      const searchInput = screen.getByPlaceholderText('Search tasks...');
+      act(() => {
+        capturedFindCallback?.();
+      });
+      expect(searchInput).toHaveFocus();
     });
 
     it('preserves search query when toggling view mode', async () => {

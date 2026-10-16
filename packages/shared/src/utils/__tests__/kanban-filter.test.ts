@@ -576,4 +576,93 @@ describe('kanban-filter', () => {
       expect(isFilterEmpty(createEmptyFilter())).toBe(true);
     });
   });
+
+  describe('subtree criterion (subtreeTaskId)', () => {
+    const inTree: FilterableTask = { ...sampleTask, taskId: 'child', ancestorIds: ['root', 'mid'] };
+
+    it('matches the subtree root itself', () => {
+      const root: FilterableTask = { ...sampleTask, taskId: 'mid', ancestorIds: ['root'] };
+      expect(matchesFilter(root, { subtreeTaskId: 'mid' })).toBe(true);
+    });
+
+    it('matches descendants via ancestorIds', () => {
+      expect(matchesFilter(inTree, { subtreeTaskId: 'mid' })).toBe(true);
+      expect(matchesFilter(inTree, { subtreeTaskId: 'root' })).toBe(true);
+    });
+
+    it('does not match tasks outside the subtree', () => {
+      const other: FilterableTask = { ...sampleTask, taskId: 'other', ancestorIds: ['root'] };
+      expect(matchesFilter(other, { subtreeTaskId: 'mid' })).toBe(false);
+    });
+
+    it('does not match tasks with no taskId/ancestorIds info', () => {
+      expect(matchesFilter(sampleTask, { subtreeTaskId: 'mid' })).toBe(false);
+    });
+
+    it('ANDs with other criteria', () => {
+      expect(matchesFilter(inTree, { subtreeTaskId: 'mid', stateIds: ['state-2'] })).toBe(false);
+      expect(matchesFilter(inTree, { subtreeTaskId: 'mid', stateIds: ['state-1'] })).toBe(true);
+    });
+
+    it('survives parseFilter when it is the only criterion', () => {
+      expect(parseFilter('{"subtreeTaskId":"mid"}')).toEqual({ subtreeTaskId: 'mid' });
+    });
+
+    it('is not considered empty and counts as a criterion', () => {
+      expect(isFilterEmpty({ subtreeTaskId: 'mid' })).toBe(false);
+      expect(countMatchingCriteria(inTree, { subtreeTaskId: 'mid' })).toBe(1);
+      expect(countMatchingCriteria(inTree, { subtreeTaskId: 'mid', stateIds: ['state-1'] })).toBe(
+        2
+      );
+      expect(countMatchingCriteria(sampleTask, { subtreeTaskId: 'mid' })).toBe(-1);
+    });
+
+    it('treats an empty-string subtreeTaskId as no criterion', () => {
+      expect(isFilterEmpty({ subtreeTaskId: '' })).toBe(true);
+      expect(matchesFilter(sampleTask, { subtreeTaskId: '' })).toBe(true);
+    });
+  });
+
+  describe('date criteria (created/modified after/before)', () => {
+    const task: FilterableTask = { ...sampleTask, createdAt: 1000, modifiedAt: 2000 };
+
+    it('createdAfter is inclusive, createdBefore is exclusive', () => {
+      expect(matchesFilter(task, { createdAfter: 1000 })).toBe(true);
+      expect(matchesFilter(task, { createdAfter: 1001 })).toBe(false);
+      expect(matchesFilter(task, { createdBefore: 1000 })).toBe(false);
+      expect(matchesFilter(task, { createdBefore: 1001 })).toBe(true);
+    });
+
+    it('modifiedAfter is inclusive, modifiedBefore is exclusive', () => {
+      expect(matchesFilter(task, { modifiedAfter: 2000 })).toBe(true);
+      expect(matchesFilter(task, { modifiedAfter: 2001 })).toBe(false);
+      expect(matchesFilter(task, { modifiedBefore: 2000 })).toBe(false);
+      expect(matchesFilter(task, { modifiedBefore: 2001 })).toBe(true);
+    });
+
+    it('supports a range', () => {
+      expect(matchesFilter(task, { createdAfter: 500, createdBefore: 1500 })).toBe(true);
+      expect(matchesFilter(task, { createdAfter: 1500, createdBefore: 2500 })).toBe(false);
+    });
+
+    it('does not match when the task lacks the timestamp', () => {
+      expect(matchesFilter(sampleTask, { createdAfter: 0 })).toBe(false);
+      expect(matchesFilter(sampleTask, { modifiedBefore: 9999 })).toBe(false);
+    });
+
+    it('treats 0 as a real bound', () => {
+      expect(matchesFilter({ ...sampleTask, createdAt: 5 }, { createdBefore: 0 })).toBe(false);
+      expect(isFilterEmpty({ createdAfter: 0 })).toBe(false);
+    });
+
+    it('survives parseFilter when date-only', () => {
+      expect(parseFilter('{"modifiedAfter":123}')).toEqual({ modifiedAfter: 123 });
+    });
+
+    it('counts each date field as one criterion', () => {
+      expect(countMatchingCriteria(task, { createdAfter: 500 })).toBe(1);
+      expect(countMatchingCriteria(task, { createdAfter: 500, modifiedBefore: 9999 })).toBe(2);
+      expect(countMatchingCriteria(task, { createdAfter: 5000 })).toBe(-1);
+    });
+  });
 });

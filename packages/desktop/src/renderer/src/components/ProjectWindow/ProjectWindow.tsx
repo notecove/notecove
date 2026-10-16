@@ -7,12 +7,14 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box } from '@mui/material';
+import type { KanbanColumnFilter } from '@notecove/shared';
 import { openTaskCard } from '../../utils/open-card';
 import { ProjectKanbanView } from '../ProjectKanbanView';
 import { TaskListView } from '../TaskListView';
 import { TaskDetailPanel } from '../TaskDetailPanel';
 import { ProjectWindowHeader } from './ProjectWindowHeader';
 import { useNavigationHistory } from '../../hooks/useNavigationHistory';
+import { useProjectAdhocFilter } from '../../hooks/useProjectAdhocFilter';
 
 interface ProjectWindowProps {
   /** Project ID to display */
@@ -23,6 +25,11 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
+  // Structured ad hoc filter from the filter popover (session-only, per window)
+  const [adhocFilter, setAdhocFilter] = useState<KanbanColumnFilter>({});
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  // Computed once here and shared by the header and both views
+  const adhoc = useProjectAdhocFilter(projectId, searchQuery, adhocFilter);
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
   const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
@@ -235,6 +242,26 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
     };
   }, [selectedTaskId]);
 
+  // Cmd+Shift+F / menu "Find Note": focus the task search box
+  useEffect(() => {
+    const focusSearch = (): void => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key.toLowerCase() === 'f' && event.shiftKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        focusSearch();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    const cleanup = window.electronAPI.menu.onFind(focusSearch);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+      cleanup();
+    };
+  }, []);
+
   // Listen for menu "Find in Editor" command
   useEffect(() => {
     const cleanup = window.electronAPI.menu.onFindInNote(() => {
@@ -296,6 +323,10 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
         searchQuery={searchQuery}
         onSearchChange={handleSearchChange}
         onClearSearch={handleClearSearch}
+        adhocFilter={adhocFilter}
+        onAdhocFilterChange={setAdhocFilter}
+        searchInputRef={searchInputRef}
+        adhoc={adhoc}
       />
 
       {/* Two-panel layout: view always in stable position, detail panel alongside */}
@@ -310,6 +341,9 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               onTaskDoubleClick={handleTaskDoubleClick}
               hideProjectName={true}
               searchQuery={searchQuery}
+              adhocFilter={adhocFilter}
+              onAdhocFilterChange={setAdhocFilter}
+              adhoc={adhoc}
             />
           ) : (
             <TaskListView
@@ -318,6 +352,8 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
               onTaskSelect={handleTaskSelect}
               onTaskDoubleClick={handleTaskDoubleClick}
               searchQuery={searchQuery}
+              adhocFilter={adhocFilter}
+              adhoc={adhoc}
             />
           )}
         </Box>

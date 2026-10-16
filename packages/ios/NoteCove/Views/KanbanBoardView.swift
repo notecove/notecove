@@ -62,14 +62,20 @@ struct KanbanBoardView: View {
             result[column.id] = []
         }
 
+        // Ancestry for subtree column filters comes from the unfiltered task list
+        var parentById: [String: String] = [:]
+        for t in tasks { if let p = t.parentTaskId { parentById[t.id] = p } }
+
         for task in filteredTasks {
             let isTerminal = project.resolveState(stateId: task.stateId)?.isTerminal ?? false
+            let ancestorIds = NCTask.ancestorIds(of: task.id, parentById: parentById)
 
             // 1. Check explicit position first, but verify it still matches the column's filter
             if let pos = taskPositions[task.id],
                let column = board.columns.first(where: { $0.id == pos.columnId }) {
                 let filter = column.filter.flatMap { KanbanFilterMatcher.parseFilter(json: $0) }
-                if KanbanFilterMatcher.countMatchingCriteria(task: task, filter: filter, isTerminal: isTerminal) >= 0 {
+                if KanbanFilterMatcher.countMatchingCriteria(
+                    task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds) >= 0 {
                     result[column.id]!.append(task)
                     continue
                 }
@@ -79,7 +85,8 @@ struct KanbanBoardView: View {
             if let bestColumn = KanbanFilterMatcher.bestMatchingColumn(
                 task: task,
                 columns: board.columns,
-                states: project.states
+                states: project.states,
+                ancestorIds: ancestorIds
             ) {
                 result[bestColumn.id]?.append(task)
             }

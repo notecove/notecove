@@ -26,9 +26,16 @@ import {
   Add as AddIcon,
   ArrowDropDown as ArrowDropDownIcon,
   Check as CheckIcon,
-  Close as CloseIcon,
 } from '@mui/icons-material';
-import { countMatchingCriteria, getDescendantIds } from '@notecove/shared';
+import { countMatchingCriteria, type KanbanColumnFilter } from '@notecove/shared';
+import { buildAncestorMap, toFilterableTask } from '../../utils/project-adhoc-filter';
+import { useNoteTags } from '../../hooks/useNoteTags';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
+import {
+  useResolvedAdhocFilter,
+  filterResultMessage,
+  type ProjectAdhocFilter,
+} from '../../hooks/useProjectAdhocFilter';
 import type { KanbanBoardConfig, KanbanColumnConfig } from '@notecove/shared';
 import { KanbanBoard, TaskDragLayer } from '../KanbanBoard';
 import { BoardSettingsDialog } from '../BoardSettings';
@@ -61,7 +68,15 @@ interface ProjectKanbanViewProps {
   hideProjectName?: boolean;
   /** Search query to filter tasks (optional) */
   searchQuery?: string;
+  /** Structured ad hoc filter from the filter popover (ANDed with typed operators and column filters) */
+  adhocFilter?: KanbanColumnFilter;
+  /** Update the ad hoc filter (used by "Focus on subtree" in the task context menu) */
+  onAdhocFilterChange?: (filter: KanbanColumnFilter) => void;
+  /** Filter state computed once by the project window; when omitted the component computes its own */
+  adhoc?: ProjectAdhocFilter;
 }
+
+const NO_ADHOC_FILTER: KanbanColumnFilter = {};
 
 export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   projectId,
@@ -70,18 +85,22 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   onTaskDoubleClick,
   hideProjectName = false,
   searchQuery = '',
+  adhocFilter = NO_ADHOC_FILTER,
+  onAdhocFilterChange,
+  adhoc: adhocProp,
 }) => {
-  // Determine if we should use search mode (2+ characters required)
-  const isSearchMode = searchQuery.length >= 2;
+  // Typed operators (state:, tag:, under: ...) and the popover filter narrow the task set;
+  // only the remaining free text goes to text search (2+ characters required)
+  const adhoc = useResolvedAdhocFilter(adhocProp, projectId, searchQuery, adhocFilter);
+  const { apply: applyAdhoc } = adhoc;
+  const searchText = adhoc.text;
+  const isSearchMode = searchText.length >= 2;
   const [creatingBoard, setCreatingBoard] = useState(false);
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const [boardMenuAnchor, setBoardMenuAnchor] = useState<HTMLElement | null>(null);
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
   const [editingBoard, setEditingBoard] = useState<KanbanBoardConfig | undefined>(undefined);
   const boardCreationAttempted = useRef(false);
-
-  // Subtree focus filter (session-only; null = no filter active)
-  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
 
   // Board positions state for custom boards
   const [boardPositions, setBoardPositions] = useState<
@@ -94,19 +113,18 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 
   // Always load project tasks — needed for descendant ID computation even in search mode
   const projectTasks = useProjectTasks(projectId);
-  const searchTasks = useSearchTasks(isSearchMode ? searchQuery : '', { projectId });
+  const searchTasks = useSearchTasks(isSearchMode ? searchText : '', { projectId });
 
   // Select the appropriate tasks for display based on mode
   const { tasks: rawTasks, loading: tasksLoading } = isSearchMode
     ? { tasks: searchTasks.tasks, loading: searchTasks.loading }
     : projectTasks;
 
-  // Apply subtree filter (compound with search: show only descendants that match)
-  const tasks = useMemo(() => {
-    if (!focusTaskId) return rawTasks;
-    const descendantIds = getDescendantIds(focusTaskId, projectTasks.tasks);
-    return rawTasks.filter((t) => t != null && descendantIds.has(t.id));
-  }, [rawTasks, focusTaskId, projectTasks.tasks]);
+  // Apply ad hoc filters (typed operators AND popover filter) on top of search results
+  const tasks = useMemo(
+    () => applyAdhoc(rawTasks.filter((t) => t != null)),
+    [rawTasks, applyAdhoc]
+  );
 
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
@@ -227,6 +245,17 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     void updateBoard(activeBoard.id, { columns: updatedColumns });
   }, [activeBoard, states, updateBoard]);
 
+  // Ancestry (from the unfiltered list) and tags for custom-column filter matching
+  const ancestorMap = useMemo(
+    () => buildAncestorMap(projectTasks.tasks.filter((t) => t != null)),
+    [projectTasks.tasks]
+  );
+  const tagTaskIds = useMemo(
+    () => tasks.filter((t) => t != null && !t.deleted).map((t) => t.id),
+    [tasks]
+  );
+  const tagsMap = useNoteTags(tagTaskIds);
+
   // Count only tasks that will actually appear in one of the active board's columns.
   // This mirrors the assignment logic in KanbanBoard so the header count matches what's visible.
   const visibleTaskCount = useMemo(() => {
@@ -243,23 +272,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     // Custom board: count tasks that match at least one column's filter
     const columns = boardWithCurrentStates.columns as KanbanColumnConfig[];
     return nonDeleted.filter((t) => {
-      const state = states.find((s) => s.id === t.stateId);
-      const filterableTask = {
-        stateId: t.stateId,
-        typeId: t.typeId ?? null,
-        typeIds: t.typeIds ?? (t.typeId ? [t.typeId] : []),
-        priority: t.priority,
-        hasUncompletedBlockers: t.hasUncompletedBlockers ?? false,
-        blockerCount: t.blockerCount ?? 0,
-        isTerminal: state?.isTerminal ?? false,
-        parentTaskId: t.parentTaskId,
-        childCount: t.childCount,
-        hasGrandchildren: t.hasGrandchildren,
-        hasGreatGrandchildren: t.hasGreatGrandchildren,
-      };
+      const filterableTask = toFilterableTask(t, { states, ancestors: ancestorMap, tagsMap });
       return columns.some((col) => countMatchingCriteria(filterableTask, col.filter) >= 0);
     }).length;
-  }, [tasks, boardWithCurrentStates, states]);
+  }, [tasks, boardWithCurrentStates, states, ancestorMap, tagsMap]);
 
   // Auto-create default board for existing projects that don't have one
   useEffect(() => {
@@ -301,11 +317,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
     void createDefaultBoard();
   }, [boards.length, boardsLoading, states, statesLoading, addBoard]);
 
-  // Reset board creation flag, selection, and subtree filter when project changes
+  // Reset board creation flag and selection when project changes
   useEffect(() => {
     boardCreationAttempted.current = false;
     setSelectedBoardId(null);
-    setFocusTaskId(null);
   }, [projectId]);
 
   // Select first board when boards load and nothing is selected
@@ -554,6 +569,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         overflow: 'hidden',
       }}
     >
+      <LiveAnnouncement
+        message={filterResultMessage(adhoc.active || isSearchMode, visibleTaskCount)}
+        data-testid="filter-result-announcement"
+      />
       {/* Header */}
       <Box
         sx={{
@@ -627,21 +646,6 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           )}
 
           <Chip label={`${visibleTaskCount} tasks`} size="small" variant="outlined" />
-
-          {/* Subtree focus filter chip */}
-          {focusTaskId &&
-            (() => {
-              const focusTask = projectTasks.tasks.find((t) => t?.id === focusTaskId);
-              return (
-                <Chip
-                  label={`Focused: ${focusTask?.title ?? focusTaskId}`}
-                  size="small"
-                  color="primary"
-                  onDelete={() => setFocusTaskId(null)}
-                  deleteIcon={<CloseIcon fontSize="small" aria-label="Clear subtree filter" />}
-                />
-              );
-            })()}
         </Box>
       </Box>
 
@@ -702,6 +706,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
             <KanbanBoard
               board={boardWithCurrentStates}
               tasks={tasks}
+              allTasks={projectTasks.tasks.filter((t) => t != null)}
               states={transformedStates}
               projectSlugPrefix={project.slugPrefix}
               projectId={projectId}
@@ -751,7 +756,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         onCopyLink={() => void handleCopyTaskLink()}
         onFocusSubtree={() => {
           if (taskContextMenu?.taskId) {
-            setFocusTaskId(taskContextMenu.taskId);
+            onAdhocFilterChange?.({ ...adhocFilter, subtreeTaskId: taskContextMenu.taskId });
             handleTaskContextMenuClose();
           }
         }}
@@ -829,6 +834,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
         {...(editingBoard && { board: editingBoard })}
         states={states}
         types={types}
+        tasks={adhoc.pickerTasks}
         projectId={projectId}
         isOnlyBoard={boards.length <= 1}
       />

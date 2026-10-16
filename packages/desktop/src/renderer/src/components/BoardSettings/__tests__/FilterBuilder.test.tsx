@@ -171,3 +171,138 @@ describe('FilterBuilder — hashtag filter', () => {
     expect(noop).toHaveBeenCalledWith(undefined);
   });
 });
+
+describe('FilterBuilder — subtree criterion', () => {
+  const noop = jest.fn();
+  const tasks = [
+    { id: 't1', slug: 'PRJ-1', title: 'Epic' },
+    { id: 't2', slug: 'PRJ-2', title: 'Child' },
+  ];
+
+  beforeEach(() => {
+    noop.mockClear();
+  });
+
+  it('shows the selected subtree root in a picker when tasks are provided', () => {
+    render(
+      <FilterBuilder
+        filter={JSON.stringify({ subtreeTaskId: 't2' })}
+        onChange={noop}
+        tasks={tasks}
+      />
+    );
+    expect(screen.getByRole('combobox', { name: /subtree/i })).toHaveValue('PRJ-2 Child');
+  });
+
+  it('choosing a task sets subtreeTaskId', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} tasks={tasks} />);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /subtree/i }));
+    fireEvent.click(screen.getByRole('option', { name: /PRJ-1 Epic/ }));
+    expect(parseFilter(noop.mock.calls[0][0])?.subtreeTaskId).toBe('t1');
+  });
+
+  it('clearing the picker removes subtreeTaskId (and the filter if it was the only criterion)', () => {
+    render(
+      <FilterBuilder
+        filter={JSON.stringify({ subtreeTaskId: 't2' })}
+        onChange={noop}
+        tasks={tasks}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /clear/i, hidden: true }));
+    expect(noop).toHaveBeenCalledWith(undefined);
+  });
+
+  it('without a task list, a set subtree shows a removable chip', () => {
+    render(<FilterBuilder filter={JSON.stringify({ subtreeTaskId: 't2' })} onChange={noop} />);
+    expect(screen.getByText(/Subtree of t2/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /remove subtree/i }));
+    expect(noop).toHaveBeenCalledWith(undefined);
+  });
+
+  it('keeps the subtree when other criteria change', () => {
+    render(
+      <FilterBuilder
+        filter={JSON.stringify({ subtreeTaskId: 't2' })}
+        onChange={noop}
+        tasks={tasks}
+      />
+    );
+    fireEvent.click(screen.getByLabelText('No blockers'));
+    const parsed = parseFilter(noop.mock.calls[0][0]);
+    expect(parsed?.subtreeTaskId).toBe('t2');
+    expect(parsed?.blockerFilter).toEqual(['none']);
+  });
+});
+
+describe('FilterBuilder — date criteria', () => {
+  const noop = jest.fn();
+  const day = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime();
+
+  beforeEach(() => {
+    noop.mockClear();
+  });
+
+  it('renders four date inputs', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    for (const label of ['Created from', 'Created to', 'Modified from', 'Modified to']) {
+      expect(screen.getByLabelText(label)).toHaveAttribute('type', 'date');
+    }
+  });
+
+  it('"from" sets xAfter to the start of that day', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Created from'), { target: { value: '2026-01-15' } });
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ createdAfter: day(2026, 1, 15) });
+  });
+
+  it('"to" is inclusive: sets xBefore to the start of the next day', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Modified to'), { target: { value: '2026-01-15' } });
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ modifiedBefore: day(2026, 1, 16) });
+  });
+
+  it('displays stored values as local dates', () => {
+    const filter = JSON.stringify({
+      createdAfter: day(2026, 1, 15),
+      createdBefore: day(2026, 1, 16),
+    });
+    render(<FilterBuilder filter={filter} onChange={noop} />);
+    expect(screen.getByLabelText('Created from')).toHaveValue('2026-01-15');
+    expect(screen.getByLabelText('Created to')).toHaveValue('2026-01-15');
+  });
+
+  it('clearing a date input removes the key (and the filter when empty)', () => {
+    const filter = JSON.stringify({ createdAfter: day(2026, 1, 15) });
+    render(<FilterBuilder filter={filter} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Created from'), { target: { value: '' } });
+    expect(noop).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe('FilterBuilder — completion status', () => {
+  const noop = jest.fn();
+
+  beforeEach(() => {
+    noop.mockClear();
+  });
+
+  it('defaults to Any and exposes no mixed-state checkbox', () => {
+    const { container } = render(<FilterBuilder filter={undefined} onChange={noop} />);
+    expect(screen.getByRole('radio', { name: 'Any' })).toBeChecked();
+    expect(container.querySelector('[aria-checked="mixed"]')).toBeNull();
+  });
+
+  it('selecting Completed only sets isTerminal true; Any clears it', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Completed only' }));
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ isTerminal: true });
+
+    cleanup();
+    noop.mockClear();
+    render(<FilterBuilder filter={JSON.stringify({ isTerminal: false })} onChange={noop} />);
+    expect(screen.getByRole('radio', { name: 'In progress only' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'Any' }));
+    expect(noop).toHaveBeenCalledWith(undefined);
+  });
+});

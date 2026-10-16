@@ -180,4 +180,58 @@ describe('TaskListView', () => {
       expect(onTaskSelect).not.toHaveBeenCalled();
     });
   });
+
+  describe('Ad hoc filters', () => {
+    const mk = (id: string, over: Record<string, unknown> = {}) =>
+      ({
+        id,
+        title: `Task ${id}`,
+        projectId: MOCK_PROJECT_ID,
+        stateId: 's1',
+        typeNames: [],
+        pinned: false,
+        projectSlugPrefix: 'PROJ',
+        typeId: null,
+        typeIds: [],
+        priority: 3,
+        parentTaskId: null,
+        deleted: false,
+        created: 1,
+        modified: 2,
+        slug: { full: `PROJ-${id}:x`, short: `PROJ-${id}`, uniquePrefix: id, rest: '' },
+        ...over,
+      }) as never;
+    const list = [mk('a', { priority: 1 }), mk('b', { parentTaskId: 'a' }), mk('c')];
+
+    it('applies the popover filter (subtree includes the root)', () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: list, loading: false });
+      render(
+        <DndWrapper>
+          <TaskListView {...defaultProps} adhocFilter={{ subtreeTaskId: 'a' }} />
+        </DndWrapper>
+      );
+      expect(screen.getAllByTestId('task-card')).toHaveLength(2);
+    });
+
+    it('announces the result count when a filter is active', () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: list, loading: false });
+      render(
+        <DndWrapper>
+          <TaskListView {...defaultProps} adhocFilter={{ subtreeTaskId: 'a' }} />
+        </DndWrapper>
+      );
+      expect(screen.getByTestId('filter-result-announcement')).toHaveTextContent('2 tasks match');
+    });
+
+    it('applies typed operators and does not text-search them', () => {
+      mockUseProjectTasks.mockReturnValue({ tasks: list, loading: false });
+      render(
+        <DndWrapper>
+          <TaskListView {...defaultProps} searchQuery="priority:1" />
+        </DndWrapper>
+      );
+      expect(screen.getAllByTestId('task-card')).toHaveLength(1);
+      expect(mockUseSearchTasks).toHaveBeenLastCalledWith('', { projectId: MOCK_PROJECT_ID });
+    });
+  });
 });

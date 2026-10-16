@@ -13,6 +13,9 @@ const mockElectronAPI = {
   project: {
     get: jest.fn(),
   },
+  tag: {
+    getAll: jest.fn().mockResolvedValue([]),
+  },
 };
 
 // Mock the hooks module
@@ -29,6 +32,27 @@ jest.mock('../../../hooks/useTasks', () => ({
   useProjects: () => ({ projects: [], loading: false }),
   useProjectStates: () => ({ states: [], loading: false }),
   useProjectTypes: () => ({ types: [], loading: false }),
+  useProjectTasks: () => ({
+    tasks: [
+      {
+        id: 't1',
+        title: 'Epic',
+        stateId: 's1',
+        typeId: null,
+        typeIds: [],
+        priority: 3,
+        parentTaskId: null,
+        created: 1,
+        modified: 2,
+        slug: { full: 'PRJ-1:x', short: 'PRJ-1', uniquePrefix: '1', rest: '' },
+      },
+    ],
+    loading: false,
+  }),
+}));
+
+jest.mock('../../../hooks/useNoteTags', () => ({
+  useNoteTags: () => ({}),
 }));
 
 // Mock CreateTaskDialog to avoid complex nested dependencies
@@ -146,5 +170,70 @@ describe('ProjectWindowHeader - Search UI', () => {
     fireEvent.keyDown(searchInput, { key: 'Escape' });
 
     expect(onClearSearch).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProjectWindowHeader - ad hoc filters', () => {
+  const baseProps = {
+    projectId: MOCK_PROJECT_ID,
+    viewMode: 'kanban' as const,
+    onViewModeToggle: jest.fn(),
+    onTaskCreated: jest.fn(),
+    searchQuery: '',
+    onSearchChange: jest.fn(),
+    onClearSearch: jest.fn(),
+    adhocFilter: {},
+    onAdhocFilterChange: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('renders a filter button next to the search box', () => {
+    render(<ProjectWindowHeader {...baseProps} />);
+    expect(screen.getByRole('button', { name: 'Filter tasks' })).toBeInTheDocument();
+  });
+
+  it('opens the filter popover from the button', () => {
+    render(<ProjectWindowHeader {...baseProps} />);
+    expect(screen.queryByRole('dialog', { name: /task filters/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter tasks' }));
+    expect(screen.getByRole('dialog', { name: /task filters/i })).toBeInTheDocument();
+  });
+
+  it('marks the button when filters are active', () => {
+    render(<ProjectWindowHeader {...baseProps} adhocFilter={{ priorities: [1] }} />);
+    expect(screen.getByRole('button', { name: 'Filter tasks (active)' })).toBeInTheDocument();
+  });
+
+  it('forwards popover edits to onAdhocFilterChange', () => {
+    render(<ProjectWindowHeader {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter tasks' }));
+    fireEvent.click(screen.getByLabelText('No blockers'));
+    expect(baseProps.onAdhocFilterChange).toHaveBeenCalledWith({ blockerFilter: ['none'] });
+  });
+
+  it('shows a removable subtree chip and a Clear filters action', () => {
+    render(<ProjectWindowHeader {...baseProps} adhocFilter={{ subtreeTaskId: 't1' }} />);
+    expect(screen.getByText('Subtree: PRJ-1 Epic')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(baseProps.onAdhocFilterChange).toHaveBeenCalledWith({});
+  });
+
+  it('shows no filter row when nothing is active', () => {
+    render(<ProjectWindowHeader {...baseProps} />);
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
+  it('announces unrecognised operators in the search box', () => {
+    render(<ProjectWindowHeader {...baseProps} searchQuery="state:nope hello" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Not recognised: state:nope');
+  });
+
+  it('attaches searchInputRef to the search input', () => {
+    const ref = { current: null as HTMLInputElement | null };
+    render(<ProjectWindowHeader {...baseProps} searchInputRef={ref} />);
+    expect(ref.current).toBe(screen.getByLabelText('Search tasks'));
   });
 });

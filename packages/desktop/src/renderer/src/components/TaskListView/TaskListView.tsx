@@ -29,6 +29,13 @@ import {
   useProjectFieldVisibility,
 } from '../../hooks/useTasks';
 import { useNoteTags } from '../../hooks/useNoteTags';
+import type { KanbanColumnFilter } from '@notecove/shared';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
+import {
+  useResolvedAdhocFilter,
+  filterResultMessage,
+  type ProjectAdhocFilter,
+} from '../../hooks/useProjectAdhocFilter';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import type { TaskCache } from '../../types/electron';
 import { arrayMove } from '../../utils/array-move';
@@ -46,7 +53,13 @@ interface TaskListViewProps {
   onTaskDoubleClick?: (taskId: string) => void;
   /** Search query to filter tasks (optional) */
   searchQuery?: string;
+  /** Structured ad hoc filter from the filter popover (ANDed with typed operators) */
+  adhocFilter?: KanbanColumnFilter;
+  /** Filter state computed once by the project window; when omitted the component computes its own */
+  adhoc?: ProjectAdhocFilter;
 }
+
+const NO_ADHOC_FILTER: KanbanColumnFilter = {};
 
 export const TaskListView: React.FC<TaskListViewProps> = ({
   projectId,
@@ -54,18 +67,30 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
   onTaskSelect,
   onTaskDoubleClick,
   searchQuery = '',
+  adhocFilter = NO_ADHOC_FILTER,
+  adhoc: adhocProp,
 }) => {
-  // Determine if we should use search mode (2+ characters required)
-  const isSearchMode = searchQuery.length >= 2;
+  // Typed operators and the popover filter narrow the task set; only the remaining
+  // free text goes to text search (2+ characters required)
+  const adhoc = useResolvedAdhocFilter(adhocProp, projectId, searchQuery, adhocFilter);
+  const { apply: applyAdhoc } = adhoc;
+  const searchText = adhoc.text;
+  const isSearchMode = searchText.length >= 2;
 
   // Use different hooks based on search mode
   const projectTasks = useProjectTasks(isSearchMode ? null : projectId);
-  const searchTasks = useSearchTasks(isSearchMode ? searchQuery : '', { projectId });
+  const searchTasks = useSearchTasks(isSearchMode ? searchText : '', { projectId });
 
   // Select the appropriate tasks based on mode
-  const { tasks, loading: tasksLoading } = isSearchMode
+  const { tasks: rawTasks, loading: tasksLoading } = isSearchMode
     ? { tasks: searchTasks.tasks, loading: searchTasks.loading }
     : projectTasks;
+
+  // Apply ad hoc filters (typed operators AND popover filter)
+  const tasks = useMemo(
+    () => applyAdhoc(rawTasks.filter((t) => t != null)),
+    [rawTasks, applyAdhoc]
+  );
 
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
@@ -450,6 +475,10 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
           color: 'text.secondary',
         }}
       >
+        <LiveAnnouncement
+          message={filterResultMessage(adhoc.active || isSearchMode, 0)}
+          data-testid="filter-result-announcement"
+        />
         {isSearchMode ? (
           <Typography variant="h6">No matching tasks</Typography>
         ) : (
@@ -470,6 +499,10 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
 
   return (
     <>
+      <LiveAnnouncement
+        message={filterResultMessage(adhoc.active || isSearchMode, tasks.length)}
+        data-testid="filter-result-announcement"
+      />
       <ListTaskDragLayer />
       <Box
         sx={{

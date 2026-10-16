@@ -41,12 +41,12 @@ Click a project in the sidebar to open its project window. The Kanban view shows
 
 - **Drag cards** between columns to change state
 - **Click a card** to open the detail panel on the right
-- **Search** tasks using the search box in the header
+- **Search** tasks using the search box in the header (`Cmd+Shift+F` jumps to it). It also accepts operators such as `state:todo`, `tag:urgent` or `under:PROJ-12`, and the filter button beside it opens a full filter popover
 - **Switch to list view** using the toggle in the header
 
 ### Custom boards
 
-Create multiple boards per project with different state and type filters — useful for separating sprint views from backlog views. Switch between boards using the dropdown in the header.
+Create multiple boards per project with different state, type, tag, priority, subtree and date filters — useful for separating sprint views from backlog views. Switch between boards using the dropdown in the header.
 
 ## Set up task relationships
 

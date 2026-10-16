@@ -45,7 +45,25 @@ export interface KanbanColumnFilter {
   isTerminal?: boolean;
   /** Tasks must match one of these depth filters (OR) */
   depths?: TaskDepthFilter[];
+  /** Tasks must be this task or one of its descendants */
+  subtreeTaskId?: string;
+  /** Task created at or after this time (ms since epoch, inclusive) */
+  createdAfter?: number;
+  /** Task created before this time (ms since epoch, exclusive) */
+  createdBefore?: number;
+  /** Task modified at or after this time (ms since epoch, inclusive) */
+  modifiedAfter?: number;
+  /** Task modified before this time (ms since epoch, exclusive) */
+  modifiedBefore?: number;
 }
+
+/** Date-range keys of KanbanColumnFilter; each counts as one criterion */
+const DATE_FILTER_KEYS = [
+  'createdAfter',
+  'createdBefore',
+  'modifiedAfter',
+  'modifiedBefore',
+] as const;
 
 /**
  * Task data needed for filter matching
@@ -66,6 +84,18 @@ export interface FilterableTask {
   hasGreatGrandchildren?: boolean;
   /** Hashtags extracted from task content (e.g. ['#urgent', '#ios']) */
   hashtags?: string[];
+  /** The task's own ID (needed for the subtree criterion) */
+  taskId?: string;
+  /** IDs of all ancestors, excluding the task itself (needed for the subtree criterion) */
+  ancestorIds?: string[];
+  /** Creation time, ms since epoch (needed for created* criteria) */
+  createdAt?: number;
+  /** Last modification time, ms since epoch (needed for modified* criteria) */
+  modifiedAt?: number;
+}
+
+function hasDateCriteria(filter: KanbanColumnFilter): boolean {
+  return DATE_FILTER_KEYS.some((key) => typeof filter[key] === 'number');
 }
 
 /**
@@ -94,7 +124,9 @@ export function parseFilter(filterJson: string | undefined): KanbanColumnFilter 
       !parsed.priorities?.length &&
       !parsed.depths?.length &&
       !parsed.blockerFilter?.length &&
-      parsed.isTerminal === undefined
+      parsed.isTerminal === undefined &&
+      !parsed.subtreeTaskId &&
+      !hasDateCriteria(parsed)
     ) {
       return null;
     }
@@ -221,6 +253,43 @@ export function matchesFilter(
     }
   }
 
+  // Check subtree (task itself or any descendant)
+  if (parsedFilter.subtreeTaskId) {
+    const inSubtree =
+      task.taskId === parsedFilter.subtreeTaskId ||
+      (task.ancestorIds?.includes(parsedFilter.subtreeTaskId) ?? false);
+    if (!inSubtree) {
+      return false;
+    }
+  }
+
+  // Check date ranges (after = inclusive, before = exclusive; missing timestamp never matches)
+  const { createdAfter, createdBefore, modifiedAfter, modifiedBefore } = parsedFilter;
+  if (
+    createdAfter !== undefined &&
+    !(task.createdAt !== undefined && task.createdAt >= createdAfter)
+  ) {
+    return false;
+  }
+  if (
+    createdBefore !== undefined &&
+    !(task.createdAt !== undefined && task.createdAt < createdBefore)
+  ) {
+    return false;
+  }
+  if (
+    modifiedAfter !== undefined &&
+    !(task.modifiedAt !== undefined && task.modifiedAt >= modifiedAfter)
+  ) {
+    return false;
+  }
+  if (
+    modifiedBefore !== undefined &&
+    !(task.modifiedAt !== undefined && task.modifiedAt < modifiedBefore)
+  ) {
+    return false;
+  }
+
   return true;
 }
 
@@ -243,7 +312,9 @@ export function isFilterEmpty(filter: KanbanColumnFilter | null | undefined): bo
     (!filter.priorities || filter.priorities.length === 0) &&
     (!filter.depths || filter.depths.length === 0) &&
     (!filter.blockerFilter || filter.blockerFilter.length === 0) &&
-    filter.isTerminal === undefined
+    filter.isTerminal === undefined &&
+    !filter.subtreeTaskId &&
+    !hasDateCriteria(filter)
   );
 }
 
@@ -299,6 +370,16 @@ export function countMatchingCriteria(
 
   if (parsedFilter.depths && parsedFilter.depths.length > 0) {
     count++;
+  }
+
+  if (parsedFilter.subtreeTaskId) {
+    count++;
+  }
+
+  for (const key of DATE_FILTER_KEYS) {
+    if (typeof parsedFilter[key] === 'number') {
+      count++;
+    }
   }
 
   return count;

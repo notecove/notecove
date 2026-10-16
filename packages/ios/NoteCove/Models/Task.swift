@@ -268,6 +268,21 @@ extension NCTask {
     }
 }
 
+extension NCTask {
+    /// IDs of `taskId`'s ancestors, nearest first (excluding itself). Stops on parent cycles.
+    static func ancestorIds(of taskId: String, parentById: [String: String]) -> [String] {
+        var result: [String] = []
+        var seen: Set<String> = [taskId]
+        var current = parentById[taskId]
+        while let id = current, !seen.contains(id) {
+            result.append(id)
+            seen.insert(id)
+            current = parentById[id]
+        }
+        return result
+    }
+}
+
 // MARK: - Database Row Conversion
 
 extension NCTask {

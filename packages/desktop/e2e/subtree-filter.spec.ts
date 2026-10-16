@@ -164,7 +164,7 @@ test.describe('Subtree filter', () => {
     await expect(projectWindow.locator('text=Parent Task').first()).toBeVisible();
 
     // Click × (clear button on the focus chip)
-    await projectWindow.locator('[aria-label="Clear subtree filter"]').click();
+    await projectWindow.getByRole('button', { name: 'Clear filters' }).click();
 
     // All 4 tasks should be visible again
     await expect(projectWindow.locator(`[data-testid^="task-card-"]`)).toHaveCount(4, {
@@ -199,7 +199,7 @@ test.describe('Subtree filter', () => {
     });
 
     // Clear the filter
-    await projectWindow.locator('[aria-label="Clear subtree filter"]').click();
+    await projectWindow.getByRole('button', { name: 'Clear filters' }).click();
     await expect(projectWindow.locator(`[data-testid^="task-card-"]`)).toHaveCount(3, {
       timeout: 5000,
     });
