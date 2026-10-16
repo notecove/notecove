@@ -24,6 +24,7 @@ import {
   isEncryptionInputValid,
   toEncryptionOptions,
 } from './EncryptionFields';
+import { ENCRYPTION_BETA_CONVERT_NOTE } from '@notecove/shared';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 
 export interface ConvertStorageDialogProps {
@@ -142,8 +143,8 @@ export const ConvertStorageDialog: React.FC<ConvertStorageDialogProps> = ({
               </Alert>
             ) : (
               <Typography variant="body2" sx={{ mb: 2 }}>
-                Your notes are copied into a new encrypted storage space. The original stays where
-                it is, unchanged, and is removed from this profile once the copy succeeds.
+                Your notes are copied into a new encrypted storage space. The original is removed
+                from this profile once the copy succeeds.
               </Typography>
             )}
             {error && (
@@ -174,7 +175,12 @@ export const ConvertStorageDialog: React.FC<ConvertStorageDialogProps> = ({
               </Typography>
             </Box>
             {!decrypting && (
-              <EncryptionFields value={enc} onChange={setEnc} disabled={phase === 'working'} />
+              <EncryptionFields
+                value={enc}
+                onChange={setEnc}
+                disabled={phase === 'working'}
+                betaNote={ENCRYPTION_BETA_CONVERT_NOTE}
+              />
             )}
             {phase === 'working' && (
               <Box sx={{ mt: 2 }}>

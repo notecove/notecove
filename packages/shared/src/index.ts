@@ -66,3 +66,4 @@ export * from './research/index.js';
 // Note: editor module is excluded from typecheck (browser-only code)
 // Import directly from '@notecove/shared/src/editor' when needed
 export * from './crypto/encryption-scope-notice.js';
+export * from './crypto/encryption-beta-notice.js';

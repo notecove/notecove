@@ -29,6 +29,7 @@ describe('StepUserSettings', () => {
       confirm: '',
       mode: 'passwordless',
       localPassword: '',
+      betaAcknowledged: false,
     },
   };
 

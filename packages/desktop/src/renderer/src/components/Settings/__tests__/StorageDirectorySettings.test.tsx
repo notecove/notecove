@@ -5,6 +5,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { StorageDirectorySettings } from '../StorageDirectorySettings';
+import { ENCRYPTION_BETA_WARNING, ENCRYPTION_BETA_ACK_LABEL } from '@notecove/shared';
 
 // Mock window.electronAPI
 const mockElectronAPI = {
@@ -401,6 +402,21 @@ describe('StorageDirectorySettings', () => {
       expect(mockElectronAPI.sd.createNew).not.toHaveBeenCalled();
     });
 
+    it('disables Add until the beta warning is acknowledged', async () => {
+      await openAdd();
+      fireEvent.click(screen.getByLabelText(/encrypt this storage space/i));
+      fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'correct horse' } });
+      fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
+        target: { value: 'correct horse' },
+      });
+      const buttons = screen.getAllByRole('button', { name: /^add$/i });
+      const add = buttons[buttons.length - 1] as HTMLElement;
+      expect(add).toBeDisabled();
+      expect(screen.getByText(ENCRYPTION_BETA_WARNING)).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
+      expect(add).toBeEnabled();
+    });
+
     it('creates it encrypted, then shows the recovery key before closing', async () => {
       mockElectronAPI.sd.createEncrypted.mockResolvedValue({ sdId: 'n', recoveryKey: 'AAAA-BBBB' });
       await openAdd();
@@ -409,6 +425,7 @@ describe('StorageDirectorySettings', () => {
       fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
         target: { value: 'correct horse' },
       });
+      fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
       clickAdd();
 
       await waitFor(() => {
@@ -440,6 +457,7 @@ describe('StorageDirectorySettings', () => {
       fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
         target: { value: 'correct horse' },
       });
+      fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
       clickAdd();
       expect(await screen.findByText(/not empty/i)).toBeInTheDocument();
       expect(screen.getByText('Add Storage Space')).toBeInTheDocument();

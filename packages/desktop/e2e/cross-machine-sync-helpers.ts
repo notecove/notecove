@@ -13,10 +13,15 @@ import { FileSyncSimulator } from './utils/sync-simulator';
 // ==================== CLI HTTP Helpers ====================
 
 /**
- * Compute the Unix socket path for a test instance.
+ * Compute the Unix socket path for a test instance launched through the `launchInstance` fixture.
  * Mirrors getSocketPath() in shared/constants/paths.
+ *
+ * The fixture suffixes INSTANCE_ID with `-w<TEST_PARALLEL_INDEX>` on workers > 0 (so parallel
+ * workers don't share a socket), so the same suffix is applied here.
  */
-export function getTestSocketPath(instanceId: string): string {
+export function getTestSocketPath(name: string): string {
+  const parallelIndex = Number(process.env['TEST_PARALLEL_INDEX'] ?? '0');
+  const instanceId = parallelIndex > 0 ? `${name}-w${parallelIndex}` : name;
   return join(
     homedir(),
     'Library',

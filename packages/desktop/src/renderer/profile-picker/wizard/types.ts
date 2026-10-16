@@ -4,7 +4,7 @@
  * Shared types for the onboarding wizard components.
  */
 
-import type { ProfileMode } from '@notecove/shared';
+import { ENCRYPTION_BETA, type ProfileMode } from '@notecove/shared';
 
 /** Wizard step identifiers */
 export type WizardStep =
@@ -23,6 +23,8 @@ export interface WizardEncryption {
   confirm: string;
   mode: 'passwordless' | 'password';
   localPassword: string;
+  /** The user acknowledged the encryption beta warning (GH #49) */
+  betaAcknowledged: boolean;
 }
 
 export const MIN_PASSPHRASE_LENGTH = 8;
@@ -33,12 +35,14 @@ export const emptyWizardEncryption = (): WizardEncryption => ({
   confirm: '',
   mode: 'passwordless',
   localPassword: '',
+  betaAcknowledged: false,
 });
 
-/** True when encryption is off, or fully and consistently filled in */
+/** True when encryption is off, or fully and consistently filled in and the beta warning acknowledged */
 export const isWizardEncryptionValid = (e: WizardEncryption): boolean =>
   !e.enabled ||
-  (e.passphrase.length >= MIN_PASSPHRASE_LENGTH &&
+  ((!ENCRYPTION_BETA || e.betaAcknowledged) &&
+    e.passphrase.length >= MIN_PASSPHRASE_LENGTH &&
     e.passphrase === e.confirm &&
     (e.mode === 'passwordless' || e.localPassword.length > 0));
 

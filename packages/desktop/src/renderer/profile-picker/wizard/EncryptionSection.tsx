@@ -7,6 +7,11 @@ import type { WizardEncryption } from './types';
 import { MIN_PASSPHRASE_LENGTH } from './types';
 import { wizardStyles } from './styles';
 import { ENCRYPTION_SCOPE_NOTICE } from '../../src/components/Settings/encryption-scope-notice';
+import {
+  ENCRYPTION_BETA,
+  ENCRYPTION_BETA_WARNING,
+  ENCRYPTION_BETA_ACK_LABEL,
+} from '@notecove/shared';
 
 interface EncryptionSectionProps {
   value: WizardEncryption;
@@ -28,7 +33,13 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
     <div style={wizardStyles.fieldGroup}>
       <label
         htmlFor="enc-enabled"
-        style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '14px' }}
+        style={{
+          display: 'flex',
+          gap: '8px',
+          alignItems: 'center',
+          fontSize: '14px',
+          padding: '6px 0',
+        }}
       >
         <input
           id="enc-enabled"
@@ -47,6 +58,35 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
           <p role="note" style={{ margin: 0, fontSize: '13px', color: '#555' }}>
             {ENCRYPTION_SCOPE_NOTICE}
           </p>
+          {ENCRYPTION_BETA && (
+            <>
+              <p role="note" style={wizardStyles.betaWarningBox}>
+                <strong>Beta: </strong>
+                {ENCRYPTION_BETA_WARNING}
+              </p>
+              <label
+                htmlFor="enc-beta-ack"
+                style={{
+                  display: 'flex',
+                  gap: '8px',
+                  alignItems: 'center',
+                  fontSize: '14px',
+                  padding: '6px 0',
+                }}
+              >
+                <input
+                  id="enc-beta-ack"
+                  aria-label={ENCRYPTION_BETA_ACK_LABEL}
+                  type="checkbox"
+                  checked={value.betaAcknowledged}
+                  onChange={(e) => {
+                    onChange({ ...value, betaAcknowledged: e.target.checked });
+                  }}
+                />
+                {ENCRYPTION_BETA_ACK_LABEL}
+              </label>
+            </>
+          )}
           <div>
             <label htmlFor="enc-passphrase" style={wizardStyles.label}>
               Passphrase
@@ -84,7 +124,13 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
           <div>
             <label
               htmlFor="enc-mode-auto"
-              style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '14px' }}
+              style={{
+                display: 'flex',
+                gap: '8px',
+                alignItems: 'center',
+                fontSize: '14px',
+                padding: '6px 0',
+              }}
             >
               <input
                 id="enc-mode-auto"
@@ -100,7 +146,13 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
             </label>
             <label
               htmlFor="enc-mode-password"
-              style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '14px' }}
+              style={{
+                display: 'flex',
+                gap: '8px',
+                alignItems: 'center',
+                fontSize: '14px',
+                padding: '6px 0',
+              }}
             >
               <input
                 id="enc-mode-password"

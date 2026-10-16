@@ -13,6 +13,7 @@ import { test, expect } from './fixtures';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { ENCRYPTION_BETA_ACK_LABEL } from '@notecove/shared';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
 import {
   attachEncryptedSd,
@@ -264,7 +265,7 @@ test.describe('encrypted SD lifecycle', () => {
     });
   });
 
-  test('enabling encryption warns about the local database and needs the recovery key saved', async ({
+  test('enabling encryption warns about beta and the local database, and needs the recovery key saved', async ({
     launchInstance,
   }) => {
     const { window: page } = await launchInstance({ name: uniqueName('enc-warn') });
@@ -278,14 +279,22 @@ test.describe('encrypted SD lifecycle', () => {
     // No warning until encryption is switched on
     await expect(add.getByRole('note')).toHaveCount(0);
     await add.getByLabel('Encrypt this storage space').check();
-    await expect(add.getByRole('note')).toContainText('local database');
-    await expect(add.getByRole('note')).toContainText('not encrypted');
+    await expect(add.getByRole('note').filter({ hasText: 'local database' })).toContainText(
+      'not encrypted'
+    );
+    await expect(add.getByRole('note').filter({ hasText: 'in beta' })).toBeVisible();
 
     await add.getByLabel('Name').fill('Warned');
     await add.getByLabel('Location').fill(parent);
     await add.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
     await add.getByLabel('Confirm passphrase').fill(PASSPHRASE);
-    await add.getByRole('button', { name: 'Add', exact: true }).click();
+
+    // Add stays disabled until the beta warning is acknowledged
+    const addButton = add.getByRole('button', { name: 'Add', exact: true });
+    await expect(addButton).toBeDisabled();
+    await add.getByLabel(ENCRYPTION_BETA_ACK_LABEL).check();
+    await expect(addButton).toBeEnabled();
+    await addButton.click();
 
     // The recovery key is shown, and the dialog cannot be dismissed until it is acknowledged
     const done = add.getByRole('button', { name: 'Done' });

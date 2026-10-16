@@ -44,6 +44,7 @@ import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { ConvertStorageDialog } from './ConvertStorageDialog';
+import { ENCRYPTION_BETA } from '@notecove/shared';
 import { SdEncryptionDialog } from './SdEncryptionDialog';
 import {
   AttachEncryptedFields,
@@ -68,6 +69,10 @@ interface StorageDirectory {
   isActive: boolean;
   encrypted?: boolean;
 }
+
+/** True when the encryption beta warning needs no (more) acknowledgement. */
+const isBetaAcknowledged = (enc: { betaAcknowledged: boolean }): boolean =>
+  !ENCRYPTION_BETA || enc.betaAcknowledged;
 
 export const StorageDirectorySettings: React.FC = () => {
   const [sds, setSds] = useState<StorageDirectory[]>([]);
@@ -758,7 +763,11 @@ export const StorageDirectorySettings: React.FC = () => {
             </DialogContent>
             <DialogActions>
               <Button onClick={closeAddDialog}>Cancel</Button>
-              <Button onClick={() => void handleAddSd()} variant="contained">
+              <Button
+                onClick={() => void handleAddSd()}
+                variant="contained"
+                disabled={encryptNew && !newSdIsExisting && !isBetaAcknowledged(newSdEnc)}
+              >
                 Add
               </Button>
             </DialogActions>

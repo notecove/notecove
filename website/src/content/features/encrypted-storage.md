@@ -3,6 +3,10 @@ title: 'Encrypted Storage Spaces'
 order: 21
 ---
 
+::: warning Encryption is in beta
+Encryption should work, but it has not been tested enough for us to trust it with notes you cannot afford to lose. It may break, and you could lose notes. Keep a separate backup of your notes before enabling it. NoteCove shows this warning, and asks you to acknowledge it, whenever you turn encryption on or convert a storage space to an encrypted one. Converting copies your notes into a new encrypted storage space and leaves your original, unencrypted one untouched on disk.
+:::
+
 An encrypted storage space keeps every note, task, and attachment as ciphertext on disk, so your cloud drive (Dropbox, Google Drive, iCloud, OneDrive) and anyone with access to the synced folder cannot read your content.
 
 ## What is and isn't protected

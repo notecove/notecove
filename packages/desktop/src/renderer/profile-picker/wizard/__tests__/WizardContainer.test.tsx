@@ -7,6 +7,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { WizardContainer } from '../WizardContainer';
+import { ENCRYPTION_BETA_ACK_LABEL } from '@notecove/shared';
 import {
   setWindowProfilePickerAPI,
   clearWindowProfilePickerAPI,
@@ -506,6 +507,9 @@ describe('WizardContainer', () => {
       fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
         target: { value: 'correct horse' },
       });
+      // Valid passphrase alone is not enough: the beta warning must be acknowledged
+      expect(screen.getByText('Next')).toBeDisabled();
+      fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
       fireEvent.click(screen.getByText('Next'));
       await waitFor(() => {
         expect(screen.getByText('Your Identity')).toBeInTheDocument();
@@ -555,6 +559,7 @@ describe('WizardContainer', () => {
       fireEvent.change(screen.getByLabelText('Confirm passphrase'), {
         target: { value: 'correct horse' },
       });
+      fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
       fireEvent.click(screen.getByText('Next'));
       await waitFor(() => {
         expect(screen.getByText('Your Identity')).toBeInTheDocument();

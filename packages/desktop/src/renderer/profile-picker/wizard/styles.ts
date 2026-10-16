@@ -229,6 +229,18 @@ export const wizardStyles = {
     lineHeight: 1.4,
   } as React.CSSProperties,
 
+  // Encryption beta warning: stronger than warningBox, dark amber on pale amber (AA contrast)
+  betaWarningBox: {
+    margin: 0,
+    padding: '10px 12px',
+    backgroundColor: '#fff4e5',
+    borderRadius: '6px',
+    border: '1px solid #b26a00',
+    fontSize: '13px',
+    color: '#663c00',
+    lineHeight: 1.4,
+  } as React.CSSProperties,
+
   // Step indicator
   stepIndicator: {
     display: 'flex',

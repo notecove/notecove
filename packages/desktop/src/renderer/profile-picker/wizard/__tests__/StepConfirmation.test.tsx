@@ -33,6 +33,7 @@ describe('StepConfirmation', () => {
       confirm: '',
       mode: 'passwordless',
       localPassword: '',
+      betaAcknowledged: false,
     },
     ...extras,
   });

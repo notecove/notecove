@@ -5,6 +5,11 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ConvertStorageDialog } from '../ConvertStorageDialog';
+import {
+  ENCRYPTION_BETA_WARNING,
+  ENCRYPTION_BETA_ACK_LABEL,
+  ENCRYPTION_BETA_CONVERT_NOTE,
+} from '@notecove/shared';
 
 const sd = {
   encrypted: { id: 'a', name: 'Work', path: '/p/work', encrypted: true },
@@ -44,6 +49,20 @@ const pickLocation = async () => {
   await screen.findByText(/\/parent\/Work \((en|de)crypted\)/);
 };
 
+describe('encrypt beta warning', () => {
+  it('warns that encryption is beta and that the original is left untouched', () => {
+    renderDialog(sd.plain);
+    expect(screen.getByText(ENCRYPTION_BETA_WARNING)).toBeInTheDocument();
+    expect(screen.getByText(ENCRYPTION_BETA_CONVERT_NOTE)).toBeInTheDocument();
+  });
+
+  it('shows no beta warning when decrypting', () => {
+    renderDialog(sd.encrypted);
+    expect(screen.queryByText(ENCRYPTION_BETA_WARNING)).toBeNull();
+    expect(screen.queryByLabelText(ENCRYPTION_BETA_ACK_LABEL)).toBeNull();
+  });
+});
+
 describe('encrypt', () => {
   it('requires a location and a matching passphrase before enabling Encrypt', async () => {
     renderDialog(sd.plain);
@@ -61,6 +80,9 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    // A valid passphrase alone is not enough: the beta warning must be acknowledged
+    expect(go).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     expect(go).toBeEnabled();
   });
 
@@ -82,6 +104,7 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
 
     await screen.findByText('AAAA-BBBB-CCCC');
@@ -112,6 +135,7 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
     await screen.findByText('AAAA-BBBB-CCCC');
 
@@ -133,6 +157,7 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
     await screen.findByText('AAAA-BBBB-CCCC');
 
@@ -152,6 +177,7 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
     const key = await screen.findByText('AAAA-BBBB-CCCC');
     expect(key.querySelectorAll('wbr')).toHaveLength(2);
@@ -168,6 +194,7 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
     const key = await screen.findByText('AAAA-BBBB-CCCC');
     expect(getComputedStyle(key).whiteSpace).toBe('pre-wrap');
@@ -183,6 +210,7 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
     await screen.findByText(/not empty/i);
     expect(onConverted).not.toHaveBeenCalled();
@@ -205,6 +233,7 @@ describe('encrypt', () => {
     fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
       target: { value: 'long enough pass' },
     });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
     await waitFor(() => expect(api.sd.onConversionProgress).toHaveBeenCalled());
     push({ sdId: 'a', filesCopied: 7 });

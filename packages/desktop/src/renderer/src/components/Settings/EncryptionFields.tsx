@@ -5,6 +5,8 @@
 import React from 'react';
 import {
   Alert,
+  AlertTitle,
+  Checkbox,
   FormControl,
   FormControlLabel,
   FormLabel,
@@ -14,6 +16,11 @@ import {
   Typography,
 } from '@mui/material';
 
+import {
+  ENCRYPTION_BETA,
+  ENCRYPTION_BETA_WARNING,
+  ENCRYPTION_BETA_ACK_LABEL,
+} from '@notecove/shared';
 import { ENCRYPTION_SCOPE_NOTICE } from './encryption-scope-notice';
 
 export const MIN_PASSPHRASE_LENGTH = 8;
@@ -23,6 +30,8 @@ export interface EncryptionInput {
   confirm: string;
   mode: 'passwordless' | 'password';
   localPassword: string;
+  /** The user acknowledged the encryption beta warning (GH #49) */
+  betaAcknowledged: boolean;
 }
 
 export const emptyEncryptionInput = (): EncryptionInput => ({
@@ -30,9 +39,11 @@ export const emptyEncryptionInput = (): EncryptionInput => ({
   confirm: '',
   mode: 'passwordless',
   localPassword: '',
+  betaAcknowledged: false,
 });
 
 export const isEncryptionInputValid = (v: EncryptionInput): boolean =>
+  (!ENCRYPTION_BETA || v.betaAcknowledged) &&
   v.passphrase.length >= MIN_PASSPHRASE_LENGTH &&
   v.passphrase === v.confirm &&
   (v.mode === 'passwordless' || v.localPassword.length > 0);
@@ -49,14 +60,43 @@ export interface EncryptionFieldsProps {
   value: EncryptionInput;
   onChange: (value: EncryptionInput) => void;
   disabled?: boolean;
+  /** Extra sentence shown inside the beta warning (e.g. what happens to the original) */
+  betaNote?: string;
 }
 
 export const EncryptionFields: React.FC<EncryptionFieldsProps> = ({
   value,
   onChange,
   disabled = false,
+  betaNote,
 }) => (
   <>
+    {ENCRYPTION_BETA && (
+      <>
+        <Alert severity="warning" role="note" sx={{ mt: 1 }}>
+          <AlertTitle>Beta</AlertTitle>
+          {ENCRYPTION_BETA_WARNING}
+          {betaNote && (
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              {betaNote}
+            </Typography>
+          )}
+        </Alert>
+        <FormControlLabel
+          sx={{ display: 'block' }}
+          control={
+            <Checkbox
+              checked={value.betaAcknowledged}
+              disabled={disabled}
+              onChange={(e) => {
+                onChange({ ...value, betaAcknowledged: e.target.checked });
+              }}
+            />
+          }
+          label={ENCRYPTION_BETA_ACK_LABEL}
+        />
+      </>
+    )}
     <Alert severity="info" role="note" sx={{ mt: 1 }}>
       {ENCRYPTION_SCOPE_NOTICE}
     </Alert>

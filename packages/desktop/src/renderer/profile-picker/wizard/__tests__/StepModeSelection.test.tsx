@@ -28,6 +28,7 @@ describe('StepModeSelection', () => {
       confirm: '',
       mode: 'passwordless',
       localPassword: '',
+      betaAcknowledged: false,
     },
   };
 

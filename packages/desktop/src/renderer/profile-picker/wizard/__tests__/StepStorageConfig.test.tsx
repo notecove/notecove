@@ -41,6 +41,7 @@ describe('StepStorageConfig', () => {
       confirm: '',
       mode: 'passwordless',
       localPassword: '',
+      betaAcknowledged: false,
     },
     ...extras,
   });
@@ -426,6 +427,7 @@ describe('StepStorageConfig encryption', () => {
       confirm: '',
       mode: 'passwordless',
       localPassword: '',
+      betaAcknowledged: false,
     },
     ...extras,
   });
@@ -476,12 +478,34 @@ describe('StepStorageConfig encryption', () => {
       confirm: 'short',
       mode: 'passwordless' as const,
       localPassword: '',
+      betaAcknowledged: false,
     };
     const { rerender } = render(
       <StepStorageConfig {...props(base('local', { encryption: enabled }))} />
     );
     expect(screen.getByText('Next')).toBeDisabled();
     rerender(<StepStorageConfig {...props(base('local', {}))} />);
+    expect(screen.getByText('Next')).toBeEnabled();
+  });
+
+  it('blocks Next until the beta warning is acknowledged', () => {
+    const valid = {
+      enabled: true,
+      passphrase: 'long enough',
+      confirm: 'long enough',
+      mode: 'passwordless' as const,
+      localPassword: '',
+      betaAcknowledged: false,
+    };
+    const { rerender } = render(
+      <StepStorageConfig {...props(base('local', { encryption: valid }))} />
+    );
+    expect(screen.getByText('Next')).toBeDisabled();
+    rerender(
+      <StepStorageConfig
+        {...props(base('local', { encryption: { ...valid, betaAcknowledged: true } }))}
+      />
+    );
     expect(screen.getByText('Next')).toBeEnabled();
   });
 
@@ -492,6 +516,7 @@ describe('StepStorageConfig encryption', () => {
       confirm: 'long enough',
       mode: 'password' as const,
       localPassword: '',
+      betaAcknowledged: false,
     };
     render(<StepStorageConfig {...props(base('local', { encryption: enc }))} />);
     expect(screen.getByLabelText('Local password')).toBeInTheDocument();
@@ -523,6 +548,7 @@ describe('StepStorageConfig existing encrypted storage space', () => {
       confirm: '',
       mode: 'passwordless',
       localPassword: '',
+      betaAcknowledged: false,
     },
     ...extras,
   });
@@ -664,6 +690,7 @@ describe('StepStorageConfig encrypted detection races', () => {
         confirm: '',
         mode: 'passwordless',
         localPassword: '',
+        betaAcknowledged: false,
       },
     };
     const mk = (state: StepProps['state']): StepProps => ({
