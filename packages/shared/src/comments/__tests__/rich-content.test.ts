@@ -4,6 +4,7 @@ import {
   markdownToCommentJson,
   sanitizeCommentDoc,
   commentContentJsonFromInput,
+  commentImageIds,
 } from '../rich-content.js';
 
 const json = (o: unknown): string => JSON.stringify(o);
@@ -162,5 +163,28 @@ describe('commentContentJsonFromInput', () => {
     expect(() => commentContentJsonFromInput('{"type":"paragraph"}', 'prosemirror')).toThrow(
       /ProseMirror/
     );
+  });
+});
+
+describe('commentImageIds', () => {
+  it('collects notecoveImage ids, including nested ones', () => {
+    const contentJson = json({
+      type: 'doc',
+      content: [
+        { type: 'notecoveImage', attrs: { imageId: 'notes_n_1' } },
+        {
+          type: 'blockquote',
+          content: [{ type: 'notecoveImage', attrs: { imageId: 'notes_n_2' } }],
+        },
+        { type: 'notecoveImage', attrs: {} },
+      ],
+    });
+    expect(commentImageIds(contentJson)).toEqual(['notes_n_1', 'notes_n_2']);
+  });
+
+  it('returns nothing for legacy, null or malformed content', () => {
+    expect(commentImageIds(undefined)).toEqual([]);
+    expect(commentImageIds(null)).toEqual([]);
+    expect(commentImageIds('{nope')).toEqual([]);
   });
 });

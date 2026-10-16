@@ -39,7 +39,8 @@ import { decodeAnchorPosition } from '../../utils/comment-anchors';
 import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
 import { ReactionPicker } from './ReactionPicker';
 import { ReactionDisplay } from './ReactionDisplay';
-import { CommentContent } from './CommentContent';
+import { commentPlainText } from '@notecove/shared/comments';
+import { RichCommentContent } from './RichCommentContent';
 import { CommentTextField } from './CommentTextField';
 import { useAutoExpandedThreads } from './useAutoExpandedThreads';
 
@@ -324,7 +325,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
 
     // If it has empty content and belongs to current user, auto-enter edit mode
     if (
-      !selectedThread.content &&
+      !commentPlainText(selectedThread) &&
+      !selectedThread.contentJson &&
       userProfile &&
       selectedThread.authorId === userProfile.profileId
     ) {
@@ -341,7 +343,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   useEffect(() => {
     if (editingThreadId && noteId) {
       const thread = threads.find((t) => t.id === editingThreadId);
-      if (thread && thread.content === '') {
+      if (thread && thread.content === '' && !thread.contentJson) {
         pendingDraftRef.current = { threadId: editingThreadId, noteId };
         return;
       }
@@ -764,9 +766,10 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                   ) : (
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                       <Box sx={{ flex: 1 }}>
-                        {thread.content ? (
-                          <CommentContent
+                        {commentPlainText(thread) ? (
+                          <RichCommentContent
                             content={thread.content}
+                            contentJson={thread.contentJson}
                             {...(onOpenNote && { onOpenNote })}
                             {...(onOpenTask && { onOpenTask })}
                           />
@@ -776,19 +779,21 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                           </Typography>
                         )}
                       </Box>
-                      {userProfile && thread.authorId === userProfile.profileId && (
-                        <IconButton
-                          size="small"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleStartEdit(thread.id, thread.content);
-                          }}
-                          title="Edit comment"
-                          sx={{ ml: 'auto', opacity: 0.6, '&:hover': { opacity: 1 } }}
-                        >
-                          <EditIcon sx={{ fontSize: 14 }} />
-                        </IconButton>
-                      )}
+                      {userProfile &&
+                        thread.authorId === userProfile.profileId &&
+                        !thread.contentJson && (
+                          <IconButton
+                            size="small"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleStartEdit(thread.id, thread.content);
+                            }}
+                            title="Edit comment"
+                            sx={{ ml: 'auto', opacity: 0.6, '&:hover': { opacity: 1 } }}
+                          >
+                            <EditIcon sx={{ fontSize: 14 }} />
+                          </IconButton>
+                        )}
                     </Box>
                   )}
 
@@ -868,8 +873,9 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                               {formatDate(reply.created)}
                             </Typography>
                             <Box sx={{ mt: 0.5 }}>
-                              <CommentContent
+                              <RichCommentContent
                                 content={reply.content}
+                                contentJson={reply.contentJson}
                                 {...(onOpenNote && { onOpenNote })}
                                 {...(onOpenTask && { onOpenTask })}
                               />

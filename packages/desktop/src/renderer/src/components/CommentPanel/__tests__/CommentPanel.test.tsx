@@ -753,4 +753,88 @@ describe('CommentPanel', () => {
       });
     });
   });
+  describe('Rich (contentJson) comments', () => {
+    const richDoc = JSON.stringify({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'rich body', marks: [{ type: 'bold' }] }],
+        },
+      ],
+    });
+    const richThread = {
+      id: 'thread-rich',
+      noteId: 'test-note',
+      authorId: 'test-profile-id', // Current user's comment
+      authorName: 'You',
+      content: '', // rich comments store only contentJson
+      contentJson: richDoc,
+      created: Date.now(),
+      modified: Date.now(),
+      resolved: false,
+    };
+
+    it('renders a contentJson-only thread with formatting', async () => {
+      mockGetThreads.mockResolvedValue([richThread]);
+
+      render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('rich body').closest('strong')).not.toBeNull();
+      });
+      expect(screen.queryByText('No comment text')).not.toBeInTheDocument();
+    });
+
+    it('does not treat a rich thread as an empty draft (no auto-edit, no discard on unmount)', async () => {
+      mockGetThreads.mockResolvedValue([richThread]);
+
+      const { unmount } = render(
+        <CommentPanel noteId="test-note" onClose={mockOnClose} selectedThreadId="thread-rich" />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('rich body')).toBeInTheDocument();
+      });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      unmount();
+      expect(mockDeleteThread).not.toHaveBeenCalled();
+    });
+
+    it('does not offer the plain-text editor for a rich thread', async () => {
+      mockGetThreads.mockResolvedValue([richThread]);
+
+      render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('rich body')).toBeInTheDocument();
+      });
+      expect(screen.queryByTitle('Edit comment')).not.toBeInTheDocument();
+    });
+
+    it('renders a contentJson-only reply', async () => {
+      mockGetThreads.mockResolvedValue([
+        { ...richThread, id: 'thread-r', contentJson: null, content: 'parent' },
+      ]);
+      mockGetReplies.mockResolvedValue([
+        {
+          id: 'reply-1',
+          threadId: 'thread-r',
+          authorId: 'other-user',
+          authorName: 'Other',
+          content: '',
+          contentJson: richDoc,
+          created: Date.now(),
+          modified: Date.now(),
+        },
+      ]);
+
+      render(<CommentPanel noteId="test-note" onClose={mockOnClose} selectedThreadId="thread-r" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('rich body')).toBeInTheDocument();
+      });
+    });
+  });
 });

@@ -5,6 +5,7 @@
  * Shows the note content formatted for printing with comments as endnotes.
  */
 
+import { commentPlainText } from '@notecove/shared/comments';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
@@ -596,7 +597,7 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
             const replies = await window.electronAPI.comment.getReplies(noteId, thread.id);
             return {
               id: thread.id,
-              content: thread.content,
+              content: commentPlainText(thread),
               originalText: thread.originalText,
               authorName: thread.authorName,
               authorHandle: thread.authorHandle,
@@ -605,7 +606,7 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
               replies: replies.map((reply) => ({
                 id: reply.id,
                 threadId: reply.threadId,
-                content: reply.content,
+                content: commentPlainText(reply),
                 authorName: reply.authorName,
                 authorHandle: reply.authorHandle,
                 created: reply.created,

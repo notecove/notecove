@@ -9,6 +9,7 @@
 
 import type { Database } from '@notecove/shared';
 import { NoteDoc } from '@notecove/shared';
+import { commentImageIds } from '@notecove/shared/comments';
 import * as fsp from 'fs/promises';
 import { getSdFileSystem } from './storage/sd-file-system';
 import * as path from 'path';
@@ -181,6 +182,14 @@ export class ImageCleanupManager {
         const imageIds = extractImageReferencesFromXmlFragment(noteDoc.content);
         for (const id of imageIds) {
           referencedIds.add(id);
+        }
+
+        // Images embedded in comments (threads and replies) count as references too
+        for (const thread of noteDoc.getCommentThreads()) {
+          for (const id of commentImageIds(thread.contentJson)) referencedIds.add(id);
+          for (const reply of noteDoc.getReplies(thread.id)) {
+            for (const id of commentImageIds(reply.contentJson)) referencedIds.add(id);
+          }
         }
 
         noteDoc.destroy();

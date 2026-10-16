@@ -62,7 +62,7 @@ function extractLinkTitle(raw: string): string {
 }
 
 /** Props that make a chip open the link menu (right-click, ContextMenu key, Enter/Space). */
-interface ChipMenuHandlers {
+export interface ChipMenuHandlers {
   onContextMenu: (e: React.MouseEvent, target: LinkTarget) => void;
   onKeyDown: (e: React.KeyboardEvent, target: LinkTarget) => void;
 }
@@ -85,7 +85,7 @@ function chipMenuProps(handlers: ChipMenuHandlers, target: LinkTarget, title: st
 /**
  * Tokenise comment text into React nodes covering all rich content types.
  */
-function parseCommentContent(content: string, menu: ChipMenuHandlers): React.ReactNode[] {
+export function parseCommentContent(content: string, menu: ChipMenuHandlers): React.ReactNode[] {
   if (!content) return [];
 
   const registry = getEmojiRegistry();

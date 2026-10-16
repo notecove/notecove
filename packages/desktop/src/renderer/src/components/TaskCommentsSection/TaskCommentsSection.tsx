@@ -28,7 +28,8 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
 } from '@mui/icons-material';
-import { CommentContent } from '../CommentPanel/CommentContent';
+import { commentPlainText } from '@notecove/shared/comments';
+import { RichCommentContent } from '../CommentPanel/RichCommentContent';
 import { ReactionPicker } from '../CommentPanel/ReactionPicker';
 import { ReactionDisplay } from '../CommentPanel/ReactionDisplay';
 import { CommentTextField } from '../CommentPanel/CommentTextField';
@@ -411,9 +412,10 @@ function CommentThread({
         ) : (
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
             <Box sx={{ flex: 1 }}>
-              {thread.content ? (
-                <CommentContent
+              {commentPlainText(thread) ? (
+                <RichCommentContent
                   content={thread.content}
+                  contentJson={thread.contentJson}
                   {...(onOpenNote && { onOpenNote })}
                   {...(onOpenTask && { onOpenTask })}
                 />
@@ -425,9 +427,11 @@ function CommentThread({
             </Box>
             {isOwner && (
               <Box sx={{ display: 'flex', gap: 0.5, opacity: 0.6, '&:hover': { opacity: 1 } }}>
-                <IconButton size="small" onClick={onStartEdit} title="Edit">
-                  <EditIcon sx={{ fontSize: 14 }} />
-                </IconButton>
+                {!thread.contentJson && (
+                  <IconButton size="small" onClick={onStartEdit} title="Edit">
+                    <EditIcon sx={{ fontSize: 14 }} />
+                  </IconButton>
+                )}
                 <IconButton size="small" onClick={onDelete} title="Delete" color="error">
                   <DeleteIcon sx={{ fontSize: 14 }} />
                 </IconButton>
@@ -493,8 +497,9 @@ function CommentThread({
                     {formatDate(reply.created)}
                   </Typography>
                   <Box sx={{ mt: 0.5 }}>
-                    <CommentContent
+                    <RichCommentContent
                       content={reply.content}
+                      contentJson={reply.contentJson}
                       {...(onOpenNote && { onOpenNote })}
                       {...(onOpenTask && { onOpenTask })}
                     />

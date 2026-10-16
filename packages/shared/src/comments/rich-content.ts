@@ -156,3 +156,23 @@ export function commentContentJsonFromInput(
   }
   return JSON.stringify(sanitizeCommentDoc(parsed as JSONContent));
 }
+
+/**
+ * `imageId`s of the notecoveImage nodes in a comment doc. Comment images live in
+ * the parent note/task attachment store, so reference scans (garbage collection)
+ * must count these.
+ */
+export function commentImageIds(contentJson: string | null | undefined): string[] {
+  const doc = parseDoc(contentJson);
+  if (!doc) return [];
+  const ids: string[] = [];
+  const walk = (node: JSONContent): void => {
+    if (node.type === 'notecoveImage') {
+      const id = node.attrs?.['imageId'];
+      if (typeof id === 'string' && id) ids.push(id);
+    }
+    for (const child of node.content ?? []) walk(child);
+  };
+  walk(doc);
+  return ids;
+}

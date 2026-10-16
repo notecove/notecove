@@ -365,6 +365,73 @@ describe('ImageCleanupManager', () => {
     });
   });
 
+  describe('comment image references', () => {
+    const richDoc = (imageId: string): string =>
+      JSON.stringify({
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'see' }] },
+          { type: 'notecoveImage', attrs: { imageId, sdId: '1' } },
+        ],
+      });
+
+    it('counts images referenced only from comment threads and replies', async () => {
+      const sdPath = path.join(tempDir, 'sd-comments');
+      fs.mkdirSync(path.join(sdPath, 'notes', 'note-c'), { recursive: true });
+      fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
+
+      const noteDoc = new NoteDoc('note-c');
+      const threadId = noteDoc.addCommentThread({
+        noteId: 'note-c',
+        anchorStart: new Uint8Array([1]),
+        anchorEnd: new Uint8Array([2]),
+        originalText: 'x',
+        authorId: 'a',
+        authorName: 'A',
+        authorHandle: '@a',
+        content: '',
+        contentJson: richDoc('img-in-thread'),
+        created: 1,
+        modified: 1,
+        resolved: false,
+      });
+      noteDoc.addReply(threadId, {
+        threadId,
+        authorId: 'a',
+        authorName: 'A',
+        authorHandle: '@a',
+        content: '',
+        contentJson: richDoc('img-in-reply'),
+        created: 2,
+        modified: 2,
+      });
+      fs.writeFileSync(
+        path.join(sdPath, 'notes', 'note-c', 'snapshot.yjs'),
+        Buffer.from(noteDoc.encodeStateAsUpdate())
+      );
+
+      const oldDate = Date.now() - 100 * 24 * 60 * 60 * 1000;
+      mockAdapter.all.mockImplementation((sql: string) => {
+        if (sql.includes('sqlite_master')) return [{ name: 'images' }];
+        if (sql.includes('storage_dirs')) return [{ id: '1', name: 'Test SD', path: sdPath }];
+        if (sql.includes('FROM notes')) return [{ id: 'note-c' }];
+        if (sql.includes('FROM images')) {
+          return ['img-in-thread', 'img-in-reply', 'img-orphan'].map((id) => ({
+            id,
+            sd_id: '1',
+            filename: `${id}.png`,
+            created: oldDate,
+          }));
+        }
+        return [];
+      });
+
+      const unreferenced = await manager.detectUnreferencedImages('1');
+
+      expect(unreferenced.map((u) => u.imageId)).toEqual(['img-orphan']);
+    });
+  });
+
   describe('SQL query correctness', () => {
     it('should query notes table using "id" column (not "note_id")', async () => {
       const sdPath = path.join(tempDir, 'sd-sql-test');
