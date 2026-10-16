@@ -176,11 +176,16 @@ export const projectApi = {
   },
 
   onUpdated: (
-    callback: (data: { project: ProjectCache; sdId: EntityId; updates: UpdateProjectInput }) => void
+    // CLI-server and remote-sync broadcasts omit project/updates
+    callback: (data: {
+      project?: ProjectCache;
+      sdId: EntityId;
+      updates?: UpdateProjectInput;
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { project: ProjectCache; sdId: EntityId; updates: UpdateProjectInput }
+      data: { project?: ProjectCache; sdId: EntityId; updates?: UpdateProjectInput }
     ): void => {
       callback(data);
     };

@@ -1416,8 +1416,16 @@ export function useProjectStates(projectId: string | null) {
       }
     });
 
+    // CLI-server and remote-sync changes arrive as project.modified, not the specific events
+    const cleanupModified = window.electronAPI.project.onUpdated((data) => {
+      if ((!data.project || data.project.id === projectId) && isActive) {
+        void loadStates();
+      }
+    });
+
     return () => {
       isActive = false;
+      cleanupModified();
       cleanupStateAdded();
       cleanupStateUpdated();
       cleanupStateRemoved();
@@ -1524,8 +1532,16 @@ export function useProjectTypes(projectId: string | null) {
       }
     });
 
+    // CLI-server and remote-sync changes arrive as project.modified, not the specific events
+    const cleanupModified = window.electronAPI.project.onUpdated((data) => {
+      if ((!data.project || data.project.id === projectId) && isActive) {
+        void loadTypes();
+      }
+    });
+
     return () => {
       isActive = false;
+      cleanupModified();
       cleanupTypeAdded();
       cleanupTypeUpdated();
       cleanupTypeRemoved();
@@ -1842,9 +1858,9 @@ export function useProjectFieldVisibility(projectId: string | null) {
       }
     });
 
-    // Remote CRDT reload (another instance changed a field)
+    // CLI-server change or remote CRDT reload; sync events carry no project object
     const cleanupRemote = window.electronAPI.project.onUpdated((data) => {
-      if (data.project.id === projectId && isActive) {
+      if ((!data.project || data.project.id === projectId) && isActive) {
         void loadVisibility();
       }
     });

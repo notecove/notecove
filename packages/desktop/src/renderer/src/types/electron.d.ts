@@ -1723,10 +1723,11 @@ declare global {
           callback: (data: { project: ProjectCache; sdId: string }) => void
         ) => () => void;
         onUpdated: (
+          // CLI-server and remote-sync broadcasts omit project/updates
           callback: (data: {
-            project: ProjectCache;
+            project?: ProjectCache;
             sdId: string;
-            updates: {
+            updates?: {
               name?: string;
               description?: string | null;
               defaultFolderId?: string | null;

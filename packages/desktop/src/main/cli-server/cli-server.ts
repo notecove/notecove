@@ -4309,7 +4309,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         { type: 'project', id: project.id },
         { sdId: project.sdId, projectId: project.id }
       );
-      broadcastToAll('project.modified', { projectId: project.id, sdId: project.sdId });
+      // The renderer's project hooks (states, types, field visibility) need the project object
+      const updatedProject = (await projectRepo.getProject(project.id)) ?? project;
+      broadcastToAll('project.modified', {
+        project: updatedProject,
+        sdId: project.sdId,
+      });
 
       reply.send({ success: true });
     } catch (error: unknown) {

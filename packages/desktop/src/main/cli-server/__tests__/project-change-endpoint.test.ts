@@ -89,6 +89,35 @@ describe('PATCH /cli/projects/:slugPrefix — project change', () => {
     jest.clearAllMocks();
   });
 
+  describe('renderer broadcast (GH #46)', () => {
+    it.each([
+      ['addState', { state: { id: 's1', name: 'Review', color: '#8B5CF6', isTerminal: false } }],
+      ['addType', { type: { id: 't1', name: 'Bug' } }],
+      ['removeState', { stateId: 's1' }],
+      ['removeType', { typeId: 't1' }],
+    ])('%s broadcasts project.modified with the project object', async (operation, extra) => {
+      const project = makeProject('proj-1', 'TEST');
+      const { ctx } = buildMockContext([project]);
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'PATCH',
+        url: '/cli/projects/TEST',
+        headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+        body: JSON.stringify({ operation, ...extra }),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(ctx.broadcastToAll).toHaveBeenCalledWith(
+        'project.modified',
+        expect.objectContaining({
+          project: expect.objectContaining({ id: 'proj-1' }),
+          sdId: 'sd-1',
+        })
+      );
+    });
+  });
+
   describe('addState operation', () => {
     it('adds a new state to a project via CRDT', async () => {
       const project = makeProject('proj-1', 'TEST');
