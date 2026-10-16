@@ -296,7 +296,12 @@ export function TaskDetailPanel({
 
             {/* Comments section */}
             {fieldVisibility.discussion && (
-              <TaskCommentsSection taskId={taskId} onCommentCountChange={setCommentCount} />
+              <TaskCommentsSection
+                taskId={taskId}
+                onCommentCountChange={setCommentCount}
+                {...(onNavigateToNote && { onOpenNote: onNavigateToNote })}
+                {...(onTaskClick && { onOpenTask: onTaskClick })}
+              />
             )}
           </Box>
 

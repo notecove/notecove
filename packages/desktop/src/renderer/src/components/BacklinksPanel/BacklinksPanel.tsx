@@ -27,6 +27,7 @@ import {
   AutoAwesome as SimilarIcon,
 } from '@mui/icons-material';
 import type { BacklinkListItem } from '../../types/electron';
+import { useLinkOpenMenu, type LinkTarget } from '../LinkContextMenu';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
 import { getFolderPathForNote } from '@notecove/shared';
 
@@ -118,6 +119,36 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
     };
   }, [loadSimilarNotes]);
 
+  // Right-click on a row: Open / Open in new tab / Open in new window
+  const {
+    onContextMenu: onLinkContextMenu,
+    onKeyDown: onLinkKeyDown,
+    menu: linkMenu,
+  } = useLinkOpenMenu({
+    onOpen: (target) => {
+      if (target.kind === 'task') onTaskClick(target.id);
+      else onNavigateToNote(target.id);
+    },
+  });
+  // Rows are focusable: Enter/Space activates, ContextMenu key / Shift+F10 opens the menu
+  const rowKeyProps = (target: LinkTarget, activate: () => void) => ({
+    role: 'button',
+    tabIndex: 0,
+    'aria-haspopup': 'menu' as const,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        activate();
+        return;
+      }
+      onLinkKeyDown(e, target);
+    },
+  });
+  const rowTarget = (id: string, isTask: boolean): LinkTarget => ({
+    kind: isTask ? 'task' : 'note',
+    id,
+  });
+
   const handleItemClick = (item: BacklinkListItem) => {
     if (item.task) {
       onTaskClick(item.id);
@@ -196,6 +227,12 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                 <Box
                   key={item.id}
                   onClick={() => handleItemClick(item)}
+                  {...rowKeyProps(rowTarget(item.id, !!item.task), () => {
+                    handleItemClick(item);
+                  })}
+                  onContextMenu={(e) => {
+                    onLinkContextMenu(e, rowTarget(item.id, !!item.task));
+                  }}
                   sx={{
                     p: 1.5,
                     mb: 0.5,
@@ -323,6 +360,13 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
                           onClick={() =>
                             item.task ? onTaskClick(item.noteId) : onNavigateToNote(item.noteId)
                           }
+                          onContextMenu={(e) => {
+                            onLinkContextMenu(e, rowTarget(item.noteId, !!item.task));
+                          }}
+                          {...rowKeyProps(rowTarget(item.noteId, !!item.task), () => {
+                            if (item.task) onTaskClick(item.noteId);
+                            else onNavigateToNote(item.noteId);
+                          })}
                           sx={{
                             p: 1.5,
                             mb: 0.5,
@@ -397,6 +441,7 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
           );
         })()}
       </Box>
+      {linkMenu}
     </Box>
   );
 };

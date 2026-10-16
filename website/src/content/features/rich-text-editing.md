@@ -275,6 +275,8 @@ Links in the editor are rendered as compact, interactive chips:
 
 These chips display as styled, clickable elements rather than plain underlined text, providing visual distinction and quick access.
 
+Right-click a note or task link (in the editor, the backlinks panel, task relationships, or a comment) to **Open** it, **Open in new tab** (macOS), or **Open in new window**.
+
 ## Outline TOC Panel
 
 NoteCove includes an auto-generated table of contents panel that shows document headings in a collapsible sidebar:

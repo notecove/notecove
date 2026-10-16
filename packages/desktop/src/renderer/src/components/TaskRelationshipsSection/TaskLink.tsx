@@ -9,6 +9,7 @@ import { Box, Typography, Chip, IconButton, Tooltip } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { EmojiText } from '../EmojiText/EmojiText';
 import type { TaskCache } from '../../types/electron';
+import { useLinkOpenMenu, type LinkTarget } from '../LinkContextMenu';
 
 interface TaskLinkProps {
   /** The task to display */
@@ -23,93 +24,102 @@ interface TaskLinkProps {
 
 export function TaskLink({ task, onClick, onRemove, showCompletionStatus = true }: TaskLinkProps) {
   const slug = task.slug;
+  const target: LinkTarget = { kind: 'task', id: task.id };
+  const {
+    onContextMenu,
+    onKeyDown: onMenuKeyDown,
+    menu,
+  } = useLinkOpenMenu(onClick ? { onOpen: onClick } : {});
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1,
-        p: 0.5,
-        borderRadius: 1,
-        '&:hover': {
-          bgcolor: onClick ? 'action.hover' : undefined,
-        },
-        cursor: onClick ? 'pointer' : 'default',
-      }}
-      onClick={onClick}
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={
-        onClick
-          ? (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onClick();
-              }
-            }
-          : undefined
-      }
-    >
-      {/* State indicator dot */}
+    <>
       <Box
         sx={{
-          width: 8,
-          height: 8,
-          borderRadius: '50%',
-          bgcolor: task.stateColor,
-          flexShrink: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          p: 0.5,
+          borderRadius: 1,
+          '&:hover': {
+            bgcolor: onClick ? 'action.hover' : undefined,
+          },
+          cursor: onClick ? 'pointer' : 'default',
         }}
-      />
-
-      {/* Slug */}
-      <Typography
-        variant="caption"
-        sx={{
-          fontFamily: 'monospace',
-          color: 'text.secondary',
-          flexShrink: 0,
+        onClick={onClick}
+        role={onClick ? 'button' : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        onContextMenu={(e) => {
+          onContextMenu(e, target);
         }}
-      >
-        {slug.short}
-      </Typography>
-
-      {/* Title */}
-      <Typography
-        variant="body2"
-        sx={{
-          flex: 1,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          textDecoration: showCompletionStatus && task.isTerminal ? 'line-through' : 'none',
-          color: showCompletionStatus && task.isTerminal ? 'text.disabled' : 'text.primary',
+        onKeyDown={(e) => {
+          onMenuKeyDown(e, target);
+          if (onClick && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            onClick();
+          }
         }}
       >
-        <EmojiText text={task.title || 'Untitled Task'} />
-      </Typography>
+        {/* State indicator dot */}
+        <Box
+          sx={{
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            bgcolor: task.stateColor,
+            flexShrink: 0,
+          }}
+        />
 
-      {/* Completed chip */}
-      {showCompletionStatus && task.isTerminal && (
-        <Chip label="Done" size="small" color="success" sx={{ height: 20 }} />
-      )}
+        {/* Slug */}
+        <Typography
+          variant="caption"
+          sx={{
+            fontFamily: 'monospace',
+            color: 'text.secondary',
+            flexShrink: 0,
+          }}
+        >
+          {slug.short}
+        </Typography>
 
-      {/* Remove button */}
-      {onRemove && (
-        <Tooltip title="Remove">
-          <IconButton
-            size="small"
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemove();
-            }}
-            aria-label="Remove task link"
-            sx={{ p: 0.25 }}
-          >
-            <CloseIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
-      )}
-    </Box>
+        {/* Title */}
+        <Typography
+          variant="body2"
+          sx={{
+            flex: 1,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            textDecoration: showCompletionStatus && task.isTerminal ? 'line-through' : 'none',
+            color: showCompletionStatus && task.isTerminal ? 'text.disabled' : 'text.primary',
+          }}
+        >
+          <EmojiText text={task.title || 'Untitled Task'} />
+        </Typography>
+
+        {/* Completed chip */}
+        {showCompletionStatus && task.isTerminal && (
+          <Chip label="Done" size="small" color="success" sx={{ height: 20 }} />
+        )}
+
+        {/* Remove button */}
+        {onRemove && (
+          <Tooltip title="Remove">
+            <IconButton
+              size="small"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemove();
+              }}
+              aria-label="Remove task link"
+              sx={{ p: 0.25 }}
+            >
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+      </Box>
+      {menu}
+    </>
   );
 }

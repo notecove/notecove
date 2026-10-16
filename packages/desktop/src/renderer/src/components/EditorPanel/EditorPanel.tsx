@@ -594,6 +594,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   onThreadSelect={(threadId) => {
                     setSelectedThreadId(threadId);
                   }}
+                  {...(onNavigateToNote && { onOpenNote: onNavigateToNote })}
+                  {...(onTaskClick && { onOpenTask: onTaskClick })}
                 />
               )}
               {showBacklinksPanel && (

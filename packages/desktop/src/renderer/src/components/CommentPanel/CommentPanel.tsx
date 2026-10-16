@@ -58,6 +58,9 @@ interface CommentPanelProps {
   onAddComment?: (selection: { from: number; to: number; text: string }) => void;
   selectedThreadId?: string | null;
   onThreadSelect?: (threadId: string | null) => void;
+  /** Navigate from a note/task chip in a comment (enables "Open" in its context menu) */
+  onOpenNote?: (noteId: string, headingId?: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }
 
 interface ThreadWithDetails extends CommentThread {
@@ -81,6 +84,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   onClose,
   selectedThreadId,
   onThreadSelect,
+  onOpenNote,
+  onOpenTask,
 }) => {
   const [threads, setThreads] = useState<ThreadWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
@@ -760,7 +765,11 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                       <Box sx={{ flex: 1 }}>
                         {thread.content ? (
-                          <CommentContent content={thread.content} />
+                          <CommentContent
+                            content={thread.content}
+                            {...(onOpenNote && { onOpenNote })}
+                            {...(onOpenTask && { onOpenTask })}
+                          />
                         ) : (
                           <Typography variant="body2">
                             <em style={{ opacity: 0.6 }}>No comment text</em>
@@ -859,7 +868,11 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                               {formatDate(reply.created)}
                             </Typography>
                             <Box sx={{ mt: 0.5 }}>
-                              <CommentContent content={reply.content} />
+                              <CommentContent
+                                content={reply.content}
+                                {...(onOpenNote && { onOpenNote })}
+                                {...(onOpenTask && { onOpenTask })}
+                              />
                             </Box>
                           </Box>
                         ))}

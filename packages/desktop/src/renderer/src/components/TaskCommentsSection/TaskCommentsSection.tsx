@@ -39,9 +39,17 @@ import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
 interface TaskCommentsSectionProps {
   taskId: string;
   onCommentCountChange?: (count: number) => void;
+  /** Navigate from a note/task chip in a comment (enables "Open" in its context menu) */
+  onOpenNote?: (noteId: string, headingId?: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }
 
-export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommentsSectionProps) {
+export function TaskCommentsSection({
+  taskId,
+  onCommentCountChange,
+  onOpenNote,
+  onOpenTask,
+}: TaskCommentsSectionProps) {
   const {
     threads,
     loading,
@@ -210,6 +218,8 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
         visibleThreads.map((thread) => (
           <CommentThread
             key={thread.id}
+            onOpenNote={onOpenNote}
+            onOpenTask={onOpenTask}
             taskId={taskId}
             thread={thread}
             userProfile={userProfile}
@@ -299,6 +309,8 @@ interface CommentThreadProps {
   onCancelEdit: () => void;
   onSaveEdit: () => void;
   onDelete: () => void;
+  onOpenNote?: ((noteId: string, headingId?: string) => void) | undefined;
+  onOpenTask?: ((taskId: string) => void) | undefined;
 }
 
 function CommentThread({
@@ -321,6 +333,8 @@ function CommentThread({
   onCancelEdit,
   onSaveEdit,
   onDelete,
+  onOpenNote,
+  onOpenTask,
 }: CommentThreadProps) {
   const isOwner = userProfile && thread.authorId === userProfile.profileId;
 
@@ -398,7 +412,11 @@ function CommentThread({
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
             <Box sx={{ flex: 1 }}>
               {thread.content ? (
-                <CommentContent content={thread.content} />
+                <CommentContent
+                  content={thread.content}
+                  {...(onOpenNote && { onOpenNote })}
+                  {...(onOpenTask && { onOpenTask })}
+                />
               ) : (
                 <Typography variant="body2" sx={{ opacity: 0.6, fontStyle: 'italic' }}>
                   No comment text
@@ -475,7 +493,11 @@ function CommentThread({
                     {formatDate(reply.created)}
                   </Typography>
                   <Box sx={{ mt: 0.5 }}>
-                    <CommentContent content={reply.content} />
+                    <CommentContent
+                      content={reply.content}
+                      {...(onOpenNote && { onOpenNote })}
+                      {...(onOpenTask && { onOpenTask })}
+                    />
                   </Box>
                 </Box>
               ))}

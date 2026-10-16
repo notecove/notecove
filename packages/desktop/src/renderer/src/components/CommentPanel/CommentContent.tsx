@@ -12,6 +12,7 @@
 import React from 'react';
 import { Typography, Box } from '@mui/material';
 import { getEmojiRegistry, handleEmojiImageError } from '@notecove/shared';
+import { useLinkOpenMenu, type LinkTarget } from '../LinkContextMenu';
 
 // ── Token patterns ────────────────────────────────────────────────────────────
 //
@@ -34,6 +35,10 @@ const EMOJI_FONT_FAMILY =
 interface CommentContentProps {
   /** The comment content text */
   content: string;
+  /** Navigate to a note (enables "Open" in a note chip's context menu) */
+  onOpenNote?: (noteId: string, headingId?: string) => void;
+  /** Navigate to a task (enables "Open" in a task chip's context menu) */
+  onOpenTask?: (taskId: string) => void;
   /** Optional variant for typography */
   variant?: 'body1' | 'body2' | 'caption';
 }
@@ -56,10 +61,31 @@ function extractLinkTitle(raw: string): string {
   return raw.slice(pipeIdx + 1, raw.length - 2); // strip trailing ]]
 }
 
+/** Props that make a chip open the link menu (right-click, ContextMenu key, Enter/Space). */
+interface ChipMenuHandlers {
+  onContextMenu: (e: React.MouseEvent, target: LinkTarget) => void;
+  onKeyDown: (e: React.KeyboardEvent, target: LinkTarget) => void;
+}
+
+function chipMenuProps(handlers: ChipMenuHandlers, target: LinkTarget, title: string) {
+  return {
+    role: 'button',
+    tabIndex: 0,
+    'aria-haspopup': 'menu' as const,
+    'aria-label': `${target.kind === 'task' ? 'Task' : 'Note'} link: ${title}`,
+    onContextMenu: (e: React.MouseEvent) => {
+      handlers.onContextMenu(e, target);
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      handlers.onKeyDown(e, target);
+    },
+  };
+}
+
 /**
  * Tokenise comment text into React nodes covering all rich content types.
  */
-function parseCommentContent(content: string): React.ReactNode[] {
+function parseCommentContent(content: string, menu: ChipMenuHandlers): React.ReactNode[] {
   if (!content) return [];
 
   const registry = getEmojiRegistry();
@@ -82,10 +108,12 @@ function parseCommentContent(content: string): React.ReactNode[] {
     if (taskLink) {
       // ── Task link chip ──────────────────────────────────────────────────────
       const title = extractLinkTitle(fullMatch);
+      const taskId = fullMatch.slice(4, fullMatch.indexOf('|'));
       parts.push(
         <Box
           key={key}
           component="span"
+          {...chipMenuProps(menu, { kind: 'task', id: taskId }, title)}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -108,10 +136,16 @@ function parseCommentContent(content: string): React.ReactNode[] {
     } else if (noteLink) {
       // ── Note link chip ──────────────────────────────────────────────────────
       const title = extractLinkTitle(fullMatch);
+      const [noteId = '', headingId] = fullMatch.slice(2, fullMatch.indexOf('|')).split('#');
       parts.push(
         <Box
           key={key}
           component="span"
+          {...chipMenuProps(
+            menu,
+            headingId ? { kind: 'note', id: noteId, headingId } : { kind: 'note', id: noteId },
+            title
+          )}
           sx={{
             display: 'inline',
             color: 'secondary.main',
@@ -240,8 +274,22 @@ function parseCommentContent(content: string): React.ReactNode[] {
 /**
  * CommentContent — Renders comment text with rich inline content
  */
-export const CommentContent: React.FC<CommentContentProps> = ({ content, variant = 'body2' }) => {
-  const parts = parseCommentContent(content);
+export const CommentContent: React.FC<CommentContentProps> = ({
+  content,
+  onOpenNote,
+  onOpenTask,
+  variant = 'body2',
+}) => {
+  const { onContextMenu, onKeyDown, menu } = useLinkOpenMenu({
+    openOnActivate: true,
+    // Open is only offered for a kind the parent can navigate to
+    canOpen: (target) => (target.kind === 'task' ? !!onOpenTask : !!onOpenNote),
+    onOpen: (target) => {
+      if (target.kind === 'task') onOpenTask?.(target.id);
+      else onOpenNote?.(target.id, target.headingId);
+    },
+  });
+  const parts = parseCommentContent(content, { onContextMenu, onKeyDown });
 
   if (parts.length === 1 && typeof parts[0] === 'string') {
     return (
@@ -254,6 +302,7 @@ export const CommentContent: React.FC<CommentContentProps> = ({ content, variant
   return (
     <Typography variant={variant} component="div" sx={{ whiteSpace: 'pre-wrap' }}>
       {parts}
+      {menu}
     </Typography>
   );
 };

@@ -266,3 +266,67 @@ describe('CommentContent', () => {
     expect(screen.getByRole('link')).toBeInTheDocument();
   });
 });
+
+describe('CommentContent link context menu (GH #43)', () => {
+  const windowApi = {
+    openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+    openTaskInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+    openNoteInNewTab: jest.fn().mockResolvedValue({ success: true }),
+    openTaskInNewTab: jest.fn().mockResolvedValue({ success: true }),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (window as unknown as { electronAPI: unknown }).electronAPI = {
+      ...(window as unknown as { electronAPI: object }).electronAPI,
+      window: windowApi,
+    };
+  });
+
+  it('offers Open for a note chip when onOpenNote is given, with the heading', () => {
+    const onOpenNote = jest.fn();
+    render(
+      <CommentContent
+        content="[[abcdefghijklmnopqrstuvwxyz#h_abcd1234|My Note#Section]]"
+        onOpenNote={onOpenNote}
+      />
+    );
+    fireEvent.contextMenu(screen.getByText('My Note#Section'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
+    expect(onOpenNote).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz', 'h_abcd1234');
+  });
+
+  it('offers Open for a task chip when onOpenTask is given', () => {
+    const onOpenTask = jest.fn();
+    render(
+      <CommentContent content="[[T:abcdefghijklmnopqrstuvwxyz|Fix it]]" onOpenTask={onOpenTask} />
+    );
+    fireEvent.contextMenu(screen.getByText('Fix it'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
+    expect(onOpenTask).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz');
+  });
+
+  it('always offers new window, but not Open without a handler', () => {
+    render(<CommentContent content="[[abcdefghijklmnopqrstuvwxyz|My Note]]" />);
+    fireEvent.contextMenu(screen.getByText('My Note'));
+    expect(screen.queryByRole('menuitem', { name: 'Open' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
+    expect(windowApi.openNoteInNewWindow).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz');
+  });
+
+  it('opens a task in a new window from a task chip', () => {
+    render(<CommentContent content="[[T:abcdefghijklmnopqrstuvwxyz|Fix it]]" />);
+    fireEvent.contextMenu(screen.getByText('Fix it'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
+    expect(windowApi.openTaskInNewWindow).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz');
+  });
+
+  it('makes chips keyboard-reachable and opens the menu with Shift+F10', () => {
+    render(<CommentContent content="[[abcdefghijklmnopqrstuvwxyz|My Note]]" />);
+    const chip = screen.getByText('My Note');
+    expect(chip).toHaveAttribute('tabindex', '0');
+    expect(chip).toHaveAttribute('aria-haspopup', 'menu');
+    fireEvent.keyDown(chip, { key: 'F10', shiftKey: true });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+});

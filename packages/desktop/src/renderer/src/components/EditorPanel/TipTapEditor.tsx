@@ -69,6 +69,7 @@ import {
 } from './useChipHoverPreview';
 import { useScrollToCommentMark } from './useScrollToCommentMark';
 import { useTaskLinkPreview } from './useTaskLinkPreview';
+import { linkOpenMenuItems, type LinkTarget } from '../LinkContextMenu';
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
 import { applyLinkToSelectionFromView, isUrl } from './utils/pasteUrlOverSelection';
 import { ImageLightbox } from './ImageLightbox';
@@ -1200,6 +1201,14 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   // Handle task link previews (show preview card on click)
   useTaskLinkPreview({ onOpenTask: onTaskClick });
 
+  // "Open" for a right-clicked link; undefined (item hidden) when the parent has no handler
+  const getLinkOpenHandler = (target: LinkTarget): ((target: LinkTarget) => void) | undefined => {
+    if (target.kind === 'task') {
+      return onTaskClick ? (t) => onTaskClick(t.id) : undefined;
+    }
+    return onNavigateToNote ? (t) => onNavigateToNote(t.id, t.headingId) : undefined;
+  };
+
   // Keep spellcheck attribute in sync with setting (initial set is via editorProps.attributes)
   useEffect(() => {
     if (!editor) return;
@@ -2141,6 +2150,15 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           anchorReference="anchorPosition"
           anchorPosition={{ top: contextMenu.y, left: contextMenu.x }}
         >
+          {/* Open options — shown when right-clicking a note or task link */}
+          {contextMenu.linkTarget && [
+            ...linkOpenMenuItems({
+              target: contextMenu.linkTarget,
+              onOpen: getLinkOpenHandler(contextMenu.linkTarget),
+              onDone: handleContextMenuClose,
+            }),
+            <Divider key="link-divider" />,
+          ]}
           {/* Spell suggestions — shown above clipboard items when right-clicking a misspelled word */}
           {spellSuggestions && [
             ...(spellSuggestions.suggestions.length > 0

@@ -11,6 +11,7 @@ import type { Editor } from '@tiptap/react';
 import { sanitizeClipboardHtml } from '../../utils/clipboard-sanitizer';
 import { isUrl } from './utils/pasteUrlOverSelection';
 import { serializeRangeForClipboard } from './contextMenuClipboard';
+import type { LinkTarget } from '../LinkContextMenu';
 
 /**
  * Context menu state - includes position and selection bounds
@@ -21,6 +22,8 @@ interface ContextMenuState {
   y: number;
   from: number;
   to: number;
+  /** Note/task link under the pointer (or at the cursor for keyboard-opened menus) */
+  linkTarget: LinkTarget | null;
 }
 
 /**
@@ -113,6 +116,23 @@ export function getWordAtPos(
 }
 
 /**
+ * The note/task link an element is (or is inside), if any.
+ * Near-miss widgets are not links.
+ */
+export function getLinkTargetFromElement(element: Element | null): LinkTarget | null {
+  const link = element?.closest('.inter-note-link, .task-link');
+  if (!link) return null;
+  if (link.classList.contains('task-link')) {
+    const id = link.getAttribute('data-task-id');
+    return id ? { kind: 'task', id } : null;
+  }
+  const id = link.getAttribute('data-note-id');
+  if (!id) return null;
+  const headingId = link.getAttribute('data-heading-id');
+  return headingId ? { kind: 'note', id, headingId } : { kind: 'note', id };
+}
+
+/**
  * Write content to clipboard with both HTML and plain text formats
  */
 async function writeToClipboard(html: string, plainText: string): Promise<void> {
@@ -169,7 +189,15 @@ export function useEditorContextMenu(editor: Editor | null): UseEditorContextMen
       e.preventDefault();
       // Capture selection bounds - needed because editor loses focus when menu opens
       const { from, to } = editor?.state.selection ?? { from: 0, to: 0 };
-      setContextMenu({ x: e.clientX, y: e.clientY, from, to });
+
+      // Link under the pointer. Keyboard-opened menus (ContextMenu key, Shift+F10) report
+      // detail 0 and target the editor itself, so use the link at the cursor instead.
+      let linkTarget = getLinkTargetFromElement(e.target instanceof Element ? e.target : null);
+      if (!linkTarget && e.detail === 0 && editor && from === to) {
+        const { node } = editor.view.domAtPos(from);
+        linkTarget = getLinkTargetFromElement(node instanceof Element ? node : node.parentElement);
+      }
+      setContextMenu({ x: e.clientX, y: e.clientY, from, to, linkTarget });
 
       // Check for misspelled word at click position (only when no text is selected)
       setSpellSuggestions(null);

@@ -394,4 +394,85 @@ describe('BacklinksPanel', () => {
       expect(screen.getByText('My Notes / Work / Projects')).toBeInTheDocument();
     });
   });
+
+  describe('link context menu (GH #43)', () => {
+    const windowApi = {
+      openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+      openTaskInNewWindow: jest.fn().mockResolvedValue({ success: true }),
+      openNoteInNewTab: jest.fn().mockResolvedValue({ success: true }),
+      openTaskInNewTab: jest.fn().mockResolvedValue({ success: true }),
+    };
+
+    beforeEach(() => {
+      (window as any).electronAPI = { ...mockElectronAPI, window: windowApi };
+    });
+
+    it('right-clicking a note backlink offers Open and Open in new window', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([noteBacklink]);
+      const onNavigateToNote = jest.fn();
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={onNavigateToNote}
+          onTaskClick={jest.fn()}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.getByText('My First Note')).toBeInTheDocument();
+      });
+
+      fireEvent.contextMenu(screen.getByText('My First Note'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
+      expect(onNavigateToNote).toHaveBeenCalledWith('note-1');
+
+      fireEvent.contextMenu(screen.getByText('My First Note'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
+      expect(windowApi.openNoteInNewWindow).toHaveBeenCalledWith('note-1');
+    });
+
+    it('backlink rows are keyboard reachable and open the menu with Shift+F10', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([noteBacklink]);
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.getByText('My First Note')).toBeInTheDocument();
+      });
+      const row = screen.getByText('My First Note').closest('[tabindex="0"]') as HTMLElement;
+      expect(row).not.toBeNull();
+      expect(row).toHaveAttribute('aria-haspopup', 'menu');
+      fireEvent.keyDown(row, { key: 'F10', shiftKey: true });
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+    });
+
+    it('right-clicking a task backlink opens the task', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([taskBacklink]);
+      const onTaskClick = jest.fn();
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={onTaskClick}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.getByText('Fix the login bug')).toBeInTheDocument();
+      });
+
+      fireEvent.contextMenu(screen.getByText('Fix the login bug'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
+      expect(onTaskClick).toHaveBeenCalledWith('task-note-1');
+
+      fireEvent.contextMenu(screen.getByText('Fix the login bug'));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
+      expect(windowApi.openTaskInNewWindow).toHaveBeenCalledWith('task-note-1');
+    });
+  });
 });
