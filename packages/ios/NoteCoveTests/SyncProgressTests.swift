@@ -97,4 +97,44 @@ final class SyncProgressTests: XCTestCase {
         )
         XCTAssertEqual(progress.syncedItems, 75)
     }
+
+    // MARK: - Initial sync overlay
+
+    private struct SyncFailure: Error {}
+
+    /// A failed cold-start sync must not leave the full-screen "Syncing..." overlay up forever:
+    /// it has no Continue button in that state, so the user (and VoiceOver) would be stuck.
+    @MainActor
+    func testInitialSyncOverlayDismissesWhenSyncFails() async {
+        var dismissed = 0
+        let error = await InitialSyncOverlay.run(sync: { throw SyncFailure() }, dismiss: { dismissed += 1 })
+        XCTAssertEqual(dismissed, 1)
+        XCTAssertNotNil(error, "the failure must be returned so the UI can tell the user")
+    }
+
+    @MainActor
+    func testInitialSyncOverlayDismissesWhenSyncSucceeds() async {
+        var dismissed = 0
+        let error = await InitialSyncOverlay.run(sync: { 3 }, dismiss: { dismissed += 1 })
+        XCTAssertEqual(dismissed, 1)
+        XCTAssertNil(error)
+    }
+
+    // MARK: - Continue button
+
+    func testContinueButtonAppearsAfterWaitingEvenWithoutProgress() {
+        XCTAssertFalse(SyncProgressView.showsContinue(state: .notStarted, waitedLongEnough: false))
+        XCTAssertTrue(SyncProgressView.showsContinue(state: .notStarted, waitedLongEnough: true))
+        let early = SyncProgress(totalNotes: 100, syncedNotes: 1, totalTasks: 0, syncedTasks: 0,
+                                 pendingDownloads: 0, isDownloadingFromCloud: false)
+        XCTAssertFalse(SyncProgressView.showsContinue(state: .syncing(progress: early), waitedLongEnough: false))
+        XCTAssertTrue(SyncProgressView.showsContinue(state: .syncing(progress: early), waitedLongEnough: true))
+    }
+
+    func testContinueButtonStillShowsPastTenPercentBeforeWaiting() {
+        let half = SyncProgress(totalNotes: 100, syncedNotes: 50, totalTasks: 0, syncedTasks: 0,
+                                pendingDownloads: 0, isDownloadingFromCloud: false)
+        XCTAssertTrue(SyncProgressView.showsContinue(state: .syncing(progress: half), waitedLongEnough: false))
+        XCTAssertTrue(SyncProgressView.showsContinue(state: .pendingDownloads(count: 2), waitedLongEnough: false))
+    }
 }

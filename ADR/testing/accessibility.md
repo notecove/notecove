@@ -116,5 +116,5 @@ Real VoiceOver, Switch Control and Voice Control cannot run in CI. On a physical
 - **Audit false positives:** the XCUITest audit reports dynamicType / textClipped on system navigation and toolbar items, which scale correctly in screenshots. These are suppressed with reasons in `knownIssues`.
 - **Hints and custom actions** are not readable through `XCUIElement`, so they are covered by the manual checklist rather than by tests.
 - **Editor viewport:** `user-scalable=no` stays so pinch-zoom does not fight editing; text is resized with Dynamic Type instead.
-- **Unreferenced UI:** `TagsPanelView` is not used anywhere and was not audited (`TagsSheetView`, which is used from the note list, was).
+- **Unreachable UI:** `TagsPanelView` is not used anywhere, and `TagsSheetView` is presented by `NoteListView` only when `showingTagsSheet` is true, which nothing ever sets. Neither can be reached, so neither was audited. Audit them if the tag-filter UI is wired up.
 - **Lock-screen widgets:** colours are system-rendered; manual check only.

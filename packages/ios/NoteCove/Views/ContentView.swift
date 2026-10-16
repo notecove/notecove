@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var debugTapCount = 0
     @State private var needsInitialSync = true
     @State private var showingSyncProgress = false
+    @State private var showingInitialSyncFailure = false
     @State private var pendingHeadingId: String?  // Heading to scroll to after navigation
     @State private var tagFilters: [String: TagFilterState] = [:]  // Tag filtering state
     @State private var isEditorMaximized = false  // Maximize editor state (not persisted)
@@ -90,6 +91,11 @@ struct ContentView: View {
                 Task { await processIncomingShare() }
             }
         }
+        .alert("Sync Didn't Finish", isPresented: $showingInitialSyncFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("NoteCove couldn't finish loading your notes. Notes that were already loaded are available. Restart the app to try again.")
+        }
     }
 
     private func startInitialSync() {
@@ -105,17 +111,14 @@ struct ContentView: View {
             // Database is empty - show sync progress
             NSLog("📊 [ContentView] Showing sync progress UI")
             showingSyncProgress = true
+            // NoteListView is alive behind the overlay and has been receiving GRDB updates as
+            // notes were inserted, so it is always safe to dismiss. Pending iCloud downloads
+            // sync in the background.
             Task {
-                do {
-                    let synced = try await syncService.fullSync()
-                    NSLog("✅ [ContentView] Initial sync complete: %d notes", synced)
-                    // Always auto-dismiss: NoteListView is alive behind the overlay
-                    // and has been receiving GRDB updates as notes were inserted.
-                    // Pending iCloud downloads will sync in the background.
-                    showingSyncProgress = false
-                } catch {
-                    NSLog("❌ [ContentView] Initial sync failed: %@", error.localizedDescription)
-                    print("[ContentView] Initial sync failed: \(error)")
+                if await InitialSyncOverlay.run(
+                    sync: { try await syncService.fullSync() },
+                    dismiss: { showingSyncProgress = false }) != nil {
+                    showingInitialSyncFailure = true
                 }
             }
         } else {
