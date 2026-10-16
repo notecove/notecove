@@ -41,6 +41,7 @@ import { ReactionPicker } from './ReactionPicker';
 import { ReactionDisplay } from './ReactionDisplay';
 import { CommentContent } from './CommentContent';
 import { CommentTextField } from './CommentTextField';
+import { useAutoExpandedThreads } from './useAutoExpandedThreads';
 
 /**
  * User profile for comment authorship
@@ -87,7 +88,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   const [showResolved, setShowResolved] = useState(false);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
-  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
+  const { expandedThreads, toggleExpanded } = useAutoExpandedThreads(threads);
   // Edit mode state
   const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
@@ -98,8 +99,6 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   // Saved scroll position to restore after a reload that shouldn't reset scroll
   const savedScrollRef = useRef<number | null>(null);
-  // Guard to initialize expanded state only on first load
-  const hasInitializedExpandedRef = useRef(false);
   // Tracks whether we've done at least one successful load for the current note
   const hasLoadedRef = useRef(false);
   // Current user profile for comment authorship
@@ -211,18 +210,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
 
   // Reset per-note state when the note changes
   useEffect(() => {
-    hasInitializedExpandedRef.current = false;
     hasLoadedRef.current = false;
-    setExpandedThreads(new Set());
   }, [noteId]);
-
-  // Auto-expand threads with replies on first load of each note
-  useEffect(() => {
-    if (!hasInitializedExpandedRef.current && threads.length > 0) {
-      hasInitializedExpandedRef.current = true;
-      setExpandedThreads(new Set(threads.filter((t) => t.replies.length > 0).map((t) => t.id)));
-    }
-  }, [threads]);
 
   // Listen for comment and reply updates
   useEffect(() => {
@@ -251,9 +240,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     );
 
     const unsubscribeReplyAdded = window.electronAPI.comment.onReplyAdded(
-      (eventNoteId, threadId, _replyId) => {
+      (eventNoteId, _threadId, _replyId) => {
         if (eventNoteId === noteId) {
-          setExpandedThreads((prev) => new Set([...prev, threadId]));
           void loadThreads();
         }
       }
@@ -506,18 +494,6 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     } catch (err) {
       console.error('Failed to update thread:', err);
     }
-  };
-
-  const toggleExpanded = (threadId: string) => {
-    setExpandedThreads((prev) => {
-      const next = new Set(prev);
-      if (next.has(threadId)) {
-        next.delete(threadId);
-      } else {
-        next.add(threadId);
-      }
-      return next;
-    });
   };
 
   const formatDate = (timestamp: number) => {

@@ -3,7 +3,7 @@
  * TaskCommentsSection Tests
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskCommentsSection } from '../TaskCommentsSection';
 import { setWindowElectronAPI } from '../../../__tests__/test-utils';
@@ -415,6 +415,141 @@ describe('TaskCommentsSection', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/1 reply/)).toBeInTheDocument();
+    });
+  });
+
+  describe('reply expansion', () => {
+    const thread = {
+      id: 'thread-1',
+      noteId: 'task-1',
+      anchorStart: new Uint8Array(0),
+      anchorEnd: new Uint8Array(0),
+      originalText: '',
+      authorId: 'user-2',
+      authorName: 'Other User',
+      authorHandle: '@otheruser',
+      content: 'A comment',
+      created: Date.now(),
+      modified: Date.now(),
+      resolved: false,
+    };
+    const makeReply = (id: string, content: string) => ({
+      id,
+      threadId: 'thread-1',
+      authorId: 'user-2',
+      authorName: 'Replier',
+      authorHandle: '@replier',
+      content,
+      created: Date.now(),
+      modified: Date.now(),
+    });
+
+    /** Handler registered for onReplyAdded by the hook (the renderer-side event) */
+    const fireReplyAdded = async () => {
+      const calls = mockOnReplyAdded.mock.calls as unknown as [(...args: unknown[]) => void][];
+      const handler = calls[calls.length - 1]?.[0];
+      expect(handler).toBeDefined();
+      await act(async () => {
+        handler?.('task-1', 'thread-1', 'reply-2');
+        await Promise.resolve();
+      });
+    };
+
+    it('shows replies expanded when a task with replies is opened', async () => {
+      mockGetThreads.mockResolvedValue([thread]);
+      mockGetReplies.mockResolvedValue([makeReply('reply-1', 'Existing reply')]);
+
+      render(<TaskCommentsSection taskId="task-1" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Existing reply')).toBeVisible();
+      });
+    });
+
+    it('shows the reply right after the user submits it', async () => {
+      mockGetThreads.mockResolvedValue([thread]);
+      mockGetReplies.mockResolvedValue([]);
+
+      render(<TaskCommentsSection taskId="task-1" />);
+      fireEvent.click(await screen.findByRole('button', { name: /^Reply$/ }));
+
+      // Once the reply is saved the reload returns it
+      mockGetReplies.mockResolvedValue([makeReply('reply-1', 'Saved reply text')]);
+      fireEvent.change(await screen.findByPlaceholderText(/Write a reply/), {
+        target: { value: 'My new reply' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Reply$/ }));
+
+      await waitFor(() => {
+        expect(mockAddReply).toHaveBeenCalled();
+        expect(screen.getByText('Saved reply text')).toBeVisible();
+      });
+    });
+
+    it('re-expands a manually collapsed thread when a reply arrives', async () => {
+      mockGetThreads.mockResolvedValue([thread]);
+      mockGetReplies.mockResolvedValue([makeReply('reply-1', 'Existing reply')]);
+
+      render(<TaskCommentsSection taskId="task-1" />);
+      fireEvent.click(await screen.findByText(/1 reply/));
+      await waitFor(() => {
+        expect(screen.getByText('Existing reply')).not.toBeVisible();
+      });
+
+      mockGetReplies.mockResolvedValue([
+        makeReply('reply-1', 'Existing reply'),
+        makeReply('reply-2', 'Remote reply'),
+      ]);
+      await fireReplyAdded();
+
+      await waitFor(() => {
+        expect(screen.getByText('Remote reply')).toBeVisible();
+      });
+    });
+
+    it('keeps a manually collapsed thread collapsed when the reply count is unchanged', async () => {
+      mockGetThreads.mockResolvedValue([thread]);
+      mockGetReplies.mockResolvedValue([makeReply('reply-1', 'Existing reply')]);
+
+      render(<TaskCommentsSection taskId="task-1" />);
+      fireEvent.click(await screen.findByText(/1 reply/));
+      await waitFor(() => {
+        expect(screen.getByText('Existing reply')).not.toBeVisible();
+      });
+
+      // Unrelated reload (e.g. a reaction event) with the same replies
+      const calls = mockOnReactionAdded.mock.calls as unknown as [(...args: unknown[]) => void][];
+      await act(async () => {
+        calls[calls.length - 1]?.[0]('task-1');
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(mockGetThreads.mock.calls.length).toBeGreaterThan(1);
+      });
+
+      expect(screen.getByText('Existing reply')).not.toBeVisible();
+    });
+
+    it('does not touch an in-progress reply draft when a reply arrives', async () => {
+      mockGetThreads.mockResolvedValue([thread]);
+      mockGetReplies.mockResolvedValue([makeReply('reply-1', 'Existing reply')]);
+
+      render(<TaskCommentsSection taskId="task-1" />);
+      fireEvent.click(await screen.findByRole('button', { name: /^Reply$/ }));
+      fireEvent.change(await screen.findByPlaceholderText(/Write a reply/), {
+        target: { value: 'half-written' },
+      });
+
+      mockGetReplies.mockResolvedValue([
+        makeReply('reply-1', 'Existing reply'),
+        makeReply('reply-2', 'Remote reply'),
+      ]);
+      await fireReplyAdded();
+
+      await waitFor(() => {
+        expect(screen.getByText('Remote reply')).toBeVisible();
+      });
+      expect(screen.getByDisplayValue('half-written')).toBeInTheDocument();
     });
   });
 });

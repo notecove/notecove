@@ -45,8 +45,8 @@ const mockDeleteThread = jest.fn();
 const mockAddReply = jest.fn();
 const mockAddReaction = jest.fn();
 const mockRemoveReaction = jest.fn();
-const mockOnThreadAdded = jest.fn(() => jest.fn());
-const mockOnThreadUpdated = jest.fn(() => jest.fn());
+const mockOnThreadAdded = jest.fn((_cb: (noteId: string, threadId: string) => void) => jest.fn());
+const mockOnThreadUpdated = jest.fn((_cb: (noteId: string, threadId: string) => void) => jest.fn());
 const mockOnThreadDeleted = jest.fn(() => jest.fn());
 const mockOnReplyAdded = jest.fn(
   (_cb: (noteId: string, threadId: string, replyId: string) => void) => jest.fn()
@@ -423,6 +423,68 @@ describe('CommentPanel', () => {
       await waitFor(() => {
         expect(screen.queryByTestId('ExpandLessIcon')).toBeInTheDocument();
         expect(screen.queryByTestId('ExpandMoreIcon')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should re-expand a collapsed thread when a reply arrives without a reply-added event', async () => {
+      mockGetThreads.mockResolvedValue([threadWithReplies]);
+      mockGetReplies.mockResolvedValue([mockReply]);
+
+      let threadUpdatedCallback: ((noteId: string, threadId: string) => void) | null = null;
+      mockOnThreadUpdated.mockImplementation((cb) => {
+        threadUpdatedCallback = cb;
+        return jest.fn();
+      });
+
+      render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('ExpandLessIcon')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('1 reply'));
+      await waitFor(() => {
+        expect(screen.queryByTestId('ExpandMoreIcon')).toBeInTheDocument();
+      });
+
+      // Sync delivers a reply and the panel reloads for some other event
+      const newReply = { ...mockReply, id: 'reply-2', content: 'A second reply' };
+      mockGetReplies.mockResolvedValue([mockReply, newReply]);
+      act(() => {
+        threadUpdatedCallback?.('test-note', 'thread-1');
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('ExpandLessIcon')).toBeInTheDocument();
+        expect(screen.queryByTestId('ExpandMoreIcon')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should expand a thread that arrives later already carrying replies', async () => {
+      const otherThread = { ...threadWithReplies, id: 'thread-0', content: 'Older comment' };
+      mockGetThreads.mockResolvedValue([otherThread]);
+      mockGetReplies.mockResolvedValue([]);
+
+      let threadAddedCallback: ((noteId: string, threadId: string) => void) | null = null;
+      mockOnThreadAdded.mockImplementation((cb) => {
+        threadAddedCallback = cb;
+        return jest.fn();
+      });
+
+      render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
+      await waitFor(() => {
+        expect(screen.getByText('Older comment')).toBeInTheDocument();
+      });
+
+      mockGetThreads.mockResolvedValue([otherThread, threadWithReplies]);
+      mockGetReplies.mockImplementation((_noteId: string, threadId: string) =>
+        Promise.resolve(threadId === 'thread-1' ? [mockReply] : [])
+      );
+      act(() => {
+        threadAddedCallback?.('test-note', 'thread-1');
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('ExpandLessIcon')).toBeInTheDocument();
       });
     });
 

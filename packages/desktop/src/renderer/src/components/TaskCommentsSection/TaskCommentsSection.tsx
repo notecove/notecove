@@ -32,6 +32,7 @@ import { CommentContent } from '../CommentPanel/CommentContent';
 import { ReactionPicker } from '../CommentPanel/ReactionPicker';
 import { ReactionDisplay } from '../CommentPanel/ReactionDisplay';
 import { CommentTextField } from '../CommentPanel/CommentTextField';
+import { useAutoExpandedThreads } from '../CommentPanel/useAutoExpandedThreads';
 import { useTaskComments, type ThreadWithDetails } from './useTaskComments';
 import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
 
@@ -60,7 +61,7 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
 
-  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
+  const { expandedThreads, toggleExpanded } = useAutoExpandedThreads(threads);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   // Stable instance ID for unsaved-comment-state registry
@@ -132,18 +133,6 @@ export function TaskCommentsSection({ taskId, onCommentCountChange }: TaskCommen
     } catch {
       // Error already logged in hook
     }
-  };
-
-  const toggleExpanded = (threadId: string) => {
-    setExpandedThreads((prev) => {
-      const next = new Set(prev);
-      if (next.has(threadId)) {
-        next.delete(threadId);
-      } else {
-        next.add(threadId);
-      }
-      return next;
-    });
   };
 
   const visibleThreads = threads;
