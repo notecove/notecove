@@ -82,7 +82,7 @@ struct SmartFolderEditorView: View {
     // MARK: - Basic Info Section
 
     private var basicInfoSection: some View {
-        Section("Basic Info") {
+        Section(header: Text("Basic Info").foregroundStyle(.ncSecondary)) {
             TextField("Name", text: $name)
                 .textInputAutocapitalization(.words)
 
@@ -127,7 +127,7 @@ struct SmartFolderEditorView: View {
     // MARK: - Filter Section
 
     private var filterSection: some View {
-        Section("Filters") {
+        Section(header: Text("Filters").foregroundStyle(.ncSecondary)) {
             // Item types
             VStack(alignment: .leading, spacing: 12) {
                 Text("Item Types")
@@ -466,7 +466,7 @@ struct SmartFolderEditorView: View {
     // MARK: - Sort Section
 
     private var sortSection: some View {
-        Section("Sort") {
+        Section(header: Text("Sort").foregroundStyle(.ncSecondary)) {
             Picker("Sort by", selection: $sortField) {
                 Text("Date Modified").tag("modified")
                 Text("Date Created").tag("created")

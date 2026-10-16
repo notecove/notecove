@@ -242,7 +242,7 @@ export const NoteCoveEditor = {
           display: none;
         }
         .ProseMirror .emoji-error {
-          color: #ff3b30;
+          color: var(--danger-color, #d70015);
           font-style: italic;
           font-size: 0.8em;
         }
@@ -306,6 +306,10 @@ export const NoteCoveEditor = {
       editorProps: {
         attributes: {
           class: 'prose prose-sm sm:prose focus:outline-none',
+          // Screen readers: one labelled multiline text area (WCAG 4.1.2)
+          role: 'textbox',
+          'aria-multiline': 'true',
+          'aria-label': 'Note editor',
         },
         handlePaste: (_view, event) => {
           const items = event.clipboardData?.items;

@@ -54,20 +54,31 @@ ${katexCss}
       color-scheme: light dark;
       --text-color: #1a1a1a;
       --bg-color: #ffffff;
-      --placeholder-color: #999;
+      --placeholder-color: #767676;
       --border-color: #e0e0e0;
       --code-bg: #f5f5f5;
-      --link-color: #007aff;
+      --link-color: #0062cc;
+      /* Accessibility (WCAG 2.2 AA): text >= 4.5:1, control edges/fills >= 3:1 */
+      --control-border: #767676;
+      --done-color: #1e7e34;
+      --nope-color: #d70015;
+      --danger-color: #d70015;
+      --folder-link-color: #5856d6;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
         --text-color: #f0f0f0;
         --bg-color: #1c1c1e;
-        --placeholder-color: #666;
+        --placeholder-color: #98989d;
         --border-color: #48484a;
         --code-bg: #2c2c2e;
         --link-color: #0a84ff;
+        --control-border: #8e8e93;
+        --done-color: #1e7e34;
+        --nope-color: #d70015;
+        --danger-color: #ff6961;
+        --folder-link-color: #a8a6ff;
       }
     }
 
@@ -82,8 +93,9 @@ ${katexCss}
       height: 100%;
       background-color: var(--bg-color);
       color: var(--text-color);
+      /* Dynamic Type: body size follows the user's iOS text size setting */
+      font: -apple-system-body;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 16px;
       line-height: 1.6;
       -webkit-text-size-adjust: 100%;
     }
@@ -169,12 +181,20 @@ ${katexCss}
     .ProseMirror li[data-type="taskItem"] {
       display: flex;
       align-items: flex-start;
-      gap: 8px;
+      gap: 12px; /* keeps the 44pt checkbox target from overlapping the text */
       list-style: none;
       margin-left: -1.5em;
     }
 
     .ProseMirror .task-checkbox-wrapper {
+      /* 44pt touch target (WCAG 2.5.8) around the 18px box; negative margins keep layout unchanged */
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      margin: -13px 0 -13px -13px;
+      padding-top: 13px;
       flex-shrink: 0;
       cursor: pointer;
       user-select: none;
@@ -187,10 +207,10 @@ ${katexCss}
       justify-content: center;
       width: 18px;
       height: 18px;
-      border: 2px solid var(--border-color);
+      border: 2px solid var(--control-border);
       border-radius: 4px;
       margin-top: 3px;
-      font-size: 12px;
+      font-size: 0.75rem;
       font-weight: bold;
       color: white;
       box-sizing: border-box;
@@ -198,13 +218,13 @@ ${katexCss}
     }
 
     .ProseMirror .task-checkbox-checked {
-      background-color: #34c759;
-      border-color: #34c759;
+      background-color: var(--done-color);
+      border-color: var(--done-color);
     }
 
     .ProseMirror .task-checkbox-nope {
-      background-color: #ff3b30;
-      border-color: #ff3b30;
+      background-color: var(--nope-color);
+      border-color: var(--nope-color);
     }
 
     .ProseMirror .task-content {
@@ -280,7 +300,7 @@ ${katexCss}
     }
 
     .ProseMirror .inter-note-link-broken {
-      color: #ff3b30;
+      color: var(--danger-color);
       text-decoration: line-through;
       cursor: default;
       opacity: 0.7;
@@ -395,7 +415,7 @@ ${katexCss}
       padding: 2px 8px;
       background-color: var(--code-bg);
       border-radius: 4px;
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--text-color);
       text-decoration: none;
       cursor: pointer;
@@ -437,7 +457,7 @@ ${katexCss}
       border: 1px solid;
       border-color: var(--task-state-color, var(--border-color, #e0e0e0));
       background-color: rgba(0, 122, 255, 0.08);
-      font-size: 13px;
+      font-size: 0.8125rem;
       line-height: 1.4;
       cursor: pointer;
       white-space: nowrap;
@@ -446,12 +466,12 @@ ${katexCss}
     }
     .ProseMirror .task-link-slug {
       font-family: 'SF Mono', Menlo, Monaco, monospace;
-      font-size: 11px;
+      font-size: 0.6875rem;
       opacity: 0.7;
       margin-right: 4px;
     }
     .ProseMirror .task-link-state {
-      font-size: 11px;
+      font-size: 0.6875rem;
       opacity: 0.8;
       margin-right: 4px;
     }
@@ -464,8 +484,8 @@ ${katexCss}
       font-style: italic;
     }
     .ProseMirror .task-link-broken {
-      border-color: #ff3b30;
-      color: #ff3b30;
+      border-color: var(--danger-color);
+      color: var(--danger-color);
       background-color: rgba(255, 59, 48, 0.05);
       cursor: not-allowed;
     }
@@ -484,8 +504,8 @@ ${katexCss}
       border-radius: 4px;
       border: 1px solid var(--border-color, #e0e0e0);
       background-color: rgba(88, 86, 214, 0.08);
-      color: #5856d6;
-      font-size: 13px;
+      color: var(--folder-link-color);
+      font-size: 0.8125rem;
       line-height: 1.4;
       cursor: pointer;
       white-space: nowrap;
@@ -503,7 +523,7 @@ ${katexCss}
     }
     .ProseMirror .folder-link-icon {
       margin-right: 4px;
-      font-size: 12px;
+      font-size: 0.75rem;
       opacity: 0.8;
     }
     .ProseMirror .folder-link-loading {
@@ -511,8 +531,8 @@ ${katexCss}
       font-style: italic;
     }
     .ProseMirror .folder-link--broken {
-      border-color: #ff3b30;
-      color: #ff3b30;
+      border-color: var(--danger-color);
+      color: var(--danger-color);
       background-color: rgba(255, 59, 48, 0.05);
       cursor: not-allowed;
     }
@@ -556,7 +576,7 @@ ${katexCss}
 
     .unfurl-title {
       font-weight: 600;
-      font-size: 16px;
+      font-size: 1rem;
       line-height: 1.3;
       margin-bottom: 4px;
       overflow: hidden;
@@ -567,7 +587,7 @@ ${katexCss}
     }
 
     .unfurl-description {
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--placeholder-color);
       line-height: 1.4;
       margin-bottom: 8px;
@@ -582,7 +602,7 @@ ${katexCss}
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--placeholder-color);
     }
 
@@ -648,12 +668,12 @@ ${katexCss}
     }
 
     .unfurl-error-icon {
-      font-size: 24px;
+      font-size: 1.5rem;
       opacity: 0.5;
     }
 
     .unfurl-error-text {
-      font-size: 14px;
+      font-size: 0.875rem;
       color: var(--placeholder-color);
     }
 
@@ -664,7 +684,7 @@ ${katexCss}
       border-radius: 6px;
       background: var(--bg-color);
       color: var(--text-color);
-      font-size: 13px;
+      font-size: 0.8125rem;
       cursor: pointer;
     }
 
@@ -694,7 +714,7 @@ ${katexCss}
       background: transparent;
       color: var(--placeholder-color);
       cursor: pointer;
-      font-size: 32px; /* 2x the original 16px */
+      font-size: 2rem; /* 2x the original 16px */
       display: flex;
       align-items: center;
       justify-content: center;
@@ -762,20 +782,20 @@ ${katexCss}
     }
 
     .at-suggestion-icon {
-      font-size: 16px;
+      font-size: 1rem;
       width: 20px;
       text-align: center;
     }
 
     .at-suggestion-label {
       flex: 1;
-      font-size: 15px;
+      font-size: 0.9375rem;
       color: var(--text-color);
     }
 
     .at-suggestion-section {
       padding: 8px 12px 4px 12px;
-      font-size: 12px;
+      font-size: 0.75rem;
       font-weight: 600;
       color: var(--placeholder-color);
       text-transform: uppercase;
@@ -813,7 +833,7 @@ ${katexCss}
       background-color: rgba(88, 86, 214, 0.1);
       border-radius: 3px;
       padding: 1px 4px;
-      color: #5856d6;
+      color: var(--folder-link-color);
       cursor: pointer;
       transition: background-color 0.15s ease;
     }
@@ -921,7 +941,7 @@ ${katexCss}
     }
 
     .ProseMirror .notecove-file-icon {
-      font-size: 28px;
+      font-size: 1.75rem;
       line-height: 1;
       flex-shrink: 0;
     }
@@ -932,7 +952,7 @@ ${katexCss}
     }
 
     .ProseMirror .notecove-file-filename {
-      font-size: 15px;
+      font-size: 0.9375rem;
       font-weight: 500;
       color: var(--text-color);
       overflow: hidden;
@@ -941,7 +961,7 @@ ${katexCss}
     }
 
     .ProseMirror .notecove-file-size {
-      font-size: 13px;
+      font-size: 0.8125rem;
       color: var(--placeholder-color);
       margin-top: 2px;
     }

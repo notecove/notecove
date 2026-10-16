@@ -3,7 +3,7 @@ title: 'Accessibility'
 order: 99
 ---
 
-The NoteCove desktop app and this website are built to WCAG 2.2 AA, and the iOS app has VoiceOver, Dynamic Type and contrast support (a full iOS audit is planned). You should be able to use NoteCove comfortably however you interact with your device.
+The NoteCove desktop app and this website are built to WCAG 2.2 AA, and the iOS app has been audited against the same standard for VoiceOver, Dynamic Type, contrast and touch target size. You should be able to use NoteCove comfortably however you interact with your device.
 
 ## Screen Reader Support
 
@@ -32,10 +32,14 @@ Every interactive element in the iOS app has VoiceOver support:
 - Task relationship buttons (Add blocker, Add discovered-from, Send comment) are all labeled
 - Emoji pickers, category tabs, and skin tone variants are labeled
 - Comment panel actions (Resolve, Reopen, Reply, Delete) are labeled
+- Decorative icons are hidden from VoiceOver, selected states (tabs, toggles, filters) are announced, and section titles are headings
+- **Moving without dragging**: Kanban cards have VoiceOver actions "Move to <state>" and "Focus on subtree" (also in the long-press menu); folders have "Move to Folder", "Move Up" and "Move Down". Reorderable lists in settings use VoiceOver's built-in move actions
+- **Note editor**: the editing area is a labelled text box ("Note editor") and each task checkbox is announced as a checkbox with its state ("Task, done", "Task, not done", "Task, won't do")
+- Saving from the Share extension is announced, and image thumbnails are labelled
 
 ## Dynamic Type
 
-On iOS, all text in the app scales with your Dynamic Type setting. Task card titles remove their line limit at large accessibility sizes so text is never truncated.
+On iOS, all text in the app scales with your Dynamic Type setting, including the text in the note editor. Task card titles remove their line limit at large accessibility sizes so text is never truncated, the editor's search bar wraps onto a second row, and tag chips stack vertically. Buttons and toggles keep a touch target of at least 44 points.
 
 ## High Contrast
 
@@ -54,6 +58,7 @@ The app responds to iOS's Increase Contrast setting:
 - Material backgrounds (frosted glass) switch to solid `systemBackground` color
 - Relevant text switches from `.secondary` to `.primary` color
 - The note web view adds CSS for `prefers-contrast: more`: blockquotes, links, task items, and highlighted text all gain higher-contrast colors
+- Secondary and caption text, the app's accent blue, the Share extension and the home-screen widgets all meet 4.5:1 contrast in light, dark and Increase Contrast modes. To get there, the accent blue is slightly darker in light mode and lighter in dark mode than in earlier versions
 
 ## Reduced Motion
 
@@ -112,7 +117,9 @@ All font sizes in the desktop app use `rem` units, so they scale with your brows
 
 - A link preview chip in the editor contains a link inside a link, which some screen readers announce twice.
 - Kanban cards can be moved between columns by keyboard, but not reordered within a column.
-- Screen reader behaviour is checked with VoiceOver on macOS before releases; NVDA, Narrator and Orca are checked manually and less often.
+- On iOS, very large navigation titles (for example "All Notes and Tasks" at the largest accessibility text size) are shortened by the system rather than wrapped.
+- On iOS, pinch-to-zoom is off in the note editor so it does not interfere with editing; use Dynamic Type to enlarge text.
+- Screen reader behaviour is checked with VoiceOver on macOS and iOS before releases; NVDA, Narrator and Orca are checked manually and less often.
 
 ## Reporting Issues
 

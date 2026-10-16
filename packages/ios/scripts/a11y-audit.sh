@@ -5,7 +5,7 @@
 # Usage: scripts/a11y-audit.sh [findings-file] [test-identifier]
 #   findings-file    default: /tmp/nc-ios-a11y-findings.txt (truncated at start)
 #   test-identifier  default: AccessibilityAuditTests (any -only-testing target suffix)
-# Set A11Y_STRICT=1 to fail on any unsuppressed issue.
+# Strict by default (fails on any issue not in knownIssues); set A11Y_STRICT=0 to only record.
 set -u
 cd "$(dirname "$0")/.."
 OUT="${1:-/tmp/nc-ios-a11y-findings.txt}"
@@ -16,7 +16,7 @@ status=0
 run_variant() { # appearance textSize [log-suffix]
   echo "== variant: $1 / $2"
   TEST_RUNNER_A11Y_APPEARANCE="$1" TEST_RUNNER_A11Y_TEXT_SIZE="$2" TEST_RUNNER_A11Y_CONTRAST="${CONTRAST:-0}" \
-    TEST_RUNNER_A11Y_FINDINGS_FILE="$OUT" TEST_RUNNER_A11Y_STRICT="${A11Y_STRICT:-0}" \
+    TEST_RUNNER_A11Y_FINDINGS_FILE="$OUT" TEST_RUNNER_A11Y_STRICT="${A11Y_STRICT:-1}" \
     xcodebuild test -project NoteCove.xcodeproj -scheme NoteCove -destination "$DEST" \
     -only-testing:"NoteCoveUITests/$TESTS" -quiet >"$OUT.$1.$2${3:-}.log" 2>&1 || status=1
 }

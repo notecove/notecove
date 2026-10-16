@@ -18,7 +18,7 @@ struct NearbySyncSettingsView: View {
                     .font(.caption)
             }
 
-            Section("Trusted Devices") {
+            Section(header: Text("Trusted Devices").foregroundStyle(.ncSecondary)) {
                 if coordinator.trustedPeers.isEmpty {
                     Text("No trusted devices yet.")
                         .foregroundColor(.ncSecondary)

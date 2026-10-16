@@ -2,8 +2,8 @@ import XCTest
 
 /// Shared support for the WCAG 2.2 AA accessibility audit (GitHub issue #29, NOTE-3x5).
 ///
-/// Runs `XCUIApplication.performAccessibilityAudit` on a screen and either records the issues
-/// (report mode, the default while triaging) or fails the test (strict mode).
+/// Runs `XCUIApplication.performAccessibilityAudit` on a screen and fails the test on any issue
+/// that is not in `knownIssues` (strict mode, the default). Set `A11Y_STRICT=0` to only record.
 ///
 /// Variants are chosen through environment variables so one set of tests covers the whole matrix.
 /// `xcodebuild` forwards variables prefixed with `TEST_RUNNER_`:
@@ -11,7 +11,7 @@ import XCTest
 ///   - `TEST_RUNNER_A11Y_TEXT_SIZE=AX5`     largest accessibility Dynamic Type size
 ///                                          (any `UICTContentSizeCategory…` suffix, e.g. `L`, `XXXL`, `AXXXL`)
 ///   - `TEST_RUNNER_A11Y_CONTRAST=1`        label only: set by the script while Increase Contrast is on
-///   - `TEST_RUNNER_A11Y_STRICT=1`          fail on any issue instead of only recording it
+///   - `TEST_RUNNER_A11Y_STRICT=0`          only record issues instead of failing (default: fail)
 ///   - `TEST_RUNNER_A11Y_FINDINGS_FILE=...` where to append findings (default `/tmp/nc-ios-a11y-findings.txt`)
 /// Increase Contrast cannot be set by launch argument; run `xcrun simctl ui booted increase_contrast enabled`
 /// before the run (see `packages/ios/scripts/a11y-audit.sh`).
@@ -20,7 +20,7 @@ enum AccessibilityAuditSupport {
 
     static var appearance: String { env["A11Y_APPEARANCE"] ?? "light" }
     static var textSize: String { env["A11Y_TEXT_SIZE"] ?? "default" }
-    static var isStrict: Bool { env["A11Y_STRICT"] == "1" }
+    static var isStrict: Bool { env["A11Y_STRICT"] != "0" }
     static var findingsPath: String { env["A11Y_FINDINGS_FILE"] ?? "/tmp/nc-ios-a11y-findings.txt" }
 
     /// Variant label written next to every finding, e.g. `dark/AX5`.
@@ -45,6 +45,36 @@ enum AccessibilityAuditSupport {
         return args
     }
 
+    /// Issues the audit reports that are known and justified, as `(audit type fragment, exact element
+    /// label, reason)`. An empty label matches only elements with no label. Every entry was checked
+    /// against AX5 screenshots or against computed contrast (`AccessibleColorsTests`,
+    /// `WidgetPaletteTests`); the audit measures rendered pixels, which for system glass bars, large
+    /// titles and anti-aliased small text is unreliable. Keep this list short and specific.
+    static let knownIssues: [(type: String, label: String, reason: String)] = {
+        let glass = "system Liquid Glass toolbar/nav item; text colour is system-rendered and not app-controlled"
+        let clip = "system-sized title/row text; wraps or scrolls correctly in AX5 screenshots, auditor flags the frame"
+        let dyn = "scales with Dynamic Type (verified in AX5 screenshots); auditor cannot see the font through SwiftUI"
+        var list: [(type: String, label: String, reason: String)] = []
+        for l in ["New Task", "New Note", "Done"] {
+            list.append(("contrast", l, glass))
+            list.append(("dynamicType", l, glass))
+        }
+        for l in ["New Task", "New Note"] { list.append(("textClipped", l, glass)) }
+        list.append(("contrast", "Tags", "section header, ncSecondary computed >= 4.5:1; auditor reports 'nearly passed' on blurred grouped background"))
+        list.append(("contrast", "Terms of Service", "accent link computed >= 4.5:1 (AccessibleColorsTests); anti-aliased small text 'nearly passed'"))
+        list.append(("contrast", "Privacy Policy", "accent link computed >= 4.5:1 (AccessibleColorsTests); anti-aliased small text 'nearly passed'"))
+        list.append(("contrast", "Recently Deleted", "AX5 footer row on glass bottom bar; computed >= 4.5:1, auditor samples the blurred material"))
+        for l in ["Editor Font", "No tags", "NoteCove", "Show Word Count", "Spellcheck", "Tags", "Untitled"] {
+            list.append(("dynamicType", l, dyn))
+        }
+        for l in ["All Notes and Tasks", "In the cloud", "NoteCove", "On this device only", "Privacy Policy",
+                  "Private to this iPhone", "Projects", "Recently Deleted", "Show Word Count", "Spellcheck",
+                  "Syncs across all your devices", "System Default"] {
+            list.append(("textClipped", l, clip))
+        }
+        return list
+    }()
+
     /// Run the audit on the current screen.
     ///
     /// - Parameters:
@@ -64,8 +94,9 @@ enum AccessibilityAuditSupport {
             let elementLabel = issue.element?.label ?? ""
             let elementType = issue.element.map { "\($0.elementType.rawValue)" } ?? "none"
             let typeName = auditTypeName(issue.auditType)
-            let suppression = suppressions.first {
-                typeName.contains($0.type) && elementLabel.contains($0.label)
+            let suppression = (suppressions + knownIssues).first {
+                typeName.contains($0.type)
+                    && ($0.label.isEmpty ? elementLabel.isEmpty : elementLabel.contains($0.label))
             }
             let status = suppression.map { "SUPPRESSED (\($0.reason))" } ?? "ISSUE"
             record(

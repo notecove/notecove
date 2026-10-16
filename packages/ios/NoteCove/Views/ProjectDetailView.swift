@@ -27,7 +27,7 @@ struct ProjectDetailView: View {
     var body: some View {
         Form {
             // Project Info Section
-            Section("Project Info") {
+            Section(header: Text("Project Info").foregroundStyle(.ncSecondary)) {
                 HStack {
                     Circle()
                         .fill(colorFromSlug(project.slugPrefix))
@@ -188,7 +188,7 @@ struct ProjectDetailView: View {
             }
 
             // Danger Zone
-            Section("Danger Zone") {
+            Section(header: Text("Danger Zone").foregroundStyle(.ncSecondary)) {
                 Button(role: .destructive) {
                     showingArchiveConfirm = true
                 } label: {

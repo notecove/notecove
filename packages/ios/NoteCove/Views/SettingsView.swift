@@ -216,9 +216,11 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("User Settings")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     if userHandleError == nil {
                         Text("Your name and @handle are used for mentions in notes and collaboration.")
+                            .foregroundStyle(.ncSecondary)
                     }
                 }
 
@@ -253,6 +255,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Appearance")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("Choose how NoteCove appears.")
                         .foregroundStyle(.ncSecondary)
@@ -265,6 +268,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Privacy")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("When enabled, disables all network features including link previews and external content loading. Your notes stay completely offline.")
                         .foregroundStyle(.ncSecondary)
@@ -282,6 +286,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Links")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text(linkDisplayMode.description)
                         .foregroundStyle(.ncSecondary)
@@ -410,6 +415,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Storage Locations")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("Swipe left on a storage location to rename or remove it. The active location is used for new notes.")
                         .foregroundStyle(.ncSecondary)
@@ -434,6 +440,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Search")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("When enabled, search can find notes by meaning, not just exact words. Requires AI model inference and indexes notes in the background.")
                         .foregroundStyle(.ncSecondary)
@@ -448,6 +455,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Device Sync")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("Sync notes and tasks directly with nearby devices over Wi-Fi or Bluetooth.")
                         .foregroundStyle(.ncSecondary)
@@ -472,6 +480,7 @@ struct SettingsView: View {
                     .accessibilityHint("Double tap to write a diagnostic manifest for each storage location")
                 } header: {
                     Text("Data")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("Re-syncs all notes from storage files. Use this if notes appear out of date or missing. Write Sync Diagnostic captures a snapshot of all entities for troubleshooting sync issues.")
                         .foregroundStyle(.ncSecondary)
@@ -487,6 +496,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Developer")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("Debug utilities for testing shared utilities and inspecting app state. Only available in DEBUG builds.")
                         .foregroundStyle(.ncSecondary)
@@ -509,6 +519,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Legal")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("Review the Terms of Service and Privacy Policy.")
                         .foregroundStyle(.ncSecondary)
@@ -541,6 +552,7 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("About")
+                        .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("Profile ID identifies your user account. Instance ID identifies this device installation.")
                         .foregroundStyle(.ncSecondary)
