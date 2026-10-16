@@ -267,8 +267,9 @@ actor CRDTManager: ObservableObject {
     /// - Parameter sdId: The storage directory ID
     /// - Returns: The URL for the storage directory, or nil if not found
     func resolveSDURL(sdId: String) -> URL? {
-        storageManager.concurrentRegisteredDirectories
-            .first { $0.id == sdId }?.url
+        guard let url = storageManager.concurrentRegisteredDirectories.first(where: { $0.id == sdId })?.url,
+              !SDKeyRegistry.shared.isLocked(url) else { return nil }
+        return url
     }
 
     /// Get the bridge JSValue (for ActivitySync and other components that need direct bridge access)

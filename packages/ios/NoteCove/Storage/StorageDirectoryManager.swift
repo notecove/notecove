@@ -288,6 +288,13 @@ final class StorageDirectoryManager: ObservableObject {
             accessingSDs.remove(id)
         }
 
+        // Forget any remembered key and stop treating the SD as encrypted (this also wipes
+        // decrypted copies made for viewers)
+        SDUnlockManager.shared.forget(sdId: id)
+        if let url = registeredDirectories.first(where: { $0.id == id })?.url {
+            SDKeyRegistry.shared.unregister(root: url)
+        }
+
         // Remove from registered list
         registeredDirectories.removeAll { $0.id == id }
 
@@ -342,6 +349,12 @@ final class StorageDirectoryManager: ObservableObject {
     /// Get a storage directory by ID from non-MainActor contexts (e.g., CRDTManager actor).
     nonisolated func getConcurrentDirectory(id: String) -> StorageDirectoryInfo? {
         snapshotLock.withLock { _registeredSnapshot.first { $0.id == id } }
+    }
+
+    /// True when the SD is an encrypted one that is locked. Sync and scans skip such SDs.
+    nonisolated func isLocked(sdId: String) -> Bool {
+        guard let url = getConcurrentDirectory(id: sdId)?.url else { return false }
+        return SDKeyRegistry.shared.isLocked(url)
     }
 
     /// The active directory, readable from non-MainActor contexts.
@@ -582,6 +595,9 @@ final class StorageDirectoryManager: ObservableObject {
 
         hasAccess = restoredAny
         accessError = restoredAny ? nil : .bookmarkStale
+
+        // Encrypted SDs come back locked; open the ones remembered without a password
+        if restoredAny { Task { await SDLockPolicy.shared.unlockRemembered() } }
 
         // Configure activity logger, deletion logger, and snapshot manager if we have access
         if restoredAny {

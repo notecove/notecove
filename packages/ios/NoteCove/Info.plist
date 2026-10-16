@@ -75,5 +75,7 @@
 			<string>io.notecove.NoteCove</string>
 		</dict>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>NoteCove uses Face ID to unlock your encrypted notes.</string>
 </dict>
 </plist>

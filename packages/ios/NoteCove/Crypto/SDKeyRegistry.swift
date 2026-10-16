@@ -106,6 +106,13 @@ final class SDKeyRegistry: @unchecked Sendable {
         return roots[root]
     }
 
+    /// True when `url` is inside a registered encrypted SD that is currently locked. Plaintext
+    /// (unregistered) paths are never locked.
+    func isLocked(_ url: URL) -> Bool {
+        if case .locked? = resolve(url)?.state { return true }
+        return false
+    }
+
     /// Called whenever a root's state changes (lock, unlock, unregister). Returns a token for `unsubscribe`.
     @discardableResult
     func subscribe(_ listener: @escaping (String) -> Void) -> UUID {

@@ -224,6 +224,9 @@ final class BackgroundSyncService: ObservableObject {
     /// Whether fullSync is currently running (prevents concurrent syncChangedNotes)
     private var isFullSyncRunning = false
 
+    /// How many sync requests were skipped because the SD was locked (diagnostics and tests)
+    private(set) var lockedSkipCount = 0
+
     /// Notes that are pending download — maps noteId → sdId
     private var pendingNotes: [String: String] = [:]
 
@@ -273,6 +276,12 @@ final class BackgroundSyncService: ObservableObject {
               let sdURL = activeDir.url else {
             NSLog("❌ [BackgroundSyncService] No active storage directory!")
             throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        if SDKeyRegistry.shared.isLocked(sdURL) {
+            NSLog("🔒 [BackgroundSyncService] fullSync skipped: SD %@ is locked", activeDir.id)
+            lockedSkipCount += 1
+            return 0
         }
 
         let sdId = activeDir.id
@@ -490,6 +499,12 @@ final class BackgroundSyncService: ObservableObject {
               let sdURL = activeDir.url else {
             NSLog("❌ [BackgroundSyncService] No active storage directory!")
             throw CRDTError.fileNotFound("No active storage directory")
+        }
+
+        if SDKeyRegistry.shared.isLocked(sdURL) {
+            NSLog("🔒 [BackgroundSyncService] incrementalSync skipped: SD %@ is locked", activeDir.id)
+            lockedSkipCount += 1
+            return
         }
 
         let sdId = activeDir.id
@@ -856,6 +871,9 @@ final class BackgroundSyncService: ObservableObject {
     ///   - saveFilesystemSnapshot: If true, saves filesystem snapshot after loading. False during fullSync when snapshots already exist.
     /// - Returns: NoteSyncResult with sync status and vector clock for sequence verification
     func syncNote(noteId: String, sdId: String, sdURL: URL, saveFilesystemSnapshot: Bool = true) async throws -> NoteSyncResult {
+        // A locked SD is neither empty nor missing: refuse with a distinct error so callers never
+        // treat it as a deleted or not-yet-downloaded note
+        if SDKeyRegistry.shared.isLocked(sdURL) { throw SDGatewayError.locked(root: sdURL.path) }
         // Use sharded path: {SD}/notes/{first}/{second}/{noteId}/
         let noteDir = await crdtManager.getNoteDirectory(noteId: noteId, sdURL: sdURL)
         let logsDir = noteDir.appendingPathComponent("logs")
@@ -976,6 +994,7 @@ final class BackgroundSyncService: ObservableObject {
     ///   - sdURL: The storage directory URL
     /// - Returns: TaskSyncResult with sync status and vector clock for sequence verification
     func syncTask(taskId: String, sdId: String, sdURL: URL) async throws -> TaskSyncResult {
+        if SDKeyRegistry.shared.isLocked(sdURL) { throw SDGatewayError.locked(root: sdURL.path) }
         // Use sharded path: {SD}/tasks/{first}/{second}/{taskId}/
         let taskDir = await crdtManager.getTaskDirectory(taskId: taskId, sdURL: sdURL)
         let logsDir = taskDir.appendingPathComponent("logs")
@@ -1550,6 +1569,10 @@ final class BackgroundSyncService: ObservableObject {
         guard let sdInfo = storageManager.getConcurrentDirectory(id: sdId),
               let sdURL = sdInfo.url else {
             print("[BackgroundSyncService] syncFromActivity: cannot resolve URL for SD \(sdId)")
+            return
+        }
+        if SDKeyRegistry.shared.isLocked(sdURL) {
+            lockedSkipCount += 1
             return
         }
 
@@ -2176,6 +2199,10 @@ final class BackgroundSyncService: ObservableObject {
     func syncChangedNotes(_ noteIds: [String], sdId: String, fromOtherInstance: Bool = false, fromLocalAutoSave: Bool = false) async {
         // Log the caller for debugging
         let caller = fromOtherInstance ? "ActivityMonitor" : (fromLocalAutoSave ? "LocalAutoSave" : "SyncMonitor")
+        if storageManager.isLocked(sdId: sdId) {
+            lockedSkipCount += 1
+            return
+        }
         print("[\(logTimestamp())] [BackgroundSyncService] syncChangedNotes called by \(caller) with \(noteIds.count) notes: \(noteIds.prefix(3))...")
 
         // Skip if CRDT bridge isn't initialized yet (e.g., SyncMonitor fires before fullSync starts)

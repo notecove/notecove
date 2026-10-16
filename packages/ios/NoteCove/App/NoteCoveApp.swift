@@ -19,6 +19,8 @@ struct NoteCoveApp: App {
     init() {
         // Decrypted media copies from a previous run must not survive a relaunch
         SDFileGateway.shared.wipeExportedPlaintext()
+        // Keychain items survive deleting the app; remembered SD keys from a previous install must not
+        SDUnlockManager.shared.purgeStaleKeysIfFreshInstall()
 
         // Initialize database early (before onboarding can use it)
         Self.initializeDatabase()
@@ -226,6 +228,8 @@ struct NoteCoveApp: App {
             // Resume the database before restoring storage access
             lifecycleHandler.handleActive()
             storageManager.resumeAccess()
+            // Lock encrypted SDs that were away too long, then reopen the ones that need no typing
+            Task { await SDLockPolicy.shared.appWillEnterForeground() }
             // Re-download evicted files for keepDownloaded SDs
             Task {
                 await KeepDownloadedService.shared.refreshAll()
@@ -247,6 +251,7 @@ struct NoteCoveApp: App {
             // Flush pending writes and suspend the database before releasing storage access.
             // Order matters: flush → suspend → releaseAccess.
             lifecycleHandler.handleBackground()
+            SDLockPolicy.shared.appDidEnterBackground()
             storageManager.releaseAccess()
             // Reload widget timelines so changes made during this session are reflected
             WidgetCenter.shared.reloadTimelines(ofKind: "NoteCoveSmartFolderWidget")

@@ -28,9 +28,27 @@ final class SyncMonitor: ObservableObject {
 
     private let storageManager = StorageDirectoryManager.shared
 
+    /// Keeps sync running when an encrypted SD is unlocked (by whatever means)
+    private var unlockTrigger: SDUnlockSyncTrigger?
+
     private init() {
         setupLifecycleObservers()
         startPolling()
+        unlockTrigger = SDUnlockSyncTrigger(registry: .shared) { [weak self] _ in self?.syncSoon() }
+    }
+
+    /// Run a sync pass shortly, from any thread
+    nonisolated func syncSoon() {
+        Task { @MainActor in await SyncMonitor.shared.performSync() }
+    }
+
+    /// The directories a sync pass may read: locked encrypted SDs are left alone entirely, so they
+    /// are never mistaken for empty or missing and nothing about them is recorded as caught up.
+    nonisolated static func syncableDirectories(_ sds: [StorageDirectoryInfo], registry: SDKeyRegistry) -> [StorageDirectoryInfo] {
+        sds.filter { sd in
+            guard let url = sd.url else { return true }
+            return !registry.isLocked(url)
+        }
     }
 
     // MARK: - Lifecycle
@@ -94,7 +112,7 @@ final class SyncMonitor: ObservableObject {
     private func performSync() async {
         guard !isSyncing else { return }
 
-        let registeredSDs = storageManager.registeredDirectories
+        let registeredSDs = Self.syncableDirectories(storageManager.registeredDirectories, registry: .shared)
         guard !registeredSDs.isEmpty else {
             NSLog("[SyncMonitor] No registered SDs, skipping sync")
             return
