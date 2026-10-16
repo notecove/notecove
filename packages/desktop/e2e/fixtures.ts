@@ -235,12 +235,20 @@ export const test = base.extend<TestFixtures>({
 
       clearMacOSSavedState();
 
+      // The CLI socket (~/Library/Application Support/Notecove/sockets/<instance>.sock) is
+      // shared by every Electron process on the machine, so two workers launching the same
+      // name concurrently collide (listen EEXIST -> app quits during startup). Suffix with
+      // the worker's parallel index; stable within a worker so restarts keep the same id,
+      // and unchanged for worker 0 / serial runs.
+      const parallelIndex = Number(process.env['TEST_PARALLEL_INDEX'] ?? '0');
+      const instanceId = parallelIndex > 0 ? `${name}-w${parallelIndex}` : name;
+
       const suppressTips = options.suppressStartupTips !== false;
       const env: Record<string, string> = {
         ...process.env,
         NODE_ENV: 'test',
         E2E_HEADLESS: '1',
-        INSTANCE_ID: name,
+        INSTANCE_ID: instanceId,
         ...(suppressTips && { E2E_SUPPRESS_STARTUP_TIPS: '1' }),
         ...options.env,
       } as Record<string, string>;
