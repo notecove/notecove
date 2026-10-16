@@ -177,7 +177,7 @@
     "method": "PATCH",
     "path": "/cli/projects/:slugPrefix",
     "crossMachineTestFile": "cli-project-sync.spec.ts",
-    "description": "Add/update/remove project state or type"
+    "description": "Add/update/remove project state, type, board or column"
   },
   {
     "method": "DELETE",

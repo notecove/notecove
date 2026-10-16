@@ -120,6 +120,34 @@ interface TypeConfig {
   order: number;
 }
 
+export interface ColumnResponse {
+  id: string;
+  name: string;
+  /** state-based boards: the project state this column shows */
+  stateId?: string;
+  /** custom boards: JSON-encoded KanbanColumnFilter string */
+  filter?: string;
+  color?: string;
+  order: number;
+}
+
+export interface BoardResponse {
+  id: string;
+  name: string;
+  boardType: 'state-based' | 'custom';
+  columns: ColumnResponse[];
+}
+
+/** Response of PATCH /cli/projects/:slugPrefix (fields depend on the operation) */
+export interface ProjectChangeResponse {
+  success: boolean;
+  board?: BoardResponse;
+  column?: ColumnResponse;
+  warnings?: string[];
+  project?: ProjectResponse;
+  fieldVisibility?: Record<string, boolean>;
+}
+
 export interface ProjectResponse {
   id: string;
   name: string;
@@ -136,4 +164,7 @@ export interface ProjectResponse {
   states: StateConfig[];
   types: TypeConfig[];
   description?: string | null;
+  fieldVisibility?: Record<string, boolean>;
+  /** Present on GET /cli/projects/:slugPrefix only */
+  boards?: BoardResponse[];
 }

@@ -312,11 +312,29 @@ See [Remote CLI Access](/docs/features/remote-cli-access) for the full walkthrou
 
 ### Projects
 
-**List projects**:
+**List and inspect projects**:
 
 ```bash
 notecove project list
+notecove project show PROJ    # states, types, boards and columns with ids
 ```
+
+**Configure a project**: rename it, set its description and default folder, toggle task-card fields, and edit its states and types:
+
+```bash
+notecove project change PROJ --name "New name" --default-folder <folder-id>
+notecove project change PROJ --field-visibility assignee=true
+```
+
+**Configure Kanban boards**, including custom boards whose columns are filter-driven:
+
+```bash
+notecove project board list PROJ
+notecove project board create PROJ --name "Triage" --type custom --columns-file columns.json
+notecove project board change PROJ <board-id> --add-column "Urgent" --filter-priority 1,2
+```
+
+Run `notecove project board create --json-format` for the column file schema. See [Configure Project Boards from the CLI](/docs/howto/configure-boards-from-cli).
 
 ### Event Stream
 

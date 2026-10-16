@@ -74,6 +74,43 @@ describe('project show command', () => {
     (showCommand as any)._optionValues = {};
   });
 
+  describe('boards in text output', () => {
+    it('lists boards and columns with ids and filter summaries', async () => {
+      mockClient.getProject.mockResolvedValue({
+        ...mockProject,
+        boards: [
+          {
+            id: 'b1',
+            name: 'Triage',
+            boardType: 'custom',
+            columns: [{ id: 'c1', name: 'Urgent', filter: '{"priorities":[1]}', order: 0 }],
+          },
+          {
+            id: 'b2',
+            name: 'Flow',
+            boardType: 'state-based',
+            columns: [{ id: 'state-1', name: 'To Do', stateId: 'state-1', order: 0 }],
+          },
+        ],
+      });
+      await showCommand.parseAsync(['node', 'test', 'TEST']);
+      const text = consoleLogSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      expect(text).toContain('Boards (2)');
+      expect(text).toContain('b1');
+      expect(text).toContain('Triage');
+      expect(text).toContain('custom');
+      expect(text).toContain('c1');
+      expect(text).toContain('priorities=1');
+      expect(text).toContain('state-1');
+    });
+
+    it('omits the Boards section when the project has none', async () => {
+      await showCommand.parseAsync(['node', 'test', 'TEST']);
+      const text = consoleLogSpy.mock.calls.map((c) => String(c[0])).join('\n');
+      expect(text).not.toContain('Boards');
+    });
+  });
+
   describe('--json output', () => {
     it('includes description field when present', async () => {
       await showCommand.parseAsync(['node', 'test', 'TEST', '--json']);

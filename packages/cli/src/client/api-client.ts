@@ -2,7 +2,12 @@ import http from 'http';
 import { promises as fsPromises } from 'fs';
 import path from 'path';
 import type { NotecoveConfig, CLIAccessScope } from '../config/types.js';
-import type { TaskResponse, CommentThreadResponse, ProjectResponse } from '../types.js';
+import type {
+  TaskResponse,
+  CommentThreadResponse,
+  ProjectResponse,
+  ProjectChangeResponse,
+} from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
 
 /**
@@ -726,8 +731,8 @@ export class APIClient {
   async changeProject(
     slugPrefix: string,
     body: Record<string, unknown>
-  ): Promise<{ success: boolean }> {
-    return this.request<{ success: boolean }>('PATCH', `/cli/projects/${slugPrefix}`, body);
+  ): Promise<ProjectChangeResponse> {
+    return this.request<ProjectChangeResponse>('PATCH', `/cli/projects/${slugPrefix}`, body);
   }
 
   async archiveProject(slugPrefix: string): Promise<ProjectResponse> {

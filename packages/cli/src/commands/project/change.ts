@@ -1,9 +1,17 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import { PROJECT_CHANGE_FORMAT } from '../../utils/json-format.js';
 
 interface ChangeProjectOptions {
   json?: boolean;
+  jsonFormat?: boolean;
+  // Project settings
+  name?: string;
+  description?: string;
+  clearDescription?: boolean;
+  defaultFolder?: string | false;
+  fieldVisibility?: string[];
   // State operations
   addState?: boolean;
   updateState?: string;
@@ -23,11 +31,53 @@ interface ChangeProjectOptions {
   order?: number;
 }
 
+/** Validates settings flags (exits on bad input) and returns the PATCH bodies to send, in order. */
+function buildSettingsBodies(options: ChangeProjectOptions): Array<Record<string, unknown>> {
+  const bad = (message: string): never => {
+    console.error(chalk.red(message));
+    return process.exit(1);
+  };
+  const updates: Record<string, unknown> = {};
+  if (options.name !== undefined) {
+    if (options.name.trim() === '') bad('--name must not be blank');
+    updates['name'] = options.name;
+  }
+  if (options.description !== undefined && options.clearDescription) {
+    bad('--description and --clear-description cannot be combined');
+  }
+  if (options.description !== undefined) updates['description'] = options.description;
+  if (options.clearDescription) updates['description'] = null;
+  if (options.defaultFolder === false) updates['defaultFolderId'] = null;
+  else if (options.defaultFolder !== undefined) updates['defaultFolderId'] = options.defaultFolder;
+
+  const bodies: Array<Record<string, unknown>> = [];
+  if (Object.keys(updates).length > 0) bodies.push({ operation: 'updateProject', updates });
+  for (const spec of options.fieldVisibility ?? []) {
+    const [field, value, ...rest] = spec.split('=');
+    if (!field || rest.length > 0 || (value !== 'true' && value !== 'false')) {
+      bad(`--field-visibility expects <field>=<true|false> (got: ${spec})`);
+    }
+    bodies.push({ operation: 'setFieldVisibility', field, visible: value === 'true' });
+  }
+  return bodies;
+}
+
 function createChangeCommand() {
   return (
     new Command('change')
-      .description('Change project configuration (states and types)')
-      .argument('<slug-prefix>', 'Project slug prefix (e.g., PLAI)')
+      .description('Change project configuration (settings, states and types)')
+      .argument('[slug-prefix]', 'Project slug prefix (e.g., PLAI)')
+      // Project settings
+      .option('--name <name>', 'Rename the project')
+      .option('--description <text>', 'Set the project description')
+      .option('--clear-description', 'Remove the project description')
+      .option('--default-folder <folder-id>', 'Set the default folder for new tasks')
+      .option('--no-default-folder', 'Clear the default folder')
+      .option(
+        '--field-visibility <field=bool>',
+        'Show/hide a task-card field, e.g. assignee=true (repeatable)',
+        (value: string, previous: string[] = []) => [...previous, value]
+      )
       // State operations
       .option('--add-state', 'Add a new state')
       .option('--update-state <state-id>', 'Update an existing state by ID')
@@ -47,11 +97,51 @@ function createChangeCommand() {
       .option('--icon <icon>', 'Type icon (emoji)')
       // Output
       .option('--json', 'Output as JSON')
-      .action(async (slugPrefix: string, options: ChangeProjectOptions) => {
+      .option('--json-format', 'Describe the --json output schema and exit')
+      .action(async (slugArg: string | undefined, options: ChangeProjectOptions) => {
+        if (options.jsonFormat) {
+          console.log(PROJECT_CHANGE_FORMAT);
+          return;
+        }
+        if (slugArg === undefined) {
+          console.error("error: missing required argument 'slug-prefix'");
+          process.exit(1);
+        }
+        const slugPrefix = slugArg;
+
+        const settingsBodies = buildSettingsBodies(options);
+        const hasStateTypeOp = Boolean(
+          options.addState ||
+          options.updateState ||
+          options.removeState ||
+          options.addType ||
+          options.updateType ||
+          options.removeType
+        );
+        if (settingsBodies.length > 0 && hasStateTypeOp) {
+          console.error(
+            chalk.red('Project settings cannot be combined with state or type operations')
+          );
+          process.exit(1);
+        }
+
         const { config } = getConfigOrFail();
         const client = await getClient(config);
 
         try {
+          if (settingsBodies.length > 0) {
+            const results = [];
+            for (const settingsBody of settingsBodies) {
+              results.push(await client.changeProject(slugPrefix, settingsBody));
+            }
+            if (options.json) {
+              for (const r of results) console.log(JSON.stringify(r, null, 2));
+              return;
+            }
+            console.log(chalk.green(`✓ Project ${slugPrefix} updated`));
+            return;
+          }
+
           let body: Record<string, unknown>;
 
           if (options.addState) {
@@ -119,7 +209,7 @@ function createChangeCommand() {
           } else {
             console.error(
               chalk.red(
-                'Specify an operation: --add-state, --update-state, --remove-state, --add-type, --update-type, or --remove-type'
+                'Specify an operation: --name, --description, --default-folder, --field-visibility, --add-state, --update-state, --remove-state, --add-type, --update-type, or --remove-type'
               )
             );
             process.exit(1);

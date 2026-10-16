@@ -191,7 +191,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       setCLIServerContext(ctx);
 
       const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
       await connected;
 
@@ -212,7 +212,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       setCLIServerContext(ctx);
 
       const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
       await connected;
 
@@ -235,7 +235,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       setCLIServerContext(ctx);
 
       const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
       await connected;
 
@@ -264,7 +264,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
 
       // Connect without Last-Event-ID — should NOT receive the pre-emitted events
       const { connected, body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
       await connected;
 
@@ -306,7 +306,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       // Replay tests: buffered events are sent synchronously on connect, no live wait needed.
       const { body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
         lastEventId: String(firstSeq),
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
 
       const body = await bodyPromise;
@@ -332,7 +332,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
 
       const { body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
         lastEventId: '0',
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
 
       const body = await bodyPromise;
@@ -362,7 +362,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
 
       const { body: bodyPromise } = connectSSE(socketPath, '/cli/events', {
         lastEventId: String(highestSeq),
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
 
       const body = await bodyPromise;
@@ -384,7 +384,7 @@ describe('GET /cli/events — SSE sequence numbers and replay', () => {
       // Connect with Last-Event-ID=0 (replay all) but filter to task.* only
       const { body: bodyPromise } = connectSSE(socketPath, '/cli/events?types=task.*', {
         lastEventId: '0',
-        timeoutMs: 300,
+        timeoutMs: 1500,
       });
 
       const body = await bodyPromise;

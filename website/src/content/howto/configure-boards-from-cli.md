@@ -1,0 +1,98 @@
+---
+title: 'Configure Project Boards from the CLI'
+description: 'Create and edit state-based and custom Kanban boards, columns and column filters with the notecove CLI.'
+order: 14
+---
+
+Everything you can do in the board settings dialog can be done from the CLI, which is handy for scripts and AI agents. Changes appear live in any open project window and sync to your other devices like edits made in the app.
+
+## Find the ids
+
+Board and column ids are created by the app, never by you. List them first:
+
+```bash
+notecove project board list PROJ
+notecove project board show PROJ <board-id>
+```
+
+`notecove project show PROJ --json` includes the same data under `boards`. Add `--json` to any board command for machine-readable output.
+
+## Create a board
+
+A **state-based** board gets one column per project state automatically:
+
+```bash
+notecove project board create PROJ --name "Flow"
+```
+
+A **custom** board is defined by a JSON file listing its columns. Each column has a `name` and an optional `filter`; a task shows up in every column whose filter it matches.
+
+```json
+[
+  { "name": "Urgent bugs", "filter": { "priorities": [1, 2], "isTerminal": false } },
+  { "name": "Blocked", "color": "#EF4444", "filter": { "blockerFilter": ["has-uncompleted"] } },
+  { "name": "Everything else" }
+]
+```
+
+```bash
+notecove project board create PROJ --name "Triage" --type custom --columns-file columns.json
+```
+
+The command prints the new board with its generated ids. Run `notecove project board create --json-format` for the full list of column fields and filter keys.
+
+## Filters
+
+| Key             | Matches tasks whose…                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `stateIds`      | state is one of the listed state ids                                                                                       |
+| `typeIds`       | type is one of the listed type ids (`__no_type__` for untyped)                                                             |
+| `tagIds`        | hashtags include all of the listed tags                                                                                    |
+| `priorities`    | priority is one of the listed values, 1 to 5                                                                               |
+| `blockerFilter` | blocker status is one of `none`, `all-completed`, `has-uncompleted`                                                        |
+| `isTerminal`    | state is terminal (`true`) or not (`false`)                                                                                |
+| `depths`        | position in the task tree is one of `root`, `leaf`, `parent`, `has-parent`, `has-grandchildren`, `has-great-grandchildren` |
+
+State and type ids are checked against the project; an unknown id is rejected. Filter keys the CLI doesn't know about (for example ones added by a newer app) are saved unchanged and reported as a warning.
+
+## Edit a board
+
+```bash
+# Rename
+notecove project board change PROJ <board-id> --name "Triage v2"
+
+# Add a column with a filter, using flags instead of JSON
+notecove project board change PROJ <board-id> --add-column "P1" --filter-priority 1 --no-filter-terminal
+
+# Change or clear a column's filter
+notecove project board change PROJ <board-id> --update-column <column-id> --filter-priority 1,2
+notecove project board change PROJ <board-id> --update-column <column-id> --clear-filter
+
+# Rename, recolor, or reorder a column
+notecove project board change PROJ <board-id> --update-column <column-id> --column-name "Hot" --color "#EF4444" --order 0
+
+# Remove a column, or the whole board
+notecove project board change PROJ <board-id> --remove-column <column-id>
+notecove project board delete PROJ <board-id>
+```
+
+Each `change` call does one thing: either a board-level change (`--name`, `--columns-file`) or a single column operation.
+
+`--columns-file` **replaces the board's entire column set**. To keep a column's identity, include its existing `id` in the file; columns without a matching `id` are created fresh. Changing a board's type (`--type`) requires `--columns-file`, because state columns and filter columns aren't interchangeable.
+
+For a filter the flags don't cover, pass raw JSON with `--filter-json '{"priorities":[1]}'`. It is merged with any filter flags, and flags win for the same key.
+
+## Project settings and field visibility
+
+```bash
+notecove project change PROJ --name "New name" --description "Shown in the project list"
+notecove project change PROJ --default-folder <folder-id>
+notecove project change PROJ --field-visibility assignee=true --field-visibility tags=false
+```
+
+Field names are `slug`, `typeBadge`, `tags`, `folderPath`, `priority`, `modifiedTime`, `relationships`, `discussion` and `assignee`.
+
+## See also
+
+- [CLI reference](/docs/reference/cli)
+- [Manage Tasks and Projects](/docs/howto/manage-tasks)

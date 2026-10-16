@@ -10,7 +10,7 @@ Available top-level commands:
   note     - list, show, create, edit, delete, pin, open, comments
   task     - list, show, create, change, delete, tree, open, comments, ready
   folder   - list, create, rename, delete
-  project  - list, show, create
+  project  - list, show, create, change, archive, restore, board (list, show, create, change, delete)
   sd       - list, create, rename, delete
   search   - full-text search across notes and tasks
   open     - open a note or task in the desktop app
@@ -58,6 +58,11 @@ but saves fumbling through unknown structure.
   ["search", "--json-format"]
   ["project", "list", "--json-format"]
   ["project", "show", "--json-format"]
+  ["project", "change", "--json-format"]
+  ["project", "board", "list", "--json-format"]
+  ["project", "board", "show", "--json-format"]
+  ["project", "board", "create", "--json-format"]   (documents the --columns-file input)
+  ["project", "board", "change", "--json-format"]
   ["sd", "list", "--json-format"]
 
 Use --json on most commands to get structured JSON output.

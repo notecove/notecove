@@ -917,3 +917,47 @@ describe('APIClient encrypted storage directory operations', () => {
     expect(JSON.parse(String(req.write.mock.calls[0][0]))).toEqual({ minutes: 30 });
   });
 });
+
+describe('APIClient.changeProject', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('PATCHes the project and returns the board, column and warnings from the server', async () => {
+    const body = {
+      success: true,
+      board: { id: 'b1', name: 'B', boardType: 'custom', columns: [] },
+      column: { id: 'c1', name: 'A', order: 0 },
+      warnings: ['Unknown filter key "x"'],
+    };
+    const req = mockHttpRequest(makeResponse(200, JSON.stringify(body)));
+
+    const result = await client.changeProject('TEST', { operation: 'addBoard' });
+
+    expect(result.board?.id).toBe('b1');
+    expect(result.column?.id).toBe('c1');
+    expect(result.warnings).toEqual(['Unknown filter key "x"']);
+    const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
+    expect(opts.method).toBe('PATCH');
+    expect(opts.path).toBe('/cli/projects/TEST');
+    expect(req.write).toHaveBeenCalledWith(JSON.stringify({ operation: 'addBoard' }));
+  });
+
+  it('returns fieldVisibility and project for settings operations', async () => {
+    mockHttpRequest(
+      makeResponse(
+        200,
+        JSON.stringify({ success: true, fieldVisibility: { assignee: true }, project: { id: 'p' } })
+      )
+    );
+    const result = await client.changeProject('TEST', { operation: 'setFieldVisibility' });
+    expect(result.fieldVisibility?.['assignee']).toBe(true);
+    expect(result.project?.id).toBe('p');
+  });
+});

@@ -40,6 +40,17 @@ describe('agent-instructions', () => {
       expect(data.linkSyntax.examples.length).toBeGreaterThan(0);
     });
 
+    it('lists the board commands (with input schemas) in JSON discovery', () => {
+      const data = buildAgentInstructions();
+      expect(data.jsonDiscovery.examples).toEqual(
+        expect.arrayContaining([
+          'notecove project show --json-format',
+          'notecove project board create --json-format',
+          'notecove project board change --json-format',
+        ])
+      );
+    });
+
     it('returns JSON discovery info with --json-format examples', () => {
       const data = buildAgentInstructions();
       expect(data.jsonDiscovery.description).toBeTruthy();

@@ -5,6 +5,7 @@ import { showCommand } from './show.js';
 import { changeCommand } from './change.js';
 import { archiveCommand } from './archive.js';
 import { restoreCommand } from './restore.js';
+import { boardCommand } from './board/index.js';
 
 export const projectCommand = new Command('project')
   .description('Project management commands')
@@ -13,4 +14,5 @@ export const projectCommand = new Command('project')
   .addCommand(showCommand)
   .addCommand(changeCommand)
   .addCommand(archiveCommand)
-  .addCommand(restoreCommand);
+  .addCommand(restoreCommand)
+  .addCommand(boardCommand);

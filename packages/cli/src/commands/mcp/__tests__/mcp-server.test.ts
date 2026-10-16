@@ -35,6 +35,11 @@ describe('MCP server', () => {
     expect(tools).toHaveLength(1);
     expect(tools[0].name).toBe('notecove');
     expect(tools[0].description).toBeTruthy();
+    // project subcommands incl. board configuration must be discoverable (GH #51)
+    expect(tools[0].description).toMatch(
+      /project\s+- list, show, create, change, archive, restore, board/
+    );
+    expect(tools[0].description).toContain('["project", "board", "create", "--json-format"]');
     expect(tools[0].inputSchema).toBeDefined();
   });
 

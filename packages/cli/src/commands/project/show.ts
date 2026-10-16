@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import { PROJECT_SHOW_FORMAT } from '../../utils/json-format.js';
+import { summarizeFilter } from './board/filter-flags.js';
 
 interface ShowProjectOptions {
   json?: boolean;
@@ -70,6 +71,20 @@ export const showCommand = new Command('show')
         }
       } else {
         console.log(`  Types: ${project.typeCount}`);
+      }
+
+      if (project.boards && project.boards.length > 0) {
+        console.log(`  Boards (${project.boards.length}):`);
+        for (const board of project.boards) {
+          console.log(`    ${chalk.dim(board.id)}  ${board.name}  [${board.boardType}]`);
+          for (const col of [...board.columns].sort((a, b) => a.order - b.order)) {
+            const detail =
+              board.boardType === 'state-based'
+                ? `state ${col.stateId ?? '?'}`
+                : `filter: ${summarizeFilter(col.filter)}`;
+            console.log(`      ${chalk.dim(col.id)}  ${col.name}  ${chalk.dim(detail)}`);
+          }
+        }
       }
       console.log();
 

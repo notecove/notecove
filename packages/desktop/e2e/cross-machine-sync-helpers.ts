@@ -1110,6 +1110,27 @@ export async function getProjectStates(
 }
 
 /**
+ * Get project Kanban boards (with columns)
+ */
+export async function getProjectBoards(
+  window: Page,
+  projectId: string
+): Promise<
+  Array<{
+    id: string;
+    name: string;
+    boardType: 'state-based' | 'custom';
+    columns: Array<{ id: string; name: string; stateId?: string; filter?: string; order: number }>;
+  }>
+> {
+  return window.evaluate(async (projectId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const api = window as any;
+    return api.electronAPI.project.getBoards(projectId);
+  }, projectId);
+}
+
+/**
  * Get project types
  */
 export async function getProjectTypes(
