@@ -30,6 +30,7 @@ import type {
 import { StateColumnConfig } from './StateColumnConfig';
 import { CustomColumnConfig } from './CustomColumnConfig';
 import type { FilterBuilderTask } from './FilterBuilder';
+import { useAllTagNames } from '../../hooks/useAllTagNames';
 
 interface BoardSettingsDialogProps {
   /** Whether the dialog is open */
@@ -75,6 +76,8 @@ export function BoardSettingsDialog({
     board?.boardType ?? 'state-based'
   );
   const [columns, setColumns] = useState<KanbanColumnConfig[]>(board?.columns ?? []);
+  // Hashtags are only needed for custom (filter) columns
+  const tags = useAllTagNames(open && boardType === 'custom');
 
   // Reset form when dialog opens or board changes
   useEffect(() => {
@@ -184,6 +187,7 @@ export function BoardSettingsDialog({
                 states={states}
                 types={types ?? []}
                 {...(tasks && { tasks })}
+                tags={tags}
               />
             )}
           </Box>

@@ -506,7 +506,7 @@ iOS includes full task management support:
 - **Task Creation**: Create tasks within projects from the task list
 - **Task Links in Notes**: Type `[[T:` in notes to autocomplete task references — renders as clickable chips showing slug, state, and title. Tap a task link to open the task detail view.
 - **Move Tasks**: Move tasks between projects with state/type mapping
-- **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns. Columns using criteria that are only editable on desktop (tags, depth, subtree, dates) still filter on iOS, but must be edited on desktop
+- **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns. Columns using criteria that are only editable on desktop (tags, depth, subtree, dates) must be edited on desktop. iOS does not yet apply the tag and depth criteria when filtering those columns
 - **Context Menu**: Long-press task cards to move between states
 - **Live Updates**: GRDB observation ensures the board updates in real-time as changes sync. Task link chips update automatically when task state or title changes.
 - **Cross-Platform Sync**: Changes made on iOS replicate to desktop and vice versa via the activity log

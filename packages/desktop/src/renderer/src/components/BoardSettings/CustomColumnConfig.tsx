@@ -30,6 +30,7 @@ import {
   DragIndicator as DragIcon,
 } from '@mui/icons-material';
 import { useState } from 'react';
+import { parseFilter } from '@notecove/shared';
 import type { KanbanColumnConfig, StateConfig, TypeConfig } from '@notecove/shared';
 import { FilterBuilder, type FilterBuilderTask } from './FilterBuilder';
 import { ColorPickerPopover } from './ColorPickerPopover';
@@ -45,6 +46,14 @@ interface CustomColumnConfigProps {
   types?: TypeConfig[];
   /** Project tasks, for the "subtree of" picker in column filters */
   tasks?: FilterBuilderTask[];
+  /** Available hashtags for tag filtering */
+  tags?: string[];
+}
+
+/** Available tags plus any already in the column's filter, so those can always be unchecked. */
+function tagsForColumn(available: string[] | undefined, filterJson: string | undefined): string[] {
+  const selected = (filterJson ? parseFilter(filterJson)?.tagIds : undefined) ?? [];
+  return [...new Set([...(available ?? []), ...selected])];
 }
 
 export function CustomColumnConfig({
@@ -53,6 +62,7 @@ export function CustomColumnConfig({
   states,
   types,
   tasks,
+  tags,
 }: CustomColumnConfigProps) {
   // Track which column's filter is expanded
   const [expandedColumnId, setExpandedColumnId] = useState<string | null>(null);
@@ -178,8 +188,14 @@ export function CustomColumnConfig({
       {sortedColumns.length > 0 ? (
         <List sx={{ bgcolor: 'background.paper', borderRadius: 1, mb: 2 }}>
           {sortedColumns.map((column, index) => (
-            <Paper key={column.id} variant="outlined" sx={{ mb: 1 }}>
+            <Paper
+              key={column.id}
+              component="li"
+              variant="outlined"
+              sx={{ mb: 1, listStyle: 'none' }}
+            >
               <ListItem
+                component="div"
                 secondaryAction={
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
                     <IconButton
@@ -192,6 +208,7 @@ export function CustomColumnConfig({
                     </IconButton>
                     <IconButton
                       size="small"
+                      aria-label={`Move ${column.name} up`}
                       onClick={() => handleMoveUp(column.id)}
                       disabled={index === 0}
                     >
@@ -199,6 +216,7 @@ export function CustomColumnConfig({
                     </IconButton>
                     <IconButton
                       size="small"
+                      aria-label={`Move ${column.name} down`}
                       onClick={() => handleMoveDown(column.id)}
                       disabled={index === sortedColumns.length - 1}
                     >
@@ -206,6 +224,7 @@ export function CustomColumnConfig({
                     </IconButton>
                     <IconButton
                       size="small"
+                      aria-label={`Delete column ${column.name}`}
                       onClick={() => handleRemoveColumn(column.id)}
                       color="error"
                     >
@@ -231,6 +250,7 @@ export function CustomColumnConfig({
                       variant="standard"
                       size="small"
                       sx={{ width: 200 }}
+                      slotProps={{ htmlInput: { 'aria-label': `Name of column ${index + 1}` } }}
                     />
                   }
                   secondary={
@@ -264,6 +284,7 @@ export function CustomColumnConfig({
                     states={states ?? []}
                     types={types ?? []}
                     {...(tasks && { tasks })}
+                    tags={tagsForColumn(tags, column.filter)}
                   />
                 </Box>
               </Collapse>

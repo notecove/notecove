@@ -6,7 +6,7 @@
  * subtree, dates).
  */
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Popover, Box } from '@mui/material';
 import {
   parseFilter,
@@ -15,6 +15,7 @@ import {
   type StateConfig,
   type TypeConfig,
 } from '@notecove/shared';
+import { useAllTagNames } from '../../hooks/useAllTagNames';
 import { FilterBuilder, type FilterBuilderTask } from '../BoardSettings/FilterBuilder';
 
 interface AdhocFilterPopoverProps {
@@ -39,24 +40,7 @@ export const AdhocFilterPopover: React.FC<AdhocFilterPopoverProps> = ({
   types,
   tasks,
 }) => {
-  const [tags, setTags] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    const load = async (): Promise<void> => {
-      try {
-        const all = await window.electronAPI.tag.getAll();
-        if (active) setTags(all.map((t) => t.name));
-      } catch {
-        // Tags are optional in the popover
-      }
-    };
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [open]);
+  const tags = useAllTagNames(open);
 
   const filterJson = useMemo(
     () => (Object.keys(filter).length > 0 ? serializeFilter(filter) : undefined),
