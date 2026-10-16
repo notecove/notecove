@@ -8,10 +8,13 @@ import XCTest
 class AccessibilityFixtureTestCase: XCTestCase {
     var app: XCUIApplication!
 
+    /// Subclasses add launch arguments (for example a `--test-*` hook) here.
+    var extraLaunchArguments: [String] { [] }
+
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["--reset-state", "--create-test-data"]
+        app.launchArguments = ["--reset-state", "--create-test-data"] + extraLaunchArguments
         app.launch()
         // Test data is created asynchronously after launch.
         let ready = app.navigationBars.firstMatch.waitForExistence(timeout: 60)

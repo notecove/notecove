@@ -36,6 +36,12 @@ struct TaskDetailView: View {
     // Editable metadata state
     @State private var editableTitle: String
     @State private var editableStateId: String
+    /// Last state ID known to match storage; lets the picker's onChange tell a user edit
+    /// from a refresh we applied ourselves (which must not be written back).
+    @State private var syncedStateId: String
+    /// Last state ID read back from storage. A read equal to this is not a change; it may be a stale
+    /// cache read right after a local write (which must not revert the picker).
+    @State private var lastStoredStateId: String
     @State private var editablePriority: TaskPriority?
     @State private var editableTypeIds: [String]
     @State private var showingTypePicker = false
@@ -88,6 +94,8 @@ struct TaskDetailView: View {
         self.onFolderLinkClicked = onFolderLinkClicked
         _editableTitle = State(initialValue: task.title)
         _editableStateId = State(initialValue: task.stateId)
+        _syncedStateId = State(initialValue: task.stateId)
+        _lastStoredStateId = State(initialValue: task.stateId)
         _editablePriority = State(initialValue: task.priority)
         _editableTypeIds = State(initialValue: task.typeIds)
     }
@@ -211,6 +219,9 @@ struct TaskDetailView: View {
         }
         .onAppear {
             loadTaskDetails()
+            #if DEBUG
+            simulateRemoteStateChangeIfRequested()
+            #endif
         }
         .onDisappear {
             // Commit title if user was still editing
@@ -237,6 +248,7 @@ struct TaskDetailView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .tasksDidChange)) { _ in
             checkIfTaskDeleted()
+            refreshStateFromStorage()
         }
         .alert("Task Deleted", isPresented: $showDeletedAlert) {
             Button("OK") { dismiss() }
@@ -312,6 +324,23 @@ struct TaskDetailView: View {
                     .fontWeight(.semibold)
             }
         }
+        .padding(.leading, 12)
+        .overlay(alignment: .leading) {
+            // State colour stripe (GH #52). Decorative: the state name is already
+            // exposed by the StateIndicator text above.
+            if let hex = Self.stateStripeHex(project: project, stateId: editableStateId) {
+                Rectangle()
+                    .fill(colorFromHex(hex))
+                    .frame(width: 4)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Hex colour of the state stripe for a task state, falling back to the
+    /// project's default state for unknown IDs. Nil when the project has no states.
+    static func stateStripeHex(project: Project, stateId: String) -> String? {
+        project.resolveState(stateId: stateId)?.color
     }
 
     private var metadataSection: some View {
@@ -349,7 +378,7 @@ struct TaskDetailView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .onChange(of: editableStateId) { oldValue, newValue in
-                    if oldValue != newValue {
+                    if oldValue != newValue && newValue != syncedStateId {
                         updateTaskState(newValue)
                     }
                 }
@@ -787,6 +816,49 @@ struct TaskDetailView: View {
         }
     }
 
+    /// State to show after storage changed under us (an agent, the CLI, or sync), or nil to keep the current one.
+    static func stateToApply(current: String, stored: String?, lastStored: String, isUpdating: Bool) -> String? {
+        guard !isUpdating, let stored, !stored.isEmpty, stored != current, stored != lastStored else { return nil }
+        return stored
+    }
+
+    #if DEBUG
+    /// UI-test hook: UI tests run in another process and cannot change storage under an open screen,
+    /// so this flag does what a sync / agent write does: updates the task's state in the DB, then posts
+    /// `.tasksDidChange`.
+    private func simulateRemoteStateChangeIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("--test-simulate-remote-state-change") else { return }
+        let taskId = task.id
+        let currentStateId = editableStateId
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            // A different state *name*, so the change is visible (the task's stored ID may not be in the list).
+            let currentName = project.resolveState(stateId: currentStateId)?.name
+            guard let target = project.states.first(where: { $0.id != currentStateId && $0.name != currentName }) else { return }
+            try? dbManager.updateTaskState(id: taskId, stateId: target.id)
+            NotificationCenter.default.post(name: .tasksDidChange, object: nil)
+        }
+    }
+    #endif
+
+    /// Pick up a state change made outside this screen so the picker and stripe stay current.
+    private func refreshStateFromStorage() {
+        guard dbManager.isInitialized else { return }
+        do {
+            let stored = try dbManager.getTask(id: task.id)?.stateId
+            let newState = Self.stateToApply(
+                current: editableStateId, stored: stored, lastStored: lastStoredStateId, isUpdating: isUpdating)
+            // Record what storage holds, but not mid-write: a remote change landing then must still be seen.
+            if !isUpdating, let stored { lastStoredStateId = stored }
+            if let newState {
+                syncedStateId = newState
+                editableStateId = newState
+            }
+        } catch {
+            print("[TaskDetailView] Error refreshing task state: \(error)")
+        }
+    }
+
     private func loadTaskDetails() {
         isLoading = true
 
@@ -1160,6 +1232,7 @@ struct TaskDetailView: View {
 
                 try await bridge.updateTaskState(taskId: task.id, sdId: task.sdId, stateId: stateId)
                 NSLog("[TaskDetailView] Updated task state to: \(stateId)")
+                syncedStateId = stateId
 
                 // Trigger database refresh and sync
                 notifyAndSync()
@@ -1170,7 +1243,7 @@ struct TaskDetailView: View {
                 errorMessage = "Failed to update state"
                 isUpdating = false
                 // Revert the picker
-                editableStateId = task.stateId
+                editableStateId = syncedStateId
             }
         }
     }

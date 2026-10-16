@@ -195,6 +195,7 @@ Click any task to view and edit its details in the right pane:
 - Full task editor with rich text description
 - All task metadata (state, priority, type, etc.)
 - Comments, relationships, and attachments
+- A colored stripe down the left edge of the header (slug, title, dates) shows the task's current state at a glance. It updates live when the state changes, including changes made by the CLI or an agent, so you can tell when something has moved on without opening the State menu. iOS shows the same stripe in the task detail header, reflecting the state you set there.
 - Close the detail panel to return to full-width board/list
 
 ### Task Search

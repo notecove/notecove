@@ -172,10 +172,14 @@ export function TaskDetailHeader({
 
   return (
     <Box
+      data-testid="task-detail-header"
       sx={{
         p: 2,
         borderBottom: 1,
         borderColor: 'divider',
+        // State colour stripe: decorative, the state is also shown as text
+        borderLeft: '4px solid',
+        borderLeftColor: task.stateColor,
       }}
     >
       {/* Top row: slug and close button */}

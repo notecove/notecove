@@ -309,4 +309,43 @@ describe('TaskDetailHeader', () => {
       expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
     });
   });
+
+  describe('state colour stripe', () => {
+    const stripe = () => screen.getByTestId('task-detail-header');
+
+    it('draws a 4px left stripe in the task state colour', () => {
+      render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+
+      const style = window.getComputedStyle(stripe());
+      expect(style.borderLeftWidth).toBe('4px');
+      expect(style.borderLeftStyle).toBe('solid');
+      expect(style.borderLeftColor).toBe('rgb(0, 0, 255)');
+    });
+
+    it('updates the stripe when the task state colour changes', () => {
+      const { rerender } = render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+
+      rerender(
+        <TaskDetailHeader
+          task={{ ...mockTask, stateName: 'Done', stateColor: '#00ff00' }}
+          project={mockProject}
+        />
+      );
+
+      expect(window.getComputedStyle(stripe()).borderLeftColor).toBe('rgb(0, 255, 0)');
+    });
+
+    it('keeps the stripe at full strength for terminal states', () => {
+      render(
+        <TaskDetailHeader
+          task={{ ...mockTask, stateName: 'Done', stateColor: '#00ff00', isTerminal: true }}
+          project={mockProject}
+        />
+      );
+
+      const style = window.getComputedStyle(stripe());
+      expect(style.borderLeftColor).toBe('rgb(0, 255, 0)');
+      expect(style.opacity).not.toBe('0.6');
+    });
+  });
 });
