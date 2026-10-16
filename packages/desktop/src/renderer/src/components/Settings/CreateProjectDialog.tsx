@@ -27,17 +27,12 @@ import {
   Alert,
   type SelectChangeEvent,
 } from '@mui/material';
+import { FolderPickerDialog } from '../FolderPickerDialog/FolderPickerDialog';
+import type { FolderData, SDFolders } from '../FolderPickerDialog/FolderPickerList';
 
 interface StorageDirectory {
   id: string;
   name: string;
-}
-
-interface Folder {
-  id: string;
-  name: string;
-  parentId: string | null;
-  sdId: string;
 }
 
 interface CreateProjectDialogProps {
@@ -80,9 +75,10 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
   const [defaultFolderId, setDefaultFolderId] = useState<string>('');
 
   const [sds, setSds] = useState<StorageDirectory[]>([]);
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [folders, setFolders] = useState<FolderData[]>([]);
   const [loadingSds, setLoadingSds] = useState(true);
   const [loadingFolders, setLoadingFolders] = useState(false);
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -148,6 +144,7 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
       setSdId(defaultSdId ?? '');
       setDescription('');
       setDefaultFolderId('');
+      setFolderPickerOpen(false);
       setError(null);
     }
   }, [open, defaultSdId]);
@@ -210,20 +207,10 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
     [handleCreate, name, slugPrefix, sdId]
   );
 
-  // Build folder path for display
-  const folderOptions = useMemo(() => {
-    const buildPath = (folderId: string): string => {
-      const folder = folders.find((f) => f.id === folderId);
-      if (!folder) return '';
-      if (!folder.parentId) return folder.name;
-      return `${buildPath(folder.parentId)} / ${folder.name}`;
-    };
-
-    return folders.map((f) => ({
-      id: f.id,
-      path: buildPath(f.id),
-    }));
-  }, [folders]);
+  const sdFolders = useMemo<SDFolders[]>(
+    () => [{ sdId, sdName: sds.find((sd) => sd.id === sdId)?.name ?? sdId, folders }],
+    [sdId, sds, folders]
+  );
 
   const canCreate = name.trim().length > 0 && slugPrefix.trim().length > 0 && sdId && !creating;
 
@@ -321,42 +308,41 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
           />
 
           {/* Default Folder Selector */}
-          <FormControl fullWidth disabled={creating || loadingFolders || !sdId}>
-            <InputLabel id="folder-select-label">Default Folder (optional)</InputLabel>
-            <Select
-              labelId="folder-select-label"
-              value={defaultFolderId}
-              label="Default Folder (optional)"
-              onChange={(e: SelectChangeEvent) => {
-                setDefaultFolderId(e.target.value);
-              }}
+          <Box>
+            <Typography
+              id="default-folder-label"
+              variant="body2"
+              sx={{ color: 'text.secondary', mb: 0.5 }}
             >
-              <MenuItem value="">
-                <em>None</em>
-              </MenuItem>
+              Default Folder (optional)
+            </Typography>
+            <Button
+              variant="outlined"
+              id="default-folder-button"
+              aria-labelledby="default-folder-label default-folder-button"
+              disabled={creating || loadingFolders || !sdId}
+              onClick={() => {
+                setFolderPickerOpen(true);
+              }}
+              sx={{ textTransform: 'none', justifyContent: 'flex-start', width: '100%' }}
+            >
               {loadingFolders ? (
-                <MenuItem value="" disabled>
-                  <CircularProgress size={20} sx={{ mr: 1 }} />
-                  Loading...
-                </MenuItem>
+                <CircularProgress size={14} />
+              ) : defaultFolderId ? (
+                (folders.find((f) => f.id === defaultFolderId)?.name ?? 'Unknown folder')
               ) : (
-                folderOptions.map((folder) => (
-                  <MenuItem key={folder.id} value={folder.id}>
-                    {folder.path}
-                  </MenuItem>
-                ))
+                <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
+                  None
+                </Typography>
               )}
-            </Select>
+            </Button>
             <Typography
               variant="caption"
-              sx={{
-                color: 'text.secondary',
-                mt: 0.5,
-              }}
+              sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}
             >
               New tasks will be created in this folder by default
             </Typography>
-          </FormControl>
+          </Box>
         </Box>
       </DialogContent>
       <DialogActions>
@@ -374,6 +360,21 @@ export const CreateProjectDialog: React.FC<CreateProjectDialogProps> = ({
           {creating ? 'Creating...' : 'Create'}
         </Button>
       </DialogActions>
+      <FolderPickerDialog
+        open={folderPickerOpen}
+        onClose={() => {
+          setFolderPickerOpen(false);
+        }}
+        onConfirm={(_sdId, folderId) => {
+          setDefaultFolderId(folderId ?? '');
+          setFolderPickerOpen(false);
+        }}
+        title="Default Folder"
+        confirmLabel="Select"
+        folders={sdFolders}
+        preSelectedSdId={sdId}
+        preSelectedFolderId={defaultFolderId || null}
+      />
     </Dialog>
   );
 };
