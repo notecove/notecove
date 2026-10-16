@@ -367,7 +367,7 @@ actor CRDTManager: ObservableObject {
         var scriptContent: String?
         for bundle in Bundle.allBundles {
             if let url = bundle.url(forResource: "ios-bridge-bundle", withExtension: "js"),
-               let content = try? String(contentsOf: url, encoding: .utf8) {
+               let content = try? SDFileGateway.shared.readText(url) {
                 scriptContent = content
                 break
             }

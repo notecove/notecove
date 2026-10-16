@@ -53,7 +53,7 @@ final class SyncManifestWriter {
 
         let data = try JSONSerialization.data(
             withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
-        try data.write(to: fileURL)
+        try SDFileGateway.shared.writeFile(fileURL, data)
 
         return fileURL
     }

@@ -123,8 +123,8 @@ struct TipTapWebView: UIViewRepresentable {
         // Using loadHTMLString instead of loadFileURL for better custom scheme support
         if let htmlURL = Bundle.main.url(forResource: "ios-editor", withExtension: "html"),
            let jsURL = Bundle.main.url(forResource: "ios-editor-bundle", withExtension: "js"),
-           var htmlContent = try? String(contentsOf: htmlURL, encoding: .utf8),
-           let jsContent = try? String(contentsOf: jsURL, encoding: .utf8) {
+           var htmlContent = try? BundleText.read(htmlURL),
+           let jsContent = try? BundleText.read(jsURL) {
             // Replace the script src with inline script
             htmlContent = htmlContent.replacingOccurrences(
                 of: "<script src=\"ios-editor-bundle.js\"></script>",
@@ -533,24 +533,17 @@ struct TipTapWebView: UIViewRepresentable {
                 return
             }
 
-            // Copy to a temp path with the original filename so QLPreviewController
-            // shows the correct display name instead of the base32 attachment ID.
+            // Decrypted copy (for encrypted SDs) with the original filename so QLPreviewController
+            // shows the right display name instead of the base32 attachment ID.
             let displayName = filename ?? fileURL.lastPathComponent
-            let tempDir = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
             do {
-                try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                let tempFileURL = tempDir.appendingPathComponent(displayName)
-                try FileManager.default.copyItem(at: fileURL, to: tempFileURL)
+                let tempFileURL = try SDFileGateway.shared.exportPlaintextCopy(of: fileURL, named: displayName)
                 DispatchQueue.main.async { [weak self] in
                     self?.parent.onOpenFile?(tempFileURL)
                 }
             } catch {
-                print("[TipTapWebView] openFile: failed to copy file for preview: \(error)")
-                // Fall back to the raw storage URL (name will show attachment ID, not original name)
-                DispatchQueue.main.async { [weak self] in
-                    self?.parent.onOpenFile?(fileURL)
-                }
+                // No fallback to the raw storage URL: for an encrypted or locked SD it is ciphertext
+                print("[TipTapWebView] openFile: could not prepare file for preview: \(error)")
             }
         }
 

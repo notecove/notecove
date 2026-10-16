@@ -17,6 +17,9 @@ struct NoteCoveApp: App {
     @AppStorage("appTheme") private var appTheme: AppTheme = .system
 
     init() {
+        // Decrypted media copies from a previous run must not survive a relaunch
+        SDFileGateway.shared.wipeExportedPlaintext()
+
         // Initialize database early (before onboarding can use it)
         Self.initializeDatabase()
 

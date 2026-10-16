@@ -1380,7 +1380,7 @@ final class BackgroundSyncService: ObservableObject {
 
             // Read file content
             let filePath = activityDir.appendingPathComponent(filename)
-            guard let content = try? String(contentsOf: filePath, encoding: .utf8) else { continue }
+            guard let content = try? SDFileGateway.shared.readText(filePath) else { continue }
 
             // Split into non-empty lines
             let lines = content.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)

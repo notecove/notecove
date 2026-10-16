@@ -31,6 +31,9 @@ final class SDFileGateway: @unchecked Sendable {
         var lastUsed: UInt64
     }
 
+    /// The gateway the app's storage code goes through
+    static let shared = SDFileGateway(registry: .shared)
+
     private let registry: SDKeyRegistry
     private let fm = FileManager.default
     private let lock = NSRecursiveLock()
@@ -40,10 +43,24 @@ final class SDFileGateway: @unchecked Sendable {
     private var useCounter: UInt64 = 0
     private var subscription: UUID?
 
-    init(registry: SDKeyRegistry, maxCachedBytes: Int = 64 * 1024 * 1024) {
+    /// Where decrypted copies for external viewers are placed (see `exportPlaintextCopy`)
+    let exportDirectory: URL
+
+    init(
+        registry: SDKeyRegistry,
+        maxCachedBytes: Int = 64 * 1024 * 1024,
+        exportDirectory: URL = FileManager.default.temporaryDirectory.appendingPathComponent("nc-plaintext-exports")
+    ) {
         self.registry = registry
         self.maxCachedBytes = maxCachedBytes
-        subscription = registry.subscribe { [weak self] root in self?.dropCache(forRoot: root) }
+        self.exportDirectory = exportDirectory
+        subscription = registry.subscribe { [weak self] root in
+            guard let self else { return }
+            self.dropCache(forRoot: root)
+            // Anything but an unlock must not leave decrypted copies behind
+            if case .unlocked = registry.state(forRoot: root) { return }
+            self.wipeExportedPlaintext()
+        }
     }
 
     deinit {
@@ -111,6 +128,17 @@ final class SDFileGateway: @unchecked Sendable {
         return try load(url, r, try plainStat(url)).plain
     }
 
+    func readText(_ url: URL) throws -> String {
+        guard let text = String(data: try readFile(url), encoding: .utf8) else {
+            throw SDGatewayError.corrupt(path: url.path, detail: "not valid UTF-8")
+        }
+        return text
+    }
+
+    func writeText(_ url: URL, _ text: String) throws {
+        try writeFile(url, Data(text.utf8))
+    }
+
     /// Plaintext bytes [start, end) plus the logical file size. Files written whole (uniform 64 KiB
     /// frames, as media are) are served by reading and decrypting only the overlapping frames;
     /// anything else decrypts the whole file via the cache.
@@ -127,6 +155,26 @@ final class SDFileGateway: @unchecked Sendable {
     }
 
     // MARK: write
+
+    /// Writes a plaintext copy of `source` (decrypted when it lives in an encrypted SD) under
+    /// `exportDirectory` and returns its URL. For handing media to QuickLook and similar viewers.
+    /// The copies are removed by `wipeExportedPlaintext`, which runs when any SD locks or is
+    /// unregistered and at launch.
+    func exportPlaintextCopy(of source: URL, named name: String) throws -> URL {
+        let data = try readFile(source)
+        // Keep only the last path component so the name cannot escape the export directory
+        let safeName = URL(fileURLWithPath: name).lastPathComponent
+        let dir = exportDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let destination = dir.appendingPathComponent(safeName.isEmpty ? "file" : safeName)
+        try data.write(to: destination, options: .atomic)
+        return destination
+    }
+
+    /// Removes every decrypted copy made by `exportPlaintextCopy`.
+    func wipeExportedPlaintext() {
+        try? fm.removeItem(at: exportDirectory)
+    }
 
     func writeFile(_ url: URL, _ data: Data) throws {
         try assertWritable(url)
@@ -148,7 +196,7 @@ final class SDFileGateway: @unchecked Sendable {
     }
 
     private func appendPlain(_ url: URL, _ data: Data) throws {
-        guard fm.fileExists(atPath: url.path) else { return try data.write(to: url) }
+        guard fm.fileExists(atPath: url.path) else { return try data.write(to: url, options: .atomic) }
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
         try handle.seekToEnd()

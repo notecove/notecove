@@ -362,7 +362,7 @@ extension CRDTManager {
             }
 
             do {
-                var logData = try Data(contentsOf: logFile)
+                var logData = try SDFileGateway.shared.readFile(logFile)
 
                 if ZstdCompression.isZstdCompressed(logData) {
                     logData = try ZstdCompression.decompress(logData)
@@ -400,7 +400,7 @@ extension CRDTManager {
             for filename in snapshotFiles {
                 let snapshotFile = snapshotsDir.appendingPathComponent(filename)
                 do {
-                    var snapshotData = try Data(contentsOf: snapshotFile)
+                    var snapshotData = try SDFileGateway.shared.readFile(snapshotFile)
                     if ZstdCompression.isZstdCompressed(snapshotData) {
                         snapshotData = try ZstdCompression.decompress(snapshotData)
                     }

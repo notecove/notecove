@@ -362,7 +362,7 @@ extension CRDTManager {
         }
 
         let fileURL = logsDir.appendingPathComponent(filename)
-        try logData.write(to: fileURL)
+        try SDFileGateway.shared.writeFile(fileURL, logData)
 
         // Record activity for sync
         let createdNoteId = noteId

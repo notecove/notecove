@@ -37,7 +37,7 @@ class ProfilePresenceReader {
 
         do {
             // Try to read the presence file
-            let data = try Data(contentsOf: presenceFilePath)
+            let data = try SDFileGateway.shared.readFile(presenceFilePath)
             let presence = try JSONDecoder().decode(ProfilePresence.self, from: data)
 
             // Normalize UUIDs to compact format (remove hyphens)

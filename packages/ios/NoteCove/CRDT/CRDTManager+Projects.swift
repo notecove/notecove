@@ -46,17 +46,7 @@ extension CRDTManager {
         let logFile = URL(fileURLWithPath: "/tmp/crdt-manager-projects.log")
         func log(_ message: String) {
             let timestamped = "\(Date()): \(message)\n"
-            if FileManager.default.fileExists(atPath: logFile.path) {
-                if let handle = try? FileHandle(forWritingTo: logFile) {
-                    handle.seekToEndOfFile()
-                    if let data = timestamped.data(using: .utf8) {
-                        handle.write(data)
-                    }
-                    handle.closeFile()
-                }
-            } else {
-                try? timestamped.write(to: logFile, atomically: true, encoding: .utf8)
-            }
+            try? SDFileGateway.shared.appendFile(logFile, Data(timestamped.utf8))
         }
 
         log("createProject called for: \(name)")
@@ -1092,7 +1082,7 @@ extension CRDTManager {
             NSLog("[loadProjectsDocFromDisk] Processing: \(filename)")
 
             do {
-                var logData = try Data(contentsOf: logFile)
+                var logData = try SDFileGateway.shared.readFile(logFile)
 
                 // Check if it's zstd compressed
                 if ZstdCompression.isZstdCompressed(logData) {

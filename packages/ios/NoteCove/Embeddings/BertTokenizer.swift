@@ -14,7 +14,7 @@ struct BertTokenizer {
     let padTokenId: Int32 = 0
 
     init(vocabURL: URL) throws {
-        let contents = try String(contentsOf: vocabURL, encoding: .utf8)
+        let contents = try BundleText.read(vocabURL)
         var map: [String: Int32] = [:]
         for (index, token) in contents.components(separatedBy: "\n").enumerated() {
             let t = token.trimmingCharacters(in: .whitespaces)

@@ -80,7 +80,7 @@ extension CRDTManager {
 
             var data: Data
             do {
-                data = try Data(contentsOf: file)
+                data = try SDFileGateway.shared.readFile(file)
                 if filename.hasSuffix(".crdtlog.zst") {
                     data = try ZstdCompression.decompress(data)
                 }

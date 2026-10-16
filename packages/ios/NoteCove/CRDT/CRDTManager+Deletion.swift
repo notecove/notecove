@@ -214,13 +214,13 @@ extension CRDTManager {
             // Tasks stored in {SD}/tasks/{first}/{second}/{taskId}/
             let taskDir = getShardedTaskDirectory(taskId: noteId, sdURL: sdURL)
             if FileManager.default.fileExists(atPath: taskDir.path) {
-                try FileManager.default.removeItem(at: taskDir)
+                try SDFileGateway.shared.deleteFile(taskDir)
             }
         } else {
             // Notes stored in {SD}/notes/{first}/{second}/{noteId}/
             let notesDir = getNoteDirectory(noteId: noteId, sdURL: sdURL)
             if FileManager.default.fileExists(atPath: notesDir.path) {
-                try FileManager.default.removeItem(at: notesDir)
+                try SDFileGateway.shared.deleteFile(notesDir)
             }
         }
 

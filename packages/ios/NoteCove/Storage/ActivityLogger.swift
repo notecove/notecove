@@ -162,7 +162,7 @@ class ActivityLogger {
     /// the sequence numbers (see `tornSeedURL`).
     private func rotateIfTorn() {
         guard let fileURL = logFileURL,
-              let data = try? Data(contentsOf: fileURL),
+              let data = try? SDFileGateway.shared.readFile(fileURL),
               let last = data.last, last != 0x0A,
               let activityDir = activityDir else { return }
 
@@ -206,7 +206,7 @@ class ActivityLogger {
     private func loadSequenceNumbers() {
         // Complete lines of a torn predecessor still count; its partial last line does not.
         if let seedURL = tornSeedURL,
-           let content = try? String(contentsOf: seedURL, encoding: .utf8),
+           let content = try? SDFileGateway.shared.readText(seedURL),
            let lastNewline = content.lastIndex(of: "\n") {
             ingestSequenceNumbers(from: content[...lastNewline].split(separator: "\n"))
         }
@@ -221,7 +221,7 @@ class ActivityLogger {
         }
 
         do {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
+            let content = try SDFileGateway.shared.readText(fileURL)
             let lines = content.split(separator: "\n")
 
             // Initialize lineCount from existing file
@@ -272,18 +272,7 @@ class ActivityLogger {
         let line = "\(itemType.rawValue)|\(itemId)|\(sequenceNumber)\n"
 
         do {
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                // Append to existing file
-                let handle = try FileHandle(forWritingTo: fileURL)
-                handle.seekToEndOfFile()
-                if let data = line.data(using: .utf8) {
-                    handle.write(data)
-                }
-                handle.closeFile()
-            } else {
-                // Create new file
-                try line.write(to: fileURL, atomically: true, encoding: .utf8)
-            }
+            try SDFileGateway.shared.appendFile(fileURL, Data(line.utf8))
 
             lineCount += 1
             print("[ActivityLogger] Recorded activity: \(itemType.rawValue)|\(itemId)|\(sequenceNumber) (lineCount=\(lineCount))")
@@ -321,16 +310,7 @@ class ActivityLogger {
         let line = "\(itemType.rawValue)|\(itemId)|\(attachmentId)\n"
 
         do {
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                let handle = try FileHandle(forWritingTo: fileURL)
-                handle.seekToEndOfFile()
-                if let data = line.data(using: .utf8) {
-                    handle.write(data)
-                }
-                handle.closeFile()
-            } else {
-                try line.write(to: fileURL, atomically: true, encoding: .utf8)
-            }
+            try SDFileGateway.shared.appendFile(fileURL, Data(line.utf8))
 
             lineCount += 1
             print("[ActivityLogger] Recorded media activity: \(itemType.rawValue)|\(itemId)|\(attachmentId) (lineCount=\(lineCount))")
@@ -418,7 +398,7 @@ class ActivityLogger {
         defer { isCompacting = false }
 
         do {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
+            let content = try SDFileGateway.shared.readText(fileURL)
 
             // Resolve the compaction function: injected override (for tests) or bridge
             let compactResult: (compacted: String, lineCount: Int)?
@@ -455,8 +435,8 @@ class ActivityLogger {
             let newFilename = "\(profileId).\(instanceId).\(newTimestamp).log"
             let newFileURL = activityDir.appendingPathComponent(newFilename)
 
-            try compacted.write(to: newFileURL, atomically: true, encoding: .utf8)
-            try FileManager.default.removeItem(at: fileURL)
+            try SDFileGateway.shared.writeText(newFileURL, compacted)
+            try SDFileGateway.shared.deleteFile(fileURL)
 
             logFileURL = newFileURL
             logTimestamp = newTimestamp

@@ -13,7 +13,7 @@ extension CRDTManager {
             guard let url = self.resolveSecurityScopedPath(path) else { return nil }
 
             do {
-                let data = try Data(contentsOf: url)
+                let data = try SDFileGateway.shared.readFile(url)
                 return data.base64EncodedString()
             } catch {
                 print("[CRDTManager] Failed to read file: \(error)")
@@ -29,7 +29,7 @@ extension CRDTManager {
                   let data = Data(base64Encoded: base64Data) else { return false }
 
             do {
-                try data.write(to: url, options: .atomic)
+                try SDFileGateway.shared.writeFile(url, data)
                 return true
             } catch {
                 print("[CRDTManager] Failed to write file: \(error)")
@@ -44,7 +44,7 @@ extension CRDTManager {
             guard let url = self.resolveSecurityScopedPath(path) else { return false }
 
             do {
-                try FileManager.default.removeItem(at: url)
+                try SDFileGateway.shared.deleteFile(url)
                 return true
             } catch {
                 print("[CRDTManager] Failed to delete file: \(error)")
@@ -192,8 +192,7 @@ extension CRDTManager {
         let fm = FileManager.default
 
         // Check file size
-        let attributes = try fm.attributesOfItem(atPath: fileURL.path)
-        guard let fileSize = attributes[.size] as? Int else { return false }
+        let fileSize = try SDFileGateway.shared.stat(fileURL).size
 
         // File must be at least the header size (5 bytes) — header-only files
         // (crash artifacts from desktop) are valid and appendable at offset 5.
@@ -203,7 +202,7 @@ extension CRDTManager {
         guard fileSize < defaultRotationSize else { return false }
 
         // Read the file to check header and termination
-        let data = try Data(contentsOf: fileURL)
+        let data = try SDFileGateway.shared.readFile(fileURL)
         let bytes = [UInt8](data)
 
         // Check header (first 5 bytes)
@@ -278,7 +277,7 @@ extension CRDTManager {
 
     /// Read a log file, transparently decompressing .crdtlog.zst files
     func readLogFileData(at url: URL) throws -> Data {
-        let data = try Data(contentsOf: url)
+        let data = try SDFileGateway.shared.readFile(url)
         if url.lastPathComponent.hasSuffix(".crdtlog.zst") {
             return try ZstdCompression.decompress(data)
         }
@@ -311,9 +310,9 @@ extension CRDTManager {
             // Delete 0-byte files instead of compressing them — they are corrupt (no NCLG header)
             // and compressing them produces a 9-byte zstd file that looks valid but contains
             // no CRDT data, breaking the append cycle for subsequent saves.
-            let fileSize = (try? fm.attributesOfItem(atPath: file.path)[.size] as? Int) ?? -1
+            let fileSize = (try? SDFileGateway.shared.stat(file).size) ?? -1
             if fileSize == 0 {
-                try? fm.removeItem(at: file)
+                try? SDFileGateway.shared.deleteFile(file)
                 print("[CRDTManager] Deleted 0-byte log file (corrupt): \(filename)")
                 continue
             }
@@ -322,14 +321,14 @@ extension CRDTManager {
             guard (try? isLogFileAppendable(file)) == false else { continue }
 
             do {
-                let data = try Data(contentsOf: file)
+                let data = try SDFileGateway.shared.readFile(file)
                 let compressed = try ZstdCompression.compress(data)
-                try compressed.write(to: compressedURL)
-                try fm.removeItem(at: file)
+                try SDFileGateway.shared.writeFile(compressedURL, compressed)
+                try SDFileGateway.shared.deleteFile(file)
                 print("[CRDTManager] Compressed log file: \(filename) → \(filename).zst")
             } catch {
                 // Remove partial compressed file if it was created
-                try? fm.removeItem(at: compressedURL)
+                try? SDFileGateway.shared.deleteFile(compressedURL)
                 print("[CRDTManager] Warning: failed to compress \(filename): \(error)")
             }
         }
@@ -361,13 +360,7 @@ extension CRDTManager {
             throw CRDTError.invalidBase64
         }
 
-        // Open file for appending
-        let fileHandle = try FileHandle(forWritingTo: fileURL)
-        defer { try? fileHandle.close() }
-
-        // Seek to end and append
-        try fileHandle.seekToEnd()
-        try fileHandle.write(contentsOf: recordData)
+        try SDFileGateway.shared.appendFile(fileURL, recordData)
     }
 
     /// Create a new log file with header and initial record
@@ -414,7 +407,7 @@ extension CRDTManager {
         }
 
         let fileURL = logsDir.appendingPathComponent(filename)
-        try logData.write(to: fileURL)
+        try SDFileGateway.shared.writeFile(fileURL, logData)
     }
 }
 
@@ -434,7 +427,7 @@ func prepareLogFilesForBridge(logsDir: URL) throws -> [[String: String]] {
 
     var result: [[String: String]] = []
     for file in files {
-        var data = try Data(contentsOf: file)
+        var data = try SDFileGateway.shared.readFile(file)
 
         // Decompress .zst files
         if file.lastPathComponent.hasSuffix(".crdtlog.zst") {

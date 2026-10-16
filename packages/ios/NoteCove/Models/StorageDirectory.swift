@@ -12,7 +12,7 @@ struct StorageDirectory: Identifiable {
     /// Read the SD_ID from the storage directory
     static func readSDId(from url: URL) -> String? {
         let sdIdURL = url.appendingPathComponent("SD_ID")
-        guard let data = try? Data(contentsOf: sdIdURL),
+        guard let data = try? SDFileGateway.shared.readFile(sdIdURL),
               let content = String(data: data, encoding: .utf8) else {
             return nil
         }

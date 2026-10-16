@@ -39,6 +39,9 @@ enum SDGatewayError: Error, Equatable {
 /// value, so overwriting "the" buffer cannot be guaranteed. Locking removes every reference and the
 /// gateway drops its decrypted caches; the key is released by ARC.
 final class SDKeyRegistry: @unchecked Sendable {
+    /// The registry the app's storage code consults
+    static let shared = SDKeyRegistry()
+
     private let lock = NSLock()
     private var roots: [String: SDKeyState] = [:]
     private var frozen: Set<String> = []

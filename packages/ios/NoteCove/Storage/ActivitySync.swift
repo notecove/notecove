@@ -56,7 +56,7 @@ class ActivitySync {
             guard file.hasSuffix(".log") else { continue }
 
             let filePath = activityDir.appendingPathComponent(file)
-            guard let content = try? String(contentsOf: filePath, encoding: .utf8) else {
+            guard let content = try? SDFileGateway.shared.readText(filePath) else {
                 print("[ActivitySync] Failed to read \(file)")
                 continue
             }

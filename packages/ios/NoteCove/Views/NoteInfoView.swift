@@ -394,7 +394,7 @@ struct NoteInfoView: View {
             if let logFiles = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: [.fileSizeKey]) {
                 stats.logFileCount = logFiles.filter { $0.pathExtension == "crdtlog" }.count
                 for file in logFiles {
-                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    if let size = try? SDFileGateway.shared.stat(file).size {
                         stats.totalFileSize += Int64(size)
                     }
                 }
@@ -403,7 +403,7 @@ struct NoteInfoView: View {
             if let snapshots = try? FileManager.default.contentsOfDirectory(at: snapshotsDir, includingPropertiesForKeys: [.fileSizeKey]) {
                 stats.snapshotCount = snapshots.filter { $0.pathExtension == "snapshot" }.count
                 for file in snapshots {
-                    if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    if let size = try? SDFileGateway.shared.stat(file).size {
                         stats.totalFileSize += Int64(size)
                     }
                 }

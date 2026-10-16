@@ -149,7 +149,7 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
             }
 
             // Read the media data
-            let mediaData = try Data(contentsOf: foundURL)
+            let mediaData = try SDFileGateway.shared.readFile(foundURL)
 
             // Determine MIME type from extension
             let mimeType = mimeTypeForExtension(foundURL.pathExtension)
@@ -207,7 +207,7 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
             let imageURL = try findImageFile(in: mediaDir, imageId: imageId)
 
             // Read the image data
-            let imageData = try Data(contentsOf: imageURL)
+            let imageData = try SDFileGateway.shared.readFile(imageURL)
 
             // Determine MIME type from extension
             let mimeType = mimeTypeForExtension(imageURL.pathExtension)
@@ -270,7 +270,7 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
 
         do {
             // Read the file data
-            let fileData = try Data(contentsOf: fileURL)
+            let fileData = try SDFileGateway.shared.readFile(fileURL)
 
             // Determine MIME type from extension
             let mimeType = mimeTypeForExtension(fileURL.pathExtension)

@@ -107,7 +107,7 @@ final class StorageDirectoryManager: ObservableObject {
         // Apply custom name if provided; set keepDownloaded for cloud SDs
         let displayName = customName?.isEmpty == false ? customName! : info.name
         let isCloud = info.type == "icloud"
-        info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: displayName, keepDownloaded: isCloud)
+        info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: displayName, keepDownloaded: isCloud, encryption: info.encryption)
 
         // Check if already registered
         if let existingIndex = registeredDirectories.firstIndex(where: { $0.id == info.id }) {
@@ -218,7 +218,8 @@ final class StorageDirectoryManager: ObservableObject {
                 type: old.type,
                 url: old.url,
                 name: newName,
-                keepDownloaded: old.keepDownloaded
+                keepDownloaded: old.keepDownloaded,
+                encryption: old.encryption
             )
 
             // Update active directory if it's this one
@@ -356,34 +357,22 @@ final class StorageDirectoryManager: ObservableObject {
     /// Current SD format version
     nonisolated static let currentSDVersion = 1
 
-    /// SD_VERSION used by encrypted storage directories. iOS does not support these yet and must
-    /// refuse them without writing anything into them.
+    /// SD_VERSION used by encrypted storage directories. They are accepted and registered as locked
+    /// (see `SDEncryptionDetector`); reading or writing them goes through `SDFileGateway`.
     nonisolated static let encryptedSDVersion = 2
 
     /// Read and validate the SD_VERSION file at the given URL.
     /// - Returns: The version number (defaults to 1 if file is missing)
-    /// - Throws: `StorageDirectoryError.encryptedStorageDirectory` if the directory is encrypted,
-    ///   `StorageDirectoryError.incompatibleVersion` if version is too new or corrupt
+    /// - Throws: `StorageDirectoryError.incompatibleVersion` if version is too new or corrupt
     nonisolated static func readAndValidateVersion(at url: URL) throws -> Int {
         let versionURL = url.appendingPathComponent("SD_VERSION")
-
-        // Encrypted SDs are recognised by their keys/ directory as well as by SD_VERSION (as on
-        // desktop). The directory is checked, not just KEYINFO, because while iCloud is still
-        // downloading the files may exist only as placeholders (and a missing SD_VERSION reads as
-        // version 1), which must not let an encrypted SD through.
-        var isDirectory: ObjCBool = false
-        let keysURL = url.appendingPathComponent("keys")
-        if FileManager.default.fileExists(atPath: keysURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
-            NSLog("[StorageDirectoryManager] Refusing encrypted storage directory (keys/ present)")
-            throw StorageDirectoryError.encryptedStorageDirectory
-        }
 
         guard FileManager.default.fileExists(atPath: versionURL.path) else {
             // Missing SD_VERSION — treat as version 1 (lenient for pre-versioning SDs)
             return currentSDVersion
         }
 
-        let content = try String(contentsOf: versionURL, encoding: .utf8)
+        let content = try SDFileGateway.shared.readText(versionURL)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard let version = Int(content), version > 0 else {
@@ -391,12 +380,7 @@ final class StorageDirectoryManager: ObservableObject {
             throw StorageDirectoryError.incompatibleVersion(version: 0)
         }
 
-        if version == encryptedSDVersion {
-            NSLog("[StorageDirectoryManager] Refusing encrypted storage directory (SD_VERSION 2)")
-            throw StorageDirectoryError.encryptedStorageDirectory
-        }
-
-        if version > currentSDVersion {
+        if version > currentSDVersion && version != encryptedSDVersion {
             NSLog("[StorageDirectoryManager] SD_VERSION %d is newer than supported %d", version, currentSDVersion)
             throw StorageDirectoryError.incompatibleVersion(version: version)
         }
@@ -453,15 +437,15 @@ final class StorageDirectoryManager: ObservableObject {
 
         // Write SD_ID file
         let sdIdURL = sdURL.appendingPathComponent("SD_ID")
-        try sdId.write(to: sdIdURL, atomically: true, encoding: .utf8)
+        try SDFileGateway.shared.writeText(sdIdURL, sdId)
 
         // Write SD-TYPE file
         let sdTypeURL = sdURL.appendingPathComponent("SD-TYPE")
-        try type.write(to: sdTypeURL, atomically: true, encoding: .utf8)
+        try SDFileGateway.shared.writeText(sdTypeURL, type)
 
         // Write SD_VERSION file
         let sdVersionURL = sdURL.appendingPathComponent("SD_VERSION")
-        try "\(StorageDirectoryManager.currentSDVersion)\n".write(to: sdVersionURL, atomically: true, encoding: .utf8)
+        try SDFileGateway.shared.writeText(sdVersionURL, "\(StorageDirectoryManager.currentSDVersion)\n")
 
         NSLog("[StorageDirectoryManager] Created SD with ID: %@", sdId)
 
@@ -685,7 +669,7 @@ final class StorageDirectoryManager: ObservableObject {
             }
             var info = try await _validateSDAsync(at: url)
             if !sdName.isEmpty && sdName != info.name {
-                info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: sdName, keepDownloaded: keepDownloaded)
+                info = StorageDirectoryInfo(id: info.id, type: info.type, url: info.url, name: sdName, keepDownloaded: keepDownloaded, encryption: info.encryption)
             } else {
                 info.keepDownloaded = keepDownloaded
             }
@@ -1098,7 +1082,7 @@ final class StorageDirectoryManager: ObservableObject {
 
         do {
             let data = try JSONSerialization.data(withJSONObject: presence, options: [.prettyPrinted, .sortedKeys])
-            try data.write(to: presenceFile)
+            try SDFileGateway.shared.writeFile(presenceFile, data)
             NSLog("[StorageDirectoryManager] Wrote profile presence: %@", presenceFile.path)
         } catch {
             NSLog("[StorageDirectoryManager] Failed to write profile presence: %@", error.localizedDescription)
@@ -1169,7 +1153,7 @@ final class StorageDirectoryManager: ObservableObject {
         NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID file exists and accessible")
 
         // Read SD_ID
-        let sdId = try String(contentsOf: sdIdURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        let sdId = try SDFileGateway.shared.readText(sdIdURL).trimmingCharacters(in: .whitespacesAndNewlines)
         NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID content = '%@'", sdId)
         guard !sdId.isEmpty else {
             NSLog("[StorageDirectoryManager] validateStorageDirectoryAsync: SD_ID is EMPTY")
@@ -1184,11 +1168,17 @@ final class StorageDirectoryManager: ObservableObject {
         // TODO: Add proper async file reading with NSFileCoordinator for iCloud files
         let sdType = "local"
 
+        // Classify before anything else touches the SD: an encrypted SD must be locked in the
+        // registry so the gateway never treats it as plaintext.
+        let encryption = SDEncryptionDetector.inspect(url)
+        SDEncryptionDetector.apply(encryption, to: url)
+
         return StorageDirectoryInfo(
             id: sdId,
             type: sdType,
             url: url,
-            name: url.lastPathComponent
+            name: url.lastPathComponent,
+            encryption: encryption
         )
     }
 
@@ -1260,7 +1250,7 @@ final class StorageDirectoryManager: ObservableObject {
         NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID file exists and accessible")
 
         // Read SD_ID
-        let sdId = try String(contentsOf: sdIdURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        let sdId = try SDFileGateway.shared.readText(sdIdURL).trimmingCharacters(in: .whitespacesAndNewlines)
         NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID content = '%@'", sdId)
         guard !sdId.isEmpty else {
             NSLog("[StorageDirectoryManager] validateStorageDirectory: SD_ID is EMPTY")
@@ -1287,15 +1277,21 @@ final class StorageDirectoryManager: ObservableObject {
                 try? FileManager.default.startDownloadingUbiquitousItem(at: sdTypeURL)
                 Thread.sleep(forTimeInterval: 0.5) // Brief wait
             }
-            sdType = (try? String(contentsOf: sdTypeURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) ?? "local"
+            sdType = (try? SDFileGateway.shared.readText(sdTypeURL).trimmingCharacters(in: .whitespacesAndNewlines)) ?? "local"
         }
         NSLog("[StorageDirectoryManager] validateStorageDirectory: SD-TYPE = '%@'", sdType)
+
+        // Classify before anything else touches the SD: an encrypted SD must be locked in the
+        // registry so the gateway never treats it as plaintext.
+        let encryption = SDEncryptionDetector.inspect(url)
+        SDEncryptionDetector.apply(encryption, to: url)
 
         return StorageDirectoryInfo(
             id: sdId,
             type: sdType,
             url: url,
-            name: url.lastPathComponent
+            name: url.lastPathComponent,
+            encryption: encryption
         )
     }
 
@@ -1424,6 +1420,8 @@ struct StorageDirectoryInfo: Identifiable, Sendable {
     let url: URL?       // File URL (nil if access lost)
     let name: String    // Display name (folder name)
     var keepDownloaded: Bool = false  // Whether to keep iCloud files downloaded locally
+    /// Encrypted / frozen classification found when the SD was attached
+    var encryption = SDEncryptionInfo(kind: .plain, isFrozen: false)
 }
 
 /// Bookmark data for restoring an SD from database
@@ -1452,7 +1450,6 @@ enum StorageDirectoryError: LocalizedError {
     case iCloudNotConfigured
     case folderNotFound
     case incompatibleVersion(version: Int)
-    case encryptedStorageDirectory
     case unknown(Error)
 
     var errorDescription: String? {
@@ -1475,9 +1472,6 @@ enum StorageDirectoryError: LocalizedError {
             return "The selected folder no longer exists."
         case .incompatibleVersion(let version):
             return "This storage directory uses format version \(version), which is not supported by this version of NoteCove."
-        case .encryptedStorageDirectory:
-            return "This storage directory is encrypted, which is not supported on iPhone and iPad yet. "
-                + "Use it from NoteCove on your Mac, or choose an unencrypted storage directory."
         case .unknown(let error):
             return "An unexpected error occurred: \(error.localizedDescription)"
         }
@@ -1498,8 +1492,6 @@ enum StorageDirectoryError: LocalizedError {
             return "The folder may have been moved or deleted"
         case .incompatibleVersion:
             return "Update NoteCove to the latest version to open this storage directory"
-        case .encryptedStorageDirectory:
-            return "Use it from NoteCove on your Mac, or choose an unencrypted storage directory"
         default:
             return nil
         }

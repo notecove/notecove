@@ -552,7 +552,7 @@ struct DebugPathRegistration: View {
             return
         }
 
-        guard let sdId = try? String(contentsOf: sdIdURL, encoding: .utf8)
+        guard let sdId = try? SDFileGateway.shared.readText(sdIdURL)
             .trimmingCharacters(in: .whitespacesAndNewlines),
               !sdId.isEmpty
         else {
@@ -563,7 +563,7 @@ struct DebugPathRegistration: View {
 
         // Read SD-TYPE (optional)
         let sdTypeURL = url.appendingPathComponent("SD-TYPE")
-        let sdType = (try? String(contentsOf: sdTypeURL, encoding: .utf8)
+        let sdType = (try? SDFileGateway.shared.readText(sdTypeURL)
             .trimmingCharacters(in: .whitespacesAndNewlines)) ?? "local"
 
         let name = url.lastPathComponent

@@ -120,7 +120,7 @@ extension CRDTManager {
                     continue
                 }
 
-                var data = try Data(contentsOf: file)
+                var data = try SDFileGateway.shared.readFile(file)
                 if filename.hasSuffix(".crdtlog.zst") {
                     data = try ZstdCompression.decompress(data)
                 }
@@ -238,7 +238,7 @@ extension CRDTManager {
                 let filename = file.lastPathComponent
                 guard filename.hasSuffix(".crdtlog") || filename.hasSuffix(".crdtlog.zst") else { continue }
 
-                var data = try Data(contentsOf: file)
+                var data = try SDFileGateway.shared.readFile(file)
                 if filename.hasSuffix(".crdtlog.zst") {
                     data = try ZstdCompression.decompress(data)
                 }
@@ -358,7 +358,7 @@ extension CRDTManager {
                     continue
                 }
 
-                var data = try Data(contentsOf: file)
+                var data = try SDFileGateway.shared.readFile(file)
                 if filename.hasSuffix(".crdtlog.zst") {
                     data = try ZstdCompression.decompress(data)
                 }
@@ -669,7 +669,7 @@ extension CRDTManager {
             }
 
             let fileURL = logsDir.appendingPathComponent(filename)
-            try logData.write(to: fileURL)
+            try SDFileGateway.shared.writeFile(fileURL, logData)
 
             // Record activity for sync (use 'task' item type)
             let stuTaskId = taskId

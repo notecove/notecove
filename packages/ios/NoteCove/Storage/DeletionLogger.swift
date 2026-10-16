@@ -153,18 +153,7 @@ class DeletionLogger {
         do {
             let lineWithNewline = line + "\n"
 
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                // Append to existing file
-                let handle = try FileHandle(forWritingTo: fileURL)
-                handle.seekToEndOfFile()
-                if let data = lineWithNewline.data(using: .utf8) {
-                    handle.write(data)
-                }
-                handle.closeFile()
-            } else {
-                // Create new file
-                try lineWithNewline.write(to: fileURL, atomically: true, encoding: .utf8)
-            }
+            try SDFileGateway.shared.appendFile(fileURL, Data(lineWithNewline.utf8))
 
             print("[DeletionLogger] Recorded deletion: \(itemType)|\(itemId) at \(timestamp)")
         } catch {
@@ -220,7 +209,7 @@ class DeletionLogger {
     /// Read entries from a file, auto-detecting format (pipe-delimited or JSONL)
     private func readEntriesFromFile(_ fileURL: URL) -> [DeletionLogEntry] {
         do {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
+            let content = try SDFileGateway.shared.readText(fileURL)
             let lines = content.split(separator: "\n")
             var entries: [DeletionLogEntry] = []
 
@@ -294,7 +283,7 @@ class DeletionLogger {
     /// Read entries from a file, auto-detecting format (static version)
     private static func readEntriesFromFile(_ fileURL: URL) -> [DeletionLogEntry] {
         do {
-            let content = try String(contentsOf: fileURL, encoding: .utf8)
+            let content = try SDFileGateway.shared.readText(fileURL)
             let lines = content.split(separator: "\n")
             var entries: [DeletionLogEntry] = []
 

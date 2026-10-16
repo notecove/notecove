@@ -261,7 +261,7 @@ final class MediaStorage: Sendable {
 
         // Save media file
         let mediaFile = mediaDir.appendingPathComponent("\(finalAttachmentId).\(fileExtension)")
-        try imageData.write(to: mediaFile)
+        try SDFileGateway.shared.writeFile(mediaFile, imageData)
 
         // Extract image dimensions (pixel dimensions, not points)
         let imgWidth = Int(normalizedImage.size.width * normalizedImage.scale)
@@ -337,7 +337,7 @@ final class MediaStorage: Sendable {
 
         // Save media file
         let mediaFile = mediaDir.appendingPathComponent("\(finalAttachmentId).\(fileExtension)")
-        try data.write(to: mediaFile)
+        try SDFileGateway.shared.writeFile(mediaFile, data)
 
         // Extract type-specific extended metadata
         var width: Int?
@@ -468,7 +468,7 @@ final class MediaStorage: Sendable {
         let newMetadataFile = newDir.appendingPathComponent("\(attachmentId).meta.json")
 
         if fileManager.fileExists(atPath: newMetadataFile.path),
-           let data = try? Data(contentsOf: newMetadataFile),
+           let data = try? SDFileGateway.shared.readFile(newMetadataFile),
            let metadata = try? JSONDecoder().decode(MediaMetadata.self, from: data) {
             return metadata
         }
@@ -478,7 +478,7 @@ final class MediaStorage: Sendable {
         let legacyMetadataFile = legacyDir.appendingPathComponent("\(attachmentId).meta.json")
 
         guard fileManager.fileExists(atPath: legacyMetadataFile.path),
-              let data = try? Data(contentsOf: legacyMetadataFile),
+              let data = try? SDFileGateway.shared.readFile(legacyMetadataFile),
               let metadata = try? JSONDecoder().decode(MediaMetadata.self, from: data) else {
             return nil
         }
@@ -615,7 +615,7 @@ final class MediaStorage: Sendable {
 
         // Check if file already exists (deduplication)
         if !fileManager.fileExists(atPath: imageFile.path) {
-            try imageData.write(to: imageFile)
+            try SDFileGateway.shared.writeFile(imageFile, imageData)
             print("[MediaStorage] Saved legacy media: \(imageId).\(fileExtension), size: \(imageData.count) bytes")
         } else {
             print("[MediaStorage] Legacy media already exists: \(imageId).\(fileExtension)")
@@ -666,7 +666,7 @@ final class MediaStorage: Sendable {
 
         let metadataData = try encoder.encode(metadata)
         let metadataFile = directory.appendingPathComponent("\(attachmentId).meta.json")
-        try metadataData.write(to: metadataFile)
+        try SDFileGateway.shared.writeFile(metadataFile, metadataData)
     }
 
     // MARK: - Metadata Extraction Helpers

@@ -35,17 +35,7 @@ final class ProjectsSyncManager: ObservableObject {
         let logFile = URL(fileURLWithPath: "/tmp/projects-sync.log")
         func log(_ message: String) {
             let timestamped = "\(Date()): \(message)\n"
-            if FileManager.default.fileExists(atPath: logFile.path) {
-                if let handle = try? FileHandle(forWritingTo: logFile) {
-                    handle.seekToEndOfFile()
-                    if let data = timestamped.data(using: .utf8) {
-                        handle.write(data)
-                    }
-                    handle.closeFile()
-                }
-            } else {
-                try? timestamped.write(to: logFile, atomically: true, encoding: .utf8)
-            }
+            try? SDFileGateway.shared.appendFile(logFile, Data(timestamped.utf8))
             NSLog("[ProjectsSyncManager] \(message)")
         }
 

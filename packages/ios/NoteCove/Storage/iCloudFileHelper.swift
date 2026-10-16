@@ -140,7 +140,7 @@ struct iCloudFileHelper {
     static func readFileWithDownload(_ url: URL, timeout: TimeInterval = 10) async -> Data? {
         // If already available, read immediately
         if isAvailableLocally(url) {
-            return try? Data(contentsOf: url)
+            return try? SDFileGateway.shared.readFile(url)
         }
 
         // Start download
@@ -150,7 +150,7 @@ struct iCloudFileHelper {
         let startTime = Date()
         while Date().timeIntervalSince(startTime) < timeout {
             if isAvailableLocally(url) {
-                return try? Data(contentsOf: url)
+                return try? SDFileGateway.shared.readFile(url)
             }
             try? await Task.sleep(nanoseconds: 100_000_000) // 100ms
         }

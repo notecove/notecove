@@ -326,7 +326,7 @@ class SnapshotManager {
             return false
         }
         do {
-            try dataToWrite.write(to: fileURL, options: .atomic)
+            try SDFileGateway.shared.writeFile(fileURL, dataToWrite)
             return true
         } catch {
             print("[SnapshotManager] Failed to write snapshot for note \(noteId): \(error)")
@@ -337,7 +337,7 @@ class SnapshotManager {
     /// Read snapshot data from disk, decompressing if zstd-compressed.
     /// Handles both compressed and legacy uncompressed .snapshot.zst files.
     private func readSnapshotData(from fileURL: URL) -> Data? {
-        guard let rawData = try? Data(contentsOf: fileURL) else { return nil }
+        guard let rawData = try? SDFileGateway.shared.readFile(fileURL) else { return nil }
         if ZstdCompression.isZstdCompressed(rawData) {
             return try? ZstdCompression.decompress(rawData)
         }
@@ -451,7 +451,7 @@ class SnapshotManager {
             if !retainedSet.contains(filename) {
                 let fileURL = snapshotDir.appendingPathComponent(filename)
                 do {
-                    try FileManager.default.removeItem(at: fileURL)
+                    try SDFileGateway.shared.deleteFile(fileURL)
                     print("[SnapshotManager] Deleted snapshot: \(filename)")
                     deletedCount += 1
                 } catch {

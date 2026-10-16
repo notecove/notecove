@@ -258,7 +258,7 @@ struct DebugView: View {
 
         // Read JSON files
         for file in files.filter({ $0.pathExtension == "json" }).prefix(50) {
-            if let data = try? Data(contentsOf: file),
+            if let data = try? SDFileGateway.shared.readFile(file),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 let entry = ActivityLogEntry(
                     id: file.lastPathComponent,
@@ -418,7 +418,7 @@ struct FileDetailView: View {
         isLoading = true
 
         DispatchQueue.global().async {
-            let data = try? Data(contentsOf: fileURL)
+            let data = try? SDFileGateway.shared.readFile(fileURL)
             DispatchQueue.main.async {
                 self.fileData = data
                 self.isLoading = false
