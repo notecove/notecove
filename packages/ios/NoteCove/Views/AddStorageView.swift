@@ -305,7 +305,7 @@ struct AddStorageView: View {
                 if encryptNewStorage {
                     NewEncryptedSDPassphraseFields(vm: createVM)
                     Text("Beta. Notes are encrypted on this device and in the cloud. You'll need the passphrase on each device.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.ncSecondary)
                 }
             }
             .padding(.horizontal, 40)

@@ -577,7 +577,7 @@ struct OnboardingView: View {
                 if encryptNewStorage {
                     NewEncryptedSDPassphraseFields(vm: createVM)
                     Text("Applies to \"Create new storage\". Beta. You'll need the passphrase on each device.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.ncSecondary)
                 }
             }
             .padding(.horizontal, 40)

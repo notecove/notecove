@@ -47,7 +47,7 @@ struct EncryptedSDMarker: View {
         HStack(spacing: 4) {
             Image(systemName: locked ? "lock.fill" : "lock.open.fill")
                 .font(.caption)
-                .foregroundStyle(locked ? Color.orange : Color.secondary)
+                .foregroundStyle(locked ? Color.orange : Color.ncSecondary)
                 .accessibilityLabel(locked ? "Locked, encrypted" : "Unlocked, encrypted")
                 .accessibilityIdentifier("sd-lock-icon")
             Text("Beta")
@@ -93,7 +93,7 @@ struct EncryptedSDBanners: View {
             }
             ForEach(frozen) { sd in
                 HStack(spacing: 8) {
-                    Image(systemName: "arrow.right.circle").foregroundStyle(.secondary)
+                    Image(systemName: "arrow.right.circle").foregroundStyle(.ncSecondary)
                     Text("\(sd.name) was moved to a new location and is read-only.")
                         .font(.subheadline)
                     Spacer()
@@ -187,7 +187,7 @@ struct UnlockSDView: View {
                 if vm.phase == .deriving {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text("Unlocking…").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Unlocking…").font(.subheadline).foregroundStyle(.ncSecondary)
                         Button("Cancel") { vm.cancel() }
                     }
                     .padding(24)
@@ -231,7 +231,7 @@ struct NewEncryptedSDPassphraseFields: View {
                 Text(problem).font(.caption).foregroundStyle(.red)
             } else {
                 Text("At least \(sdMinPassphraseLength) characters. You'll also get a recovery key.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.ncSecondary)
             }
             if vm.betaNoticeEnabled {
                 Label {
@@ -274,7 +274,7 @@ struct RecoveryKeyView: View {
             Image(systemName: "key.fill").font(.system(size: 44)).foregroundStyle(.orange)
             Text("Save your recovery key").font(.title2.weight(.semibold))
             Text("If you forget your passphrase, this key is the only way to open your notes. It is shown only once.")
-                .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.body).foregroundStyle(.ncSecondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             Text(recoveryKey)
                 .font(.system(.body, design: .monospaced))
