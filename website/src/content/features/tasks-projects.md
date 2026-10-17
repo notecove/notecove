@@ -268,6 +268,30 @@ Create multiple boards per project with different filters:
 
 > **Note:** Custom filter-based boards do not support drag-and-drop between columns. Only the default state-based board supports cross-column drag.
 
+### Sorting Cards in a Column
+
+Each column on a board (state-based or custom) can order its cards by up to two keys instead of by hand.
+
+**Desktop:** open the board settings, select a column and use **Sort cards**: pick a key under **Sort by**, then optionally a second under **Then by**. **No sort** puts the column back to manual order.
+
+**iOS:** tap **Board Settings**, tap a column, and use the **Sort** section with the same two pickers.
+
+| Key           | Orders by                                                                            | Direction choices                         |
+| ------------- | ------------------------------------------------------------------------------------ | ----------------------------------------- |
+| Priority      | Task priority                                                                        | Highest first / Lowest first              |
+| Created       | Creation date                                                                        | Oldest first / Newest first               |
+| Last modified | Last modified date                                                                   | Oldest first / Newest first               |
+| Type          | Position of the task's type in the project's type list                               | Type list order / Reverse type list order |
+| Tag           | The smallest hashtag on the task that starts with a prefix you enter, such as `#pr-` | Smallest first / Largest first            |
+
+- **Direction wording** changes with the key, so you never have to work out what "ascending" means for priority.
+- **Tag prefix**: the leading `#` is optional. Choose how the rest is compared: **Number** (`#pr-83095`), **Natural** (`a2` before `a10`) or **Text**.
+- **Missing values go last**: tasks with no priority, no matching tag and so on sort after the rest, whichever direction you choose.
+- **No manual ordering** while a column is sorted: dragging within the column is switched off, and the column header shows a summary such as "Sorted by Priority (highest first), then Created (oldest first)".
+- **Pinned tasks** still float to the top of a sorted column on desktop.
+- **Sync**: the sort is part of the board, so it syncs between desktop, iOS and the CLI. Columns that existed before default to no sort.
+- **CLI**: `notecove project board change ... --sort` sets a column's sort. See [Configure Project Boards from the CLI](/docs/howto/configure-boards-from-cli).
+
 ## Task Relationships
 
 ### Parent-Child Tasks
@@ -507,6 +531,7 @@ iOS includes full task management support:
 - **Task Creation**: Create tasks within projects from the task list
 - **Task Links in Notes**: Type `[[T:` in notes to autocomplete task references — renders as clickable chips showing slug, state, and title. Tap a task link to open the task detail view.
 - **Move Tasks**: Move tasks between projects with state/type mapping
+- **Column Sorting**: Sort each board column by up to two keys (priority, created, last modified, type, tag prefix); the column header shows the sort. See [Sorting Cards in a Column](#sorting-cards-in-a-column)
 - **Board Configuration**: Edit board settings, add/remove columns, custom filter-based columns. Columns using criteria that are only editable on desktop (tags, depth, subtree, dates) must be edited on desktop. iOS does not yet apply the tag and depth criteria when filtering those columns
 - **Context Menu**: Long-press task cards to move between states
 - **Live Updates**: GRDB observation ensures the board updates in real-time as changes sync. Task link chips update automatically when task state or title changes.

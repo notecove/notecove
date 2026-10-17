@@ -82,6 +82,26 @@ Each `change` call does one thing: either a board-level change (`--name`, `--col
 
 For a filter the flags don't cover, pass raw JSON with `--filter-json '{"priorities":[1]}'`. It is merged with any filter flags, and flags win for the same key.
 
+## Sort a column
+
+A column can order its cards by up to two keys instead of by hand: `priority`, `created`, `modified`, `type` or `tag`. Repeat `--sort` for a second key; each takes an optional `:asc` or `:desc` (default `asc`, which means highest priority, oldest date, type list order or smallest tag first).
+
+```bash
+# Highest priority first, then oldest first
+notecove project board change PROJ <board-id> --update-column <column-id> --sort priority --sort created
+
+# Newest first, on a new column
+notecove project board change PROJ <board-id> --add-column "Recent" --sort modified:desc
+
+# By a tag such as #pr-83095: the smallest matching tag wins; mode is numeric (default), natural or lexical
+notecove project board change PROJ <board-id> --update-column <column-id> --sort tag --sort-tag-prefix "#pr-" --sort-tag-mode numeric
+
+# Back to manual order
+notecove project board change PROJ <board-id> --update-column <column-id> --clear-sort
+```
+
+Tasks without a value go last. A sorted column ignores manual positions. Changing a board's type removes and re-adds its columns, so their sorts are lost; set them again afterwards.
+
 ## Project settings and field visibility
 
 ```bash
