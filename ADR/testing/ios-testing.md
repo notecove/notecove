@@ -195,6 +195,34 @@ The iOS JavaScript bridge (`ios-bridge.ts`) is tested on both platforms:
 2. Check for local state dependencies
 3. Ensure tests clean up after themselves
 
+## Manual Checklist: Encrypted Storage Directories
+
+These cannot be automated on the simulator (no real Secure Enclave, no device Argon2id timing, no
+real background suspension). Run on a physical iPhone before a release that touches encrypted SDs.
+Automated coverage is listed in `ADR/security/encryption-at-rest.md` (iOS section).
+
+- [ ] **Face ID prompt (passwordless SD):** relaunch the app; Face ID is asked once, not twice
+      (launch and scene-active both try to unlock). Success opens the SD; cancel or failure leaves
+      it locked with the banner and the passphrase sheet available.
+- [ ] **Face ID off / not enrolled:** with biometrics disabled in iOS Settings or the SD's toggle
+      off, a passwordless SD opens without a prompt; no crash when `LAContext` reports unavailable.
+- [ ] **Local-password SD:** relaunch asks for the local password, not Face ID; a wrong password is
+      rejected; changing it works and the old one stops working.
+- [ ] **Argon2id timing and memory:** attach an admin-made SD (production parameters) and time the
+      unlock; note the time on the oldest supported device. Watch memory in Xcode (expect a spike near
+      64 MiB, released afterwards) and confirm no jetsam termination with a large note set open.
+- [ ] **Background locking:** background the app longer than the lock delay, return: remembered
+      passwordless SD re-opens (Face ID), local-password SD stays locked; a note open in the editor
+      at lock time does not keep showing decrypted text in the app switcher snapshot you care about.
+- [ ] **Short delay and 0:** set the delay to "immediately"; every backgrounding locks.
+- [ ] **Video in an encrypted SD:** an attachment video plays, seeks and scrubs in the WKWebView
+      (ranged requests); a PDF, an image and Share/QuickLook of an attachment open the real file, not
+      ciphertext. After locking, shared temporary copies are gone.
+- [ ] **Sync from a real cloud folder (iCloud Drive/Dropbox):** edit on desktop and iOS; iOS shows
+      "not downloaded" for evicted files without errors and heals when they arrive.
+- [ ] **App delete and reinstall:** after deleting the app, the SD can be attached again with the
+      passphrase; the old Keychain item is not reused silently.
+
 ## Best Practices
 
 1. **All new features require tests**

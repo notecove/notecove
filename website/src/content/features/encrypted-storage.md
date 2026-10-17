@@ -106,4 +106,15 @@ It exits with status 1 if anything leaks. `--known` (repeatable) names strings t
 
 ## Platform support
 
-Encrypted storage spaces work on the desktop app and CLI. The iOS app does not yet support them: it recognises an encrypted space and declines to open it rather than showing damaged data, and never writes into it. Older versions of NoteCove refuse encrypted spaces for the same reason.
+Encrypted storage spaces work on the desktop app, the CLI and the iOS app. Older versions of NoteCove (and older iOS builds) refuse encrypted spaces rather than showing damaged data.
+
+### On iPhone and iPad
+
+- **Create or attach.** In **Settings → Storage → Add Storage** (or during first-run setup), turn on **Encrypt this storage** to create one, or attach an existing encrypted folder and unlock it with the passphrase or recovery key. Notes appear once the key files have finished syncing.
+- **Recovery key.** It is shown once, and you must confirm you saved it. If you close or force-quit NoteCove while that screen is showing, the space is still created and the passphrase works, but the recovery key will not be shown again.
+- **Unlocking.** Each space is unlocked either **passwordless** (the key stays in the iOS Keychain, optionally behind Face ID or Touch ID) or with a **local password** you choose for this device.
+- **Keychain and deleting the app.** iOS keeps Keychain items after an app is deleted. NoteCove removes the stored keys on the first launch after a reinstall, so you will need the passphrase to attach the space again.
+- **Locking.** Encrypted spaces lock automatically after NoteCove has been in the background for a while (default one minute; change it in **Settings → Storage**), or immediately with **Lock Now**. A locked space does not sync, and its notes are hidden until you unlock it.
+- **Change passphrase.** Available from the space's row in Settings; the change syncs to your other devices, with the same caveat as above about people who already have access.
+- **Not encrypted on the device.** As on the desktop, NoteCove's local database, the thumbnail cache and temporary files are not encrypted. Items you share or open with another app are decrypted copies and are removed when the space locks. iOS Data Protection and a device passcode protect these.
+- **Beta.** NoteCove shows the beta warning on iOS whenever you turn encryption on.

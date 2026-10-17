@@ -85,7 +85,7 @@ final class SDFileGateway: @unchecked Sendable {
     func deleteFile(_ url: URL) throws {
         try assertWritable(url)
         lock.lock(); defer { lock.unlock() }
-        drop(url.path)
+        drop(key(url))
         try fm.removeItem(at: url)
     }
 
@@ -97,8 +97,8 @@ final class SDFileGateway: @unchecked Sendable {
             throw SDGatewayError.crossSD(from: from.path, to: to.path)
         }
         lock.lock(); defer { lock.unlock() }
-        drop(from.path)
-        drop(to.path)
+        drop(key(from))
+        drop(key(to))
         if fm.fileExists(atPath: to.path) {
             _ = try fm.replaceItemAt(to, withItemAt: from)
         } else {
@@ -147,7 +147,7 @@ final class SDFileGateway: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         try assertDownloaded(url)
         let st = try plainStat(url)
-        if let hit = cache[url.path], hit.size == st.size, hit.mtime == st.modified.timeIntervalSince1970 {
+        if let hit = cache[key(url)], hit.size == st.size, hit.mtime == st.modified.timeIntervalSince1970 {
             return slice(hit.plain, start, end)
         }
         if let ranged = try readBlobRange(url, r, st, start, end) { return ranged }
@@ -187,19 +187,25 @@ final class SDFileGateway: @unchecked Sendable {
 
     func writeFile(_ url: URL, _ data: Data) throws {
         try assertWritable(url)
-        guard let r = try encryptedTarget(url) else { return try data.write(to: url, options: .atomic) }
+        guard let r = try encryptedTarget(url) else {
+            try assertNotUnregisteredEncryptedSD(url)
+            return try data.write(to: url, options: .atomic)
+        }
         lock.lock(); defer { lock.unlock() }
         let (keyId, contentKey) = try unlocked(r)
         let header = try NCE1.createHeader(keyId: keyId)
         let fileKey = NCE1.deriveFileKey(contentKey: contentKey, header: header)
         let bytes = NCE1.encodeHeader(header) + (try NCE1.encodeBlob(fileKey: fileKey, header: header, plaintext: data))
-        drop(url.path)
+        drop(key(url))
         try bytes.write(to: url, options: .atomic)
     }
 
     func appendFile(_ url: URL, _ data: Data) throws {
         try assertWritable(url)
-        guard let r = try encryptedTarget(url) else { return try appendPlain(url, data) }
+        guard let r = try encryptedTarget(url) else {
+            try assertNotUnregisteredEncryptedSD(url)
+            return try appendPlain(url, data)
+        }
         lock.lock(); defer { lock.unlock() }
         try appendEncrypted(url, r, data)
     }
@@ -223,7 +229,7 @@ final class SDFileGateway: @unchecked Sendable {
             let header = try NCE1.createHeader(keyId: keyId)
             let fileKey = NCE1.deriveFileKey(contentKey: contentKey, header: header)
             let bytes = NCE1.encodeHeader(header) + (try NCE1.encodeFrame(fileKey: fileKey, header: header, plaintext: data))
-            drop(url.path)
+            drop(key(url))
             try bytes.write(to: url, options: .atomic)
             return
         }
@@ -234,7 +240,7 @@ final class SDFileGateway: @unchecked Sendable {
             // Cut back our own torn tail so the new frame lands on a frame boundary.
             let raw = try Data(contentsOf: url)
             try assertStillUnlocked(r, keyId)
-            drop(url.path)
+            drop(key(url))
             try (raw.prefix(existing.validLength) + frame).write(to: url, options: .atomic)
             return
         }
@@ -249,7 +255,7 @@ final class SDFileGateway: @unchecked Sendable {
 
     /// Extend the cache in place so a following stat/read needs no decryption.
     private func extendCache(_ url: URL, _ entry: CacheEntry, _ data: Data, _ frame: Data) {
-        let path = url.path
+        let path = key(url)
         guard cache[path]?.lastUsed == entry.lastUsed, let st = try? plainStat(url) else { return drop(path) }
         let validLength = entry.validLength + frame.count
         guard st.size == validLength else { return drop(path) } // someone else wrote too
@@ -260,6 +266,26 @@ final class SDFileGateway: @unchecked Sendable {
     }
 
     // MARK: internals
+
+    /// Cache key: the registry's normalised spelling, so `/var/x` and `/private/var/x` share one entry
+    private func key(_ url: URL) -> String { SDKeyRegistry.normalize(url) }
+
+    /// Fail closed: a write the registry did not claim must not land in an encrypted SD as plaintext.
+    /// Walks up to the folder holding `SD_ID` and refuses if that folder also holds `keys/KEYINFO`
+    /// (the plaintext marker of an encrypted SD), except for the plaintext allowlist.
+    private func assertNotUnregisteredEncryptedSD(_ url: URL) throws {
+        var dir = url.deletingLastPathComponent()
+        var relative = url.lastPathComponent
+        while dir.path.count > 1 {
+            if fm.fileExists(atPath: dir.appendingPathComponent("SD_ID").path) {
+                guard fm.fileExists(atPath: dir.appendingPathComponent("keys/KEYINFO").path),
+                      !Self.isPlaintextAllowlisted(relative) else { return }
+                throw SDGatewayError.unregisteredEncryptedSD(path: url.path)
+            }
+            relative = dir.lastPathComponent + "/" + relative
+            dir = dir.deletingLastPathComponent()
+        }
+    }
 
     private struct ResolvedTarget {
         let root: String
@@ -390,7 +416,7 @@ final class SDFileGateway: @unchecked Sendable {
 
     /// Bring the cache entry for `url` up to date with the file on disk.
     private func load(_ url: URL, _ r: ResolvedTarget, _ st: SDFileStat) throws -> CacheEntry {
-        let path = url.path
+        let path = key(url)
         if var hit = cache[path], hit.size == st.size, hit.mtime == st.modified.timeIntervalSince1970 {
             useCounter += 1
             hit.lastUsed = useCounter

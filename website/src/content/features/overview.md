@@ -189,6 +189,12 @@ Automate NoteCove from the Shortcuts app or with your voice:
 
 [Learn more about iOS Widgets →](/docs/features/ios-widgets)
 
+### 🔐 Encrypted Storage (Beta)
+
+Create, attach and unlock encrypted storage spaces on iPhone and iPad, with Face ID or a local password and automatic locking in the background.
+
+[Learn more about encrypted storage →](/docs/features/encrypted-storage)
+
 ## Advanced Features
 
 ### 💻 Command Line Interface (CLI)

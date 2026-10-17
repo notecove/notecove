@@ -79,11 +79,11 @@ ADR/
 
 ### Security
 
-| Document                                                  | Description                                                                                                                                                                                 | Status     | Tags                                                                          |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------- |
-| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision                                                     | Active     | security, electron, fuses, hardening, cli                                     |
-| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system (REMOVED on desktop in v1.0.3 — historical reference; iOS retains its own EntitlementService)                                                                    | Superseded | security, entitlements, licensing, jwt, ed25519, desktop, ios                 |
-| [encryption-at-rest.md](./security/encryption-at-rest.md) | Encryption at rest: threat model, NCE1 frame format (random nonces, per-file HKDF keys), logical offsets, key slots, locking, SD_VERSION 2, SD conversion (historical nonce audit appended) | Active     | security, encryption, nce1, aes-gcm, hkdf, argon2id, key-slots, storage, crdt |
+| Document                                                  | Description                                                                                                                                                                                                                                                | Status     | Tags                                                                          |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------- |
+| [electron-hardening.md](./security/electron-hardening.md) | Electron fuse configuration: rationale per fuse, RunAsNode/CLI dependency, unpacked-natives gap, CVE status, source protection decision                                                                                                                    | Active     | security, electron, fuses, hardening, cli                                     |
+| [entitlements.md](./security/entitlements.md)             | Ed25519 JWT license system (REMOVED on desktop in v1.0.3 — historical reference; iOS retains its own EntitlementService)                                                                                                                                   | Superseded | security, entitlements, licensing, jwt, ed25519, desktop, ios                 |
+| [encryption-at-rest.md](./security/encryption-at-rest.md) | Encryption at rest: threat model, NCE1 frame format (random nonces, per-file HKDF keys), logical offsets, key slots, locking, SD_VERSION 2, SD conversion, iOS implementation (gateway, key registry, Keychain, locking) (historical nonce audit appended) | Active     | security, encryption, nce1, aes-gcm, hkdf, argon2id, key-slots, storage, crdt |
 
 ### Debugging
 
@@ -178,6 +178,7 @@ When creating a new ADR:
 
 ## History
 
+- 2026-10-17: `security/encryption-at-rest.md` gained an iOS section (SDFileGateway, key registry path normalisation, Keychain key storage, locking, plaintext hand-off) and the SD_VERSION 2 paragraph no longer says iOS refuses; `testing/ios-testing.md` gained a manual encrypted-SD device checklist
 - 2026-10-15: `testing/accessibility.md` gained an iOS section (audit matrix, AccessibleColors, rules, manual checklist, limitations)
 - 2026-10-12: Added `testing/accessibility.md` (WCAG 2.2 AA: axe/keyboard/screen-reader/zoom e2e, VoiceOver script, rules for new UI, known limitations)
 - 2026-09-26: Added `integration/cli-json-output-conventions.md` (`--json-format` docs must change with the response shape; expensive/internal fields opt-in via `--fields`, never default or faked)

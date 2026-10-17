@@ -25,6 +25,9 @@ enum SDGatewayError: Error, Equatable {
     /// The file is a cloud placeholder that has not been downloaded yet
     case notDownloaded(path: String)
     case legacyYjson(path: String)
+    /// The path is inside a folder that is an encrypted SD (it has `keys/KEYINFO`) but no registered
+    /// root matched it, so writing would put plaintext beside the keys
+    case unregisteredEncryptedSD(path: String)
     case crossSD(from: String, to: String)
     /// Damaged beyond a torn tail: authentication failed on a frame that is not the last, or the
     /// structure is invalid
@@ -50,7 +53,9 @@ final class SDKeyRegistry: @unchecked Sendable {
     static func normalize(_ url: URL) -> String { normalize(path: url.path) }
 
     static func normalize(path: String) -> String {
-        let trimmed = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        // Collapse `.` and `..` so every spelling of a path maps to one registry key
+        let collapsed = path.contains("/.") ? URL(fileURLWithPath: path).standardized.path : path
+        let trimmed = collapsed.count > 1 && collapsed.hasSuffix("/") ? String(collapsed.dropLast()) : collapsed
         // `/var`, `/tmp` and `/etc` are symlinks into `/private`, and directory listings hand back the resolved form.
         // Both spellings must find the same SD, or a write through one would skip the encryption.
         for link in ["/var", "/tmp", "/etc"] {

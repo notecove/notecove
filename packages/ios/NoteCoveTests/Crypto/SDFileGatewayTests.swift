@@ -467,4 +467,55 @@ final class SDFileGatewayTests: XCTestCase {
         print("PERF plain=\(plain)s encrypted=\(encrypted)s")
         XCTAssertLessThan(encrypted, max(plain * 20, 5), "encrypted I/O must stay within a constant factor")
     }
+    /// Defense in depth: a path the registry does not recognise must never be written as plaintext
+    /// into a folder that is an encrypted SD.
+    func testWritingIntoAnEncryptedSDThatIsNotRegisteredIsRefused() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sd-unreg-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("keys"), withIntermediateDirectories: true)
+        dirs.append(root)
+        try bytes("sd-1").write(to: root.appendingPathComponent("SD_ID"))
+        try bytes("{}").write(to: root.appendingPathComponent("keys/KEYINFO"))
+        try gateway.createDirectory(root.appendingPathComponent("notes"))
+
+        let file = root.appendingPathComponent("notes/a.log")
+        XCTAssertThrowsError(try gateway.writeFile(file, bytes("secret"))) {
+            XCTAssertEqual($0 as? SDGatewayError, .unregisteredEncryptedSD(path: file.path))
+        }
+        XCTAssertThrowsError(try gateway.appendFile(file, bytes("secret")))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "nothing may be written")
+
+        // The plaintext allowlist is still writable
+        XCTAssertNoThrow(try gateway.writeFile(root.appendingPathComponent("keys/s1.slot"), bytes("{}")))
+        // An ordinary plaintext SD (no keys/KEYINFO) is unaffected
+        let plain = FileManager.default.temporaryDirectory.appendingPathComponent("sd-plain-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        dirs.append(plain)
+        try bytes("sd-2").write(to: plain.appendingPathComponent("SD_ID"))
+        XCTAssertNoThrow(try gateway.writeFile(plain.appendingPathComponent("a.log"), bytes("fine")))
+    }
+
+    func testDotDotAndDotComponentsStillResolveToTheEncryptedSD() throws {
+        let sd = try newSD()
+        try gateway.createDirectory(sd.root.appendingPathComponent("notes"))
+        let file = URL(fileURLWithPath: sd.root.path + "/notes/../notes/./a.bin")
+        try gateway.writeFile(file, bytes("secret text"))
+        let onDisk = try Data(contentsOf: sd.root.appendingPathComponent("notes/a.bin"))
+        XCTAssertNil(onDisk.range(of: bytes("secret text")), "ciphertext on disk")
+    }
+
+    func testTheDecryptedCacheIsSharedByEverySpellingOfAPath() throws {
+        let name = "sd-cache-\(UUID().uuidString)"
+        let viaSymlink = URL(fileURLWithPath: "/tmp/\(name)")
+        try FileManager.default.createDirectory(at: viaSymlink, withIntermediateDirectories: true)
+        dirs.append(viaSymlink)
+        registry.registerUnlocked(root: viaSymlink, keyId: SDCrypto.randomBytes(16), contentKey: SDCrypto.randomBytes(32))
+        try gateway.writeFile(viaSymlink.appendingPathComponent("a.bin"), bytes("0123456789"))
+        _ = try gateway.readFile(viaSymlink.appendingPathComponent("a.bin"))
+        _ = try gateway.readFile(URL(fileURLWithPath: "/private/tmp/\(name)/a.bin"))
+        XCTAssertEqual(gateway.cachedBytes, 10, "one entry, not one per spelling")
+
+        // A rewrite through the other spelling must drop the entry the first spelling made
+        try gateway.writeFile(URL(fileURLWithPath: "/private/tmp/\(name)/a.bin"), bytes("abcdefghij"))
+        XCTAssertEqual(gateway.cachedBytes, 0)
+    }
 }

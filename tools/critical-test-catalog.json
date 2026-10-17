@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "minimumEntries": 517,
+  "minimumEntries": 520,
   "description": "Registry of critical test descriptions that must exist and not be skipped. CI fails if any listed test is missing or .skip'd. Rename tolerance is intentional: renaming a protected test requires updating this catalog (code review surface).",
   "entries": [
     {
@@ -750,7 +750,10 @@
         "testRangeSpanningTwoFramesIsStitched",
         "testLockingDropsDecryptedCachesAndRelockedReadsFail",
         "testConcurrentAppendsAllLand",
-        "testEncryptedFileIOStaysWithinAConstantFactorOfPlain"
+        "testEncryptedFileIOStaysWithinAConstantFactorOfPlain",
+        "testWritingIntoAnEncryptedSDThatIsNotRegisteredIsRefused",
+        "testDotDotAndDotComponentsStillResolveToTheEncryptedSD",
+        "testTheDecryptedCacheIsSharedByEverySpellingOfAPath"
       ]
     },
     {

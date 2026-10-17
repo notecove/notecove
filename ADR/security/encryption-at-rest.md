@@ -1,6 +1,6 @@
 ---
 status: active
-date: 2026-10-03
+date: 2026-10-17
 tags: [security, encryption, aes-gcm, hkdf, argon2id, nce1, key-slots, storage, crdt]
 ---
 
@@ -162,8 +162,8 @@ One key set per SD, in `{SD}/keys/`:
 ## SD_VERSION 2
 
 Encrypted SDs write `SD_VERSION` = `2`, so clients that predate encryption refuse the SD instead
-of reading ciphertext as corrupt data. iOS shows a friendly refusal message and never writes
-into an encrypted SD; full iOS support is a follow-up.
+of reading ciphertext as corrupt data. iOS builds that support encryption (see "iOS" below) open
+version 2 SDs; iOS builds that predate it show a friendly refusal message and never write into one.
 
 ### Plaintext allowlist
 
@@ -208,6 +208,59 @@ and the `nc-video` protocol handler. For these, a `DecryptedTempService` writes 
 temp location with a defined lifecycle (cleaned on lock, quit and startup), and `nc-video`
 streams ranges from the decrypting adapter directly. This is a known local plaintext exposure
 and is covered in the warning popup text.
+
+---
+
+## iOS
+
+iOS reads and writes the same on-disk format as desktop. Nothing about the format is iOS-specific;
+the implementation is Swift-native (CryptoKit for AES-GCM/HKDF, the Argon2Swift package for Argon2id,
+pinned by revision in `project.yml`). The shared test vectors and the fixtures in
+`packages/ios/fixtures/` (generated from the TypeScript implementation, plus an admin-CLI-made SD)
+keep the two in step.
+
+- **One gateway.** All iOS SD content I/O goes through `SDFileGateway` (`NoteCove/Storage/`),
+  the Swift counterpart of the desktop `getSdFileSystem()` adapter. It passes plaintext through
+  outside registered SDs and for the plaintext allowlist, and encrypts/decrypts everything else.
+  `GatewayBypassGuardTests` scans the iOS sources for direct content APIs; each exception in its
+  allowlist carries a reason. Structural calls (listing, existence, mkdir) stay direct because
+  file names are plaintext by design. Sizes above the gateway are logical (`gateway.stat`).
+- **Key registry.** `SDKeyRegistry` maps SD roots to unlocked/locked/frozen state by longest
+  path-prefix. Paths are normalised first: `/var`, `/tmp` and `/etc` are symlinks into
+  `/private`, and a root registered under one spelling must match files reached via the other.
+  Missing this wrote plaintext logs into an encrypted SD (found by the Phase 7 plaintext audit).
+  `.`/`..` components are collapsed the same way, and the gateway's decrypted cache is keyed on
+  the normalised path. As a backstop the gateway fails closed: a write the registry did not claim
+  is refused (`unregisteredEncryptedSD`) if the folder holding `SD_ID` also holds `keys/KEYINFO`.
+- **Reads of in-flight files.** Torn, empty or not-yet-downloaded (`.icloud` placeholder) files are
+  reported as not-ready or truncated to the last whole frame, never as ciphertext or plaintext
+  content. A torn tail is cut back before the next append. Large uniform-frame files (attachments)
+  are read by range, decrypting only the frames that overlap.
+- **Key storage.** The content key is kept per SD in the Keychain (`AfterFirstUnlockThisDeviceOnly`,
+  one record per SD), either raw (**passwordless**, gated by Face ID / Touch ID when available) or
+  wrapped under a **local password** (Argon2id 32 MiB, t=2; AES-GCM with the sdId and keyId as AAD).
+  The raw passphrase is never stored. Keychain items survive app deletion, so a fresh install
+  (no UserDefaults marker) deletes any it finds at launch.
+- **Locking.** `SDLockPolicy` locks every encrypted SD after the app has been in the background
+  for `encryptedSDLockDelaySeconds` (default 60 s, configurable in Settings), drops decrypted caches
+  and wipes exported plaintext, then re-opens passwordless SDs on foreground. Sync, background sync,
+  Nearby sync and the CRDT manager skip locked SDs; a locked SD is never treated as caught up.
+- **Unlocking costs memory.** An Argon2id derivation at the production parameters uses about 64 MiB
+  for under a second on a current device; it runs off the main actor and cannot be interrupted once started.
+- **Plaintext hand-off.** Sharing, QuickLook, PDF/video thumbnails, video metadata and the `Range`
+  requests of the image/video scheme handler use `gateway.exportPlaintextCopy`, `readRange` or a
+  short-lived decrypted temporary file (`DecryptedTempService`), wiped on lock, SD removal and launch.
+  The local database and thumbnail cache are not encrypted, as on desktop.
+- **Create flow invariants.** `EncryptedSDSetup` writes key material first, `SD_VERSION` 2, and
+  `SD_ID` last via temp+rename, so a partly created SD is never taken for a usable one. It refuses
+  a non-empty folder and removes what it created on failure.
+- **Recovery key.** It is shown once at creation and not stored. If the app is killed while that
+  screen is open, the SD exists without a saved recovery key; the passphrase still works.
+- **Verification.** Desktop and iOS are exercised against each other in
+  `packages/desktop/e2e/ios-encrypted-sd-sync.spec.ts` (real XCUITests on the simulator) and the key-free
+  scanner (`sd-scan-plaintext`) is run over the iOS-written SD. Sloppy-sync cases are in
+  `EncryptedSDSloppySyncTests`. Real-device checks (Face ID, Argon2id timing/memory, ranged video
+  playback in WKWebView, background locking) are in `ADR/testing/ios-testing.md`.
 
 ---
 
