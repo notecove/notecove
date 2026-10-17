@@ -270,4 +270,26 @@ final class EncryptedSDUITests: XCTestCase {
         cont.tap()
         XCTAssertTrue(app.staticTexts["You're all set!"].waitForExistence(timeout: 10))
     }
+
+    func testAttachingALockedStorageInOnboardingOffersToUnlockIt() throws {
+        app.launchArguments = ["--reset-state", "--test-onboarding-local-sd", "--test-encrypted-sd",
+                               "--test-attach-prompts-unlock"]
+        app.launch()
+        app.buttons["Accept"].tap()
+        app.buttons["Get Started"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "On this device only")).firstMatch.tap()
+        // A single tap occasionally does not register, so retry while the action screen is still showing
+        let create = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Create new storage")).firstMatch
+        let field = app.secureTextFields["unlock-secret-field"]
+        for _ in 0..<3 where create.exists && !field.exists {
+            create.tap()
+            _ = field.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "the unlock sheet opens for the attached locked storage")
+        field.tap()
+        field.typeText(Self.passphrase)
+        app.buttons["unlock-submit"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 30), "the sheet closes once unlocked")
+        XCTAssertTrue(app.staticTexts["You're all set!"].waitForExistence(timeout: 10))
+    }
 }

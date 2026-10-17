@@ -201,6 +201,11 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
             SDEncryptionDetector.apply(info, to: url)
             StorageDirectoryManager.shared.registerTestDirectory(
                 at: url, id: created.sdId, name: "NoteCove", encryption: info)
+            // `--test-attach-prompts-unlock` mimics attaching an existing locked SD, which offers the unlock sheet
+            if CommandLine.arguments.contains("--test-attach-prompts-unlock"), info.kind != .plain,
+               SDKeyRegistry.shared.isLocked(url) {
+                attachedLockedStorage = StorageDirectoryManager.shared.registeredDirectories.first { $0.id == created.sdId }
+            }
             isComplete = true
             isProcessing = false
         } catch {
@@ -335,6 +340,7 @@ struct OnboardingView: View {
     @State private var currentStep: OnboardingStep = .legalAcceptance
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
+    @State private var sdToUnlock: StorageDirectoryInfo?
     @State private var encryptNewStorage = false
     @StateObject private var createVM = CreateEncryptedSDViewModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -381,8 +387,12 @@ struct OnboardingView: View {
                     currentStep = .recoveryKey
                 } else {
                     currentStep = .complete
+                    sdToUnlock = pickerHandler.attachedLockedStorage
                 }
             }
+        }
+        .sheet(item: $sdToUnlock) { sd in
+            UnlockSDView(sd: sd)
         }
         .onChange(of: pickerHandler.isProcessing) { _, isProcessing in
             if isProcessing {
