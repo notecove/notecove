@@ -361,7 +361,10 @@ final class MediaStorage: Sendable {
                 pdfAuthor = pdfMeta.author
             }
         case "video/mp4", "video/quicktime", "video/webm":
-            if let videoMeta = await extractVideoMetadata(from: mediaFile) {
+            // AVFoundation needs a real plaintext file; the one in an encrypted SD is ciphertext
+            let temp = try? DecryptedTempService.shared.writeTemporary(data, named: mediaFile.lastPathComponent)
+            defer { if let temp { DecryptedTempService.shared.removeTemporary(temp) } }
+            if let temp, let videoMeta = await extractVideoMetadata(from: temp) {
                 width = videoMeta.width
                 height = videoMeta.height
                 duration = videoMeta.duration

@@ -161,7 +161,11 @@ final class SDFileGateway: @unchecked Sendable {
     /// The copies are removed by `wipeExportedPlaintext`, which runs when any SD locks or is
     /// unregistered and at launch.
     func exportPlaintextCopy(of source: URL, named name: String) throws -> URL {
-        let data = try readFile(source)
+        try writeExportedPlaintext(try readFile(source), named: name)
+    }
+
+    /// Writes already-decrypted `data` under `exportDirectory` as `name` and returns its URL.
+    func writeExportedPlaintext(_ data: Data, named name: String) throws -> URL {
         // Keep only the last path component so the name cannot escape the export directory
         let safeName = URL(fileURLWithPath: name).lastPathComponent
         let dir = exportDirectory.appendingPathComponent(UUID().uuidString)
@@ -169,6 +173,11 @@ final class SDFileGateway: @unchecked Sendable {
         let destination = dir.appendingPathComponent(safeName.isEmpty ? "file" : safeName)
         try data.write(to: destination, options: .atomic)
         return destination
+    }
+
+    /// Removes one copy made by `exportPlaintextCopy` / `writeExportedPlaintext` (and its folder).
+    func removeExportedPlaintext(_ url: URL) {
+        try? fm.removeItem(at: url.deletingLastPathComponent())
     }
 
     /// Removes every decrypted copy made by `exportPlaintextCopy`.

@@ -535,9 +535,8 @@ struct TipTapWebView: UIViewRepresentable {
 
             // Decrypted copy (for encrypted SDs) with the original filename so QLPreviewController
             // shows the right display name instead of the base32 attachment ID.
-            let displayName = filename ?? fileURL.lastPathComponent
             do {
-                let tempFileURL = try SDFileGateway.shared.exportPlaintextCopy(of: fileURL, named: displayName)
+                let tempFileURL = try DecryptedTempService.shared.copyForViewer(of: fileURL, named: filename)
                 DispatchQueue.main.async { [weak self] in
                     self?.parent.onOpenFile?(tempFileURL)
                 }

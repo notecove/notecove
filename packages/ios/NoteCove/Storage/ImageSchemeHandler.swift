@@ -148,18 +148,11 @@ final class ImageSchemeHandler: NSObject, WKURLSchemeHandler, @unchecked Sendabl
                 throw ImageSchemeError.imageNotFound(attachmentId)
             }
 
-            // Read the media data
-            let mediaData = try SDFileGateway.shared.readFile(foundURL)
-
-            // Determine MIME type from extension
-            let mimeType = mimeTypeForExtension(foundURL.pathExtension)
-
-            // Create response
-            let response = URLResponse(
-                url: url,
-                mimeType: mimeType,
-                expectedContentLength: mediaData.count,
-                textEncodingName: nil
+            // Read through the gateway (decrypts encrypted SDs; honours Range for video playback)
+            let (response, mediaData) = try MediaRangeResponse.make(
+                for: urlSchemeTask.request,
+                file: foundURL,
+                mimeType: mimeTypeForExtension(foundURL.pathExtension)
             )
 
             urlSchemeTask.didReceive(response)

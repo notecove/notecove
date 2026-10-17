@@ -8,9 +8,13 @@ import UIKit
 /// NotecovePDF iOS TipTap node. Rendering is performed on a background thread.
 final class PDFThumbnailService: @unchecked Sendable {
 
-    static let shared = PDFThumbnailService()
+    static let shared = PDFThumbnailService(gateway: .shared)
 
-    private init() {}
+    private let gateway: SDFileGateway
+
+    init(gateway: SDFileGateway) {
+        self.gateway = gateway
+    }
 
     /// Thumbnail size in points. Matches the card width in the editor.
     private let thumbnailSize = CGSize(width: 240, height: 180)
@@ -42,7 +46,9 @@ final class PDFThumbnailService: @unchecked Sendable {
     // MARK: - Private
 
     private func renderThumbnail(fileURL: URL) -> String? {
-        guard let document = PDFDocument(url: fileURL),
+        // Read through the gateway: in an encrypted SD the file on disk is ciphertext
+        guard let data = try? gateway.readFile(fileURL),
+              let document = PDFDocument(data: data),
               let firstPage = document.page(at: 0) else {
             NSLog("[PDFThumbnailService] Failed to open PDF or get first page: \(fileURL.lastPathComponent)")
             return nil

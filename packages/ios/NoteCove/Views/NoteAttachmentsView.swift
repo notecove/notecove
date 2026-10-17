@@ -139,7 +139,9 @@ private struct AttachmentRow: View {
             sdId: sdId,
             attachmentId: attachment.attachmentId
         ) else { return }
-        let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        // A decrypted copy: in an encrypted SD the stored file is ciphertext, so never share it directly
+        guard let copy = try? DecryptedTempService.shared.copyForViewer(of: url, named: attachment.filename) else { return }
+        let activity = UIActivityViewController(activityItems: [copy], applicationActivities: nil)
 
         // Find the key window's root view controller to present from
         if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
