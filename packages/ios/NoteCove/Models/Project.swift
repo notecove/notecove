@@ -58,6 +58,8 @@ struct KanbanColumnConfig: Identifiable, Codable, Hashable {
     let filter: String?
     let color: String?
     let sortOrder: Int
+    /// JSON column sort (GH #54): `{"criteria":[{key,direction,tagPrefix?,tagMode?}]}`; nil = manual order
+    var sort: String? = nil
 }
 
 // MARK: - Project Model

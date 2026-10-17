@@ -88,6 +88,8 @@ export interface ProjectsInfo {
         stateId?: string;
         filter?: string;
         color?: string;
+        /** JSON column sort (GH #54) */
+        sort?: string;
         order: number;
       }>;
     }>;

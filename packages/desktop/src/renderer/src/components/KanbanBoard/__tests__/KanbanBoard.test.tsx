@@ -895,4 +895,154 @@ describe('KanbanBoard', () => {
       expect(cards[2]).toHaveAttribute('data-testid', `task-card-${MOCK_UUIDS.task3}`);
     });
   });
+
+  describe('column sort', () => {
+    const sortOf = (...criteria: Array<Record<string, unknown>>) => JSON.stringify({ criteria });
+    const orderOf = () =>
+      screen.getAllByTestId(/^task-card-/).map((c) => c.getAttribute('data-testid'));
+    const ids = (...taskIds: string[]) => taskIds.map((id) => `task-card-${id}`);
+
+    const sortedBoard = (sort: string, overrides: Partial<KanbanColumnConfig> = {}) =>
+      createMockBoard({
+        columns: [
+          {
+            id: MOCK_UUIDS.col1,
+            name: 'To Do',
+            stateId: MOCK_UUIDS.state1,
+            order: 0,
+            sort,
+            ...overrides,
+          },
+        ],
+      });
+
+    const threeTasks = (overrides: Array<Partial<TaskCache>>) =>
+      [MOCK_UUIDS.task1, MOCK_UUIDS.task2, MOCK_UUIDS.task3].map((id, i) =>
+        createMockTask({ id, title: `T${i + 1}`, stateId: MOCK_UUIDS.state1, ...overrides[i] })
+      );
+
+    it('orders a sorted column by priority, highest first', () => {
+      const tasks = threeTasks([
+        { priority: 3, modified: 300 },
+        { priority: 1, modified: 100 },
+        { priority: 5, modified: 200 },
+      ]);
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={sortedBoard(sortOf({ key: 'priority', direction: 'asc' }))}
+            tasks={tasks}
+          />
+        </DndWrapper>
+      );
+      expect(orderOf()).toEqual(ids(MOCK_UUIDS.task2, MOCK_UUIDS.task1, MOCK_UUIDS.task3));
+    });
+
+    it('orders by created date, newest first', () => {
+      const tasks = threeTasks([{ created: 100 }, { created: 300 }, { created: 200 }]);
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={sortedBoard(sortOf({ key: 'created', direction: 'desc' }))}
+            tasks={tasks}
+          />
+        </DndWrapper>
+      );
+      expect(orderOf()).toEqual(ids(MOCK_UUIDS.task2, MOCK_UUIDS.task3, MOCK_UUIDS.task1));
+    });
+
+    it('ignores explicit board positions in a sorted column', () => {
+      const tasks = threeTasks([{ priority: 3 }, { priority: 1 }, { priority: 5 }]);
+      const boardPositions = [
+        { taskId: MOCK_UUIDS.task3, columnId: MOCK_UUIDS.col1, position: 100 },
+        { taskId: MOCK_UUIDS.task1, columnId: MOCK_UUIDS.col1, position: 200 },
+      ];
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={sortedBoard(sortOf({ key: 'priority', direction: 'asc' }))}
+            tasks={tasks}
+            boardPositions={boardPositions}
+            onTaskPositionChange={jest.fn()}
+          />
+        </DndWrapper>
+      );
+      expect(orderOf()).toEqual(ids(MOCK_UUIDS.task2, MOCK_UUIDS.task1, MOCK_UUIDS.task3));
+    });
+
+    it('keeps pinned tasks first in a sorted column', () => {
+      const tasks = threeTasks([{ priority: 3, pinned: true }, { priority: 2 }, { priority: 1 }]);
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={sortedBoard(sortOf({ key: 'priority', direction: 'asc' }))}
+            tasks={tasks}
+          />
+        </DndWrapper>
+      );
+      expect(orderOf()).toEqual(ids(MOCK_UUIDS.task1, MOCK_UUIDS.task3, MOCK_UUIDS.task2));
+    });
+
+    it('orders by the project type list', () => {
+      const tasks = threeTasks([{ typeIds: ['bug'] }, { typeIds: ['feature'] }, { typeIds: [] }]);
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={sortedBoard(sortOf({ key: 'type', direction: 'asc' }))}
+            tasks={tasks}
+            typeOrder={['feature', 'bug']}
+          />
+        </DndWrapper>
+      );
+      expect(orderOf()).toEqual(ids(MOCK_UUIDS.task2, MOCK_UUIDS.task1, MOCK_UUIDS.task3));
+    });
+
+    it('orders by the number after a tag prefix', async () => {
+      const tasks = threeTasks([{}, {}, {}]);
+      mockElectronAPI.tag.getForNotes.mockResolvedValue({
+        [MOCK_UUIDS.task1]: [{ id: 'a', name: '#pr-10' }],
+        [MOCK_UUIDS.task2]: [{ id: 'b', name: '#pr-9' }],
+        [MOCK_UUIDS.task3]: [{ id: 'c', name: '#other' }],
+      });
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            board={sortedBoard(
+              sortOf({ key: 'tag', direction: 'asc', tagPrefix: '#pr-', tagMode: 'numeric' })
+            )}
+            tasks={tasks}
+          />
+        </DndWrapper>
+      );
+      await waitFor(() =>
+        expect(orderOf()).toEqual(ids(MOCK_UUIDS.task2, MOCK_UUIDS.task1, MOCK_UUIDS.task3))
+      );
+    });
+
+    it('leaves a column without a sort in manual order', () => {
+      const tasks = threeTasks([{ priority: 3 }, { priority: 1 }, { priority: 5 }]);
+      const boardPositions = [
+        { taskId: MOCK_UUIDS.task3, columnId: MOCK_UUIDS.col1, position: 100 },
+        { taskId: MOCK_UUIDS.task1, columnId: MOCK_UUIDS.col1, position: 200 },
+        { taskId: MOCK_UUIDS.task2, columnId: MOCK_UUIDS.col1, position: 300 },
+      ];
+      render(
+        <DndWrapper>
+          <KanbanBoard
+            {...defaultProps}
+            tasks={tasks}
+            boardPositions={boardPositions}
+            onTaskPositionChange={jest.fn()}
+          />
+        </DndWrapper>
+      );
+      expect(orderOf()).toEqual(ids(MOCK_UUIDS.task3, MOCK_UUIDS.task1, MOCK_UUIDS.task2));
+    });
+  });
 });

@@ -631,6 +631,66 @@ describe('ProjectsDoc', () => {
     });
   });
 
+  describe('column sort (GH #54)', () => {
+    const sortJson = JSON.stringify({ criteria: [{ key: 'priority', direction: 'asc' }] });
+
+    function docWithColumn(column: Record<string, unknown> = {}) {
+      const projectsDoc = new ProjectsDoc(testSdId);
+      const project = projectsDoc.createProject({
+        name: 'Test',
+        slugPrefix: 'TEST',
+        sdId: testSdId,
+      });
+      projectsDoc.addBoard(project.id, {
+        id: 'board-1',
+        name: 'Board',
+        boardType: 'custom',
+        columns: [{ id: 'col-1', name: 'Col', order: 0, ...column }],
+        order: 0,
+      } as never);
+      return { projectsDoc, projectId: project.id };
+    }
+
+    it('stores the sort when a column is added', () => {
+      const { projectsDoc, projectId } = docWithColumn({ sort: sortJson });
+      expect(projectsDoc.extractBoards(projectId)[0]!.columns[0]!.sort).toBe(sortJson);
+    });
+
+    it('reads a column written without a sort as unsorted', () => {
+      const { projectsDoc, projectId } = docWithColumn();
+      const column = projectsDoc.extractBoards(projectId)[0]!.columns[0]!;
+      expect(column.sort).toBeUndefined();
+      expect('sort' in column).toBe(false);
+    });
+
+    it('sets the sort on an existing column', () => {
+      const { projectsDoc, projectId } = docWithColumn();
+      projectsDoc.updateColumn(projectId, 'board-1', 'col-1', { sort: sortJson });
+      expect(projectsDoc.extractBoards(projectId)[0]!.columns[0]!.sort).toBe(sortJson);
+    });
+
+    it('leaves the sort alone when updating other column fields', () => {
+      const { projectsDoc, projectId } = docWithColumn({ sort: sortJson });
+      projectsDoc.updateColumn(projectId, 'board-1', 'col-1', { name: 'Renamed' });
+      expect(projectsDoc.extractBoards(projectId)[0]!.columns[0]!.sort).toBe(sortJson);
+    });
+
+    it('clears the sort when updated with an empty string', () => {
+      const { projectsDoc, projectId } = docWithColumn({ sort: sortJson });
+      projectsDoc.updateColumn(projectId, 'board-1', 'col-1', { sort: '' });
+      const column = projectsDoc.extractBoards(projectId)[0]!.columns[0]!;
+      expect(column.sort).toBeUndefined();
+    });
+
+    it('syncs the sort to another doc', () => {
+      const { projectsDoc, projectId } = docWithColumn();
+      projectsDoc.updateColumn(projectId, 'board-1', 'col-1', { sort: sortJson });
+      const other = new ProjectsDoc(testSdId);
+      other.applyUpdate(Y.encodeStateAsUpdate(projectsDoc.doc));
+      expect(other.extractBoards(projectId)[0]!.columns[0]!.sort).toBe(sortJson);
+    });
+  });
+
   describe('getDefaultStateId', () => {
     it('should return first non-terminal state', () => {
       const projectsDoc = new ProjectsDoc(testSdId);

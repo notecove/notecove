@@ -1,0 +1,214 @@
+/**
+ * E2E tests for column sort configuration on Kanban boards (GH #54)
+ *
+ * Sets a sort in the board settings dialog, checks the cards reorder and the header summary
+ * shows, scans the open sort editor with axe, then clears the sort again.
+ */
+
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
+import { scanPage, formatViolations } from './utils/axe-scan';
+
+test.beforeEach(async ({ page }) => {
+  await waitForEditorReady(page, { timeout: 15000 });
+});
+
+async function getSdId(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    return (
+      window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
+    ).electronAPI.sd
+      .list()
+      .then((sds: { id: string }[]) => sds[0]?.id);
+  });
+}
+
+async function createProject(
+  page: Page,
+  sdId: string,
+  name: string,
+  slug: string
+): Promise<string> {
+  return page.evaluate(
+    async ({ sdId, name, slug }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          folder: { list: (sdId: string) => Promise<{ id: string; name: string }[]> };
+          project: {
+            create: (input: {
+              name: string;
+              slugPrefix: string;
+              sdId: string;
+              defaultFolderId?: string;
+            }) => Promise<{ id: string }>;
+          };
+        };
+      };
+      const folders = await api.electronAPI.folder.list(sdId);
+      const workFolder = folders.find((f) => f.name === 'Work');
+      const project = await api.electronAPI.project.create({
+        name,
+        slugPrefix: slug,
+        sdId,
+        defaultFolderId: workFolder?.id,
+      });
+      return project.id;
+    },
+    { sdId, name, slug }
+  );
+}
+
+async function selectProject(
+  page: Page,
+  electronApp: ElectronApplication,
+  projectName: string
+): Promise<Page> {
+  const projectItem = page.locator(`text=${projectName}`).first();
+  await expect(projectItem).toBeVisible({ timeout: 5000 });
+  await projectItem.click();
+
+  // OS window creation: no observable signal for Electron BrowserWindow spawn
+  await page.waitForTimeout(1000);
+  const windows = electronApp.windows();
+  const projectWindow = windows[windows.length - 1];
+  await projectWindow.waitForLoadState('domcontentloaded');
+  return projectWindow;
+}
+
+async function createTask(
+  page: Page,
+  projectId: string,
+  title: string,
+  options?: { stateId?: string; typeId?: string }
+): Promise<{ id: string; title: string; stateId: string }> {
+  return page.evaluate(
+    async ({ projectId, title, stateId, typeId }) => {
+      const api = (
+        window as unknown as {
+          electronAPI: {
+            task: {
+              create: (input: {
+                projectId: string;
+                title: string;
+                typeId?: string;
+              }) => Promise<{ id: string; title: string; stateId: string }>;
+              update: (id: string, updates: { stateId?: string }) => Promise<void>;
+            };
+          };
+        }
+      ).electronAPI;
+      const task = await api.task.create({ projectId, title, typeId });
+      if (stateId) {
+        await api.task.update(task.id, { stateId });
+        return { ...task, stateId };
+      }
+      return task;
+    },
+    { projectId, title, stateId: options?.stateId, typeId: options?.typeId }
+  );
+}
+
+async function getProjectStates(
+  page: Page,
+  projectId: string
+): Promise<Array<{ id: string; name: string; order: number }>> {
+  return page.evaluate(async (pid: string) => {
+    return (
+      window as unknown as {
+        electronAPI: {
+          project: {
+            getStates: (id: string) => Promise<Array<{ id: string; name: string; order: number }>>;
+          };
+        };
+      }
+    ).electronAPI.project.getStates(pid);
+  }, projectId);
+}
+
+/** Open board settings dialog in a project window */
+async function openBoardSettings(projectWindow: Page): Promise<void> {
+  const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
+  await expect(settingsButton).toBeVisible({ timeout: 5000 });
+  await settingsButton.click();
+
+  const dialog = projectWindow.locator('[role="dialog"]');
+  await expect(dialog).toBeVisible({ timeout: 5000 });
+}
+
+async function setPriority(page: Page, taskId: string, priority: number): Promise<void> {
+  await page.evaluate(
+    async ({ taskId, priority }) => {
+      const api = (
+        window as unknown as {
+          electronAPI: {
+            task: { updatePriority: (id: string, p: number) => Promise<unknown> };
+          };
+        }
+      ).electronAPI;
+      await api.task.updatePriority(taskId, priority);
+    },
+    { taskId, priority }
+  );
+}
+
+test.describe('Board column sort', () => {
+  test('sorting a column by priority reorders its cards, shows a summary, and can be cleared', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Column Sort', 'CSRT');
+    const states = await getProjectStates(page, projectId);
+    const todo = states.find((s) => s.name === 'To Do');
+    expect(todo).toBeDefined();
+
+    // Created oldest-first, so the unsorted order is Low, High, Mid
+    const low = await createTask(page, projectId, 'Sortcard Low');
+    const high = await createTask(page, projectId, 'Sortcard High');
+    const mid = await createTask(page, projectId, 'Sortcard Mid');
+    await setPriority(page, low.id, 3);
+    await setPriority(page, high.id, 1);
+    await setPriority(page, mid.id, 2);
+
+    const projectWindow = await selectProject(page, electronApp, 'Column Sort');
+    const column = projectWindow.locator(`[data-testid="kanban-column-${todo?.id ?? ''}"]`);
+    await expect(column.getByText('Sortcard Mid')).toBeVisible({ timeout: 10000 });
+    await expect(column.getByTestId('column-sort-summary')).toHaveCount(0);
+
+    // Set the sort
+    await openBoardSettings(projectWindow);
+    const dialog = projectWindow.locator('[role="dialog"]');
+    await dialog.getByRole('button', { name: 'Sort cards in To Do' }).click();
+    await dialog.getByRole('combobox', { name: 'Sort by', exact: true }).click();
+    await projectWindow.getByRole('option', { name: 'Priority' }).click();
+    await expect(dialog.getByRole('combobox', { name: 'Sort by direction' })).toContainText(
+      'Highest first'
+    );
+
+    // The open sort editor must be accessible
+    const violations = await scanPage(projectWindow, { include: '[role="dialog"]' });
+    expect(violations, formatViolations(violations)).toEqual([]);
+
+    await dialog.locator('button:has-text("Save")').click();
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+
+    // Cards are ordered highest priority first, and the header says so
+    await expect(column.getByTestId('column-sort-summary')).toContainText(/sorted by priority/i, {
+      timeout: 10000,
+    });
+    await expect(column.getByText(/^Sortcard /)).toHaveText([
+      'Sortcard High',
+      'Sortcard Mid',
+      'Sortcard Low',
+    ]);
+
+    // Clear the sort: summary goes away
+    await openBoardSettings(projectWindow);
+    await dialog.getByRole('button', { name: 'Sort cards in To Do' }).click();
+    await dialog.getByRole('combobox', { name: 'Sort by', exact: true }).click();
+    await projectWindow.getByRole('option', { name: 'No sort' }).click();
+    await dialog.locator('button:has-text("Save")').click();
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+    await expect(column.getByTestId('column-sort-summary')).toHaveCount(0, { timeout: 10000 });
+  });
+});

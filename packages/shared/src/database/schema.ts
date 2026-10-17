@@ -668,6 +668,8 @@ export interface OEmbedFetchCache {
  * - v45: Added dois column to attachments table for DOI detection results
  * - v46: Added activity_sync_watermark and pending_item_sync tables for durable startup watermarks
  * - v51: Added attachments_fts (FTS5 over filename, PDF title/author, extracted text) for the Attachments Browser
+ * - v52: Added encrypted and key_id columns to storage_dirs
+ * - v53: Added sort_json column to kanban_columns for per-column card sorting
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -675,7 +677,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 52;
+export const SCHEMA_VERSION = 53;
 
 /**
  * SQL schema definitions
@@ -1456,6 +1458,7 @@ export const SCHEMA_SQL = {
       color TEXT,
       state_id TEXT,
       filter_json TEXT,
+      sort_json TEXT,
       PRIMARY KEY (project_id, board_id, id),
       FOREIGN KEY (project_id, board_id) REFERENCES kanban_boards(project_id, id) ON DELETE CASCADE
     );

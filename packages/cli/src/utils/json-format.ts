@@ -267,6 +267,22 @@ export const PROJECT_LIST_FORMAT = `Returns: ProjectCache[]
   created           number          unix ms timestamp
   modified          number          unix ms timestamp`;
 
+const KANBAN_COLUMN_SORT = `ColumnSort (a column with no sort keeps its manual card order):
+  criteria  Criterion[]  1-2 entries, most significant first
+
+Criterion:
+  key        string    "priority" | "created" | "modified" | "type" | "tag"
+  direction  string    "asc" | "desc" (the stored value; priority "asc" puts priority 1, the
+                       highest, first; created/modified "asc" is oldest first; type "asc"
+                       follows the project's type list order; tag "asc" is smallest first)
+  tagPrefix  string?   key "tag" only, required: tags starting with this (with or without #)
+  tagMode    string?   key "tag" only: "numeric" (default), "natural" or "lexical"
+
+Cards missing a value (no priority, no type, no matching tag) always sort last. Ties fall back
+to last modified, newest first. Each key may appear once. Example:
+{ "criteria": [ { "key": "priority", "direction": "asc" },
+                { "key": "tag", "direction": "desc", "tagPrefix": "#pr-", "tagMode": "numeric" } ] }`;
+
 const KANBAN_COLUMN_FILTER = `KanbanColumnFilter (all keys optional; every present key must match):
   stateIds      string[]   task state is one of these (OR)
   typeIds       string[]   task type is one of these (OR); "__no_type__" = untyped
@@ -290,12 +306,15 @@ Column:
   stateId  string?  state-based columns only
   filter   string?  custom columns only: a JSON-encoded string (parse it) holding a
                     KanbanColumnFilter; absent or "{}" matches every task
+  sort     string?  JSON-encoded string (parse it) holding a ColumnSort; absent = manual order
   color    string?  hex color
   order    number   display order`;
 
 const BOARD_SCHEMA = `${BOARD_SHAPE}
 
-${KANBAN_COLUMN_FILTER}`;
+${KANBAN_COLUMN_FILTER}
+
+${KANBAN_COLUMN_SORT}`;
 
 export const PROJECT_SHOW_FORMAT = `Returns: ProjectCache & { states: State[]; types: TaskType[]; boards: Board[] }
 
@@ -454,6 +473,9 @@ ColumnInput:
                     (see "project show --json"); rejected on custom boards
   filter   object?  custom boards only: a KanbanColumnFilter OBJECT (not a string; rejected
                     on state-based boards). Omit, or {}, to match every task.
+  sort     object?  a ColumnSort OBJECT (or JSON string); works on both board types. Omit to
+                    leave the column in manual order (a --columns-file replacement clears the
+                    sort of a kept column that omits it).
   color    string?  hex color
   order    number?  display order (defaults to array position)
   id       string?  IGNORED unless it matches an existing column id of the board being
@@ -470,7 +492,9 @@ Example (custom board):
 Example (state-based board; typically omit --columns-file to get one column per state):
 [ { "name": "Backlog", "stateId": "<state id>" }, { "name": "Doing", "stateId": "<state id>" } ]
 
-${KANBAN_COLUMN_FILTER}`;
+${KANBAN_COLUMN_FILTER}
+
+${KANBAN_COLUMN_SORT}`;
 
 const BOARD_WRITE_OUTPUT = `### Output (with --json):
 
@@ -499,10 +523,14 @@ Exactly one kind of change per call:
                 filter flags (--filter-state --filter-type --filter-tag --filter-priority
                 --filter-blocker --filter-terminal/--no-filter-terminal --filter-depth
                 --filter-json). Flags win over --filter-json per key.
+                and the sort flags: --sort key[:asc|desc] (repeat for a second key, max 2),
+                --sort-tag-prefix, --sort-tag-mode, --clear-sort.
 
 --columns-file REPLACES the board's whole column set. Changing --type requires it.
 Column ids come from "project board show <slug> <board-id> --json".
 --update-column --clear-filter makes the column match every task again.
+--update-column --clear-sort returns the column to manual order. Sort flags apply to both
+board types; priority asc means priority 1 (highest) first.
 
 ${BOARD_COLUMNS_INPUT}
 

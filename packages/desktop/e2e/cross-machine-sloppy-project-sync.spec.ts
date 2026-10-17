@@ -26,6 +26,9 @@ import {
   deleteProject,
   addProjectState,
   getProjectStates,
+  addProjectBoard,
+  updateProjectBoard,
+  getProjectBoards,
 } from './cross-machine-sync-helpers';
 import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
@@ -279,5 +282,86 @@ test.describe('cross-machine sloppy sync - projects', () => {
     }).toPass({ timeout: 60000 });
 
     console.log('[SloppyProject] ✅ Project state addition synced under sloppy conditions');
+  });
+
+  test('should sync column sort set, changed and cleared with sloppy sync (GH #54)', async () => {
+    await setupSloppyInstances();
+
+    const sdId = await getFirstSdId(window1);
+    const project = await createProject(window1, sdId, 'Sloppy Sort Proj', 'SSO');
+
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- CRDT write flush; no observable signal
+    await window1.waitForTimeout(CRDT_SYNC_BARRIER);
+    await simulator.completePendingPartialSyncs();
+    await waitForFileSyncBarrier(simulator);
+    await expect(async () => {
+      const projects = await listProjects(window2, sdId);
+      expect(projects.find((p) => p.id === project.id)).toBeTruthy();
+    }).toPass({ timeout: 60000 });
+
+    const flush = async (window: Page) => {
+      // eslint-disable-next-line playwright/no-wait-for-timeout -- CRDT write flush; no observable signal
+      await window.waitForTimeout(CRDT_SYNC_BARRIER);
+      await simulator.completePendingPartialSyncs();
+      await waitForFileSyncBarrier(simulator);
+    };
+    const column = async (window: Page, boardId: string, index: number) =>
+      (await getProjectBoards(window, project.id)).find((b) => b.id === boardId)?.columns[index];
+
+    const prioritySort = JSON.stringify({ criteria: [{ key: 'priority', direction: 'asc' }] });
+    const tagSort = JSON.stringify({
+      criteria: [
+        { key: 'tag', direction: 'desc', tagPrefix: '#pr-', tagMode: 'natural' },
+        { key: 'modified', direction: 'desc' },
+      ],
+    });
+    const boardId = 'sloppy-sort-board-' + Date.now().toString(36);
+    const cols = [
+      { id: 'sort-c1', name: 'Sorted', order: 0, sort: prioritySort },
+      { id: 'sort-c2', name: 'Manual', order: 1 },
+    ];
+
+    // 1. Board created with a sorted column on instance 1 arrives on instance 2
+    await addProjectBoard(window1, project.id, {
+      id: boardId,
+      name: 'Sort Board',
+      boardType: 'custom',
+      columns: cols,
+    });
+    await flush(window1);
+    await expect(async () => {
+      expect((await column(window2, boardId, 0))?.sort).toBe(prioritySort);
+      expect((await column(window2, boardId, 1))?.sort).toBeUndefined();
+    }).toPass({ timeout: 60000 });
+
+    // 2. Instance 2 changes the sort of column 1 and sorts column 2; both converge back
+    await updateProjectBoard(window2, project.id, boardId, {
+      columns: [
+        { ...cols[0]!, sort: tagSort },
+        { ...cols[1]!, sort: prioritySort },
+      ],
+    });
+    await flush(window2);
+    await expect(async () => {
+      expect((await column(window1, boardId, 0))?.sort).toBe(tagSort);
+      expect((await column(window1, boardId, 1))?.sort).toBe(prioritySort);
+    }).toPass({ timeout: 60000 });
+
+    // 3. Instance 1 clears column 1's sort with '' (what the settings dialog sends)
+    await updateProjectBoard(window1, project.id, boardId, {
+      columns: [
+        { ...cols[0]!, sort: '' },
+        { ...cols[1]!, sort: prioritySort },
+      ],
+    });
+    await flush(window1);
+    await expect(async () => {
+      expect((await column(window2, boardId, 0))?.sort).toBeUndefined();
+      expect((await column(window2, boardId, 1))?.sort).toBe(prioritySort);
+    }).toPass({ timeout: 60000 });
+
+    console.log(
+      '[SloppyProject] ✅ Column sort set/changed/cleared synced under sloppy conditions'
+    );
   });
 });

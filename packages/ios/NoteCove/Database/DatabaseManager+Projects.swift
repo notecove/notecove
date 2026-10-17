@@ -104,7 +104,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                         sortOrder: column.sortOrder,
                         color: column.color,
                         stateId: column.stateId,
-                        filterJson: column.filter
+                        filterJson: column.filter,
+                        sortJson: column.sort
                     )
                     try colRecord.insert(db)
                 }
@@ -256,7 +257,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
                             stateId: col.stateId,
                             filter: col.filterJson,
                             color: col.color,
-                            sortOrder: col.sortOrder
+                            sortOrder: col.sortOrder,
+                            sort: col.sortJson
                         )
                     }
                 )

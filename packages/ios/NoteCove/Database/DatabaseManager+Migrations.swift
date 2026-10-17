@@ -254,6 +254,11 @@ extension DatabaseManager {
             }
         }
 
+        // Aligns with desktop schema v53: kanban_columns.sort_json (GH #54)
+        migrator.registerMigration("v37_kanban_column_sort_json") { db in
+            try self.addKanbanColumnSortJson(in: db)
+        }
+
         migrator.registerMigration("v32_tasks_fts_triggers") { db in
             // Backfill tasks_fts from existing task records (tasks are notes with isTask=true
             // in the CRDT, but the SQL join is: tasks.note_id = notes.id)
@@ -1375,6 +1380,14 @@ extension DatabaseManager {
         }
 
         NSLog("🔄 [DatabaseManager] Migration v21: Added sort_order to projects and smart_folders")
+    }
+
+    /// Migration v37: Add kanban_columns.sort_json (nil = unsorted). Idempotent.
+    nonisolated func addKanbanColumnSortJson(in db: Database) throws {
+        let columns = try db.columns(in: "kanban_columns").map(\.name)
+        if !columns.contains("sort_json") {
+            try db.execute(sql: "ALTER TABLE kanban_columns ADD COLUMN sort_json TEXT")
+        }
     }
 
     /// Migration v25: Add note_folder_links table for [[F:folderId|path]] folder link tracking

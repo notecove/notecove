@@ -128,6 +128,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
 
   const { states, loading: statesLoading } = useProjectStates(projectId);
   const { types } = useProjectTypes(projectId);
+  const typeOrder = React.useMemo(
+    () => [...types].sort((a, b) => a.order - b.order).map((t) => t.id),
+    [types]
+  );
   const { fieldVisibility } = useProjectFieldVisibility(projectId);
   const {
     boards,
@@ -719,6 +723,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
               onTaskContextMenu={handleTaskContextMenu}
               selectedTaskIds={selectedTaskIds}
               fieldVisibility={fieldVisibility}
+              typeOrder={typeOrder}
             />
           </>
         ) : (

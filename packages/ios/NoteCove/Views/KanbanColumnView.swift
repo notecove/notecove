@@ -6,6 +6,8 @@ struct KanbanColumnView: View {
     let columnColor: Color?
     let tasks: [NCTask]
     let project: Project
+    /// One-line description of the column's sort, nil when the column is not sorted (GH #54)
+    var sortSummary: String?
     let onDrop: (String) -> Void
     var onMoveTaskToState: ((String, String) -> Void)?
     var onFocusSubtree: ((String) -> Void)?
@@ -21,9 +23,19 @@ struct KanbanColumnView: View {
                         .accessibilityHidden(true)
                 }
 
-                Text(columnName)
-                    .font(.headline)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(columnName)
+                        .font(.headline)
+                        .lineLimit(1)
+
+                    if let sortSummary {
+                        Text(sortSummary)
+                            .font(.caption2)
+                            .foregroundStyle(.ncSecondary)
+                            .lineLimit(2)
+                            .accessibilityIdentifier("column-sort-summary")
+                    }
+                }
 
                 Text("\(tasks.count)")
                     .font(.caption)
@@ -40,7 +52,10 @@ struct KanbanColumnView: View {
             .padding(.vertical, 10)
             .background(Color(.secondarySystemBackground))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(columnName) column, \(tasks.count) task" + (tasks.count == 1 ? "" : "s"))
+            .accessibilityLabel(
+                "\(columnName) column, \(tasks.count) task" + (tasks.count == 1 ? "" : "s")
+                    + (sortSummary.map { ", \($0)" } ?? "")
+            )
 
             Divider()
 

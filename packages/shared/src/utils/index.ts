@@ -14,6 +14,7 @@ export * from './task-link-patterns.js';
 export * from './folder-link-patterns.js';
 export * from './note-slug.js';
 export * from './kanban-filter.js';
+export * from './kanban-sort.js';
 export * from './wikilink-parser.js';
 export * from './folder-path.js';
 export * from './vector-clock.js';

@@ -87,6 +87,23 @@ describe('project board commands', () => {
       expect(text).toContain('(all tasks)');
     });
 
+    it('prints the sort of a sorted column', async () => {
+      const sorted = {
+        ...board,
+        columns: [
+          {
+            id: 'c1',
+            name: 'Urgent',
+            order: 0,
+            sort: JSON.stringify({ criteria: [{ key: 'priority', direction: 'asc' }] }),
+          },
+        ],
+      };
+      client.getProject.mockResolvedValue({ ...project, boards: [sorted] });
+      await run('show', 'TEST', 'b1');
+      expect(printed()).toContain('sort: priority:asc');
+    });
+
     it('errors for an unknown board id', async () => {
       await expect(run('show', 'TEST', 'nope')).rejects.toThrow('process.exit');
       expect(err.mock.calls.flat().join(' ')).toContain('nope');
@@ -204,6 +221,62 @@ describe('project board commands', () => {
       resetOptions(boardCommand as never);
       await run('change', 'TEST', 'b1', '--update-column', 'c1', '--clear-filter');
       expect(client.changeProject.mock.calls[1][1].updates).toEqual({ filter: null });
+    });
+
+    it('adds a column with a sort', async () => {
+      await run(
+        'change',
+        'TEST',
+        'b1',
+        '--add-column',
+        'PRs',
+        '--sort',
+        'tag:desc',
+        '--sort',
+        'modified:desc',
+        '--sort-tag-prefix',
+        '#pr-',
+        '--sort-tag-mode',
+        'natural'
+      );
+      expect(client.changeProject.mock.calls[0][1].column).toEqual({
+        name: 'PRs',
+        sort: {
+          criteria: [
+            { key: 'tag', direction: 'desc', tagPrefix: '#pr-', tagMode: 'natural' },
+            { key: 'modified', direction: 'desc' },
+          ],
+        },
+      });
+    });
+
+    it('updates a column sort alone, and clears it with --clear-sort', async () => {
+      await run('change', 'TEST', 'b1', '--update-column', 'c1', '--sort', 'priority');
+      expect(client.changeProject.mock.calls[0][1]).toEqual({
+        operation: 'updateColumn',
+        boardId: 'b1',
+        columnId: 'c1',
+        updates: { sort: { criteria: [{ key: 'priority', direction: 'asc' }] } },
+      });
+      resetOptions(boardCommand as never);
+      await run('change', 'TEST', 'b1', '--update-column', 'c1', '--clear-sort');
+      expect(client.changeProject.mock.calls[1][1].updates).toEqual({ sort: null });
+    });
+
+    it('rejects --clear-sort with --sort, sort flags without a column operation, and bad sorts', async () => {
+      await expect(
+        run('change', 'TEST', 'b1', '--update-column', 'c1', '--clear-sort', '--sort', 'priority')
+      ).rejects.toThrow('process.exit');
+      expect(err.mock.calls.flat().join(' ')).toContain('--clear-sort');
+      resetOptions(boardCommand as never);
+      await expect(
+        run('change', 'TEST', 'b1', '--name', 'X', '--sort', 'priority')
+      ).rejects.toThrow('process.exit');
+      resetOptions(boardCommand as never);
+      await expect(
+        run('change', 'TEST', 'b1', '--update-column', 'c1', '--sort', 'colour')
+      ).rejects.toThrow('process.exit');
+      expect(client.changeProject).not.toHaveBeenCalled();
     });
 
     it('removes a column', async () => {

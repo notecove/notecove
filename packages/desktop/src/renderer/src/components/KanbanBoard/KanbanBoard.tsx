@@ -7,7 +7,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
-import { countMatchingCriteria, getFolderPathForNote } from '@notecove/shared';
+import {
+  countMatchingCriteria,
+  getFolderPathForNote,
+  parseColumnSort,
+  sortTasksByColumnSort,
+  type SortableTask,
+} from '@notecove/shared';
 import type { FolderInfo } from '@notecove/shared';
 import { KanbanColumn, type KanbanColumnConfig, type KanbanTask } from './KanbanColumn';
 import { useStorageDirectories } from '../../contexts/StorageDirectoryContext';
@@ -68,7 +74,11 @@ interface KanbanBoardProps {
   selectedTaskIds?: Set<string>;
   /** Which fields to show on task cards */
   fieldVisibility?: Required<TaskFieldVisibilityConfig>;
+  /** Project type IDs in display order, used by columns sorted by type */
+  typeOrder?: string[];
 }
+
+const NO_TYPE_ORDER: string[] = [];
 
 /** Map a TaskCache to a KanbanTask with display data */
 function mapTaskToKanbanTask(
@@ -136,6 +146,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onTaskPositionChange,
   selectedTaskIds,
   fieldVisibility,
+  typeOrder = NO_TYPE_ORDER,
 }) => {
   console.log(
     `[KanbanBoard] Rendered with ${tasks.length} tasks, board: ${board.name}, selected: ${selectedTaskId?.substring(0, 8) ?? 'none'}`
@@ -275,9 +286,34 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       }
     }
 
+    // A column with a sort orders by it (pinned first) and ignores manual positions
+    const taskById = new Map(tasks.filter((t) => t != null).map((t) => [t.id, t]));
+    const toSortable = (kt: KanbanTask): SortableTask => {
+      const t = taskById.get(kt.taskId);
+      return {
+        priority: t?.priority ?? null,
+        createdAt: t?.created ?? 0,
+        modifiedAt: t?.modified ?? kt.modified,
+        typeIds: t?.typeIds ?? (t?.typeId ? [t.typeId] : []),
+        hashtags: (tagsMap[kt.taskId] ?? []).map((tag) => tag.name),
+      };
+    };
+    const columnSorts = new Map(board.columns.map((c) => [c.id, parseColumnSort(c.sort)]));
+
     // Sort tasks in each column: pinned first, then explicit position, then modified date
     for (const columnId in result) {
-      result[columnId]?.sort((a, b) => {
+      const columnSort = columnSorts.get(columnId);
+      const columnTasks = result[columnId];
+      if (columnSort && columnTasks) {
+        const orderBySort = (items: KanbanTask[]) =>
+          sortTasksByColumnSort(items, toSortable, columnSort, typeOrder);
+        result[columnId] = [
+          ...orderBySort(columnTasks.filter((t) => t.pinned)),
+          ...orderBySort(columnTasks.filter((t) => !t.pinned)),
+        ];
+        continue;
+      }
+      columnTasks?.sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         const posA = positionsByTaskId.get(a.taskId);
         const posB = positionsByTaskId.get(b.taskId);
@@ -306,6 +342,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     activeSdId,
     tagsMap,
     ancestorMap,
+    typeOrder,
   ]);
 
   // Handle task drop on column (from cross-column drop)

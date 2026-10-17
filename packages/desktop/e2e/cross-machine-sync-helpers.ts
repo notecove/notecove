@@ -1112,6 +1112,46 @@ export async function getProjectStates(
 /**
  * Get project Kanban boards (with columns)
  */
+export async function addProjectBoard(
+  window: Page,
+  projectId: string,
+  board: {
+    id: string;
+    name: string;
+    boardType: 'state-based' | 'custom';
+    columns: Array<{ id: string; name: string; order: number; sort?: string; filter?: string }>;
+  }
+): Promise<void> {
+  await window.evaluate(
+    async ({ projectId, board }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      await api.electronAPI.project.addBoard(projectId, board);
+    },
+    { projectId, board }
+  );
+}
+
+/** Update a board through the same IPC the settings dialog uses (`sort: ''` clears a sort) */
+export async function updateProjectBoard(
+  window: Page,
+  projectId: string,
+  boardId: string,
+  updates: {
+    name?: string;
+    columns?: Array<{ id: string; name: string; order: number; sort?: string; filter?: string }>;
+  }
+): Promise<void> {
+  await window.evaluate(
+    async ({ projectId, boardId, updates }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const api = window as any;
+      await api.electronAPI.project.updateBoard(projectId, boardId, updates);
+    },
+    { projectId, boardId, updates }
+  );
+}
+
 export async function getProjectBoards(
   window: Page,
   projectId: string
@@ -1120,7 +1160,14 @@ export async function getProjectBoards(
     id: string;
     name: string;
     boardType: 'state-based' | 'custom';
-    columns: Array<{ id: string; name: string; stateId?: string; filter?: string; order: number }>;
+    columns: Array<{
+      id: string;
+      name: string;
+      stateId?: string;
+      filter?: string;
+      sort?: string;
+      order: number;
+    }>;
   }>
 > {
   return window.evaluate(async (projectId) => {

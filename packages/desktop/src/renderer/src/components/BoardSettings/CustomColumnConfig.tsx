@@ -30,10 +30,11 @@ import {
   DragIndicator as DragIcon,
 } from '@mui/icons-material';
 import { useState } from 'react';
-import { parseFilter } from '@notecove/shared';
+import { describeColumnSort, parseColumnSort, parseFilter } from '@notecove/shared';
 import type { KanbanColumnConfig, StateConfig, TypeConfig } from '@notecove/shared';
 import { FilterBuilder, type FilterBuilderTask } from './FilterBuilder';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import { ColumnSortEditor } from './ColumnSortEditor';
 
 interface CustomColumnConfigProps {
   /** Current column configuration */
@@ -54,6 +55,12 @@ interface CustomColumnConfigProps {
 function tagsForColumn(available: string[] | undefined, filterJson: string | undefined): string[] {
   const selected = (filterJson ? parseFilter(filterJson)?.tagIds : undefined) ?? [];
   return [...new Set([...(available ?? []), ...selected])];
+}
+
+/** "Sorted by ..." for a column with a usable sort, else undefined */
+function sortSummary(sort: string | undefined): string | undefined {
+  const parsed = parseColumnSort(sort);
+  return parsed ? describeColumnSort(parsed) : undefined;
 }
 
 export function CustomColumnConfig({
@@ -111,6 +118,25 @@ export function CustomColumnConfig({
             delete updated.filter;
           } else {
             updated.filter = filter;
+          }
+          return updated;
+        })
+      );
+    },
+    [columns, onChange]
+  );
+
+  // Update column sort; clearing removes the key (the dialog tells the CRDT to delete it)
+  const handleUpdateSort = useCallback(
+    (columnId: string, sort: string | undefined) => {
+      onChange(
+        columns.map((c) => {
+          if (c.id !== columnId) return c;
+          const updated = { ...c };
+          if (sort === undefined) {
+            delete updated.sort;
+          } else {
+            updated.sort = sort;
           }
           return updated;
         })
@@ -254,25 +280,19 @@ export function CustomColumnConfig({
                     />
                   }
                   secondary={
-                    column.filter ? (
-                      <Typography
-                        variant="caption"
-                        sx={{
-                          color: 'text.secondary',
-                        }}
-                      >
-                        Filter active
+                    <>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                        {column.filter ? 'Filter active' : 'No filter (matches all)'}
                       </Typography>
-                    ) : (
-                      <Typography
-                        variant="caption"
-                        sx={{
-                          color: 'text.secondary',
-                        }}
-                      >
-                        No filter (matches all)
-                      </Typography>
-                    )
+                      {sortSummary(column.sort) && (
+                        <Typography
+                          variant="caption"
+                          sx={{ color: 'text.secondary', display: 'block' }}
+                        >
+                          {sortSummary(column.sort)}
+                        </Typography>
+                      )}
+                    </>
                   }
                 />
               </ListItem>
@@ -286,6 +306,12 @@ export function CustomColumnConfig({
                     {...(tasks && { tasks })}
                     tags={tagsForColumn(tags, column.filter)}
                   />
+                  <Box sx={{ mt: 2 }}>
+                    <ColumnSortEditor
+                      sort={column.sort}
+                      onChange={(sort) => handleUpdateSort(column.id, sort)}
+                    />
+                  </Box>
                 </Box>
               </Collapse>
             </Paper>

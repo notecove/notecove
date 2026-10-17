@@ -581,4 +581,28 @@ extension DatabaseManager {
             }
         }
     }
+
+    /// Tag names (as stored in `tags`) for the given notes, keyed by note ID.
+    /// Notes without tags are absent from the result.
+    func fetchTagNames(forNoteIds noteIds: [String]) throws -> [String: [String]] {
+        guard !noteIds.isEmpty else { return [:] }
+        return try pool.read { db in
+            var result: [String: [String]] = [:]
+            // Chunk to stay under SQLite's bound-variable limit
+            for start in stride(from: 0, to: noteIds.count, by: 500) {
+                let chunk = Array(noteIds[start..<min(start + 500, noteIds.count)])
+                let placeholders = chunk.map { _ in "?" }.joined(separator: ",")
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT nt.note_id, t.name
+                    FROM note_tags nt
+                    JOIN tags t ON t.id = nt.tag_id
+                    WHERE nt.note_id IN (\(placeholders))
+                """, arguments: StatementArguments(chunk))
+                for row in rows {
+                    result[row["note_id"] as String, default: []].append(row["name"] as String)
+                }
+            }
+            return result
+        }
+    }
 }

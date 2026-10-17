@@ -37,8 +37,8 @@ final class BoardDataBridge {
         try await CRDTManager.shared.addBoardColumn(sdId: sdId, projectId: projectId, boardId: boardId, column: column)
     }
 
-    func updateBoardColumn(sdId: String, projectId: String, boardId: String, columnId: String, name: String? = nil, stateId: String? = nil, filter: String? = nil, color: String? = nil, order: Int? = nil) async throws {
-        try await CRDTManager.shared.updateBoardColumn(sdId: sdId, projectId: projectId, boardId: boardId, columnId: columnId, name: name, stateId: stateId, filter: filter, color: color, order: order)
+    func updateBoardColumn(sdId: String, projectId: String, boardId: String, columnId: String, name: String? = nil, stateId: String? = nil, filter: String? = nil, color: String? = nil, order: Int? = nil, sort: String? = nil) async throws {
+        try await CRDTManager.shared.updateBoardColumn(sdId: sdId, projectId: projectId, boardId: boardId, columnId: columnId, name: name, stateId: stateId, filter: filter, color: color, order: order, sort: sort)
     }
 
     func removeBoardColumn(sdId: String, projectId: String, boardId: String, columnId: String) async throws {

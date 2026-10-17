@@ -2507,6 +2507,7 @@
 		9E6E61872163A32EB83EC78A /* emoji_u1f478_1f3fd.svg in Resources */ = {isa = PBXBuildFile; fileRef = E2547B1F7EF2D9334D5F36B9 /* emoji_u1f478_1f3fd.svg */; };
 		9E7110234F9B3D441FD1A254 /* breast-feeding light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 0E905DE5844C59BD4517288D /* breast-feeding light skin tone.svg */; };
 		9E74284556EB6074E6F9D39A /* fairy medium skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 95706AE2C079A3E809A1FB05 /* fairy medium skin tone.svg */; };
+		9E8493D232C54FC65FFAC793 /* KanbanSort.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA56DA8AF658FFDE0491890C /* KanbanSort.swift */; };
 		9EA570BB9FA925E456993B5E /* emoji_u1f486_1f9b0_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = B26522C26B93311A542314EB /* emoji_u1f486_1f9b0_200d_2640.svg */; };
 		9EC2FAB455DCFC6017AA350B /* emoji_u1f471_1f3fd.svg in Resources */ = {isa = PBXBuildFile; fileRef = B4ACC6D721DC1682CD0B1203 /* emoji_u1f471_1f3fd.svg */; };
 		9EC7E7350D24295E497E29FA /* fairy medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 69BEC484705AC72A4A7BE0BF /* fairy medium-light skin tone.svg */; };
@@ -2883,6 +2884,7 @@
 		B6BB59034EF688AE00DA6094 /* FolderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8196CB638A172040CC8AEE5F /* FolderStore.swift */; };
 		B6CDE5EF8CC13BF761B9261E /* emoji_u1f481_1f3fc_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = D324A725F44F4590ABB1F1C5 /* emoji_u1f481_1f3fc_200d_2642.svg */; };
 		B709501747036CC7D065FE16 /* emoji_u2699.svg in Resources */ = {isa = PBXBuildFile; fileRef = B85C6FA682300C31050C16FD /* emoji_u2699.svg */; };
+		B72667AAD323DC1AEE80A9B3 /* KanbanSortTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0D92110CBEF2496879AB04 /* KanbanSortTests.swift */; };
 		B736DB22ED33AD454EDE3667 /* person medium skin tone curly hair.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3779C61CE79C32479E5B87B7 /* person medium skin tone curly hair.svg */; };
 		B75F220B4888CD00B3A9F789 /* DeletedItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D4B9C1A44E8A021B84E52E /* DeletedItem.swift */; };
 		B76BEC08837AABC3ABFCD493 /* emoji_u1f537.svg in Resources */ = {isa = PBXBuildFile; fileRef = 34318B4BB721B014F3B9A8AD /* emoji_u1f537.svg */; };
@@ -6969,6 +6971,7 @@
 		B9F24C15190A896F4C0C9D5D /* emoji_u1f99e.svg */ = {isa = PBXFileReference; path = emoji_u1f99e.svg; sourceTree = "<group>"; };
 		B9FAC0001C385B3A24E03576 /* FolderMoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderMoveUITests.swift; sourceTree = "<group>"; };
 		BA024BD8BD3728B36BEF4F84 /* emoji_u1f5fe.svg */ = {isa = PBXFileReference; path = emoji_u1f5fe.svg; sourceTree = "<group>"; };
+		BA0D92110CBEF2496879AB04 /* KanbanSortTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KanbanSortTests.swift; sourceTree = "<group>"; };
 		BA23BE56443A97158FD2FED1 /* emoji_u1f3dc.svg */ = {isa = PBXFileReference; path = emoji_u1f3dc.svg; sourceTree = "<group>"; };
 		BA26E9D751A57EBE6699E1F1 /* emoji_u1f365.svg */ = {isa = PBXFileReference; path = emoji_u1f365.svg; sourceTree = "<group>"; };
 		BA30F191857D4FFAE7EA02BD /* emoji_u1f337.svg */ = {isa = PBXFileReference; path = emoji_u1f337.svg; sourceTree = "<group>"; };
@@ -7465,6 +7468,7 @@
 		DA38347BA71C48D7760EA972 /* emoji_u1f30c.svg */ = {isa = PBXFileReference; path = emoji_u1f30c.svg; sourceTree = "<group>"; };
 		DA38CB829A777641034A2ED7 /* IncomingShareHandlerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingShareHandlerTests.swift; sourceTree = "<group>"; };
 		DA51C1B7C3B5CF67B23A4D68 /* emoji_u1f628.svg */ = {isa = PBXFileReference; path = emoji_u1f628.svg; sourceTree = "<group>"; };
+		DA56DA8AF658FFDE0491890C /* KanbanSort.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KanbanSort.swift; sourceTree = "<group>"; };
 		DA57C91547C77D890815D64C /* emoji_u1f4da.svg */ = {isa = PBXFileReference; path = emoji_u1f4da.svg; sourceTree = "<group>"; };
 		DA6042A4F713C785B4908F26 /* women holding hands dark skin tone medium-dark skin tone.svg */ = {isa = PBXFileReference; path = "women holding hands dark skin tone medium-dark skin tone.svg"; sourceTree = "<group>"; };
 		DA7EC120D4CCCF3E38AEFF48 /* emoji_u1f938_1f3fc_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f938_1f3fc_200d_2640.svg; sourceTree = "<group>"; };
@@ -8242,6 +8246,7 @@
 				4916D42AE583D315AB5F4E6A /* AccessibleColorsTests.swift */,
 				F93E2AF767DE147E885DB108 /* KanbanMoveTargetsTests.swift */,
 				679C88BB92CD8A3B5E8C058C /* TaskStateStripeTests.swift */,
+				BA0D92110CBEF2496879AB04 /* KanbanSortTests.swift */,
 			);
 			path = NoteCoveTests;
 			sourceTree = "<group>";
@@ -11945,6 +11950,7 @@
 				26ADFF95122C4217035DF32A /* StorageDirectory.swift */,
 				00757D80DC358E7C7FEE06FC /* Task.swift */,
 				26C24D017946715A877B9918 /* VectorClock.swift */,
+				DA56DA8AF658FFDE0491890C /* KanbanSort.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -16369,6 +16375,7 @@
 				10934E9039E5C1F95D610BA5 /* MotionPreference.swift in Sources */,
 				F1AF810C9DFBAF24A5BA000E /* AccessibleColors.swift in Sources */,
 				8B0E12A7A94E5915D4EEDB44 /* KanbanMoveTargets.swift in Sources */,
+				9E8493D232C54FC65FFAC793 /* KanbanSort.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -16491,6 +16498,7 @@
 				7729F34F14A04A9218F19706 /* AccessibleColorsTests.swift in Sources */,
 				0C4BDCB0A5C762E39F362BDC /* KanbanMoveTargetsTests.swift in Sources */,
 				4A5D294ECD5BC8B35936B5BC /* TaskStateStripeTests.swift in Sources */,
+				B72667AAD323DC1AEE80A9B3 /* KanbanSortTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,4 +1,4 @@
-import { generateBase32Id } from '@notecove/shared';
+import { generateBase32Id, MAX_COLUMN_SORT_CRITERIA } from '@notecove/shared';
 import type { KanbanBoardConfig, KanbanColumnConfig } from '@notecove/shared';
 
 /**
@@ -134,6 +134,75 @@ export function normalizeFilter(
   return Object.keys(filter).length === 0 ? undefined : JSON.stringify(filter);
 }
 
+const SORT_KEYS = ['priority', 'created', 'modified', 'type', 'tag'];
+const SORT_DIRECTIONS = ['asc', 'desc'];
+const SORT_TAG_MODES = ['numeric', 'natural', 'lexical'];
+
+/**
+ * Validate a column sort (object or JSON string) and return it serialised (GH #54).
+ * Stricter than the parser the apps use: the CLI reports mistakes instead of ignoring them.
+ */
+export function normalizeSort(raw: unknown): string {
+  let sort: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      sort = JSON.parse(raw);
+    } catch {
+      throw new BoardValidationError('sort is not valid JSON');
+    }
+  }
+  if (!isRecord(sort)) {
+    throw new BoardValidationError('sort must be an object with a criteria array');
+  }
+  const criteria = sort['criteria'];
+  if (!Array.isArray(criteria)) {
+    throw new BoardValidationError('sort.criteria must be an array');
+  }
+  if (criteria.length === 0) {
+    throw new BoardValidationError('sort.criteria needs at least one criterion');
+  }
+  if (criteria.length > MAX_COLUMN_SORT_CRITERIA) {
+    throw new BoardValidationError(
+      `sort.criteria allows at most ${MAX_COLUMN_SORT_CRITERIA} criteria`
+    );
+  }
+
+  const seen = new Set<string>();
+  const normalized = criteria.map((c: unknown, i: number) => {
+    const at = `sort.criteria[${i}]`;
+    if (!isRecord(c)) throw new BoardValidationError(`${at} must be an object`);
+    const key = c['key'];
+    if (typeof key !== 'string' || !SORT_KEYS.includes(key)) {
+      throw new BoardValidationError(`${at}.key must be one of: ${SORT_KEYS.join(', ')}`);
+    }
+    if (seen.has(key)) {
+      throw new BoardValidationError(`${at}.key "${key}" is used more than once`);
+    }
+    seen.add(key);
+    const direction = c['direction'];
+    if (typeof direction !== 'string' || !SORT_DIRECTIONS.includes(direction)) {
+      throw new BoardValidationError(`${at}.direction must be "asc" or "desc"`);
+    }
+    if (key !== 'tag') {
+      if (c['tagPrefix'] !== undefined || c['tagMode'] !== undefined) {
+        throw new BoardValidationError(`${at}.tagPrefix and tagMode are only valid for key "tag"`);
+      }
+      return { key, direction };
+    }
+    const tagPrefix = c['tagPrefix'];
+    if (typeof tagPrefix !== 'string' || tagPrefix.replace(/^#/, '').trim() === '') {
+      throw new BoardValidationError(`${at}.tagPrefix is required for key "tag"`);
+    }
+    const tagMode = c['tagMode'] ?? 'numeric';
+    if (typeof tagMode !== 'string' || !SORT_TAG_MODES.includes(tagMode)) {
+      throw new BoardValidationError(`${at}.tagMode must be one of: ${SORT_TAG_MODES.join(', ')}`);
+    }
+    return { key, direction, tagPrefix, tagMode };
+  });
+
+  return JSON.stringify({ criteria: normalized });
+}
+
 export function validateBoardName(name: unknown): string {
   if (typeof name !== 'string' || name.trim() === '') {
     throw new BoardValidationError('board name must be a non-empty string');
@@ -180,6 +249,10 @@ export function buildColumn(
     order: typeof raw['order'] === 'number' ? raw['order'] : order,
   };
   if (typeof raw['color'] === 'string') column.color = raw['color'];
+
+  if (raw['sort'] !== undefined && raw['sort'] !== null) {
+    column.sort = normalizeSort(raw['sort']);
+  }
 
   if (boardType === 'state-based') {
     const stateId = raw['stateId'];

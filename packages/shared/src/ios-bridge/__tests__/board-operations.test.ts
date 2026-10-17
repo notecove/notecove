@@ -441,3 +441,71 @@ describe('Task Board Position Operations', () => {
     });
   });
 });
+
+describe('Column sort (GH #54)', () => {
+  const TEST_SD_ID = 'test-sd-column-sort';
+  const TEST_PROJECT_ID = 'project-column-sort-001';
+
+  beforeEach(() => {
+    openProjectsDocs.clear();
+    projectsVectorClocks.clear();
+    createProjectsDoc(TEST_SD_ID);
+    createProject(
+      TEST_SD_ID,
+      TEST_PROJECT_ID,
+      'Sort Project',
+      'srt',
+      null,
+      null,
+      [{ id: 'todo', name: 'To Do', color: '#6B7280', isTerminal: false, order: 0 }],
+      [],
+      []
+    );
+  });
+
+  const sort = JSON.stringify({ criteria: [{ key: 'priority', direction: 'asc' }] });
+  const columnSort = (boardId: string, columnId: string): string | undefined => {
+    const doc = openProjectsDocs.get(TEST_SD_ID);
+    const board = doc?.extractBoards(TEST_PROJECT_ID).find((b) => b.id === boardId);
+    return board?.columns.find((c) => c.id === columnId)?.sort;
+  };
+
+  beforeEach(() => {
+    addBoard(TEST_SD_ID, TEST_PROJECT_ID, {
+      id: 'sort-board',
+      name: 'Sort',
+      boardType: 'custom',
+      columns: [{ id: 'sc-1', name: 'One', order: 0 }],
+    });
+  });
+
+  it('addBoardColumn stores a sort', () => {
+    addBoardColumn(TEST_SD_ID, TEST_PROJECT_ID, 'sort-board', {
+      id: 'sc-2',
+      name: 'Two',
+      order: 1,
+      sort,
+    });
+    expect(columnSort('sort-board', 'sc-2')).toBe(sort);
+  });
+
+  it('updateBoardColumn sets a sort, leaves it on other updates, and clears it with empty string', () => {
+    updateBoardColumn(TEST_SD_ID, TEST_PROJECT_ID, 'sort-board', 'sc-1', { sort });
+    expect(columnSort('sort-board', 'sc-1')).toBe(sort);
+
+    updateBoardColumn(TEST_SD_ID, TEST_PROJECT_ID, 'sort-board', 'sc-1', { name: 'Renamed' });
+    expect(columnSort('sort-board', 'sc-1')).toBe(sort);
+
+    updateBoardColumn(TEST_SD_ID, TEST_PROJECT_ID, 'sort-board', 'sc-1', { sort: '' });
+    expect(columnSort('sort-board', 'sc-1')).toBeUndefined();
+  });
+
+  it('extractProjects reports the sort of a column', () => {
+    updateBoardColumn(TEST_SD_ID, TEST_PROJECT_ID, 'sort-board', 'sc-1', { sort });
+    const { projects } = extractProjects(TEST_SD_ID);
+    const column = projects
+      .find((p) => p.id === TEST_PROJECT_ID)
+      ?.boards.find((b) => b.id === 'sort-board')?.columns[0];
+    expect(column?.sort).toBe(sort);
+  });
+});

@@ -20,6 +20,8 @@ struct KanbanBoardView: View {
     @State private var errorMessage: String?
     @State private var boardCreationAttempted = false
     @State private var taskPositions: [String: TaskBoardPositionRecord] = [:] // taskId -> position
+    /// Tag names per task, loaded only while a column sorts by tag (GH #54)
+    @State private var tagsByTask: [String: [String]] = [:]
     @State private var showingBoardEditor = false
     @State private var showingNewBoardEditor = false
     @State private var selectedBoardIndex = 0
@@ -46,6 +48,50 @@ struct KanbanBoardView: View {
         guard let focusId = focusTaskId else { return tasks }
         let descendantIds = NCTask.getDescendantIds(focusId: focusId, allTasks: tasks)
         return tasks.filter { descendantIds.contains($0.id) }
+    }
+
+    /// The parsed sort of a column; nil when it has none
+    private func columnSort(_ column: KanbanColumnConfig) -> KanbanColumnSort? {
+        KanbanColumnSort.parse(json: column.sort)
+    }
+
+    /// Whether any column of the active board sorts by tag (then task tags must be loaded)
+    private var needsTagLookup: Bool {
+        activeBoard?.columns.contains {
+            columnSort($0)?.criteria.contains { $0.key == .tag } ?? false
+        } ?? false
+    }
+
+    /// Order a column's tasks by its sort. A sorted column ignores manual positions.
+    private func applySort(_ columnTasks: [NCTask], sort: KanbanColumnSort) -> [NCTask] {
+        KanbanSorter.sort(
+            columnTasks,
+            toSortable: { task in
+                KanbanSortable(
+                    priority: task.priority?.rawValue,
+                    createdAt: Int64(task.createdAt.timeIntervalSince1970 * 1000),
+                    modifiedAt: Int64(task.modifiedAt.timeIntervalSince1970 * 1000),
+                    typeIds: task.typeIds,
+                    hashtags: tagsByTask[task.id] ?? []
+                )
+            },
+            sort: sort,
+            typeOrder: project.types.sorted { $0.sortOrder < $1.sortOrder }.map(\.id)
+        )
+    }
+
+    /// Reload task tags for tag-sorted columns
+    private func loadTagsIfNeeded() {
+        guard needsTagLookup else {
+            if !tagsByTask.isEmpty { tagsByTask = [:] }
+            return
+        }
+        let ids = tasks.map(\.id)
+        do {
+            tagsByTask = try dbManager.fetchTagNames(forNoteIds: ids)
+        } catch {
+            NSLog("[KanbanBoardView] Error loading task tags: \(error)")
+        }
     }
 
     /// Group tasks by stateId for state-based board columns
@@ -103,6 +149,13 @@ struct KanbanBoardView: View {
                 if posA != nil { return true }
                 if posB != nil { return false }
                 return a.modifiedAt > b.modifiedAt
+            }
+        }
+
+        // Sorted columns ignore manual positions
+        for column in board.columns {
+            if let sort = columnSort(column), let columnTasks = result[column.id] {
+                result[column.id] = applySort(columnTasks, sort: sort)
             }
         }
 
@@ -164,6 +217,8 @@ struct KanbanBoardView: View {
             }
             autoCreateBoardIfNeeded()
         }
+        .onChange(of: tasks) { _, _ in loadTagsIfNeeded() }
+        .onChange(of: project.boards) { _, _ in loadTagsIfNeeded() }
         .onReceive(NotificationCenter.default.publisher(for: .notesDidChange)) { _ in
             refreshProject()
         }
@@ -285,14 +340,19 @@ struct KanbanBoardView: View {
         ScrollView(.horizontal, showsIndicators: true) {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(stateBoardColumns, id: \.id) { column in
-                    let columnTasks = (tasksByState[column.id] ?? [])
+                    let sort = activeBoard?.columns
+                        .first(where: { $0.stateId == column.id })
+                        .flatMap { columnSort($0) }
+                    let byModified = (tasksByState[column.id] ?? [])
                         .sorted(by: { $0.modifiedAt > $1.modifiedAt })
+                    let columnTasks = sort.map { applySort(byModified, sort: $0) } ?? byModified
 
                     KanbanColumnView(
                         columnName: column.name,
                         columnColor: colorFromHex(column.color),
                         tasks: columnTasks,
                         project: project,
+                        sortSummary: sort?.summary,
                         onDrop: { taskId in
                             handleStateDrop(taskId: taskId, toStateId: column.id)
                         },
@@ -330,6 +390,7 @@ struct KanbanBoardView: View {
                             columnColor: column.color.flatMap { colorFromHex($0) },
                             tasks: columnTasks,
                             project: project,
+                            sortSummary: columnSort(column)?.summary,
                             onDrop: { taskId in
                                 handleCustomDrop(taskId: taskId, toColumnId: column.id, boardId: board.id)
                             },

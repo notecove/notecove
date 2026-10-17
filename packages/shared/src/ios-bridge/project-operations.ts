@@ -378,6 +378,7 @@ export function extractProjects(sdId: string): ProjectsInfo {
           stateId: c.stateId,
           filter: c.filter,
           color: c.color,
+          sort: c.sort,
           order: c.order,
         })),
       })),
@@ -938,7 +939,15 @@ export function updateBoardColumn(
   projectId: string,
   boardId: string,
   columnId: string,
-  updates: { name?: string; stateId?: string; filter?: string; color?: string; order?: number }
+  updates: {
+    name?: string;
+    stateId?: string;
+    filter?: string;
+    color?: string;
+    order?: number;
+    /** JSON column sort; '' clears it */
+    sort?: string;
+  }
 ): string {
   const projectsDoc = openProjectsDocs.get(sdId);
   if (!projectsDoc) {

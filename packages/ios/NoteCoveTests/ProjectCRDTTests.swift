@@ -456,6 +456,90 @@ final class ProjectCRDTTests: XCTestCase {
         XCTAssertEqual(updatedProject.boards.first?.columns.count, states.count)
     }
 
+    // MARK: - Column Sort (GH #54)
+
+    private static let prioritySort = #"{"criteria":[{"key":"priority","direction":"asc"}]}"#
+
+    private func makeSortBoardProject() async throws -> (projectId: String, boardId: String) {
+        try await initializeProjectsDoc()
+        let projectId = try await crdtManager.createProject(
+            sdId: sdId, name: "Sort Test", slugPrefix: "SRT")
+        let board = KanbanBoardConfig(
+            id: "sort-board",
+            name: "Sort Board",
+            boardType: "custom",
+            columns: [
+                KanbanColumnConfig(id: "sorted", name: "Sorted", stateId: nil, filter: nil,
+                                   color: nil, sortOrder: 0, sort: Self.prioritySort),
+                KanbanColumnConfig(id: "manual", name: "Manual", stateId: nil, filter: nil,
+                                   color: nil, sortOrder: 1)
+            ]
+        )
+        try await crdtManager.addBoard(sdId: sdId, projectId: projectId, board: board)
+        return (projectId, "sort-board")
+    }
+
+    private func loadColumns(projectId: String, boardId: String) async throws -> [KanbanColumnConfig] {
+        let info = try await crdtManager.loadProjectsInfo(sdId: sdId)
+        let board = info.projects.first { $0.id == projectId }!.boards.first { $0.id == boardId }!
+        return board.columns.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    func testColumnSort_RoundTripsThroughCRDT_andMissingMeansNoSort() async throws {
+        let (projectId, boardId) = try await makeSortBoardProject()
+        let columns = try await loadColumns(projectId: projectId, boardId: boardId)
+        XCTAssertEqual(columns[0].sort, Self.prioritySort)
+        XCTAssertNil(columns[1].sort, "a column written without a sort (or by a desktop that predates it) reads as no sort")
+    }
+
+    func testColumnSort_UpdateSetsAndEmptyStringClears() async throws {
+        let (projectId, boardId) = try await makeSortBoardProject()
+        let tagSort = ##"{"criteria":[{"key":"tag","direction":"desc","tagPrefix":"#pr-","tagMode":"natural"}]}"##
+
+        try await crdtManager.updateBoardColumn(
+            sdId: sdId, projectId: projectId, boardId: boardId, columnId: "manual", sort: tagSort)
+        var columns = try await loadColumns(projectId: projectId, boardId: boardId)
+        XCTAssertEqual(columns[1].sort, tagSort)
+
+        // Renaming must not touch the sort
+        try await crdtManager.updateBoardColumn(
+            sdId: sdId, projectId: projectId, boardId: boardId, columnId: "manual", name: "Renamed")
+        columns = try await loadColumns(projectId: projectId, boardId: boardId)
+        XCTAssertEqual(columns[1].sort, tagSort)
+
+        try await crdtManager.updateBoardColumn(
+            sdId: sdId, projectId: projectId, boardId: boardId, columnId: "manual", sort: "")
+        columns = try await loadColumns(projectId: projectId, boardId: boardId)
+        XCTAssertNil(columns[1].sort)
+        XCTAssertEqual(columns[0].sort, Self.prioritySort, "other columns keep their sort")
+    }
+
+    func testColumnSort_SavedToAndReadFromDatabase() throws {
+        // Own database: this class's setUp doesn't create one, and the shared one may belong to
+        // (or have been removed by) another test class.
+        try DatabaseManager.shared.setupDatabase(at: tempDir.appendingPathComponent("sort-test.sqlite"))
+        let projectId = "sort-db-\(UUID().uuidString.prefix(8))"
+        let project = Project(
+            id: projectId, sdId: sdId, name: "Sort DB", slugPrefix: "SDB",
+            defaultFolderId: nil, createdAt: Date(), modifiedAt: Date(),
+            states: [], types: [],
+            boards: [KanbanBoardConfig(
+                id: "b", name: "B", boardType: "custom",
+                columns: [
+                    KanbanColumnConfig(id: "c1", name: "One", stateId: nil, filter: nil,
+                                       color: nil, sortOrder: 0, sort: Self.prioritySort),
+                    KanbanColumnConfig(id: "c2", name: "Two", stateId: nil, filter: nil,
+                                       color: nil, sortOrder: 1)
+                ])]
+        )
+        try DatabaseManager.shared.saveProject(project)
+
+        let columns = try DatabaseManager.shared.getProjectBoards(projectId: projectId)[0].columns
+            .sorted { $0.sortOrder < $1.sortOrder }
+        XCTAssertEqual(columns[0].sort, Self.prioritySort)
+        XCTAssertNil(columns[1].sort)
+    }
+
     func testUpdateBoard_ChangesName() async throws {
         try await initializeProjectsDoc()
         let projectId = try await crdtManager.createProjectWithBoard(

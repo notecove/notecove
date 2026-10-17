@@ -169,6 +169,9 @@ export interface KanbanColumnConfig {
   /** Column color */
   color?: string;
 
+  /** Card sort for this column (JSON, see `ColumnSort` in utils/kanban-sort); absent means manual order */
+  sort?: string;
+
   /** Display order */
   order: number;
 }

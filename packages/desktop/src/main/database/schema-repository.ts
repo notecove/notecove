@@ -440,6 +440,11 @@ export class SchemaRepository {
     if (fromVersion < 52) {
       await this.migrateToVersion52();
     }
+
+    // Migration v52 -> v53: Per-column card sort (GH #54)
+    if (fromVersion < 53) {
+      await this.migrateToVersion53();
+    }
   }
 
   /**
@@ -1545,6 +1550,18 @@ export class SchemaRepository {
     await this.addColumnIfNotExists('storage_dirs', 'key_id', 'TEXT');
 
     await this.recordVersion(52, 'Add storage_dirs.encrypted and key_id');
+  }
+
+  /**
+   * Migration v52 -> v53:
+   * - kanban_columns.sort_json (nullable) caches the column's card sort from the project CRDT
+   */
+  private async migrateToVersion53(): Promise<void> {
+    console.log('[Database] Migrating to v53: Adding kanban_columns.sort_json');
+
+    await this.addColumnIfNotExists('kanban_columns', 'sort_json', 'TEXT');
+
+    await this.recordVersion(53, 'Add kanban_columns.sort_json');
   }
 
   /**

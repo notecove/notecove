@@ -16,6 +16,12 @@ import {
   summarizeFilter,
   type FilterFlagOptions,
 } from './filter-flags.js';
+import {
+  buildSortFromFlags,
+  hasSortFlags,
+  summarizeSort,
+  type SortFlagOptions,
+} from './sort-flags.js';
 
 function fail(message: string): never {
   console.error(chalk.red(message));
@@ -74,7 +80,8 @@ function printBoard(board: BoardResponse): void {
         ? `state ${col.stateId ?? '?'}`
         : `filter: ${summarizeFilter(col.filter)}`;
     const color = col.color ? chalk.dim(` ${col.color}`) : '';
-    console.log(`  ${chalk.dim(col.id)}  ${col.name}${color}  ${chalk.dim(detail)}`);
+    const sorted = col.sort ? chalk.dim(`  sort: ${summarizeSort(col.sort)}`) : '';
+    console.log(`  ${chalk.dim(col.id)}  ${col.name}${color}  ${chalk.dim(detail)}${sorted}`);
   }
 }
 
@@ -210,7 +217,8 @@ const createCommand = new Command('create')
     }
   );
 
-interface ChangeOptions extends FilterFlagOptions {
+interface ChangeOptions extends FilterFlagOptions, SortFlagOptions {
+  clearSort?: boolean;
   name?: string;
   type?: string;
   columnsFile?: string;
@@ -242,6 +250,14 @@ const changeCommand = addFilterOptions(
     .option('--state-id <id>', 'State shown by the column (state-based boards, with --add-column)')
     .option('--order <n>', 'Column display order (integer)', (v) => parseInt(v, 10))
     .option('--clear-filter', 'Remove the filter of the column (with --update-column)')
+    .option(
+      '--sort <key[:asc|desc]>',
+      'Column sort: priority, created, modified, type or tag; repeat for a second key (max 2)',
+      (value: string, previous: string[] = []) => [...previous, value]
+    )
+    .option('--sort-tag-prefix <prefix>', 'Tag prefix for --sort tag (with or without #)')
+    .option('--sort-tag-mode <mode>', 'Tag sort mode: numeric (default), natural or lexical')
+    .option('--clear-sort', 'Remove the sort of the column (manual order again)')
     .option('--json', 'Output as JSON')
     .option('--json-format', JSON_FORMAT_DESC)
 ).action(
@@ -259,6 +275,8 @@ const changeCommand = addFilterOptions(
       options.name !== undefined || options.type !== undefined || options.columnsFile !== undefined;
     const columnDetails =
       hasFilterFlags(options) ||
+      hasSortFlags(options) ||
+      options.clearSort ||
       options.clearFilter ||
       options.columnName !== undefined ||
       options.color !== undefined ||
@@ -292,6 +310,17 @@ const changeCommand = addFilterOptions(
       fail(err instanceof Error ? err.message : String(err));
     }
 
+    let sort: { criteria: unknown[] } | undefined;
+    try {
+      sort = buildSortFromFlags(options);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : String(err));
+    }
+    if (options.clearSort && sort) fail('--clear-sort cannot be combined with --sort flags');
+    if (options.clearSort && options.addColumn !== undefined) {
+      fail('--clear-sort only applies to --update-column');
+    }
+
     let body: Record<string, unknown>;
     if (options.addColumn !== undefined) {
       body = {
@@ -303,6 +332,7 @@ const changeCommand = addFilterOptions(
           ...(options.stateId !== undefined ? { stateId: options.stateId } : {}),
           ...(options.order !== undefined ? { order: options.order } : {}),
           ...(filter ? { filter } : {}),
+          ...(sort ? { sort } : {}),
         },
       };
     } else if (options.updateColumn !== undefined) {
@@ -314,9 +344,11 @@ const changeCommand = addFilterOptions(
       if (options.order !== undefined) updates['order'] = options.order;
       if (filter) updates['filter'] = filter;
       if (options.clearFilter) updates['filter'] = null;
+      if (sort) updates['sort'] = sort;
+      if (options.clearSort) updates['sort'] = null;
       if (Object.keys(updates).length === 0) {
         fail(
-          '--update-column requires at least one of: --column-name, --color, --order, --clear-filter, filter flags'
+          '--update-column requires at least one of: --column-name, --color, --order, --clear-filter, filter flags, --sort, --clear-sort'
         );
       }
       body = { operation: 'updateColumn', boardId, columnId: options.updateColumn, updates };

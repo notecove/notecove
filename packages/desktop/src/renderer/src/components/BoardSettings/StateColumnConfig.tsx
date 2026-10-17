@@ -6,7 +6,7 @@
  * Phase 4: Kanban (Desktop) - Board Configuration UI
  */
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Box,
   Checkbox,
@@ -17,13 +17,17 @@ import {
   ListItemText,
   IconButton,
   Typography,
+  Collapse,
 } from '@mui/material';
 import {
   DragIndicator as DragIcon,
   KeyboardArrowUp as UpIcon,
   KeyboardArrowDown as DownIcon,
+  SwapVert as SortIcon,
 } from '@mui/icons-material';
+import { describeColumnSort, parseColumnSort } from '@notecove/shared';
 import type { KanbanColumnConfig, StateConfig } from '@notecove/shared';
+import { ColumnSortEditor } from './ColumnSortEditor';
 
 interface StateColumnConfigProps {
   /** Current column configuration */
@@ -35,6 +39,9 @@ interface StateColumnConfigProps {
 }
 
 export function StateColumnConfig({ columns, states, onChange }: StateColumnConfigProps) {
+  // Which column's sort editor is open
+  const [sortColumnId, setSortColumnId] = useState<string | null>(null);
+
   // Get set of enabled state IDs
   const enabledStateIds = useMemo(
     () => new Set(columns.map((c) => c.stateId).filter(Boolean)),
@@ -60,6 +67,25 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
       }
     },
     [columns, enabledStateIds, onChange]
+  );
+
+  // Update column sort; clearing removes the key (the dialog tells the CRDT to delete it)
+  const handleUpdateSort = useCallback(
+    (columnId: string, sort: string | undefined) => {
+      onChange(
+        columns.map((c) => {
+          if (c.id !== columnId) return c;
+          const updated = { ...c };
+          if (sort === undefined) {
+            delete updated.sort;
+          } else {
+            updated.sort = sort;
+          }
+          return updated;
+        })
+      );
+    },
+    [columns, onChange]
   );
 
   // Move a column up in order
@@ -108,13 +134,26 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
         <List dense sx={{ mb: 2, bgcolor: 'background.paper', borderRadius: 1 }}>
           {sortedColumns.map((column, index) => {
             const state = states.find((s) => s.id === column.stateId);
+            const parsedSort = parseColumnSort(column.sort);
             return (
               <ListItem
                 key={column.id}
+                sx={{ flexWrap: 'wrap' }}
                 secondaryAction={
                   <Box sx={{ display: 'flex', gap: 0.5 }}>
                     <IconButton
                       size="small"
+                      aria-label={`Sort cards in ${column.name}`}
+                      aria-expanded={sortColumnId === column.id}
+                      onClick={() =>
+                        setSortColumnId((prev) => (prev === column.id ? null : column.id))
+                      }
+                    >
+                      <SortIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      aria-label={`Move ${column.name} up`}
                       onClick={() => handleMoveUp(column.id)}
                       disabled={index === 0}
                     >
@@ -122,6 +161,7 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
                     </IconButton>
                     <IconButton
                       size="small"
+                      aria-label={`Move ${column.name} down`}
                       onClick={() => handleMoveDown(column.id)}
                       disabled={index === sortedColumns.length - 1}
                     >
@@ -143,7 +183,25 @@ export function StateColumnConfig({ columns, states, onChange }: StateColumnConf
                     }}
                   />
                 </ListItemIcon>
-                <ListItemText primary={column.name} slotProps={{ primary: { variant: 'body2' } }} />
+                <ListItemText
+                  primary={column.name}
+                  {...(parsedSort && { secondary: describeColumnSort(parsedSort) })}
+                  slotProps={{ primary: { variant: 'body2' } }}
+                />
+                {/* Inside the <li>: a <ul> may only contain <li> children */}
+                <Collapse
+                  in={sortColumnId === column.id}
+                  timeout="auto"
+                  unmountOnExit
+                  sx={{ width: '100%' }}
+                >
+                  <Box sx={{ pr: 12, pb: 2 }}>
+                    <ColumnSortEditor
+                      sort={column.sort}
+                      onChange={(sort) => handleUpdateSort(column.id, sort)}
+                    />
+                  </Box>
+                </Collapse>
               </ListItem>
             );
           })}

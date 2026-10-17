@@ -301,4 +301,35 @@ final class DatabaseMigrationTests: XCTestCase {
                 "Existing sort_order value must not be changed by v23 repair")
         }
     }
+
+    // MARK: - v37: kanban_columns.sort_json (GH #54)
+
+    func testV37AddsSortJsonToKanbanColumnsAndIsIdempotent() throws {
+        let dbQueue = try DatabaseQueue()
+
+        try dbQueue.write { db in
+            try db.execute(sql: """
+                CREATE TABLE kanban_columns (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    board_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    color TEXT,
+                    state_id TEXT,
+                    filter_json TEXT
+                )
+            """)
+            try db.execute(sql: "INSERT INTO kanban_columns (id, board_id, project_id, name) VALUES ('c1', 'b1', 'p1', 'Col')")
+
+            try DatabaseManager.shared.addKanbanColumnSortJson(in: db)
+            XCTAssertNoThrow(try DatabaseManager.shared.addKanbanColumnSortJson(in: db),
+                "v37 must be idempotent")
+
+            let columns = try db.columns(in: "kanban_columns").map(\.name)
+            XCTAssertTrue(columns.contains("sort_json"))
+            let existing = try String?.fetchOne(db, sql: "SELECT sort_json FROM kanban_columns WHERE id = 'c1'")
+            XCTAssertNil(existing ?? nil, "existing columns default to no sort")
+        }
+    }
 }

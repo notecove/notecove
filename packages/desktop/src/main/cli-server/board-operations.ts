@@ -6,6 +6,7 @@ import {
   buildBoard,
   buildColumn,
   normalizeFilter,
+  normalizeSort,
   validateBoardName,
   validateBoardType,
   type ProjectRefs,
@@ -142,6 +143,8 @@ export function applyBoardOperation(
                 ...(col.color !== undefined && { color: col.color }),
                 // the doc cannot unset a key; '{}' (match everything) is how a filter is cleared
                 ...(effectiveType === 'custom' && { filter: col.filter ?? '{}' }),
+                // '' deletes the key: a replacement that omits the sort clears it
+                sort: col.sort ?? '',
               });
             }
           }
@@ -227,6 +230,11 @@ export function applyBoardOperation(
           updates['filter'] === null
             ? '{}'
             : (normalizeFilter(updates['filter'], refs, warnings) ?? '{}');
+      }
+
+      if (updates['sort'] !== undefined) {
+        // null clears; '' is how ProjectsDoc.updateColumn deletes the key
+        patch.sort = updates['sort'] === null ? '' : normalizeSort(updates['sort']);
       }
 
       doc.updateColumn(projectId, boardId, columnId, patch);

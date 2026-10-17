@@ -1,0 +1,568 @@
+{
+  "_comment": "Shared by the TypeScript comparator test and the Swift port test (GH #54). Keep ASCII only: JS compares strings by UTF-16 code unit, Swift by Unicode scalar, and they only agree for ASCII. Priority 1 is the highest. Missing values sort last in both directions.",
+  "cases": [
+    {
+      "name": "priority asc puts 1 (highest) first and no priority last",
+      "sort": { "criteria": [{ "key": "priority", "direction": "asc" }] },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 1,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": null,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        { "id": "d", "priority": 5, "createdAt": 1, "modifiedAt": 1, "typeIds": [], "hashtags": [] }
+      ],
+      "expected": ["b", "a", "d", "c"]
+    },
+    {
+      "name": "priority desc puts 5 first and still no priority last",
+      "sort": { "criteria": [{ "key": "priority", "direction": "desc" }] },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 1,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": null,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        { "id": "d", "priority": 5, "createdAt": 1, "modifiedAt": 1, "typeIds": [], "hashtags": [] }
+      ],
+      "expected": ["d", "a", "b", "c"]
+    },
+    {
+      "name": "created asc is oldest first",
+      "sort": { "criteria": [{ "key": "created", "direction": "asc" }] },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 300,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 100,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 200,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        }
+      ],
+      "expected": ["b", "c", "a"]
+    },
+    {
+      "name": "created desc is newest first",
+      "sort": { "criteria": [{ "key": "created", "direction": "desc" }] },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 300,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 100,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 200,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        }
+      ],
+      "expected": ["a", "c", "b"]
+    },
+    {
+      "name": "modified asc is oldest first",
+      "sort": { "criteria": [{ "key": "modified", "direction": "asc" }] },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 300,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 100,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 200,
+          "typeIds": [],
+          "hashtags": []
+        }
+      ],
+      "expected": ["b", "c", "a"]
+    },
+    {
+      "name": "type uses the position of the first type in the project type list; no or unknown type last",
+      "sort": { "criteria": [{ "key": "type", "direction": "asc" }] },
+      "typeOrder": ["bug", "feature", "chore"],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 5,
+          "typeIds": ["chore"],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 4,
+          "typeIds": ["bug"],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 3,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "d",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 2,
+          "typeIds": ["feature", "bug"],
+          "hashtags": []
+        },
+        {
+          "id": "e",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": ["gone"],
+          "hashtags": []
+        }
+      ],
+      "expected": ["b", "d", "a", "c", "e"]
+    },
+    {
+      "name": "type desc reverses list order but keeps missing last",
+      "sort": { "criteria": [{ "key": "type", "direction": "desc" }] },
+      "typeOrder": ["bug", "feature", "chore"],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 5,
+          "typeIds": ["chore"],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 4,
+          "typeIds": ["bug"],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 3,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "d",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 2,
+          "typeIds": ["feature"],
+          "hashtags": []
+        }
+      ],
+      "expected": ["a", "d", "b", "c"]
+    },
+    {
+      "name": "tag numeric compares the suffix as a number, non-numbers after numbers, no match last",
+      "sort": {
+        "criteria": [
+          { "key": "tag", "direction": "asc", "tagPrefix": "#pr-", "tagMode": "numeric" }
+        ]
+      },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-10"]
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-9"]
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#other-1"]
+        },
+        {
+          "id": "d",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-abc"]
+        },
+        {
+          "id": "e",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-83095"]
+        }
+      ],
+      "expected": ["b", "a", "e", "d", "c"]
+    },
+    {
+      "name": "tag numeric desc reverses within matches and keeps no match last",
+      "sort": {
+        "criteria": [
+          { "key": "tag", "direction": "desc", "tagPrefix": "#pr-", "tagMode": "numeric" }
+        ]
+      },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-10"]
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-9"]
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "e",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-83095"]
+        }
+      ],
+      "expected": ["e", "a", "b", "c"]
+    },
+    {
+      "name": "tag lexical compares the suffix as text",
+      "sort": {
+        "criteria": [{ "key": "tag", "direction": "asc", "tagPrefix": "pr-", "tagMode": "lexical" }]
+      },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-9"]
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-10"]
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-alpha"]
+        }
+      ],
+      "expected": ["b", "a", "c"]
+    },
+    {
+      "name": "tag natural orders digit runs numerically inside text",
+      "sort": {
+        "criteria": [
+          { "key": "tag", "direction": "asc", "tagPrefix": "rel-", "tagMode": "natural" }
+        ]
+      },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#rel-a10"]
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#rel-a2"]
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#rel-b1"]
+        },
+        {
+          "id": "d",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#rel-a2b"]
+        }
+      ],
+      "expected": ["b", "d", "a", "c"]
+    },
+    {
+      "name": "with several matching tags the smallest decides, in both directions",
+      "sort": {
+        "criteria": [
+          { "key": "tag", "direction": "desc", "tagPrefix": "pr-", "tagMode": "numeric" }
+        ]
+      },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-20", "#pr-5"]
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-7"]
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-6", "#pr-100"]
+        }
+      ],
+      "expected": ["b", "c", "a"]
+    },
+    {
+      "name": "tag prefix matching ignores case and a leading #",
+      "sort": {
+        "criteria": [{ "key": "tag", "direction": "asc", "tagPrefix": "PR-", "tagMode": "numeric" }]
+      },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#Pr-2"]
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": ["#pr-1"]
+        }
+      ],
+      "expected": ["b", "a"]
+    },
+    {
+      "name": "second key breaks ties of the first",
+      "sort": {
+        "criteria": [
+          { "key": "priority", "direction": "asc" },
+          { "key": "created", "direction": "desc" }
+        ]
+      },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 2,
+          "createdAt": 100,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 1,
+          "createdAt": 100,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": 2,
+          "createdAt": 300,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "d",
+          "priority": 1,
+          "createdAt": 200,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": []
+        }
+      ],
+      "expected": ["d", "b", "c", "a"]
+    },
+    {
+      "name": "ties on every key fall back to modified newest first",
+      "sort": { "criteria": [{ "key": "priority", "direction": "asc" }] },
+      "typeOrder": [],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 2,
+          "createdAt": 1,
+          "modifiedAt": 100,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "b",
+          "priority": 2,
+          "createdAt": 1,
+          "modifiedAt": 300,
+          "typeIds": [],
+          "hashtags": []
+        },
+        {
+          "id": "c",
+          "priority": 2,
+          "createdAt": 1,
+          "modifiedAt": 200,
+          "typeIds": [],
+          "hashtags": []
+        }
+      ],
+      "expected": ["b", "c", "a"]
+    }
+  ]
+}

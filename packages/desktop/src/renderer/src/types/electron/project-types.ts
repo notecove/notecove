@@ -55,6 +55,8 @@ export interface KanbanColumnConfig {
   stateId?: string;
   filter?: string;
   color?: string;
+  /** Card sort (JSON, see ColumnSort in @notecove/shared); '' clears it on update */
+  sort?: string;
   order: number;
 }
 

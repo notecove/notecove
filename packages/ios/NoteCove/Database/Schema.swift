@@ -5,7 +5,7 @@ import GRDB
 
 /// Database schema version
 /// Matches desktop schema for compatibility
-let schemaVersion = 34
+let schemaVersion = 35
 
 // MARK: - Note Record
 
@@ -435,6 +435,8 @@ struct ProjectBoardColumnRecord: Codable, FetchableRecord, PersistableRecord, Id
     var color: String?
     var stateId: String?
     var filterJson: String?
+    /// JSON column sort (GH #54); nil means unsorted (manual order)
+    var sortJson: String?
 
     static let databaseTableName = "kanban_columns"
 
@@ -447,12 +449,13 @@ struct ProjectBoardColumnRecord: Codable, FetchableRecord, PersistableRecord, Id
         case color
         case stateId = "state_id"
         case filterJson = "filter_json"
+        case sortJson = "sort_json"
     }
 
     enum Columns: String, ColumnExpression {
         case id, boardId = "board_id", projectId = "project_id"
         case name, sortOrder = "sort_order", color
-        case stateId = "state_id", filterJson = "filter_json"
+        case stateId = "state_id", filterJson = "filter_json", sortJson = "sort_json"
     }
 }
 

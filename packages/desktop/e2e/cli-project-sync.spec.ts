@@ -331,6 +331,86 @@ test.describe.serial('CLI project mutations replicate via CRDT', () => {
     console.log('[Proj Test] PATCH board/column operations: CRDT replication confirmed');
   });
 
+  test('CLI PATCH column sort replicates to second instance and can be cleared (GH #54)', async ({
+    launchInstance,
+  }) => {
+    const { inst2, sdId, socketPath } = await setupInstances(launchInstance, 'sort');
+
+    const createResult = await cliRequest(socketPath, 'POST', '/cli/projects', {
+      sdId,
+      name: 'Sort Test Project',
+      slugPrefix: 'SRTP',
+    });
+    expect(createResult.statusCode).toBe(200);
+    const project = createResult.body as { id: string; slugPrefix: string };
+    const url = `/cli/projects/${project.slugPrefix}`;
+
+    await expect(async () => {
+      const projects = await listProjects(inst2.window, sdId);
+      expect(projects.find((p) => p.id === project.id)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    const sort = {
+      criteria: [
+        { key: 'priority', direction: 'asc' },
+        { key: 'tag', direction: 'desc', tagPrefix: '#pr-', tagMode: 'numeric' },
+      ],
+    };
+    const addResult = await cliRequest(socketPath, 'PATCH', url, {
+      operation: 'addBoard',
+      board: {
+        name: 'Sorted',
+        boardType: 'custom',
+        columns: [{ name: 'Sorted column', sort }, { name: 'Manual column' }],
+      },
+    });
+    expect(addResult.statusCode).toBe(200);
+    const board = (addResult.body as { board: { id: string; columns: Array<{ id: string }> } })
+      .board;
+
+    await expect(async () => {
+      const found = (await getProjectBoards(inst2.window, project.id)).find(
+        (b) => b.id === board.id
+      );
+      expect(found).toBeTruthy();
+      expect(JSON.parse(found!.columns[0]!.sort!)).toEqual(sort);
+      expect(found!.columns[1]!.sort).toBeUndefined();
+    }).toPass({ timeout: 60000 });
+
+    // Change the sort on the second column, then clear the first
+    const newSort = { criteria: [{ key: 'modified', direction: 'desc' }] };
+    expect(
+      (
+        await cliRequest(socketPath, 'PATCH', url, {
+          operation: 'updateColumn',
+          boardId: board.id,
+          columnId: board.columns[1]!.id,
+          updates: { sort: newSort },
+        })
+      ).statusCode
+    ).toBe(200);
+    expect(
+      (
+        await cliRequest(socketPath, 'PATCH', url, {
+          operation: 'updateColumn',
+          boardId: board.id,
+          columnId: board.columns[0]!.id,
+          updates: { sort: null },
+        })
+      ).statusCode
+    ).toBe(200);
+
+    await expect(async () => {
+      const found = (await getProjectBoards(inst2.window, project.id)).find(
+        (b) => b.id === board.id
+      );
+      expect(found!.columns[0]!.sort).toBeUndefined();
+      expect(JSON.parse(found!.columns[1]!.sort!)).toEqual(newSort);
+    }).toPass({ timeout: 60000 });
+
+    console.log('[Proj Test] PATCH column sort: CRDT replication confirmed');
+  });
+
   test('CLI PATCH updateProject and setFieldVisibility replicate to second instance', async ({
     launchInstance,
   }) => {

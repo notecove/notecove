@@ -36,6 +36,7 @@ interface ColumnRow {
   color: string | null;
   state_id: string | null;
   filter_json: string | null;
+  sort_json: string | null;
 }
 
 export class BoardRepository {
@@ -135,7 +136,7 @@ export class BoardRepository {
    */
   async getColumns(projectId: EntityId, boardId: string): Promise<KanbanColumnConfig[]> {
     const rows = await this.adapter.all<ColumnRow>(
-      'SELECT id, board_id, project_id, name, sort_order, color, state_id, filter_json FROM kanban_columns WHERE project_id = ? AND board_id = ? ORDER BY sort_order',
+      'SELECT id, board_id, project_id, name, sort_order, color, state_id, filter_json, sort_json FROM kanban_columns WHERE project_id = ? AND board_id = ? ORDER BY sort_order',
       [projectId, boardId]
     );
 
@@ -159,8 +160,8 @@ export class BoardRepository {
     // Insert new columns
     for (const column of columns) {
       await this.adapter.exec(
-        `INSERT INTO kanban_columns (id, board_id, project_id, name, sort_order, color, state_id, filter_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO kanban_columns (id, board_id, project_id, name, sort_order, color, state_id, filter_json, sort_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           column.id,
           boardId,
@@ -170,6 +171,7 @@ export class BoardRepository {
           column.color ?? null,
           column.stateId ?? null,
           column.filter ?? null,
+          column.sort ?? null,
         ]
       );
     }
@@ -228,6 +230,10 @@ export class BoardRepository {
 
     if (row.color !== null) {
       column.color = row.color;
+    }
+
+    if (row.sort_json !== null) {
+      column.sort = row.sort_json;
     }
 
     return column;

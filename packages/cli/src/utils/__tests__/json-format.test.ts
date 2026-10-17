@@ -97,6 +97,24 @@ describe('board --json-format constants', () => {
     expect(text).toMatch(/ids? .*(generated|ignored)/is);
   });
 
+  it.each([
+    ['BOARD_LIST_FORMAT', BOARD_LIST_FORMAT],
+    ['BOARD_SHOW_FORMAT', BOARD_SHOW_FORMAT],
+    ['BOARD_CREATE_FORMAT', BOARD_CREATE_FORMAT],
+    ['BOARD_CHANGE_FORMAT', BOARD_CHANGE_FORMAT],
+  ])('%s documents the column sort (GH #54)', (_n, text) => {
+    for (const s of ['ColumnSort', 'criteria', 'tagPrefix', 'tagMode', 'numeric', 'natural']) {
+      expect(text).toContain(s);
+    }
+  });
+
+  it('BOARD_CHANGE_FORMAT documents the sort flags and what asc means', () => {
+    for (const s of ['--sort', '--sort-tag-prefix', '--sort-tag-mode', '--clear-sort']) {
+      expect(BOARD_CHANGE_FORMAT).toContain(s);
+    }
+    expect(BOARD_CHANGE_FORMAT).toMatch(/priority.*asc.*1.*first/is);
+  });
+
   it('BOARD_CHANGE_FORMAT explains replace semantics and filter clearing', () => {
     expect(BOARD_CHANGE_FORMAT).toMatch(/replace/i);
     expect(BOARD_CHANGE_FORMAT).toContain('--clear-filter');

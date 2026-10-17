@@ -942,6 +942,8 @@ function handleUpdateBoard(ctx: HandlerContext) {
             ...(col.stateId !== undefined && { stateId: col.stateId }),
             ...(col.filter !== undefined && { filter: col.filter }),
             ...(col.color !== undefined && { color: col.color }),
+            // '' clears the sort (the doc cannot unset a key through an undefined value)
+            ...(col.sort !== undefined && { sort: col.sort }),
           });
         } else {
           projectsDoc.addColumn(projectId, boardId, col);

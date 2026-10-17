@@ -441,7 +441,8 @@ extension CRDTManager {
                     stateId: colDict["stateId"] as? String,
                     filter: colDict["filter"] as? String,
                     color: colDict["color"] as? String,
-                    sortOrder: colOrder
+                    sortOrder: colOrder,
+                    sort: colDict["sort"] as? String
                 )
             }
 
@@ -707,6 +708,7 @@ extension CRDTManager {
                 if let stateId = col.stateId { colDict["stateId"] = stateId }
                 if let filter = col.filter { colDict["filter"] = filter }
                 if let color = col.color { colDict["color"] = color }
+                if let sort = col.sort { colDict["sort"] = sort }
                 return colDict
             }
         ]
@@ -808,6 +810,7 @@ extension CRDTManager {
         if let stateId = column.stateId { colDict["stateId"] = stateId }
         if let filter = column.filter { colDict["filter"] = filter }
         if let color = column.color { colDict["color"] = color }
+        if let sort = column.sort { colDict["sort"] = sort }
 
         guard let result = bridge.invokeMethod(
             "addBoardColumn",
@@ -837,7 +840,8 @@ extension CRDTManager {
         stateId: String? = nil,
         filter: String? = nil,
         color: String? = nil,
-        order: Int? = nil
+        order: Int? = nil,
+        sort: String? = nil
     ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
@@ -849,6 +853,8 @@ extension CRDTManager {
         if let filter = filter { updates["filter"] = filter }
         if let color = color { updates["color"] = color }
         if let order = order { updates["order"] = order }
+        // "" clears the sort; nil leaves it alone
+        if let sort = sort { updates["sort"] = sort }
 
         guard let result = bridge.invokeMethod(
             "updateBoardColumn",

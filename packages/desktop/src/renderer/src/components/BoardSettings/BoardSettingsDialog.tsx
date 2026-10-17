@@ -109,15 +109,21 @@ export function BoardSettingsDialog({
 
   // Handle save
   const handleSave = useCallback(() => {
+    // A column that lost its sort must say so ('' deletes the key); leaving it out means
+    // "unchanged" to the update path.
+    const hadSort = new Set(board?.columns.filter((c) => c.sort).map((c) => c.id));
+    const savedColumns = columns.map((c) =>
+      !c.sort && hadSort.has(c.id) ? { ...c, sort: '' } : c
+    );
     const boardConfig: KanbanBoardConfig = {
       id: board?.id ?? generateBase32Id(),
       name: name.trim() || 'Unnamed Board',
       boardType,
-      columns,
+      columns: savedColumns,
     };
     void onSave(boardConfig);
     onClose();
-  }, [board?.id, name, boardType, columns, onSave, onClose]);
+  }, [board, name, boardType, columns, onSave, onClose]);
 
   // Handle delete
   const handleDelete = useCallback(() => {

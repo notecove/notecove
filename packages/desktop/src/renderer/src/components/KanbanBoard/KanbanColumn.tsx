@@ -5,9 +5,10 @@
  * Phase 4: Kanban (Desktop)
  */
 
-import React, { useId, useRef } from 'react';
+import React, { useId, useMemo, useRef } from 'react';
 import { useDrop } from 'react-dnd';
 import { Box, Typography, Paper } from '@mui/material';
+import { describeColumnSort, parseColumnSort } from '@notecove/shared';
 import { DraggableTaskCard, ItemTypes, type TaskDragItem } from './DraggableTaskCard';
 import type { TaskCardData } from '../TaskCard';
 import type { TaskFieldVisibilityConfig } from '../../types/electron';
@@ -19,6 +20,8 @@ export interface KanbanColumnConfig {
   stateId?: string;
   filter?: string;
   color?: string;
+  /** Card sort (JSON, see ColumnSort in @notecove/shared); absent means manual order */
+  sort?: string;
   order: number;
 }
 
@@ -89,6 +92,11 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   fieldVisibility,
 }) => {
   const headingId = useId();
+  // A sorted column has no manual ordering, so it neither reorders cards nor shows why
+  const sortSummary = useMemo(() => {
+    const sort = parseColumnSort(column.sort);
+    return sort ? describeColumnSort(sort) : null;
+  }, [column.sort]);
   // Set up drop zone
   const [{ isOver, canDrop, isDragging }, drop] = useDrop(
     () => ({
@@ -197,6 +205,16 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             {tasks.length}
           </Typography>
         </Box>
+        {sortSummary && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            data-testid="column-sort-summary"
+            sx={{ display: 'block', mt: 0.5 }}
+          >
+            {sortSummary}
+          </Typography>
+        )}
       </Box>
 
       {/* Task List */}
@@ -245,10 +263,11 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               {...(onTaskContextMenu && {
                 onContextMenu: (e: React.MouseEvent) => onTaskContextMenu(e, task.taskId),
               })}
-              {...(onTaskReorder && {
-                onReorder: (dragTaskId: string, hoverIndex: number) =>
-                  onTaskReorder(dragTaskId, column.id, hoverIndex),
-              })}
+              {...(onTaskReorder &&
+                !sortSummary && {
+                  onReorder: (dragTaskId: string, hoverIndex: number) =>
+                    onTaskReorder(dragTaskId, column.id, hoverIndex),
+                })}
               {...(onTaskKeyboardMove && {
                 onKeyboardMove: (direction: -1 | 1) => onTaskKeyboardMove(task.taskId, direction),
               })}

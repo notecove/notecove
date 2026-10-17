@@ -788,6 +788,9 @@ export class ProjectsDoc {
           if (column.color !== undefined) {
             columnMap.set('color', column.color);
           }
+          if (column.sort !== undefined) {
+            columnMap.set('sort', column.sort);
+          }
           columnMap.set('order', column.order);
           columnsArray.push([columnMap]);
           break;
@@ -833,6 +836,14 @@ export class ProjectsDoc {
               }
               if (updates.color !== undefined) {
                 columnMap.set('color', updates.color);
+              }
+              if (updates.sort !== undefined) {
+                // An empty string clears the sort (back to manual order)
+                if (updates.sort === '') {
+                  columnMap.delete('sort');
+                } else {
+                  columnMap.set('sort', updates.sort);
+                }
               }
               if (updates.order !== undefined) {
                 columnMap.set('order', updates.order);
@@ -1134,6 +1145,9 @@ export class ProjectsDoc {
       if (column.color !== undefined) {
         columnMap.set('color', column.color);
       }
+      if (column.sort !== undefined) {
+        columnMap.set('sort', column.sort);
+      }
       columnMap.set('order', column.order);
       columnsArray.push([columnMap]);
     }
@@ -1193,6 +1207,7 @@ export class ProjectsDoc {
     const stateId = map.get('stateId') as string | undefined;
     const filter = map.get('filter') as string | undefined;
     const color = map.get('color') as string | undefined;
+    const sort = map.get('sort') as string | undefined;
     if (stateId !== undefined) {
       column.stateId = stateId;
     }
@@ -1201,6 +1216,9 @@ export class ProjectsDoc {
     }
     if (color !== undefined) {
       column.color = color;
+    }
+    if (sort !== undefined && sort !== '') {
+      column.sort = sort;
     }
     return column;
   }

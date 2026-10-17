@@ -127,6 +127,8 @@ export interface ColumnResponse {
   stateId?: string;
   /** custom boards: JSON-encoded KanbanColumnFilter string */
   filter?: string;
+  /** JSON-encoded column sort ({criteria: [...]}); absent means manual order */
+  sort?: string;
   color?: string;
   order: number;
 }
