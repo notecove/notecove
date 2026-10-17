@@ -67,6 +67,10 @@ const PROTECTED_PATHS = [
   'packages/desktop/e2e/encrypted-sd-sync.spec.ts',
   'packages/desktop/e2e/encrypted-sd-conversion.spec.ts',
   'packages/desktop/e2e/encrypted-sd-lifecycle.spec.ts',
+  'packages/desktop/e2e/ios-encrypted-sd-sync.spec.ts',
+  'packages/ios/NoteCoveTests/Crypto/SDFileGatewayTests.swift',
+  'packages/ios/NoteCoveTests/Storage/EncryptedSDCRDTTests.swift',
+  'packages/ios/NoteCoveTests/Storage/EncryptedSDSloppySyncTests.swift',
   // iOS XCTest files without conditional XCTSkip
   // note-sync.spec.ts, task-sync.spec.ts: have known-bug test.skip (cross-instance restore bug)
   // ProjectCRDTTests.swift: has conditional XCTSkip in test bodies

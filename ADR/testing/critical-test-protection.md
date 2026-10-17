@@ -70,7 +70,7 @@ Scans a protected set of directories and files for skip patterns. Reports file a
 
 **XCTest patterns detected:** `XCTSkip(`, `XCTSkipIf(`, `XCTSkipUnless(`
 
-**Protected scope:** Property-based tests and core unit tests (zero-tolerance). The encryption crypto unit tests and the three encrypted-SD e2e specs are also in scope. E2E specs and some iOS files are excluded from skip detection because they may have legitimate documented skips (known bugs with comments, conditional XCTSkip in test bodies). Those files are still covered by the catalog checker.
+**Protected scope:** Property-based tests and core unit tests (zero-tolerance). The encryption crypto unit tests, the three encrypted-SD e2e specs, the iOS-simulator encrypted-SD sync spec (`ios-encrypted-sd-sync.spec.ts`) and the iOS encrypted-SD gateway, CRDT and sloppy-sync XCTests are also in scope. E2E specs and some iOS files are excluded from skip detection because they may have legitimate documented skips (known bugs with comments, conditional XCTSkip in test bodies). Those files are still covered by the catalog checker.
 
 **Adding a legitimate documented skip:**
 

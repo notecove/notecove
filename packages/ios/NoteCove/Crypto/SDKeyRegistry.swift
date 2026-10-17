@@ -50,7 +50,14 @@ final class SDKeyRegistry: @unchecked Sendable {
     static func normalize(_ url: URL) -> String { normalize(path: url.path) }
 
     static func normalize(path: String) -> String {
-        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        let trimmed = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        // `/var`, `/tmp` and `/etc` are symlinks into `/private`, and directory listings hand back the resolved form.
+        // Both spellings must find the same SD, or a write through one would skip the encryption.
+        for link in ["/var", "/tmp", "/etc"] {
+            let resolved = "/private" + link
+            if trimmed == resolved || trimmed.hasPrefix(resolved + "/") { return String(trimmed.dropFirst("/private".count)) }
+        }
+        return trimmed
     }
 
     /// Register an encrypted SD as unlocked. The key bytes are copied.
@@ -82,14 +89,14 @@ final class SDKeyRegistry: @unchecked Sendable {
     }
 
     func isFrozen(_ url: URL) -> Bool {
-        let p = url.path
+        let p = Self.normalize(url)
         lock.lock(); defer { lock.unlock() }
         return frozen.contains { Self.contains(root: $0, path: p) }
     }
 
     /// The encrypted SD containing `url`, preferring the longest matching root.
     func resolve(_ url: URL) -> SDResolvedPath? {
-        let p = url.path
+        let p = Self.normalize(url)
         lock.lock(); defer { lock.unlock() }
         var best: String?
         for root in roots.keys where Self.contains(root: root, path: p) {

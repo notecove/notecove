@@ -101,4 +101,41 @@ final class CrossPlatformSyncTests: XCTestCase {
 
         XCTAssertEqual(app.state, .runningForeground, "App should still be running after task creation")
     }
+
+    // MARK: - Encrypted storage
+
+    /// Passphrase shared with `packages/desktop/e2e/ios-encrypted-sd-sync.spec.ts`
+    private static let encryptedPassphrase = "e2e-passphrase-ios"
+
+    /// Launch with `--encrypted-test-data`: TestDataSetup creates an encrypted SD (or attaches and unlocks the one the
+    /// host placed at E2E_SD_PATH), creates projects, folders and notes in it and
+    /// writes `<E2E_SD_PATH>.e2e.json` beside it.
+    private func runEncryptedTestDataSetup(passphrase: String = encryptedPassphrase) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--create-test-data", "--encrypted-test-data", "--e2e-passphrase=\(passphrase)"]
+        // `xcodebuild` passes TEST_RUNNER_E2E_SD_PATH to this process as E2E_SD_PATH
+        if let path = ProcessInfo.processInfo.environment["E2E_SD_PATH"], !path.isEmpty {
+            app.launchArguments.append("--encrypted-sd-path=\(path)")
+        }
+        app.launch()
+        // Argon2id key derivation, CRDT creation and fullSync(), as in testCreateTestDataForDesktopSync
+        sleep(60)
+        XCTAssertEqual(app.state, .runningForeground, "App should still be running after encrypted test data creation")
+    }
+
+    /// iOS creates an encrypted SD. The host scans it for plaintext and opens it on desktop.
+    func testCreateEncryptedTestDataForDesktopSync() throws {
+        runEncryptedTestDataSetup()
+    }
+
+    /// The host copied a desktop- or admin-CLI-made encrypted SD into the app container. iOS unlocks it with the shared
+    /// passphrase, reads it, adds its own items and syncs them back into it.
+    func testAttachEncryptedTestDataForDesktopSync() throws {
+        runEncryptedTestDataSetup()
+    }
+
+    /// The SD was made by `notecove-admin sd-encrypt` (the `admin-made` fixture, whose passphrase is in its manifest)
+    func testAttachAdminMadeEncryptedTestDataForDesktopSync() throws {
+        runEncryptedTestDataSetup(passphrase: "ios sd fixture passphrase")
+    }
 }

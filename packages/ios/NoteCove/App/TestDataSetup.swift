@@ -63,6 +63,9 @@ class TestDataSetup {
             // Use Documents directory so the desktop E2E test can locate the SD via
             // `xcrun simctl get_app_container <udid> <bundle> data`.
             let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            if let encrypted = try await registerEncryptedStorage(in: documentsURL, log: log) {
+                storageDir = encrypted
+            } else {
             let testStorageURL = documentsURL.appendingPathComponent("notecove-test-storage")
 
             // Create directories if needed
@@ -85,6 +88,7 @@ class TestDataSetup {
             }
             storageDir = registered
             NSLog("[TestDataSetup] ✅ Registered storage directory: \(storageDir.id)")
+            }
             #else
             NSLog("[TestDataSetup] ❌ Test data creation only supported on simulator")
             throw NSError(domain: "TestDataSetup", code: 1, userInfo: [NSLocalizedDescriptionKey: "Test data creation only supported on simulator"])
@@ -132,7 +136,10 @@ class TestDataSetup {
 
         // Write completion marker so the desktop E2E test can verify setup finished.
         // Marker path: <SD>/.e2e/test-data-complete.json
-        if let sdURL = storageDir.url {
+        if storageDir.encryption.kind != .plain {
+            // An encrypted SD takes no stray plaintext, so its marker lives beside it, not inside
+            writeEncryptedMarker(for: storageDir, log: log)
+        } else if let sdURL = storageDir.url {
             let e2eDir = sdURL.appendingPathComponent(".e2e")
             let markerURL = e2eDir.appendingPathComponent("test-data-complete.json")
             try? FileManager.default.createDirectory(at: e2eDir, withIntermediateDirectories: true)
@@ -142,6 +149,63 @@ class TestDataSetup {
         } else {
             log("⚠️ Could not write marker: storageDir.url is nil")
         }
+    }
+
+    /// `--encrypted-test-data` with `--e2e-passphrase=<passphrase>`: the e2e SD is an encrypted storage directory at
+    /// `Documents/notecove-test-storage-encrypted`. A folder that is already an SD (the host copied one in) is attached
+    /// and unlocked; otherwise a new one is created. Returns nil when the flag is absent.
+    private static func registerEncryptedStorage(
+        in documentsURL: URL, log: (String) -> Void
+    ) async throws -> StorageDirectoryInfo? {
+        let args = CommandLine.arguments
+        guard args.contains("--encrypted-test-data") else { return nil }
+        guard let passphrase = args.first(where: { $0.hasPrefix("--e2e-passphrase=") })?
+            .dropFirst("--e2e-passphrase=".count), !passphrase.isEmpty
+        else {
+            throw NSError(domain: "TestDataSetup", code: 2, userInfo: [NSLocalizedDescriptionKey: "--e2e-passphrase= is required"])
+        }
+        // The host may name the folder (`--encrypted-sd-path=`): a simulator app reads and writes host paths, and a
+        // reinstalled app gets a new container, so the host cannot rely on copying into the old one
+        let url: URL
+        if let hostPath = args.first(where: { $0.hasPrefix("--encrypted-sd-path=") })?.dropFirst("--encrypted-sd-path=".count),
+           !hostPath.isEmpty {
+            url = URL(fileURLWithPath: String(hostPath), isDirectory: true)
+        } else {
+            url = documentsURL.appendingPathComponent(encryptedTestStorageName)
+        }
+        let setup = EncryptedSDSetup(argon2: SDArgon2Params(memoryKiB: 1024, iterations: 1, parallelism: 1))
+        let sdId: String
+        if FileManager.default.fileExists(atPath: url.appendingPathComponent("SD_ID").path) {
+            guard let existingId = StorageDirectory.readSDId(from: url) else {
+                throw NSError(domain: "TestDataSetup", code: 3, userInfo: [NSLocalizedDescriptionKey: "attached SD has no id"])
+            }
+            let result = await setup.unlock(root: url, sdId: existingId, secret: .passphrase(String(passphrase)), remember: nil)
+            guard case .unlocked = result else {
+                throw NSError(domain: "TestDataSetup", code: 4, userInfo: [NSLocalizedDescriptionKey: "unlock failed: \(result)"])
+            }
+            sdId = existingId
+            log("Attached and unlocked encrypted SD \(sdId)")
+        } else {
+            try? FileManager.default.removeItem(at: url)
+            sdId = try await setup.create(at: url, passphrase: String(passphrase)).sdId
+            log("Created encrypted SD \(sdId)")
+        }
+        let info = SDEncryptionDetector.inspect(url)
+        SDEncryptionDetector.apply(info, to: url)
+        StorageDirectoryManager.shared.registerTestDirectory(at: url, id: sdId, name: "Encrypted Test Storage", encryption: info)
+        return StorageDirectoryManager.shared.activeDirectory
+    }
+
+    static let encryptedTestStorageName = "notecove-test-storage-encrypted"
+
+    /// Written beside the encrypted SD (`<sd path>.e2e.json`)
+    private static func writeEncryptedMarker(for sd: StorageDirectoryInfo, log: (String) -> Void) {
+        guard let sdURL = sd.url else { return }
+        let marker = URL(fileURLWithPath: sdURL.path + ".e2e.json")
+        let noteCount = (try? DatabaseManager.shared.getNotesBySd(sdId: sd.id).count) ?? -1
+        let content = "{\"completed\":true,\"sdId\":\"\(sd.id)\",\"noteCount\":\(noteCount)}"
+        try? content.write(to: marker, atomically: true, encoding: .utf8)
+        log("✅ Wrote encrypted e2e marker to \(marker.path)")
     }
 
     /// Create test projects with tasks

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "minimumEntries": 451,
+  "minimumEntries": 517,
   "description": "Registry of critical test descriptions that must exist and not be skipped. CI fails if any listed test is missing or .skip'd. Rename tolerance is intentional: renaming a protected test requires updating this catalog (code review surface).",
   "entries": [
     {
@@ -272,17 +272,17 @@
         "task creation writes CRDT files to shared SD",
         "task creation writes activity log entry",
         "task created on A syncs to B",
-        "title: update title on A → B sees new title",
-        "stateId: change state on A → B sees new state",
-        "priority: set priority on A → B sees priority",
-        "pinned: pin task on A → B sees pin",
-        "deleted: delete on A → B removes from list",
-        "folderId: move task to folder on A → B sees task in folder",
-        "parentTaskId: set parent on A → B sees subtask",
-        "soft delete on A → disappears from B list",
-        "permanent delete on A → gone from B",
-        "create task → restart → task in list",
-        "update task fields → restart → fields preserved"
+        "title: update title on A \u2192 B sees new title",
+        "stateId: change state on A \u2192 B sees new state",
+        "priority: set priority on A \u2192 B sees priority",
+        "pinned: pin task on A \u2192 B sees pin",
+        "deleted: delete on A \u2192 B removes from list",
+        "folderId: move task to folder on A \u2192 B sees task in folder",
+        "parentTaskId: set parent on A \u2192 B sees subtask",
+        "soft delete on A \u2192 disappears from B list",
+        "permanent delete on A \u2192 gone from B",
+        "create task \u2192 restart \u2192 task in list",
+        "update task fields \u2192 restart \u2192 fields preserved"
       ]
     },
     {
@@ -485,9 +485,9 @@
       "type": "jest",
       "tests": [
         "password-mode attach is prompted to unlock, then decrypts",
-        "note moves encrypted → plaintext → encrypted, verified from another profile",
+        "note moves encrypted \u2192 plaintext \u2192 encrypted, verified from another profile",
         "unlock modes, manual lock, and auto-lock after idle",
-        "enabling encryption warns about the local database and needs the recovery key saved",
+        "enabling encryption warns about beta and the local database, and needs the recovery key saved",
         "second instance on an SD encrypted elsewhere sees it frozen with a banner"
       ]
     },
@@ -714,6 +714,80 @@
         "produces different output for a different passphrase",
         "rejects a salt shorter than 8 bytes",
         "uses production parameters no weaker than the OWASP minimum"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/Crypto/SDFileGatewayTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testReadsEveryFileOfTheDesktopMadeFixture",
+        "testReadsEveryFileOfTheAdminMadeFixture",
+        "testAppendThenReadWorksAtLogicalOffsetsAndSizes",
+        "testAPathThroughTheVarSymlinkStillResolvesToTheEncryptedSD",
+        "testWriteFileReplacesContentAndReadsBack",
+        "testPlaintextSDsPassThroughUntouched",
+        "testAllowlistedFilesStayPlaintext",
+        "testLockedSDThrowsInsteadOfReturningCiphertext",
+        "testPlaintextFileInsideAnEncryptedSDIsRefused",
+        "testFileFromADifferentKeyIsRefused",
+        "testFrozenSDRefusesWritesButStillReads",
+        "testDirectoriesStayVisibleWhileLocked",
+        "testOnlyAYjsonFileExtensionIsLegacy",
+        "testRangedReadFallsBackToTheFullReadWhenTheTailFrameIsDamaged",
+        "testLegacyYjsonIsRefusedInAnEncryptedSD",
+        "testRenameAcrossSDsIsRefused",
+        "testTruncatedFinalFrameIsDroppedAndTheNextAppendCutsItBack",
+        "testGarbageFinalFrameIsTolerated",
+        "testGarbageInTheOnlyFrameReadsAsEmpty",
+        "testCorruptionBeforeTheFinalFrameIsAnError",
+        "testTruncatedHeaderReadsAsEmptyAndTheNextAppendStartsFresh",
+        "testEmptyFileReadsAsEmpty",
+        "testCloudPlaceholderThrowsNotDownloaded",
+        "testSealingTheSamePlaintextTwiceGivesDifferentBytes",
+        "testEveryAppendUsesAFreshNonceAndOneFrame",
+        "testWholeFileWritesUseSixtyFourKiBFrames",
+        "testRangedReadOfAMultiFrameFileDecryptsOnlyTheFramesItNeeds",
+        "testRangeSpanningTwoFramesIsStitched",
+        "testLockingDropsDecryptedCachesAndRelockedReadsFail",
+        "testConcurrentAppendsAllLand",
+        "testEncryptedFileIOStaysWithinAConstantFactorOfPlain"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/Storage/EncryptedSDSloppySyncTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testPartlyDeliveredNoteLogIsReadWithoutCrashingAndHealsWhenTheRestArrives",
+        "testPartlyDeliveredNoteDoesNotHideOtherNotes",
+        "testPlaceholderThatIsStillEmptyIsNotMistakenForPlaintextOrCiphertext",
+        "testTornFileNeverLeavesPlaintextBehindWhenTheAppWritesNext"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/Storage/EncryptedSDCRDTTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testNewNoteLogIsCiphertextOnDisk",
+        "testNoteWrittenToEncryptedSDLoadsAfterCacheClear",
+        "testLockedSDRefusesToLoadNote"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveUITests/CrossPlatformSyncTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateEncryptedTestDataForDesktopSync",
+        "testAttachEncryptedTestDataForDesktopSync",
+        "testAttachAdminMadeEncryptedTestDataForDesktopSync"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/ios-encrypted-sd-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "an SD created on iOS holds no plaintext and opens on desktop",
+        "a desktop-made SD attaches on iOS and the result opens on desktop",
+        "an SD made by the admin CLI attaches on iOS and stays free of plaintext"
       ]
     }
   ]

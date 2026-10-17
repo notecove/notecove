@@ -399,6 +399,9 @@ class AppState: ObservableObject {
             NSLog("[AppState] Removed \(oldRecords.count) stale test SD records from DB")
         }
 
+        // `--encrypted-test-data`: TestDataSetup creates or attaches the encrypted SD itself (it needs async key derivation)
+        if CommandLine.arguments.contains("--encrypted-test-data") { return }
+
         // Use a fixed well-known GUID for the test SD. This prevents accumulation
         // in the database and ensures the SD is always found at the same path.
         let guid = "00000000-TEST-0000-0000-000000000001"

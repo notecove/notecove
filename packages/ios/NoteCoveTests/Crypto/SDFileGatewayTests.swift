@@ -107,6 +107,24 @@ final class SDFileGatewayTests: XCTestCase {
         XCTAssertNil(raw.range(of: bytes("abc")))
     }
 
+    /// `/var` and `/tmp` are symlinks to `/private/...`; `contentsOfDirectory` hands back the resolved form.
+    /// A file reached that way must still land in the encrypted SD, never in plaintext beside its keys.
+    func testAPathThroughTheVarSymlinkStillResolvesToTheEncryptedSD() throws {
+        let name = "sd-symlink-\(UUID().uuidString)"
+        let viaSymlink = URL(fileURLWithPath: "/tmp/\(name)")
+        let resolved = URL(fileURLWithPath: "/private/tmp/\(name)")
+        try FileManager.default.createDirectory(at: viaSymlink, withIntermediateDirectories: true)
+        dirs.append(viaSymlink)
+        registry.registerUnlocked(root: viaSymlink, keyId: SDCrypto.randomBytes(16), contentKey: SDCrypto.randomBytes(32))
+
+        let file = resolved.appendingPathComponent("folders/logs/a.crdtlog.zst")
+        try gateway.createDirectory(file.deletingLastPathComponent())
+        try gateway.writeFile(file, bytes("secret text"))
+
+        XCTAssertNil(try Data(contentsOf: file).range(of: bytes("secret text")), "ciphertext on disk")
+        XCTAssertEqual(try gateway.readFile(viaSymlink.appendingPathComponent("folders/logs/a.crdtlog.zst")), bytes("secret text"))
+    }
+
     func testWriteFileReplacesContentAndReadsBack() throws {
         let sd = try newSD()
         let file = sd.root.appendingPathComponent("notes/x.bin")
@@ -421,5 +439,32 @@ final class SDFileGatewayTests: XCTestCase {
         let text = String(decoding: try gateway.readFile(file), as: UTF8.self)
         for i in 0..<40 { XCTAssertTrue(text.contains("[\(i)]"), "missing \(i)") }
         XCTAssertFalse(try NCE1.scanFrames(try Data(contentsOf: file)).torn)
+    }
+    /// Performance check (Phase 7): a few hundred note-sized files and a long log of small appends
+    /// through the gateway, encrypted against plain. Encryption must stay a small constant factor.
+    func testEncryptedFileIOStaysWithinAConstantFactorOfPlain() throws {
+        let enc = try newSD()
+        let plainRoot = FileManager.default.temporaryDirectory.appendingPathComponent("sd-plain-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: plainRoot, withIntermediateDirectories: true)
+        dirs.append(plainRoot)
+        let payload = Data((0..<20_000).map { UInt8($0 % 251) })
+
+        func run(_ root: URL) throws -> TimeInterval {
+            let start = Date()
+            for i in 0..<300 {
+                let f = root.appendingPathComponent("n\(i).crdtlog")
+                try gateway.writeFile(f, payload)
+                XCTAssertEqual(try gateway.readFile(f).count, payload.count)
+            }
+            let log = root.appendingPathComponent("long.log")
+            for i in 0..<500 { try gateway.appendFile(log, bytes("entry \(i)\n")) }
+            XCTAssertGreaterThan(try gateway.readFile(log).count, 3000)
+            return Date().timeIntervalSince(start)
+        }
+
+        let plain = try run(plainRoot)
+        let encrypted = try run(enc.root)
+        print("PERF plain=\(plain)s encrypted=\(encrypted)s")
+        XCTAssertLessThan(encrypted, max(plain * 20, 5), "encrypted I/O must stay within a constant factor")
     }
 }
