@@ -27,34 +27,10 @@ jest.mock('../../CommentPanel/MentionAutocomplete', () => ({
   MentionAutocomplete: () => <div data-testid="mention-autocomplete">MentionAutocomplete</div>,
 }));
 
-// Mock CommentTextField with a plain textarea for test simplicity
-jest.mock('../../CommentPanel/CommentTextField', () => ({
-  CommentTextField: ({
-    value,
-    onChange,
-    placeholder,
-    autoFocus,
-    disabled,
-  }: {
-    value: string;
-    onChange: (v: string) => void;
-    placeholder?: string;
-    autoFocus?: boolean;
-    disabled?: boolean;
-    minRows?: number;
-    maxRows?: number;
-    size?: string;
-    sx?: object;
-  }) => (
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      autoFocus={autoFocus}
-      disabled={disabled}
-    />
-  ),
-}));
+// Replace the TipTap composer with a plain textarea for test simplicity
+jest.mock('../../CommentPanel/CommentEditor', () =>
+  jest.requireActual('../../CommentPanel/__tests__/mockCommentEditor')
+);
 
 // Mock electronAPI
 const mockGetThreads = jest.fn();
@@ -212,7 +188,8 @@ describe('TaskCommentsSection', () => {
       expect(mockAddThread).toHaveBeenCalledWith(
         'task-1',
         expect.objectContaining({
-          content: 'New comment text',
+          content: '',
+          contentJson: expect.stringContaining('New comment text'),
           authorId: 'user-1',
           authorName: 'Test User',
         })

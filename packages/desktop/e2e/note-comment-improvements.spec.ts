@@ -79,7 +79,7 @@ async function getFirstHighlightThreadId(page: Page): Promise<string | null> {
 
 /** Type text into the comment edit field and save. */
 async function typeAndSaveComment(page: Page, text: string): Promise<void> {
-  // The edit text field is a contenteditable div inside the CommentTextField
+  // The edit text field is a contenteditable div inside the CommentEditor (TipTap)
   const editField = page
     .locator('[data-testid="comment-thread"]')
     .first()

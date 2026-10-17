@@ -5,7 +5,7 @@
  * Uses the existing comment API with taskId as the identifier.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CommentThread, CommentReply, CommentReaction } from '@notecove/shared/comments';
 
 export interface ThreadWithDetails extends CommentThread {
@@ -22,6 +22,7 @@ interface UserProfile {
 export function useTaskComments(taskId: string | null) {
   const [threads, setThreads] = useState<ThreadWithDetails[]>([]);
   const [loading, setLoading] = useState(false);
+  const hasLoadedRef = useRef(false);
   const [error, setError] = useState<Error | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
@@ -57,7 +58,9 @@ export function useTaskComments(taskId: string | null) {
     }
 
     try {
-      setLoading(true);
+      // Spinner only for the first load: replacing the list with a spinner on a
+      // refresh would unmount composers and lose in-progress drafts
+      if (!hasLoadedRef.current) setLoading(true);
       setError(null);
 
       const fetchedThreads = await window.electronAPI.comment.getThreads(taskId);
@@ -81,6 +84,7 @@ export function useTaskComments(taskId: string | null) {
       threadsWithDetails.sort((a, b) => b.created - a.created);
 
       setThreads(threadsWithDetails);
+      hasLoadedRef.current = true;
     } catch (err) {
       console.error('[useTaskComments] Failed to load threads:', err);
       setError(err instanceof Error ? err : new Error('Failed to load comments'));
@@ -91,6 +95,7 @@ export function useTaskComments(taskId: string | null) {
 
   // Initial load and event subscriptions
   useEffect(() => {
+    hasLoadedRef.current = false;
     void loadThreads();
 
     if (!taskId) return;
@@ -142,8 +147,8 @@ export function useTaskComments(taskId: string | null) {
 
   // Add a new comment (document-level, no anchor)
   const addComment = useCallback(
-    async (content: string) => {
-      if (!taskId || !userProfile || !content.trim()) return;
+    async (contentJson: string) => {
+      if (!taskId || !userProfile || !contentJson) return;
 
       try {
         await window.electronAPI.comment.addThread(taskId, {
@@ -154,7 +159,9 @@ export function useTaskComments(taskId: string | null) {
           authorId: userProfile.profileId,
           authorName: userProfile.username || 'Anonymous',
           authorHandle: userProfile.handle || '@anonymous',
-          content: content.trim(),
+          // New comments are rich-only: readers use commentPlainText
+          content: '',
+          contentJson,
           created: Date.now(),
           modified: Date.now(),
           resolved: false,
@@ -170,8 +177,8 @@ export function useTaskComments(taskId: string | null) {
 
   // Add a reply to a thread
   const addReply = useCallback(
-    async (threadId: string, content: string) => {
-      if (!taskId || !userProfile || !content.trim()) return;
+    async (threadId: string, contentJson: string) => {
+      if (!taskId || !userProfile || !contentJson) return;
 
       try {
         await window.electronAPI.comment.addReply(taskId, threadId, {
@@ -179,7 +186,8 @@ export function useTaskComments(taskId: string | null) {
           authorId: userProfile.profileId,
           authorName: userProfile.username || 'Anonymous',
           authorHandle: userProfile.handle || '@anonymous',
-          content: content.trim(),
+          content: '',
+          contentJson,
           created: Date.now(),
           modified: Date.now(),
         });
@@ -194,12 +202,14 @@ export function useTaskComments(taskId: string | null) {
 
   // Update a comment thread
   const updateComment = useCallback(
-    async (threadId: string, content: string) => {
-      if (!taskId || !content.trim()) return;
+    async (threadId: string, contentJson: string) => {
+      if (!taskId || !contentJson) return;
 
       try {
         await window.electronAPI.comment.updateThread(taskId, threadId, {
-          content: content.trim(),
+          // Editing converts a legacy comment to rich; contentJson becomes authoritative
+          content: '',
+          contentJson,
         });
         void loadThreads();
       } catch (err) {

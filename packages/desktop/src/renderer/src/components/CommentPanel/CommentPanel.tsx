@@ -41,7 +41,7 @@ import { ReactionPicker } from './ReactionPicker';
 import { ReactionDisplay } from './ReactionDisplay';
 import { commentPlainText } from '@notecove/shared/comments';
 import { RichCommentContent } from './RichCommentContent';
-import { CommentTextField } from './CommentTextField';
+import { CommentEditor, type CommentDraft } from './CommentEditor';
 import { useAutoExpandedThreads } from './useAutoExpandedThreads';
 
 /**
@@ -93,11 +93,13 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
-  const [replyText, setReplyText] = useState('');
+  const [replyDraft, setReplyDraft] = useState<CommentDraft | null>(null);
+  const replyHasContent = replyDraft !== null && !replyDraft.isEmpty;
   const { expandedThreads, toggleExpanded } = useAutoExpandedThreads(threads);
   // Edit mode state
   const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
-  const [editText, setEditText] = useState('');
+  const [editDraft, setEditDraft] = useState<CommentDraft | null>(null);
+  const editHasContent = editDraft !== null && !editDraft.isEmpty;
   // Delete confirmation state
   const [deleteConfirmThreadId, setDeleteConfirmThreadId] = useState<string | null>(null);
   // Refs for scrolling to threads
@@ -115,12 +117,11 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
 
   // Register/unregister unsaved content in the global close guard registry
   useEffect(() => {
-    const hasContent = replyText.trim() !== '' || editText.trim() !== '';
-    notifyUnsavedComment(instanceId, hasContent);
+    notifyUnsavedComment(instanceId, replyHasContent || editHasContent);
     return () => {
       notifyUnsavedComment(instanceId, false);
     };
-  }, [instanceId, replyText, editText]);
+  }, [instanceId, replyHasContent, editHasContent]);
 
   // Fetch current user profile on mount and subscribe to changes
   useEffect(() => {
@@ -331,7 +332,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
       selectedThread.authorId === userProfile.profileId
     ) {
       setEditingThreadId(selectedThreadId);
-      setEditText('');
+      setEditDraft(null);
     }
   }, [selectedThreadId, threads, editingThreadId, userProfile]);
 
@@ -364,14 +365,14 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
 
     // Only discard the draft when the edit field is empty.
     // If the user typed content, keep the input alive.
-    if (editText.trim() !== '') return;
+    if (editHasContent) return;
 
     // Thread is an empty draft — delete it
     pendingDraftRef.current = null;
     setEditingThreadId(null);
-    setEditText('');
+    setEditDraft(null);
     void window.electronAPI.comment.deleteThread(draft.noteId, draft.threadId);
-  }, [selectedThreadId, editingThreadId, editText]);
+  }, [selectedThreadId, editingThreadId, editHasContent]);
 
   // Discard draft on unmount (e.g. navigating to a different note)
   useEffect(() => {
@@ -445,7 +446,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   };
 
   const handleReply = async (threadId: string) => {
-    if (!replyText.trim() || !noteId || !userProfile) return;
+    if (!replyDraft || replyDraft.isEmpty || !noteId || !userProfile) return;
 
     try {
       await window.electronAPI.comment.addReply(noteId, threadId, {
@@ -453,11 +454,13 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
         authorId: userProfile.profileId,
         authorName: userProfile.username || 'Anonymous',
         authorHandle: userProfile.handle || '@anonymous',
-        content: replyText.trim(),
+        // New replies are rich-only: the plain-text field stays empty (readers use commentPlainText)
+        content: '',
+        contentJson: replyDraft.contentJson,
         created: Date.now(),
         modified: Date.now(),
       });
-      setReplyText('');
+      setReplyDraft(null);
       setReplyingTo(null);
       void loadThreads();
     } catch (err) {
@@ -465,12 +468,12 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
     }
   };
 
-  const handleStartEdit = (threadId: string, currentContent: string) => {
+  const handleStartEdit = (threadId: string) => {
     setEditingThreadId(threadId);
-    setEditText(currentContent);
+    setEditDraft(null);
     // Cancel any reply in progress
     setReplyingTo(null);
-    setReplyText('');
+    setReplyDraft(null);
   };
 
   const handleCancelEdit = () => {
@@ -479,25 +482,28 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
       // Discard unsaved draft thread: delete it so no empty thread is left behind
       pendingDraftRef.current = null;
       setEditingThreadId(null);
-      setEditText('');
+      setEditDraft(null);
       void window.electronAPI.comment.deleteThread(draft.noteId, draft.threadId);
       return;
     }
     setEditingThreadId(null);
-    setEditText('');
+    setEditDraft(null);
   };
 
   const handleSaveEdit = async (threadId: string) => {
-    if (!editText.trim() || !noteId) return;
+    if (!editDraft || editDraft.isEmpty || !noteId) return;
 
     try {
       await window.electronAPI.comment.updateThread(noteId, threadId, {
-        content: editText.trim(),
+        // Editing converts a legacy plain-text comment to rich; content is cleared so only
+        // contentJson is authoritative
+        content: '',
+        contentJson: editDraft.contentJson,
       });
       // Reload threads first, then exit edit mode so the new content is visible
       await loadThreads();
       setEditingThreadId(null);
-      setEditText('');
+      setEditDraft(null);
     } catch (err) {
       console.error('Failed to update thread:', err);
     }
@@ -734,10 +740,15 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                 <Box sx={{ px: 1.5, py: 1 }}>
                   {editingThreadId === thread.id ? (
                     <Box>
-                      <CommentTextField
-                        value={editText}
-                        onChange={setEditText}
+                      <CommentEditor
+                        initialContentJson={thread.contentJson}
+                        initialText={thread.content}
+                        onChange={setEditDraft}
+                        onSubmit={() => {
+                          void handleSaveEdit(thread.id);
+                        }}
                         onEscape={handleCancelEdit}
+                        itemId={noteId}
                         placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
                         ariaLabel="Edit comment"
                         minRows={2}
@@ -757,7 +768,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                           onClick={() => {
                             void handleSaveEdit(thread.id);
                           }}
-                          disabled={!editText.trim()}
+                          disabled={!editHasContent}
                         >
                           Save
                         </Button>
@@ -779,21 +790,19 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                           </Typography>
                         )}
                       </Box>
-                      {userProfile &&
-                        thread.authorId === userProfile.profileId &&
-                        !thread.contentJson && (
-                          <IconButton
-                            size="small"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleStartEdit(thread.id, thread.content);
-                            }}
-                            title="Edit comment"
-                            sx={{ ml: 'auto', opacity: 0.6, '&:hover': { opacity: 1 } }}
-                          >
-                            <EditIcon sx={{ fontSize: 14 }} />
-                          </IconButton>
-                        )}
+                      {userProfile && thread.authorId === userProfile.profileId && (
+                        <IconButton
+                          size="small"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStartEdit(thread.id);
+                          }}
+                          title="Edit comment"
+                          sx={{ ml: 'auto', opacity: 0.6, '&:hover': { opacity: 1 } }}
+                        >
+                          <EditIcon sx={{ fontSize: 14 }} />
+                        </IconButton>
+                      )}
                     </Box>
                   )}
 
@@ -896,9 +905,14 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                 >
                   {replyingTo === thread.id ? (
                     <Box sx={{ mt: 1 }}>
-                      <CommentTextField
-                        value={replyText}
-                        onChange={setReplyText}
+                      <CommentEditor
+                        onChange={setReplyDraft}
+                        onSubmit={() => void handleReply(thread.id)}
+                        onEscape={() => {
+                          setReplyingTo(null);
+                          setReplyDraft(null);
+                        }}
+                        itemId={noteId}
                         placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
                         ariaLabel="Reply"
                         minRows={2}
@@ -913,7 +927,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                           size="small"
                           onClick={() => {
                             setReplyingTo(null);
-                            setReplyText('');
+                            setReplyDraft(null);
                           }}
                         >
                           Cancel
@@ -922,7 +936,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                           size="small"
                           variant="contained"
                           onClick={() => void handleReply(thread.id)}
-                          disabled={!replyText.trim()}
+                          disabled={!replyHasContent}
                         >
                           Reply
                         </Button>

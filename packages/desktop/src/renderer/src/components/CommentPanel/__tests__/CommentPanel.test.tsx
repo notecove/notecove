@@ -7,34 +7,8 @@ import { render, screen, waitFor, fireEvent, act, within } from '@testing-librar
 import '@testing-library/jest-dom';
 import { CommentPanel } from '../CommentPanel';
 
-// Mock CommentTextField with a plain textarea for test simplicity
-jest.mock('../CommentTextField', () => ({
-  CommentTextField: ({
-    value,
-    onChange,
-    placeholder,
-    autoFocus,
-    disabled,
-  }: {
-    value: string;
-    onChange: (v: string) => void;
-    placeholder?: string;
-    autoFocus?: boolean;
-    disabled?: boolean;
-    minRows?: number;
-    maxRows?: number;
-    size?: string;
-    sx?: object;
-  }) => (
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      autoFocus={autoFocus}
-      disabled={disabled}
-    />
-  ),
-}));
+// Replace the TipTap composer with a plain textarea for test simplicity
+jest.mock('../CommentEditor', () => jest.requireActual('./mockCommentEditor'));
 
 // Mock electronAPI
 const mockGetThreads = jest.fn();
@@ -331,7 +305,8 @@ describe('CommentPanel', () => {
 
       await waitFor(() => {
         expect(mockUpdateThread).toHaveBeenCalledWith('test-note', 'thread-1', {
-          content: 'Updated comment',
+          content: '',
+          contentJson: expect.stringContaining('Updated comment'),
         });
       });
     });
@@ -802,15 +777,26 @@ describe('CommentPanel', () => {
       expect(mockDeleteThread).not.toHaveBeenCalled();
     });
 
-    it('does not offer the plain-text editor for a rich thread', async () => {
+    it('lets the author edit a rich thread, saving contentJson only', async () => {
       mockGetThreads.mockResolvedValue([richThread]);
+      mockUpdateThread.mockResolvedValue(undefined);
 
       render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
 
       await waitFor(() => {
         expect(screen.getByText('rich body')).toBeInTheDocument();
       });
-      expect(screen.queryByTitle('Edit comment')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Edit comment'));
+      const textarea = await screen.findByDisplayValue('rich body');
+      fireEvent.change(textarea, { target: { value: 'rich body edited' } });
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mockUpdateThread).toHaveBeenCalledWith('test-note', 'thread-rich', {
+          content: '',
+          contentJson: expect.stringContaining('rich body edited'),
+        });
+      });
     });
 
     it('renders a contentJson-only reply', async () => {

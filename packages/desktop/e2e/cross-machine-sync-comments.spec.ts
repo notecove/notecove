@@ -267,6 +267,34 @@ test.describe('cross-machine sync - comments', () => {
     console.log('[Comments Sync] Comment synced successfully from Instance 1 to Instance 2');
   });
 
+  test('rich-text comment authored on A renders with formatting on B', async ({
+    launchInstance,
+  }) => {
+    await launchBothInstances(launchInstance);
+
+    const testText = 'Text for a rich comment';
+    await fillEditor(window1, testText);
+    await expect(window2.locator('.ProseMirror')).toContainText(testText, { timeout: 30000 });
+
+    await selectAllInEditor(window1);
+    await window1.locator('[data-testid="comment-button"]').click();
+    const composer = window1.getByRole('textbox', { name: 'Edit comment' });
+    await composer.waitFor({ state: 'visible', timeout: 10000 });
+    await composer.click();
+    await window1.keyboard.type('**bold across machines** plain');
+    await window1.locator('button:has-text("Save")').first().click();
+
+    // B: open the comment panel once the comment has synced
+    const badge2 = window2.locator('[data-testid="view-comments-button"] .MuiBadge-badge');
+    await expect(badge2).toHaveText('1', { timeout: 60000 });
+    await window2.locator('[data-testid="view-comments-button"]').click({ force: true });
+
+    const threadOnB = window2.locator('[data-testid="comment-thread"]').first();
+    await expect(threadOnB.locator('strong')).toHaveText('bold across machines', {
+      timeout: 30000,
+    });
+  });
+
   test('should preserve both comments when created concurrently on different text portions', async ({
     launchInstance,
   }) => {

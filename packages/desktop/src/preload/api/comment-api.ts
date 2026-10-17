@@ -24,6 +24,8 @@ export const commentApi = {
       authorName: string;
       authorHandle: string;
       content: string;
+      /** Serialized ProseMirror doc for rich-text comments */
+      contentJson?: string;
       created: number;
       modified: number;
       resolved: boolean;
@@ -91,6 +93,7 @@ export const commentApi = {
     threadId: string,
     updates: {
       content?: string;
+      contentJson?: string;
       resolved?: boolean;
       resolvedBy?: string;
       resolvedAt?: number;
@@ -128,6 +131,8 @@ export const commentApi = {
       authorName: string;
       authorHandle: string;
       content: string;
+      /** Serialized ProseMirror doc for rich-text comments */
+      contentJson?: string;
       created: number;
       modified: number;
     }
@@ -183,7 +188,7 @@ export const commentApi = {
     noteId: string,
     threadId: string,
     replyId: string,
-    updates: { content?: string }
+    updates: { content?: string; contentJson?: string }
   ): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke('comment:updateReply', noteId, threadId, replyId, updates) as Promise<{
       success: boolean;

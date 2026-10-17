@@ -5,7 +5,7 @@
  * Simplified version of CommentPanel focused on document-level discussions.
  */
 
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -32,7 +32,11 @@ import { commentPlainText } from '@notecove/shared/comments';
 import { RichCommentContent } from '../CommentPanel/RichCommentContent';
 import { ReactionPicker } from '../CommentPanel/ReactionPicker';
 import { ReactionDisplay } from '../CommentPanel/ReactionDisplay';
-import { CommentTextField } from '../CommentPanel/CommentTextField';
+import {
+  CommentEditor,
+  type CommentDraft,
+  type CommentEditorHandle,
+} from '../CommentPanel/CommentEditor';
 import { useAutoExpandedThreads } from '../CommentPanel/useAutoExpandedThreads';
 import { useTaskComments, type ThreadWithDetails } from './useTaskComments';
 import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
@@ -62,13 +66,17 @@ export function TaskCommentsSection({
     deleteComment,
   } = useTaskComments(taskId);
 
-  const [newCommentText, setNewCommentText] = useState('');
+  const [newDraft, setNewDraft] = useState<CommentDraft | null>(null);
+  const newEditorRef = useRef<CommentEditorHandle>(null);
+  const newHasContent = newDraft !== null && !newDraft.isEmpty;
 
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
-  const [replyText, setReplyText] = useState('');
+  const [replyDraft, setReplyDraft] = useState<CommentDraft | null>(null);
+  const replyHasContent = replyDraft !== null && !replyDraft.isEmpty;
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editText, setEditText] = useState('');
+  const [editDraft, setEditDraft] = useState<CommentDraft | null>(null);
+  const editHasContent = editDraft !== null && !editDraft.isEmpty;
 
   const { expandedThreads, toggleExpanded } = useAutoExpandedThreads(threads);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -78,13 +86,11 @@ export function TaskCommentsSection({
 
   // Register/unregister unsaved content in the global close guard registry
   useEffect(() => {
-    const hasContent =
-      newCommentText.trim() !== '' || replyText.trim() !== '' || editText.trim() !== '';
-    notifyUnsavedComment(instanceId, hasContent);
+    notifyUnsavedComment(instanceId, newHasContent || replyHasContent || editHasContent);
     return () => {
       notifyUnsavedComment(instanceId, false);
     };
-  }, [instanceId, newCommentText, replyText, editText]);
+  }, [instanceId, newHasContent, replyHasContent, editHasContent]);
 
   // Format date for display
   const formatDate = (timestamp: number) => {
@@ -103,20 +109,21 @@ export function TaskCommentsSection({
   };
 
   const handleSubmitComment = async () => {
-    if (!newCommentText.trim()) return;
+    if (!newDraft || newDraft.isEmpty) return;
     try {
-      await addComment(newCommentText);
-      setNewCommentText('');
+      await addComment(newDraft.contentJson);
+      newEditorRef.current?.clear();
+      setNewDraft(null);
     } catch {
       // Error already logged in hook
     }
   };
 
   const handleSubmitReply = async (threadId: string) => {
-    if (!replyText.trim()) return;
+    if (!replyDraft || replyDraft.isEmpty) return;
     try {
-      await addReply(threadId, replyText);
-      setReplyText('');
+      await addReply(threadId, replyDraft.contentJson);
+      setReplyDraft(null);
       setReplyingTo(null);
     } catch {
       // Error already logged in hook
@@ -124,11 +131,11 @@ export function TaskCommentsSection({
   };
 
   const handleSaveEdit = async (threadId: string) => {
-    if (!editText.trim()) return;
+    if (!editDraft || editDraft.isEmpty) return;
     try {
-      await updateComment(threadId, editText);
+      await updateComment(threadId, editDraft.contentJson);
       setEditingId(null);
-      setEditText('');
+      setEditDraft(null);
     } catch {
       // Error already logged in hook
     }
@@ -182,9 +189,11 @@ export function TaskCommentsSection({
 
       {/* New comment input */}
       <Box sx={{ mb: 2 }}>
-        <CommentTextField
-          value={newCommentText}
-          onChange={setNewCommentText}
+        <CommentEditor
+          ref={newEditorRef}
+          onChange={setNewDraft}
+          onSubmit={() => void handleSubmitComment()}
+          itemId={taskId}
           placeholder="Add a comment... (@ mention, :emoji:, [[ link)"
           ariaLabel="Add a comment"
           minRows={2}
@@ -196,7 +205,7 @@ export function TaskCommentsSection({
             size="small"
             variant="contained"
             onClick={() => void handleSubmitComment()}
-            disabled={!newCommentText.trim()}
+            disabled={!newHasContent}
           >
             Comment
           </Button>
@@ -230,26 +239,26 @@ export function TaskCommentsSection({
               toggleExpanded(thread.id);
             }}
             isReplying={replyingTo === thread.id}
-            replyText={replyText}
-            onReplyTextChange={setReplyText}
+            replyHasContent={replyHasContent}
+            onReplyDraftChange={setReplyDraft}
             onStartReply={() => {
               setReplyingTo(thread.id);
             }}
             onCancelReply={() => {
               setReplyingTo(null);
-              setReplyText('');
+              setReplyDraft(null);
             }}
             onSubmitReply={() => void handleSubmitReply(thread.id)}
             isEditing={editingId === thread.id}
-            editText={editText}
-            onEditTextChange={setEditText}
+            editHasContent={editHasContent}
+            onEditDraftChange={setEditDraft}
             onStartEdit={() => {
               setEditingId(thread.id);
-              setEditText(thread.content);
+              setEditDraft(null);
             }}
             onCancelEdit={() => {
               setEditingId(null);
-              setEditText('');
+              setEditDraft(null);
             }}
             onSaveEdit={() => void handleSaveEdit(thread.id)}
             onDelete={() => {
@@ -298,14 +307,14 @@ interface CommentThreadProps {
   isExpanded: boolean;
   onToggleExpanded: () => void;
   isReplying: boolean;
-  replyText: string;
-  onReplyTextChange: (text: string) => void;
+  replyHasContent: boolean;
+  onReplyDraftChange: (draft: CommentDraft) => void;
   onStartReply: () => void;
   onCancelReply: () => void;
   onSubmitReply: () => void;
   isEditing: boolean;
-  editText: string;
-  onEditTextChange: (text: string) => void;
+  editHasContent: boolean;
+  onEditDraftChange: (draft: CommentDraft) => void;
   onStartEdit: () => void;
   onCancelEdit: () => void;
   onSaveEdit: () => void;
@@ -322,14 +331,14 @@ function CommentThread({
   isExpanded,
   onToggleExpanded,
   isReplying,
-  replyText,
-  onReplyTextChange,
+  replyHasContent,
+  onReplyDraftChange,
   onStartReply,
   onCancelReply,
   onSubmitReply,
   isEditing,
-  editText,
-  onEditTextChange,
+  editHasContent,
+  onEditDraftChange,
   onStartEdit,
   onCancelEdit,
   onSaveEdit,
@@ -383,9 +392,13 @@ function CommentThread({
       <Box sx={{ px: 1.5, py: 1 }}>
         {isEditing ? (
           <Box>
-            <CommentTextField
-              value={editText}
-              onChange={onEditTextChange}
+            <CommentEditor
+              initialContentJson={thread.contentJson}
+              initialText={thread.content}
+              onChange={onEditDraftChange}
+              onSubmit={onSaveEdit}
+              onEscape={onCancelEdit}
+              itemId={taskId}
               placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
               ariaLabel="Edit comment"
               minRows={2}
@@ -403,7 +416,7 @@ function CommentThread({
                 size="small"
                 variant="contained"
                 onClick={onSaveEdit}
-                disabled={!editText.trim()}
+                disabled={!editHasContent}
               >
                 Save
               </Button>
@@ -427,11 +440,9 @@ function CommentThread({
             </Box>
             {isOwner && (
               <Box sx={{ display: 'flex', gap: 0.5, opacity: 0.6, '&:hover': { opacity: 1 } }}>
-                {!thread.contentJson && (
-                  <IconButton size="small" onClick={onStartEdit} title="Edit">
-                    <EditIcon sx={{ fontSize: 14 }} />
-                  </IconButton>
-                )}
+                <IconButton size="small" onClick={onStartEdit} title="Edit">
+                  <EditIcon sx={{ fontSize: 14 }} />
+                </IconButton>
                 <IconButton size="small" onClick={onDelete} title="Delete" color="error">
                   <DeleteIcon sx={{ fontSize: 14 }} />
                 </IconButton>
@@ -515,9 +526,11 @@ function CommentThread({
       <Box sx={{ px: 1.5, pb: 1 }}>
         {isReplying ? (
           <Box sx={{ mt: 1 }}>
-            <CommentTextField
-              value={replyText}
-              onChange={onReplyTextChange}
+            <CommentEditor
+              onChange={onReplyDraftChange}
+              onSubmit={onSubmitReply}
+              onEscape={onCancelReply}
+              itemId={taskId}
               placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
               ariaLabel="Reply"
               minRows={2}
@@ -535,7 +548,7 @@ function CommentThread({
                 size="small"
                 variant="contained"
                 onClick={onSubmitReply}
-                disabled={!replyText.trim()}
+                disabled={!replyHasContent}
               >
                 Reply
               </Button>

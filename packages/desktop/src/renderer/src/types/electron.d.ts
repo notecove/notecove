@@ -1343,6 +1343,7 @@ declare global {
           threadId: string,
           updates: {
             content?: string;
+            contentJson?: string;
             resolved?: boolean;
             resolvedBy?: string;
             resolvedAt?: number;
@@ -1362,7 +1363,7 @@ declare global {
           noteId: string,
           threadId: string,
           replyId: string,
-          updates: { content?: string }
+          updates: { content?: string; contentJson?: string }
         ) => Promise<{ success: boolean; error?: string }>;
         deleteReply: (
           noteId: string,
