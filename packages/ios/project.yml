@@ -176,6 +176,8 @@ targets:
         type: file
       - path: NoteCove/Database/Schema.swift
         type: file
+      - path: NoteCove/Utilities/AccessibleColors.swift
+        type: file
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCove.share
@@ -211,6 +213,8 @@ targets:
       - path: NoteCove/ShareExtension/ShareContentParser.swift
         type: file
       - path: NoteCove/Database/Schema.swift
+        type: file
+      - path: NoteCove/Utilities/AccessibleColors.swift
         type: file
     settings:
       base:
