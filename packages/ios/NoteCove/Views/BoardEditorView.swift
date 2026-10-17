@@ -7,6 +7,7 @@ struct EditableColumnItem: Identifiable {
     var stateId: String?
     var filter: String?
     var color: String?
+    var sort: String?
     var sortOrder: Int
     var isNew: Bool = false
     var isDeleted: Bool = false
@@ -25,6 +26,10 @@ struct BoardEditorView: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var showDeleteConfirmation = false
+    /// Column whose editor is open. Rows are buttons driving this, because the board editor is
+    /// always in edit mode (for drag reordering) and SwiftUI disables NavigationLink rows there.
+    @State private var editingColumnId: String?
+    @State private var hasLoaded = false
 
     private let availableColors = [
         "#6B7280", "#EF4444", "#F59E0B", "#10B981",
@@ -106,7 +111,23 @@ struct BoardEditorView: View {
             } message: {
                 Text("This will permanently remove the board and all column configurations.")
             }
-            .onAppear { loadBoard() }
+            .navigationDestination(item: $editingColumnId) { columnId in
+                if let index = columns.firstIndex(where: { $0.id == columnId }) {
+                    ColumnEditorView(
+                        column: $columns[index],
+                        boardType: boardType,
+                        project: project,
+                        availableColors: availableColors
+                    )
+                }
+            }
+            .onAppear {
+                // Fires again whenever a pushed column editor pops; reloading then would discard
+                // every unsaved edit.
+                guard !hasLoaded else { return }
+                hasLoaded = true
+                loadBoard()
+            }
         }
     }
 
@@ -114,13 +135,8 @@ struct BoardEditorView: View {
 
     @ViewBuilder
     private func columnRow(column: Binding<EditableColumnItem>) -> some View {
-        NavigationLink {
-            ColumnEditorView(
-                column: column,
-                boardType: boardType,
-                project: project,
-                availableColors: availableColors
-            )
+        Button {
+            editingColumnId = column.wrappedValue.id
         } label: {
             HStack(spacing: 8) {
                 if let color = column.wrappedValue.color {
@@ -152,7 +168,13 @@ struct BoardEditorView: View {
                 }
 
                 Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.ncSecondary)
+                    .accessibilityHidden(true)
             }
+            .foregroundStyle(.primary)
         }
         .accessibilityLabel("Column: " + (column.wrappedValue.name.isEmpty ? "Untitled Column" : column.wrappedValue.name))
         .accessibilityHint("Tap to edit column settings")
@@ -181,6 +203,7 @@ struct BoardEditorView: View {
                     stateId: col.stateId,
                     filter: col.filter,
                     color: col.color,
+                    sort: col.sort,
                     sortOrder: col.sortOrder
                 )
             }.sorted(by: { $0.sortOrder < $1.sortOrder })
@@ -257,7 +280,8 @@ struct BoardEditorView: View {
                                 stateId: col.stateId,
                                 filter: col.filter,
                                 color: col.color,
-                                sortOrder: col.sortOrder
+                                sortOrder: col.sortOrder,
+                                sort: col.sort
                             )
                         )
                     }
@@ -265,11 +289,13 @@ struct BoardEditorView: View {
                     // Update existing columns
                     for col in activeColumns where !col.isNew {
                         let original = existingBoard.columns.first(where: { $0.id == col.id })
+                        let sortUpdate = KanbanColumnSort.updateArgument(original: original?.sort, edited: col.sort)
                         if col.name != original?.name
                             || col.stateId != original?.stateId
                             || col.filter != original?.filter
                             || col.color != original?.color
-                            || col.sortOrder != original?.sortOrder {
+                            || col.sortOrder != original?.sortOrder
+                            || sortUpdate != nil {
                             try await boardBridge.updateBoardColumn(
                                 sdId: project.sdId,
                                 projectId: project.id,
@@ -279,7 +305,8 @@ struct BoardEditorView: View {
                                 stateId: col.stateId,
                                 filter: col.filter,
                                 color: col.color,
-                                order: col.sortOrder
+                                order: col.sortOrder,
+                                sort: sortUpdate
                             )
                         }
                     }
@@ -304,7 +331,8 @@ struct BoardEditorView: View {
                             stateId: col.stateId,
                             filter: col.filter,
                             color: col.color,
-                            sortOrder: col.sortOrder
+                            sortOrder: col.sortOrder,
+                            sort: col.sort
                         )
                     }
 

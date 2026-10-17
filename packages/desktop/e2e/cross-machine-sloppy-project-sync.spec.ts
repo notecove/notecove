@@ -32,6 +32,15 @@ import {
 } from './cross-machine-sync-helpers';
 import { waitForEditorReady, CRDT_SYNC_BARRIER } from './utils/e2e-wait-helpers';
 
+/**
+ * Instance ids name each app's unix socket, so tests running in parallel workers need distinct
+ * ones. Same scheme as the `launchInstance` fixture: suffix with the worker index on workers > 0.
+ */
+function instanceId(name: string): string {
+  const parallelIndex = Number(process.env['TEST_PARALLEL_INDEX'] ?? '0');
+  return parallelIndex > 0 ? `${name}-w${parallelIndex}` : name;
+}
+
 test.describe('cross-machine sloppy sync - projects', () => {
   let instance1: ElectronApplication;
   let instance2: ElectronApplication;
@@ -110,7 +119,7 @@ test.describe('cross-machine sloppy sync - projects', () => {
         NODE_ENV: 'test',
         E2E_SUPPRESS_STARTUP_TIPS: '1',
         TEST_STORAGE_DIR: sd1,
-        INSTANCE_ID: 'sloppyproj-01',
+        INSTANCE_ID: instanceId('sloppyproj-01'),
       },
       timeout: 60000,
     });
@@ -128,7 +137,7 @@ test.describe('cross-machine sloppy sync - projects', () => {
         NODE_ENV: 'test',
         E2E_SUPPRESS_STARTUP_TIPS: '1',
         TEST_STORAGE_DIR: sd2,
-        INSTANCE_ID: 'sloppyproj-02',
+        INSTANCE_ID: instanceId('sloppyproj-02'),
       },
       timeout: 60000,
     });

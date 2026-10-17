@@ -115,6 +115,45 @@ final class KanbanSortTests: XCTestCase {
         )
     }
 
+    // MARK: - Editing (GH #54): serialise, and what to send to the CRDT
+
+    func testSerializedRoundTripsThroughParse() {
+        let sort = KanbanColumnSort(criteria: [
+            KanbanSortCriterion(key: .tag, direction: .desc, tagPrefix: "#pr-", tagMode: .natural),
+            KanbanSortCriterion(key: .priority, direction: .asc)
+        ])
+        XCTAssertEqual(KanbanColumnSort.parse(json: sort.serialized()), sort)
+    }
+
+    func testSerializedOmitsTagFieldsForOtherKeys() throws {
+        let sort = KanbanColumnSort(criteria: [KanbanSortCriterion(key: .priority, direction: .asc, tagPrefix: "x")])
+        let object = try JSONSerialization.jsonObject(with: Data(sort.serialized().utf8)) as? [String: Any]
+        let criterion = (object?["criteria"] as? [[String: Any]])?.first
+        XCTAssertEqual(criterion?["key"] as? String, "priority")
+        XCTAssertNil(criterion?["tagPrefix"])
+        XCTAssertNil(criterion?["tagMode"])
+    }
+
+    func testUpdateArgumentLeavesUnchangedSortAlone() {
+        let json = #"{"criteria":[{"key":"priority","direction":"asc"}]}"#
+        XCTAssertNil(KanbanColumnSort.updateArgument(original: json, edited: json))
+        XCTAssertNil(KanbanColumnSort.updateArgument(original: nil, edited: nil))
+        XCTAssertNil(KanbanColumnSort.updateArgument(original: "", edited: nil))
+    }
+
+    func testUpdateArgumentSendsNewSortAndEmptyStringToClear() {
+        let json = #"{"criteria":[{"key":"priority","direction":"asc"}]}"#
+        XCTAssertEqual(KanbanColumnSort.updateArgument(original: nil, edited: json), json)
+        XCTAssertEqual(KanbanColumnSort.updateArgument(original: json, edited: nil), "")
+        XCTAssertEqual(KanbanColumnSort.updateArgument(original: json, edited: ""), "")
+    }
+
+    func testDirectionLabelsPerKey() {
+        XCTAssertEqual(KanbanSortKey.priority.directionLabels, ["Highest first", "Lowest first"])
+        XCTAssertEqual(KanbanSortKey.created.directionLabels, ["Oldest first", "Newest first"])
+        XCTAssertEqual(KanbanSortKey.tag.directionLabels, ["Smallest first", "Largest first"])
+    }
+
     // MARK: - Tag lookup (iOS reads tags from note_tags)
 
     @MainActor

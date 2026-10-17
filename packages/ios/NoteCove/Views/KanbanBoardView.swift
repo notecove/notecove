@@ -5,11 +5,24 @@ import GRDB
 /// For state-based boards, columns map 1:1 to project states.
 /// For custom boards, tasks are placed by explicit position first, then filter matching.
 struct KanbanBoardView: View {
-    @State private var project: Project
+    /// `Project ==` compares ids only, and SwiftUI uses it when deciding whether a `@State`
+    /// write changed anything, so assigning a refreshed project alone is dropped and the board
+    /// never shows edited columns. `revision` makes every assignment a visible change.
+    private struct ProjectBox {
+        var project: Project
+        var revision = 0
+    }
+
+    @State private var projectBox: ProjectBox
     private let projectId: String
 
+    private var project: Project {
+        get { projectBox.project }
+        nonmutating set { projectBox = ProjectBox(project: newValue, revision: projectBox.revision + 1) }
+    }
+
     init(project: Project) {
-        self._project = State(initialValue: project)
+        self._projectBox = State(initialValue: ProjectBox(project: project))
         self.projectId = project.id
     }
 
@@ -225,7 +238,7 @@ struct KanbanBoardView: View {
         .onReceive(NotificationCenter.default.publisher(for: .tasksDidChange)) { _ in
             startObservingTasks()
         }
-        .sheet(isPresented: $showingBoardEditor) {
+        .sheet(isPresented: $showingBoardEditor, onDismiss: refreshProject) {
             BoardEditorView(
                 project: project,
                 board: activeBoard,
@@ -233,7 +246,7 @@ struct KanbanBoardView: View {
                 onCancel: { showingBoardEditor = false }
             )
         }
-        .sheet(isPresented: $showingNewBoardEditor) {
+        .sheet(isPresented: $showingNewBoardEditor, onDismiss: refreshProject) {
             BoardEditorView(
                 project: project,
                 board: nil,

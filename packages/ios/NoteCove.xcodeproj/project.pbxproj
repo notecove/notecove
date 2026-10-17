@@ -353,6 +353,7 @@
 		15E607B3EF0658DFFBFAD6DB /* emoji_u1f90f_1f3ff.svg in Resources */ = {isa = PBXBuildFile; fileRef = 0DC4D11446C65E1603B9C66C /* emoji_u1f90f_1f3ff.svg */; };
 		15FE45261C5C6D43CF2AC1D3 /* emoji_u1f483_1f9b3.svg in Resources */ = {isa = PBXBuildFile; fileRef = 2D8DBD5852CA362D83D87370 /* emoji_u1f483_1f9b3.svg */; };
 		1602F52D61E6499ACBC1C751 /* kiss man man medium-light skin tone dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 27D52AC14E58560C1DA230A2 /* kiss man man medium-light skin tone dark skin tone.svg */; };
+		1604D933D2D584275F3238F3 /* ColumnSortSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E7AF090131ADA4194A82B6 /* ColumnSortSection.swift */; };
 		160F3C393BB0917314F5EAF8 /* handshake medium skin tone medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = D3370B8B86A2F58DDDC5E770 /* handshake medium skin tone medium-light skin tone.svg */; };
 		162B475E9F27087722E448C2 /* emoji_u1f941.svg in Resources */ = {isa = PBXBuildFile; fileRef = 7F49765EAAC3E99B953D636C /* emoji_u1f941.svg */; };
 		1630448CEB07B5C3EBB6707D /* emoji_u1f18e.svg in Resources */ = {isa = PBXBuildFile; fileRef = 84E25DC0388B8EA64AADBF67 /* emoji_u1f18e.svg */; };
@@ -2530,6 +2531,7 @@
 		A027E6CB694691CD8AFC7133 /* emoji_u1f9b8_1f3fd_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = CEAB20E50434F58F11158679 /* emoji_u1f9b8_1f3fd_200d_2640.svg */; };
 		A02B03E44397FCF530B02295 /* emoji_u1f386.svg in Resources */ = {isa = PBXBuildFile; fileRef = 3018F3DF689C2985BE050F25 /* emoji_u1f386.svg */; };
 		A02CD958A787ED353EB00F66 /* emoji_u1f595_1f3fb.svg in Resources */ = {isa = PBXBuildFile; fileRef = 817F5F128E8276558FE64770 /* emoji_u1f595_1f3fb.svg */; };
+		A07D5C2FC954766B34B365E2 /* KanbanColumnSortUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34BC743519EB15FD6D01534E /* KanbanColumnSortUITests.swift */; };
 		A0AAE54E7254338342E0D2C4 /* emoji_u1f3be.svg in Resources */ = {isa = PBXBuildFile; fileRef = E0DE6B486AD4AEE514BF9F9A /* emoji_u1f3be.svg */; };
 		A0B42FB6CCBF6486F202FC4B /* emoji_u1f4cc.svg in Resources */ = {isa = PBXBuildFile; fileRef = 0691BD99D3B2A2305235839B /* emoji_u1f4cc.svg */; };
 		A0B7897B078209395B65C907 /* emoji_u1f9cd_1f3fe.svg in Resources */ = {isa = PBXBuildFile; fileRef = F447A0ED307DF9E99E85780C /* emoji_u1f9cd_1f3fe.svg */; };
@@ -4864,6 +4866,7 @@
 		348AFE6003097BC0C592CCE6 /* emoji_u1f934_1f3fe.svg */ = {isa = PBXFileReference; path = emoji_u1f934_1f3fe.svg; sourceTree = "<group>"; };
 		348D88248641C858B7C1D5E3 /* man elf medium skin tone.svg */ = {isa = PBXFileReference; path = "man elf medium skin tone.svg"; sourceTree = "<group>"; };
 		3494539EFCABFA1453B5FEAB /* person mountain biking medium skin tone.svg */ = {isa = PBXFileReference; path = "person mountain biking medium skin tone.svg"; sourceTree = "<group>"; };
+		34BC743519EB15FD6D01534E /* KanbanColumnSortUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KanbanColumnSortUITests.swift; sourceTree = "<group>"; };
 		34C150B51C352583C04FE3C8 /* person facepalming medium-dark skin tone.svg */ = {isa = PBXFileReference; path = "person facepalming medium-dark skin tone.svg"; sourceTree = "<group>"; };
 		34DD1C9945E4A299037907E6 /* emoji_u1f34c.svg */ = {isa = PBXFileReference; path = emoji_u1f34c.svg; sourceTree = "<group>"; };
 		34DD351DB50F93D9AB823C8D /* emoji_u1f9d1_1f3ff.svg */ = {isa = PBXFileReference; path = emoji_u1f9d1_1f3ff.svg; sourceTree = "<group>"; };
@@ -7336,6 +7339,7 @@
 		D1AEF97DAB080B20C6FF9CC0 /* MotionPreferenceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MotionPreferenceTests.swift; sourceTree = "<group>"; };
 		D1C6A1222DFDB00421FA9254 /* emoji_u1f93d_1f3fc_200d_2642.svg */ = {isa = PBXFileReference; path = emoji_u1f93d_1f3fc_200d_2642.svg; sourceTree = "<group>"; };
 		D1C94CDFEF19A0164E4A8D76 /* kiss medium skin tone.svg */ = {isa = PBXFileReference; path = "kiss medium skin tone.svg"; sourceTree = "<group>"; };
+		D1E7AF090131ADA4194A82B6 /* ColumnSortSection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ColumnSortSection.swift; sourceTree = "<group>"; };
 		D1F38150E52E899E5C06FA86 /* woman vampire.svg */ = {isa = PBXFileReference; path = "woman vampire.svg"; sourceTree = "<group>"; };
 		D1F4C0A44CE3C253AA8B804E /* palm down hand medium-dark skin tone.svg */ = {isa = PBXFileReference; path = "palm down hand medium-dark skin tone.svg"; sourceTree = "<group>"; };
 		D226F2DF2E99FBDF095CAD18 /* person rowing boat dark skin tone.svg */ = {isa = PBXFileReference; path = "person rowing boat dark skin tone.svg"; sourceTree = "<group>"; };
@@ -12009,6 +12013,7 @@
 				10E8F14DC5BA4E313B01FF02 /* AccessibilityAuditTests.swift */,
 				29877459A7A490688EFCC88D /* AccessibilityFixtureTestCase.swift */,
 				F5DAA8D819CCDA49ECA8F583 /* TaskStateLiveUpdateUITests.swift */,
+				34BC743519EB15FD6D01534E /* KanbanColumnSortUITests.swift */,
 			);
 			path = NoteCoveUITests;
 			sourceTree = "<group>";
@@ -12180,6 +12185,7 @@
 				76F0B9228B747312676426E5 /* TipTapWebView+EditorCommands.swift */,
 				450D799150C13249EE09550B /* TypeEditorView.swift */,
 				1AD63B6078956C10D2D5CAEF /* TypeMultiSelectSheet.swift */,
+				D1E7AF090131ADA4194A82B6 /* ColumnSortSection.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -16376,6 +16382,7 @@
 				F1AF810C9DFBAF24A5BA000E /* AccessibleColors.swift in Sources */,
 				8B0E12A7A94E5915D4EEDB44 /* KanbanMoveTargets.swift in Sources */,
 				9E8493D232C54FC65FFAC793 /* KanbanSort.swift in Sources */,
+				1604D933D2D584275F3238F3 /* ColumnSortSection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -16534,6 +16541,7 @@
 				97065BE770747221D4EC1707 /* AccessibilityAuditTests.swift in Sources */,
 				03015DA62B6B89998EDD19AB /* AccessibilityFixtureTestCase.swift in Sources */,
 				9E33C4D28DF1A6B6E9DC01F3 /* TaskStateLiveUpdateUITests.swift in Sources */,
+				A07D5C2FC954766B34B365E2 /* KanbanColumnSortUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

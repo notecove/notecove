@@ -50,6 +50,8 @@ struct ColumnEditorView: View {
                 .padding(.vertical, 4)
             }
 
+            ColumnSortSection(sortJson: $column.sort)
+
             if boardType == "state-based" {
                 stateBasedSection
             } else if hasDesktopOnlyCriteria {

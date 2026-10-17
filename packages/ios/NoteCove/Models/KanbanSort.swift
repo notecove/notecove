@@ -22,6 +22,23 @@ enum KanbanSortKey: String {
         case .tag: return "Tag"
         }
     }
+
+    /// The direction in words, e.g. priority `asc` is "Highest first" (priority 1 is the highest)
+    func directionLabel(_ direction: KanbanSortDirection) -> String {
+        switch (self, direction) {
+        case (.priority, .asc): return "Highest first"
+        case (.priority, .desc): return "Lowest first"
+        case (.created, .asc), (.modified, .asc): return "Oldest first"
+        case (.created, .desc), (.modified, .desc): return "Newest first"
+        case (.type, .asc): return "Type list order"
+        case (.type, .desc): return "Reverse type list order"
+        case (.tag, .asc): return "Smallest first"
+        case (.tag, .desc): return "Largest first"
+        }
+    }
+
+    /// Direction labels in `asc`, `desc` order
+    var directionLabels: [String] { [directionLabel(.asc), directionLabel(.desc)] }
 }
 
 enum KanbanSortDirection: String {
@@ -41,18 +58,7 @@ struct KanbanSortCriterion: Equatable {
     var tagMode: KanbanTagSortMode = .numeric
 
     /// The direction in words for the key, e.g. priority `asc` is "highest first"
-    var directionLabel: String {
-        switch (key, direction) {
-        case (.priority, .asc): return "highest first"
-        case (.priority, .desc): return "lowest first"
-        case (.created, .asc), (.modified, .asc): return "oldest first"
-        case (.created, .desc), (.modified, .desc): return "newest first"
-        case (.type, .asc): return "type list order"
-        case (.type, .desc): return "reverse type list order"
-        case (.tag, .asc): return "smallest first"
-        case (.tag, .desc): return "largest first"
-        }
-    }
+    var directionLabel: String { key.directionLabel(direction).lowercased() }
 }
 
 /// Task data the comparator needs, independent of the app's task type
@@ -92,6 +98,29 @@ struct KanbanColumnSort: Equatable {
         }
         let kept = Array(criteria.prefix(maxCriteria))
         return kept.isEmpty ? nil : KanbanColumnSort(criteria: kept)
+    }
+
+    /// The stored JSON form, the same shape desktop writes
+    func serialized() -> String {
+        let criteriaObjects: [[String: Any]] = criteria.map { criterion in
+            var object: [String: Any] = ["key": criterion.key.rawValue, "direction": criterion.direction.rawValue]
+            if criterion.key == .tag {
+                if let prefix = criterion.tagPrefix { object["tagPrefix"] = prefix }
+                object["tagMode"] = criterion.tagMode.rawValue
+            }
+            return object
+        }
+        let data = try? JSONSerialization.data(withJSONObject: ["criteria": criteriaObjects], options: [.sortedKeys])
+        return data.flatMap { String(data: $0, encoding: .utf8) } ?? #"{"criteria":[]}"#
+    }
+
+    /// What to pass as `sort` when updating a column: nil leaves the stored sort alone, an empty
+    /// string clears it, anything else sets it.
+    static func updateArgument(original: String?, edited: String?) -> String? {
+        let before = original ?? ""
+        let after = edited ?? ""
+        if before == after { return nil }
+        return after
     }
 
     /// One-line summary for a column header; same wording as desktop's `describeColumnSort`
