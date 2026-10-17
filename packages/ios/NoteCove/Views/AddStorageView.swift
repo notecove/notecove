@@ -7,6 +7,7 @@ enum AddStorageStep {
     case actionChoice
     case createNewHint
     case processing
+    case recoveryKey
     case complete
 }
 
@@ -19,6 +20,9 @@ struct AddStorageView: View {
     @State private var currentStep: AddStorageStep = .locationChoice
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
+    @StateObject private var createVM = CreateEncryptedSDViewModel()
+    @State private var encryptNewStorage = false
+    @State private var sdToUnlock: StorageDirectoryInfo?
 
     var body: some View {
         NavigationStack {
@@ -32,6 +36,14 @@ struct AddStorageView: View {
                     createNewHintView
                 case .processing:
                     processingView
+                case .recoveryKey:
+                    RecoveryKeyView(
+                        recoveryKey: createVM.recoveryKey ?? "", acknowledged: $createVM.acknowledgedRecoveryKey
+                    ) {
+                        createVM.recoveryKey = nil
+                        pickerHandler.createdRecoveryKey = nil
+                        currentStep = .complete
+                    }
                 case .complete:
                     completeView
                 }
@@ -41,15 +53,29 @@ struct AddStorageView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        pickerHandler.reset()
-                        dismiss()
+                    // The recovery key is shown once; don't let the user leave before saving it
+                    if currentStep != .recoveryKey {
+                        Button("Cancel") {
+                            pickerHandler.reset()
+                            dismiss()
+                        }
                     }
                 }
             }
+            .interactiveDismissDisabled(currentStep == .recoveryKey)
+            .sheet(item: $sdToUnlock) { sd in
+                UnlockSDView(sd: sd)
+            }
             .onChange(of: pickerHandler.isComplete) { _, isComplete in
                 if isComplete {
-                    currentStep = .complete
+                    if let key = pickerHandler.createdRecoveryKey {
+                        createVM.recoveryKey = key
+                        createVM.clearSecrets()
+                        currentStep = .recoveryKey
+                    } else {
+                        currentStep = .complete
+                        sdToUnlock = pickerHandler.attachedLockedStorage
+                    }
                 }
             }
             .onChange(of: pickerHandler.isProcessing) { _, isProcessing in
@@ -270,7 +296,22 @@ struct AddStorageView: View {
                 .padding(.horizontal, 40)
             }
 
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: $encryptNewStorage) {
+                    Label("Encrypt this storage", systemImage: "lock.fill")
+                }
+                .accessibilityIdentifier("encrypt-new-storage-toggle")
+                .onChange(of: encryptNewStorage) { _, _ in createVM.betaAcknowledged = false }
+                if encryptNewStorage {
+                    NewEncryptedSDPassphraseFields(vm: createVM)
+                    Text("Beta. Notes are encrypted on this device and in the cloud. You'll need the passphrase on each device.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 40)
+
             Button(action: {
+                pickerHandler.pendingEncryptionPassphrase = encryptNewStorage ? createVM.passphrase : nil
                 pickerHandler.presentPicker(forAction: .createNew, location: selectedLocation)
             }) {
                 Text("Open Files Picker")
@@ -279,6 +320,7 @@ struct AddStorageView: View {
                     .padding()
             }
             .glassButton(prominent: true)
+            .disabled(encryptNewStorage && !createVM.isValid)
             .padding(.horizontal, 40)
             .accessibilityLabel("Open Files Picker")
             .accessibilityHint("Choose a location to create your new storage folder")

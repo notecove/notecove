@@ -84,6 +84,7 @@ struct FolderTreeView: View {
     @State private var tagCounts: [(tag: String, count: Int)] = []
 
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
+    @ObservedObject private var lockObserver = SDLockObserver.shared
 
     var body: some View {
         List(selection: $selection) {
@@ -345,6 +346,9 @@ struct FolderTreeView: View {
 
             Label(sd.name, systemImage: sd.type == "icloud" ? "icloud" : "externaldrive")
                 .fontWeight(.medium)
+            if sd.encryption.kind != .plain {
+                EncryptedSDMarker(locked: lockObserver.isLocked(sd))
+            }
         }
         .background(colorSchemeContrast == .increased ? Color(.systemBackground) : Color.clear)
         .tag(FolderSelection(sdId: sd.id))

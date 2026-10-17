@@ -511,4 +511,14 @@ class TestDataSetup {
             throw error
         }
     }
+
+    /// UI-test helpers for the encrypted test storage (plaintext simulator directory, not real SD content)
+    static func removeTestDirectory(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Marks a test SD as moved elsewhere so it opens read-only (frozen)
+    static func writeFrozenMarker(in sdURL: URL) throws {
+        try Data("elsewhere".utf8).write(to: sdURL.appendingPathComponent("MIGRATED_TO"))
+    }
 }

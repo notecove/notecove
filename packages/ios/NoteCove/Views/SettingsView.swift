@@ -23,6 +23,42 @@ struct GlassButtonModifier: ViewModifier {
     }
 }
 
+extension SettingsView {
+    /// Per-storage controls for an encrypted SD: unlock or lock, Face ID gate, change passphrase
+    @ViewBuilder
+    func encryptedControls(for dir: StorageDirectoryInfo) -> some View {
+        if lockObserver.isLocked(dir) {
+            Button("Unlock…") { sdToUnlock = dir }
+                .font(.caption)
+                .frame(minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("settings-unlock-sd")
+        } else {
+            if SDUnlockManager.shared.mode(forSD: dir.id) == .passwordless, deviceHasBiometry() {
+                Toggle("Require Face ID to open", isOn: Binding(
+                    get: { SDUnlockManager.shared.requiresBiometrics(sdId: dir.id) },
+                    set: { SDUnlockManager.shared.setRequireBiometrics($0, sdId: dir.id) }
+                ))
+                .font(.caption)
+            }
+            if !dir.encryption.isFrozen {
+                Button("Change Passphrase…") { sdToChangePassphrase = dir }
+                    .font(.caption)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier("settings-change-passphrase")
+            }
+            Button("Lock Now") {
+                if let url = dir.url { SDKeyRegistry.shared.lock(root: url) }
+            }
+            .font(.caption)
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityIdentifier("settings-lock-now")
+        }
+    }
+}
+
 extension View {
     /// Apply glass button style on iOS 26+, bordered on earlier versions
     func glassButton(prominent: Bool = false) -> some View {
@@ -153,6 +189,10 @@ struct SettingsView: View {
     @ObservedObject private var entitlementService = EntitlementService.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @State private var showingAddStorage = false
+    @ObservedObject private var lockObserver = SDLockObserver.shared
+    @State private var sdToChangePassphrase: StorageDirectoryInfo?
+    @State private var sdToUnlock: StorageDirectoryInfo?
+    @AppStorage(SDLockPolicy.delayDefaultsKey) private var encryptedSDLockDelay: Double = SDLockPolicy.defaultDelay
     @State private var showingRenameAlert = false
     @State private var renameSDName = ""
     @State private var sdToRename: StorageDirectoryInfo?
@@ -304,6 +344,9 @@ struct SettingsView: View {
                                 HStack {
                                     Text(dir.name)
                                         .fontWeight(dir.id == storageManager.activeDirectory?.id ? .semibold : .regular)
+                                    if dir.encryption.kind != .plain {
+                                        EncryptedSDMarker(locked: lockObserver.isLocked(dir))
+                                    }
                                     if dir.id == storageManager.activeDirectory?.id {
                                         Text("Active")
                                             .font(.caption)
@@ -317,6 +360,9 @@ struct SettingsView: View {
                                 Text(dir.type == "icloud" ? "iCloud" : "Local")
                                     .font(.caption)
                                     .foregroundStyle(.ncSecondary)
+                                if dir.encryption.kind != .plain {
+                                    encryptedControls(for: dir)
+                                }
                                 if dir.type == "icloud" {
                                     if downloadService.isDownloading {
                                         HStack(spacing: 4) {
@@ -412,6 +458,16 @@ struct SettingsView: View {
                         showingAddStorage = true
                     } label: {
                         Label("Add Storage Location", systemImage: "plus.circle")
+                    }
+
+                    if storageManager.registeredDirectories.contains(where: { $0.encryption.kind != .plain }) {
+                        Picker("Lock encrypted storage", selection: $encryptedSDLockDelay) {
+                            Text("Immediately").tag(0.0)
+                            Text("After 1 minute").tag(60.0)
+                            Text("After 5 minutes").tag(300.0)
+                            Text("After 15 minutes").tag(900.0)
+                        }
+                        .accessibilityIdentifier("encrypted-lock-delay-picker")
                     }
                 } header: {
                     Text("Storage Locations")
@@ -569,6 +625,12 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showingAddStorage) {
                 AddStorageView()
+            }
+            .sheet(item: $sdToChangePassphrase) { sd in
+                ChangePassphraseView(sd: sd)
+            }
+            .sheet(item: $sdToUnlock) { sd in
+                UnlockSDView(sd: sd)
             }
             .alert("Rename Storage", isPresented: $showingRenameAlert) {
                 TextField("Name", text: $renameSDName)

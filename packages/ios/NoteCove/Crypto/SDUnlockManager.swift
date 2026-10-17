@@ -60,6 +60,10 @@ final class SDUnlockManager: @unchecked Sendable {
         self.localKdf = localKdf
     }
 
+    private var forgetGenerations: [String: Int] = [:]
+    /// Test seam: runs after a key has been derived and before the record is written
+    var afterDerivationForTesting: (() -> Void)?
+
     // MARK: queries
 
     func mode(forSD sdId: String) -> Mode? {
@@ -73,6 +77,9 @@ final class SDUnlockManager: @unchecked Sendable {
 
     /// Remember the key for `sdId`, replacing any earlier choice. The biometric setting is kept.
     func remember(sdId: String, keyId: Data, contentKey: Data, option: Option) async throws {
+        // Deriving the local-password wrapping key is slow; if the SD is forgotten meanwhile (removed
+        // from the app), the finished record must not be written back.
+        let generation = lock.withLock { forgetGenerations[sdId, default: 0] }
         var r: Record
         switch option {
         case .passwordless:
@@ -81,7 +88,9 @@ final class SDUnlockManager: @unchecked Sendable {
             r = Record(keyId: keyId, mode: "localPassword", requireBiometrics: false)
             try await wrap(contentKey: contentKey, keyId: keyId, sdId: sdId, password: password, into: &r)
         }
+        afterDerivationForTesting?()
         try lock.withLock {
+            guard forgetGenerations[sdId, default: 0] == generation else { return }
             if case .passwordless = option { r.requireBiometrics = record(sdId)?.requireBiometrics ?? false }
             try write(r, sdId)
         }
@@ -97,7 +106,10 @@ final class SDUnlockManager: @unchecked Sendable {
 
     /// Forget everything remembered for the SD (call when it is removed from the app).
     func forget(sdId: String) {
-        lock.withLock { store.delete(account: Self.account(sdId)) }
+        lock.withLock {
+            forgetGenerations[sdId, default: 0] += 1
+            store.delete(account: Self.account(sdId))
+        }
     }
 
     /// iOS keeps Keychain items when an app is deleted, but UserDefaults go with it. If the marker is

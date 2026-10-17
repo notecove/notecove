@@ -72,6 +72,14 @@ final class SDUnlockManagerTests: XCTestCase {
         XCTAssertEqual(r, .notRemembered)
     }
 
+    func testForgetDuringLocalPasswordDerivationIsNotUndone() async throws {
+        // The SD is removed while remember() is still deriving the wrapping key
+        manager.afterDerivationForTesting = { [manager] in manager!.forget(sdId: "sd1") }
+        try await manager.remember(sdId: "sd1", keyId: keyId, contentKey: contentKey, option: .localPassword("local-pass"))
+        XCTAssertTrue(store.items.isEmpty, "a removed SD's key must not be written back")
+        XCTAssertNil(manager.mode(forSD: "sd1"))
+    }
+
     func testStoredBytesDoNotContainTheKeyInLocalPasswordMode() async throws {
         try await manager.remember(sdId: "sd1", keyId: keyId, contentKey: contentKey, option: .localPassword("hunter2"))
         let b64 = Data(contentKey.base64EncodedString().utf8)

@@ -466,6 +466,37 @@ final class StorageDirectoryManager: ObservableObject {
         return try await registerDirectoryAfterAccess(from: sdURL)
     }
 
+    /// Create a new encrypted SD named `name` inside `parentURL`, register it (unlocked) and return it
+    /// with the recovery key, which the caller must show to the user exactly once.
+    /// Nothing but the allowlisted marker and key files is written in plaintext.
+    func createEncryptedStorageDirectory(
+        at parentURL: URL, name: String = "NoteCove", passphrase: String
+    ) async throws -> (info: StorageDirectoryInfo, recoveryKey: String) {
+        guard parentURL.startAccessingSecurityScopedResource() else {
+            throw StorageDirectoryError.accessDenied
+        }
+        let sdURL = parentURL.appendingPathComponent(name)
+        // Success keeps the access open (registration relies on it); every failure below releases it
+        let created: SDCreatedStorage
+        do {
+            created = try await EncryptedSDSetup.shared.create(at: sdURL, passphrase: passphrase)
+        } catch {
+            parentURL.stopAccessingSecurityScopedResource()
+            throw error
+        }
+        let info: StorageDirectoryInfo
+        do {
+            info = try await registerDirectoryAfterAccess(from: sdURL)
+        } catch {
+            // Don't leave a storage behind whose recovery key the user never saw
+            EncryptedSDSetup.shared.discard(created)
+            parentURL.stopAccessingSecurityScopedResource()
+            throw error
+        }
+        NSLog("[StorageDirectoryManager] Created encrypted SD with ID: %@", created.sdId)
+        return (info, created.recoveryKey)
+    }
+
     /// Set the active storage directory from a URL (legacy method, calls registerDirectory)
     /// - Parameter url: The URL from the document picker
     /// - Throws: StorageDirectoryError if validation fails
@@ -1400,8 +1431,11 @@ final class StorageDirectoryManager: ObservableObject {
 
     /// Register a test storage directory (for UI testing only)
     /// This bypasses normal validation and bookmark creation
-    func registerTestDirectory(at url: URL, id: String, name: String) {
-        let info = StorageDirectoryInfo(id: id, type: "local", url: url, name: name)
+    func registerTestDirectory(
+        at url: URL, id: String, name: String,
+        encryption: SDEncryptionInfo = SDEncryptionInfo(kind: .plain, isFrozen: false)
+    ) {
+        let info = StorageDirectoryInfo(id: id, type: "local", url: url, name: name, encryption: encryption)
 
         // Check if already registered
         if !registeredDirectories.contains(where: { $0.id == id }) {

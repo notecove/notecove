@@ -85,6 +85,7 @@ enum OnboardingStep {
     case locationChoice
     case actionChoice
     case processing
+    case recoveryKey
     case complete
     case userSettings
 }
@@ -99,6 +100,12 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
     @Published var isComplete: Bool = false
     @Published var selectedLocation: StorageLocation = .cloud
     @Published var selectedAction: OnboardingAction = .createNew
+    /// Passphrase for "Create New" with encryption on. Memory only; cleared as soon as it is used.
+    var pendingEncryptionPassphrase: String?
+    /// Set after an encrypted SD is created; holds the recovery key until the user confirms they saved it
+    @Published var createdRecoveryKey: String?
+    /// Set after attaching an existing encrypted SD that needs unlocking
+    @Published var attachedLockedStorage: StorageDirectoryInfo?
 
     // Keep strong reference to picker so it doesn't get deallocated
     private var currentPicker: UIDocumentPickerViewController?
@@ -113,6 +120,9 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
         isComplete = false
         selectedLocation = .cloud
         selectedAction = .createNew
+        pendingEncryptionPassphrase = nil
+        createdRecoveryKey = nil
+        attachedLockedStorage = nil
     }
 
     /// Creates a local test storage directory in the app's Documents folder without
@@ -133,6 +143,12 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
         }
 
         let testSDURL = documentsURL.appendingPathComponent("NoteCove-UITestSD")
+
+        if pendingEncryptionPassphrase != nil || CommandLine.arguments.contains("--test-encrypted-sd")
+            || CommandLine.arguments.contains("--test-encrypted-sd-frozen") {
+            await createEncryptedTestStorageDirectory(at: testSDURL)
+            return
+        }
 
         do {
             // Create required subdirectories
@@ -157,6 +173,38 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
             isProcessing = false
         } catch {
             NSLog("[FolderPickerHandler] Failed to create test SD: \(error)")
+            errorMessage = error.localizedDescription
+            isProcessing = false
+        }
+    }
+
+    /// UI-test bypass for `--test-encrypted-sd` (left locked) and `--test-encrypted-sd-frozen`
+    /// (left unlocked and read-only). The passphrase is `uitest-passphrase`. When the user chose
+    /// "Encrypt new storage" in the UI, their passphrase is used, the SD stays unlocked and the
+    /// recovery key is surfaced like the real flow.
+    private func createEncryptedTestStorageDirectory(at url: URL) async {
+        let frozen = CommandLine.arguments.contains("--test-encrypted-sd-frozen")
+        let userPassphrase = pendingEncryptionPassphrase
+        pendingEncryptionPassphrase = nil
+        TestDataSetup.removeTestDirectory(url)
+        do {
+            let setup = EncryptedSDSetup(argon2: SDArgon2Params(memoryKiB: 1024, iterations: 1, parallelism: 1))
+            let created = try await setup.create(at: url, passphrase: userPassphrase ?? "uitest-passphrase")
+            if userPassphrase != nil {
+                createdRecoveryKey = created.recoveryKey
+            } else if frozen {
+                try TestDataSetup.writeFrozenMarker(in: url)
+            } else {
+                SDKeyRegistry.shared.lock(root: url)
+            }
+            let info = SDEncryptionDetector.inspect(url)
+            SDEncryptionDetector.apply(info, to: url)
+            StorageDirectoryManager.shared.registerTestDirectory(
+                at: url, id: created.sdId, name: "NoteCove", encryption: info)
+            isComplete = true
+            isProcessing = false
+        } catch {
+            NSLog("[FolderPickerHandler] Failed to create encrypted test SD: \(error)")
             errorMessage = error.localizedDescription
             isProcessing = false
         }
@@ -221,6 +269,7 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
     nonisolated func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         Task { @MainActor in
             self.currentPicker = nil
+            self.pendingEncryptionPassphrase = nil
         }
     }
 
@@ -239,7 +288,12 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
 
             let storageManager = StorageDirectoryManager.shared
 
-            if selectedAction == .createNew {
+            if selectedAction == .createNew, let passphrase = pendingEncryptionPassphrase {
+                pendingEncryptionPassphrase = nil
+                let result = try await storageManager.createEncryptedStorageDirectory(
+                    at: url, name: "NoteCove", passphrase: passphrase)
+                createdRecoveryKey = result.recoveryKey
+            } else if selectedAction == .createNew {
                 // Create a new SD in the selected folder
                 try await storageManager.createStorageDirectory(
                     at: url,
@@ -248,7 +302,10 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
                 )
             } else {
                 // Register existing SD
-                try await storageManager.registerDirectoryAfterAccess(from: url)
+                let info = try await storageManager.registerDirectoryAfterAccess(from: url)
+                if info.encryption.kind != .plain, SDKeyRegistry.shared.isLocked(info.url ?? url) {
+                    attachedLockedStorage = info
+                }
             }
 
             isComplete = true
@@ -256,6 +313,12 @@ class FolderPickerHandler: NSObject, UIDocumentPickerDelegate, ObservableObject 
 
         } catch let error as StorageDirectoryError {
             errorMessage = error.errorDescription
+            isProcessing = false
+        } catch SDCreateError.notEmpty {
+            errorMessage = "That location already contains a NoteCove folder with other files. Choose an empty location."
+            isProcessing = false
+        } catch SDCreateError.alreadyExists {
+            errorMessage = "There is already a NoteCove storage folder here. Choose a different location, or attach it instead."
             isProcessing = false
         } catch {
             errorMessage = error.localizedDescription
@@ -272,6 +335,8 @@ struct OnboardingView: View {
     @State private var currentStep: OnboardingStep = .legalAcceptance
     @State private var selectedLocation: StorageLocation = .cloud
     @State private var selectedAction: OnboardingAction = .createNew
+    @State private var encryptNewStorage = false
+    @StateObject private var createVM = CreateEncryptedSDViewModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // User settings state
@@ -293,6 +358,14 @@ struct OnboardingView: View {
                 actionChoiceView
             case .processing:
                 processingView
+            case .recoveryKey:
+                RecoveryKeyView(
+                    recoveryKey: createVM.recoveryKey ?? "", acknowledged: $createVM.acknowledgedRecoveryKey
+                ) {
+                    createVM.recoveryKey = nil
+                    pickerHandler.createdRecoveryKey = nil
+                    currentStep = .complete
+                }
             case .complete:
                 completeView
             case .userSettings:
@@ -302,7 +375,13 @@ struct OnboardingView: View {
         .animation(reduceMotion ? .none : .easeInOut(duration: 0.3), value: currentStep)
         .onChange(of: pickerHandler.isComplete) { _, isComplete in
             if isComplete {
-                currentStep = .complete
+                if let key = pickerHandler.createdRecoveryKey {
+                    createVM.recoveryKey = key
+                    createVM.clearSecrets()
+                    currentStep = .recoveryKey
+                } else {
+                    currentStep = .complete
+                }
             }
         }
         .onChange(of: pickerHandler.isProcessing) { _, isProcessing in
@@ -464,7 +543,7 @@ struct OnboardingView: View {
     // MARK: - Action Choice View
 
     private var actionChoiceView: some View {
-        VStack(spacing: 32) {
+        ScrollView { VStack(spacing: 32) {
             Spacer()
 
             VStack(spacing: 16) {
@@ -489,6 +568,20 @@ struct OnboardingView: View {
             }
             .padding(.horizontal, 40)
 
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: $encryptNewStorage) {
+                    Label("Encrypt new storage", systemImage: "lock.fill")
+                }
+                .accessibilityIdentifier("encrypt-new-storage-toggle")
+                .onChange(of: encryptNewStorage) { _, _ in createVM.betaAcknowledged = false }
+                if encryptNewStorage {
+                    NewEncryptedSDPassphraseFields(vm: createVM)
+                    Text("Applies to \"Create new storage\". Beta. You'll need the passphrase on each device.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 40)
+
             // Error message
             if let error = pickerHandler.errorMessage {
                 Text(error)
@@ -506,11 +599,14 @@ struct OnboardingView: View {
             .foregroundStyle(.ncSecondary)
             .padding(.bottom, 32)
         }
+        }
     }
 
     private func actionButton(_ action: OnboardingAction) -> some View {
         Button(action: {
             selectedAction = action
+            pickerHandler.pendingEncryptionPassphrase =
+                (action == .createNew && encryptNewStorage) ? createVM.passphrase : nil
             pickerHandler.presentPicker(forAction: action, location: selectedLocation)
         }) {
             HStack(spacing: 16) {
@@ -539,6 +635,7 @@ struct OnboardingView: View {
             )
         }
         .buttonStyle(.plain)
+        .disabled(action == .createNew && encryptNewStorage && !createVM.isValid)
         .accessibilityLabel(action.title)
         .accessibilityHint(action.subtitle)
     }

@@ -53,7 +53,11 @@ struct ContentView: View {
             } else if isNavigateToProjectsMode {
                 testNavigationView
             } else {
-                mainNavigationView
+                // A plain stack: NavigationSplitView ignores a top safeAreaInset and draws its bars over it
+                VStack(spacing: 0) {
+                    EncryptedSDBanners()
+                    mainNavigationView
+                }
                     .overlay {
                         if showingSyncProgress {
                             SyncProgressView(syncService: syncService) {

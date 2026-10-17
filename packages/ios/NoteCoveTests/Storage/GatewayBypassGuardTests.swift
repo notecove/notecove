@@ -21,6 +21,7 @@ final class GatewayBypassGuardTests: XCTestCase {
         "ShareExtension/IncomingShareHandler.swift": "app-group share inbox, not a storage directory",
         "App/NoteCoveApp.swift": "app-container database migration, and UI-test cleanup of the simulator test SD (plaintext)",
         "App/TestDataSetup.swift": "simulator/UI-test seeding of plaintext test SDs",
+        "Crypto/EncryptedSDSetup.swift": "writes only the plaintext bootstrap files (SD_ID, SD_VERSION) of a new SD and removes only directories it just created",
         "Views/ProjectListView.swift": "debug log in /tmp",
     ]
 
