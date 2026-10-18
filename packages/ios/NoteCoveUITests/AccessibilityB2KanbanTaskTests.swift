@@ -29,6 +29,15 @@ final class AccessibilityB2KanbanTaskTests: AccessibilityFixtureTestCase {
         scrollToButton("Send comment", "task detail")
     }
 
+    /// Rich-text comment composer (GH #53): every formatting control is a labelled button.
+    func testCommentComposerToolbarButtonsHaveLabels() throws {
+        goToTaskDetail()
+        for label in ["Bold", "Italic", "Strikethrough", "Inline code", "Bulleted list", "Numbered list",
+                      "Checklist", "Quote", "Code block", "Link", "Add image", "Undo", "Redo"] {
+            scrollToButton(label, "task detail comment composer")
+        }
+    }
+
     // MARK: - TaskListView toolbar button labels (I-01)
 
     func testNewTaskToolbarButtonHasLabel() throws {

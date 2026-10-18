@@ -9032,6 +9032,9 @@ ${err2.toString()}`);
         threadMap.set("authorName", thread.authorName);
         threadMap.set("authorHandle", thread.authorHandle);
         threadMap.set("content", thread.content);
+        if (thread.contentJson !== void 0) {
+          threadMap.set("contentJson", thread.contentJson);
+        }
         threadMap.set("created", thread.created);
         threadMap.set("modified", thread.modified);
         threadMap.set("resolved", thread.resolved);
@@ -9058,6 +9061,9 @@ ${err2.toString()}`);
       this.doc.transact(() => {
         if (updates.content !== void 0) {
           threadMap.set("content", updates.content);
+        }
+        if (updates.contentJson !== void 0) {
+          threadMap.set("contentJson", updates.contentJson);
         }
         if (updates.resolved !== void 0) {
           threadMap.set("resolved", updates.resolved);
@@ -9110,6 +9116,9 @@ ${err2.toString()}`);
         replyMap.set("authorName", reply.authorName);
         replyMap.set("authorHandle", reply.authorHandle);
         replyMap.set("content", reply.content);
+        if (reply.contentJson !== void 0) {
+          replyMap.set("contentJson", reply.contentJson);
+        }
         replyMap.set("created", reply.created);
         replyMap.set("modified", reply.modified);
         repliesArray.push([replyMap]);
@@ -9130,6 +9139,9 @@ ${err2.toString()}`);
           if (replyMap.get("id") === replyId) {
             if (updates.content !== void 0) {
               replyMap.set("content", updates.content);
+            }
+            if (updates.contentJson !== void 0) {
+              replyMap.set("contentJson", updates.contentJson);
             }
             replyMap.set("modified", Date.now());
             break;
@@ -9227,6 +9239,10 @@ ${err2.toString()}`);
       };
       const resolvedBy = map2.get("resolvedBy");
       const resolvedAt = map2.get("resolvedAt");
+      const contentJson = map2.get("contentJson");
+      if (contentJson !== void 0) {
+        thread.contentJson = contentJson;
+      }
       if (resolvedBy !== void 0) {
         thread.resolvedBy = resolvedBy;
       }
@@ -9236,7 +9252,7 @@ ${err2.toString()}`);
       return thread;
     }
     mapToReply(map2) {
-      return {
+      const reply = {
         id: map2.get("id"),
         threadId: map2.get("threadId"),
         authorId: map2.get("authorId"),
@@ -9246,6 +9262,11 @@ ${err2.toString()}`);
         created: map2.get("created"),
         modified: map2.get("modified")
       };
+      const contentJson = map2.get("contentJson");
+      if (contentJson !== void 0) {
+        reply.contentJson = contentJson;
+      }
+      return reply;
     }
     mapToReaction(map2) {
       return {
@@ -9279,7 +9300,7 @@ ${err2.toString()}`);
         const threadObserver = (events) => {
           const changedKeys = Array.from(events.keysChanged);
           const isContentChange = changedKeys.some(
-            (key) => key === "content" || key === "resolved" || key === "resolvedBy" || key === "resolvedAt"
+            (key) => key === "content" || key === "contentJson" || key === "resolved" || key === "resolvedBy" || key === "resolvedAt"
           );
           if (isContentChange) {
             const isRemote = isRemoteOrigin(events.transaction.origin);
@@ -15026,6 +15047,7 @@ ${err2.toString()}`);
       authorName: thread.authorName,
       authorHandle: thread.authorHandle,
       content: thread.content,
+      ...thread.contentJson !== void 0 && { contentJson: thread.contentJson },
       created: thread.created,
       modified: thread.modified,
       resolved: thread.resolved,
@@ -15043,6 +15065,7 @@ ${err2.toString()}`);
       authorName: serialized.authorName,
       authorHandle: serialized.authorHandle,
       content: serialized.content,
+      ...serialized.contentJson !== void 0 && { contentJson: serialized.contentJson },
       created: serialized.created,
       modified: serialized.modified,
       resolved: serialized.resolved,
@@ -15058,6 +15081,7 @@ ${err2.toString()}`);
       authorName: reply.authorName,
       authorHandle: reply.authorHandle,
       content: reply.content,
+      ...reply.contentJson !== void 0 && { contentJson: reply.contentJson },
       created: reply.created,
       modified: reply.modified
     };
@@ -15162,13 +15186,16 @@ ${err2.toString()}`);
     const updateBase64 = uint8ArrayToBase64(update);
     return { replyId, updateBase64 };
   }
-  function updateCommentReply(noteId, threadId, replyId, content) {
+  function updateCommentReply(noteId, threadId, replyId, content, contentJson) {
     const noteDoc = openNotes.get(noteId);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
     const sv = encodeStateVector(noteDoc.doc);
-    noteDoc.updateReply(threadId, replyId, { content });
+    noteDoc.updateReply(threadId, replyId, {
+      content,
+      ...contentJson !== void 0 && { contentJson }
+    });
     const update = encodeStateAsUpdate(noteDoc.doc, sv);
     return uint8ArrayToBase64(update);
   }

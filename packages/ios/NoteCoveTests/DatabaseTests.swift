@@ -1133,4 +1133,59 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(results.count, 1)
         XCTAssertEqual(results.first?.id, "n-folder1")
     }
+    // MARK: - Rich comments (contentJson, GH #53)
+
+    private let richDoc = #"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi","marks":[{"type":"bold"}]}]}]}"#
+
+    func testCommentThreadContentJsonRoundTrips() throws {
+        let rich = CommentThreadRecord(
+            id: "t-rich", noteId: "n1", anchorStart: Data(), anchorEnd: Data(),
+            originalText: "x", authorId: "a", authorName: "A", authorHandle: "a",
+            content: "", contentJson: richDoc, created: 1, modified: 1, resolved: false,
+            resolvedBy: nil, resolvedAt: nil)
+        let legacy = CommentThreadRecord(
+            id: "t-legacy", noteId: "n1", anchorStart: Data(), anchorEnd: Data(),
+            originalText: "x", authorId: "a", authorName: "A", authorHandle: "a",
+            content: "old text", created: 2, modified: 2, resolved: false,
+            resolvedBy: nil, resolvedAt: nil)
+        try DatabaseManager.shared.upsertCommentThread(rich)
+        try DatabaseManager.shared.upsertCommentThread(legacy)
+
+        let fetched = try DatabaseManager.shared.getCommentThreads(noteId: "n1")
+        XCTAssertEqual(fetched.first { $0.id == "t-rich" }?.contentJson, richDoc)
+        XCTAssertEqual(fetched.first { $0.id == "t-rich" }?.content, "")
+        XCTAssertNil(fetched.first { $0.id == "t-legacy" }?.contentJson)
+        XCTAssertEqual(fetched.first { $0.id == "t-legacy" }?.content, "old text")
+    }
+
+    func testCommentReplyContentJsonRoundTrips() throws {
+        let reply = CommentReplyRecord(
+            id: "r1", threadId: "t1", authorId: "a", authorName: "A", authorHandle: "a",
+            content: "", contentJson: richDoc, created: 1, modified: 1)
+        try DatabaseManager.shared.upsertCommentReply(reply)
+        let fetched = try DatabaseManager.shared.getCommentReplies(threadId: "t1")
+        XCTAssertEqual(fetched.first?.contentJson, richDoc)
+    }
+
+    func testCommentContentJsonColumnsExistAfterMigration() throws {
+        try DatabaseManager.shared.pool.read { db in
+            XCTAssertTrue(try db.columns(in: "comment_threads").map(\.name).contains("content_json"))
+            XCTAssertTrue(try db.columns(in: "comment_replies").map(\.name).contains("content_json"))
+        }
+    }
+
+    func testRecordToThreadAndBackKeepsContentJson() {
+        let thread = CommentThread(
+            id: "t", noteId: "n", anchorStartBase64: "", anchorEndBase64: "", originalText: "",
+            authorId: "a", authorName: "A", authorHandle: "a", content: "", contentJson: richDoc,
+            created: Date(timeIntervalSince1970: 1), modified: Date(timeIntervalSince1970: 1),
+            resolved: false, resolvedBy: nil, resolvedAt: nil)
+        let back = CRDTManager.recordToThread(CRDTManager.threadToRecord(thread))
+        XCTAssertEqual(back.contentJson, richDoc)
+        let reply = CommentReply(
+            id: "r", threadId: "t", authorId: "a", authorName: "A", authorHandle: "a",
+            content: "", contentJson: richDoc,
+            created: Date(timeIntervalSince1970: 1), modified: Date(timeIntervalSince1970: 1))
+        XCTAssertEqual(CRDTManager.recordToReply(CRDTManager.replyToRecord(reply)).contentJson, richDoc)
+    }
 }

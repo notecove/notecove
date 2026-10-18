@@ -1906,6 +1906,56 @@ final class CRDTManagerTests: XCTestCase {
         bridge.invokeMethod("closeNote", withArguments: [testNoteId])
     }
 
+    // MARK: - Rich comments (contentJson, GH #53)
+
+    /// contentJson passes through the bridge for threads and replies (add, update, read),
+    /// and legacy comments without it still read back with contentJson == nil.
+    func testRichCommentContentJsonThroughCRDTManager() async throws {
+        let (tempDir, noteId, _, sdId) = try await setUpTempSDWithNote()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        _ = try await crdtManager.loadNoteState(noteId: noteId, sdId: sdId)
+
+        let doc1 = #"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"one"}]}]}"#
+        let doc2 = #"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"two"}]}]}"#
+
+        let richId = try await crdtManager.addCommentThread(
+            noteId: noteId,
+            thread: CommentThreadInput(
+                noteId: noteId, anchorStartBase64: "", anchorEndBase64: "", originalText: "t",
+                authorId: "u", authorName: "U", authorHandle: "u", content: "", contentJson: doc1),
+            sdId: sdId)
+        let legacyId = try await crdtManager.addCommentThread(
+            noteId: noteId,
+            thread: CommentThreadInput(
+                noteId: noteId, anchorStartBase64: "", anchorEndBase64: "", originalText: "t",
+                authorId: "u", authorName: "U", authorHandle: "u", content: "legacy"),
+            sdId: sdId)
+
+        var threads = try await crdtManager.getCommentThreads(noteId: noteId)
+        XCTAssertEqual(threads.first { $0.id == richId }?.contentJson, doc1)
+        XCTAssertNil(threads.first { $0.id == legacyId }?.contentJson)
+        XCTAssertEqual(threads.first { $0.id == legacyId }?.content, "legacy")
+
+        var update = CommentThreadUpdate()
+        update.content = ""
+        update.contentJson = doc2
+        try await crdtManager.updateCommentThread(noteId: noteId, threadId: richId, updates: update, sdId: sdId)
+        threads = try await crdtManager.getCommentThreads(noteId: noteId)
+        XCTAssertEqual(threads.first { $0.id == richId }?.contentJson, doc2)
+
+        let replyId = try await crdtManager.addCommentReply(
+            noteId: noteId, threadId: richId,
+            reply: CommentReplyInput(authorId: "u", authorName: "U", authorHandle: "u", content: "", contentJson: doc1),
+            sdId: sdId)
+        var replies = try await crdtManager.getCommentReplies(noteId: noteId, threadId: richId)
+        XCTAssertEqual(replies.first { $0.id == replyId }?.contentJson, doc1)
+
+        try await crdtManager.updateCommentReply(
+            noteId: noteId, threadId: richId, replyId: replyId, content: "", contentJson: doc2, sdId: sdId)
+        replies = try await crdtManager.getCommentReplies(noteId: noteId, threadId: richId)
+        XCTAssertEqual(replies.first { $0.id == replyId }?.contentJson, doc2)
+    }
+
     // MARK: - Log Append Tests (moveNoteToFolder / togglePinNote)
 
     /// Helper: set up a temp SD directory with a note that has an initial log file.

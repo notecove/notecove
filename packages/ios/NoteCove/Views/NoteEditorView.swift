@@ -28,7 +28,7 @@ struct NoteEditorView: View {
     @State private var pendingAnchorThreadId: String?
     @State private var showCommentInput = false
     @State private var pendingCommentSelection: (from: Int, to: Int, text: String)?
-    @State private var commentInputText = ""
+    @StateObject private var commentComposer = CommentComposerModel()
     @State private var showingDeleteConfirmation = false
     @State private var breadcrumbPath: String = ""  // Breadcrumb path for navigation
 
@@ -416,12 +416,13 @@ struct NoteEditorView: View {
         .sheet(isPresented: $showCommentInput) {
             CommentInputSheet(
                 selectedText: pendingCommentSelection?.text ?? "",
-                commentText: $commentInputText,
+                composer: commentComposer,
+                imageContext: CommentImageContext(itemType: "note", itemId: note.id, sdId: note.sdId),
                 onSubmit: { Task { await submitComment() } },
                 onCancel: {
                     showCommentInput = false
                     pendingCommentSelection = nil
-                    commentInputText = ""
+                    commentComposer.clear()
                 }
             )
         }
@@ -1276,7 +1277,7 @@ struct NoteEditorView: View {
 
             // Store the selection and show input sheet
             pendingCommentSelection = (from: from, to: to, text: text)
-            commentInputText = ""
+            commentComposer.clear()
             showCommentInput = true
         }
     }
@@ -1291,9 +1292,8 @@ struct NoteEditorView: View {
             return
         }
 
-        let content = commentInputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else {
-            NSLog("[NoteEditorView] submitComment: commentInputText is empty after trim — aborting")
+        guard let contentJson = await commentComposer.contentJson() else {
+            NSLog("[NoteEditorView] submitComment: composer is empty — aborting")
             return
         }
 
@@ -1314,7 +1314,8 @@ struct NoteEditorView: View {
             authorId: profileId,
             authorName: "You",
             authorHandle: "@me",
-            content: content
+            content: "",
+            contentJson: contentJson
         )
 
         do {
@@ -1332,7 +1333,8 @@ struct NoteEditorView: View {
                 authorId: profileId,
                 authorName: "You",
                 authorHandle: "@me",
-                content: content,
+                content: "",
+                contentJson: contentJson,
                 created: Int64(now.timeIntervalSince1970 * 1000),
                 modified: Int64(now.timeIntervalSince1970 * 1000),
                 resolved: false,
@@ -1354,7 +1356,7 @@ struct NoteEditorView: View {
             // Clean up and show comment panel
             showCommentInput = false
             pendingCommentSelection = nil
-            commentInputText = ""
+            commentComposer.clear()
             selectedCommentThreadId = threadId
             showCommentPanel = true
         } catch {

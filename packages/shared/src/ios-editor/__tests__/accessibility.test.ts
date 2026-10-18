@@ -135,3 +135,57 @@ describe('iOS editor folder-link chip colour', () => {
     expect(script).not.toMatch(/^\s+color:\s*#5856d6/m);
   });
 });
+
+describe('iOS comment composer generated HTML (GH #53)', () => {
+  const full = fs.readFileSync(
+    path.join(__dirname, '../../../scripts/build-ios-editor.mjs'),
+    'utf8'
+  );
+  const start = full.indexOf('const composerHtml');
+  const html = full.slice(start, full.indexOf('ios-comment-composer.html', start));
+
+  const luminance = (hex: string): number => {
+    const h = hex.replace('#', '');
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const lin = (v: number): number => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!);
+  };
+  const ratio = (a: string, b: string): number => {
+    const [l1, l2] = [luminance(a), luminance(b)];
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+  const token = (name: string, mode: 'light' | 'dark'): string => {
+    const matches = [...html.matchAll(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`, 'g'))].map(
+      (m) => m[1]!
+    );
+    const value = mode === 'light' ? matches[0] : matches[1];
+    if (!value) throw new Error(`token ${name} (${mode}) not found`);
+    return value;
+  };
+
+  it('found the composer template', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(html).toContain('--text-color');
+  });
+
+  it.each([
+    ['light', '#ffffff'],
+    ['dark', '#1c1c1e'],
+  ] as const)('text tokens reach 4.5:1 in %s mode', (mode, bg) => {
+    for (const name of ['--text-color', '--placeholder-color', '--link-color']) {
+      expect(ratio(token(name, mode), bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each([
+    ['light', '#ffffff'],
+    ['dark', '#1c1c1e'],
+  ] as const)('border tokens (quote bar, table cells) reach 3:1 in %s mode', (mode, bg) => {
+    expect(ratio(token('--border-color', mode), bg)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('follows Dynamic Type and has no fixed pixel font sizes', () => {
+    expect(html).toContain('font: -apple-system-body');
+    expect(html).not.toMatch(/font-size:\s*\d+(\.\d+)?px/);
+  });
+});

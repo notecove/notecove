@@ -118,6 +118,8 @@ struct CommentThread: Identifiable {
     let authorName: String
     let authorHandle: String
     let content: String
+    /// Serialized ProseMirror doc for rich-text comments; nil for legacy plain-text comments
+    var contentJson: String? = nil
     let created: Date
     let modified: Date
     let resolved: Bool
@@ -135,11 +137,13 @@ struct CommentThreadInput {
     let authorName: String
     let authorHandle: String
     let content: String
+    var contentJson: String? = nil
 }
 
 /// Updates for a comment thread
 struct CommentThreadUpdate {
     var content: String?
+    var contentJson: String?
     var resolved: Bool?
     var resolvedBy: String?
     var resolvedAt: Date?
@@ -153,6 +157,7 @@ struct CommentReply: Identifiable {
     let authorName: String
     let authorHandle: String
     let content: String
+    var contentJson: String? = nil
     let created: Date
     let modified: Date
 }
@@ -163,6 +168,7 @@ struct CommentReplyInput {
     let authorName: String
     let authorHandle: String
     let content: String
+    var contentJson: String? = nil
 }
 
 /// Comment reaction data from CRDT

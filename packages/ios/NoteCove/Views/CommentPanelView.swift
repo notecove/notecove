@@ -187,7 +187,7 @@ struct CommentThreadRow: View {
     @State private var replies: [CommentReply] = []
     @State private var showReplies = false
     @State private var showReplyInput = false
-    @State private var replyText = ""
+    @StateObject private var replyComposer = CommentComposerModel()
     @State private var isLoadingReplies = false
 
     var body: some View {
@@ -203,6 +203,8 @@ struct CommentThreadRow: View {
                         .font(.caption)
                         .foregroundStyle(.ncSecondary)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
 
                 Spacer()
 
@@ -235,9 +237,8 @@ struct CommentThreadRow: View {
             }
 
             // Comment content
-            if !thread.content.isEmpty {
-                Text(thread.content)
-                    .font(.body)
+            if !thread.content.isEmpty || thread.contentJson != nil {
+                RichCommentText(content: thread.content, contentJson: thread.contentJson)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -256,6 +257,9 @@ struct CommentThreadRow: View {
                         systemImage: "bubble.left"
                     )
                     .font(.caption)
+                    .fixedSize()
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.ncSecondary)
@@ -266,6 +270,8 @@ struct CommentThreadRow: View {
                 } label: {
                     Image(systemName: thread.resolved ? "arrow.uturn.backward" : "checkmark.circle")
                         .font(.body)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(thread.resolved ? .orange : .green)
@@ -298,6 +304,8 @@ struct CommentThreadRow: View {
                     Image(systemName: "ellipsis")
                         .font(.caption)
                         .foregroundStyle(.ncSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Comment options")
                 .accessibilityHint("Double tap to open options for this comment")
@@ -318,17 +326,18 @@ struct CommentThreadRow: View {
 
                         // Reply input
                         if showReplyInput {
-                            HStack {
-                                TextField("Write a reply...", text: $replyText, axis: .vertical)
-                                    .textFieldStyle(.roundedBorder)
-                                    .lineLimit(1...4)
+                            HStack(alignment: .bottom) {
+                                CommentComposerView(model: replyComposer, placeholder: "Write a reply...", ariaLabel: "Reply",
+                                                    imageContext: CommentImageContext(itemType: itemType, itemId: noteId, sdId: sdId))
 
                                 Button {
                                     submitReply()
                                 } label: {
                                     Image(systemName: "paperplane.fill")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
-                                .disabled(replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                .disabled(replyComposer.isEmpty)
                                 .accessibilityLabel("Send reply")
                             }
                         } else {
@@ -370,17 +379,15 @@ struct CommentThreadRow: View {
     }
 
     private func submitReply() {
-        let content = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else { return }
-
-        let input = CommentReplyInput(
-            authorId: ProfileID.shared.id,
-            authorName: "You",
-            authorHandle: "@me",
-            content: content
-        )
-
         Task { @MainActor in
+            guard let contentJson = await replyComposer.contentJson() else { return }
+            let input = CommentReplyInput(
+                authorId: ProfileID.shared.id,
+                authorName: "You",
+                authorHandle: "@me",
+                content: "",
+                contentJson: contentJson
+            )
             do {
                 let replyId: String
                 if itemType == "task" {
@@ -410,12 +417,13 @@ struct CommentThreadRow: View {
                     authorName: input.authorName,
                     authorHandle: input.authorHandle,
                     content: input.content,
+                    contentJson: input.contentJson,
                     created: Int64(now.timeIntervalSince1970 * 1000),
                     modified: Int64(now.timeIntervalSince1970 * 1000)
                 )
                 try? DatabaseManager.shared.upsertCommentReply(record)
 
-                replyText = ""
+                replyComposer.clear()
                 showReplyInput = false
                 loadReplies()
             } catch {
@@ -444,10 +452,11 @@ struct CommentReplyRow: View {
 
                 Text(reply.created, style: .relative)
                     .font(.caption2)
+                    .fixedSize()
                     .foregroundStyle(.ncSecondary)
             }
 
-            Text(reply.content)
+            RichCommentText(content: reply.content, contentJson: reply.contentJson)
                 .font(.subheadline)
         }
         .padding(.vertical, 4)

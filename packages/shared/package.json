@@ -141,6 +141,7 @@
     "@tiptap/extension-collaboration": "3.31.3",
     "@tiptap/extension-heading": "3.31.3",
     "@tiptap/extension-link": "3.31.3",
+    "@tiptap/extension-list": "3.31.3",
     "@tiptap/extension-mathematics": "3.31.3",
     "@tiptap/extension-placeholder": "3.31.3",
     "@tiptap/extension-table": "3.31.3",

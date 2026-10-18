@@ -259,6 +259,17 @@ extension DatabaseManager {
             try self.addKanbanColumnSortJson(in: db)
         }
 
+        // Aligns with desktop schema v54: comment_threads/comment_replies.content_json
+        // (ProseMirror JSON for rich-text comments; NULL for legacy plain-text comments)
+        migrator.registerMigration("v38_comment_content_json") { db in
+            for table in ["comment_threads", "comment_replies"] {
+                let cols = try db.columns(in: table).map(\.name)
+                if !cols.contains("content_json") {
+                    try db.execute(sql: "ALTER TABLE \(table) ADD COLUMN content_json TEXT")
+                }
+            }
+        }
+
         migrator.registerMigration("v32_tasks_fts_triggers") { db in
             // Backfill tasks_fts from existing task records (tasks are notes with isTask=true
             // in the CRDT, but the SQL join is: tasks.note_id = notes.id)

@@ -594,6 +594,7 @@ struct CommentThreadRecord: Codable, FetchableRecord, PersistableRecord, Identif
     var authorName: String
     var authorHandle: String
     var content: String
+    var contentJson: String? = nil
     var created: Int64
     var modified: Int64
     var resolved: Bool
@@ -612,6 +613,7 @@ struct CommentThreadRecord: Codable, FetchableRecord, PersistableRecord, Identif
         case authorName = "author_name"
         case authorHandle = "author_handle"
         case content, created, modified, resolved
+        case contentJson = "content_json"
         case resolvedBy = "resolved_by"
         case resolvedAt = "resolved_at"
     }
@@ -622,6 +624,7 @@ struct CommentThreadRecord: Codable, FetchableRecord, PersistableRecord, Identif
         case originalText = "original_text"
         case authorId = "author_id", authorName = "author_name", authorHandle = "author_handle"
         case content, created, modified, resolved
+        case contentJson = "content_json"
         case resolvedBy = "resolved_by", resolvedAt = "resolved_at"
     }
 }
@@ -636,6 +639,7 @@ struct CommentReplyRecord: Codable, FetchableRecord, PersistableRecord, Identifi
     var authorName: String
     var authorHandle: String
     var content: String
+    var contentJson: String? = nil
     var created: Int64
     var modified: Int64
 
@@ -648,12 +652,14 @@ struct CommentReplyRecord: Codable, FetchableRecord, PersistableRecord, Identifi
         case authorName = "author_name"
         case authorHandle = "author_handle"
         case content, created, modified
+        case contentJson = "content_json"
     }
 
     enum Columns: String, ColumnExpression {
         case id, threadId = "thread_id"
         case authorId = "author_id", authorName = "author_name", authorHandle = "author_handle"
         case content, created, modified
+        case contentJson = "content_json"
     }
 }
 

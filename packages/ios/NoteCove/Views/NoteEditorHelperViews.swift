@@ -183,11 +183,10 @@ struct EditorFormattingToolbar: View {
 /// Sheet for entering comment text
 struct CommentInputSheet: View {
     let selectedText: String
-    @Binding var commentText: String
+    @ObservedObject var composer: CommentComposerModel
+    var imageContext: CommentImageContext?
     let onSubmit: () -> Void
     let onCancel: () -> Void
-
-    @FocusState private var isTextFieldFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -208,10 +207,8 @@ struct CommentInputSheet: View {
                 }
 
                 // Comment input
-                TextField("Add your comment...", text: $commentText, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(3...8)
-                    .focused($isTextFieldFocused)
+                CommentComposerView(model: composer, placeholder: "Add your comment...", ariaLabel: "New comment",
+                                    imageContext: imageContext, minHeight: 140, maxHeight: 260)
 
                 Spacer()
             }
@@ -228,13 +225,10 @@ struct CommentInputSheet: View {
                     Button("Add") {
                         onSubmit()
                     }
-                    .disabled(commentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(composer.isEmpty)
                 }
             }
-            .onAppear {
-                isTextFieldFocused = true
-            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

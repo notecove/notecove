@@ -995,6 +995,74 @@ ${katexCss}
   writeFileSync(join(outDir, 'ios-editor.html'), html);
   console.log(`✅ iOS editor HTML created`);
 
+  // Comment composer (GH #53): standalone rich-text comment editor, no Yjs
+  const composerResult = await esbuild.build({
+    entryPoints: [join(rootDir, 'src', 'ios-editor', 'comment-composer.ts')],
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    globalName: 'NoteCoveCommentComposerBundle',
+    target: ['safari17'],
+    outfile: join(outDir, 'ios-comment-composer-bundle.js'),
+    metafile: true,
+  });
+  const composerSize = Object.values(composerResult.metafile.outputs)[0].bytes;
+  console.log(`✅ iOS comment composer bundle built: ${(composerSize / 1024).toFixed(1)} KB`);
+
+  const composerHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; img-src 'self' notecove: data: blob:;">
+  <title>NoteCove Comment Composer</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --text-color: #1a1a1a;
+      --bg-color: #ffffff;
+      --placeholder-color: #767676;
+      --code-bg: #f5f5f5;
+      --link-color: #0062cc;
+      --border-color: #767676;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --text-color: #f0f0f0;
+        --bg-color: #1c1c1e;
+        --placeholder-color: #98989d;
+        --code-bg: #2c2c2e;
+        --link-color: #0a84ff;
+        --border-color: #8e8e93;
+      }
+    }
+    html, body { margin: 0; padding: 0; background: transparent; color: var(--text-color);
+      font: -apple-system-body; -webkit-text-size-adjust: 100%; }
+    .ProseMirror { outline: none; min-height: 2.5em; padding: 4px 0; overflow-wrap: anywhere; }
+    .ProseMirror p { margin: 0 0 0.25em; }
+    .ProseMirror p.is-editor-empty:first-child::before {
+      content: attr(data-placeholder); color: var(--placeholder-color); float: left; height: 0; pointer-events: none; }
+    .ProseMirror ul, .ProseMirror ol { margin: 0 0 0.25em; padding-left: 1.4em; }
+    .ProseMirror ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+    .ProseMirror ul[data-type="taskList"] li { display: flex; gap: 0.5em; align-items: baseline; }
+    .ProseMirror blockquote { margin: 0 0 0.25em; padding-left: 0.75em; border-left: 3px solid var(--border-color); color: var(--placeholder-color); }
+    .ProseMirror code { font-family: ui-monospace, Menlo, monospace; background: var(--code-bg); padding: 0 0.25em; border-radius: 3px; }
+    .ProseMirror pre { background: var(--code-bg); padding: 0.5em; border-radius: 6px; overflow-x: auto; }
+    .ProseMirror pre code { background: none; padding: 0; }
+    .ProseMirror a { color: var(--link-color); text-decoration: underline; }
+    .ProseMirror table { border-collapse: collapse; }
+    .ProseMirror td, .ProseMirror th { border: 1px solid var(--border-color); padding: 2px 6px; }
+    .ProseMirror img { max-width: 100%; }
+  </style>
+</head>
+<body>
+  <div id="composer"></div>
+  <script src="ios-comment-composer-bundle.js"></script>
+</body>
+</html>`;
+  writeFileSync(join(outDir, 'ios-comment-composer.html'), composerHtml);
+  console.log(`✅ iOS comment composer HTML created`);
+
   // Copy to iOS package if it exists
   if (existsSync(iosResourcesDir)) {
     copyFileSync(
@@ -1002,6 +1070,14 @@ ${katexCss}
       join(iosResourcesDir, 'ios-editor-bundle.js')
     );
     copyFileSync(join(outDir, 'ios-editor.html'), join(iosResourcesDir, 'ios-editor.html'));
+    copyFileSync(
+      join(outDir, 'ios-comment-composer-bundle.js'),
+      join(iosResourcesDir, 'ios-comment-composer-bundle.js')
+    );
+    copyFileSync(
+      join(outDir, 'ios-comment-composer.html'),
+      join(iosResourcesDir, 'ios-comment-composer.html')
+    );
     console.log(`✅ Copied to iOS package: ${iosResourcesDir}`);
   }
 }

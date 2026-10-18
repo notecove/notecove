@@ -182,28 +182,29 @@ For users who downgrade the app to a version with older schema:
 
 ## Schema Version Map
 
-| iOS Version | Desktop Equivalent | What Changed                                                 |
-| ----------- | ------------------ | ------------------------------------------------------------ |
-| v1-v14      | v1-v14 (partial)   | Original iOS schema                                          |
-| v15         | —                  | Missing tables + notes.list_position                         |
-| v16         | —                  | Kanban table renames                                         |
-| v17         | —                  | sort_order column renames                                    |
-| v18         | —                  | Tasks PK id→note_id, timestamps                              |
-| v19         | —                  | Projects UNIQUE constraint                                   |
-| v20         | —                  | Remove `tasks.color` column                                  |
-| v21         | —                  | Add `sort_order` to projects + smart_folders                 |
-| v22         | —                  | Add `tasks.assignee_id`                                      |
-| v23         | —                  | Repair missing `projects.sort_order` (v19 bug fix)           |
-| v24         | —                  | Drop `activity_log_state` (watermarks moved to memory)       |
-| v25         | —                  | Add `note_folder_links` for `[[F:folderId]]` tracking        |
-| v26         | —                  | Add `storage_dirs.keep_downloaded` column                    |
-| v27         | —                  | Backfill `note_tags` from hashtags in note content           |
-| v28         | —                  | Re-backfill `note_tags` to include title field               |
-| v29         | —                  | Add `tasks.total_blocker_count` for kanban filtering         |
-| v30         | —                  | Add `tasks.type_ids_json` for multi-type support             |
-| v31         | —                  | Add `note_section_embeddings` for semantic search            |
-| v32         | —                  | Tasks FTS triggers (backfill + install)                      |
-| v33         | —                  | Add `peer_pending_updates` (MPC holding area, = desktop v48) |
+| iOS Version | Desktop Equivalent | What Changed                                                                             |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------------- |
+| v1-v14      | v1-v14 (partial)   | Original iOS schema                                                                      |
+| v15         | —                  | Missing tables + notes.list_position                                                     |
+| v16         | —                  | Kanban table renames                                                                     |
+| v17         | —                  | sort_order column renames                                                                |
+| v18         | —                  | Tasks PK id→note_id, timestamps                                                          |
+| v19         | —                  | Projects UNIQUE constraint                                                               |
+| v20         | —                  | Remove `tasks.color` column                                                              |
+| v21         | —                  | Add `sort_order` to projects + smart_folders                                             |
+| v22         | —                  | Add `tasks.assignee_id`                                                                  |
+| v23         | —                  | Repair missing `projects.sort_order` (v19 bug fix)                                       |
+| v24         | —                  | Drop `activity_log_state` (watermarks moved to memory)                                   |
+| v25         | —                  | Add `note_folder_links` for `[[F:folderId]]` tracking                                    |
+| v26         | —                  | Add `storage_dirs.keep_downloaded` column                                                |
+| v27         | —                  | Backfill `note_tags` from hashtags in note content                                       |
+| v28         | —                  | Re-backfill `note_tags` to include title field                                           |
+| v29         | —                  | Add `tasks.total_blocker_count` for kanban filtering                                     |
+| v30         | —                  | Add `tasks.type_ids_json` for multi-type support                                         |
+| v31         | —                  | Add `note_section_embeddings` for semantic search                                        |
+| v32         | —                  | Tasks FTS triggers (backfill + install)                                                  |
+| v33         | —                  | Add `peer_pending_updates` (MPC holding area, = desktop v48)                             |
+| v37         | v53                | Add `content_json` to `comment_threads` / `comment_replies` (rich-text comments, GH #53) |
 
 Note: iOS migrations v15-v33 bring iOS into alignment with desktop naming conventions and add missing features. They do not correspond 1:1 with specific desktop migration versions — instead they represent the cumulative delta between iOS v14 and desktop v26+.
 

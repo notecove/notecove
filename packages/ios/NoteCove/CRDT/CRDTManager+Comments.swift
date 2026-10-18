@@ -124,7 +124,7 @@ extension CRDTManager {
         let now = Date()
         let timestamp = Int(now.timeIntervalSince1970 * 1000)
 
-        let threadDict: [String: Any] = [
+        var threadDict: [String: Any] = [
             "noteId": thread.noteId,
             "anchorStartBase64": thread.anchorStartBase64,
             "anchorEndBase64": thread.anchorEndBase64,
@@ -137,6 +137,9 @@ extension CRDTManager {
             "modified": timestamp,
             "resolved": false
         ]
+        if let contentJson = thread.contentJson {
+            threadDict["contentJson"] = contentJson
+        }
 
         guard let result = bridge.invokeMethod("addCommentThread", withArguments: [noteId, threadDict]),
               let dict = result.toDictionary() as? [String: Any],
@@ -174,6 +177,9 @@ extension CRDTManager {
         var updatesDict: [String: Any] = [:]
         if let content = updates.content {
             updatesDict["content"] = content
+        }
+        if let contentJson = updates.contentJson {
+            updatesDict["contentJson"] = contentJson
         }
         if let resolved = updates.resolved {
             updatesDict["resolved"] = resolved
@@ -246,7 +252,7 @@ extension CRDTManager {
         let now = Date()
         let timestamp = Int(now.timeIntervalSince1970 * 1000)
 
-        let replyDict: [String: Any] = [
+        var replyDict: [String: Any] = [
             "authorId": reply.authorId,
             "authorName": reply.authorName,
             "authorHandle": reply.authorHandle,
@@ -254,6 +260,9 @@ extension CRDTManager {
             "created": timestamp,
             "modified": timestamp
         ]
+        if let contentJson = reply.contentJson {
+            replyDict["contentJson"] = contentJson
+        }
 
         guard let result = bridge.invokeMethod("addCommentReply", withArguments: [noteId, threadId, replyDict]),
               let dict = result.toDictionary() as? [String: Any],
@@ -282,14 +291,15 @@ extension CRDTManager {
     ///   - noteId: The note/task ID (must be open)
     ///   - threadId: The thread ID
     ///   - replyId: The reply ID
-    ///   - content: The new content
+    ///   - content: The new legacy content
+    ///   - contentJson: New ProseMirror JSON (rich-text comments)
     ///   - itemType: "note" or "task" — determines save routing
-    func updateCommentReply(noteId: String, threadId: String, replyId: String, content: String, itemType: String = "note", sdId: String) async throws {
+    func updateCommentReply(noteId: String, threadId: String, replyId: String, content: String, contentJson: String? = nil, itemType: String = "note", sdId: String) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
         }
 
-        guard let result = bridge.invokeMethod("updateCommentReply", withArguments: [noteId, threadId, replyId, content]),
+        guard let result = bridge.invokeMethod("updateCommentReply", withArguments: contentJson.map { [noteId, threadId, replyId, content, $0] } ?? [noteId, threadId, replyId, content]),
               let updateBase64 = result.toString(), !updateBase64.isEmpty else {
             if let exception = jsContext?.exception {
                 let message = exception.toString() ?? "Unknown error"
@@ -435,6 +445,7 @@ extension CRDTManager {
                     authorName: thread.authorName,
                     authorHandle: thread.authorHandle,
                     content: thread.content,
+                    contentJson: thread.contentJson,
                     created: Int64(thread.created.timeIntervalSince1970 * 1000),
                     modified: Int64(thread.modified.timeIntervalSince1970 * 1000),
                     resolved: thread.resolved,
@@ -450,6 +461,7 @@ extension CRDTManager {
                         authorName: reply.authorName,
                         authorHandle: reply.authorHandle,
                         content: reply.content,
+                        contentJson: reply.contentJson,
                         created: Int64(reply.created.timeIntervalSince1970 * 1000),
                         modified: Int64(reply.modified.timeIntervalSince1970 * 1000)
                     )
@@ -493,6 +505,7 @@ extension CRDTManager {
             authorName: thread.authorName,
             authorHandle: thread.authorHandle,
             content: thread.content,
+            contentJson: thread.contentJson,
             created: Int64(thread.created.timeIntervalSince1970 * 1000),
             modified: Int64(thread.modified.timeIntervalSince1970 * 1000),
             resolved: thread.resolved,
@@ -510,6 +523,7 @@ extension CRDTManager {
             authorName: reply.authorName,
             authorHandle: reply.authorHandle,
             content: reply.content,
+            contentJson: reply.contentJson,
             created: Int64(reply.created.timeIntervalSince1970 * 1000),
             modified: Int64(reply.modified.timeIntervalSince1970 * 1000)
         )
@@ -527,6 +541,7 @@ extension CRDTManager {
             authorName: record.authorName,
             authorHandle: record.authorHandle,
             content: record.content,
+            contentJson: record.contentJson,
             created: Date(timeIntervalSince1970: Double(record.created) / 1000),
             modified: Date(timeIntervalSince1970: Double(record.modified) / 1000),
             resolved: record.resolved,
@@ -544,6 +559,7 @@ extension CRDTManager {
             authorName: record.authorName,
             authorHandle: record.authorHandle,
             content: record.content,
+            contentJson: record.contentJson,
             created: Date(timeIntervalSince1970: Double(record.created) / 1000),
             modified: Date(timeIntervalSince1970: Double(record.modified) / 1000)
         )
@@ -575,6 +591,7 @@ extension CRDTManager {
             return nil
         }
 
+        let contentJson = dict["contentJson"] as? String
         let resolvedBy = dict["resolvedBy"] as? String
         let resolvedAt: Date? = (dict["resolvedAt"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
 
@@ -588,6 +605,7 @@ extension CRDTManager {
             authorName: authorName,
             authorHandle: authorHandle,
             content: content,
+            contentJson: contentJson,
             created: Date(timeIntervalSince1970: created / 1000),
             modified: Date(timeIntervalSince1970: modified / 1000),
             resolved: resolved,
@@ -617,6 +635,7 @@ extension CRDTManager {
             authorName: authorName,
             authorHandle: authorHandle,
             content: content,
+            contentJson: dict["contentJson"] as? String,
             created: Date(timeIntervalSince1970: created / 1000),
             modified: Date(timeIntervalSince1970: modified / 1000)
         )

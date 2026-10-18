@@ -14,6 +14,7 @@ pnpm-lock.yaml
 packages/ios/NoteCove/CRDT/ios-bridge-bundle.js
 packages/ios/NoteCove/CRDT/Resources/ios-bridge-bundle.js
 packages/ios/NoteCove/Editor/Resources/ios-editor-bundle.js
+packages/ios/NoteCove/Editor/Resources/ios-comment-composer-bundle.js
 packages/ios/Sources/Resources/tiptap-bundle.js
 # Embedded model files (large/binary JSON — not hand-edited)
 packages/desktop/resources/models/**
@@ -21,6 +22,7 @@ packages/desktop/resources/models/**
 packages/shared/src/__tests__/ios-editor-bundle.js
 # iOS editor HTML — hand-crafted CSS that Prettier mangles
 packages/ios/NoteCove/Editor/Resources/ios-editor.html
+packages/ios/NoteCove/Editor/Resources/ios-comment-composer.html
 # Astro generated files
 website/.astro
 # Generated at build time

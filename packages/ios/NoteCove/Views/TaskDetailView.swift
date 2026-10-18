@@ -31,7 +31,7 @@ struct TaskDetailView: View {
     // Comment panel
     @State private var showCommentPanel = false
     @State private var showAddCommentInput = false
-    @State private var newCommentText = ""
+    @StateObject private var newCommentComposer = CommentComposerModel()
 
     // Editable metadata state
     @State private var editableTitle: String
@@ -433,6 +433,8 @@ struct TaskDetailView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .disabled(isUpdating)
                     .accessibilityIdentifier("TypePicker")
@@ -747,17 +749,18 @@ struct TaskDetailView: View {
             }
 
             // Add comment input
-            HStack {
-                TextField("Add a comment...", text: $newCommentText, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(1...4)
+            HStack(alignment: .bottom) {
+                CommentComposerView(model: newCommentComposer, placeholder: "Add a comment...", ariaLabel: "New comment",
+                                    imageContext: CommentImageContext(itemType: "task", itemId: task.id, sdId: sdId))
 
                 Button {
                     Task { await submitNewComment() }
                 } label: {
                     Image(systemName: "paperplane.fill")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .disabled(newCommentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(newCommentComposer.isEmpty)
                 .accessibilityLabel("Send comment")
                 .accessibilityHint("Submits the comment")
             }
@@ -931,8 +934,7 @@ struct TaskDetailView: View {
     }
 
     private func submitNewComment() async {
-        let content = newCommentText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else { return }
+        guard let contentJson = await newCommentComposer.contentJson() else { return }
 
         let input = CommentThreadInput(
             noteId: task.id,
@@ -942,7 +944,8 @@ struct TaskDetailView: View {
             authorId: ProfileID.shared.id,
             authorName: "You",
             authorHandle: "@me",
-            content: content
+            content: "",
+            contentJson: contentJson
         )
 
         do {
@@ -959,7 +962,8 @@ struct TaskDetailView: View {
                 authorId: ProfileID.shared.id,
                 authorName: "You",
                 authorHandle: "@me",
-                content: content,
+                content: "",
+                contentJson: contentJson,
                 created: Int64(now.timeIntervalSince1970 * 1000),
                 modified: Int64(now.timeIntervalSince1970 * 1000),
                 resolved: false,
@@ -968,7 +972,7 @@ struct TaskDetailView: View {
             )
             try? DatabaseManager.shared.upsertCommentThread(record)
 
-            newCommentText = ""
+            newCommentComposer.clear()
             loadCommentCount()
             notifyAndSync()
             NSLog("[TaskDetailView] Added new comment thread")
