@@ -67,6 +67,7 @@ export async function launchElectronClean(
   // Clear saved state before launching
   clearMacOSSavedState();
 
+  // headless-ok: passthrough, callers supply the env (and nothing calls this today)
   return electron.launch(options);
 }
 

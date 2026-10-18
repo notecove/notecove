@@ -144,6 +144,14 @@ describe('raiseWindow', () => {
     expect(getLastRaisedWindowIdForTest()).toBe(33);
   });
 
+  it('does not un-minimize a minimized window in a headless test run', () => {
+    mockHeadless = true;
+    const w = fakeWindow(34, 'NoteCove - D', { minimized: true });
+    raiseWindow(asBw(w));
+    expect(w.restore).not.toHaveBeenCalled();
+    expect(getLastRaisedWindowIdForTest()).toBe(34);
+  });
+
   it('shows and focuses a window', () => {
     const w = fakeWindow(30, 'NoteCove - A');
     expect(raiseWindow(asBw(w))).toBe(true);

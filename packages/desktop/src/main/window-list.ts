@@ -128,9 +128,10 @@ export function getLastRaisedWindowIdForTest(): number | undefined {
 /** Bring a window to the front, un-minimizing it first. For native macOS tabs this selects the tab. */
 export function raiseWindow(win: BrowserWindow): boolean {
   if (win.isDestroyed()) return false;
-  if (win.isMinimized()) win.restore();
-  // Recorded either way so e2e can assert a raise was requested; the real raise would steal OS focus
+  // Recorded either way so e2e can assert a raise was requested; the real raise (including
+  // un-minimizing) would steal OS focus
   if (!isHeadlessTestRun()) {
+    if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
   }
