@@ -41,7 +41,15 @@ Comment images are ordinary attachments of the parent note or task, referenced b
 - **Desktop:** TipTap `CommentEditor` (React). Enter inserts a paragraph, Shift+Enter a line break, Cmd/Ctrl+Enter posts, Escape cancels or closes an open autocomplete. Triggers: `@` mention, `:` emoji, `[[` note link, `[[T:` task link.
 - **iOS:** a standalone TipTap editor with no Yjs, built from `packages/shared/src/ios-editor/comment-composer.ts` into `ios-comment-composer-bundle.js` by `pnpm --filter @notecove/shared build:ios-editor`. It runs in a `WKWebView` (`CommentComposerView`). Swift drives it through `NoteCoveCommentComposer.*` and receives `commentComposerReady` / `commentComposerState` messages. The toolbar and the suggestion chips for mentions, emoji, notes and tasks are native SwiftUI, so they are accessible and Dynamic Type aware; the web view only edits the document. A comment with no visible text and no image is empty and cannot be submitted.
 - Typing a completed `:shortcode:` in a comment converts it to the Unicode emoji (unlike task titles, see `emoji-system.md`, which store the shortcode); the stored comment therefore contains the emoji character.
-- iOS rendering is native (`RichCommentRenderer`), not a web view. Each open composer is one `WKWebView`; memory with many simultaneously open reply composers has not been measured.
+- iOS rendering is native (`RichCommentRenderer` / `RichCommentText`), not a web view, so displaying threads and replies costs no extra processes.
+
+### iOS composer memory
+
+Each open composer is one `WKWebView`, and each gets its own WebContent process. Measured on the simulator (2026-10-18): about 95 MB RSS per composer (RSS overcounts shared pages), so 10 open composers started 11 new WebKit processes. Sharing a `WKProcessPool` does not change this.
+
+Composers are created lazily: the reply composer only exists after the user taps Add Reply, and is torn down when the reply is sent; the new-comment composer exists only on task detail. Typical use is one or two open at once (roughly 95-190 MB while typing). The case that can accumulate is a reply box opened on many threads and left unsent, because nothing closes it.
+
+**If this becomes a problem, a worthwhile fix:** use a single reply composer shared across threads, moved to whichever thread the user is replying to. It must keep each thread's unsent draft (for example keyed by thread ID, saved as `contentJson` when the composer moves away and restored when it returns), so a user can leave a half-written reply and come back to it. This bounds the cost to about two web views without losing typed text. It was not done because the typical case is cheap and iOS has other optimization work to prioritise.
 
 ## Testing
 
