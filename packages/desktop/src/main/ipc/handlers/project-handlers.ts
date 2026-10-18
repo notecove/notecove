@@ -22,6 +22,7 @@ import type { ProjectCache } from '../../database/project-repository';
 import type { SqliteDatabase } from '../../database';
 import { permanentlyDeleteTask } from './task-handlers';
 import { emitLocalEvent } from '../../events/emit-local-event';
+import { isHeadlessTestRun } from '../../headless';
 
 // Helper to get project repository from database
 function getProjectRepo(ctx: HandlerContext) {
@@ -1085,7 +1086,7 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
     const existingWindow = projectWindowManager.getProjectWindow(projectId);
     if (existingWindow) {
       // Focus existing window (brings the tab to front if it's a tab)
-      existingWindow.focus();
+      if (!isHeadlessTestRun()) existingWindow.focus();
       return;
     }
 
@@ -1165,7 +1166,7 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
       ctx.broadcastToAll('project:windowOpened', { projectId });
     } else {
       // Focus existing window
-      window.focus();
+      if (!isHeadlessTestRun()) window.focus();
     }
 
     // Send task selection event to the project window

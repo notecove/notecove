@@ -24,6 +24,12 @@ jest.mock('electron', () => ({
   },
 }));
 
+// Jest runs with NODE_ENV=test (the CLI server's test auth needs it), and the real helper treats
+// that as headless. Drive the headless decision explicitly; the helper itself is covered in
+// headless.test.ts.
+let mockHeadless = false;
+jest.mock('../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+
 import { createCLIServer, setCLIServerContext, setCLIServerOpenFileTarget } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
@@ -67,6 +73,7 @@ describe('POST /instance/open-file', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
+    mockHeadless = false;
     targetWin = makeMockWin();
     setCLIServerOpenFileTarget(() => targetWin as never);
     const socketPath = testSocketPath(`instance-open-file-${Date.now()}`);

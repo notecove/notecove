@@ -184,6 +184,10 @@ test.describe('Tab switching (native addon, real tab group)', () => {
       );
       const last = members[members.length - 1];
       last?.moveTabToNewWindow();
+      // Dragging a tab off selects it, which makes Electron emit `focus` and refreshes the hints.
+      // The app is not the frontmost OS application under Playwright (and must not take focus,
+      // GH #56), so Electron never emits it; emit it ourselves instead of stealing real focus.
+      last?.emit('focus');
       return last?.id ?? -1;
     });
     expect(tornOutId).toBeGreaterThan(0);

@@ -9,6 +9,7 @@
 import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { SqliteDatabase } from '../../database';
+import { isHeadlessTestRun } from '../../headless';
 
 // Store JSON data for viewer windows (keyed by window id)
 const jsonViewerData = new Map<number, { json: unknown; noteTitle: string }>();
@@ -307,6 +308,7 @@ function handleOpenJSONViewerWindow() {
       width: 800,
       height: 600,
       title: `Note JSON - ${noteTitle}`,
+      show: !isHeadlessTestRun(),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -419,7 +421,7 @@ function handleOpenJSONViewerWindow() {
 </html>`;
 
     void jsonWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    jsonWindow.show();
+    if (!isHeadlessTestRun()) jsonWindow.show();
 
     return { success: true };
   };

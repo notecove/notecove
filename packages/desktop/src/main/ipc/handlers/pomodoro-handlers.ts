@@ -45,6 +45,7 @@ function handleGetSessions(ctx: HandlerContext) {
 function handleShowNotification() {
   return (_event: IpcMainInvokeEvent, title: string, body: string): void => {
     if (!Notification.isSupported()) return;
+    // focus-ok: an OS notification banner, not a window; it does not take focus
     new Notification({ title, body }).show();
   };
 }

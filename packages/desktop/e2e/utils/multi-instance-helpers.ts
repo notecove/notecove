@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { existsSync } from 'fs';
+import { randomBytes } from 'crypto';
 import { getFirstWindow } from '../cross-machine-sync-helpers';
 import { clearMacOSSavedState, electron, MAIN_PATH } from '../fixtures';
 import type { ElectronApplication, Page } from '../fixtures';
@@ -48,7 +49,9 @@ export async function launchDesktopInstance(
   const testId = Date.now().toString();
   const userDataDir = await mkdtemp(join(tmpdir(), `notecove-e2e-${instanceName}-${testId}-`));
 
-  const instanceId = `${instanceName}-${testId.slice(-6)}`;
+  // Date.now() alone collides when two parallel workers launch in the same millisecond, and the
+  // instance ID names a CLI socket in the shared app-support dir (EADDRINUSE -> app exits at init)
+  const instanceId = `${instanceName}-${testId.slice(-6)}-${randomBytes(3).toString('hex')}`;
 
   console.log(`[${instanceName}] Launching with user data: ${userDataDir}`);
   console.log(`[${instanceName}] Instance ID: ${instanceId}`);
@@ -60,6 +63,7 @@ export async function launchDesktopInstance(
       TEST_STORAGE_DIR: sdPath,
       INSTANCE_ID: instanceId,
       NODE_ENV: 'test',
+      E2E_HEADLESS: '1',
       E2E_SUPPRESS_STARTUP_TIPS: '1',
     },
     timeout: 90000,
@@ -272,9 +276,9 @@ export async function waitForTaskGone(
  * Trigger sync on a desktop instance
  */
 export async function triggerSync(window: Page): Promise<void> {
-  // The activity watcher should pick up changes automatically,
-  // but we can force a check by focusing the window
-  await window.bringToFront();
+  // The activity watcher picks up changes on its own and callers poll for the result. This used
+  // to call bringToFront(), which steals OS focus during e2e runs and does nothing for sync.
+  await window.evaluate(() => undefined);
 }
 
 /**
@@ -329,6 +333,7 @@ export async function restartApp(
     args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
     env: {
       ...process.env,
+      E2E_HEADLESS: '1',
       ...env,
     },
     timeout: 60000,

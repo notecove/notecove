@@ -19,6 +19,11 @@ let mockWindowInstances: any[] = [];
 let windowIdCounter = 100;
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+// NODE_ENV=test (set by Jest) is itself a headless signal, so drive the decision explicitly.
+// The helper's own env logic is covered in headless.test.ts.
+let mockHeadless = false;
+jest.mock('../../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+
 jest.mock('electron', () => {
   const mockBrowserWindow = jest.fn().mockImplementation((opts: any) => {
     const id = ++windowIdCounter;
@@ -95,6 +100,7 @@ describe('Window Handlers', () => {
   let mockParentWindow: any;
 
   beforeEach(async () => {
+    mockHeadless = false;
     resetUuidCounter();
     mockWindowInstances = [];
     windowIdCounter = 100;
@@ -291,6 +297,15 @@ describe('Window Handlers', () => {
       expect(win.opts.height).toBe(600);
       expect(win.loadURL).toHaveBeenCalled();
       expect(win.show).toHaveBeenCalled();
+    });
+
+    it('creates the window hidden in a headless test run', async () => {
+      mockHeadless = true;
+      await invokeHandler('window:openJSONViewer', createMockEvent(), { a: 1 }, 'My Note');
+
+      const win = mockWindowInstances[0];
+      expect(win.opts.show).toBe(false);
+      expect(win.show).not.toHaveBeenCalled();
     });
 
     it('positions window offset from parent', async () => {

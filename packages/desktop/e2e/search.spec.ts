@@ -204,7 +204,9 @@ test.describe('Note Search Functionality', () => {
     await searchInput.fill('xyznonexistentterm999');
 
     // Should show "no results" message
-    await expect(middlePanel.locator('text=/no results|no notes found/i')).toBeVisible({
+    // The list renders the message and an aria-live announcement says the same thing; check the
+    // visible message (the announcement is covered by the a11y specs)
+    await expect(middlePanel.getByText('No results found')).toBeVisible({
       timeout: 5000,
     });
   });
@@ -233,6 +235,7 @@ test.describe('Note Search Functionality', () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
         E2E_SUPPRESS_STARTUP_TIPS: '1',
       },
       timeout: 60000,

@@ -58,6 +58,7 @@ import type { Database } from '@notecove/shared';
 import type { SqliteDatabase } from './database';
 import { WindowStateManager } from './window-state-manager';
 import * as fs from 'fs/promises';
+import { isHeadlessTestRun } from './headless';
 
 export interface CreateWindowOptions {
   noteId?: string;
@@ -141,7 +142,7 @@ export function createWindow(
 } {
   // If requesting sync status window and one already exists, just focus it
   if (options?.syncStatus && context.syncStatusWindow && !context.syncStatusWindow.isDestroyed()) {
-    context.syncStatusWindow.focus();
+    if (!isHeadlessTestRun()) context.syncStatusWindow.focus();
     return {
       window: context.syncStatusWindow,
       windowId: undefined,
@@ -396,6 +397,7 @@ export function createWindow(
       if (options?.isFullScreen || options?.presentation) {
         newWindow.setFullScreen(true);
       }
+      // focus-ok: inside the !isHeadless check above
       newWindow.show();
     }
   });

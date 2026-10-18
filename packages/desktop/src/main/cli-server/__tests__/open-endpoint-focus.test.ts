@@ -14,6 +14,12 @@ jest.mock('electron', () => ({
   app: { getVersion: () => '0.3.0', focus: mockAppFocus },
 }));
 
+// Jest runs with NODE_ENV=test (the CLI server's test auth needs it), and the real helper treats
+// that as headless. Drive the headless decision explicitly; the helper itself is covered in
+// headless.test.ts.
+let mockHeadless = false;
+jest.mock('../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
@@ -78,6 +84,7 @@ describe('POST /cli/open — raises the window', () => {
   beforeEach(async () => {
     savedE2EHeadless = process.env['E2E_HEADLESS'];
     delete process.env['E2E_HEADLESS'];
+    mockHeadless = false;
     server = await createCLIServer({ socketPath: testSocketPath(`open-focus-${Date.now()}`) });
     await server.ready();
   });
@@ -126,8 +133,8 @@ describe('POST /cli/open — raises the window', () => {
       expect(win.focus).not.toHaveBeenCalled();
     });
 
-    it('does NOT steal focus or focus the window under E2E_HEADLESS=1', async () => {
-      process.env['E2E_HEADLESS'] = '1';
+    it('does NOT steal focus or focus the window in a headless test run', async () => {
+      mockHeadless = true;
       const win = makeMockWindow();
       setCLIServerContext(buildContext(branch, jest.fn().mockReturnValue(win)));
 

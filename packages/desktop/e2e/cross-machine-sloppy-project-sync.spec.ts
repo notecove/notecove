@@ -117,6 +117,7 @@ test.describe('cross-machine sloppy sync - projects', () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
         E2E_SUPPRESS_STARTUP_TIPS: '1',
         TEST_STORAGE_DIR: sd1,
         INSTANCE_ID: instanceId('sloppyproj-01'),
@@ -135,6 +136,7 @@ test.describe('cross-machine sloppy sync - projects', () => {
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
         E2E_SUPPRESS_STARTUP_TIPS: '1',
         TEST_STORAGE_DIR: sd2,
         INSTANCE_ID: instanceId('sloppyproj-02'),

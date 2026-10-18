@@ -5,6 +5,11 @@
  */
 
 import { BrowserWindow } from 'electron';
+
+// NODE_ENV=test (set by Jest) is itself a headless signal, so drive the decision explicitly.
+// The helper's own env logic is covered in headless.test.ts.
+let mockHeadless = false;
+jest.mock('../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
 import { ProjectWindowManager } from '../project-window-manager';
 import type { Database } from '@notecove/shared';
 import { AppStateKey } from '@notecove/shared';
@@ -70,7 +75,16 @@ describe('ProjectWindowManager', () => {
       expect(manager.getProjectWindow(projectId)).toBe(mockWindow1);
     });
 
+    it('does not focus the existing window in a headless test run', () => {
+      mockHeadless = true;
+      const mockWindow = new BrowserWindow();
+      manager.openProjectWindow('test-project-1', mockWindow);
+      manager.openProjectWindow('test-project-1', mockWindow);
+      expect(mockWindow.focus).not.toHaveBeenCalled();
+    });
+
     it('should focus existing window instead of creating duplicate', () => {
+      mockHeadless = false;
       const mockWindow = new BrowserWindow();
       const projectId = 'test-project-1';
 

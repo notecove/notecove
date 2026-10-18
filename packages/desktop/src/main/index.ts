@@ -135,6 +135,11 @@ import { tryRouteFileToRunningInstance } from './open-with-router';
 import { MpcIpcHandler } from './mpc/mpc-ipc-handler';
 import { hasPendingShares, processPendingShares } from './incoming-share-handler';
 import { emitLocalEvent } from './events/emit-local-event';
+import {
+  focusWindowUnlessHeadless,
+  isHeadlessTestRun,
+  showWindowsUnlessHeadless,
+} from './headless';
 
 // Build info is injected at bundle time by electron.vite.config.ts via Vite define().
 // See tools/gen-build-info.js and src/main/env.d.ts for details.
@@ -170,7 +175,7 @@ app.on('open-file', (event, filePath) => {
   event.preventDefault();
   if (app.isReady() && BrowserWindow.getAllWindows().length > 0) {
     // App is already up — target only the most recently focused main window.
-    const isHeadless = process.env['E2E_HEADLESS'] === '1';
+    const isHeadless = isHeadlessTestRun();
     if (!isHeadless) {
       app.focus({ steal: true });
     }
@@ -465,12 +470,13 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
   }
 
   // Show the window after renderer acknowledges configuration
-  const isHeadless = process.env['E2E_HEADLESS'] === '1';
+  const isHeadless = isHeadlessTestRun();
   if (!isHeadless) {
     if (options?.isMaximized) win.maximize();
     if (options?.isFullScreen || options?.presentation) win.setFullScreen(true);
     // Wait for renderer to process window:configure before showing
     const showWindow = (): void => {
+      // focus-ok: only reached inside the !isHeadless block above
       if (!win.isDestroyed()) win.show();
     };
     const fallbackTimer = setTimeout(showWindow, 500);
@@ -756,7 +762,7 @@ void app.whenReady().then(async () => {
     setupProtocolHandlers(isPathWithinSD);
 
     // Hide dock icon in headless/test mode to prevent visual artifacts during E2E tests
-    if (process.env['E2E_HEADLESS'] === '1' || process.env['NODE_ENV'] === 'test') {
+    if (isHeadlessTestRun()) {
       app.dock?.hide();
     }
 
@@ -1969,11 +1975,7 @@ void app.whenReady().then(async () => {
     // Listen for renderer ready signal
     ipcMain.once('app:rendererReady', () => {
       // Show all pending windows (were delayed for splash coordination)
-      for (const win of pendingShowWindows) {
-        if (!win.isDestroyed()) {
-          win.show();
-        }
-      }
+      showWindowsUnlessHeadless(pendingShowWindows);
       pendingShowWindows.length = 0; // Clear the array
       // Clear splash active flag
       splashActive = false;
@@ -2074,11 +2076,7 @@ void app.whenReady().then(async () => {
         // If we timed out, the ipcMain.once('app:rendererReady') handler never ran.
         // Show all pending windows ourselves so they aren't stuck hidden forever.
         if (timedOut) {
-          for (const win of pendingShowWindows) {
-            if (!win.isDestroyed()) {
-              win.show();
-            }
-          }
+          showWindowsUnlessHeadless(pendingShowWindows);
           pendingShowWindows.length = 0;
           splashActive = false;
         }
@@ -2227,7 +2225,7 @@ void app.whenReady().then(async () => {
         const noteIds = await processPendingShares(db, crdt);
         const lastNoteId = noteIds[noteIds.length - 1];
         if (lastNoteId && mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.focus();
+          focusWindowUnlessHeadless(mainWindow);
           // Emit note.opened so the renderer navigates to the new note
           const eventBus = ipcHandlers?.getContext()?.eventBus;
           if (eventBus) {

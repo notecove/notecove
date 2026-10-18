@@ -59,6 +59,7 @@ async function launchAppWithParanoidProfile(): Promise<void> {
     env: {
       ...process.env,
       NODE_ENV: 'test', // Use test mode to skip picker and go directly to main app
+      E2E_HEADLESS: '1',
       E2E_FAST_SHUTDOWN: '1',
       E2E_SUPPRESS_STARTUP_TIPS: '1',
     },

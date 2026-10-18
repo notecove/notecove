@@ -8,6 +8,7 @@
 
 import type { BrowserWindow } from 'electron';
 import type { CreateWindowOptions } from './window-manager';
+import { isHeadlessTestRun } from './headless';
 
 export type WindowKind = 'main' | 'note' | 'project' | 'attachments';
 
@@ -128,8 +129,11 @@ export function getLastRaisedWindowIdForTest(): number | undefined {
 export function raiseWindow(win: BrowserWindow): boolean {
   if (win.isDestroyed()) return false;
   if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
+  // Recorded either way so e2e can assert a raise was requested; the real raise would steal OS focus
+  if (!isHeadlessTestRun()) {
+    win.show();
+    win.focus();
+  }
   lastRaisedWindowId = win.id;
   if (process.env['NODE_ENV'] === 'test') {
     (globalThis as { __notecoveLastRaisedWindowId?: number }).__notecoveLastRaisedWindowId = win.id;

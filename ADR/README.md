@@ -179,6 +179,7 @@ When creating a new ADR:
 ## History
 
 - 2026-10-17: `security/encryption-at-rest.md` gained an iOS section (SDFileGateway, key registry path normalisation, Keychain key storage, locking, plaintext hand-off) and the SD_VERSION 2 paragraph no longer says iOS refuses; `testing/ios-testing.md` gained a manual encrypted-SD device checklist
+- 2026-10-17: `testing/e2e-playwright.md` gained a headless / no-focus-steal section (`isHeadlessTestRun()`, focus-guard scan test, direct-launch rule, regression probe)
 - 2026-10-15: `testing/accessibility.md` gained an iOS section (audit matrix, AccessibleColors, rules, manual checklist, limitations)
 - 2026-10-12: Added `testing/accessibility.md` (WCAG 2.2 AA: axe/keyboard/screen-reader/zoom e2e, VoiceOver script, rules for new UI, known limitations)
 - 2026-09-26: Added `integration/cli-json-output-conventions.md` (`--json-format` docs must change with the response shape; expensive/internal fields opt-in via `--fields`, never default or faked)

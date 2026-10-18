@@ -20,6 +20,7 @@ import type { HandlerContext } from './types';
 import type { SqliteDatabase } from '../../database/database';
 import { getThumbnailGenerator } from './image-handlers';
 import { indexImageAttachments } from '../../services/image-attachment-indexer';
+import { isHeadlessTestRun } from '../../headless';
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
@@ -139,7 +140,7 @@ function handleOpenOwner(ctx: HandlerContext) {
     }
 
     // Skip under E2E so tests don't steal focus from the developer's desktop
-    if (process.env['E2E_HEADLESS'] !== '1') {
+    if (!isHeadlessTestRun()) {
       app.focus({ steal: true });
       if (!win.isDestroyed()) win.focus();
     }

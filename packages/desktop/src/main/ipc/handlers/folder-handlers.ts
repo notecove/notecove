@@ -10,6 +10,7 @@ import type { FolderData, NoteCache } from '@notecove/shared';
 import { generateBase32Id } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import { emitLocalEvent } from '../../events/emit-local-event';
+import { isHeadlessTestRun } from '../../headless';
 
 /**
  * Register all folder-related IPC handlers
@@ -475,8 +476,10 @@ function handleEmitFolderSelected(ctx: HandlerContext) {
 
     if (target) {
       if (!target.isDestroyed()) {
-        target.show();
-        target.focus();
+        if (!isHeadlessTestRun()) {
+          target.show();
+          target.focus();
+        }
         target.webContents.send('folder:selected', folderId);
       }
     } else {

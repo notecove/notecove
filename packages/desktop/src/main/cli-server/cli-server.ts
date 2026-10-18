@@ -119,6 +119,7 @@ import { TrustedPeersRepository } from '../database/trusted-peers-repository.js'
 import { TimelineBuilder as MomentumTimelineBuilder } from '../temporal/timeline-builder.js';
 import { WingDetector } from '../temporal/wing-detector.js';
 import { liveDocMissesDiskState } from './live-doc-freshness.js';
+import { isHeadlessTestRun } from '../headless';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -576,11 +577,11 @@ function extractContentFromDoc(
 /**
  * Bring NoteCove to the foreground after a CLI-triggered window open.
  * `win.show()` alone does not raise the app above other apps when triggered from a
- * background context (the CLI socket). Skipped under E2E_HEADLESS to avoid stealing
+ * background context (the CLI socket). Skipped under headless test runs to avoid stealing
  * OS focus during playwright runs (same guard as /instance/open-file).
  */
 function raiseWindow(win?: BrowserWindow | null): void {
-  if (process.env['E2E_HEADLESS'] === '1') return;
+  if (isHeadlessTestRun()) return;
   app.focus({ steal: true });
   if (win && !win.isDestroyed()) {
     win.focus();
@@ -8248,7 +8249,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
     // Bring the app to the foreground and target only the most recently focused main window.
     // Skip focus/show in headless test mode to prevent stealing OS focus during e2e runs.
-    const isHeadless = process.env['E2E_HEADLESS'] === '1';
+    const isHeadless = isHeadlessTestRun();
     if (!isHeadless) {
       app.focus({ steal: true });
     }

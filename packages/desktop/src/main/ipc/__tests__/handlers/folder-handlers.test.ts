@@ -17,6 +17,11 @@ import {
 
 // Mock electron with handler registry
 /* eslint-disable @typescript-eslint/no-require-imports */
+// NODE_ENV=test (set by Jest) is itself a headless signal, so drive the decision explicitly.
+// The helper's own env logic is covered in headless.test.ts.
+let mockHeadless = false;
+jest.mock('../../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+
 jest.mock('electron', () => ({
   ipcMain: require('./test-utils').createMockIpcMain(),
   BrowserWindow: {
@@ -109,6 +114,7 @@ describe('Folder Handlers', () => {
   let mocks: AllMocks;
 
   beforeEach(async () => {
+    mockHeadless = false;
     resetUuidCounter();
 
     // Clear the mock filesystem
@@ -1333,6 +1339,30 @@ describe('Folder Handlers', () => {
       expect(mainWindow.show).toHaveBeenCalled();
       expect(mainWindow.focus).toHaveBeenCalled();
       expect(callingWindow.webContents.send).not.toHaveBeenCalledWith('folder:selected', folderId);
+    });
+
+    it('does not show or focus the target window in a headless test run', async () => {
+      mockHeadless = true;
+      mocks.database.getFolder.mockResolvedValue(mockFolder);
+      const callingWindow = makeWindow();
+      const mainWindow = makeWindow();
+      const mockEvent = { sender: callingWindow.webContents } as any;
+      const { BrowserWindow } = await import('electron');
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(callingWindow);
+      const mockGetTarget = jest.fn().mockReturnValue(mainWindow);
+
+      handlers.destroy();
+      clearHandlerRegistry();
+      const realMocks = castMocksToReal(mocks);
+      handlers = new IPCHandlers(
+        buildHandlerDeps(realMocks, { getTargetMainWindowForFolderNav: mockGetTarget })
+      );
+
+      await invokeHandler('folder:emitSelected', mockEvent, folderId);
+
+      expect(mainWindow.webContents.send).toHaveBeenCalledWith('folder:selected', folderId);
+      expect(mainWindow.show).not.toHaveBeenCalled();
+      expect(mainWindow.focus).not.toHaveBeenCalled();
     });
 
     it('should create a new main window with folderId when no main window exists', async () => {

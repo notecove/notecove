@@ -77,6 +77,12 @@ beforeEach(() => {
   } as unknown as HandlerContext;
   (indexImageAttachments as jest.Mock).mockReset().mockResolvedValue(0);
   delete process.env['E2E_HEADLESS'];
+  // Jest sets NODE_ENV=test, which is itself a headless signal
+  process.env['NODE_ENV'] = 'development';
+});
+
+afterAll(() => {
+  process.env['NODE_ENV'] = 'test';
 });
 
 describe('attachmentBrowser registration', () => {
@@ -286,6 +292,17 @@ describe('attachmentBrowser:openOwner handler', () => {
     const result = await getOpenOwnerHandler()(null, 'task-1');
 
     expect(result.success).toBe(false);
+  });
+
+  it('does not steal focus under NODE_ENV=test alone', async () => {
+    process.env['NODE_ENV'] = 'test';
+    mockGetTask.mockResolvedValue({ noteId: 'task-1' });
+
+    await getOpenOwnerHandler()(null, 'task-1');
+
+    expect(mockCreateWindow).toHaveBeenCalled();
+    expect(app.focus).not.toHaveBeenCalled();
+    expect(mockWindow.focus).not.toHaveBeenCalled();
   });
 
   it('does not steal focus under E2E_HEADLESS', async () => {

@@ -210,6 +210,18 @@ pnpm --filter @notecove/desktop test:e2e --headed
 pnpm --filter @notecove/desktop test:e2e --debug folders.spec.ts
 ```
 
+## Headless: e2e must not steal OS focus (GH #56)
+
+A test run must never pull window focus away from whatever the developer is doing.
+
+- **Main process:** anything that shows or focuses a window (`win.show()`, `win.focus()`, `app.focus({ steal: true })`) is skipped when `isHeadlessTestRun()` (`src/main/headless.ts`) is true: `E2E_HEADLESS=1` or `NODE_ENV=test`. Never read those two variables directly for this; call the helper.
+- **Enforcement:** `src/main/__tests__/no-unguarded-focus.test.ts` fails on a raw focus call without a guard within 3 lines. If a call is safe for another reason, mark it `// focus-ok: <reason>`.
+- **Direct launches:** a spec that calls `electron.launch` itself must set `E2E_HEADLESS: '1'`; `e2e-launches-headless.test.ts` enforces it. Prefer the fixtures, which already do.
+- **Raising:** `raiseWindow` still records the window id (`__notecoveLastRaisedWindowId`) but does not raise it, so assert on the recorded id rather than OS focus. Under Playwright the app is not frontmost, so focus state cannot be asserted anyway.
+- **No `page.bringToFront()`:** it activates the window on macOS.
+- **Regression probe:** `e2e/no-focus-steal.spec.ts` spies on `show`/`focus`/`app.focus` and drives the window-opening paths. Add a path there when you add a new way to open a window.
+- **Unit tests:** Jest runs with `NODE_ENV=test`, so the helper is true under Jest. Tests that need real raises mock `../headless` (see `window-list.test.ts`).
+
 ## Best Practices
 
 1. **Always use shared fixtures** — Import `test` and `expect` from `./fixtures`, never from `@playwright/test`

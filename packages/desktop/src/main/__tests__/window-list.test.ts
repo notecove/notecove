@@ -4,6 +4,11 @@
  */
 
 import type { BrowserWindow } from 'electron';
+
+// NODE_ENV=test (set by Jest) is itself a headless signal, so drive the decision explicitly.
+// The helper's own env logic is covered in headless.test.ts.
+let mockHeadless = false;
+jest.mock('../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
 import {
   classifyWindow,
   registerWindow,
@@ -126,6 +131,19 @@ describe('listWindows', () => {
 });
 
 describe('raiseWindow', () => {
+  beforeEach(() => {
+    mockHeadless = false;
+  });
+
+  it('records the raise but does not show or focus the window in a headless test run', () => {
+    mockHeadless = true;
+    const w = fakeWindow(33, 'NoteCove - D');
+    expect(raiseWindow(asBw(w))).toBe(true);
+    expect(w.show).not.toHaveBeenCalled();
+    expect(w.focus).not.toHaveBeenCalled();
+    expect(getLastRaisedWindowIdForTest()).toBe(33);
+  });
+
   it('shows and focuses a window', () => {
     const w = fakeWindow(30, 'NoteCove - A');
     expect(raiseWindow(asBw(w))).toBe(true);

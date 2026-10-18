@@ -50,6 +50,8 @@ jest.mock('../legal-config', () => ({ getLegalUrls: jest.fn(() => ({})) }));
 jest.mock('../safe-broadcast', () => ({ safeBroadcast: jest.fn() }));
 jest.mock('../auto-update-service', () => ({}));
 jest.mock('../tabs/tab-switcher', () => ({ switchToTabPosition: jest.fn() }));
+// NODE_ENV=test (set by Jest) is itself a headless signal; the Window menu tests need real raises.
+jest.mock('../headless', () => ({ isHeadlessTestRun: () => false }));
 
 import { Menu } from 'electron';
 import { createMenu } from '../menu';

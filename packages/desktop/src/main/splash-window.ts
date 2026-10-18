@@ -75,6 +75,7 @@ export class SplashWindow {
     // Show after threshold if not yet closed
     this.showTimer = setTimeout(() => {
       if (!this.closed && this.window && !this.window.isDestroyed()) {
+        // focus-ok: create() is a no-op in testMode, so this timer never exists in test runs
         this.window.show();
         // Re-assert alwaysOnTop on Linux after showing (some WMs reset it)
         if (process.platform === 'linux') {

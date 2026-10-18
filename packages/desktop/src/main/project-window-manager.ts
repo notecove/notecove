@@ -14,6 +14,7 @@ import {
   serializeProjectWindowStates,
   deserializeProjectWindowStates,
 } from '@notecove/shared';
+import { isHeadlessTestRun } from './headless';
 
 /**
  * Manages project windows lifecycle and state.
@@ -42,7 +43,7 @@ export class ProjectWindowManager {
     if (existingWindow) {
       // Focus existing window instead of creating duplicate
       if (!existingWindow.isDestroyed()) {
-        existingWindow.focus();
+        if (!isHeadlessTestRun()) existingWindow.focus();
         console.log(`[ProjectWindow] Focused existing window for project ${projectId}`);
       } else {
         // Window was destroyed but not cleaned up - replace it
