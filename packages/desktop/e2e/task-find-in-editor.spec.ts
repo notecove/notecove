@@ -169,7 +169,7 @@ test.describe('Find in Task Description - Main Window', () => {
 
     // Type some text into the task description editor
     const rightPanel = page.locator('#right-panel');
-    const editor = rightPanel.locator('.ProseMirror');
+    const editor = rightPanel.locator('.ProseMirror:not([aria-label="Add a comment"])');
     await editor.click();
     await page.keyboard.type('The quick brown fox jumps over the lazy dog');
 
@@ -227,7 +227,9 @@ test.describe('Find in Task Description - Project Window', () => {
     await taskInWindow.click();
 
     // Verify task detail panel is showing (has a ProseMirror editor)
-    await expect(projectWindow.locator('.ProseMirror')).toBeVisible({ timeout: 5000 });
+    await expect(
+      projectWindow.locator('.ProseMirror:not([aria-label="Add a comment"])')
+    ).toBeVisible({ timeout: 5000 });
 
     // Press Cmd+F in the project window
     await projectWindow.keyboard.press('Meta+f');

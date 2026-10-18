@@ -81,16 +81,12 @@ function getProjectListItem(page: Page, name: string) {
 
 /**
  * Click the three-dot MoreVert menu button on a project list item.
- * The MoreVert icon button is the last button within the list item.
+ * The button is a sibling of the row button (nested interactive controls are not accessible),
+ * labelled "Options for <name>".
  */
 async function clickProjectMenuButton(page: Page, name: string): Promise<void> {
-  const item = getProjectListItem(page, name);
-  await expect(item).toBeVisible({ timeout: 5000 });
-  // The MoreVert IconButton is the last button within the list item
-  // Use force:true in case the button is partially hidden behind scroll
-  const buttons = item.locator('button');
-  const count = await buttons.count();
-  await buttons.nth(count - 1).click({ force: true });
+  await expect(getProjectListItem(page, name)).toBeVisible({ timeout: 5000 });
+  await page.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
   await waitForContextMenu(page);
 }
 

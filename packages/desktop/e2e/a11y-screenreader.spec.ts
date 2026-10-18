@@ -184,7 +184,9 @@ test.describe('Screen reader semantics: kanban and comments', () => {
     const moved = doing.getByRole('button', { name: /Keyboard card/ });
     await expect(moved).toBeVisible();
     await expect(moved).toBeFocused();
-    await expect(board.getByRole('status')).toContainText('Moved Keyboard card to Doing');
+    await expect(
+      board.getByRole('status').filter({ hasText: 'Moved Keyboard card to Doing' })
+    ).toBeVisible();
   });
 
   test('comment box is named and the panel heading is an h2', async ({ page }) => {

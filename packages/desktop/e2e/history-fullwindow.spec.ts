@@ -548,7 +548,7 @@ test.describe('Task History', () => {
     await window.locator('text=Task With History').first().click();
 
     // Type in the task editor to generate some CRDT history
-    const editor = window.locator('#right-panel .ProseMirror');
+    const editor = window.locator('#right-panel .ProseMirror:not([aria-label="Add a comment"])');
     await editor.click();
     await window.keyboard.type('First version of task description');
     await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
@@ -620,7 +620,7 @@ test.describe('Task History', () => {
     await window.locator('text=Task No Dup Button').first().click();
 
     // Type to generate history
-    const editor = window.locator('#right-panel .ProseMirror');
+    const editor = window.locator('#right-panel .ProseMirror:not([aria-label="Add a comment"])');
     await editor.click();
     await window.keyboard.type('Task description content');
     await window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + CRDT_SYNC_BARRIER);
@@ -688,7 +688,9 @@ test.describe('Task History', () => {
     // TipTapEditor starts with isLoading=true (contenteditable="false") and only
     // becomes contenteditable="true" after the CRDT document has been loaded from
     // the main process. Typing before this completes would be silently dropped.
-    const editor = window.locator('#right-panel .ProseMirror[contenteditable="true"]');
+    const editor = window.locator(
+      '#right-panel .ProseMirror[contenteditable="true"]:not([aria-label="Add a comment"])'
+    );
     await expect(editor).toBeVisible({ timeout: 15000 });
 
     // Phase 1: type initial content

@@ -311,6 +311,8 @@ test.describe('cross-machine sync - move conflict', () => {
     const badgeAVerify1 = folderAVerify1.locator('.MuiChip-root').filter({ hasText: '1' });
     const badgeBVerify1 = folderBVerify1.locator('.MuiChip-root').filter({ hasText: '1' });
 
+    // Folder counts load asynchronously after relaunch; wait for one to show before sampling
+    await expect(badgeAVerify1.or(badgeBVerify1).first()).toBeVisible({ timeout: 10000 });
     const noteInA1 = await badgeAVerify1.isVisible().catch(() => false);
     const noteInB1 = await badgeBVerify1.isVisible().catch(() => false);
 
@@ -329,6 +331,8 @@ test.describe('cross-machine sync - move conflict', () => {
     const badgeAVerify2 = folderAVerify2.locator('.MuiChip-root').filter({ hasText: '1' });
     const badgeBVerify2 = folderBVerify2.locator('.MuiChip-root').filter({ hasText: '1' });
 
+    // Folder counts load asynchronously after relaunch; wait for one to show before sampling
+    await expect(badgeAVerify2.or(badgeBVerify2).first()).toBeVisible({ timeout: 10000 });
     const noteInA2 = await badgeAVerify2.isVisible().catch(() => false);
     const noteInB2 = await badgeBVerify2.isVisible().catch(() => false);
 

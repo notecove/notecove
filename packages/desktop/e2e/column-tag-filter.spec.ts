@@ -129,7 +129,9 @@ test.describe('Custom column tag filter', () => {
 
     // Give one task a hashtag by typing it into the task editor
     await projectWindow.locator(`[data-testid="task-card-${tagged.id}"]`).click();
-    const editor = projectWindow.locator('[data-testid="task-detail-panel"] .ProseMirror');
+    const editor = projectWindow.locator(
+      '[data-testid="task-detail-panel"] .ProseMirror:not([aria-label="Add a comment"])'
+    );
     await expect(editor).toBeVisible({ timeout: 10000 });
     await editor.click();
     await projectWindow.keyboard.type('Needs attention #urgent ');

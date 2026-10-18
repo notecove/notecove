@@ -1167,8 +1167,30 @@ export function createDeletionSyncCallbacks(
           return false;
         }
 
+        // Cross-SD move: the source tombstone is not a user deletion. Keep the row
+        // soft-deleted with a "[Moved]" title (mirrors the note branch above).
+        const movedSd = await database.getStorageDir(sdId);
+        if (movedSd && existsSync(join(movedSd.path, 'moved', 'tasks', itemId))) {
+          const movedTitle = existingNote.title.startsWith('[Moved] ')
+            ? existingNote.title
+            : `[Moved] ${existingNote.title}`;
+          await database.upsertNote({
+            ...existingNote,
+            deleted: true,
+            title: movedTitle,
+            modified: Date.now(),
+          });
+          if (crdtManager.getNoteDoc(itemId)) {
+            await crdtManager.unloadNote(itemId);
+          }
+          console.log(
+            `[DeletionSync] Task ${itemId} was moved cross-SD; soft-deleted as "${movedTitle}"`
+          );
+          return true;
+        }
+
         // Remove SD files using sharded path
-        const sd = await database.getStorageDir(sdId);
+        const sd = movedSd;
         if (sd) {
           const shardedRelPath = getShardedPath('tasks', itemId);
           const taskDir = join(sd.path, shardedRelPath);

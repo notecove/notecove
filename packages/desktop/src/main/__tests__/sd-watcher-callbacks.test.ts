@@ -1179,6 +1179,47 @@ describe('createDeletionSyncCallbacks', () => {
       );
     });
   });
+
+  describe('processRemoteDeletion - task', () => {
+    const mockExistsSync = existsSync as jest.Mock;
+    const mockSafeBroadcast = safeBroadcast as jest.Mock;
+
+    const existingTask = {
+      id: 'task-abc',
+      title: 'Valuable Task',
+      sdId: 'test-sd',
+      deleted: false,
+      folderId: null,
+      created: 1000,
+      modified: 2000,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+    };
+
+    beforeEach(() => {
+      mockExistsSync.mockReturnValue(false);
+      mockSafeBroadcast.mockClear();
+    });
+
+    it('should soft-delete task with [Moved] title when cross-SD mapping file exists', async () => {
+      const { context, database } = createMockContext();
+      database.getNote.mockResolvedValue(existingTask);
+      database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: '/tmp/test-sd' });
+      database.upsertNote = jest.fn().mockResolvedValue(undefined);
+      mockExistsSync.mockReturnValue(true);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('task', 'task-abc');
+
+      expect(result).toBe(true);
+      expect(database.deleteNote).not.toHaveBeenCalled();
+      expect(database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'task-abc', deleted: true, title: '[Moved] Valuable Task' })
+      );
+      expect(mockSafeBroadcast).not.toHaveBeenCalledWith('task:permanentDeleted', 'task-abc');
+    });
+  });
 });
 
 describe('createActivitySyncCallbacks - source: sync events', () => {

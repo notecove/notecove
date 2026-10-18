@@ -188,7 +188,9 @@ test.describe('In-Note Search - Search Results', () => {
     await searchInput.fill('nonexistent');
 
     // Should show "No matches"
-    await expect(page.locator('text=/no matches/i')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('status').filter({ hasText: /no matches/i })).toBeVisible({
+      timeout: 5000,
+    });
   });
 
   test('should navigate to next match with Enter key', async ({ page }) => {

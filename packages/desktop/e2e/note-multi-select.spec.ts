@@ -307,7 +307,7 @@ test.describe('Multi-Select Functionality', () => {
     // Navigate back to "All Notes" to ensure notes are created there, not in the new folder
     await allNotesFolder.click();
     // Verify we're on All Notes by checking the notes panel header (now shows "Items" since tasks and notes are combined)
-    await expect(page.locator('h6:has-text("Items")')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('h2:has-text("Items")')).toBeVisible({ timeout: 5000 });
 
     // Create three test notes
     const createButton = page.locator('button[title="Create note"]');

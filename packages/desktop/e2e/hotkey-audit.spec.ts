@@ -373,8 +373,9 @@ test.describe('Hotkey Audit: Editor Shortcuts (TipTap)', () => {
   test('Cmd+. (Toggle Collapse) should toggle heading collapse', async ({ page }) => {
     const editor = page.locator('.ProseMirror');
 
-    // Create a heading
-    await page.keyboard.press('Meta+End');
+    // Create a heading. Meta+ArrowDown moves the caret to the document end (Meta+End only
+    // scrolls on macOS), so Alt+Meta+2 never toggles an existing heading off.
+    await page.keyboard.press('Meta+ArrowDown');
     await page.waitForTimeout(KEYBOARD_SETTLE);
     await page.keyboard.press('Enter');
     await page.keyboard.press('Alt+Meta+2');

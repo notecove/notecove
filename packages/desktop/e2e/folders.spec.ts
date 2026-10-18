@@ -361,7 +361,7 @@ test.describe('Folder Drag & Drop UI', () => {
 
   test('should display folders with proper hierarchy', async ({ page }) => {
     // Wait for folder panel header (use exact text match to avoid matching "Smart Folders")
-    await page.waitForSelector('#left-panel h6:text-is("Folders")', { timeout: 10000 });
+    await page.waitForSelector('#left-panel h2:text-is("Folders")', { timeout: 10000 });
 
     // Explicitly ensure the first SD node is expanded
     const firstSDNode = page.locator('[data-testid^="folder-tree-node-sd:"]').first();
@@ -372,7 +372,7 @@ test.describe('Folder Drag & Drop UI', () => {
     await expect(page.locator('text=Recently Deleted').first()).toBeVisible();
 
     // Verify folder panel header is visible (exact match to avoid matching "Smart Folders")
-    const folderPanelHeader = page.locator('#left-panel h6:text-is("Folders")');
+    const folderPanelHeader = page.locator('#left-panel h2:text-is("Folders")');
     await expect(folderPanelHeader).toBeVisible();
   });
 });
