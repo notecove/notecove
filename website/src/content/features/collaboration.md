@@ -13,9 +13,20 @@ Add comments to any text selection in your notes:
 
 1. **Select text** you want to comment on
 2. **Click the comment icon** in the toolbar or use `Cmd+Shift+M` / `Ctrl+Shift+M`
-3. **Type your comment** and press Enter to post
+3. **Type your comment** and press `Cmd+Enter` / `Ctrl+Enter` to post
 
 The selected text is highlighted and linked to your comment thread.
+
+### Rich-Text Comments
+
+Comments on notes and tasks support rich text, on desktop and iOS:
+
+- **Formatting**: bold, italic, underline, strikethrough, inline code, links, bulleted, numbered and task lists, and block quotes
+- **Images**: add an image to a comment. It is stored with the note or task it belongs to
+- **Autocomplete**: type `@` to mention someone, `:` for an emoji, `[[` to link a note and `[[T:` to link a task
+- **Safe links**: only `http`, `https`, `mailto` and NoteCove links are kept; any other link type is removed
+
+Comments written before this feature, and plain-text comments from older versions, still display normally.
 
 ### Comment Threads
 
@@ -110,7 +121,8 @@ AI agents can read and reply to comment threads on notes using the NoteCove CLI 
 | ---------------- | ------------- | -------------- |
 | Add comment      | `Cmd+Shift+M` | `Ctrl+Shift+M` |
 | Navigate threads | Arrow keys    | Arrow keys     |
-| Post comment     | `Enter`       | `Enter`        |
+| Post comment     | `Cmd+Enter`   | `Ctrl+Enter`   |
+| New line         | `Shift+Enter` | `Shift+Enter`  |
 | Cancel           | `Escape`      | `Escape`       |
 
 ## CRDT-Powered Comments

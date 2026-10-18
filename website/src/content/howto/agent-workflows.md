@@ -67,6 +67,6 @@ Have the agent help you plan the week:
 ## Tips for effective agent workflows
 
 - **Scope access appropriately**: grant the agent access to specific projects and folders rather than everything
-- **Use comments for conversation**: comments keep discussion attached to context, making it easy to review later
+- **Use comments for conversation**: comments keep discussion attached to context, making it easy to review later. Agents can use markdown in comments (lists, links, code) and it renders as rich text
 - **Create dedicated folders**: use a folder like "Agent Notes" to keep agent-generated content organized
 - **Check the agent's work**: review comments and task changes in NoteCove's UI — the agent's actions appear the same as any other user's

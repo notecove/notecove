@@ -65,6 +65,8 @@ notecove note edit <note-id> --append-file <path> --format markdown
 notecove note comments list <note-id>
 notecove note comments add <note-id> "content" --user <name>
 notecove note comments reply <note-id> <thread-id> "content" --user <name>
+notecove note comments add <note-id> --format prosemirror "<ProseMirror JSON>"
+notecove note comments list <note-id> --fields contentJson
 
 # Open in desktop app
 notecove open <note-id>
@@ -114,6 +116,8 @@ notecove task delete PROJ-42 --project PROJ --force
 notecove task comments list PROJ-42 --project PROJ
 notecove task comments add PROJ-42 "content" --project PROJ
 notecove task comments reply PROJ-42 <thread-id> "content" --project PROJ
+notecove task comments add PROJ-42 --format prosemirror "<ProseMirror JSON>" --project PROJ
+notecove task comments list PROJ-42 --fields contentJson --project PROJ
 ```
 
 ## Search

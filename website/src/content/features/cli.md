@@ -244,6 +244,8 @@ notecove task comments add PROJ-42 "Looks good to me"
 notecove task comments reply PROJ-42 <thread-id> "Thanks!"
 ```
 
+Comment text is markdown by default (`**bold**`, lists, links), so agents can post formatted comments. Pass `--format prosemirror` to `add` or `reply` to send a ProseMirror document as JSON instead. `comments list` always returns `content` as markdown; add `--fields contentJson` to also get the ProseMirror document (`null` for older plain-text comments).
+
 ### Advanced Search
 
 **Full-text search across notes and tasks**:
