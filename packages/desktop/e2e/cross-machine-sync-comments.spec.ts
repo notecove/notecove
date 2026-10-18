@@ -71,6 +71,16 @@ test.describe('cross-machine sync - comments', () => {
   });
 
   /**
+   * Reloading the renderer right after launch can crash it inside Electron/V8
+   * (EXC_BREAKPOINT in v8::internal::ThreadIsolation::LookupJitPageLocked,
+   * "page.reload: Page crashed"), seen with Electron 44.4.3 on macOS 26. No app-level
+   * readiness signal (editor ready, notes list loaded, sync barrier) avoids it; only
+   * elapsed time since launch does (500ms: 1 of 7 crashed, 1500ms: none). Settle before
+   * the profile-pickup reload.
+   */
+  const RELOAD_SETTLE_MS = 2000;
+
+  /**
    * Helper to launch both instances with file sync simulator
    */
   async function launchBothInstances(
@@ -114,6 +124,7 @@ test.describe('cross-machine sync - comments', () => {
       await window.electronAPI.appState.set('userHandle', 'user_a');
     });
     // Reload to pick up profile (TipTapEditor fetches profile on mount)
+    await window1.waitForTimeout(RELOAD_SETTLE_MS);
     await window1.reload();
     await waitForEditorReady(window1, { timeout: 30000 });
     console.log('[Comments Sync] Instance 1 profile configured');
@@ -135,6 +146,7 @@ test.describe('cross-machine sync - comments', () => {
       await window.electronAPI.appState.set('userHandle', 'user_b');
     });
     // Reload to pick up profile (TipTapEditor fetches profile on mount)
+    await window2.waitForTimeout(RELOAD_SETTLE_MS);
     await window2.reload();
     await waitForEditorReady(window2, { timeout: 30000 });
     console.log('[Comments Sync] Instance 2 profile configured');
