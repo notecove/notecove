@@ -23,7 +23,7 @@ import {
 } from '@notecove/shared';
 import { ENCRYPTION_SCOPE_NOTICE } from './encryption-scope-notice';
 
-export const MIN_PASSPHRASE_LENGTH = 8;
+const MIN_PASSPHRASE_LENGTH = 8;
 
 export interface EncryptionInput {
   passphrase: string;

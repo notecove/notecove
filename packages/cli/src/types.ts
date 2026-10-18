@@ -127,7 +127,7 @@ interface TypeConfig {
   order: number;
 }
 
-export interface ColumnResponse {
+interface ColumnResponse {
   id: string;
   name: string;
   /** state-based boards: the project state this column shows */

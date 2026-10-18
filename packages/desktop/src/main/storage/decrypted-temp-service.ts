@@ -125,12 +125,6 @@ export function getDecryptedTempService(): DecryptedTempService {
   return service;
 }
 
-/** Test hook: forget the singleton. */
-export function resetDecryptedTempServiceForTests(): void {
-  service?.dispose();
-  service = null;
-}
-
 /**
  * A path an external consumer can read: `srcPath` itself unless it lies in an encrypted SD,
  * in which case a decrypted temp copy. The service is only constructed when needed.

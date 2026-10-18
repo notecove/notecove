@@ -21,7 +21,6 @@ jest.mock('../../../../../cli/src/utils/index', () => ({
 import { mkdtemp, mkdir, readFile, rm, writeFile, access } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { Command } from 'commander';
 import type { FastifyInstance } from 'fastify';
 import { NodeCryptoProvider } from '@shared/crypto/node-crypto-provider';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
@@ -48,6 +47,9 @@ import { createChangePassphraseCommand } from '../../../../../cli/src/commands/s
 import { createUnlockModeCommand } from '../../../../../cli/src/commands/sd/unlock-mode';
 import { createChangeLocalPasswordCommand } from '../../../../../cli/src/commands/sd/change-local-password';
 import { createRemoveSlotCommand } from '../../../../../cli/src/commands/sd/remove-slot';
+
+// The CLI package's own commander (the desktop package pins a different major version)
+type Command = ReturnType<typeof createStatusCommand>;
 
 const FAST = { memoryKiB: 64, iterations: 1, parallelism: 1, length: 32 };
 const safeStorage: SafeStorageLike = {

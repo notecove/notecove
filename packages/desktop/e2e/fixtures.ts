@@ -56,21 +56,6 @@ export function clearMacOSSavedState(): void {
   }
 }
 
-/**
- * Launch Electron with macOS saved state cleared.
- * Use this helper instead of electron.launch() directly to prevent
- * the "unexpectedly quit" dialog.
- */
-export async function launchElectronClean(
-  options: Parameters<typeof electron.launch>[0]
-): Promise<ReturnType<typeof electron.launch>> {
-  // Clear saved state before launching
-  clearMacOSSavedState();
-
-  // headless-ok: passthrough, callers supply the env (and nothing calls this today)
-  return electron.launch(options);
-}
-
 /** Close an Electron app with a timeout to prevent hanging */
 async function closeAppWithTimeout(app: ElectronApplication, timeoutMs = 5000): Promise<void> {
   // app.process() accesses Playwright internals that are cleaned up when the app closes.

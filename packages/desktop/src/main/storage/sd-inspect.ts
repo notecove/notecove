@@ -19,7 +19,7 @@ export interface SdPathInfo {
 const ENCRYPTED_ATTACH_HINT =
   'This storage directory is encrypted. Add it with its passphrase or recovery key.';
 
-export class EncryptedSdAttachError extends Error {
+class EncryptedSdAttachError extends Error {
   readonly code = 'encrypted';
   constructor() {
     super(ENCRYPTED_ATTACH_HINT);

@@ -40,14 +40,14 @@ import {
 
 export const NCE1_MAGIC = new Uint8Array([0x4e, 0x43, 0x45, 0x31]); // "NCE1"
 export const NCE1_VERSION = 1;
-export const KEY_ID_BYTES = 16;
-export const SALT_BYTES = 32;
+const KEY_ID_BYTES = 16;
+const SALT_BYTES = 32;
 export const HEADER_BYTES = 4 + 1 + KEY_ID_BYTES + SALT_BYTES;
 const LENGTH_FIELD_BYTES = 4;
 export const FRAME_OVERHEAD_BYTES = LENGTH_FIELD_BYTES + AES_GCM_NONCE_BYTES + AES_GCM_TAG_BYTES;
 export const MAX_FRAME_PLAINTEXT_BYTES = 16 * 1024 * 1024;
 export const BLOB_FRAME_BYTES = 64 * 1024;
-export const FILE_KEY_INFO = 'notecove-nce1-file';
+const FILE_KEY_INFO = 'notecove-nce1-file';
 
 export class Nce1FormatError extends Error {
   constructor(message: string) {

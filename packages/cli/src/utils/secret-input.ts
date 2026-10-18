@@ -54,7 +54,7 @@ export async function resolveSecret(opts: ResolveSecretOptions): Promise<string>
 }
 
 /** Prompt on the terminal without echoing what is typed. */
-export function promptHidden(message: string): Promise<string> {
+function promptHidden(message: string): Promise<string> {
   return new Promise((resolve) => {
     const rl = readline.createInterface({
       input: process.stdin,

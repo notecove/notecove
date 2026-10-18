@@ -19,7 +19,7 @@ interface ConvertInput {
   name: string;
 }
 
-export interface EncryptInput extends ConvertInput {
+interface EncryptInput extends ConvertInput {
   passphrase: string;
   mode?: UnlockMode;
   localPassword?: string;

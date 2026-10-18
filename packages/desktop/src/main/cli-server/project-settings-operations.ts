@@ -4,7 +4,7 @@ import { DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
 import { BoardValidationError } from './board-validation';
 import { BoardNotFoundError } from './board-operations';
 
-export const SETTINGS_OPERATIONS = ['updateProject', 'setFieldVisibility'] as const;
+const SETTINGS_OPERATIONS = ['updateProject', 'setFieldVisibility'] as const;
 export type SettingsOperation = (typeof SETTINGS_OPERATIONS)[number];
 
 export function isSettingsOperation(op: string): op is SettingsOperation {

@@ -10,7 +10,7 @@
 import { commentMarkdown } from '@notecove/shared/comments';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
 
-export const COMMENT_OPTIONAL_FIELDS: readonly string[] = ['contentJson'];
+const COMMENT_OPTIONAL_FIELDS: readonly string[] = ['contentJson'];
 
 export type ResolveCommentFieldsResult =
   { ok: true; includeContentJson: boolean } | { ok: false; error: string };
@@ -33,7 +33,7 @@ export function resolveCommentFields(fieldsParam?: string): ResolveCommentFields
   return { ok: true, includeContentJson: requested.includes('contentJson') };
 }
 
-export function projectCommentReply(
+function projectCommentReply(
   reply: CommentReplyCache,
   includeContentJson: boolean
 ): Record<string, unknown> {

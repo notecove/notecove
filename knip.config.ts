@@ -86,6 +86,8 @@ const config: KnipConfig = {
         // Transitively required by @notecove/shared (markdown/frontmatter.ts imports it).
         // shared is consumed as compiled dist/, so knip can't trace the import; declared
         // as a direct desktop dep so electron-vite resolves it through pnpm.
+        // hash-wasm: same situation — imported by shared's node-crypto-provider.ts (argon2id).
+        'hash-wasm',
         'js-yaml',
         '@types/js-yaml',
         // Parked for upcoming work — see commit c8cf2ca3.

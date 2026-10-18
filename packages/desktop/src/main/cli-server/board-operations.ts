@@ -15,7 +15,7 @@ import {
 /** Thrown for an unknown board/column id (mapped to HTTP 404). */
 export class BoardNotFoundError extends Error {}
 
-export const BOARD_OPERATIONS = [
+const BOARD_OPERATIONS = [
   'addBoard',
   'updateBoard',
   'removeBoard',

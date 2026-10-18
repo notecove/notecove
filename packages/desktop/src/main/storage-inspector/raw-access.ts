@@ -9,7 +9,7 @@
 import { readFile, stat } from 'fs/promises';
 import type { SdKeyRegistry } from '@shared/crypto/sd-key-registry';
 
-export interface RawStats {
+interface RawStats {
   size: number;
   mtimeMs: number;
   isDirectory: boolean;

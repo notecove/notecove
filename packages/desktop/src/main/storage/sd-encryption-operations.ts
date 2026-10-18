@@ -8,8 +8,8 @@ import type { SlotSummary } from '@shared/crypto/sd-key-material';
 import type { SdKeyService, UnlockMode } from './sd-key-service';
 import { SdLockError, resolveEncryptedSd, type SdLockDeps } from './sd-lock-operations';
 
-export const MIN_PASSPHRASE_LENGTH = 8;
-export const MIN_LOCAL_PASSWORD_LENGTH = 8;
+const MIN_PASSPHRASE_LENGTH = 8;
+const MIN_LOCAL_PASSWORD_LENGTH = 8;
 
 function requireLocalPassword(password: string): void {
   if (password.length < MIN_LOCAL_PASSWORD_LENGTH) {

@@ -14,12 +14,7 @@ import {
   type EncryptOptions,
   type EncryptResult,
 } from './sd-conversion-service';
-import {
-  inspectSdPath,
-  assertNotEncryptedSd,
-  EncryptedSdAttachError,
-  type SdPathInfo,
-} from './sd-inspect';
+import { inspectSdPath, assertNotEncryptedSd, type SdPathInfo } from './sd-inspect';
 import { keyIdFromBytes } from '@shared/crypto/sd-key-material';
 import type { SdUnlockInput, UnlockMode } from './sd-key-service';
 import { cleanSdTarget, prepareSdTarget } from './sd-target';
@@ -77,7 +72,7 @@ export class AttachEncryptedError extends Error {
   }
 }
 
-export { inspectSdPath, assertNotEncryptedSd, EncryptedSdAttachError };
+export { inspectSdPath, assertNotEncryptedSd };
 export type { SdPathInfo };
 
 export class SdOperations {

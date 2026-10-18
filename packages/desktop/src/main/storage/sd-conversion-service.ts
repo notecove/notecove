@@ -41,7 +41,7 @@ export interface ConversionDeps {
   newId?: () => string;
 }
 
-export interface ConversionProgress {
+interface ConversionProgress {
   filesCopied: number;
 }
 

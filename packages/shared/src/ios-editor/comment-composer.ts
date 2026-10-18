@@ -46,9 +46,9 @@ const ACTIVE_STATES = [
   'codeBlock',
 ] as const;
 
-export type ComposerTriggerKind = 'mention' | 'emoji' | 'note' | 'task';
+type ComposerTriggerKind = 'mention' | 'emoji' | 'note' | 'task';
 
-export interface ComposerTrigger {
+interface ComposerTrigger {
   kind: ComposerTriggerKind;
   query: string;
 }
