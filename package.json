@@ -24,6 +24,7 @@
     "test:coverage": "turbo run test:coverage",
     "ci-local-slow-as-fuck": "node tools/ci-local.js",
     "ci-local": "node tools/ci-local-fast.js",
+    "release:linux": "./scripts/release-linux-container.sh",
     "lint:adr": "node tools/lint-adr-rules.js .",
     "clean": "turbo run clean && rm -rf node_modules .turbo",
     "read-crdt-update": "node tools/read-crdt-update.js",
