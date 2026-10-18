@@ -1137,7 +1137,16 @@ final class DatabaseTests: XCTestCase {
 
     private let richDoc = #"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"hi","marks":[{"type":"bold"}]}]}]}"#
 
+    private func seedNote(_ id: String) throws {
+        try DatabaseManager.shared.upsertNote(NoteRecord(
+            id: id, title: "Note", sdId: "sd-1", folderId: nil,
+            created: 1, modified: 1, deleted: false, pinned: false,
+            contentPreview: "", contentText: ""
+        ))
+    }
+
     func testCommentThreadContentJsonRoundTrips() throws {
+        try seedNote("n1")
         let rich = CommentThreadRecord(
             id: "t-rich", noteId: "n1", anchorStart: Data(), anchorEnd: Data(),
             originalText: "x", authorId: "a", authorName: "A", authorHandle: "a",
@@ -1159,6 +1168,12 @@ final class DatabaseTests: XCTestCase {
     }
 
     func testCommentReplyContentJsonRoundTrips() throws {
+        try seedNote("n1")
+        try DatabaseManager.shared.upsertCommentThread(CommentThreadRecord(
+            id: "t1", noteId: "n1", anchorStart: Data(), anchorEnd: Data(),
+            originalText: "x", authorId: "a", authorName: "A", authorHandle: "a",
+            content: "root", created: 1, modified: 1, resolved: false,
+            resolvedBy: nil, resolvedAt: nil))
         let reply = CommentReplyRecord(
             id: "r1", threadId: "t1", authorId: "a", authorName: "A", authorHandle: "a",
             content: "", contentJson: richDoc, created: 1, modified: 1)
