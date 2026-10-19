@@ -5,6 +5,7 @@
  * Used in relationship lists to show linked tasks.
  */
 
+import { useClippedTitle } from '../../hooks/useClippedTitle';
 import { Box, Typography, Chip, IconButton, Tooltip } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { EmojiText } from '../EmojiText/EmojiText';
@@ -24,6 +25,7 @@ interface TaskLinkProps {
 
 export function TaskLink({ task, onClick, onRemove, showCompletionStatus = true }: TaskLinkProps) {
   const slug = task.slug;
+  const titleProps = useClippedTitle<HTMLSpanElement>(task.title || 'Untitled Task');
   const target: LinkTarget = { kind: 'task', id: task.id };
   const {
     onContextMenu,
@@ -85,6 +87,7 @@ export function TaskLink({ task, onClick, onRemove, showCompletionStatus = true 
         {/* Title */}
         <Typography
           variant="body2"
+          {...titleProps}
           sx={{
             flex: 1,
             overflow: 'hidden',

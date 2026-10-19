@@ -6,6 +6,7 @@
  * Redesigned in Phase 6 to match kanban card visual style.
  */
 
+import { useClippedTitle } from '../../hooks/useClippedTitle';
 import React from 'react';
 import { Box, Typography, Chip, Tooltip, IconButton } from '@mui/material';
 import {
@@ -77,6 +78,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
   folderPath,
   fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
 }) => {
+  const titleProps = useClippedTitle<HTMLSpanElement>(task.title || 'Untitled Task');
   const slug = task.slug;
   const title = task.title || 'Untitled Task';
   const hasDescription = (task.contentPreview || '').trim() !== '';
@@ -240,6 +242,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
         <Box sx={{ display: 'flex', alignItems: 'flex-start', mb: 0.75 }}>
           <Typography
             variant="body2"
+            {...titleProps}
             sx={{
               fontWeight: 500,
               overflow: 'hidden',

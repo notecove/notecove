@@ -26,6 +26,7 @@ import {
   type FolderSuggestionListRef,
   type FolderSuggestionItem,
 } from './FolderSuggestionList';
+import { syncChipTitleOnHover } from '../../../utils/clipped-title';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 
 interface FolderLinkOptions {
@@ -516,6 +517,12 @@ export const FolderLinkExtension = Extension.create<FolderLinkOptions>({
         props: {
           decorations(state) {
             return this.getState(state);
+          },
+          handleDOMEvents: {
+            mouseover: (_view, event) => {
+              syncChipTitleOnHover(event, '.folder-link');
+              return false;
+            },
           },
           handleClick(_view, _pos, event) {
             const target = event.target as HTMLElement;

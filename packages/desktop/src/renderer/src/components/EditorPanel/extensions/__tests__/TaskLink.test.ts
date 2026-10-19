@@ -841,3 +841,52 @@ describe('TaskLink Keyboard Handling', () => {
     });
   });
 });
+
+describe('TaskLink hover title', () => {
+  let editor: Editor;
+  let scrollWidth: jest.SpyInstance;
+  let clientWidth: jest.SpyInstance;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    // Earlier tests leave queued task.get overrides; start from a known task
+    mockElectronAPI.task.get
+      .mockReset()
+      .mockImplementation(() => Promise.resolve({ ...TEST_TASK }));
+    scrollWidth = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get');
+    clientWidth = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+  });
+
+  afterEach(() => {
+    editor.destroy();
+    scrollWidth.mockRestore();
+    clientWidth.mockRestore();
+  });
+
+  async function chip(): Promise<HTMLElement> {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
+    });
+    await waitForCondition(() => {
+      const w = editor.view.dom.querySelector('.task-link');
+      return w?.textContent?.includes('| Test Task') ?? false;
+    });
+    return editor.view.dom.querySelector<HTMLElement>('.task-link')!;
+  }
+
+  it('shows the full "SLUG | State | Title" text on hover when the chip is clipped', async () => {
+    scrollWidth.mockReturnValue(600);
+    const el = await chip();
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(el.getAttribute('title')).toBe(el.textContent);
+    expect(el.getAttribute('title')).toMatch(/^\S+ \| .+ \| Test Task$/);
+  });
+
+  it('adds no title when the chip is not clipped', async () => {
+    scrollWidth.mockReturnValue(400);
+    const el = await chip();
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(el.hasAttribute('title')).toBe(false);
+  });
+});

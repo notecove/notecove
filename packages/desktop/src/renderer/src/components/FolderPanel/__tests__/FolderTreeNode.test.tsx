@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -141,5 +141,32 @@ describe('FolderTreeNode borderLeft consistency', () => {
         />
       );
     }).not.toThrow();
+  });
+});
+
+function mockClipping(clipped: boolean): void {
+  jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(clipped ? 600 : 100);
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+}
+
+describe('FolderTreeNode hover title', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows the full folder name on hover when clipped', () => {
+    mockClipping(true);
+    const { getByText } = renderWithDnd(<FolderTreeNode {...makeProps(regularFolder)} />);
+    const name = getByText('Work');
+    fireEvent.mouseEnter(name);
+    expect(name.closest('.MuiTypography-root')).toHaveAttribute('title', 'Work');
+  });
+
+  it('adds no title when not clipped', () => {
+    mockClipping(false);
+    const { getByText } = renderWithDnd(<FolderTreeNode {...makeProps(regularFolder)} />);
+    const name = getByText('Work');
+    fireEvent.mouseEnter(name);
+    expect(name.closest('.MuiTypography-root')).not.toHaveAttribute('title');
   });
 });

@@ -550,3 +550,30 @@ describe('TaskCard', () => {
     });
   });
 });
+
+function mockClipping(clipped: boolean): void {
+  jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(clipped ? 600 : 100);
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+}
+
+describe('TaskCard hover title', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows the full title on hover when clipped', () => {
+    mockClipping(true);
+    render(<TaskCard task={createMockTask({ title: 'A very long title' })} />);
+    const title = screen.getByText('A very long title');
+    fireEvent.mouseEnter(title);
+    expect(title.closest('.MuiTypography-root')).toHaveAttribute('title', 'A very long title');
+  });
+
+  it('adds no title when not clipped', () => {
+    mockClipping(false);
+    render(<TaskCard task={createMockTask({ title: 'Short' })} />);
+    const title = screen.getByText('Short');
+    fireEvent.mouseEnter(title);
+    expect(title.closest('.MuiTypography-root')).not.toHaveAttribute('title');
+  });
+});

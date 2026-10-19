@@ -592,3 +592,46 @@ describe('FolderLink Keyboard Handling', () => {
     });
   });
 });
+
+describe('FolderLink hover title', () => {
+  let editor: Editor;
+  let scrollWidth: jest.SpyInstance;
+  let clientWidth: jest.SpyInstance;
+
+  beforeEach(() => {
+    clearFolderLinkCache();
+    scrollWidth = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get');
+    clientWidth = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+  });
+
+  afterEach(() => {
+    editor.destroy();
+    scrollWidth.mockRestore();
+    clientWidth.mockRestore();
+  });
+
+  async function chip(): Promise<HTMLElement> {
+    editor = new Editor({
+      extensions: [StarterKit, FolderLinkExtension],
+      content: `<p>[[F:${FOLDER_ID_1}|Work / Projects]]</p>`,
+    });
+    await waitForCondition(
+      () => editor.view.dom.querySelector('.folder-link')?.textContent === 'Work / Projects'
+    );
+    return editor.view.dom.querySelector<HTMLElement>('.folder-link')!;
+  }
+
+  it('shows the full folder path on hover when the chip is clipped', async () => {
+    scrollWidth.mockReturnValue(600);
+    const el = await chip();
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(el.getAttribute('title')).toBe('Work / Projects');
+  });
+
+  it('adds no title when the chip is not clipped', async () => {
+    scrollWidth.mockReturnValue(400);
+    const el = await chip();
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(el.hasAttribute('title')).toBe(false);
+  });
+});

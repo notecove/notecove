@@ -17,6 +17,7 @@ import StorageIcon from '@mui/icons-material/Storage';
 import LockIcon from '@mui/icons-material/Lock';
 import DeleteIcon from '@mui/icons-material/Delete';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import { useClippedTitle } from '../../hooks/useClippedTitle';
 
 // ============================================================================
 // Types
@@ -91,6 +92,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
   onNoteDrop,
   onTaskDrop,
 }) => {
+  const nameProps = useClippedTitle<HTMLSpanElement>(String(node.text));
   const nodeId = String(node.id);
 
   // Handle spacer nodes
@@ -224,6 +226,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
       {/* Text and active indicator */}
       <ListItemText
         primary={node.text}
+        slotProps={{ primary: nameProps }}
         sx={{
           overflow: 'hidden',
           '& .MuiListItemText-primary': {

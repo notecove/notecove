@@ -5,6 +5,7 @@
  * Visually distinct from note cards with task-specific indicators.
  */
 
+import { useClippedTitle } from '../../hooks/useClippedTitle';
 import React from 'react';
 import { Box, Typography, Chip, Tooltip } from '@mui/material';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined';
@@ -96,6 +97,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onKeyDown,
   fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
 }) => {
+  const titleProps = useClippedTitle<HTMLSpanElement>(task.title || 'Untitled Task');
   const slug = task.slug;
 
   return (
@@ -295,6 +297,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       <Box data-testid="tc-title-row" sx={{ display: 'flex', alignItems: 'flex-start', mb: 0.75 }}>
         <Typography
           variant="body2"
+          {...titleProps}
           sx={{
             fontWeight: 500,
             overflow: 'hidden',

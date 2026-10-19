@@ -75,3 +75,30 @@ describe('TaskLink context menu', () => {
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 });
+
+function mockClipping(clipped: boolean): void {
+  jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(clipped ? 600 : 100);
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+}
+
+describe('TaskLink hover title', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows the full title on hover when clipped', () => {
+    mockClipping(true);
+    render(<TaskLink task={task} />);
+    const title = screen.getByText('Fix the bug');
+    fireEvent.mouseEnter(title);
+    expect(title.closest('.MuiTypography-root')).toHaveAttribute('title', 'Fix the bug');
+  });
+
+  it('adds no title when not clipped', () => {
+    mockClipping(false);
+    render(<TaskLink task={task} />);
+    const title = screen.getByText('Fix the bug');
+    fireEvent.mouseEnter(title);
+    expect(title.closest('.MuiTypography-root')).not.toHaveAttribute('title');
+  });
+});

@@ -27,6 +27,7 @@ import {
   type TaskSuggestionListRef,
   type TaskSuggestionItem,
 } from './TaskSuggestionList';
+import { syncChipTitleOnHover } from '../../../utils/clipped-title';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 
 interface TaskLinkOptions {
@@ -752,6 +753,12 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
         props: {
           decorations(state) {
             return this.getState(state);
+          },
+          handleDOMEvents: {
+            mouseover: (_view, event) => {
+              syncChipTitleOnHover(event, '.task-link');
+              return false;
+            },
           },
           handleClick(view, _pos, event) {
             const target = event.target as HTMLElement;

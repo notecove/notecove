@@ -569,3 +569,46 @@ describe('TaskListCard', () => {
     });
   });
 });
+
+function mockClipping(clipped: boolean): void {
+  jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(clipped ? 600 : 100);
+  jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(100);
+  jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+}
+
+function listCardProps() {
+  return {
+    state: createMockState(),
+    isSelected: false,
+    isCompleted: false,
+    onSelect: jest.fn(),
+    onDoubleClick: jest.fn(),
+    onMoveUp: jest.fn(),
+    onMoveDown: jest.fn(),
+    canMoveUp: true,
+    canMoveDown: true,
+  };
+}
+
+describe('TaskListCard hover title', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('shows the full title on hover when clipped', () => {
+    mockClipping(true);
+    render(
+      <TaskListCard {...listCardProps()} task={createMockTask({ title: 'A very long title' })} />
+    );
+    const title = screen.getByText('A very long title');
+    fireEvent.mouseEnter(title);
+    expect(title.closest('.MuiTypography-root')).toHaveAttribute('title', 'A very long title');
+  });
+
+  it('adds no title when not clipped', () => {
+    mockClipping(false);
+    render(<TaskListCard {...listCardProps()} task={createMockTask({ title: 'Short' })} />);
+    const title = screen.getByText('Short');
+    fireEvent.mouseEnter(title);
+    expect(title.closest('.MuiTypography-root')).not.toHaveAttribute('title');
+  });
+});
