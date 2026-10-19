@@ -3,7 +3,6 @@ title: 'Reverse Centaur Mode: Running a Fleet of Claude Code Agents Through Note
 description: 'Chess centaurs let a human direct a computer. I run the opposite: a fleet of Claude Code agents directing me, relaying everything that needs my judgment through NoteCove tickets instead of a pile of chat windows.'
 date: '2026-10-19'
 author: 'Drew Csillag'
-draft: true
 ---
 
 In chess, a "centaur" is a human-plus-computer pairing where the human makes the final calls and the engine does the grunt work of calculating lines. I've been running the inverse of that for a few months now: a fleet of Claude Code agents doing the grunt work of actual feature development, and me doing the grunt work they can't — approving plans, running production deployments, answering the occasional judgment call. The computer directs; I follow orders. Reverse centaur mode.
