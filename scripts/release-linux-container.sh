@@ -62,6 +62,8 @@ EOF
 
 mkdir -p "$REPO_ROOT/desktop-release"
 cp -R "$WORK_DIR/out/." "$REPO_ROOT/desktop-release/"
+# Container builds write 0600 files; the web server must be able to read them after upload
+find "$REPO_ROOT/desktop-release/$VERSION" -type f -exec chmod 644 {} +
 
 echo ""
 echo "=== Linux artifacts copied to desktop-release/$VERSION/ ==="
