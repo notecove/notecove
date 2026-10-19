@@ -13,6 +13,9 @@ import {
   findTaskLinkMatch,
   findTaskLinkEndingAt,
   findTaskLinkStartingAt,
+  isTaskLinkUnfurled,
+  getUnfurledTaskLinkRanges,
+  findAllTaskLinkRanges,
 } from '../TaskLink';
 import { waitForCondition, flushPromises } from '../../../../__tests__/test-utils';
 
@@ -960,5 +963,191 @@ describe('TaskLink hover title', () => {
     const el = await chip();
     el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
     expect(el.hasAttribute('title')).toBe(false);
+  });
+});
+
+/**
+ * Tests for view-local unfurl state tracking (toggle/collapse/unfurl-all/collapse-all)
+ * and position remapping across document edits.
+ */
+describe('Unfurl state tracking', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText1 = `[[T:${TASK_ID_1}|Test Task]]`;
+  const linkText2 = `[[T:${TASK_ID_2}|Another Task]]`;
+
+  // "foo " is 4 chars, so the link starts at doc position 5
+  function rangeOf(linkText: string, offset = 5): { from: number; to: number } {
+    return { from: offset, to: offset + linkText.length };
+  }
+
+  it('should report a task link as not unfurled by default', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(false);
+  });
+
+  it('should unfurl a task link when toggled', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(true);
+  });
+
+  it('should collapse an unfurled task link when toggled again', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(false);
+  });
+
+  it('should collapse an unfurled task link via collapseTaskLinkUnfurl', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    editor.commands.collapseTaskLinkUnfurl(from, to);
+
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(false);
+  });
+
+  it('should be a no-op to collapse a task link that is not unfurled', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    expect(() => editor.commands.collapseTaskLinkUnfurl(from, to)).not.toThrow();
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(false);
+  });
+
+  it('should find all task link ranges in the document', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>See ${linkText1} and ${linkText2}</p>`,
+    });
+    await flushPromises();
+
+    const ranges = findAllTaskLinkRanges(editor.state.doc);
+    expect(ranges).toHaveLength(2);
+  });
+
+  it('should unfurl every task link in the note via unfurlAllTaskLinks', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>See ${linkText1} and ${linkText2}</p>`,
+    });
+    await flushPromises();
+
+    editor.commands.unfurlAllTaskLinks();
+
+    const ranges = getUnfurledTaskLinkRanges(editor.state);
+    expect(ranges).toHaveLength(2);
+    for (const { from, to } of ranges) {
+      expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(true);
+    }
+  });
+
+  it('should collapse every task link in the note via collapseAllTaskLinks', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>See ${linkText1} and ${linkText2}</p>`,
+    });
+    await flushPromises();
+
+    editor.commands.unfurlAllTaskLinks();
+    expect(getUnfurledTaskLinkRanges(editor.state)).toHaveLength(2);
+
+    editor.commands.collapseAllTaskLinks();
+    expect(getUnfurledTaskLinkRanges(editor.state)).toHaveLength(0);
+  });
+
+  describe('position remapping across edits', () => {
+    it('should remap an unfurled range when text is inserted earlier in the document', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText1}</p>`,
+      });
+      await flushPromises();
+
+      const { from, to } = rangeOf(linkText1);
+      editor.commands.toggleTaskLinkUnfurl(from, to);
+      expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(true);
+
+      // Insert text before the link - the stored range must shift with it
+      editor.commands.setTextSelection(1);
+      editor.commands.insertContent('XXXXX ');
+      const shift = 'XXXXX '.length;
+
+      expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(false);
+      expect(isTaskLinkUnfurled(editor.state, from + shift, to + shift)).toBe(true);
+    });
+
+    it('should drop the unfurled entry when the task link text is deleted', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText1}</p>`,
+      });
+      await flushPromises();
+
+      const { from, to } = rangeOf(linkText1);
+      editor.commands.toggleTaskLinkUnfurl(from, to);
+      expect(getUnfurledTaskLinkRanges(editor.state)).toHaveLength(1);
+
+      editor.view.dispatch(editor.state.tr.delete(from, to));
+
+      expect(getUnfurledTaskLinkRanges(editor.state)).toHaveLength(0);
+    });
+
+    it('should not affect an unrelated unfurled link when another link elsewhere is toggled', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>See ${linkText1} and ${linkText2}</p>`,
+      });
+      await flushPromises();
+
+      const ranges = findAllTaskLinkRanges(editor.state.doc);
+      expect(ranges).toHaveLength(2);
+      const [range1, range2] = ranges;
+
+      editor.commands.toggleTaskLinkUnfurl(range1!.from, range1!.to);
+      expect(isTaskLinkUnfurled(editor.state, range1!.from, range1!.to)).toBe(true);
+      expect(isTaskLinkUnfurled(editor.state, range2!.from, range2!.to)).toBe(false);
+    });
   });
 });

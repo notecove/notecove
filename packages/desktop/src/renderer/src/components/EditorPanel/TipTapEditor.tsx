@@ -70,6 +70,8 @@ import {
 import { useScrollToCommentMark } from './useScrollToCommentMark';
 import { useTaskLinkPreview } from './useTaskLinkPreview';
 import { linkOpenMenuItems, type LinkTarget } from '../LinkContextMenu';
+import { taskUnfurlMenuItems } from './taskUnfurlMenuItems';
+import { isTaskLinkUnfurled, getUnfurledTaskLinkRanges } from './extensions/TaskLink';
 import { detectLinkContext, countLinksInParagraph } from './utils/linkContext';
 import { applyLinkToSelectionFromView, isUrl } from './utils/pasteUrlOverSelection';
 import { ImageLightbox } from './ImageLightbox';
@@ -2157,6 +2159,28 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
               onOpen: getLinkOpenHandler(contextMenu.linkTarget),
               onDone: handleContextMenuClose,
             }),
+            ...(editor && contextMenu.linkTarget.kind === 'task' && contextMenu.linkTarget.linkRange
+              ? taskUnfurlMenuItems({
+                  isUnfurled: isTaskLinkUnfurled(
+                    editor.state,
+                    contextMenu.linkTarget.linkRange.from,
+                    contextMenu.linkTarget.linkRange.to
+                  ),
+                  anyUnfurled: getUnfurledTaskLinkRanges(editor.state).length > 0,
+                  onToggle: () => {
+                    const { from, to } = contextMenu.linkTarget!.linkRange!;
+                    editor.commands.toggleTaskLinkUnfurl(from, to);
+                  },
+                  onToggleAll: () => {
+                    if (getUnfurledTaskLinkRanges(editor.state).length > 0) {
+                      editor.commands.collapseAllTaskLinks();
+                    } else {
+                      editor.commands.unfurlAllTaskLinks();
+                    }
+                  },
+                  onDone: handleContextMenuClose,
+                })
+              : []),
             <Divider key="link-divider" />,
           ]}
           {/* Spell suggestions — shown above clipboard items when right-clicking a misspelled word */}

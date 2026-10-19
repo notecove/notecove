@@ -16,6 +16,13 @@ export interface LinkTarget {
   id: string;
   /** Heading to scroll to (note links only); only honoured by "Open" */
   headingId?: string;
+  /**
+   * Document position range of this specific task link occurrence (editor only).
+   * Lets the editor's context menu toggle the unfurl state of exactly the
+   * occurrence that was right-clicked, since the same task may be linked more
+   * than once in a note.
+   */
+  linkRange?: { from: number; to: number };
 }
 
 export type LinkOpenAction = 'open' | 'tab' | 'window';

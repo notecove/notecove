@@ -41,6 +41,22 @@ describe('getLinkTargetFromElement', () => {
     expect(getLinkTargetFromElement(link.firstElementChild)).toEqual({ kind: 'task', id: 't1' });
   });
 
+  it('reads a task link occurrence position range for unfurl toggling', () => {
+    const link = el(
+      '<span class="task-link" data-task-id="t1" data-link-from="5" data-link-to="20">x</span>'
+    );
+    expect(getLinkTargetFromElement(link)).toEqual({
+      kind: 'task',
+      id: 't1',
+      linkRange: { from: 5, to: 20 },
+    });
+  });
+
+  it('omits linkRange when the task link has no position attributes', () => {
+    const link = el('<span class="task-link" data-task-id="t1">x</span>');
+    expect(getLinkTargetFromElement(link)).toEqual({ kind: 'task', id: 't1' });
+  });
+
   it('ignores near-miss widgets and plain elements', () => {
     expect(
       getLinkTargetFromElement(el('<span class="note-link-near-miss" data-note-id="n1">x</span>'))

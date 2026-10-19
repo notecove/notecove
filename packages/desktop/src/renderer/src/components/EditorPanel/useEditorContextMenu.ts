@@ -124,7 +124,13 @@ export function getLinkTargetFromElement(element: Element | null): LinkTarget | 
   if (!link) return null;
   if (link.classList.contains('task-link')) {
     const id = link.getAttribute('data-task-id');
-    return id ? { kind: 'task', id } : null;
+    if (!id) return null;
+    const fromAttr = link.getAttribute('data-link-from');
+    const toAttr = link.getAttribute('data-link-to');
+    if (fromAttr !== null && toAttr !== null) {
+      return { kind: 'task', id, linkRange: { from: Number(fromAttr), to: Number(toAttr) } };
+    }
+    return { kind: 'task', id };
   }
   const id = link.getAttribute('data-note-id');
   if (!id) return null;

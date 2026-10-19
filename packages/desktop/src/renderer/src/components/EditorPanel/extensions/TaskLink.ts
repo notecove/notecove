@@ -11,8 +11,9 @@
  * without modifying the document structure itself.
  */
 
-import { Extension } from '@tiptap/react';
+import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
@@ -35,6 +36,91 @@ import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup'
 interface TaskLinkOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions<TaskSuggestionItem>, 'editor'>;
+}
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    taskLink: {
+      /**
+       * Toggle the view-local unfurl state of the task link occurrence at [from, to).
+       */
+      toggleTaskLinkUnfurl: (from: number, to: number) => ReturnType;
+      /**
+       * Collapse the task link occurrence at [from, to) back to a chip. No-op if not unfurled.
+       */
+      collapseTaskLinkUnfurl: (from: number, to: number) => ReturnType;
+      /**
+       * Unfurl every task link currently in the document.
+       */
+      unfurlAllTaskLinks: () => ReturnType;
+      /**
+       * Collapse every unfurled task link in the document back to chips.
+       */
+      collapseAllTaskLinks: () => ReturnType;
+    };
+  }
+}
+
+/**
+ * A single task link occurrence's position range, [from, to), as found by
+ * {@link findAllTaskLinkRanges}. Used to key view-local unfurl state by position rather than
+ * task id, since the same task may be linked more than once in a note.
+ */
+export interface TaskLinkRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * Plugin key for the view-local unfurl state plugin. State is an array of unfurled
+ * TaskLinkRanges, remapped through tr.mapping on every document change so toggled state
+ * survives unrelated edits. Not persisted to the Yjs document - resets on editor unmount.
+ */
+export const taskLinkUnfurlPluginKey = new PluginKey<TaskLinkRange[]>('taskLinkUnfurl');
+
+type TaskLinkUnfurlMeta =
+  | { type: 'toggle'; from: number; to: number }
+  | { type: 'collapse'; from: number; to: number }
+  | { type: 'setAll'; ranges: TaskLinkRange[] }
+  | { type: 'clearAll' };
+
+/**
+ * Find the position range of every [[T:taskId|title]] occurrence in the document.
+ */
+export function findAllTaskLinkRanges(doc: PMNode): TaskLinkRange[] {
+  const ranges: TaskLinkRange[] = [];
+  const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
+
+  doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) {
+      return;
+    }
+
+    const text = node.text;
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      const from = pos + match.index;
+      const to = from + match[0].length;
+      ranges.push({ from, to });
+    }
+  });
+
+  return ranges;
+}
+
+/**
+ * Whether the task link occurrence at [from, to) is currently unfurled (view-local only).
+ */
+export function isTaskLinkUnfurled(state: EditorState, from: number, to: number): boolean {
+  const ranges = taskLinkUnfurlPluginKey.getState(state) ?? [];
+  return ranges.some((range) => range.from === from && range.to === to);
+}
+
+/**
+ * All currently-unfurled task link ranges (view-local only).
+ */
+export function getUnfurledTaskLinkRanges(state: EditorState): TaskLinkRange[] {
+  return taskLinkUnfurlPluginKey.getState(state) ?? [];
 }
 
 // Cache for task data keyed by full taskId
@@ -208,6 +294,8 @@ function findAndDecorateTaskLinks(
           }
 
           span.setAttribute('data-task-id', capturedTaskId);
+          span.setAttribute('data-link-from', String(from));
+          span.setAttribute('data-link-to', String(to));
           span.setAttribute('role', 'link');
           span.setAttribute('tabindex', '0');
 
@@ -537,6 +625,47 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
     };
   },
 
+  addCommands() {
+    return {
+      toggleTaskLinkUnfurl:
+        (from: number, to: number) =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'toggle', from, to }));
+          }
+          return true;
+        },
+
+      collapseTaskLinkUnfurl:
+        (from: number, to: number) =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'collapse', from, to }));
+          }
+          return true;
+        },
+
+      unfurlAllTaskLinks:
+        () =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            const ranges = findAllTaskLinkRanges(tr.doc);
+            dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'setAll', ranges }));
+          }
+          return true;
+        },
+
+      collapseAllTaskLinks:
+        () =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'clearAll' }));
+          }
+          return true;
+        },
+    };
+  },
+
   addKeyboardShortcuts() {
     return {
       Backspace: () => {
@@ -824,6 +953,57 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
       Suggestion({
         editor: this.editor,
         ...this.options.suggestion,
+      }),
+      // View-local unfurl state - not persisted to the Yjs document, resets on unmount.
+      // Keyed by position range (not task id) since the same task may be linked more than
+      // once in a note, and each occurrence toggles independently.
+      new Plugin({
+        key: taskLinkUnfurlPluginKey,
+        state: {
+          init(): TaskLinkRange[] {
+            return [];
+          },
+          apply(tr, ranges): TaskLinkRange[] {
+            let next = ranges;
+
+            if (tr.docChanged) {
+              next = next
+                .map(({ from, to }) => ({
+                  from: tr.mapping.map(from, 1),
+                  to: tr.mapping.map(to, -1),
+                }))
+                .filter(({ from, to }) => to > from);
+            }
+
+            const meta = tr.getMeta(taskLinkUnfurlPluginKey) as TaskLinkUnfurlMeta | undefined;
+            if (meta) {
+              switch (meta.type) {
+                case 'toggle': {
+                  const exists = next.some(
+                    (range) => range.from === meta.from && range.to === meta.to
+                  );
+                  next = exists
+                    ? next.filter((range) => !(range.from === meta.from && range.to === meta.to))
+                    : [...next, { from: meta.from, to: meta.to }];
+                  break;
+                }
+                case 'collapse':
+                  next = next.filter(
+                    (range) => !(range.from === meta.from && range.to === meta.to)
+                  );
+                  break;
+                case 'setAll':
+                  next = meta.ranges;
+                  break;
+                case 'clearAll':
+                  next = [];
+                  break;
+              }
+            }
+
+            return next;
+          },
+        },
       }),
     ];
   },
