@@ -136,6 +136,7 @@ describe('ProfilePresenceManager', () => {
   describe('writePresenceToAllSDs', () => {
     it('should write presence to all connected SDs', async () => {
       const sdPaths = ['/sd1', '/sd2', '/sd3'];
+      sdPaths.forEach((p) => mockFs.existingDirs.add(p));
 
       await manager.writePresenceToAllSDs(sdPaths);
 
@@ -143,6 +144,29 @@ describe('ProfilePresenceManager', () => {
       expect(mockFs.writtenFiles.has('/sd1/profiles/test-profile-123.json')).toBe(true);
       expect(mockFs.writtenFiles.has('/sd2/profiles/test-profile-123.json')).toBe(true);
       expect(mockFs.writtenFiles.has('/sd3/profiles/test-profile-123.json')).toBe(true);
+    });
+
+    it('never re-creates an SD folder that is gone (GH #42)', async () => {
+      mockFs.existingDirs.add('/here');
+
+      await manager.writePresenceToAllSDs(['/gone', '/here']);
+
+      expect(mockFs.mkdirCalls).not.toContain('/gone');
+      expect(mockFs.mkdirCalls.some((p) => p.startsWith('/gone'))).toBe(false);
+      expect(mockFs.writtenFiles.has('/here/profiles/test-profile-123.json')).toBe(true);
+    });
+
+    it('one SD that cannot be written (e.g. frozen) does not stop the others (GH #42)', async () => {
+      ['/frozen', '/ok'].forEach((p) => mockFs.existingDirs.add(p));
+      (mockFs.writeFile as jest.Mock).mockImplementationOnce(async () => {
+        throw new Error('Storage directory was migrated and is now read-only');
+      });
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      await expect(manager.writePresenceToAllSDs(['/frozen', '/ok'])).resolves.toBeUndefined();
+
+      expect(mockFs.writtenFiles.has('/ok/profiles/test-profile-123.json')).toBe(true);
+      warn.mockRestore();
     });
 
     it('should handle empty SD list', async () => {

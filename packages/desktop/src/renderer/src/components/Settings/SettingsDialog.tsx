@@ -25,7 +25,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { SecuritySettings } from './SecuritySettings';
-import { StorageDirectorySettings } from './StorageDirectorySettings';
+import { StorageDirectorySettings, type AttachSuggestion } from './StorageDirectorySettings';
 import { UserSettings } from './UserSettings';
 import { AppearanceSettings } from './AppearanceSettings';
 import { OEmbedSettings } from './OEmbedSettings';
@@ -75,6 +75,8 @@ interface SettingsDialogProps {
   themePreset: ThemePresetId;
   /** Optional tab label to open directly to (e.g. "Keyboard Shortcuts") */
   initialTab?: string;
+  /** An encrypted storage space to offer adding (GH #42) */
+  attachSuggestion?: AttachSuggestion | null;
   onOpenReferenceLibrary?: () => void;
 }
 
@@ -97,6 +99,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onClose,
   themePreset,
   initialTab,
+  attachSuggestion,
   onOpenReferenceLibrary,
 }) => {
   const [tabValue, setTabValue] = useState(0);
@@ -186,7 +189,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
       {
         label: 'Storage Directories',
         electronOnly: true,
-        component: <StorageDirectorySettings />,
+        component: <StorageDirectorySettings attachSuggestion={attachSuggestion ?? null} />,
       },
       {
         label: 'User',
@@ -240,7 +243,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         component: <KeyboardShortcutsSettings />,
       },
     ],
-    [themePreset]
+    [themePreset, attachSuggestion]
   );
 
   // Filter tabs based on platform, feature flags, and profile mode

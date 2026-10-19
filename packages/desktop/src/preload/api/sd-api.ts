@@ -51,6 +51,9 @@ export const sdApi = {
   getCloudStoragePaths: (): Promise<Record<string, string>> =>
     ipcRenderer.invoke('sd:getCloudStoragePaths') as Promise<Record<string, string>>,
 
+  takeAttachSuggestions: (): Promise<{ name: string; path: string }[]> =>
+    ipcRenderer.invoke('sd:takeAttachSuggestions') as Promise<{ name: string; path: string }[]>,
+
   // Event listeners
   onOpenSettings: (callback: () => void): (() => void) => {
     const listener = (): void => {

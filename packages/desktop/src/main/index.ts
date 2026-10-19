@@ -9,9 +9,15 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor } from 'electro
 // This makes global.gc() available, which prevents V8 major GC pauses (5-7s)
 // when creating/destroying many Yjs documents in sequence.
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
-import nodePath, { join } from 'path';
+import nodePath, { join, basename } from 'path';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import { getLoadedSDs } from './sd-loading';
+import { resolveSdProblems } from './sd-problem-resolver';
+import { promptSdProblem } from './sd-problem-dialog';
+import { chooseReplacementSdFolder } from './sd-no-storage-prompt';
+import { setAttachSuggestions } from './sd-attach-suggestions';
+import { inspectSdPath } from './storage/sd-inspect';
+import { checkSdPath, findEncryptedSibling } from './sd-startup-check';
 import { SdLifecycle } from './sd-lifecycle';
 import {
   SdMigrationMonitor,
@@ -1034,7 +1040,7 @@ void app.whenReady().then(async () => {
     }
 
     // Load all SDs from database - they should have been created during profile creation
-    const allStorageDirs = await database.getAllStorageDirs();
+    let allStorageDirs = await database.getAllStorageDirs();
     if (allStorageDirs.length === 0) {
       throw new Error(
         'No storage directories found in database. ' +
@@ -1044,7 +1050,7 @@ void app.whenReady().then(async () => {
 
     // Get the first/active SD for initialization
     const activeSD = await database.getActiveStorageDir();
-    const primarySD = activeSD ?? allStorageDirs[0];
+    let primarySD = activeSD ?? allStorageDirs[0];
     if (!primarySD) {
       throw new Error('No primary SD found after loading storage directories');
     }
@@ -1192,19 +1198,82 @@ void app.whenReady().then(async () => {
       teardownSd: (sdId) => teardownSdRef(sdId),
       // ensureDefaultNote is skipped at startup while the primary SD is locked
       afterUnlockInit: async (sdId) => {
-        if (sdId !== primarySD.id || !database || !crdtManager) return;
+        if (sdId !== primarySD?.id || !database || !crdtManager) return;
         await ensureDefaultNote(database, crdtManager, instanceId, getSelectedProfileMode());
       },
       onStateChanged: (sdId, state) => {
         safeBroadcast('sd:lockStateChanged', { sdId, state });
       },
     });
-    const lockedSdIds = await sdLifecycle.restoreAtStartup(allStorageDirs);
+
+    // An SD whose folder is gone, or that was migrated to an encrypted copy, must not be
+    // touched at startup (GH #42): ask what to do instead of failing or re-creating it
+    const db = database;
+    const sdProblems = await resolveSdProblems(
+      {
+        check: (sd) => checkSdPath(fsAdapter, sd.path),
+        findSibling: (sd) => findEncryptedSibling(fsAdapter, sd.path),
+        prompt: (info) => promptSdProblem(info, (options) => dialog.showMessageBox(options)),
+        removeFromProfile: (sdId) => db.deleteStorageDir(sdId),
+      },
+      allStorageDirs
+    );
+    const frozenSdIds = sdProblems.frozen;
+    const attachSuggestions = sdProblems.attach.map((a) => ({
+      name: basename(a.path),
+      path: a.path,
+    }));
+    setAttachSuggestions(attachSuggestions);
+    for (const id of sdProblems.skipped) skippedSdIds.add(id);
     for (const sd of allStorageDirs) {
+      if (frozenSdIds.has(sd.id)) getSdKeyRegistry().freeze(sd.path);
+    }
+    if (sdProblems.removed.size > 0) {
+      allStorageDirs = allStorageDirs.filter((sd) => !sdProblems.removed.has(sd.id));
+    }
+    // Nothing left to open (e.g. the only SD was removed or is missing): let the user pick a folder
+    if (!allStorageDirs.some((sd) => !skippedSdIds.has(sd.id))) {
+      const folder = await chooseReplacementSdFolder({
+        suggestions: attachSuggestions,
+        showMessageBox: (options) => dialog.showMessageBox(options),
+        showOpenDialog: (options) => dialog.showOpenDialog(options),
+        inspect: (path) => inspectSdPath(fsAdapter, path),
+      });
+      if (!folder) throw new Error('No storage directory available; quitting');
+      const newSdId = generateBase32Id();
+      await database.createStorageDir(newSdId, basename(folder), folder);
+      await database.setActiveStorageDir(newSdId);
+      allStorageDirs = await database.getAllStorageDirs();
+      console.log(`[Init] Using ${folder} as the storage directory`);
+    }
+    // Never leave a skipped, removed or frozen SD as the one new notes go to
+    const writableSds = allStorageDirs.filter(
+      (sd) => !skippedSdIds.has(sd.id) && !frozenSdIds.has(sd.id)
+    );
+    const currentActive = await database.getActiveStorageDir();
+    if (!currentActive || !writableSds.some((sd) => sd.id === currentActive.id)) {
+      const next = writableSds[0];
+      if (next) await database.setActiveStorageDir(next.id);
+    }
+    const nextPrimary = (await database.getActiveStorageDir()) ?? allStorageDirs[0];
+    if (nextPrimary) primarySD = nextPrimary;
+
+    const lockedSdIds = await sdLifecycle.restoreAtStartup(
+      allStorageDirs.filter((sd) => !skippedSdIds.has(sd.id))
+    );
+    for (const sd of allStorageDirs) {
+      if (skippedSdIds.has(sd.id)) continue;
       if (lockedSdIds.has(sd.id)) {
         console.log(`[Init] SD ${sd.name} (${sd.id}) is locked; deferring initialisation`);
         continue;
       }
+      // A migrated SD is read-only: register it for reading, write nothing into it
+      if (frozenSdIds.has(sd.id)) {
+        storageManager.registerSD(sd.id, sd.path);
+        console.log(`[Init] Registered read-only (migrated) SD: ${sd.name} (${sd.id})`);
+        continue;
+      }
+
       // Check SD marker for safety (skip in test mode)
       if (!process.env['TEST_STORAGE_DIR']) {
         const existingMarker = await sdMarker.readSDMarker(sd.path);
@@ -1677,7 +1746,7 @@ void app.whenReady().then(async () => {
     // Ensure default note exists in primary SD
     // activity sync imports empty note files before welcome note is created
     // Skipped while the primary SD is locked: it cannot be written until the user unlocks it
-    if (!lockedSdIds.has(primarySD.id)) {
+    if (!lockedSdIds.has(primarySD.id) && !frozenSdIds.has(primarySD.id)) {
       await ensureDefaultNote(database, crdtManager, instanceId, getSelectedProfileMode());
     }
 
@@ -1734,7 +1803,8 @@ void app.whenReady().then(async () => {
 
     // Write profile presence to all SDs on startup
     // This enables other devices to see who is using each SD
-    const allSDPaths = loadedSDs.map((sd) => sd.path);
+    // (not into migrated SDs: they are read-only)
+    const allSDPaths = loadedSDs.filter((sd) => !frozenSdIds.has(sd.id)).map((sd) => sd.path);
     await profilePresenceManager.writePresenceToAllSDs(allSDPaths);
 
     // Activity log compaction is now triggered automatically when lineCount

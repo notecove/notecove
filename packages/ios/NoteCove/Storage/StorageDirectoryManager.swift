@@ -59,6 +59,10 @@ final class StorageDirectoryManager: ObservableObject {
     /// Error state if access failed
     @Published private(set) var accessError: StorageDirectoryError?
 
+    /// Registered SDs whose folder couldn't be reached on the last restore (moved, deleted, stale
+    /// bookmark). The user is offered to remove them from this device (GH #42).
+    @Published private(set) var unavailableDirectories: [UnavailableSD] = []
+
     /// Tracks which SDs are currently accessing security-scoped resources
     private var accessingSDs: Set<String> = []
 
@@ -318,6 +322,23 @@ final class StorageDirectoryManager: ObservableObject {
         hasAccess = !registeredDirectories.isEmpty
     }
 
+    /// The records that did not come back from a restore.
+    nonisolated static func unavailableDirectories(records: [StorageDirRecord], restoredIds: Set<String>) -> [UnavailableSD] {
+        records
+            .filter { !restoredIds.contains($0.id) }
+            .map { UnavailableSD(id: $0.id, name: $0.name, path: $0.path) }
+    }
+
+    /// Remove an unreachable SD from this device (its files are left alone).
+    func removeUnavailable(id: String) {
+        unregisterDirectory(id: id)
+        unavailableDirectories.removeAll { $0.id == id }
+    }
+
+    func setUnavailableForTesting(_ list: [UnavailableSD]) {
+        unavailableDirectories = list
+    }
+
     /// Set the focused (active) storage directory
     /// - Parameter id: The SD ID to focus on
     func setFocusedDirectory(id: String) {
@@ -522,7 +543,7 @@ final class StorageDirectoryManager: ObservableObject {
     /// immediately. Bookmark resolution and SD validation run off the main actor via
     /// nonisolated static helpers; @Published updates happen back on the main actor.
     @MainActor
-    private func _performRestoreAccess() async {
+    func _performRestoreAccess() async {
         #if DEBUG
         let tTotal = CFAbsoluteTimeGetCurrent()
         #endif
@@ -582,6 +603,8 @@ final class StorageDirectoryManager: ObservableObject {
         }
 
         // Back on main actor — update published state from collected results
+        unavailableDirectories = Self.unavailableDirectories(
+            records: sdRecords, restoredIds: Set(results.map { $0.info.id }))
         let restoredActive = results.contains { $0.isActive }
         for result in results {
             #if DEBUG
@@ -1546,4 +1569,11 @@ enum StorageDirectoryError: LocalizedError {
             return nil
         }
     }
+}
+
+/// A registered storage directory that couldn't be reached at startup.
+struct UnavailableSD: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let path: String
 }

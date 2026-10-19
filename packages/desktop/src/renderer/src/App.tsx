@@ -231,6 +231,23 @@ function App(): React.ReactElement | null {
   // Track which tab to open in SettingsDialog (undefined = first tab)
   const [settingsInitialTab, setSettingsInitialTab] = useState<string | undefined>(undefined);
 
+  // Encrypted copies chosen at startup to replace a missing/migrated storage space (GH #42):
+  // show the add dialog for each, one at a time
+  const [attachQueue, setAttachQueue] = useState<{ name: string; path: string }[]>([]);
+  useEffect(() => {
+    void window.electronAPI.sd
+      .takeAttachSuggestions()
+      .then((list) => {
+        if (list.length === 0) return;
+        setAttachQueue(list);
+        setSettingsInitialTab('Storage Directories');
+        setSettingsOpen(true);
+      })
+      .catch((err: unknown) => {
+        console.error('Failed to read attach suggestions:', err);
+      });
+  }, [setSettingsOpen]);
+
   // Quick search dialog state
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
 
@@ -1246,12 +1263,14 @@ function App(): React.ReactElement | null {
                                     onClose={() => {
                                       setSettingsOpen(false);
                                       setSettingsInitialTab(undefined);
+                                      setAttachQueue((q) => q.slice(1));
                                     }}
                                     themePreset={themePreset.id}
                                     onOpenReferenceLibrary={() => {
                                       setSettingsOpen(false);
                                       setReferenceLibraryOpen(true);
                                     }}
+                                    attachSuggestion={attachQueue[0] ?? null}
                                     {...(settingsInitialTab !== undefined
                                       ? { initialTab: settingsInitialTab }
                                       : {})}

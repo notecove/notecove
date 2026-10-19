@@ -103,7 +103,18 @@ export class ProfilePresenceManager {
    * Write presence to all connected SDs
    */
   async writePresenceToAllSDs(sdPaths: string[]): Promise<void> {
-    await Promise.all(sdPaths.map((sdPath) => this.writePresence(sdPath)));
+    await Promise.all(
+      sdPaths.map(async (sdPath) => {
+        try {
+          // A folder that is gone must not be re-created just to hold a presence file
+          if (!(await this.fs.exists(sdPath))) return;
+          await this.writePresence(sdPath);
+        } catch (error) {
+          // e.g. a frozen (migrated) SD is read-only; one SD must never stop the others
+          console.warn(`[ProfilePresence] Could not write presence to ${sdPath}:`, error);
+        }
+      })
+    );
   }
 
   /**

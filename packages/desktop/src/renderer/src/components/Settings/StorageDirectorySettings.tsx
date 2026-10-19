@@ -75,7 +75,14 @@ interface StorageDirectory {
 const isBetaAcknowledged = (enc: { betaAcknowledged: boolean }): boolean =>
   !ENCRYPTION_BETA || enc.betaAcknowledged;
 
-export const StorageDirectorySettings: React.FC = () => {
+export interface AttachSuggestion {
+  name: string;
+  path: string;
+}
+
+export const StorageDirectorySettings: React.FC<{ attachSuggestion?: AttachSuggestion | null }> = ({
+  attachSuggestion = null,
+}) => {
   const [sds, setSds] = useState<StorageDirectory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -183,6 +190,14 @@ export const StorageDirectorySettings: React.FC = () => {
       }
     };
   }, [newSdName, newSdPath, addDialogOpen]);
+
+  // The encrypted copy of a storage space that went missing (GH #42): open the add dialog on it
+  useEffect(() => {
+    if (!attachSuggestion) return;
+    setNewSdName(attachSuggestion.name);
+    setNewSdPath(attachSuggestion.path);
+    setAddDialogOpen(true);
+  }, [attachSuggestion]);
 
   // Load SDs on mount
   useEffect(() => {

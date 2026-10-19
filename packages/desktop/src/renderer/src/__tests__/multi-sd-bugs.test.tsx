@@ -115,6 +115,7 @@ const mockElectronAPI = {
     pinCloudSync: jest.fn(),
     dismissCloudSyncWarning: jest.fn(),
     getMigratedSds: jest.fn().mockResolvedValue([]),
+    takeAttachSuggestions: jest.fn().mockResolvedValue([]),
     onMigrated: jest.fn(() => () => {}),
     onMigrationCleared: jest.fn(() => () => {}),
     getLockStates: jest.fn().mockResolvedValue([]),

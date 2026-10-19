@@ -55,6 +55,16 @@ Right-click a storage space and choose **Encrypt…** or **Decrypt…**. Convers
 
 Other devices that still use the original see a banner that it has moved ("Unfreeze…" lets you resume using it), and are asked to attach the new copy.
 
+### When a storage space has moved or gone missing
+
+If a device still points at a space that was converted, or whose folder was moved or deleted, the desktop app asks what to do when it starts, naming the space and its location:
+
+- **Use "<name> (encrypted)"** appears when the same folder holds a sibling called `<name> (encrypted)`. NoteCove removes the old entry and opens the Add dialog on that folder, ready for the passphrase.
+- **Remove from this profile** forgets the entry. No files are deleted.
+- **Open read-only** (a converted space) keeps using the old folder without writing to it; **Skip for now** (a missing folder) leaves the entry for later. NoteCove never silently re-creates a missing folder.
+
+If no usable storage space remains, NoteCove asks you to choose a folder, or quit. On iPhone and iPad, a space that can't be reached shows a banner with **Remove**; add the encrypted copy from **Settings**.
+
 Moving a note from an encrypted space to a plain one removes its protection, so NoteCove asks for confirmation first.
 
 ## Changing the passphrase, and what it does not do

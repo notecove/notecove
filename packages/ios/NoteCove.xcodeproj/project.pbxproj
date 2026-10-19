@@ -2306,8 +2306,8 @@
 		901BEEA97B7E263E787657DF /* emoji_u1f334.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9FF3C37CC495FF9A8025073D /* emoji_u1f334.svg */; };
 		90343828C58393F6213DC9A5 /* emoji_u1f486_1f3fe_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = 87B276753C8E95908943AAB0 /* emoji_u1f486_1f3fe_200d_2640.svg */; };
 		904156EE62DF82D6148AB502 /* emoji_u1f62c.svg in Resources */ = {isa = PBXBuildFile; fileRef = DBC27C149511C2523F0E859E /* emoji_u1f62c.svg */; };
-		905745BC562ED9A79C9FE1E1 /* CryptoPrimitivesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8A63599153DA163CFE1C953 /* CryptoPrimitivesTests.swift */; };
 		90439FAC283846C68195C1F6 /* CommentComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A77F6F554AC9A9B000F72F /* CommentComposerView.swift */; };
+		905745BC562ED9A79C9FE1E1 /* CryptoPrimitivesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8A63599153DA163CFE1C953 /* CryptoPrimitivesTests.swift */; };
 		9061A9C77C45B2D1E85D8061 /* emoji_u1f471_1f3fe_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 2B42660220BC6A58C7F9E70F /* emoji_u1f471_1f3fe_200d_2642.svg */; };
 		9065B8CBEEA095EE15008199 /* emoji_u1f6a2.svg in Resources */ = {isa = PBXBuildFile; fileRef = 28776AB45AA0717982CCFA9F /* emoji_u1f6a2.svg */; };
 		90AA6288CCE66D8504167D27 /* emoji_u1f6a3_1f3fd_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = 5013C898395AF88B51DBE494 /* emoji_u1f6a3_1f3fd_200d_2640.svg */; };
@@ -2499,6 +2499,7 @@
 		9C36C8A052A614EB8D6CF137 /* emoji_u1f68b.svg in Resources */ = {isa = PBXBuildFile; fileRef = 10C04EC4D94D2EA904546AF3 /* emoji_u1f68b.svg */; };
 		9C3B8889EE2B7F36EEA9F8C3 /* emoji_u1f9b8_1f3ff_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = C9A63BDD8A7DEC6D4A541ACA /* emoji_u1f9b8_1f3ff_200d_2640.svg */; };
 		9C418D7A666F0E13838DE0BC /* emoji_u1f469_1f3ff_200d_1f3a4.svg in Resources */ = {isa = PBXBuildFile; fileRef = 156DE5AB6895C4BD4FEFD223 /* emoji_u1f469_1f3ff_200d_1f3a4.svg */; };
+		9C424CFC3C49FD9404365BEA /* UnavailableSDTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45AB3B55123107CC7FC28D46 /* UnavailableSDTests.swift */; };
 		9C5CB164054DF8569478539A /* emoji_u1f93d_1f3ff_200d_2642.svg in Resources */ = {isa = PBXBuildFile; fileRef = 08235B4A686356B6C0B9C7F2 /* emoji_u1f93d_1f3ff_200d_2642.svg */; };
 		9C5DC375FC1B925388647779 /* emoji_u1f30c.svg in Resources */ = {isa = PBXBuildFile; fileRef = DA38347BA71C48D7760EA972 /* emoji_u1f30c.svg */; };
 		9C7209934F5A2EC756FA22EB /* kiss woman woman medium-dark skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 2DB06352641D4D57D8574C30 /* kiss woman woman medium-dark skin tone.svg */; };
@@ -5191,6 +5192,7 @@
 		4588C71C3D681FD749BCC083 /* emoji_u1f482_1f3fd_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f482_1f3fd_200d_2640.svg; sourceTree = "<group>"; };
 		458A67B7386D21BEED30FB48 /* ActivityLoggerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityLoggerTests.swift; sourceTree = "<group>"; };
 		45A1A53B06A878D606CB760C /* emoji_u1f3c4_1f3fe_200d_2642.svg */ = {isa = PBXFileReference; path = emoji_u1f3c4_1f3fe_200d_2642.svg; sourceTree = "<group>"; };
+		45AB3B55123107CC7FC28D46 /* UnavailableSDTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UnavailableSDTests.swift; sourceTree = "<group>"; };
 		45F31FEB4F49BFBEC56B3035 /* emoji_u1f3c8.svg */ = {isa = PBXFileReference; path = emoji_u1f3c8.svg; sourceTree = "<group>"; };
 		461CE4129B0FD80DE1B4868D /* CRDTManager+Tasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CRDTManager+Tasks.swift"; sourceTree = "<group>"; };
 		46213DDC16A4D37A8056F6D6 /* emoji_u1f4aa_1f3fd.svg */ = {isa = PBXFileReference; path = emoji_u1f4aa_1f3fd.svg; sourceTree = "<group>"; };
@@ -8368,9 +8370,6 @@
 				67DBC7035889942CE15FE0F6 /* ShareExtension */,
 				FBBE23197663FC266E8CDE83 /* Storage */,
 				8E41AB9D57CBB9EA0DA70D8B /* SyncTestHelpers */,
-				D1AEF97DAB080B20C6FF9CC0 /* MotionPreferenceTests.swift */,
-				4916D42AE583D315AB5F4E6A /* AccessibleColorsTests.swift */,
-				F93E2AF767DE147E885DB108 /* KanbanMoveTargetsTests.swift */,
 				3EA50C80F4620401F3C9350F /* RichCommentRendererTests.swift */,
 				D8B98C8B86A5E67A092E09F2 /* CommentComposerModelTests.swift */,
 				B0784AD5EAE37AA6D3BA7CE3 /* CommentSuggestionTests.swift */,
@@ -12172,9 +12171,6 @@
 				80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */,
 				A5851F875EBCC44732B0ADA4 /* TypePickerUITests.swift */,
 				C229AB031C5FFE9AE75C7D0F /* WidgetDeepLinkUITests.swift */,
-				89432AB49AF6766D954DDB2E /* AccessibilityAuditSupport.swift */,
-				10E8F14DC5BA4E313B01FF02 /* AccessibilityAuditTests.swift */,
-				29877459A7A490688EFCC88D /* AccessibilityFixtureTestCase.swift */,
 				753067E227AEE9CCD48D9383 /* AccessibilityAuditComposerTests.swift */,
 			);
 			path = NoteCoveUITests;
@@ -12568,6 +12564,7 @@
 				5D8380E46E7B433D1E3071BC /* PDFThumbnailEncryptedTests.swift */,
 				2BA839968C32EA5C82176601 /* PlaintextExportTests.swift */,
 				F19CFDC1D334CD2B386E6C74 /* SDEncryptionDetectorTests.swift */,
+				45AB3B55123107CC7FC28D46 /* UnavailableSDTests.swift */,
 			);
 			path = Storage;
 			sourceTree = "<group>";
@@ -12588,8 +12585,6 @@
 				C14C3704439B08DE0CC812A3 /* PBXTargetDependency */,
 			);
 			name = NoteCoveTests;
-			packageProductDependencies = (
-			);
 			productName = NoteCoveTests;
 			productReference = AEB5841B19AF45DCB5986817 /* NoteCoveTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -12647,8 +12642,6 @@
 				753AEE06C319B76AC702D2E5 /* PBXTargetDependency */,
 			);
 			name = NoteCoveUITests;
-			packageProductDependencies = (
-			);
 			productName = NoteCoveUITests;
 			productReference = 8A5B02D2F68923922EC149E1 /* NoteCoveUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -16664,9 +16657,6 @@
 				102B4363FD293DB93E26541B /* VectorClock.swift in Sources */,
 				4ED741DDF02DA65F35E7EB15 /* ZstdCompression.swift in Sources */,
 				62771C108E96AB1F90306FC7 /* iCloudFileHelper.swift in Sources */,
-				10934E9039E5C1F95D610BA5 /* MotionPreference.swift in Sources */,
-				F1AF810C9DFBAF24A5BA000E /* AccessibleColors.swift in Sources */,
-				8B0E12A7A94E5915D4EEDB44 /* KanbanMoveTargets.swift in Sources */,
 				2E617B2E4F2EC5ED63B0BAC0 /* RichCommentRenderer.swift in Sources */,
 				90439FAC283846C68195C1F6 /* CommentComposerView.swift in Sources */,
 				24F014A6C718B01262F09089 /* CommentSuggestions.swift in Sources */,
@@ -16814,12 +16804,10 @@
 				39C02F3388DAEAFFFCC9B263 /* UnlockBehaviourTests.swift in Sources */,
 				DF964C40B728954BEBB83C82 /* VectorClockHarnessTests.swift in Sources */,
 				78FE74779F4206F1D6D237CA /* WordCountTests.swift in Sources */,
-				B326002BE923034C45DFF25F /* MotionPreferenceTests.swift in Sources */,
-				7729F34F14A04A9218F19706 /* AccessibleColorsTests.swift in Sources */,
-				0C4BDCB0A5C762E39F362BDC /* KanbanMoveTargetsTests.swift in Sources */,
 				852F2981E26303B394D70735 /* RichCommentRendererTests.swift in Sources */,
 				5ECEBBF21C54E1420C1D02F9 /* CommentComposerModelTests.swift in Sources */,
 				7B1596818D724528D0DBF1ED /* CommentSuggestionTests.swift in Sources */,
+				9C424CFC3C49FD9404365BEA /* UnavailableSDTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -16857,9 +16845,6 @@
 				B3FDF21F67258E2757C75503 /* TaskTrackingUITests.swift in Sources */,
 				239436D891C51FF19F725215 /* TypePickerUITests.swift in Sources */,
 				D0A8BEE15A326368E3E5229A /* WidgetDeepLinkUITests.swift in Sources */,
-				949F75B2DFBDAD79B1055925 /* AccessibilityAuditSupport.swift in Sources */,
-				97065BE770747221D4EC1707 /* AccessibilityAuditTests.swift in Sources */,
-				03015DA62B6B89998EDD19AB /* AccessibilityFixtureTestCase.swift in Sources */,
 				A8BC20506BDF39E6B4E18218 /* AccessibilityAuditComposerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

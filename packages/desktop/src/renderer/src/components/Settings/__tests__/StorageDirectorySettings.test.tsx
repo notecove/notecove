@@ -611,4 +611,36 @@ describe('StorageDirectorySettings', () => {
       expect(screen.queryByLabelText('Passphrase')).toBeNull();
     });
   });
+
+  describe('suggested encrypted copy (GH #42)', () => {
+    it('opens the add dialog prefilled with the suggested folder and asks for the passphrase', async () => {
+      mockElectronAPI.sd.list.mockResolvedValue([]);
+      mockElectronAPI.sd.checkExistingSd.mockResolvedValue(true);
+      mockElectronAPI.sd.inspectPath.mockResolvedValue({
+        isSd: true,
+        encrypted: true,
+        sdId: 'enc1',
+        keysPresent: true,
+      });
+
+      render(
+        <StorageDirectorySettings
+          attachSuggestion={{ name: 'Work (encrypted)', path: '/vol/Work (encrypted)' }}
+        />
+      );
+
+      expect(await screen.findByDisplayValue('/vol/Work (encrypted)')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Work (encrypted)')).toBeInTheDocument();
+      expect(await screen.findByText(/Enter its passphrase to add it/)).toBeInTheDocument();
+    });
+
+    it('stays closed without a suggestion', async () => {
+      mockElectronAPI.sd.list.mockResolvedValue([]);
+      render(<StorageDirectorySettings />);
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.list).toHaveBeenCalled();
+      });
+      expect(screen.queryByDisplayValue('/vol/Work (encrypted)')).not.toBeInTheDocument();
+    });
+  });
 });

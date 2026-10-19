@@ -137,3 +137,7 @@ website/.astro/
 
 # Claude Code local state in sub-packages (transient, not shared)
 **/.claude/state/
+
+# Build/tooling artifacts
+*.tsbuildinfo
+**/*.xcworkspace/xcshareddata/

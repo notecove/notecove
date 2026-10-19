@@ -15,6 +15,7 @@ import { pinSDOffline } from '../../cloud-sync-pinner';
 import type { CloudSyncProvider } from '../../cloud-sync-detector';
 import { recordCloudSyncWarningDismissed } from '../../cloud-sync-warning-state';
 import { getSdMigrationMonitor } from '../../sd-migration-monitor';
+import { takeAttachSuggestions } from '../../sd-attach-suggestions';
 import { registerSdConvertHandlers, unregisterSdConvertHandlers } from './sd-convert-handlers';
 import { registerSdLockHandlers, unregisterSdLockHandlers } from './sd-lock-handlers';
 import {
@@ -46,6 +47,7 @@ export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:pinCloudSync', handlePinCloudSync(ctx));
   ipcMain.handle('sd:dismissCloudSyncWarning', handleDismissCloudSyncWarning(ctx));
   ipcMain.handle('sd:getMigratedSds', () => getSdMigrationMonitor()?.current() ?? []);
+  ipcMain.handle('sd:takeAttachSuggestions', () => takeAttachSuggestions());
 }
 
 /**
@@ -63,6 +65,7 @@ export function unregisterSDHandlers(): void {
   unregisterSdEncryptionHandlers();
   ipcMain.removeHandler('sd:rename');
   ipcMain.removeHandler('sd:selectPath');
+  ipcMain.removeHandler('sd:takeAttachSuggestions');
   ipcMain.removeHandler('sd:getCloudStoragePaths');
   ipcMain.removeHandler('sd:setFolderIcon');
   ipcMain.removeHandler('sd:checkExistingSd');

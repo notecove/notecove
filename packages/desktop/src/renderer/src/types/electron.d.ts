@@ -449,6 +449,7 @@ declare global {
         delete: (sdId: string) => Promise<void>;
         rename: (sdId: string, newName: string) => Promise<void>;
         selectPath: (defaultPath?: string) => Promise<string | null>;
+        takeAttachSuggestions: () => Promise<{ name: string; path: string }[]>;
         checkExistingSd: (folderPath: string) => Promise<boolean>;
         getCloudStoragePaths: () => Promise<Record<string, string>>;
         onOpenSettings: (callback: () => void) => () => void;

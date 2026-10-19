@@ -68,6 +68,7 @@ struct EncryptedSDBanners: View {
     @EnvironmentObject var storageManager: StorageDirectoryManager
     @ObservedObject private var observer = SDLockObserver.shared
     @State private var sdToUnlock: StorageDirectoryInfo?
+    @State private var sdToRemove: UnavailableSD?
 
     var body: some View {
         let _ = observer.revision
@@ -103,6 +104,35 @@ struct EncryptedSDBanners: View {
                 .background(Color.secondary.opacity(0.12))
                 .accessibilityIdentifier("frozen-sd-banner")
             }
+            ForEach(storageManager.unavailableDirectories) { sd in
+                HStack(spacing: 8) {
+                    Image(systemName: "folder.badge.questionmark").foregroundStyle(.orange)
+                    Text("\(sd.name) can't be found.")
+                        .font(.subheadline)
+                    Spacer()
+                    Button("Remove") { sdToRemove = sd }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("remove-unavailable-sd-button")
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                .background(Color.orange.opacity(0.12))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("unavailable-sd-banner")
+            }
+        }
+        .alert(
+            "Remove \(sdToRemove?.name ?? "")?",
+            isPresented: Binding(get: { sdToRemove != nil }, set: { if !$0 { sdToRemove = nil } }),
+            presenting: sdToRemove
+        ) { sd in
+            Button("Remove from this device", role: .destructive) {
+                storageManager.removeUnavailable(id: sd.id)
+            }
+            Button("Keep", role: .cancel) {}
+        } message: { sd in
+            Text("\(sd.path)\n\nIf this storage space was encrypted, add the \"\(sd.name) (encrypted)\" folder from Settings. Removing it here doesn't delete any files.")
         }
         .sheet(item: $sdToUnlock) { sd in
             UnlockSDView(sd: sd)
