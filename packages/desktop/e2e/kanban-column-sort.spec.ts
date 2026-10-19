@@ -179,7 +179,40 @@ test.describe('Board column sort', () => {
     await openBoardSettings(projectWindow);
     const dialog = projectWindow.locator('[role="dialog"]');
     await dialog.getByRole('button', { name: 'Sort cards in To Do' }).click();
-    await dialog.getByRole('combobox', { name: 'Sort by', exact: true }).click();
+
+    // GH #61: with no sort, the "Sort by" label must not draw over the "No sort" text
+    const sortBy = dialog.getByRole('combobox', { name: 'Sort by', exact: true });
+    await expect(sortBy).toContainText('No sort');
+    const overlap = await sortBy.evaluate((el) => {
+      const label = el
+        .closest('.MuiFormControl-root')
+        ?.querySelector('[data-shrink]')
+        ?.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect();
+      if (!label) return null;
+      return label.bottom > text.top && label.top < text.bottom;
+    });
+    expect(overlap, 'label overlaps the "No sort" text').toBe(false);
+    // Let the Collapse animation settle (the control stops moving) before taking the screenshot
+    let lastY = Number.NaN;
+    await expect
+      .poll(async () => {
+        const y = (await sortBy.boundingBox())?.y;
+        const settled = y === lastY;
+        lastY = y ?? Number.NaN;
+        return settled;
+      })
+      .toBe(true);
+    // The whole dialog, since the shrunk label sits on the border above the control's own box
+    // Attached to the report so a human can eyeball the layout
+    await test.info().attach('sort-by-empty', {
+      body: await dialog.screenshot(),
+      contentType: 'image/png',
+    });
+
+    await sortBy.click();
     await projectWindow.getByRole('option', { name: 'Priority' }).click();
     await expect(dialog.getByRole('combobox', { name: 'Sort by direction' })).toContainText(
       'Highest first'

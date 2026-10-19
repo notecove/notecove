@@ -17,6 +17,26 @@ describe('ColumnSortEditor', () => {
     expect(screen.queryByRole('combobox', { name: 'Then by' })).not.toBeInTheDocument();
   });
 
+  // GH #61: "No sort" / "None" show while the value is empty; an unshrunk label would draw over them
+  it('keeps the label shrunk while an empty select shows its "No sort" / "None" text', () => {
+    const { rerender } = render(<ColumnSortEditor sort={undefined} onChange={jest.fn()} />);
+    expect(screen.getByText('Sort by', { selector: '[data-shrink]' })).toHaveAttribute(
+      'data-shrink',
+      'true'
+    );
+
+    rerender(
+      <ColumnSortEditor
+        sort={sortJson([{ key: 'priority', direction: 'asc' }])}
+        onChange={jest.fn()}
+      />
+    );
+    expect(screen.getByText('Then by', { selector: '[data-shrink]' })).toHaveAttribute(
+      'data-shrink',
+      'true'
+    );
+  });
+
   it('emits a sort when a key is chosen (ascending by default)', () => {
     const onChange = jest.fn();
     render(<ColumnSortEditor sort={undefined} onChange={onChange} />);

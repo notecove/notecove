@@ -61,7 +61,9 @@ function SortRow({ label, noneLabel, criterion, excludeKey, onChange }: RowProps
           onChange(key === NONE ? undefined : newCriterion(key as ColumnSortKey));
         }}
         sx={{ minWidth: 160 }}
-        slotProps={{ select: { displayEmpty: true } }}
+        // displayEmpty shows "No sort" / "None" for the empty value, so the label must stay
+        // shrunk onto the border or it draws over that text (GH #61)
+        slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
       >
         <MenuItem value={NONE}>{noneLabel}</MenuItem>
         {KEYS.filter((k) => k !== excludeKey).map((key) => (
