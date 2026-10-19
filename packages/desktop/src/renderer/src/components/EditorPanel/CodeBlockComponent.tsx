@@ -183,7 +183,6 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
           color: colors.foreground,
           border: isDarkMode ? 'none' : `1px solid ${colors.dropdownBorder}`,
           padding: 2,
-          paddingTop: 4, // Extra top padding for dropdown
           borderRadius: 1,
           overflow: 'auto',
           fontFamily:
@@ -194,18 +193,17 @@ export const CodeBlockComponent: React.FC<NodeViewProps> = ({ node, updateAttrib
           position: 'relative',
         }}
       >
-        {/* Controls: Copy Button + Language Selector */}
+        {/* Controls: line numbers, copy, language. Their own row above the code, so a long
+            first line never runs underneath them (GH #62). */}
         <Box
           sx={{
-            position: 'absolute',
-            top: 8,
-            right: 8,
             display: 'flex',
+            justifyContent: 'flex-end',
             alignItems: 'center',
             gap: 0.5,
+            marginBottom: 1,
             opacity: isHovered || currentLanguage ? 1 : 0.3,
             transition: 'opacity 0.2s ease',
-            zIndex: 1,
           }}
           contentEditable={false}
         >

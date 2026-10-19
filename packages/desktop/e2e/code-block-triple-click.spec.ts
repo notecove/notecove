@@ -6,7 +6,7 @@
  */
 
 import { test, expect } from './fixtures';
-import { waitForAppReady } from './utils/e2e-wait-helpers';
+import { waitForAppReady, waitForNoteCreated } from './utils/e2e-wait-helpers';
 import type { Page } from 'playwright';
 
 const LINES = [
@@ -43,10 +43,13 @@ test.describe('Code block triple-click line selection', () => {
   test.beforeEach(async ({ page }) => {
     await waitForAppReady(page);
 
+    // Work in a fresh, empty note. Appending to the Welcome note raced its content loading:
+    // Meta+End could land mid-document, so the typed lines ended up in the wrong place.
+    await page.click('button[title="Create note"]');
+    await waitForNoteCreated(page);
+
     const editor = page.locator('.ProseMirror[contenteditable="true"]');
     await editor.click();
-    await page.keyboard.press('Meta+End');
-    await page.keyboard.press('Enter');
     await page.keyboard.press('Shift+Meta+c');
     await expect(editor.locator('pre code').first()).toBeVisible({ timeout: 5000 });
 
