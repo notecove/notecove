@@ -188,3 +188,25 @@ describe('HistoryDocRenderer — web links (href mark)', () => {
     expect(link).toHaveAttribute('href', 'https://example.com');
   });
 });
+
+describe('HistoryDocRenderer — task link with inline code in title', () => {
+  it('renders a link split by a code mark as one chip with the code part as <code>', () => {
+    const doc: JSONContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: `[[T:${TASK_ID}|Review: ` },
+            { type: 'text', text: 'meta tag --from', marks: [{ type: 'code' }] },
+            { type: 'text', text: ' moves]]' },
+          ],
+        },
+      ],
+    };
+    const { container } = render(<HistoryDocRenderer doc={doc} noteId="test-note" />);
+    expect(container.textContent).not.toContain('[[T:');
+    expect(container.querySelector('code')?.textContent).toBe('meta tag --from');
+    expect(container.textContent).toContain('Review: meta tag --from moves');
+  });
+});

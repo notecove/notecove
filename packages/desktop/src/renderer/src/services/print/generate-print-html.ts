@@ -5,7 +5,7 @@
  */
 
 import type { JSONContent } from '@tiptap/core';
-import { LINK_PATTERN } from '@notecove/shared';
+import { LINK_PATTERN, mergeSplitTaskLinkNodes, splitInlineCode } from '@notecove/shared';
 import { all, createLowlight } from 'lowlight';
 import { hastToHtml } from '../../utils/hast-to-html';
 
@@ -181,6 +181,12 @@ export function generatePrintHtml(
  * Render a single node to HTML
  */
 function renderNode(node: JSONContent, ctx: CommentRenderContext): string {
+  // Task links whose titles contain inline code arrive split across text nodes; rejoin them
+  const merged = node.content ? { ...node, content: mergeSplitTaskLinkNodes(node.content) } : node;
+  return renderMergedNode(merged, ctx);
+}
+
+function renderMergedNode(node: JSONContent, ctx: CommentRenderContext): string {
   switch (node.type) {
     case 'paragraph':
       return renderParagraph(node, ctx);
@@ -654,6 +660,13 @@ function highlightHashtags(text: string): string {
  * When task data is available, renders slug | state (colored) | title.
  * Falls back to showing embedded title only.
  */
+/** Render already-escaped title text, showing `backticked` spans as <code> */
+function titleWithInlineCode(escapedTitle: string): string {
+  return splitInlineCode(escapedTitle)
+    .map((part) => (part.code ? `<code>${part.text}</code>` : part.text))
+    .join('');
+}
+
 function highlightTaskLinks(text: string, taskData: Map<string, TaskDataForPrint>): string {
   const regex = new RegExp(PRINT_TASK_LINK_PATTERN.source, PRINT_TASK_LINK_PATTERN.flags);
   return text.replace(regex, (_match, taskId: string, embeddedTitle: string) => {
@@ -663,12 +676,12 @@ function highlightTaskLinks(text: string, taskData: Map<string, TaskDataForPrint
         `<span class="task-link" style="border-color: ${escapeHtml(data.stateColor)}">` +
         `<span class="task-link-slug">${escapeHtml(data.slug)}</span>` +
         `<span class="task-link-state" style="background-color: ${escapeHtml(data.stateColor)}">${escapeHtml(data.stateName)}</span>` +
-        `<span class="task-link-title">${escapeHtml(data.title)}</span>` +
+        `<span class="task-link-title">${titleWithInlineCode(escapeHtml(data.title))}</span>` +
         `</span>`
       );
     }
     // Fallback: show embedded title only
-    return `<span class="task-link">${embeddedTitle}</span>`;
+    return `<span class="task-link">${titleWithInlineCode(embeddedTitle)}</span>`;
   });
 }
 

@@ -15,6 +15,9 @@ import {
   isNearMissTaskLink,
   formatTaskLinkSyntax,
   extractTaskLinks,
+  findTaskLinksInSegments,
+  splitInlineCode,
+  mergeSplitTaskLinkNodes,
 } from '../task-link-patterns.js';
 
 // Example IDs for testing
@@ -353,5 +356,107 @@ describe('isNearMissTaskLink', () => {
 
   it('should return false for empty string', () => {
     expect(isNearMissTaskLink('')).toBe(false);
+  });
+});
+
+describe('findTaskLinksInSegments', () => {
+  it('should find a link within a single segment with document positions', () => {
+    const text = `see [[T:${BASE32_ID}|Fix login bug]]`;
+    const result = findTaskLinksInSegments([{ text, pos: 10 }]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      from: 14,
+      to: 10 + text.length,
+      taskId: BASE32_ID,
+      title: 'Fix login bug',
+      titleSegments: [{ text: 'Fix login bug', code: false }],
+    });
+  });
+
+  it('should find a link split across code-marked segments (inline code in title)', () => {
+    const segments = [
+      { text: `[[T:${BASE32_ID}|Review: `, pos: 1 },
+      { text: 'meta tag --from', pos: 1 + `[[T:${BASE32_ID}|Review: `.length, code: true },
+      { text: ' moves ownership]]', pos: 1 + `[[T:${BASE32_ID}|Review: `.length + 15 },
+    ];
+    const result = findTaskLinksInSegments(segments);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.from).toBe(1);
+    expect(result[0]?.to).toBe(
+      1 + `[[T:${BASE32_ID}|Review: meta tag --from moves ownership]]`.length
+    );
+    expect(result[0]?.title).toBe('Review: meta tag --from moves ownership');
+    expect(result[0]?.titleSegments).toEqual([
+      { text: 'Review: ', code: false },
+      { text: 'meta tag --from', code: true },
+      { text: ' moves ownership', code: false },
+    ]);
+  });
+
+  it('should find multiple links, including ones starting in different segments', () => {
+    const a = `[[T:${BASE32_ID}|One]]`;
+    const b = `[[T:${BASE64_ID}|Two]]`;
+    const result = findTaskLinksInSegments([
+      { text: `${a} and `, pos: 0 },
+      { text: 'code', pos: a.length + 5, code: true },
+      { text: ` ${b}`, pos: a.length + 9 },
+    ]);
+    expect(result.map((r) => r.taskId)).toEqual([BASE32_ID, BASE64_ID]);
+  });
+
+  it('should return nothing when no link is present or segments are empty', () => {
+    expect(findTaskLinksInSegments([])).toEqual([]);
+    expect(findTaskLinksInSegments([{ text: 'plain `code`', pos: 0 }])).toEqual([]);
+  });
+});
+
+describe('splitInlineCode', () => {
+  it('should split backtick-delimited spans into code segments', () => {
+    expect(splitInlineCode('Review `meta tag --from` now')).toEqual([
+      { text: 'Review ', code: false },
+      { text: 'meta tag --from', code: true },
+      { text: ' now', code: false },
+    ]);
+  });
+
+  it('should leave unbalanced backticks and plain text alone', () => {
+    expect(splitInlineCode('a ` b')).toEqual([{ text: 'a ` b', code: false }]);
+    expect(splitInlineCode('plain')).toEqual([{ text: 'plain', code: false }]);
+    expect(splitInlineCode('')).toEqual([]);
+  });
+});
+
+describe('mergeSplitTaskLinkNodes', () => {
+  const code = [{ type: 'code' }];
+  const bold = [{ type: 'bold' }];
+
+  it('should merge a link split by a code mark into one text node, keeping backticks', () => {
+    const nodes = [
+      { type: 'text', text: `see [[T:${BASE32_ID}|Review: `, marks: bold },
+      { type: 'text', text: 'meta tag --from', marks: code },
+      { type: 'text', text: ' moves]] done' },
+    ];
+    expect(mergeSplitTaskLinkNodes(nodes)).toEqual([
+      { type: 'text', text: 'see ', marks: bold },
+      { type: 'text', text: `[[T:${BASE32_ID}|Review: \`meta tag --from\` moves]]` },
+      { type: 'text', text: ' done' },
+    ]);
+  });
+
+  it('should leave nodes untouched when no link spans several nodes', () => {
+    const nodes = [
+      { type: 'text', text: `[[T:${BASE32_ID}|Plain]]` },
+      { type: 'text', text: 'x', marks: code },
+    ];
+    expect(mergeSplitTaskLinkNodes(nodes)).toEqual(nodes);
+  });
+
+  it('should not merge across non-text nodes', () => {
+    const nodes = [
+      { type: 'text', text: `[[T:${BASE32_ID}|a` },
+      { type: 'hardBreak' },
+      { type: 'text', text: 'b]]' },
+    ];
+    expect(mergeSplitTaskLinkNodes(nodes)).toEqual(nodes);
   });
 });

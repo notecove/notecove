@@ -8,7 +8,12 @@
 import React from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { all, createLowlight } from 'lowlight';
-import { TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
+import {
+  TASK_LINK_PATTERN,
+  LINK_WITH_HEADING_PATTERN,
+  mergeSplitTaskLinkNodes,
+  splitInlineCode,
+} from '@notecove/shared';
 import { hastToHtml } from '../../utils/hast-to-html';
 
 const lowlight = createLowlight(all);
@@ -283,7 +288,9 @@ function renderText(
                   display: 'inline-block',
                 }}
               />
-              {title}
+              {splitInlineCode(title).map((part, pi) =>
+                part.code ? <code key={pi}>{part.text}</code> : <span key={pi}>{part.text}</span>
+              )}
             </span>
           );
         }
@@ -322,7 +329,7 @@ function renderInline(
   linkTitles: Map<string, string>,
   linkFavicons: Map<string, string>
 ): React.ReactNode[] {
-  return (nodes ?? []).map((n, i) =>
+  return mergeSplitTaskLinkNodes(nodes ?? []).map((n, i) =>
     renderText(n, `${baseKey}-t${i}`, taskData, noteTitles, linkTitles, linkFavicons)
   );
 }

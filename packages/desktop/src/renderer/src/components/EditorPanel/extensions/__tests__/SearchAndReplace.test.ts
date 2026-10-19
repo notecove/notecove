@@ -326,3 +326,21 @@ describe('replace command', () => {
     expect(editor.state.doc.textContent).toBe(contentBefore);
   });
 });
+
+describe('processSearches — task link with inline code in title', () => {
+  let editor: Editor;
+
+  afterEach(() => {
+    editor?.destroy();
+  });
+
+  it('treats a link split by a code mark as one link match on the full range', () => {
+    editor = makeEditor(`before [[T:${TASK_ID_1}|Fix <code>meta tag</code> now]] after`);
+    const regex = getRegexForSearch('meta tag', true, false);
+
+    const { results } = processSearches(editor.state.doc, regex, 'search-result', 0);
+
+    expect(results).toHaveLength(1);
+    expect(results[0]!.isLink).toBe(true);
+  });
+});

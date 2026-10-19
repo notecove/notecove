@@ -154,3 +154,194 @@ export function extractTaskLinks(text: string): EntityId[] {
 
   return Array.from(taskIds);
 }
+
+/**
+ * A run of adjacent inline text, e.g. one ProseMirror text node.
+ * A text node carrying the code mark has `code: true`.
+ */
+export interface TextSegment {
+  text: string;
+  /** Document position of the first character of `text` */
+  pos: number;
+  code?: boolean;
+}
+
+/** Piece of a task link's title, preserving whether it was inline code */
+export interface TaskLinkTitleSegment {
+  text: string;
+  code: boolean;
+}
+
+export interface TaskLinkMatch {
+  /** Document position of the opening `[[` */
+  from: number;
+  /** Document position just after the closing `]]` */
+  to: number;
+  taskId: string;
+  /** Title as plain text */
+  title: string;
+  /** Title split on mark boundaries, so inline code can be rendered as code */
+  titleSegments: TaskLinkTitleSegment[];
+}
+
+/**
+ * Find task links in a run of adjacent text segments.
+ *
+ * Inline formatting (notably backticks in a title) splits a link across several
+ * text nodes, so matching each node on its own misses it. Segments must be
+ * contiguous (one textblock, no non-text inline nodes in between); callers split
+ * runs at non-text nodes.
+ */
+export function findTaskLinksInSegments(segments: readonly TextSegment[]): TaskLinkMatch[] {
+  const joined = segments.map((s) => s.text).join('');
+  if (!joined) return [];
+
+  // Map an offset in `joined` to a document position
+  const toPos = (offset: number, preferEnd: boolean): number => {
+    let start = 0;
+    for (const seg of segments) {
+      const end = start + seg.text.length;
+      if (offset < end || (preferEnd && offset === end)) return seg.pos + (offset - start);
+      start = end;
+    }
+    const last = segments[segments.length - 1];
+    return last ? last.pos + last.text.length : 0;
+  };
+
+  const results: TaskLinkMatch[] = [];
+  const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
+  let match;
+  while ((match = regex.exec(joined)) !== null) {
+    const taskId = match[1];
+    const title = match[2];
+    if (!taskId || !title) continue;
+
+    const start = match.index;
+    const end = start + match[0].length;
+    const titleStart = start + match[0].length - 2 - title.length;
+
+    const titleSegments: TaskLinkTitleSegment[] = [];
+    let segStart = 0;
+    for (const seg of segments) {
+      const segEnd = segStart + seg.text.length;
+      const from = Math.max(segStart, titleStart);
+      const to = Math.min(segEnd, titleStart + title.length);
+      if (from < to) {
+        const text = joined.slice(from, to);
+        const code = seg.code === true;
+        const prev = titleSegments[titleSegments.length - 1];
+        if (prev && prev.code === code) prev.text += text;
+        else titleSegments.push({ text, code });
+      }
+      segStart = segEnd;
+    }
+
+    results.push({
+      from: toPos(start, false),
+      to: toPos(end, true),
+      taskId,
+      title,
+      titleSegments,
+    });
+  }
+  return results;
+}
+
+/**
+ * Split a task title on `inline code` spans so they can be rendered as code.
+ * Unbalanced backticks are left as literal text.
+ */
+export function splitInlineCode(title: string): TaskLinkTitleSegment[] {
+  const segments: TaskLinkTitleSegment[] = [];
+  const regex = /`([^`]+)`/g;
+  let last = 0;
+  let match;
+  while ((match = regex.exec(title)) !== null) {
+    if (match.index > last) segments.push({ text: title.slice(last, match.index), code: false });
+    segments.push({ text: match[1] ?? '', code: true });
+    last = match.index + match[0].length;
+  }
+  if (last < title.length) segments.push({ text: title.slice(last), code: false });
+  return segments;
+}
+
+/** Minimal shape of a ProseMirror JSON inline node */
+interface InlineJsonNode {
+  type?: string;
+  text?: string;
+  marks?: { type: string }[];
+}
+
+/**
+ * Merge text nodes that together form one task link into a single text node.
+ *
+ * For renderers that walk ProseMirror JSON and tokenize each text node on its own.
+ * Code-marked parts of the title are re-wrapped in backticks (see splitInlineCode) so
+ * the chip can still render them as code. Text outside the link keeps its own marks.
+ */
+export function mergeSplitTaskLinkNodes<T extends InlineJsonNode>(nodes: readonly T[]): T[] {
+  const out: T[] = [];
+  let run: T[] = [];
+
+  const flush = (): void => {
+    if (run.length === 0) return;
+    // Offsets of each node within the joined run text
+    const starts: number[] = [];
+    let offset = 0;
+    for (const n of run) {
+      starts.push(offset);
+      offset += (n.text ?? '').length;
+    }
+    const matches = findTaskLinksInSegments(
+      run.map((n, i) => ({ text: n.text ?? '', pos: starts[i] ?? 0 }))
+    );
+    const first = (pos: number): number =>
+      starts.findIndex((s, i) => pos < s + (run[i]?.text ?? '').length);
+    const spanning = matches.filter((m) => first(m.from) !== first(m.to - 1));
+
+    if (spanning.length === 0) {
+      out.push(...run);
+      run = [];
+      return;
+    }
+
+    let cursor = 0; // run-text offset up to which nodes have been emitted
+    for (const m of spanning) {
+      for (const [i, n] of run.entries()) {
+        const s = starts[i] ?? 0;
+        const e = s + (n.text ?? '').length;
+        const from = Math.max(s, cursor);
+        const to = Math.min(e, m.from);
+        if (from < to) out.push({ ...n, text: (n.text ?? '').slice(from - s, to - s) });
+      }
+      const merged = run
+        .map((n, i) => {
+          const s = starts[i] ?? 0;
+          const e = s + (n.text ?? '').length;
+          const text = (n.text ?? '').slice(Math.max(m.from, s) - s, Math.min(m.to, e) - s);
+          const isCode = n.marks?.some((mk) => mk.type === 'code') === true;
+          return text && isCode && m.from <= s ? `\`${text}\`` : text;
+        })
+        .join('');
+      out.push({ type: 'text', text: merged } as T);
+      cursor = m.to;
+    }
+    for (const [i, n] of run.entries()) {
+      const s = starts[i] ?? 0;
+      const e = s + (n.text ?? '').length;
+      const from = Math.max(s, cursor);
+      if (from < e) out.push({ ...n, text: (n.text ?? '').slice(from - s) });
+    }
+    run = [];
+  };
+
+  for (const n of nodes) {
+    if (n.type === 'text' && n.text) run.push(n);
+    else {
+      flush();
+      out.push(n);
+    }
+  }
+  flush();
+  return out;
+}

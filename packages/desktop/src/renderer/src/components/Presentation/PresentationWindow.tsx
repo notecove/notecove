@@ -15,7 +15,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Box, Typography, CircularProgress } from '@mui/material';
 import type { JSONContent } from '@tiptap/core';
-import { TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
+import {
+  TASK_LINK_PATTERN,
+  LINK_WITH_HEADING_PATTERN,
+  mergeSplitTaskLinkNodes,
+} from '@notecove/shared';
 import { parsePresentation, type Slide } from '../../utils/presentationParser';
 import { SlideContentRenderer, type TaskLinkData } from './SlideContentRenderer';
 
@@ -82,7 +86,7 @@ function collectLinkIds(slides: Slide[]): { taskIds: Set<string>; noteIds: Set<s
   const noteRe = new RegExp(LINK_WITH_HEADING_PATTERN.source, 'gi');
 
   const walk = (nodes: JSONContent[]): void => {
-    for (const node of nodes) {
+    for (const node of mergeSplitTaskLinkNodes(nodes)) {
       if (node.type === 'text' && node.text) {
         const text = node.text;
         for (const m of text.matchAll(taskRe)) {

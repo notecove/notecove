@@ -189,6 +189,33 @@ describe('TaskLink Extension', () => {
     });
   });
 
+  describe('task link with inline code in the title', () => {
+    it('should decorate a link whose title is split across text nodes by a code mark', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>See [[T:${TASK_ID_2}|Review: <code>meta tag --from</code> moves ownership]] ok</p>`,
+      });
+
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
+
+      expect(countTaskLinkWidgets()).toBe(1);
+      expect(countHiddenLinks()).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should render the code-marked part of the title as code in the chip', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>[[T:${TASK_ID_2}|Review: <code>meta tag --from</code> moves ownership]]</p>`,
+      });
+
+      await waitForCondition(() => countTaskLinkWidgets() === 1);
+
+      const chip = editor.view.dom.querySelector('.task-link');
+      expect(chip?.querySelector('code')?.textContent).toBe('meta tag --from');
+      expect(chip?.textContent).toContain('Review: meta tag --from moves ownership');
+    });
+  });
+
   describe('task link data attributes', () => {
     it('should set data-task-id attribute', async () => {
       editor = new Editor({
@@ -650,6 +677,51 @@ describe('TaskLink Keyboard Handling', () => {
     const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
     editor.view.dom.dispatchEvent(event);
   }
+
+  describe('Link split across nodes by inline code', () => {
+    const splitHtml = `<p>foo [[T:${TASK_ID_1}|Review <code>meta tag</code> now]]</p>`;
+    const splitLinkLength = `[[T:${TASK_ID_1}|Review meta tag now]]`.length;
+    const linkEnd = 5 + splitLinkLength;
+
+    function makeSplitEditor(): void {
+      editor = new Editor({ extensions: [StarterKit, TaskLinkExtension], content: splitHtml });
+    }
+
+    it('should select the whole link on Backspace after ]]', () => {
+      makeSplitEditor();
+      editor.commands.setTextSelection(linkEnd);
+
+      pressBackspace();
+
+      const sel = getSelection();
+      expect(sel.empty).toBe(false);
+      expect(sel.from).toBe(5);
+      expect(sel.to).toBe(linkEnd);
+    });
+
+    it('should select the whole link on Delete before [[', () => {
+      makeSplitEditor();
+      editor.commands.setTextSelection(5);
+
+      pressDelete();
+
+      const sel = getSelection();
+      expect(sel.empty).toBe(false);
+      expect(sel.from).toBe(5);
+      expect(sel.to).toBe(linkEnd);
+    });
+
+    it('should skip over the link with Left and Right arrows', () => {
+      makeSplitEditor();
+      editor.commands.setTextSelection(linkEnd);
+      pressLeft();
+      expect(getSelection().from).toBe(5);
+
+      editor.commands.setTextSelection(5);
+      pressRight();
+      expect(getSelection().from).toBe(linkEnd);
+    });
+  });
 
   describe('Backspace behavior', () => {
     it('should select the task link when cursor is immediately after ]]', () => {

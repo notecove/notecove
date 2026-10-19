@@ -39,8 +39,9 @@ import { Extension, type Dispatch } from '@tiptap/core';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Node as PMNode } from '@tiptap/pm/model';
-import { TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
+import { LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
 import { getTaskDisplayText } from './TaskLink';
+import { findTaskLinkMatchesInDoc } from './taskLinkMatches';
 import { getNoteDisplayTextForSearch } from './InterNoteLink';
 
 // TipTap 3: Range type may not be exported, define inline
@@ -132,25 +133,22 @@ const getRegex = getRegexForSearch;
 function collectLinkRanges(doc: PMNode, resolvers: LinkDisplayResolvers): LinkRange[] {
   const ranges: LinkRange[] = [];
 
+  // Task links: [[T:taskId|title]] (matched across text nodes, titles may contain inline code)
+  for (const { from, to, taskId, title } of findTaskLinkMatchesInDoc(doc)) {
+    const displayText = resolvers.getTaskDisplayText
+      ? resolvers.getTaskDisplayText(taskId, title)
+      : title;
+    ranges.push({ from, to, displayText });
+  }
+
   doc.descendants((node, pos) => {
     if (!node.isText || !node.text) return;
     const text = node.text;
 
-    // Task links: [[T:taskId|title]]
-    const taskRegex = new RegExp(TASK_LINK_PATTERN.source, 'gi');
-    let m: RegExpExecArray | null;
-    while ((m = taskRegex.exec(text)) !== null) {
-      const taskId = m[1] ?? '';
-      const embeddedTitle = m[2] ?? '';
-      const displayText = resolvers.getTaskDisplayText
-        ? resolvers.getTaskDisplayText(taskId, embeddedTitle)
-        : embeddedTitle;
-      ranges.push({ from: pos + m.index, to: pos + m.index + m[0].length, displayText });
-    }
-
     // Note links: [[noteId|title]] and [[noteId#headingId|title]]
     // LINK_WITH_HEADING_PATTERN won't match task links because the ID format differs
     const noteRegex = new RegExp(LINK_WITH_HEADING_PATTERN.source, 'gi');
+    let m: RegExpExecArray | null;
     while ((m = noteRegex.exec(text)) !== null) {
       const noteId = m[1] ?? '';
       const embeddedTitle = m[3] ?? '';

@@ -16,7 +16,9 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
-import { TASK_LINK_PATTERN, TASK_LINK_NEAR_MISS_PATTERN, parseTaskLink } from '@notecove/shared';
+import { TASK_LINK_PATTERN, TASK_LINK_NEAR_MISS_PATTERN, splitInlineCode } from '@notecove/shared';
+import type { TaskLinkTitleSegment } from '@notecove/shared';
+import { findTaskLinkMatchesInDoc } from './taskLinkMatches';
 import type { TaskCache } from '../../../types/electron';
 import { dispatchTaskLinkClick } from '../useTaskLinkPreview';
 import Suggestion from '@tiptap/suggestion';
@@ -172,28 +174,10 @@ function findAndDecorateTaskLinks(
   getEditorView?: () => EditorView | null
 ): DecorationSet {
   const decorations: Decoration[] = [];
-  const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
+  const matches = findTaskLinkMatchesInDoc(doc);
 
-  doc.descendants((node, pos) => {
-    if (!node.isText || !node.text) {
-      return;
-    }
-
-    const text = node.text;
-    let match;
-
-    while ((match = regex.exec(text)) !== null) {
-      const from = pos + match.index;
-      const to = from + match[0].length;
-
-      // Parse the link to extract taskId and embedded title
-      const parsed = parseTaskLink(match[0]);
-      if (!parsed) {
-        continue;
-      }
-
-      const { taskId, title: embeddedTitle } = parsed;
-
+  {
+    for (const { from, to, taskId, title: embeddedTitle, titleSegments } of matches) {
       // Check if we need to fetch task data
       if (!taskCache.has(taskId) && !brokenTaskCache.has(taskId) && !pendingFetches.has(taskId)) {
         loadingCache.add(taskId);
@@ -203,6 +187,7 @@ function findAndDecorateTaskLinks(
       // Capture values for use in widget factory
       const capturedTaskId = taskId;
       const capturedEmbeddedTitle = embeddedTitle;
+      const capturedTitleSegments = titleSegments;
 
       // Create a widget that renders the task chip
       const widget = Decoration.widget(
@@ -226,21 +211,32 @@ function findAndDecorateTaskLinks(
           span.setAttribute('role', 'link');
           span.setAttribute('tabindex', '0');
 
-          // Build display text
-          let displayText: string;
+          // Build display parts; backticked title text is rendered as code
+          let parts: TaskLinkTitleSegment[];
           if (isBroken) {
             // Deleted/missing task: show embedded title as fallback
-            displayText = `${capturedEmbeddedTitle} (deleted)`;
+            parts = [...capturedTitleSegments, { text: ' (deleted)', code: false }];
           } else if (isLoading || !task) {
-            displayText = `${capturedEmbeddedTitle}...`;
+            parts = [...capturedTitleSegments, { text: '...', code: false }];
           } else {
             // Format: SLUG | State | Title (live from DB)
             const shortSlug =
               task.slug?.short ?? `${task.projectSlugPrefix}-${capturedTaskId.substring(0, 3)}`;
-            displayText = `${shortSlug} | ${task.stateName} | ${task.title}`;
+            parts = [
+              { text: `${shortSlug} | ${task.stateName} | `, code: false },
+              ...splitInlineCode(task.title),
+            ];
           }
 
-          span.textContent = displayText;
+          for (const part of parts) {
+            if (part.code) {
+              const code = document.createElement('code');
+              code.textContent = part.text;
+              span.appendChild(code);
+            } else {
+              span.appendChild(document.createTextNode(part.text));
+            }
+          }
 
           // Apply state color if available
           if (task?.stateColor && !isBroken) {
@@ -275,7 +271,7 @@ function findAndDecorateTaskLinks(
 
       decorations.push(hideDecoration, widget);
     }
-  });
+  }
 
   // Scan for near-miss task links (wrong-length IDs that look like task links)
   const nearMissRegex = new RegExp(

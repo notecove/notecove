@@ -1906,6 +1906,28 @@ describe('generatePrintHtml', () => {
       expect(html).not.toContain('[[T:');
     });
 
+    it('should render a task link split by a code mark as one chip with <code>', () => {
+      const content: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: `See [[T:${taskId}|Review: ` },
+              { type: 'text', text: 'meta tag --from', marks: [{ type: 'code' }] },
+              { type: 'text', text: ' moves]] ok' },
+            ],
+          },
+        ],
+      };
+
+      const html = generatePrintHtml(content, [], defaultOptions);
+
+      expect(html).not.toContain('[[T:');
+      expect(html).toContain('<code>meta tag --from</code>');
+      expect(html).toContain('class="task-link"');
+    });
+
     it('should render task link with embedded title when no data in map', () => {
       const content: JSONContent = {
         type: 'doc',

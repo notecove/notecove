@@ -537,6 +537,23 @@ describe('SlideContentRenderer', () => {
       expect(screen.getByText('Live Title')).toBeInTheDocument();
     });
 
+    it('renders a task link split by a code mark as one chip with the code part as <code>', () => {
+      const nodes: JSONContent[] = [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: `[[T:${taskId}|Review: ` },
+            { type: 'text', text: 'meta tag --from', marks: [{ type: 'code' }] },
+            { type: 'text', text: ' moves]]' },
+          ],
+        },
+      ];
+      const { container } = render(<SlideContentRenderer nodes={nodes} />);
+      expect(container.textContent).not.toContain('[[T:');
+      expect(container.querySelector('code')?.textContent).toBe('meta tag --from');
+      expect(container.textContent).toContain('Review: meta tag --from moves');
+    });
+
     it('falls back to embedded title when taskId is not in taskData', () => {
       const nodes: JSONContent[] = [
         {

@@ -13,7 +13,12 @@ import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import LinkIcon from '@mui/icons-material/Link';
 import ArticleIcon from '@mui/icons-material/Article';
-import { TASK_LINK_PATTERN, LINK_WITH_HEADING_PATTERN } from '@notecove/shared';
+import {
+  TASK_LINK_PATTERN,
+  LINK_WITH_HEADING_PATTERN,
+  mergeSplitTaskLinkNodes,
+  splitInlineCode,
+} from '@notecove/shared';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -522,7 +527,7 @@ function renderText(
                 color: 'text.primary',
               }}
             >
-              {label}
+              {renderWithInlineCode(label)}
             </Box>
           );
         }
@@ -559,7 +564,30 @@ function renderText(
 // Node rendering
 // ---------------------------------------------------------------------------
 
+/** Render text, showing `backticked` spans as code */
+function renderWithInlineCode(text: string): React.ReactNode {
+  return splitInlineCode(text).map((part, i) =>
+    part.code ? (
+      <code key={i}>{part.text}</code>
+    ) : (
+      <React.Fragment key={i}>{part.text}</React.Fragment>
+    )
+  );
+}
+
 function renderNode(
+  node: JSONContent,
+  noteId: string,
+  key: number,
+  taskData: Map<string, TaskLinkData>,
+  noteTitles: Map<string, string>
+): React.ReactNode {
+  // Task links whose titles contain inline code arrive split across text nodes; rejoin them
+  const merged = node.content ? { ...node, content: mergeSplitTaskLinkNodes(node.content) } : node;
+  return renderNodeInner(merged, noteId, key, taskData, noteTitles);
+}
+
+function renderNodeInner(
   node: JSONContent,
   noteId: string,
   key: number,
