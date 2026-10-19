@@ -361,6 +361,30 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   // Locking an SD tears it down in main; drop a selected note/task that lives in it
   useEffect(() => {
     return window.electronAPI.sd.onLockStateChanged(({ sdId, state }) => {
+      if (state === 'unlocked') {
+        // First unlock of a password SD: startup couldn't select anything in it, so land where an
+        // unencrypted SD would (its All Notes, with the note main picked, e.g. the welcome note)
+        if (selectedNoteIdRef.current || selectedTaskIdRef.current || minimalModeRef.current) {
+          return;
+        }
+        void (async () => {
+          try {
+            const savedNoteId = await window.electronAPI.appState.get('selectedNoteId');
+            if (!savedNoteId || selectedNoteIdRef.current || selectedTaskIdRef.current) return;
+            const metadata = await window.electronAPI.note.getInfo(savedNoteId);
+            if (!metadata) return;
+            setActiveSdId(sdId);
+            setSelectedFolderId(`all-notes:${sdId}`);
+            setSelectedNoteId(savedNoteId);
+          } catch (error: unknown) {
+            console.error(
+              'Failed to select note after unlock:',
+              error instanceof Error ? error.message : String(error)
+            );
+          }
+        })();
+        return;
+      }
       if (state !== 'locked') return;
       void (async () => {
         if (selectedNoteIdRef.current) {

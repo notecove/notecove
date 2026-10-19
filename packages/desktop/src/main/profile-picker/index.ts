@@ -6,7 +6,14 @@
  * and returns the selected profile ID.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  safeStorage,
+  type IpcMainInvokeEvent,
+} from 'electron';
 import { join } from 'path';
 import * as os from 'os';
 import { is } from '@electron-toolkit/utils';
@@ -23,6 +30,7 @@ import { initializeProfileDatabase } from '../profile-database-init';
 import { createProfileWithConfig, type CreateProfileConfig } from '../profile-creation';
 import { inspectSdPath } from '../storage/sd-inspect';
 import { createSdKeyService } from '../storage/sd-key-service-factory';
+import { isPasswordlessAvailable } from '../storage/sd-key-service';
 import { checkIsExistingSd } from '../sd-id-migration';
 import { getCloudStoragePaths } from './cloud-storage-paths';
 
@@ -240,10 +248,16 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
           isDevBuild: options.isDevBuild,
           createKeyService: (profileId) =>
             createSdKeyService({ profileId, sdFs: getSdFileSystem() }),
+          passwordlessAvailable: () => isPasswordlessAvailable(safeStorage),
         },
         config
       )
   );
+
+  // What this device can do for encrypted storage (no keyring → no automatic unlock)
+  ipcMain.handle('profile-picker:getEncryptionCapabilities', () => ({
+    passwordlessAvailable: isPasswordlessAvailable(safeStorage),
+  }));
 
   // Get cloud storage paths
   ipcMain.handle('profile-picker:getCloudStoragePaths', async () => {
@@ -322,6 +336,7 @@ function unregisterIPCHandlers(): void {
   ipcMain.removeHandler('profile-picker:cancel');
   ipcMain.removeHandler('profile-picker:createProfile');
   ipcMain.removeHandler('profile-picker:createProfileWithConfig');
+  ipcMain.removeHandler('profile-picker:getEncryptionCapabilities');
   ipcMain.removeHandler('profile-picker:deleteProfile');
   ipcMain.removeHandler('profile-picker:renameProfile');
   ipcMain.removeHandler('profile-picker:getCloudStoragePaths');

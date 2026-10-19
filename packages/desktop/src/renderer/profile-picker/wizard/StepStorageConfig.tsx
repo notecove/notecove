@@ -327,6 +327,7 @@ export function StepStorageConfig({
         {state.existingSdPath && state.existingSdEncrypted && (
           <AttachSection
             keysPresent={state.existingSdEncrypted.keysPresent}
+            passwordlessAvailable={state.passwordlessAvailable ?? true}
             value={state.attach ?? emptyWizardAttach()}
             onChange={(attach) => {
               onStateChange({ attach });
@@ -336,6 +337,7 @@ export function StepStorageConfig({
         {!state.existingSdPath && (
           <EncryptionSection
             value={state.encryption}
+            passwordlessAvailable={state.passwordlessAvailable ?? true}
             onChange={(encryption) => {
               onStateChange({ encryption });
             }}

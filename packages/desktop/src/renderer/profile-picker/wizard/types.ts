@@ -90,6 +90,8 @@ export interface WizardState {
   existingSdPath: string | null;
   /** Create the storage directory encrypted */
   encryption: WizardEncryption;
+  /** False when this device has no system keyring, so automatic unlock can't be offered (default true) */
+  passwordlessAvailable?: boolean;
   /** Set when the existing storage directory is encrypted (it then needs a secret) */
   existingSdEncrypted?: { keysPresent: boolean } | null;
   /** The secret for joining an existing encrypted storage directory */

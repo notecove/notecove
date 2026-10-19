@@ -46,6 +46,12 @@ export interface SafeStorageLike {
   getSelectedStorageBackend?(): string;
 }
 
+/** Whether passwordless mode can be offered: a real OS keyring is in use. */
+export function isPasswordlessAvailable(ss: SafeStorageLike): boolean {
+  if (!ss.isEncryptionAvailable()) return false;
+  return ss.getSelectedStorageBackend?.() !== 'basic_text';
+}
+
 /**
  * A non-interactive source of content keys, consulted by restore() when there is no local
  * cache. Leaves room for headless unlock; none is built yet.
@@ -142,9 +148,7 @@ export class SdKeyService {
 
   /** Whether passwordless mode can be offered: a real OS keyring is in use. */
   passwordlessAvailable(): boolean {
-    const ss = this.deps.safeStorage;
-    if (!ss.isEncryptionAvailable()) return false;
-    return ss.getSelectedStorageBackend?.() !== 'basic_text';
+    return isPasswordlessAvailable(this.deps.safeStorage);
   }
 
   /**

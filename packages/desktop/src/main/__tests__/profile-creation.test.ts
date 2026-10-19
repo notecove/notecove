@@ -58,6 +58,52 @@ describe('createProfileWithConfig', () => {
     expect(await profiles()).toHaveLength(1);
   });
 
+  describe('on a device without a system keyring (passwordless unavailable)', () => {
+    beforeEach(() => {
+      deps = { ...deps, passwordlessAvailable: () => false };
+    });
+
+    it('rejects an automatic-unlock encrypted profile up front, leaving nothing behind', async () => {
+      await expect(
+        createProfileWithConfig(deps, {
+          name: 'Secret',
+          mode: 'local',
+          encryption: { passphrase: 'correct horse' },
+        })
+      ).rejects.toThrow(/system keyring.*local password/i);
+      expect(await profiles()).toHaveLength(0);
+      expect(mockInit).not.toHaveBeenCalled();
+    });
+
+    it('rejects attaching in automatic-unlock mode up front', async () => {
+      await expect(
+        createProfileWithConfig(deps, {
+          name: 'Joined',
+          mode: 'local',
+          attachEncrypted: { secret: { passphrase: 'correct horse' } },
+        })
+      ).rejects.toThrow(/system keyring.*local password/i);
+      expect(await profiles()).toHaveLength(0);
+    });
+
+    it('creates an encrypted profile when a local password is supplied', async () => {
+      mockInit.mockResolvedValue({ sdId: 'x', sdUuid: 'x', recoveryKey: 'AAAA-BBBB' });
+      const result = await createProfileWithConfig(deps, {
+        name: 'Secret',
+        mode: 'local',
+        encryption: { passphrase: 'correct horse', mode: 'password', localPassword: 'pw' },
+      });
+      expect(result.recoveryKey).toBe('AAAA-BBBB');
+      expect(await profiles()).toHaveLength(1);
+    });
+
+    it('still creates plain profiles', async () => {
+      mockInit.mockResolvedValue({ sdId: 'x', sdUuid: 'x' });
+      await createProfileWithConfig(deps, { name: 'Plain', mode: 'local' });
+      expect(await profiles()).toHaveLength(1);
+    });
+  });
+
   it('does not touch encryption for plain profiles', async () => {
     mockInit.mockResolvedValue({ sdId: 'x', sdUuid: 'x' });
     const result = await createProfileWithConfig(deps, { name: 'Plain', mode: 'local' });

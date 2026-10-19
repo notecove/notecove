@@ -1190,6 +1190,11 @@ void app.whenReady().then(async () => {
       keyService: sdKeyService,
       initSd: (sdId, sdPath) => handleNewStorageDirRef(sdId, sdPath),
       teardownSd: (sdId) => teardownSdRef(sdId),
+      // ensureDefaultNote is skipped at startup while the primary SD is locked
+      afterUnlockInit: async (sdId) => {
+        if (sdId !== primarySD.id || !database || !crdtManager) return;
+        await ensureDefaultNote(database, crdtManager, instanceId, getSelectedProfileMode());
+      },
       onStateChanged: (sdId, state) => {
         safeBroadcast('sd:lockStateChanged', { sdId, state });
       },

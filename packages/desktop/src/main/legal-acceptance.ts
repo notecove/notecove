@@ -9,6 +9,7 @@ import { BrowserWindow, app } from 'electron';
 import { getCurrentLegalVersion } from '@notecove/shared/constants/legal';
 import type { ConfigManager } from './config/manager';
 import { logLegal } from './legal-config';
+import { setStartupTransition } from './app-lifecycle';
 import { join } from 'path';
 
 /**
@@ -169,6 +170,11 @@ export async function ensureLegalAcceptance(configManager: ConfigManager): Promi
     logLegal('Legal terms already accepted', { version });
     return true;
   }
+
+  // The dialog closes itself on accept, briefly leaving zero windows open. On
+  // Linux/Windows window-all-closed would quit the app, so the startup-transition
+  // guard must be on before the dialog is shown. (Declining quits explicitly.)
+  setStartupTransition(true);
 
   // Show dialog and wait for response
   const userAccepted = await showLegalDialog(version);

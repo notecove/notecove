@@ -2,14 +2,17 @@
  * "Enter the passphrase" section for joining an existing encrypted storage space.
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { WizardAttach } from './types';
 import { wizardStyles } from './styles';
+import { PASSWORDLESS_UNAVAILABLE_NOTICE } from './passwordless-unavailable-notice';
 
 interface AttachSectionProps {
   keysPresent: boolean;
   value: WizardAttach;
   onChange: (value: WizardAttach) => void;
+  /** False when there is no system keyring (default true) */
+  passwordlessAvailable?: boolean;
 }
 
 const inputStyle: React.CSSProperties = {
@@ -25,7 +28,15 @@ export function AttachSection({
   keysPresent,
   value,
   onChange,
+  passwordlessAvailable = true,
 }: AttachSectionProps): React.ReactElement {
+  // Without a keyring only password mode works, so don't leave the unusable default selected
+  useEffect(() => {
+    if (!passwordlessAvailable && value.mode === 'passwordless') {
+      onChange({ ...value, mode: 'password' });
+    }
+  }, [passwordlessAvailable, value, onChange]);
+
   if (!keysPresent) {
     return (
       <div style={wizardStyles.warningBox}>
@@ -73,6 +84,7 @@ export function AttachSection({
             type="radio"
             name="attach-mode"
             checked={value.mode === 'passwordless'}
+            disabled={!passwordlessAvailable}
             onChange={() => {
               onChange({ ...value, mode: 'passwordless' });
             }}
@@ -95,6 +107,11 @@ export function AttachSection({
           />
           Ask for a password when NoteCove starts
         </label>
+        {!passwordlessAvailable && (
+          <p role="note" style={{ margin: 0, fontSize: '13px', color: '#555' }}>
+            {PASSWORDLESS_UNAVAILABLE_NOTICE}
+          </p>
+        )}
         {value.mode === 'password' && (
           <label htmlFor="attach-local" style={wizardStyles.label}>
             Local password

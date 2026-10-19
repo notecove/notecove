@@ -40,4 +40,47 @@ describe('EncryptionSection', () => {
     fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
     expect(onChange).toHaveBeenCalledWith({ ...value, betaAcknowledged: true });
   });
+
+  describe('without a system keyring', () => {
+    const enabled = { ...emptyWizardEncryption(), enabled: true };
+
+    it('disables automatic unlock and explains why', () => {
+      render(
+        <EncryptionSection value={enabled} onChange={jest.fn()} passwordlessAvailable={false} />
+      );
+      expect(screen.getByLabelText('Unlock automatically on this device')).toBeDisabled();
+      expect(screen.getByText(/system keyring/i)).toBeInTheDocument();
+    });
+
+    it('switches to password mode so a local password is requested', () => {
+      const onChange = jest.fn();
+      render(
+        <EncryptionSection value={enabled} onChange={onChange} passwordlessAvailable={false} />
+      );
+      expect(onChange).toHaveBeenCalledWith({ ...enabled, mode: 'password' });
+    });
+
+    it('leaves an already chosen password mode alone', () => {
+      const onChange = jest.fn();
+      render(
+        <EncryptionSection
+          value={{ ...enabled, mode: 'password' }}
+          onChange={onChange}
+          passwordlessAvailable={false}
+        />
+      );
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Local password')).toBeInTheDocument();
+    });
+  });
+
+  it('offers automatic unlock by default', () => {
+    render(
+      <EncryptionSection
+        value={{ ...emptyWizardEncryption(), enabled: true }}
+        onChange={jest.fn()}
+      />
+    );
+    expect(screen.getByLabelText('Unlock automatically on this device')).toBeEnabled();
+  });
 });

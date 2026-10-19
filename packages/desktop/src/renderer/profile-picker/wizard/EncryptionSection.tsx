@@ -2,10 +2,11 @@
  * Optional "encrypt my notes" section of the storage step.
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { WizardEncryption } from './types';
 import { MIN_PASSPHRASE_LENGTH } from './types';
 import { wizardStyles } from './styles';
+import { PASSWORDLESS_UNAVAILABLE_NOTICE } from './passwordless-unavailable-notice';
 import { ENCRYPTION_SCOPE_NOTICE } from '../../src/components/Settings/encryption-scope-notice';
 import {
   ENCRYPTION_BETA,
@@ -16,6 +17,8 @@ import {
 interface EncryptionSectionProps {
   value: WizardEncryption;
   onChange: (value: WizardEncryption) => void;
+  /** False when there is no system keyring (default true) */
+  passwordlessAvailable?: boolean;
 }
 
 const inputStyle: React.CSSProperties = {
@@ -27,7 +30,18 @@ const inputStyle: React.CSSProperties = {
   boxSizing: 'border-box',
 };
 
-export function EncryptionSection({ value, onChange }: EncryptionSectionProps): React.ReactElement {
+export function EncryptionSection({
+  value,
+  onChange,
+  passwordlessAvailable = true,
+}: EncryptionSectionProps): React.ReactElement {
+  // Without a keyring only password mode works, so don't leave the unusable default selected
+  useEffect(() => {
+    if (!passwordlessAvailable && value.enabled && value.mode === 'passwordless') {
+      onChange({ ...value, mode: 'password' });
+    }
+  }, [passwordlessAvailable, value, onChange]);
+
   const mismatch = value.confirm.length > 0 && value.confirm !== value.passphrase;
   return (
     <div style={wizardStyles.fieldGroup}>
@@ -149,6 +163,7 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
                 type="radio"
                 name="enc-mode"
                 checked={value.mode === 'passwordless'}
+                disabled={!passwordlessAvailable}
                 onChange={() => {
                   onChange({ ...value, mode: 'passwordless' });
                 }}
@@ -177,6 +192,11 @@ export function EncryptionSection({ value, onChange }: EncryptionSectionProps): 
               />
               Ask for a password when NoteCove starts
             </label>
+            {!passwordlessAvailable && (
+              <p role="note" style={{ margin: 0, fontSize: '13px', color: '#555' }}>
+                {PASSWORDLESS_UNAVAILABLE_NOTICE}
+              </p>
+            )}
           </div>
           {value.mode === 'password' && (
             <div>

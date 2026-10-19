@@ -102,6 +102,29 @@ describe('SdLifecycle.unlock', () => {
     }
   );
 
+  it('runs the after-init hook once the SD is initialised, before announcing the unlock', async () => {
+    const afterUnlockInit = jest.fn(async (id: string) => {
+      calls.push(`after:${id}`);
+    });
+    const { lifecycle, calls } = setup({ afterUnlockInit });
+    await lifecycle.restoreAtStartup([encB]);
+    await lifecycle.unlock(encB, { mode: 'password', password: 'pw' } as never);
+    expect(calls.indexOf('init:b')).toBeLessThan(calls.indexOf('after:b'));
+    expect(calls.indexOf('after:b')).toBeLessThan(calls.indexOf('state:b:unlocked'));
+  });
+
+  it('still unlocks when the after-init hook throws', async () => {
+    const afterUnlockInit = jest.fn(async () => {
+      throw new Error('boom');
+    });
+    const { lifecycle, keyService } = setup({ afterUnlockInit });
+    await lifecycle.restoreAtStartup([encB]);
+    const outcome = await lifecycle.unlock(encB, { mode: 'password', password: 'pw' } as never);
+    expect(outcome).toMatchObject({ status: 'unlocked' });
+    expect(lifecycle.isLocked('b')).toBe(false);
+    expect(keyService.lock).not.toHaveBeenCalled();
+  });
+
   it('does not initialise twice when unlock is called again or concurrently', async () => {
     const { lifecycle, initSd } = setup();
     await lifecycle.restoreAtStartup([encB]);

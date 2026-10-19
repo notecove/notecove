@@ -127,6 +127,15 @@ contextBridge.exposeInMainWorld('profilePickerAPI', {
     ipcRenderer.invoke('profile-picker:getProfilesBasePath') as Promise<string>,
 
   /**
+   * What this device supports for encrypted storage
+   * @returns passwordlessAvailable is false without a system keyring (e.g. Linux without one)
+   */
+  getEncryptionCapabilities: (): Promise<{ passwordlessAvailable: boolean }> =>
+    ipcRenderer.invoke('profile-picker:getEncryptionCapabilities') as Promise<{
+      passwordlessAvailable: boolean;
+    }>,
+
+  /**
    * Show directory picker dialog for custom storage path
    * @param defaultPath - Optional default path to start from
    * @returns Selected path or null if cancelled
@@ -193,6 +202,7 @@ interface ProfilePickerAPI {
   getCloudStoragePaths: () => Promise<Record<string, string>>;
   getDefaultStoragePath: () => Promise<string>;
   getProfilesBasePath: () => Promise<string>;
+  getEncryptionCapabilities: () => Promise<{ passwordlessAvailable: boolean }>;
   selectStoragePath: (defaultPath?: string) => Promise<string | null>;
   getLockedProfileIds: () => Promise<string[]>;
   checkExistingSd: (folderPath: string) => Promise<boolean>;

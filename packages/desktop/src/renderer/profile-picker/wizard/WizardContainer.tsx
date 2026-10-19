@@ -79,10 +79,11 @@ export function WizardContainer({
       }
 
       try {
-        const [cloudPaths, defaultPath, profilesBasePath] = await Promise.all([
+        const [cloudPaths, defaultPath, profilesBasePath, capabilities] = await Promise.all([
           window.profilePickerAPI.getCloudStoragePaths(),
           window.profilePickerAPI.getDefaultStoragePath(),
           window.profilePickerAPI.getProfilesBasePath(),
+          window.profilePickerAPI.getEncryptionCapabilities(),
         ]);
 
         const providers: CloudProvider[] = Object.entries(cloudPaths).map(([name, path]) => ({
@@ -95,6 +96,7 @@ export function WizardContainer({
           availableCloudProviders: providers,
           defaultStoragePath: defaultPath,
           profilesBasePath,
+          passwordlessAvailable: capabilities.passwordlessAvailable,
         }));
         setLoading(false);
       } catch (err) {

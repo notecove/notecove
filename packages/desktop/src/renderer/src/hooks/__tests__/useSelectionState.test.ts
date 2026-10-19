@@ -648,3 +648,37 @@ describe('useSelectionState — locking an SD clears the selection inside it', (
     expect(result.current.selectedNoteId).toBe('note-1');
   });
 });
+
+describe('useSelectionState — unlocking an SD with nothing selected', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockSdList.mockResolvedValue([]);
+    mockAppStateGet.mockResolvedValue(null);
+  });
+
+  it("selects the SD's All Notes and opens the note main chose (e.g. the welcome note)", async () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    mockAppStateGet.mockImplementation(async (key: string) =>
+      key === 'selectedNoteId' ? 'welcome-1' : null
+    );
+    mockNoteGetInfo.mockResolvedValue({ id: 'welcome-1' });
+    await act(async () => onLockChangedCallback?.({ sdId: 'sd-1', state: 'unlocked' }));
+    await waitFor(() => expect(result.current.selectedNoteId).toBe('welcome-1'));
+    expect(result.current.selectedFolderId).toBe('all-notes:sd-1');
+    expect(result.current.activeSdId).toBe('sd-1');
+  });
+
+  it('leaves an existing selection alone', async () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+    act(() => result.current.setSelectedNoteId('note-1'));
+    mockAppStateGet.mockImplementation(async (key: string) =>
+      key === 'selectedNoteId' ? 'welcome-1' : null
+    );
+    mockNoteGetInfo.mockResolvedValue({ id: 'welcome-1' });
+    await act(async () => onLockChangedCallback?.({ sdId: 'sd-1', state: 'unlocked' }));
+    expect(result.current.selectedNoteId).toBe('note-1');
+    expect(result.current.selectedFolderId).not.toBe('all-notes:sd-1');
+  });
+});

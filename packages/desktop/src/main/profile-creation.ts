@@ -39,6 +39,8 @@ export interface ProfileCreationDeps {
   storage: ProfileStorage;
   isDevBuild: boolean;
   createKeyService: (profileId: string) => SdKeyService;
+  /** Whether automatic (passwordless) unlock works on this device; omitted means assume yes */
+  passwordlessAvailable?: () => boolean;
 }
 
 export async function createProfileWithConfig(
@@ -55,6 +57,16 @@ export async function createProfileWithConfig(
     }
     if (enc.mode === 'password' && !enc.localPassword) {
       throw new Error('A local password is required for password unlock mode');
+    }
+    if (
+      (enc.mode ?? 'passwordless') === 'passwordless' &&
+      deps.passwordlessAvailable?.() === false
+    ) {
+      // Checked before anything is created, so a failure leaves no half-made profile
+      throw new Error(
+        'Unlocking automatically needs a system keyring, which is not available on this device. ' +
+          'Choose "Ask for a password" and set a local password.'
+      );
     }
   }
 

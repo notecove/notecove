@@ -28,6 +28,8 @@ export interface SdLifecycleDeps {
   initSd: (sdId: string, sdPath: string) => Promise<void>;
   /** Stop watchers, unregister from the storage manager, drop cached docs, close windows */
   teardownSd: (sdId: string) => Promise<void>;
+  /** Runs after a previously-locked SD is initialised (e.g. to seed the welcome note); failures are logged, not fatal */
+  afterUnlockInit?: (sdId: string) => Promise<void>;
   /** Tell the rest of the app (renderer, sidebar) that an SD changed state */
   onStateChanged: (sdId: string, state: 'locked' | 'unlocked') => void;
 }
@@ -85,6 +87,11 @@ export class SdLifecycle {
       throw e;
     }
     this.locked.delete(sd.id);
+    try {
+      await this.deps.afterUnlockInit?.(sd.id);
+    } catch (e) {
+      console.error(`[SdLifecycle] Post-unlock setup failed for ${sd.id}:`, e);
+    }
     this.deps.onStateChanged(sd.id, 'unlocked');
     return outcome;
   }

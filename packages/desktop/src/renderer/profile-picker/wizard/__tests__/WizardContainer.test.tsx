@@ -27,6 +27,7 @@ describe('WizardContainer', () => {
     getCloudStoragePaths: jest.fn().mockResolvedValue(defaultCloudPaths),
     getDefaultStoragePath: jest.fn().mockResolvedValue(defaultStoragePath),
     getProfilesBasePath: jest.fn().mockResolvedValue(profilesBasePath),
+    getEncryptionCapabilities: jest.fn().mockResolvedValue({ passwordlessAvailable: true }),
     selectStoragePath: jest.fn().mockResolvedValue('/custom/path'),
     checkExistingSd: jest.fn().mockResolvedValue(false),
     inspectPath: jest
