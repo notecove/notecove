@@ -37,7 +37,7 @@ describe('CustomColumnConfig tags', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit filter for Urgent' }));
   };
 
-  it('offers the available tags as filter checkboxes', () => {
+  it('offers the available tags as filter chips', () => {
     open(
       <CustomColumnConfig
         columns={urgent}
@@ -47,8 +47,8 @@ describe('CustomColumnConfig tags', () => {
         tags={['urgent', 'review']}
       />
     );
-    expect(screen.getByRole('checkbox', { name: 'urgent' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'review' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '#urgent, not selected' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '#review, not selected' })).toBeInTheDocument();
   });
 
   it('writes the chosen tag into the column filter', () => {
@@ -62,7 +62,7 @@ describe('CustomColumnConfig tags', () => {
         tags={['urgent', 'review']}
       />
     );
-    fireEvent.click(screen.getByRole('checkbox', { name: 'review' }));
+    fireEvent.click(screen.getByRole('button', { name: '#review, not selected' }));
     const updated = (onChange.mock.calls[0][0] as { filter?: string }[])[0];
     expect(JSON.parse(updated?.filter ?? '{}')).toEqual({ tagIds: ['review'] });
   });
@@ -81,7 +81,37 @@ describe('CustomColumnConfig tags', () => {
         tags={[]}
       />
     );
-    expect(screen.getByRole('checkbox', { name: 'gone' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '#gone, included' })).toBeInTheDocument();
+  });
+
+  it('lists an excluded tag that is not in the available tags, and keeps it when adding one', () => {
+    const onChange = jest.fn();
+    open(
+      <CustomColumnConfig
+        columns={
+          [
+            {
+              id: 'c1',
+              name: 'Urgent',
+              color: '#f00',
+              order: 0,
+              filter: '{"excludeTagIds":["gone"]}',
+            },
+          ] as never
+        }
+        onChange={onChange}
+        states={[]}
+        types={[]}
+        tags={['review']}
+      />
+    );
+    expect(screen.getByRole('button', { name: '#gone, excluded' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '#review, not selected' }));
+    const updated = (onChange.mock.calls[0][0] as { filter?: string }[])[0];
+    expect(JSON.parse(updated?.filter ?? '{}')).toEqual({
+      tagIds: ['review'],
+      excludeTagIds: ['gone'],
+    });
   });
 
   it('shows no Tags section when there are no tags at all', () => {

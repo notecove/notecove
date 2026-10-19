@@ -48,6 +48,7 @@ The command prints the new board with its generated ids. Run `notecove project b
 | `stateIds`      | state is one of the listed state ids                                                                                       |
 | `typeIds`       | type is one of the listed type ids (`__no_type__` for untyped)                                                             |
 | `tagIds`        | hashtags include all of the listed tags                                                                                    |
+| `excludeTagIds` | hashtags include none of the listed tags (a tag can't be in both `tagIds` and `excludeTagIds`)                             |
 | `priorities`    | priority is one of the listed values, 1 to 5                                                                               |
 | `blockerFilter` | blocker status is one of `none`, `all-completed`, `has-uncompleted`                                                        |
 | `isTerminal`    | state is terminal (`true`) or not (`false`)                                                                                |

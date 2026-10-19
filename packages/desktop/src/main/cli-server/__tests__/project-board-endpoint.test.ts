@@ -198,6 +198,8 @@ describe('PATCH /cli/projects/:slugPrefix — board and column operations', () =
       ['bad depths', { depths: ['sideways'] }],
       ['non-boolean isTerminal', { isTerminal: 'yes' }],
       ['non-array tagIds', { tagIds: 'x' }],
+      ['non-array excludeTagIds', { excludeTagIds: 'x' }],
+      ['tag both included and excluded', { tagIds: ['a', 'b'], excludeTagIds: ['b'] }],
     ])('returns 400 for invalid filter: %s', async (_label, filter) => {
       const { ctx } = buildContext();
       setCLIServerContext(ctx);
@@ -206,6 +208,21 @@ describe('PATCH /cli/projects/:slugPrefix — board and column operations', () =
         board: { name: 'X', boardType: 'custom', columns: [{ name: 'A', filter }] },
       });
       expect(res.statusCode).toBe(400);
+    });
+
+    it('accepts excludeTagIds without an unknown-key warning', async () => {
+      const { ctx } = buildContext();
+      setCLIServerContext(ctx);
+      const res = await patch({
+        operation: 'addBoard',
+        board: {
+          name: 'X',
+          boardType: 'custom',
+          columns: [{ name: 'A', filter: { tagIds: ['a'], excludeTagIds: ['b'] } }],
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().warnings ?? []).toEqual([]);
     });
 
     it('preserves unknown filter keys and reports them as warnings', async () => {

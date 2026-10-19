@@ -36,7 +36,9 @@ describe('BoardSettingsDialog tags', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Edit filter for Urgent' }));
-    expect(await screen.findByRole('checkbox', { name: 'urgent' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: '#urgent, not selected' })
+    ).toBeInTheDocument();
   });
 
   it('does not load tags for a state-based board', async () => {

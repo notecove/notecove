@@ -59,7 +59,9 @@ export function useProjectAdhocFilter(
   );
 
   // Tags are only needed when a tag criterion is active
-  const needsTags = filters.some((f) => (f.tagIds?.length ?? 0) > 0);
+  const needsTags = filters.some(
+    (f) => (f.tagIds?.length ?? 0) > 0 || (f.excludeTagIds?.length ?? 0) > 0
+  );
   const tagsMap = useNoteTags(needsTags ? tasks.map((t) => t.id) : []);
 
   const apply = useCallback(

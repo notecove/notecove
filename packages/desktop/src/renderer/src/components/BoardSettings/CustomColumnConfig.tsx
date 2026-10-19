@@ -30,7 +30,7 @@ import {
   DragIndicator as DragIcon,
 } from '@mui/icons-material';
 import { useState } from 'react';
-import { describeColumnSort, parseColumnSort, parseFilter } from '@notecove/shared';
+import { describeColumnSort, parseColumnSort } from '@notecove/shared';
 import type { KanbanColumnConfig, StateConfig, TypeConfig } from '@notecove/shared';
 import { FilterBuilder, type FilterBuilderTask } from './FilterBuilder';
 import { ColorPickerPopover } from './ColorPickerPopover';
@@ -49,12 +49,6 @@ interface CustomColumnConfigProps {
   tasks?: FilterBuilderTask[];
   /** Available hashtags for tag filtering */
   tags?: string[];
-}
-
-/** Available tags plus any already in the column's filter, so those can always be unchecked. */
-function tagsForColumn(available: string[] | undefined, filterJson: string | undefined): string[] {
-  const selected = (filterJson ? parseFilter(filterJson)?.tagIds : undefined) ?? [];
-  return [...new Set([...(available ?? []), ...selected])];
 }
 
 /** "Sorted by ..." for a column with a usable sort, else undefined */
@@ -304,7 +298,7 @@ export function CustomColumnConfig({
                     states={states ?? []}
                     types={types ?? []}
                     {...(tasks && { tasks })}
-                    tags={tagsForColumn(tags, column.filter)}
+                    tags={tags ?? []}
                   />
                   <Box sx={{ mt: 2 }}>
                     <ColumnSortEditor

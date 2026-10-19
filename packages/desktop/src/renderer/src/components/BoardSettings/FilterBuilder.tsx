@@ -6,7 +6,7 @@
  * Phase 4: Kanban (Desktop) - Board Configuration UI
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box,
   FormControl,
@@ -35,6 +35,7 @@ import {
   isFilterEmpty,
   KANBAN_NO_TYPE_SENTINEL,
 } from '@notecove/shared';
+import { TagPicker } from './TagPicker';
 
 // Depth labels for display
 const DEPTH_OPTIONS: Array<{ value: TaskDepthFilter; label: string }> = [
@@ -96,7 +97,7 @@ interface FilterBuilderProps {
   states?: StateConfig[];
   /** Available project types for type filtering */
   types?: TypeConfig[];
-  /** Available hashtags for tag filtering (e.g. ['#urgent', '#review']) */
+  /** Available hashtag names for tag filtering, without the '#' (e.g. ['urgent', 'review']) */
   tags?: string[];
   /** Tasks offered in the "subtree of" picker. Without it, a set subtree shows as a chip. */
   tasks?: FilterBuilderTask[];
@@ -219,18 +220,31 @@ export function FilterBuilder({
     [filterState, updateFilter]
   );
 
-  // Toggle a hashtag in filter
-  const handleToggleTag = useCallback(
-    (tag: string) => {
-      const current = filterState.tagIds ?? [];
-      const newTagIds = current.includes(tag)
-        ? current.filter((t) => t !== tag)
-        : [...current, tag];
+  // Available tags plus any already in the filter, so those can always be cleared
+  const tagOptions = useMemo(
+    () => [
+      ...new Set([
+        ...(tags ?? []),
+        ...(filterState.tagIds ?? []),
+        ...(filterState.excludeTagIds ?? []),
+      ]),
+    ],
+    [tags, filterState.tagIds, filterState.excludeTagIds]
+  );
+
+  // Replace the included / excluded hashtags in the filter
+  const handleTagsChange = useCallback(
+    (included: string[], excluded: string[]) => {
       const updated: KanbanColumnFilter = { ...filterState };
-      if (newTagIds.length > 0) {
-        updated.tagIds = newTagIds;
+      if (included.length > 0) {
+        updated.tagIds = included;
       } else {
         delete updated.tagIds;
+      }
+      if (excluded.length > 0) {
+        updated.excludeTagIds = excluded;
+      } else {
+        delete updated.excludeTagIds;
       }
       updateFilter(updated);
     },
@@ -380,26 +394,17 @@ export function FilterBuilder({
       )}
 
       {/* Tags Filter */}
-      {tags && tags.length > 0 && (
+      {tagOptions.length > 0 && (
         <FormControl component="fieldset" variant="standard">
           <FormLabel component="legend">
             <Typography variant="caption">Tags</Typography>
           </FormLabel>
-          <FormGroup>
-            {tags.map((tag) => (
-              <FormControlLabel
-                key={tag}
-                control={
-                  <Checkbox
-                    checked={filterState.tagIds?.includes(tag) ?? false}
-                    onChange={() => handleToggleTag(tag)}
-                    size="small"
-                  />
-                }
-                label={<Typography variant="body2">{tag}</Typography>}
-              />
-            ))}
-          </FormGroup>
+          <TagPicker
+            tags={tagOptions}
+            included={filterState.tagIds ?? []}
+            excluded={filterState.excludeTagIds ?? []}
+            onChange={handleTagsChange}
+          />
         </FormControl>
       )}
 

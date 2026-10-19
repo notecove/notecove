@@ -32,6 +32,7 @@ const KNOWN_FILTER_KEYS = new Set([
   'stateIds',
   'typeIds',
   'tagIds',
+  'excludeTagIds',
   'priorities',
   'blockerFilter',
   'isTerminal',
@@ -105,6 +106,19 @@ export function normalizeFilter(
       case 'tagIds':
         stringArray(value, key);
         break;
+      case 'excludeTagIds': {
+        const excluded = stringArray(value, key);
+        const included = filter['tagIds'];
+        const both = Array.isArray(included)
+          ? excluded.filter((tag) => (included as unknown[]).includes(tag))
+          : [];
+        if (both.length > 0) {
+          throw new BoardValidationError(
+            `filter.excludeTagIds must not repeat filter.tagIds entries: ${both.join(', ')}`
+          );
+        }
+        break;
+      }
       case 'priorities':
         if (
           !Array.isArray(value) ||

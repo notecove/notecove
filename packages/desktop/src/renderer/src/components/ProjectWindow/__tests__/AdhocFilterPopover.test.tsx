@@ -61,7 +61,16 @@ describe('AdhocFilterPopover', () => {
   it('offers known tags', async () => {
     renderPopover();
     await waitFor(() => {
-      expect(screen.getByLabelText('urgent')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '#urgent, not selected' })).toBeInTheDocument();
+    });
+  });
+
+  it('keeps selected tags visible even when they are no longer known tags', async () => {
+    renderPopover({ filter: { tagIds: ['gone'], excludeTagIds: ['old'] } });
+    expect(screen.getByRole('button', { name: '#gone, included' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '#old, excluded' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '#urgent, not selected' })).toBeInTheDocument();
     });
   });
 

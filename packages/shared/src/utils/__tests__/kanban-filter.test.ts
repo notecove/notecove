@@ -291,6 +291,50 @@ describe('kanban-filter', () => {
       });
     });
 
+    describe('excludeTagIds filter (hashtag-based)', () => {
+      const tagged = (hashtags: string[]): FilterableTask => ({ ...sampleTask, hashtags });
+
+      it('should not match a task that has an excluded hashtag', () => {
+        expect(matchesFilter(tagged(['#urgent', '#ios']), { excludeTagIds: ['#ios'] })).toBe(false);
+      });
+
+      it('should not match when any one of several excluded hashtags is present', () => {
+        expect(matchesFilter(tagged(['#ios']), { excludeTagIds: ['#urgent', '#ios'] })).toBe(false);
+      });
+
+      it('should match a task that has none of the excluded hashtags', () => {
+        expect(matchesFilter(tagged(['#urgent']), { excludeTagIds: ['#ios'] })).toBe(true);
+      });
+
+      it('should match a task with no hashtags', () => {
+        expect(
+          matchesFilter({ ...sampleTask, hashtags: undefined }, { excludeTagIds: ['#ios'] })
+        ).toBe(true);
+      });
+
+      it('combines with tagIds via AND', () => {
+        const filter: KanbanColumnFilter = { tagIds: ['#urgent'], excludeTagIds: ['#ios'] };
+        expect(matchesFilter(tagged(['#urgent']), filter)).toBe(true);
+        expect(matchesFilter(tagged(['#urgent', '#ios']), filter)).toBe(false);
+        expect(matchesFilter(tagged(['#ios']), filter)).toBe(false);
+      });
+
+      it('is not an empty filter and counts as one criterion', () => {
+        const filter: KanbanColumnFilter = { excludeTagIds: ['#ios'] };
+        expect(isFilterEmpty(filter)).toBe(false);
+        expect(countMatchingCriteria(tagged(['#urgent']), filter)).toBe(1);
+        expect(countMatchingCriteria(tagged(['#ios']), filter)).toBe(-1);
+      });
+
+      it('parseFilter should parse a filter with only excludeTagIds', () => {
+        expect(parseFilter('{"excludeTagIds": ["#ios"]}')).toEqual({ excludeTagIds: ['#ios'] });
+      });
+
+      it('parseFilter should reject filter with only empty excludeTagIds', () => {
+        expect(parseFilter('{"excludeTagIds": []}')).toBeNull();
+      });
+    });
+
     describe('priorities filter', () => {
       it('should match when task priority is in filter', () => {
         const filter: KanbanColumnFilter = { priorities: [2, 3, 4] };

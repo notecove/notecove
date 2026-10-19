@@ -103,7 +103,9 @@ describe('FilterBuilder — blocker filter', () => {
 
 describe('FilterBuilder — hashtag filter', () => {
   const noop = jest.fn();
-  const tags = ['#urgent', '#1.1', '#review'];
+  const tags = ['urgent', '1.1', 'review'];
+  const chip = (tag: string, state: string) =>
+    screen.getByRole('button', { name: `#${tag}, ${state}` });
 
   beforeEach(() => {
     noop.mockClear();
@@ -114,60 +116,57 @@ describe('FilterBuilder — hashtag filter', () => {
     expect(screen.queryByText('Tags')).not.toBeInTheDocument();
   });
 
-  it('renders Tags section with checkboxes when tags prop is provided', () => {
+  it('renders a searchable Tags section with a chip per tag when tags are provided', () => {
     render(<FilterBuilder filter={undefined} onChange={noop} tags={tags} />);
     expect(screen.getByText('Tags')).toBeInTheDocument();
-    expect(screen.getByLabelText('#urgent')).toBeInTheDocument();
-    expect(screen.getByLabelText('#1.1')).toBeInTheDocument();
-    expect(screen.getByLabelText('#review')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Search tags' })).toBeInTheDocument();
+    chip('urgent', 'not selected');
+    chip('1.1', 'not selected');
+    chip('review', 'not selected');
   });
 
-  it('all tag checkboxes are unchecked when filter has no tagIds', () => {
-    render(<FilterBuilder filter={undefined} onChange={noop} tags={tags} />);
-    expect(screen.getByLabelText('#urgent')).not.toBeChecked();
-    expect(screen.getByLabelText('#1.1')).not.toBeChecked();
-    expect(screen.getByLabelText('#review')).not.toBeChecked();
-  });
-
-  it('checks the tag checkbox when filter.tagIds contains that tag', () => {
-    const filter = JSON.stringify({ tagIds: ['#urgent'] });
+  it('shows tags in filter.tagIds as included and filter.excludeTagIds as excluded', () => {
+    const filter = JSON.stringify({ tagIds: ['urgent'], excludeTagIds: ['review'] });
     render(<FilterBuilder filter={filter} onChange={noop} tags={tags} />);
-    expect(screen.getByLabelText('#urgent')).toBeChecked();
-    expect(screen.getByLabelText('#1.1')).not.toBeChecked();
+    chip('urgent', 'included');
+    chip('review', 'excluded');
+    chip('1.1', 'not selected');
   });
 
-  it('clicking a tag checkbox adds it to tagIds in the emitted filter', () => {
+  it('clicking a neutral tag adds it to tagIds in the emitted filter', () => {
     render(<FilterBuilder filter={undefined} onChange={noop} tags={tags} />);
-    fireEvent.click(screen.getByLabelText('#urgent'));
-    const parsed = parseFilter(noop.mock.calls[0][0]);
-    expect(parsed?.tagIds).toContain('#urgent');
+    fireEvent.click(chip('urgent', 'not selected'));
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ tagIds: ['urgent'] });
   });
 
   it('clicking a second tag adds it alongside the first', () => {
-    render(<FilterBuilder filter={undefined} onChange={noop} tags={tags} />);
-    fireEvent.click(screen.getByLabelText('#urgent'));
-    const filter1 = noop.mock.calls[0][0];
-    cleanup();
-    render(<FilterBuilder filter={filter1} onChange={noop} tags={tags} />);
-    fireEvent.click(screen.getByLabelText('#1.1'));
-    const parsed = parseFilter(noop.mock.calls[1][0]);
-    expect(parsed?.tagIds).toContain('#urgent');
-    expect(parsed?.tagIds).toContain('#1.1');
+    const filter = JSON.stringify({ tagIds: ['urgent'] });
+    render(<FilterBuilder filter={filter} onChange={noop} tags={tags} />);
+    fireEvent.click(chip('1.1', 'not selected'));
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ tagIds: ['urgent', '1.1'] });
   });
 
-  it('clicking a checked tag checkbox removes it from tagIds', () => {
-    const filter = JSON.stringify({ tagIds: ['#urgent', '#1.1'] });
+  it('clicking an included tag moves it to excludeTagIds', () => {
+    const filter = JSON.stringify({ tagIds: ['urgent', '1.1'] });
     render(<FilterBuilder filter={filter} onChange={noop} tags={tags} />);
-    fireEvent.click(screen.getByLabelText('#urgent'));
-    const parsed = parseFilter(noop.mock.calls[0][0]);
-    expect(parsed?.tagIds).not.toContain('#urgent');
-    expect(parsed?.tagIds).toContain('#1.1');
+    fireEvent.click(chip('urgent', 'included'));
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({
+      tagIds: ['1.1'],
+      excludeTagIds: ['urgent'],
+    });
   });
 
-  it('unchecking the last tag calls onChange with undefined (clears filter)', () => {
-    const filter = JSON.stringify({ tagIds: ['#urgent'] });
+  it('clicking an excluded tag removes it from the filter', () => {
+    const filter = JSON.stringify({ tagIds: ['1.1'], excludeTagIds: ['urgent'] });
     render(<FilterBuilder filter={filter} onChange={noop} tags={tags} />);
-    fireEvent.click(screen.getByLabelText('#urgent'));
+    fireEvent.click(chip('urgent', 'excluded'));
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ tagIds: ['1.1'] });
+  });
+
+  it('clearing the last tag calls onChange with undefined (clears filter)', () => {
+    const filter = JSON.stringify({ excludeTagIds: ['urgent'] });
+    render(<FilterBuilder filter={filter} onChange={noop} tags={tags} />);
+    fireEvent.click(chip('urgent', 'excluded'));
     expect(noop).toHaveBeenCalledWith(undefined);
   });
 });

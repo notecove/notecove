@@ -85,6 +85,11 @@ describe('useProjectAdhocFilter', () => {
     expect(mockUseNoteTags).toHaveBeenLastCalledWith(['a', 'b', 'c']);
   });
 
+  it('fetches tags when only an excluded-tag criterion is active', () => {
+    renderHook(() => useProjectAdhocFilter('p', '', { excludeTagIds: ['urgent'] }));
+    expect(mockUseNoteTags).toHaveBeenLastCalledWith(['a', 'b', 'c']);
+  });
+
   it('exposes tasks for the subtree picker', () => {
     const { result } = renderHook(() => useProjectAdhocFilter('p', '', {}));
     expect(result.current.pickerTasks.map((t) => t.slug)).toEqual(['PRJ-a', 'PRJ-b', 'PRJ-c']);

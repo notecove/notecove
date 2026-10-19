@@ -32,6 +32,8 @@ export interface KanbanColumnFilter {
   typeIds?: string[];
   /** Tasks must have ALL of these hashtags (AND logic — each tag must be present) */
   tagIds?: string[];
+  /** Tasks must have NONE of these hashtags */
+  excludeTagIds?: string[];
   /** Tasks must have one of these priorities (OR) */
   priorities?: TaskPriority[];
   /**
@@ -121,6 +123,7 @@ export function parseFilter(filterJson: string | undefined): KanbanColumnFilter 
       !parsed.stateIds?.length &&
       !parsed.typeIds?.length &&
       !parsed.tagIds?.length &&
+      !parsed.excludeTagIds?.length &&
       !parsed.priorities?.length &&
       !parsed.depths?.length &&
       !parsed.blockerFilter?.length &&
@@ -191,6 +194,14 @@ export function matchesFilter(
   if (parsedFilter.tagIds && parsedFilter.tagIds.length > 0) {
     const taskHashtags = task.hashtags ?? [];
     if (!parsedFilter.tagIds.every((tag) => taskHashtags.includes(tag))) {
+      return false;
+    }
+  }
+
+  // Check excludeTagIds (task must have NONE of the specified hashtags)
+  if (parsedFilter.excludeTagIds && parsedFilter.excludeTagIds.length > 0) {
+    const taskHashtags = task.hashtags ?? [];
+    if (parsedFilter.excludeTagIds.some((tag) => taskHashtags.includes(tag))) {
       return false;
     }
   }
@@ -309,6 +320,7 @@ export function isFilterEmpty(filter: KanbanColumnFilter | null | undefined): bo
     (!filter.stateIds || filter.stateIds.length === 0) &&
     (!filter.typeIds || filter.typeIds.length === 0) &&
     (!filter.tagIds || filter.tagIds.length === 0) &&
+    (!filter.excludeTagIds || filter.excludeTagIds.length === 0) &&
     (!filter.priorities || filter.priorities.length === 0) &&
     (!filter.depths || filter.depths.length === 0) &&
     (!filter.blockerFilter || filter.blockerFilter.length === 0) &&
@@ -353,6 +365,10 @@ export function countMatchingCriteria(
   }
 
   if (parsedFilter.tagIds && parsedFilter.tagIds.length > 0) {
+    count++;
+  }
+
+  if (parsedFilter.excludeTagIds && parsedFilter.excludeTagIds.length > 0) {
     count++;
   }
 

@@ -252,7 +252,7 @@ Create multiple boards per project with different filters:
 
 - **State Filters**: Show only specific states
 - **Type Filters**: Show only specific types
-- **Tag, Priority, Blocker and Depth Filters**: Narrow columns by hashtag (all-of), priority, blocker status or task depth
+- **Tag, Priority, Blocker and Depth Filters**: Narrow columns by hashtag, priority, blocker status or task depth. Tags are picked from a searchable set of chips, like the Tag Panel: click once to require a tag, twice to exclude it, a third time to clear it
 - **Subtree Filter**: Show only one task and its descendants
 - **Date Filters**: Created/modified date ranges
 - **Multiple Views**: Different boards for different purposes (e.g., "Current Sprint", "Backlog Review")

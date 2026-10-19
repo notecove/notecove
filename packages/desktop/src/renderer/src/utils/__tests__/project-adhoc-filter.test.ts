@@ -190,6 +190,11 @@ describe('applyAdhocFilter', () => {
     expect(r.map((t) => t.id)).toEqual(['d']);
   });
 
+  it('excludes tasks carrying an excluded tag', () => {
+    const r = applyAdhocFilter(tasks, { excludeTagIds: ['urgent'] }, ctx);
+    expect(r.map((t) => t.id)).toEqual(['a', 'b', 'c']);
+  });
+
   it('ANDs criteria', () => {
     const r = applyAdhocFilter(tasks, { subtreeTaskId: 'a', priorities: [3] }, ctx);
     expect(r.map((t) => t.id)).toEqual(['a', 'b', 'c']);

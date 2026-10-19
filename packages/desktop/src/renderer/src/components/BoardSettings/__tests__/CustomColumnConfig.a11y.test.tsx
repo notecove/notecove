@@ -5,7 +5,7 @@
  * and the list contained non-<li> children.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { CustomColumnConfig } from '../CustomColumnConfig';
 import { expectNoA11yViolations } from '../../../__tests__/a11y-test-utils';
@@ -45,6 +45,13 @@ describe('CustomColumnConfig accessibility', () => {
 
   it('has no axe violations', async () => {
     const { container } = renderConfig();
+    await expectNoA11yViolations(container);
+  });
+
+  it('has no axe violations with the tag picker open', async () => {
+    const { container } = renderConfig();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit filter for Second' }));
+    expect(screen.getByRole('button', { name: '#urgent, included' })).toBeInTheDocument();
     await expectNoA11yViolations(container);
   });
 });

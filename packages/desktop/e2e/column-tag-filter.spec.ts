@@ -113,6 +113,41 @@ async function selectProject(
 // Tests
 // ---------------------------------------------------------------------------
 
+/** Give a task a hashtag by typing it into the task editor, and wait until the tag is indexed. */
+async function tagTask(projectWindow: Page, taskId: string, tag: string): Promise<void> {
+  await projectWindow.locator(`[data-testid="task-card-${taskId}"]`).click();
+  const editor = projectWindow.locator(
+    '[data-testid="task-detail-panel"] .ProseMirror:not([aria-label="Add a comment"])'
+  );
+  await expect(editor).toBeVisible({ timeout: 10000 });
+  await editor.click();
+  await projectWindow.keyboard.type(`Needs attention #${tag} `);
+  await expect
+    .poll(
+      () =>
+        projectWindow.evaluate(async () => {
+          const api = (
+            window as unknown as {
+              electronAPI: { tag: { getAll: () => Promise<{ name: string }[]> } };
+            }
+          ).electronAPI;
+          return (await api.tag.getAll()).map((t) => t.name);
+        }),
+      { timeout: 15000 }
+    )
+    .toContain(tag);
+}
+
+/** Open board settings, switch to a custom board and add a column (its filter editor opens). */
+async function addCustomColumn(projectWindow: Page) {
+  await projectWindow.locator('[aria-label="Board settings"]').click();
+  const dialog = projectWindow.getByRole('dialog');
+  await expect(dialog).toBeVisible({ timeout: 5000 });
+  await dialog.locator('button', { hasText: 'Custom' }).click();
+  await dialog.locator('button', { hasText: 'Add Column' }).click();
+  return dialog;
+}
+
 test.describe('Custom column tag filter', () => {
   test('a custom column filtered on a hashtag shows only tasks with that tag', async ({
     page,
@@ -126,38 +161,13 @@ test.describe('Custom column tag filter', () => {
     await expect(projectWindow.locator('[data-testid^="task-card-"]')).toHaveCount(2, {
       timeout: 8000,
     });
+    await tagTask(projectWindow, tagged.id, 'urgent');
 
-    // Give one task a hashtag by typing it into the task editor
-    await projectWindow.locator(`[data-testid="task-card-${tagged.id}"]`).click();
-    const editor = projectWindow.locator(
-      '[data-testid="task-detail-panel"] .ProseMirror:not([aria-label="Add a comment"])'
-    );
-    await expect(editor).toBeVisible({ timeout: 10000 });
-    await editor.click();
-    await projectWindow.keyboard.type('Needs attention #urgent ');
-    await expect
-      .poll(
-        () =>
-          projectWindow.evaluate(async () => {
-            const api = (
-              window as unknown as {
-                electronAPI: { tag: { getAll: () => Promise<{ name: string }[]> } };
-              }
-            ).electronAPI;
-            return (await api.tag.getAll()).map((t) => t.name);
-          }),
-        { timeout: 15000 }
-      )
-      .toContain('urgent');
-
-    // Board settings: switch to a custom board and filter a new column on #urgent
-    await projectWindow.locator('[aria-label="Board settings"]').click();
-    const dialog = projectWindow.getByRole('dialog');
-    await expect(dialog).toBeVisible({ timeout: 5000 });
-    await dialog.locator('button', { hasText: 'Custom' }).click();
-    await dialog.locator('button', { hasText: 'Add Column' }).click();
-    // The new column opens with its filter editor expanded
-    await dialog.getByRole('checkbox', { name: 'urgent' }).last().check();
+    const dialog = await addCustomColumn(projectWindow);
+    // Search narrows the chips, then one click includes the tag
+    await dialog.getByRole('textbox', { name: 'Search tags' }).last().fill('urg');
+    await dialog.getByRole('button', { name: '#urgent, not selected' }).last().click();
+    await expect(dialog.getByRole('button', { name: '#urgent, included' })).toBeVisible();
 
     const violations = await scanPage(projectWindow, { include: '[role="dialog"]' });
     expect(violations, formatViolations(violations)).toEqual([]);
@@ -171,5 +181,32 @@ test.describe('Custom column tag filter', () => {
       timeout: 8000,
     });
     await expect(column.locator(`[data-testid="task-card-${plain.id}"]`)).toHaveCount(0);
+  });
+
+  test('a custom column can exclude a hashtag', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Column Excl', 'CEX');
+    const tagged = await createTask(page, project.id, 'Tagged Item');
+    const plain = await createTask(page, project.id, 'Plain Item');
+    const projectWindow = await selectProject(page, electronApp, 'Column Excl');
+    await expect(projectWindow.locator('[data-testid^="task-card-"]')).toHaveCount(2, {
+      timeout: 8000,
+    });
+    await tagTask(projectWindow, tagged.id, 'urgent');
+
+    const dialog = await addCustomColumn(projectWindow);
+    // Two clicks: neutral -> included -> excluded
+    await dialog.getByRole('button', { name: '#urgent, not selected' }).last().click();
+    await dialog.getByRole('button', { name: '#urgent, included' }).last().click();
+    await expect(dialog.getByRole('button', { name: '#urgent, excluded' })).toBeVisible();
+
+    await dialog.locator('button:has-text("Save")').click();
+    await expect(dialog).toBeHidden({ timeout: 5000 });
+
+    const column = projectWindow.locator('[data-testid^="kanban-column-"]').last();
+    await expect(column.locator(`[data-testid="task-card-${plain.id}"]`)).toBeVisible({
+      timeout: 8000,
+    });
+    await expect(column.locator(`[data-testid="task-card-${tagged.id}"]`)).toHaveCount(0);
   });
 });
