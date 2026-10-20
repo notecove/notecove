@@ -12,6 +12,7 @@
  */
 
 import { Extension } from '@tiptap/core';
+import type { Editor } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
@@ -32,6 +33,8 @@ import {
 } from './TaskSuggestionList';
 import { syncChipTitleOnHover } from '../../../utils/clipped-title';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
+import { TaskLinkUnfurlCard } from '../TaskLinkUnfurlCard';
+import type { TaskCardData } from '../../TaskCard/TaskCard';
 
 interface TaskLinkOptions {
   HTMLAttributes: Record<string, unknown>;
@@ -142,6 +145,33 @@ const nearMissPendingFetches = new Set<string>();
 const nearMissWidgetElements = new Map<string, HTMLSpanElement>();
 
 /**
+ * Map a TaskCache entry to the TaskCardData shape consumed by TaskLinkUnfurlCard.
+ * TaskCache has no `tags` or `folderPath` fields (unlike the richer TaskCardData used by the
+ * project-board TaskCard), so the unfurl card simply renders without those fields - no new IPC
+ * call was added to backfill them for this step.
+ */
+function toUnfurlCardData(task: TaskCache): TaskCardData {
+  return {
+    id: task.id,
+    title: task.title,
+    projectSlugPrefix: task.projectSlugPrefix,
+    slug: task.slug,
+    stateId: task.stateId,
+    stateName: task.stateName,
+    stateColor: task.stateColor,
+    priority: task.priority,
+    typeNames: task.typeNames,
+    hasUncompletedBlockers: task.hasUncompletedBlockers,
+    childCount: task.childCount,
+    modified: task.modified,
+    isTerminal: task.isTerminal,
+    pinned: task.pinned,
+    hasDescription: false,
+    commentCount: task.commentCount,
+  };
+}
+
+/**
  * Get display text for a task link for use in search.
  * Returns "SLUG title" if the task is cached, otherwise falls back to the embedded title.
  */
@@ -168,6 +198,27 @@ export function clearTaskLinkCache(): void {
 }
 
 /**
+ * Whether $position falls strictly inside an already-complete [[T:id|title]] link in its
+ * text block (not merely at its start or end, where normal typing/trigger detection applies).
+ */
+export function isPositionInsideCompleteTaskLink($position: ResolvedPos): boolean {
+  const textFrom = $position.start();
+  const textTo = $position.end();
+  const fullText = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+  const regex = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
+  let match;
+  while ((match = regex.exec(fullText)) !== null) {
+    const matchStart = textFrom + match.index;
+    const matchEnd = matchStart + match[0].length;
+    if ($position.pos > matchStart && $position.pos < matchEnd) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Custom find suggestion match function for [[T: trigger
  * Based on TipTap's default findSuggestionMatch but modified for [[T: pattern
  *
@@ -179,6 +230,14 @@ export function findTaskLinkMatch($position: ResolvedPos): SuggestionMatch {
   const textFrom = $position.start();
   const textTo = $position.pos;
   const text = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+  // Don't reopen the suggestion popup when the cursor merely sits inside an
+  // already-complete [[T:id|title]] link (e.g. after unfurling, the raw syntax
+  // is still in the document, just visually hidden - see .task-link-hidden).
+  // Only an unclosed "[[T:" should trigger autocomplete.
+  if (isPositionInsideCompleteTaskLink($position)) {
+    return null;
+  }
 
   // Look for [[T: or [[t: followed by any characters that aren't ] (the query)
   // Must be at the end of the text (where cursor is)
@@ -253,12 +312,74 @@ export function findTaskLinkStartingAt(
 }
 
 /**
- * Find all task links in the document and create decorations for them
+ * Find all task links in the document and create decorations for them.
+ *
+ * Unfurl card lifecycle: every call rebuilds the entire DecorationSet from scratch (matching
+ * this plugin's existing full-rescan approach for chip widgets - nothing here attempts the
+ * incremental DecorationSet.map() some other PM plugins use). Widget decorations have no
+ * built-in destroy hook, so for occurrences rendered as a TaskLinkUnfurlCard (which mounts a
+ * React tree via ReactRenderer, unlike the plain-span chip widgets) we explicitly destroy every
+ * previously-tracked renderer at the start of each call and create fresh ones for whatever is
+ * unfurled this pass. This avoids leaking mounted React roots at the cost of a full re-mount of
+ * unfurl cards on every doc change, even unrelated ones - acceptable for now since Step 3 cards
+ * have no live-updating content yet.
  */
 function findAndDecorateTaskLinks(
   doc: PMNode,
-  getEditorView?: () => EditorView | null
+  getEditorView: (() => EditorView | null) | undefined,
+  unfurledRanges: TaskLinkRange[],
+  unfurlCardRenderers: Map<string, ReactRenderer>,
+  editor: Editor
 ): DecorationSet {
+  for (const renderer of unfurlCardRenderers.values()) {
+    renderer.destroy();
+  }
+  unfurlCardRenderers.clear();
+
+  const createUnfurlCardWidget = (from: number, to: number, taskId: string): Decoration => {
+    const task = taskCache.get(taskId);
+    const isBroken = brokenTaskCache.has(taskId);
+
+    const onGoToTicket = (): void => {
+      const current = taskCache.get(taskId);
+      if (!current) {
+        return;
+      }
+      window.electronAPI?.project
+        ?.openWindowWithTask(current.projectId, taskId)
+        .catch((error: unknown) => {
+          console.error('[TaskLink] Failed to open task in project window:', error);
+        });
+    };
+
+    const onCollapse = (): void => {
+      const view = getEditorView?.();
+      if (view && !view.isDestroyed) {
+        view.dispatch(
+          view.state.tr.setMeta(taskLinkUnfurlPluginKey, { type: 'collapse', from, to })
+        );
+      }
+    };
+
+    const renderer = new ReactRenderer(TaskLinkUnfurlCard, {
+      editor,
+      props: {
+        task: isBroken || !task ? null : toUnfurlCardData(task),
+        onGoToTicket,
+        onCollapse,
+      },
+    });
+    unfurlCardRenderers.set(`${from}:${to}`, renderer);
+
+    const element = renderer.element;
+    element.setAttribute('data-task-id', taskId);
+    element.setAttribute('data-link-from', String(from));
+    element.setAttribute('data-link-to', String(to));
+    element.style.display = 'block';
+
+    return Decoration.widget(to, () => element, { side: -1 });
+  };
+
   const decorations: Decoration[] = [];
   const matches = findTaskLinkMatchesInDoc(doc);
 
@@ -274,6 +395,17 @@ function findAndDecorateTaskLinks(
       const capturedTaskId = taskId;
       const capturedEmbeddedTitle = embeddedTitle;
       const capturedTitleSegments = titleSegments;
+
+      const isLoading = loadingCache.has(capturedTaskId);
+      const isUnfurled = unfurledRanges.some((range) => range.from === from && range.to === to);
+
+      if (isUnfurled && !isLoading) {
+        const hideDecoration = Decoration.inline(from, to, {
+          class: 'task-link-hidden',
+        });
+        decorations.push(hideDecoration, createUnfurlCardWidget(from, to, capturedTaskId));
+        continue;
+      }
 
       // Create a widget that renders the task chip
       const widget = Decoration.widget(
@@ -755,11 +887,18 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
   },
 
   addProseMirrorPlugins() {
+    const editor = this.editor;
+
     // Store a reference to the editor view for triggering re-renders
     let editorView: EditorView | null = null;
     // Fetches complete asynchronously, possibly before the view exists (initial state is
     // computed before view() runs), so they look the view up when they finish.
     const getEditorView = (): EditorView | null => editorView;
+
+    // Mounted ReactRenderers for unfurled task-link cards, keyed by `${from}:${to}`. See
+    // findAndDecorateTaskLinks for the teardown strategy - every call destroys and repopulates
+    // this map from scratch, so it always reflects "what's currently in the DOM".
+    const unfurlCardRenderers = new Map<string, ReactRenderer>();
 
     // Cleanup functions for subscriptions
     let cleanupUpdated: (() => void) | null = null;
@@ -768,25 +907,101 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
     let cleanupProjectStateUpdated: (() => void) | null = null;
 
     return [
+      // View-local unfurl state - not persisted to the Yjs document, resets on unmount.
+      // Keyed by position range (not task id) since the same task may be linked more than
+      // once in a note, and each occurrence toggles independently.
+      //
+      // Registered before the 'taskLink' decoration plugin below so that by the time its
+      // state.apply/init run, this plugin's field is already up to date on the (partially
+      // constructed) EditorState passed as the 4th/2nd argument - letting the decoration
+      // plugin read the current unfurl ranges for the very transaction that toggled them.
+      new Plugin({
+        key: taskLinkUnfurlPluginKey,
+        state: {
+          init(): TaskLinkRange[] {
+            return [];
+          },
+          apply(tr, ranges): TaskLinkRange[] {
+            let next = ranges;
+
+            if (tr.docChanged) {
+              next = next
+                .map(({ from, to }) => ({
+                  from: tr.mapping.map(from, 1),
+                  to: tr.mapping.map(to, -1),
+                }))
+                .filter(({ from, to }) => to > from);
+            }
+
+            const meta = tr.getMeta(taskLinkUnfurlPluginKey) as TaskLinkUnfurlMeta | undefined;
+            if (meta) {
+              switch (meta.type) {
+                case 'toggle': {
+                  const exists = next.some(
+                    (range) => range.from === meta.from && range.to === meta.to
+                  );
+                  next = exists
+                    ? next.filter((range) => !(range.from === meta.from && range.to === meta.to))
+                    : [...next, { from: meta.from, to: meta.to }];
+                  break;
+                }
+                case 'collapse':
+                  next = next.filter(
+                    (range) => !(range.from === meta.from && range.to === meta.to)
+                  );
+                  break;
+                case 'setAll':
+                  next = meta.ranges;
+                  break;
+                case 'clearAll':
+                  next = [];
+                  break;
+              }
+            }
+
+            return next;
+          },
+        },
+      }),
       new Plugin({
         key: new PluginKey('taskLink'),
         state: {
-          init(_, { doc }) {
-            return findAndDecorateTaskLinks(doc, getEditorView);
+          init(_, state) {
+            return findAndDecorateTaskLinks(
+              state.doc,
+              getEditorView,
+              taskLinkUnfurlPluginKey.getState(state) ?? [],
+              unfurlCardRenderers,
+              editor
+            );
           },
-          apply(transaction, oldState) {
+          apply(transaction, oldState, _oldEditorState, newEditorState) {
             // forceTaskLinkDecoration is used when task cache updates
             if (transaction.getMeta('forceTaskLinkDecoration')) {
-              return findAndDecorateTaskLinks(transaction.doc, getEditorView);
+              return findAndDecorateTaskLinks(
+                transaction.doc,
+                getEditorView,
+                taskLinkUnfurlPluginKey.getState(newEditorState) ?? [],
+                unfurlCardRenderers,
+                editor
+              );
             }
 
-            // No document change - just return old state
-            if (!transaction.docChanged) {
+            const unfurlMetaChanged = transaction.getMeta(taskLinkUnfurlPluginKey) !== undefined;
+
+            // No document change and no unfurl toggle - just return old state
+            if (!transaction.docChanged && !unfurlMetaChanged) {
               return oldState;
             }
 
-            // Full recalculation on document changes
-            return findAndDecorateTaskLinks(transaction.doc, getEditorView);
+            // Full recalculation on document changes or unfurl toggles
+            return findAndDecorateTaskLinks(
+              transaction.doc,
+              getEditorView,
+              taskLinkUnfurlPluginKey.getState(newEditorState) ?? [],
+              unfurlCardRenderers,
+              editor
+            );
           },
         },
         view(view) {
@@ -872,6 +1087,10 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
                 cleanupProjectStateUpdated();
                 cleanupProjectStateUpdated = null;
               }
+              for (const renderer of unfurlCardRenderers.values()) {
+                renderer.destroy();
+              }
+              unfurlCardRenderers.clear();
             },
           };
         },
@@ -953,57 +1172,6 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
       Suggestion({
         editor: this.editor,
         ...this.options.suggestion,
-      }),
-      // View-local unfurl state - not persisted to the Yjs document, resets on unmount.
-      // Keyed by position range (not task id) since the same task may be linked more than
-      // once in a note, and each occurrence toggles independently.
-      new Plugin({
-        key: taskLinkUnfurlPluginKey,
-        state: {
-          init(): TaskLinkRange[] {
-            return [];
-          },
-          apply(tr, ranges): TaskLinkRange[] {
-            let next = ranges;
-
-            if (tr.docChanged) {
-              next = next
-                .map(({ from, to }) => ({
-                  from: tr.mapping.map(from, 1),
-                  to: tr.mapping.map(to, -1),
-                }))
-                .filter(({ from, to }) => to > from);
-            }
-
-            const meta = tr.getMeta(taskLinkUnfurlPluginKey) as TaskLinkUnfurlMeta | undefined;
-            if (meta) {
-              switch (meta.type) {
-                case 'toggle': {
-                  const exists = next.some(
-                    (range) => range.from === meta.from && range.to === meta.to
-                  );
-                  next = exists
-                    ? next.filter((range) => !(range.from === meta.from && range.to === meta.to))
-                    : [...next, { from: meta.from, to: meta.to }];
-                  break;
-                }
-                case 'collapse':
-                  next = next.filter(
-                    (range) => !(range.from === meta.from && range.to === meta.to)
-                  );
-                  break;
-                case 'setAll':
-                  next = meta.ranges;
-                  break;
-                case 'clearAll':
-                  next = [];
-                  break;
-              }
-            }
-
-            return next;
-          },
-        },
       }),
     ];
   },

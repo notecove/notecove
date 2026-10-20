@@ -58,6 +58,27 @@ export function clearFolderLinkCache(): void {
 }
 
 /**
+ * Whether $position falls strictly inside an already-complete [[F:id|path]] link in its
+ * text block (not merely at its start or end, where normal typing/trigger detection applies).
+ */
+export function isPositionInsideCompleteFolderLink($position: ResolvedPos): boolean {
+  const textFrom = $position.start();
+  const textTo = $position.end();
+  const fullText = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+  const regex = new RegExp(FOLDER_LINK_PATTERN.source, FOLDER_LINK_PATTERN.flags);
+  let match;
+  while ((match = regex.exec(fullText)) !== null) {
+    const matchStart = textFrom + match.index;
+    const matchEnd = matchStart + match[0].length;
+    if ($position.pos > matchStart && $position.pos < matchEnd) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Custom find suggestion match function for [[F: trigger
  *
  * @param $position - The resolved position in the document where the cursor is
@@ -69,6 +90,13 @@ export function findFolderLinkMatch(
   const textFrom = $position.start();
   const textTo = $position.pos;
   const text = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+  // Don't reopen the suggestion popup when the cursor merely sits inside an
+  // already-complete [[F:id|path]] link (e.g. the raw syntax can remain in the
+  // document while visually hidden). Only an unclosed "[[F:" should trigger autocomplete.
+  if (isPositionInsideCompleteFolderLink($position)) {
+    return null;
+  }
 
   // Look for [[F: or [[f: followed by any characters that aren't ] (the query)
   const regex = /\[\[[Ff]:([^\]]*?)$/;

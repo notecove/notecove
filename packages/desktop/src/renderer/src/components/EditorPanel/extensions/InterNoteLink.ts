@@ -22,6 +22,8 @@ import {
   NOTE_LINK_PATTERN,
   LINK_NEAR_MISS_PATTERN,
   NOTE_LINK_NEAR_MISS_PATTERN,
+  TASK_LINK_PATTERN,
+  FOLDER_LINK_PATTERN,
   parseLink,
   parseNoteLink,
   isCompactUuid,
@@ -250,6 +252,33 @@ export async function prefetchNoteTitles(): Promise<void> {
  * @param $position - The resolved position in the document where the cursor is
  * @returns A SuggestionMatch with the range to replace and query text, or null if no match
  */
+/**
+ * Whether $position falls strictly inside an already-complete [[...]] link of any kind
+ * (note, task, or folder) in its text block - not merely at its start or end, where normal
+ * typing/trigger detection applies. The raw syntax of an already-rendered link (e.g. an
+ * unfurled task link) can remain in the document while visually hidden, so without this
+ * check, the cursor landing inside it (e.g. via a focus/selection change unrelated to typing)
+ * would spuriously reopen the suggestion popup.
+ */
+function isPositionInsideAnyCompleteLink($position: ResolvedPos): boolean {
+  const textFrom = $position.start();
+  const textTo = $position.end();
+  const fullText = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+  for (const pattern of [LINK_WITH_HEADING_PATTERN, TASK_LINK_PATTERN, FOLDER_LINK_PATTERN]) {
+    const regex = new RegExp(pattern.source, pattern.flags);
+    let match;
+    while ((match = regex.exec(fullText)) !== null) {
+      const matchStart = textFrom + match.index;
+      const matchEnd = matchStart + match[0].length;
+      if ($position.pos > matchStart && $position.pos < matchEnd) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function findDoubleBracketMatch($position: ResolvedPos): SuggestionMatch {
   // Get the text before the current position within the current text block.
   // IMPORTANT: Use $position.start() not $position.before()
@@ -260,6 +289,12 @@ export function findDoubleBracketMatch($position: ResolvedPos): SuggestionMatch 
   const textFrom = $position.start();
   const textTo = $position.pos;
   const text = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
+
+  // Don't reopen the suggestion popup when the cursor merely sits inside an
+  // already-complete [[...]] link. Only an unclosed "[[" should trigger autocomplete.
+  if (isPositionInsideAnyCompleteLink($position)) {
+    return null;
+  }
 
   // Look for [[ followed by any characters that aren't ] (the query)
   // Must be at the end of the text (where cursor is)

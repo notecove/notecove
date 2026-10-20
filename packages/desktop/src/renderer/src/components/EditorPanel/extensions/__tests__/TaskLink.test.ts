@@ -6,7 +6,34 @@
  */
 
 import { Editor } from '@tiptap/core';
+import { ReactRenderer } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+
+// TaskLink.ts mounts the unfurl card via ReactRenderer, which only actually renders
+// React content into the DOM when the editor is wrapped in @tiptap/react's
+// <EditorContent> (it registers with `editor.contentComponent`). These tests use a
+// plain @tiptap/core Editor with no React host, matching this file's existing
+// convention (the Suggestion popup's ReactRenderer usage is likewise never exercised
+// for rendered content here), so we mock ReactRenderer to verify TaskLink.ts's own
+// wiring — the props/lifecycle calls it makes — rather than React's render output.
+// Actual rendered card content is covered by Playwright e2e tests (plan Step 7).
+jest.mock('@tiptap/react', () => {
+  const actual = jest.requireActual('@tiptap/react');
+  const MockReactRenderer = jest
+    .fn()
+    .mockImplementation((component: unknown, options: { props?: Record<string, unknown> }) => {
+      const element = document.createElement('div');
+      element.classList.add('react-renderer');
+      return {
+        component,
+        props: options.props ?? {},
+        element,
+        destroy: jest.fn(),
+        updateProps: jest.fn(),
+      };
+    });
+  return { ...actual, ReactRenderer: MockReactRenderer };
+});
 import {
   TaskLinkExtension,
   clearTaskLinkCache,
@@ -91,6 +118,7 @@ const mockElectronAPI = {
   },
   project: {
     onStateUpdated: jest.fn().mockReturnValue(() => {}),
+    openWindowWithTask: jest.fn().mockResolvedValue(undefined),
   },
 };
 
@@ -536,6 +564,22 @@ describe('findTaskLinkMatch', () => {
         extensions: [StarterKit],
         content: '<p></p>',
       });
+
+      const match = getSuggestionMatch();
+      expect(match).toBeNull();
+    });
+
+    it('should NOT match when cursor sits inside an already-complete [[T:xxx|title]] link', () => {
+      // Regression: the raw [[T:...]] syntax remains in the document (just visually hidden)
+      // once a task link is unfurled. A later selection change (e.g. a focus/blur cycle from
+      // switching UI panes) can place the cursor mid-link, which must not reopen autocomplete.
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: `<p>[[T:${TASK_ID_1}|Test Task]]</p>`,
+      });
+      // Position cursor in the middle of the link text, well before the closing ]]
+      const midPos = 1 + '[[T:'.length + 3;
+      editor.commands.setTextSelection(midPos);
 
       const match = getSuggestionMatch();
       expect(match).toBeNull();
@@ -1149,5 +1193,168 @@ describe('Unfurl state tracking', () => {
       expect(isTaskLinkUnfurled(editor.state, range1!.from, range1!.to)).toBe(true);
       expect(isTaskLinkUnfurled(editor.state, range2!.from, range2!.to)).toBe(false);
     });
+  });
+});
+
+describe('Unfurl card rendering (Step 3)', () => {
+  let editor: Editor;
+
+  const MockReactRenderer = ReactRenderer as unknown as jest.Mock;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText1 = `[[T:${TASK_ID_1}|Test Task]]`;
+  const linkTextDeleted = `[[T:${TASK_ID_DELETED}|Gone Task]]`;
+
+  function rangeOf(linkText: string, offset = 5): { from: number; to: number } {
+    return { from: offset, to: offset + linkText.length };
+  }
+
+  function chip(): HTMLElement | null {
+    return editor.view.dom.querySelector('.task-link');
+  }
+
+  function widgetHost(): HTMLElement | null {
+    return editor.view.dom.querySelector('.react-renderer[data-task-id]');
+  }
+
+  // The constructor args / returned mock instance for the most recent `new
+  // ReactRenderer(...)` call — i.e. the card currently mounted by TaskLink.ts.
+  function latestCardCall(): { component: unknown; props: Record<string, unknown> } | undefined {
+    const call = MockReactRenderer.mock.calls.at(-1) as
+      [unknown, { props?: Record<string, unknown> }] | undefined;
+    if (!call) {
+      return undefined;
+    }
+    return { component: call[0], props: call[1].props ?? {} };
+  }
+
+  function latestCardInstance(): { destroy: jest.Mock } | undefined {
+    return MockReactRenderer.mock.results.at(-1)?.value as { destroy: jest.Mock } | undefined;
+  }
+
+  it('mounts a card renderer with the mapped task data and hides the chip when unfurled', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+    expect(chip()).not.toBeNull();
+    expect(MockReactRenderer).not.toHaveBeenCalled();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+
+    expect(chip()).toBeNull();
+    expect(widgetHost()).not.toBeNull();
+    const call = latestCardCall();
+    expect(call?.props['task']).toMatchObject({ id: TASK_ID_1, title: 'Test Task' });
+  });
+
+  it('destroys the mounted renderer and restores the chip when collapsed again', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+    const instance = latestCardInstance();
+    expect(instance).toBeDefined();
+
+    editor.commands.collapseTaskLinkUnfurl(from, to);
+    await flushPromises();
+
+    expect(instance?.destroy).toHaveBeenCalled();
+    expect(widgetHost()).toBeNull();
+    expect(chip()).not.toBeNull();
+  });
+
+  it("collapses back to a chip when the card's onCollapse prop fires", async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+
+    const onCollapse = latestCardCall()?.props['onCollapse'] as (() => void) | undefined;
+    onCollapse?.();
+    await flushPromises();
+
+    expect(widgetHost()).toBeNull();
+    expect(chip()).not.toBeNull();
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(false);
+  });
+
+  it("opens the project window with the right ids when the card's onGoToTicket prop fires", async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+
+    const onGoToTicket = latestCardCall()?.props['onGoToTicket'] as (() => void) | undefined;
+    onGoToTicket?.();
+    await flushPromises();
+
+    expect(mockElectronAPI.project.openWindowWithTask).toHaveBeenCalledWith(
+      TEST_TASK.projectId,
+      TASK_ID_1
+    );
+  });
+
+  it('passes a null task to the card for a deleted task, so only Collapse is available', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkTextDeleted}</p>`,
+    });
+    await flushPromises();
+    await waitForCondition(() => editor.view.dom.querySelector('.task-link-broken') !== null);
+
+    const { from, to } = rangeOf(linkTextDeleted);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+
+    const call = latestCardCall();
+    expect(call?.props['task']).toBeNull();
+    expect(call?.props['onCollapse']).toBeInstanceOf(Function);
+  });
+
+  it('destroys any still-mounted card renderers when the editor is destroyed', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+    const instance = latestCardInstance();
+
+    expect(() => editor.destroy()).not.toThrow();
+    expect(instance?.destroy).toHaveBeenCalled();
+    // afterEach's editor.destroy() call would double-destroy otherwise
+    editor = undefined as unknown as Editor;
   });
 });

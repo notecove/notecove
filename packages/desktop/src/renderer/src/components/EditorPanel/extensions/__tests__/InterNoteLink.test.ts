@@ -150,6 +150,28 @@ describe('InterNoteLink - findDoubleBracketMatch', () => {
       // The regex /\[\[([^\]]*?)$/ should not match because ]] closes it
       expect(match).toBeNull();
     });
+
+    it('should NOT match when cursor sits inside an already-complete note link [[id|title]]', () => {
+      // Regression: a selection change landing mid-link (not just at its trailing end,
+      // which the previous test covers) must not reopen autocomplete either.
+      editor.commands.setContent('<p>[[a1b2c3d4e5f6g7h8i9j0k1l2m3|My Note]]</p>');
+      const midPos = 1 + '[['.length + 3;
+      editor.commands.setTextSelection(midPos);
+      const $pos = editor.state.selection.$from;
+
+      const match = findDoubleBracketMatch($pos);
+      expect(match).toBeNull();
+    });
+
+    it('should NOT match when cursor sits inside an already-complete task link [[T:id|title]]', () => {
+      editor.commands.setContent('<p>[[T:7zjn42r72k7cgzy589m7jy7f7f|Test Task]]</p>');
+      const midPos = 1 + '[[T:'.length + 3;
+      editor.commands.setTextSelection(midPos);
+      const $pos = editor.state.selection.$from;
+
+      const match = findDoubleBracketMatch($pos);
+      expect(match).toBeNull();
+    });
   });
 
   describe('document structure preservation', () => {

@@ -397,6 +397,20 @@ describe('findFolderLinkMatch', () => {
       const match = getSuggestionMatch();
       expect(match).toBeNull();
     });
+
+    it('should NOT match when cursor sits inside an already-complete [[F:xxx|path]] link', () => {
+      // Regression: raw [[F:...]] syntax can remain in the document (e.g. visually hidden
+      // behind a rendered chip). A selection change landing mid-link must not reopen autocomplete.
+      editor = new Editor({
+        extensions: [StarterKit],
+        content: `<p>[[F:${FOLDER_ID_1}|Work / Projects]]</p>`,
+      });
+      const midPos = 1 + '[[F:'.length + 3;
+      editor.commands.setTextSelection(midPos);
+
+      const match = getSuggestionMatch();
+      expect(match).toBeNull();
+    });
   });
 });
 
