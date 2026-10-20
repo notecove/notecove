@@ -148,6 +148,12 @@ jest.mock('../SearchPanel', () => ({
   SearchPanel: () => null,
 }));
 
+// Avoids pulling in the real extension set (and its real @tiptap/react usages,
+// e.g. Hashtag.ts) through TaskLink.ts -> TaskLinkUnfurlCard -> TaskUnfurlBodyEditor.
+jest.mock('../TaskUnfurlBodyEditor', () => ({
+  TaskUnfurlBodyEditor: () => null,
+}));
+
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {

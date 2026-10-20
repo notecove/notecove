@@ -39,6 +39,14 @@ import type { TaskCardData } from '../../TaskCard/TaskCard';
 interface TaskLinkOptions {
   HTMLAttributes: Record<string, unknown>;
   suggestion: Omit<SuggestionOptions<TaskSuggestionItem>, 'editor'>;
+  /**
+   * When false, disables unfurl entirely: the toggle/collapse/unfurl-all/collapse-all
+   * commands become no-ops and the "[[T:" autocomplete plugin is omitted. Used by the
+   * read-only embedded task-body editor (see getTaskUnfurlBodyExtensions.ts) so a nested
+   * task link inside an unfurled card can only ever render as a plain chip - never unfurl
+   * (and therefore never recurse) another card inside itself.
+   */
+  allowUnfurl?: boolean;
 }
 
 declare module '@tiptap/core' {
@@ -372,6 +380,7 @@ function findAndDecorateTaskLinks(
       editor,
       props: {
         task: isBroken || !task ? null : toUnfurlCardData(task),
+        taskId,
         onGoToTicket,
         onCollapse,
       },
@@ -673,6 +682,7 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
   addOptions() {
     return {
       HTMLAttributes: {},
+      allowUnfurl: true,
       suggestion: {
         // Use custom findSuggestionMatch for [[T: trigger
         findSuggestionMatch: ({ $position }: { $position: ResolvedPos }) => {
@@ -769,6 +779,9 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
       toggleTaskLinkUnfurl:
         (from: number, to: number) =>
         ({ tr, dispatch }) => {
+          if (this.options.allowUnfurl === false) {
+            return false;
+          }
           if (dispatch) {
             dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'toggle', from, to }));
           }
@@ -778,6 +791,9 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
       collapseTaskLinkUnfurl:
         (from: number, to: number) =>
         ({ tr, dispatch }) => {
+          if (this.options.allowUnfurl === false) {
+            return false;
+          }
           if (dispatch) {
             dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'collapse', from, to }));
           }
@@ -787,6 +803,9 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
       unfurlAllTaskLinks:
         () =>
         ({ tr, dispatch }) => {
+          if (this.options.allowUnfurl === false) {
+            return false;
+          }
           if (dispatch) {
             const ranges = findAllTaskLinkRanges(tr.doc);
             dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'setAll', ranges }));
@@ -797,6 +816,9 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
       collapseAllTaskLinks:
         () =>
         ({ tr, dispatch }) => {
+          if (this.options.allowUnfurl === false) {
+            return false;
+          }
           if (dispatch) {
             dispatch(tr.setMeta(taskLinkUnfurlPluginKey, { type: 'clearAll' }));
           }
@@ -1190,11 +1212,15 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
           },
         },
       }),
-      // Suggestion plugin for autocomplete
-      Suggestion({
-        editor: this.editor,
-        ...this.options.suggestion,
-      }),
+      // Suggestion plugin for autocomplete - omitted entirely when allowUnfurl is false
+      ...(this.options.allowUnfurl !== false
+        ? [
+            Suggestion({
+              editor: this.editor,
+              ...this.options.suggestion,
+            }),
+          ]
+        : []),
     ];
   },
 });

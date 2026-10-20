@@ -1272,6 +1272,7 @@ describe('Unfurl card rendering (Step 3)', () => {
     expect(widgetHost()).not.toBeNull();
     const call = latestCardCall();
     expect(call?.props['task']).toMatchObject({ id: TASK_ID_1, title: 'Test Task' });
+    expect(call?.props['taskId']).toBe(TASK_ID_1);
   });
 
   it('destroys the mounted renderer and restores the chip when collapsed again', async () => {
@@ -1580,5 +1581,77 @@ describe('Live header updates on the unfurl card (Step 5)', () => {
     expect(widgetHost()).not.toBeNull();
     expect(chip()).toBeNull();
     expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(true);
+  });
+});
+
+describe('allowUnfurl: false disables unfurl entirely (Step 6)', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText1 = `[[T:${TASK_ID_1}|Test Task]]`;
+
+  function rangeOf(linkText: string, offset = 5): { from: number; to: number } {
+    return { from: offset, to: offset + linkText.length };
+  }
+
+  function hasSuggestionPlugin(ed: Editor): boolean {
+    return ed.state.plugins.some((p) =>
+      (p as unknown as { key: string }).key.startsWith('taskLinkSuggestion$')
+    );
+  }
+
+  it('omits the autocomplete Suggestion plugin when allowUnfurl is false', () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension.configure({ allowUnfurl: false })],
+      content: '<p>foo</p>',
+    });
+
+    expect(hasSuggestionPlugin(editor)).toBe(false);
+  });
+
+  it('includes the autocomplete Suggestion plugin by default', () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: '<p>foo</p>',
+    });
+
+    expect(hasSuggestionPlugin(editor)).toBe(true);
+  });
+
+  it('makes toggleTaskLinkUnfurl a no-op when allowUnfurl is false', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension.configure({ allowUnfurl: false })],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const { from, to } = rangeOf(linkText1);
+    const result = editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+
+    expect(result).toBe(false);
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(false);
+  });
+
+  it('makes collapseTaskLinkUnfurl, unfurlAllTaskLinks and collapseAllTaskLinks no-ops when allowUnfurl is false', () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension.configure({ allowUnfurl: false })],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    const { from, to } = rangeOf(linkText1);
+
+    expect(editor.commands.collapseTaskLinkUnfurl(from, to)).toBe(false);
+    expect(editor.commands.unfurlAllTaskLinks()).toBe(false);
+    expect(editor.commands.collapseAllTaskLinks()).toBe(false);
   });
 });

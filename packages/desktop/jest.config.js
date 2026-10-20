@@ -37,6 +37,9 @@ module.exports = {
       '<rootDir>/src/__mocks__/@tiptap/extension-code-block-lowlight.ts',
     '^@floating-ui/dom$': '<rootDir>/src/__mocks__/@floating-ui/dom.ts',
     '^fractional-indexing$': '<rootDir>/src/__mocks__/fractional-indexing.ts',
+    // Raw CSS imports (e.g. katex/dist/katex.min.css in Mathematics.ts) aren't valid JS;
+    // Jest has no bundler to handle them, so map all CSS imports to an empty stub.
+    '\\.css$': '<rootDir>/src/__mocks__/empty.css',
     '^react-pdf$': '<rootDir>/src/__mocks__/react-pdf.tsx',
     // Mock CSS imports from react-pdf
     '^react-pdf/dist/Page/AnnotationLayer\\.css$': '<rootDir>/src/__mocks__/empty.css',

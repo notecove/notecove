@@ -121,6 +121,7 @@ jest.mock('../TableSizePickerDialog', () => ({ TableSizePickerDialog: () => null
 jest.mock('../DatePickerDialog', () => ({ DatePickerDialog: () => null }));
 jest.mock('../MentionPopover', () => ({ MentionPopover: () => null }));
 jest.mock('../SearchPanel', () => ({ SearchPanel: () => null }));
+jest.mock('../TaskUnfurlBodyEditor', () => ({ TaskUnfurlBodyEditor: () => null }));
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,

@@ -129,6 +129,10 @@ jest.mock('../SearchPanel', () => ({
   SearchPanel: () => null,
 }));
 
+jest.mock('../TaskUnfurlBodyEditor', () => ({
+  TaskUnfurlBodyEditor: () => null,
+}));
+
 // Mock electronAPI
 Object.defineProperty(window, 'electronAPI', {
   writable: true,

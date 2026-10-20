@@ -10,8 +10,34 @@
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material';
+import * as Y from 'yjs';
 import { TaskLinkUnfurlCard } from '../TaskLinkUnfurlCard';
 import type { TaskCardData } from '../../TaskCard/TaskCard';
+
+// The card now embeds a read-only TaskUnfurlBodyEditor (GH #57, Step 6), which needs
+// window.electronAPI.note for its load/sync/unload lifecycle. The resolved value must be a
+// real (if content-free) Yjs update - a zero-length Uint8Array is not decodable and would
+// otherwise surface as an unhandled rejection in useTaskUnfurlBodySync.
+Object.defineProperty(window, 'electronAPI', {
+  value: {
+    note: {
+      loadAndGetState: jest.fn().mockResolvedValue(Y.encodeStateAsUpdate(new Y.Doc())),
+      onUpdated: jest.fn().mockReturnValue(() => {}),
+      unload: jest.fn().mockResolvedValue(undefined),
+    },
+  },
+  writable: true,
+});
+
+// jsdom has no layout; ProseMirror's scrollIntoView/positioning needs these.
+const emptyRect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 };
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => emptyRect as DOMRect;
+(globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 const theme = createTheme();
 
@@ -38,6 +64,7 @@ const baseTask: TaskCardData = {
 
 function renderCard(props: {
   task: TaskCardData | null;
+  taskId?: string;
   onGoToTicket?: () => void;
   onCollapse?: () => void;
 }) {
@@ -45,6 +72,7 @@ function renderCard(props: {
     <ThemeProvider theme={theme}>
       <TaskLinkUnfurlCard
         task={props.task}
+        taskId={props.taskId ?? 'task-1'}
         onGoToTicket={props.onGoToTicket ?? jest.fn()}
         onCollapse={props.onCollapse ?? jest.fn()}
       />
@@ -125,5 +153,17 @@ describe('TaskLinkUnfurlCard', () => {
 
     screen.getByRole('button', { name: 'Collapse' }).click();
     expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
+  it('mounts the embedded read-only body editor for a live task', () => {
+    renderCard({ task: baseTask, taskId: 'task-1' });
+
+    expect(screen.getByTestId('task-unfurl-body')).toBeInTheDocument();
+  });
+
+  it('does not mount the body editor for the deleted-task placeholder', () => {
+    renderCard({ task: null, taskId: 'task-1' });
+
+    expect(screen.queryByTestId('task-unfurl-body')).not.toBeInTheDocument();
   });
 });

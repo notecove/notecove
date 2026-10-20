@@ -19,16 +19,19 @@ import { EmojiText } from '../EmojiText/EmojiText';
 import { CardTagChips } from '../CardTagChips';
 import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
 import type { TaskCardData } from '../TaskCard/TaskCard';
+import { TaskUnfurlBodyEditor } from './TaskUnfurlBodyEditor';
 
 export interface TaskLinkUnfurlCardProps {
   /** null means the linked task has been deleted or could not be found. */
   task: TaskCardData | null;
+  taskId: string;
   onGoToTicket: () => void;
   onCollapse: () => void;
 }
 
 export const TaskLinkUnfurlCard: React.FC<TaskLinkUnfurlCardProps> = ({
   task,
+  taskId,
   onGoToTicket,
   onCollapse,
 }) => {
@@ -140,6 +143,10 @@ export const TaskLinkUnfurlCard: React.FC<TaskLinkUnfurlCardProps> = ({
         >
           <EmojiText text={task.title || 'Untitled Task'} />
         </Typography>
+      </Box>
+
+      <Box sx={{ mb: 0.75 }}>
+        <TaskUnfurlBodyEditor taskId={taskId} />
       </Box>
 
       {task.tags && task.tags.length > 0 && (
