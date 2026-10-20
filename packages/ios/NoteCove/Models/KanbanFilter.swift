@@ -273,6 +273,7 @@ enum KanbanFilterMatcher {
     static let iosEditableFilterKeys: Set<String> = [
         "stateIds", "typeIds", "priorities", "blockerFilter", "hasBlockers", "isTerminal",
         "tagIds", "excludeTagIds", "depths", "subtreeTaskId",
+        "createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore",
     ]
 
     /// True if the filter JSON has any criterion the iOS editor cannot edit.

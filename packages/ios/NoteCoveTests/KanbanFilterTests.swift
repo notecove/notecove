@@ -610,15 +610,8 @@ final class KanbanFilterTests: XCTestCase {
     // MARK: - Desktop-only criteria guard (allowlist)
 
     func testEditableKeysAreNotDesktopOnly() {
-        let json = #"{"stateIds":["a"],"typeIds":["b"],"priorities":[1],"blockerFilter":["none"],"hasBlockers":true,"isTerminal":false,"tagIds":["x"],"excludeTagIds":["y"],"depths":["root"],"subtreeTaskId":"t1"}"#
+        let json = #"{"stateIds":["a"],"typeIds":["b"],"priorities":[1],"blockerFilter":["none"],"hasBlockers":true,"isTerminal":false,"tagIds":["x"],"excludeTagIds":["y"],"depths":["root"],"subtreeTaskId":"t1","createdAfter":1,"createdBefore":2,"modifiedAfter":3,"modifiedBefore":4}"#
         XCTAssertFalse(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: json))
-    }
-
-    func testDatesAreDesktopOnly() {
-        for key in ["createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore"] {
-            let json = "{\"stateIds\":[\"a\"],\"\(key)\":1}"
-            XCTAssertTrue(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: json), key)
-        }
     }
 
     func testUnknownFutureKeysAreDesktopOnly() {

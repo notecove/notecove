@@ -166,4 +166,41 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
         XCTAssertTrue(reloadedButton.waitForExistence(timeout: 10), "Subtree button not found after reload")
         XCTAssertTrue(reloadedButton.label.contains("Alpha Test Task 1"), "Subtree selection did not persist across save/reload. Label: \(reloadedButton.label)")
     }
+
+    // MARK: - Date range filter set/clear (Step 5)
+
+    func testDateRangeFilterSetAndClearPersist() throws {
+        openCustomColumnEditor()
+
+        let selectButton = scrollTo(app.buttons["date-filter-createdAfter"])
+        XCTAssertTrue(selectButton.waitForExistence(timeout: 10), "Date filter 'Created from' button not found")
+        selectButton.tap()
+
+        let todayButton = app.buttons["Today"].firstMatch
+        XCTAssertTrue(todayButton.waitForExistence(timeout: 10), "DatePickerSheet 'Today' button not found")
+        todayButton.tap()
+
+        let selectConfirm = app.buttons["Select date"].firstMatch
+        XCTAssertTrue(selectConfirm.waitForExistence(timeout: 5), "DatePickerSheet 'Select' button not found")
+        selectConfirm.tap()
+
+        let reselectedButton = scrollTo(app.buttons["date-filter-createdAfter"])
+        XCTAssertTrue(reselectedButton.waitForExistence(timeout: 10), "Date filter button not found after selection")
+        XCTAssertFalse(reselectedButton.label.contains("any date"), "Date filter button should show a date after selection. Label: \(reselectedButton.label)")
+
+        saveBoard()
+        reopenColumnEditor()
+
+        let reloadedButton = scrollTo(app.buttons["date-filter-createdAfter"])
+        XCTAssertTrue(reloadedButton.waitForExistence(timeout: 10), "Date filter button not found after reload")
+        XCTAssertFalse(reloadedButton.label.contains("any date"), "Date filter selection did not persist across save/reload. Label: \(reloadedButton.label)")
+
+        let clearButton = app.buttons["date-filter-createdAfter-clear"].firstMatch
+        XCTAssertTrue(clearButton.waitForExistence(timeout: 10), "Date filter clear button not found")
+        clearButton.tap()
+
+        let clearedButton = scrollTo(app.buttons["date-filter-createdAfter"])
+        XCTAssertTrue(clearedButton.waitForExistence(timeout: 5), "Date filter button not found after clear")
+        XCTAssertTrue(clearedButton.label.contains("any date"), "Date filter did not clear. Label: \(clearedButton.label)")
+    }
 }

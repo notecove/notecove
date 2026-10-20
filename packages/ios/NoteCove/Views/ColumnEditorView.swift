@@ -20,6 +20,12 @@ struct ColumnEditorView: View {
     @State private var subtreeTaskId: String?
     @State private var subtreeTask: NCTask?
     @State private var showingSubtreePicker = false
+    @State private var createdAfterDate: Date?
+    @State private var createdBeforeDate: Date?
+    @State private var modifiedAfterDate: Date?
+    @State private var modifiedBeforeDate: Date?
+    @State private var showingDatePicker = false
+    @State private var datePickerField: DateFilterField?
 
     private static let depthOptions: [(value: String, label: String)] = [
         ("root", "Top-level (no parent)"),
@@ -29,6 +35,31 @@ struct ColumnEditorView: View {
         ("has-grandchildren", "Has grandchildren"),
         ("has-great-grandchildren", "Has great-grandchildren"),
     ]
+
+    private static let dateFilterFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        return formatter
+    }()
+
+    /// A date-range boundary editable in the Date Range section. `inclusiveEnd` fields
+    /// (the "to" fields) store an exclusive upper bound one day past the picked date.
+    private enum DateFilterField: String, CaseIterable {
+        case createdAfter, createdBefore, modifiedAfter, modifiedBefore
+
+        var label: String {
+            switch self {
+            case .createdAfter: return "Created from"
+            case .createdBefore: return "Created to"
+            case .modifiedAfter: return "Modified from"
+            case .modifiedBefore: return "Modified to"
+            }
+        }
+
+        var inclusiveEnd: Bool {
+            self == .createdBefore || self == .modifiedBefore
+        }
+    }
 
     /// True if this column's filter has criteria iOS can't edit (set on desktop). Editing is
     /// blocked so saving can't silently drop them.
@@ -91,6 +122,10 @@ struct ColumnEditorView: View {
         .onChange(of: excludedTagNames) { _ in serializeFilter() }
         .onChange(of: selectedDepths) { _ in serializeFilter() }
         .onChange(of: subtreeTaskId) { _ in serializeFilter() }
+        .onChange(of: createdAfterDate) { _ in serializeFilter() }
+        .onChange(of: createdBeforeDate) { _ in serializeFilter() }
+        .onChange(of: modifiedAfterDate) { _ in serializeFilter() }
+        .onChange(of: modifiedBeforeDate) { _ in serializeFilter() }
         .sheet(isPresented: $showingSubtreePicker) {
             TaskPickerView(
                 mode: .generic,
@@ -104,6 +139,25 @@ struct ColumnEditorView: View {
                     showingSubtreePicker = false
                 }
             )
+        }
+        .sheet(isPresented: $showingDatePicker) {
+            DatePickerSheet(initialDate: datePickerField.flatMap { dateBinding(for: $0).wrappedValue }) { selectedDate in
+                if let field = datePickerField {
+                    dateBinding(for: field).wrappedValue = selectedDate
+                }
+                datePickerField = nil
+            }
+        }
+    }
+
+    /// Binding to the @State Date for a given date-range field, for shared use by the sheet
+    /// and the Date Range section's rows.
+    private func dateBinding(for field: DateFilterField) -> Binding<Date?> {
+        switch field {
+        case .createdAfter: return $createdAfterDate
+        case .createdBefore: return $createdBeforeDate
+        case .modifiedAfter: return $modifiedAfterDate
+        case .modifiedBefore: return $modifiedBeforeDate
         }
     }
 
@@ -156,6 +210,10 @@ struct ColumnEditorView: View {
         if let excludeTags = filter.excludeTagIds, !excludeTags.isEmpty { parts.append("excluded tags") }
         if let depths = filter.depths, !depths.isEmpty { parts.append("task depth") }
         if let subtree = filter.subtreeTaskId, !subtree.isEmpty { parts.append("subtree root") }
+        if filter.createdAfter != nil || filter.createdBefore != nil
+            || filter.modifiedAfter != nil || filter.modifiedBefore != nil {
+            parts.append("date range")
+        }
         return parts.isEmpty ? "nothing" : parts.joined(separator: ", ")
     }
 
@@ -323,6 +381,33 @@ struct ColumnEditorView: View {
                 }
             }
 
+            // Date range filter
+            Section("Date Range") {
+                ForEach(DateFilterField.allCases, id: \.self) { field in
+                    HStack {
+                        Text(field.label)
+                        Spacer()
+                        Button {
+                            datePickerField = field
+                            showingDatePicker = true
+                        } label: {
+                            Text(dateBinding(for: field).wrappedValue.map { Self.dateFilterFormatter.string(from: $0) } ?? "Any date")
+                        }
+                        .accessibilityIdentifier("date-filter-\(field.rawValue)")
+                        .accessibilityLabel(dateBinding(for: field).wrappedValue.map { "\(field.label): \(Self.dateFilterFormatter.string(from: $0))" } ?? "\(field.label): any date")
+                        if dateBinding(for: field).wrappedValue != nil {
+                            Button {
+                                dateBinding(for: field).wrappedValue = nil
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                            .accessibilityIdentifier("date-filter-\(field.rawValue)-clear")
+                            .accessibilityLabel("Clear \(field.label)")
+                        }
+                    }
+                }
+            }
+
             // Completion State filter
             Section("Completion State") {
                 Picker("Terminal State", selection: Binding(
@@ -357,6 +442,25 @@ struct ColumnEditorView: View {
             subtreeTaskId = subtreeId
             subtreeTask = (try? DatabaseManager.shared.getTask(id: subtreeId)).flatMap { $0 }.map { NCTask(from: $0) }
         }
+        if let ms = filter.createdAfter { createdAfterDate = Self.displayDate(storedMs: ms, inclusiveEnd: false) }
+        if let ms = filter.createdBefore { createdBeforeDate = Self.displayDate(storedMs: ms, inclusiveEnd: true) }
+        if let ms = filter.modifiedAfter { modifiedAfterDate = Self.displayDate(storedMs: ms, inclusiveEnd: false) }
+        if let ms = filter.modifiedBefore { modifiedBeforeDate = Self.displayDate(storedMs: ms, inclusiveEnd: true) }
+    }
+
+    /// Port of desktop's `fromDateInputValue`: the local day a date falls on, converted to the
+    /// stored boundary (start of that day, or start of the next day for an exclusive "to" bound).
+    private static func storedMs(_ date: Date, inclusiveEnd: Bool) -> Int64 {
+        let startOfDay = Calendar.current.startOfDay(for: date)
+        let boundary = inclusiveEnd ? (Calendar.current.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay) : startOfDay
+        return Int64((boundary.timeIntervalSince1970 * 1000).rounded())
+    }
+
+    /// Port of desktop's `toDateInputValue(inclusiveEnd ? stored - 1 : stored)`: recovers the
+    /// local day the user picked from a stored boundary.
+    private static func displayDate(storedMs: Int64, inclusiveEnd: Bool) -> Date {
+        let adjustedMs = inclusiveEnd ? storedMs - 1 : storedMs
+        return Date(timeIntervalSince1970: Double(adjustedMs) / 1000)
     }
 
     private func loadAvailableTags() {
@@ -405,6 +509,18 @@ struct ColumnEditorView: View {
         }
         if let subtreeTaskId = subtreeTaskId, !subtreeTaskId.isEmpty {
             dict["subtreeTaskId"] = subtreeTaskId
+        }
+        if let date = createdAfterDate {
+            dict["createdAfter"] = Self.storedMs(date, inclusiveEnd: false)
+        }
+        if let date = createdBeforeDate {
+            dict["createdBefore"] = Self.storedMs(date, inclusiveEnd: true)
+        }
+        if let date = modifiedAfterDate {
+            dict["modifiedAfter"] = Self.storedMs(date, inclusiveEnd: false)
+        }
+        if let date = modifiedBeforeDate {
+            dict["modifiedBefore"] = Self.storedMs(date, inclusiveEnd: true)
         }
 
         if dict.isEmpty {
