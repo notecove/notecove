@@ -1145,10 +1145,14 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
         throw new Error(`Project not found: ${projectId}`);
       }
 
-      // Create new project window
+      // Create new project window, passing taskId so the renderer can select
+      // it on first mount via `window:configure` instead of racing against
+      // the `did-finish-load` fallback below (which fires before React has
+      // mounted and subscribed its `project:selectTask` listener).
       window = createWindow({
         projectWindow: projectId,
         projectName: project.name,
+        taskId,
       });
 
       // Register with ProjectWindowManager

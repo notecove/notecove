@@ -57,6 +57,39 @@ function setup(): {
   };
 }
 
+describe('project:openWindowWithTask on a project with no open window', () => {
+  it('passes taskId to createWindow so the renderer can select it on first mount', async () => {
+    const newWindow = {
+      focus: jest.fn(),
+      isDestroyed: jest.fn().mockReturnValue(false),
+      webContents: { send: jest.fn(), once: jest.fn() },
+    };
+    const createWindow = jest.fn().mockReturnValue(newWindow);
+    const ctx = {
+      projectWindowManager: {
+        getProjectWindow: jest.fn().mockReturnValue(undefined),
+        openProjectWindow: jest.fn(),
+      },
+      createWindow,
+      broadcastToAll: jest.fn(),
+      database: {
+        getProjectRepository: () => ({
+          getProject: jest.fn().mockResolvedValue({ id: 'proj-1', name: 'Proj' }),
+        }),
+      },
+    } as unknown as HandlerContext;
+
+    (ipcMain.handle as jest.Mock).mockClear();
+    registerProjectHandlers(ctx);
+    const handler = getRegisteredHandler('project:openWindowWithTask');
+    await handler({ sender: {} }, 'proj-1', 'task-1');
+
+    expect(createWindow).toHaveBeenCalledWith(
+      expect.objectContaining({ projectWindow: 'proj-1', taskId: 'task-1' })
+    );
+  });
+});
+
 describe.each(['project:openWindow', 'project:openWindowWithTask'])(
   '%s on an open window',
   (channel) => {

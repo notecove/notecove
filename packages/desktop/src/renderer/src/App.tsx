@@ -746,7 +746,7 @@ function App(): React.ReactElement | null {
           <DndProvider backend={HTML5Backend}>
             <TaskDragLayer />
             <SmartFolderItemDragLayer />
-            <ProjectWindow projectId={projectWindowId} />
+            <ProjectWindow projectId={projectWindowId} initialTaskId={initialTaskId} />
           </DndProvider>
           <WindowSwitcherHost />
         </StorageDirectoryProvider>

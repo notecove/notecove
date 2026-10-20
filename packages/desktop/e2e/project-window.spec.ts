@@ -84,6 +84,21 @@ async function openProjectWindow(page: Page, projectId: string): Promise<void> {
   }, projectId);
 }
 
+async function openWindowWithTask(page: Page, projectId: string, taskId: string): Promise<void> {
+  await page.evaluate(
+    async ({ projectId, taskId }) => {
+      await (
+        window as unknown as {
+          electronAPI: {
+            project: { openWindowWithTask: (projectId: string, taskId: string) => Promise<void> };
+          };
+        }
+      ).electronAPI.project.openWindowWithTask(projectId, taskId);
+    },
+    { projectId, taskId }
+  );
+}
+
 async function createTask(
   page: Page,
   projectId: string,
@@ -348,6 +363,80 @@ test.describe('Project Window Lifecycle', () => {
     await viewToggle.click();
 
     // Close project window
+    await projectWindow.close();
+  });
+});
+
+test.describe('Project Window - Go to Ticket Navigation', () => {
+  test('opens a brand-new project window with the target task selected (not just the board)', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Go To Ticket New Window', 'GTTN');
+    await waitForBoards(page, project.id);
+    const task = await createTask(page, project.id, 'Go To Ticket Target');
+
+    const initialWindows = electronApp.windows();
+    const initialCount = initialWindows.length;
+
+    // Simulates clicking "Go to ticket" on an unfurl card when no window/tab
+    // for this project is open yet.
+    await openWindowWithTask(page, project.id, task.id);
+
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(initialCount + 1);
+    }).toPass({ timeout: 10000 });
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+
+    const detailPanel = projectWindow.locator('[data-testid="task-detail-panel"]');
+    await expect(detailPanel.getByText('Go To Ticket Target', { exact: true })).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(projectWindow.getByText('Task not found')).not.toBeVisible();
+
+    await projectWindow.close();
+  });
+
+  test('switches the task shown in an already-open project window', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Go To Ticket Existing Window', 'GTTE');
+    await waitForBoards(page, project.id);
+    const taskA = await createTask(page, project.id, 'Go To Ticket First');
+    const taskB = await createTask(page, project.id, 'Go To Ticket Second');
+
+    const initialCount = electronApp.windows().length;
+
+    // First navigation creates the window.
+    await openWindowWithTask(page, project.id, taskA.id);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(initialCount + 1);
+    }).toPass({ timeout: 10000 });
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+
+    const detailPanel = projectWindow.locator('[data-testid="task-detail-panel"]');
+    await expect(detailPanel.getByText('Go To Ticket First', { exact: true })).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Second navigation reuses the existing window/tab and must switch tasks.
+    await openWindowWithTask(page, project.id, taskB.id);
+
+    expect(electronApp.windows().length).toBe(initialCount + 1);
+    await expect(detailPanel.getByText('Go To Ticket Second', { exact: true })).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(projectWindow.getByText('Task not found')).not.toBeVisible();
+
     await projectWindow.close();
   });
 });

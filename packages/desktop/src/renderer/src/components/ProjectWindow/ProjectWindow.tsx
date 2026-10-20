@@ -19,10 +19,18 @@ import { useProjectAdhocFilter } from '../../hooks/useProjectAdhocFilter';
 interface ProjectWindowProps {
   /** Project ID to display */
   projectId: string;
+  /**
+   * Task to select as soon as the window mounts, e.g. when the window was
+   * created specifically to show a task (go-to-ticket from an unfurl card).
+   * Selecting it here avoids the race where the main process fires
+   * `project:selectTask` before this component has mounted and subscribed
+   * its listener (see `onSelectTask` effect below).
+   */
+  initialTaskId?: string | null;
 }
 
-export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId }) => {
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId, initialTaskId }) => {
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialTaskId ?? null);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [searchQuery, setSearchQuery] = useState('');
   // Structured ad hoc filter from the filter popover (session-only, per window)
