@@ -97,12 +97,17 @@ const NEAR_MISS_TASK_ID = 'rd811a679g0r4dtpa6b7rxdsnag';
 // The default task.get dispatcher, keyed by taskId. Restored after any describe block
 // overrides it wholesale (e.g. with a single-return mockImplementation), so that override
 // can't leak into later tests that rely on per-taskId responses.
+//
+// Returns a fresh copy each time, not the shared TEST_TASK/TEST_TASK_DELETED constants
+// themselves - code under test (e.g. the project-state-color-update handler) mutates the
+// cached task object in place, which would otherwise permanently pollute these module-level
+// constants for every later test in the file.
 function defaultTaskGetImpl(taskId: string): Promise<typeof TEST_TASK | null> {
   if (taskId === TASK_ID_1) {
-    return Promise.resolve(TEST_TASK);
+    return Promise.resolve({ ...TEST_TASK });
   }
   if (taskId === TASK_ID_DELETED) {
-    return Promise.resolve(TEST_TASK_DELETED);
+    return Promise.resolve({ ...TEST_TASK_DELETED });
   }
   return Promise.resolve(null);
 }
@@ -1477,5 +1482,103 @@ describe('Unfurl card placement and scroll-into-view (Step 4)', () => {
 
       expect(scrollSpy).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Live header updates on the unfurl card (Step 5)', () => {
+  let editor: Editor;
+
+  const MockReactRenderer = ReactRenderer as unknown as jest.Mock;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText1 = `[[T:${TASK_ID_1}|Test Task]]`;
+
+  function rangeOf(linkText: string, offset = 5): { from: number; to: number } {
+    return { from: offset, to: offset + linkText.length };
+  }
+
+  function chip(): HTMLElement | null {
+    return editor.view.dom.querySelector('.task-link');
+  }
+
+  function widgetHost(): HTMLElement | null {
+    return editor.view.dom.querySelector('.react-renderer[data-task-id]');
+  }
+
+  function latestCardCall(): { props: Record<string, unknown> } | undefined {
+    const call = MockReactRenderer.mock.calls.at(-1) as
+      [unknown, { props?: Record<string, unknown> }] | undefined;
+    if (!call) {
+      return undefined;
+    }
+    return { props: call[1].props ?? {} };
+  }
+
+  async function unfurlLinkText1(): Promise<{ from: number; to: number }> {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+    const { from, to } = rangeOf(linkText1);
+    editor.commands.toggleTaskLinkUnfurl(from, to);
+    await flushPromises();
+    return { from, to };
+  }
+
+  it("updates the unfurled card's data when task.onUpdated fires", async () => {
+    await unfurlLinkText1();
+    expect(latestCardCall()?.props['task']).toMatchObject({ title: 'Test Task' });
+
+    const onUpdated = mockElectronAPI.task.onUpdated.mock.calls[0][0] as (data: {
+      task: typeof TEST_TASK;
+    }) => void;
+    onUpdated({ task: { ...TEST_TASK, title: 'Updated Title' } });
+    await flushPromises();
+
+    expect(latestCardCall()?.props['task']).toMatchObject({ title: 'Updated Title' });
+    expect(widgetHost()).not.toBeNull();
+  });
+
+  it("updates the unfurled card's state when task.onStateChanged fires", async () => {
+    await unfurlLinkText1();
+    expect(latestCardCall()?.props['task']).toMatchObject({ stateName: 'Open' });
+
+    const onStateChanged = mockElectronAPI.task.onStateChanged.mock.calls[0][0] as (data: {
+      task: typeof TEST_TASK;
+    }) => void;
+    onStateChanged({ task: { ...TEST_TASK, stateName: 'Closed', stateColor: '#999999' } });
+    await flushPromises();
+
+    expect(latestCardCall()?.props['task']).toMatchObject({
+      stateName: 'Closed',
+      stateColor: '#999999',
+    });
+  });
+
+  it('switches the unfurled card to the deleted placeholder when task.onDeleted fires, without collapsing it', async () => {
+    const { from, to } = await unfurlLinkText1();
+
+    const onDeleted = mockElectronAPI.task.onDeleted.mock.calls[0][0] as (data: {
+      taskId: string;
+    }) => void;
+    onDeleted({ taskId: TASK_ID_1 });
+    await flushPromises();
+
+    expect(latestCardCall()?.props['task']).toBeNull();
+    // Still unfurled (not collapsed back to a chip) - just showing the placeholder.
+    expect(widgetHost()).not.toBeNull();
+    expect(chip()).toBeNull();
+    expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(true);
   });
 });
