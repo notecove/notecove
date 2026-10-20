@@ -26,6 +26,10 @@ const mockElectronAPI = {
     checkExistingSd: jest.fn().mockResolvedValue(false),
     getCloudStoragePaths: jest.fn().mockResolvedValue({}),
     encryption: { details: jest.fn() },
+    listPendingDeletions: jest.fn().mockResolvedValue([]),
+    getDefaultBackupLocation: jest.fn().mockResolvedValue('/mock/downloads'),
+    deletePendingSdNow: jest.fn(),
+    dismissPendingDeletion: jest.fn(),
   },
   user: {
     getCurrentProfile: jest.fn().mockResolvedValue({
@@ -34,6 +38,12 @@ const mockElectronAPI = {
       handle: '@testuser',
     }),
     onProfileChanged: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+  },
+  sync: {
+    getStatus: jest.fn().mockResolvedValue({ pendingCount: 0, isSyncing: false, perSd: [] }),
+    onStatusChanged: jest.fn(() => () => {
       /* unsubscribe */
     }),
   },
@@ -54,6 +64,13 @@ describe('StorageDirectorySettings', () => {
       encrypted: false,
       sdId: null,
       keysPresent: false,
+    });
+    mockElectronAPI.sd.listPendingDeletions.mockResolvedValue([]);
+    mockElectronAPI.sd.getDefaultBackupLocation.mockResolvedValue('/mock/downloads');
+    mockElectronAPI.sync.getStatus.mockResolvedValue({
+      pendingCount: 0,
+      isSyncing: false,
+      perSd: [],
     });
   });
 

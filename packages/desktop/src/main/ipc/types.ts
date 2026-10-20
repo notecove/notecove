@@ -40,6 +40,8 @@ export interface SyncStatus {
     sdName: string;
     pendingCount: number;
     pendingNoteIds: string[];
+    /** Whether this SD's first activity-log catch-up pass (post-setup) has finished. */
+    initialSyncComplete: boolean;
   }[];
   /** Whether any sync is in progress */
   isSyncing: boolean;

@@ -682,7 +682,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 54;
+export const SCHEMA_VERSION = 55;
 
 /**
  * SQL schema definitions
@@ -1786,6 +1786,25 @@ export const SCHEMA_SQL = {
       device_name     TEXT     NOT NULL,
       shared_sd_keys  TEXT     NOT NULL,
       approved_at     INTEGER  NOT NULL
+    );
+  `,
+
+  /**
+   * Pending SD deletions (v55).
+   * Tracks the old copy of an SD left behind after an encrypt/decrypt conversion's
+   * switchOver, so the user can be offered a backup-then-delete of it immediately
+   * or at any later time via a persistent "come back later" list. A row's presence
+   * means the old directory is still pending cleanup; it is removed once the user
+   * deletes (backs up + removes) it or dismisses it. See ADR/security/encryption-at-rest.md.
+   */
+  pendingSdDeletions: `
+    CREATE TABLE IF NOT EXISTS pending_sd_deletions (
+      sd_id          TEXT     PRIMARY KEY,
+      path           TEXT     NOT NULL,
+      name           TEXT     NOT NULL,
+      was_encrypted  INTEGER  NOT NULL,
+      new_sd_id      TEXT     NOT NULL,
+      recorded_at    INTEGER  NOT NULL
     );
   `,
 };

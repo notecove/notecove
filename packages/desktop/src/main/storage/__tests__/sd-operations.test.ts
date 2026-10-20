@@ -82,6 +82,7 @@ describe('SdOperations.createEncrypted', () => {
         rows.delete(id);
         return Promise.resolve();
       },
+      recordPendingDeletion: () => Promise.resolve(),
       afterUnfreeze,
       newId: () => 'newsd1',
     });
@@ -239,6 +240,7 @@ describe('SdOperations attach existing encrypted SD', () => {
         table.delete(id);
         return Promise.resolve();
       },
+      recordPendingDeletion: () => Promise.resolve(),
       newId: () => newId,
     });
 

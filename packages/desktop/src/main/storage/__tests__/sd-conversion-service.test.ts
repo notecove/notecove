@@ -35,6 +35,13 @@ describe('SdConversionService', () => {
   let active: string;
   let added: string[];
   let removed: string[];
+  let pendingDeletions: {
+    sdId: string;
+    path: string;
+    name: string;
+    wasEncrypted: boolean;
+    newSdId: string;
+  }[];
   let failAt: Set<string>;
   let service: SdConversionService;
   let keyService: SdKeyService;
@@ -56,6 +63,7 @@ describe('SdConversionService', () => {
     active = 'oldsdid';
     added = [];
     removed = [];
+    pendingDeletions = [];
     failAt = new Set();
 
     keyService = new SdKeyService({
@@ -102,6 +110,10 @@ describe('SdConversionService', () => {
           return Promise.reject(new Error('teardown failed'));
         removed.push(id);
         if (id !== 'oldsdid') rows.delete(id); // the real removal deletes the profile row
+        return Promise.resolve();
+      },
+      recordPendingDeletion: (entry) => {
+        pendingDeletions.push(entry);
         return Promise.resolve();
       },
       newId: () => `newsdid${++n}`,
@@ -152,6 +164,15 @@ describe('SdConversionService', () => {
       // the old directory stays on disk, frozen with MIGRATED_TO
       expect(existsSync(join(src, 'MIGRATED_TO'))).toBe(true);
       expect(existsSync(join(src, 'notes/n1/logs/i_1.crdtlog'))).toBe(true);
+    });
+
+    it('records a pending-deletion entry for the old SD', async () => {
+      const target = join(root, 'new');
+      const result = await service.encrypt(encryptOpts(target));
+
+      expect(pendingDeletions).toEqual([
+        { sdId: 'oldsdid', path: src, name: 'Work', wasEncrypted: false, newSdId: result.newSdId },
+      ]);
     });
 
     it('keeps the active SD when a different SD was active', async () => {
@@ -308,6 +329,18 @@ describe('SdConversionService', () => {
       expect(existsSync(join(target, 'SD_ID'))).toBe(true);
       expect(result.oldSdRemoved).toBe(false);
     });
+
+    it('still records the pending-deletion entry when removing the old SD from the profile fails', async () => {
+      failAt.add('removeSd');
+      const target = join(root, 'new');
+
+      const result = await service.encrypt(encryptOpts(target));
+
+      expect(result.oldSdRemoved).toBe(false);
+      expect(pendingDeletions).toEqual([
+        { sdId: 'oldsdid', path: src, name: 'Work', wasEncrypted: false, newSdId: result.newSdId },
+      ]);
+    });
   });
 
   describe('decrypt', () => {
@@ -338,6 +371,28 @@ describe('SdConversionService', () => {
       expect(rows.get(result.newSdId)).toMatchObject({ encrypted: false, keyId: null });
       expect(removed).toEqual([encId]);
       expect(active).toBe(result.newSdId);
+    });
+
+    it('records a pending-deletion entry for the old (encrypted) SD', async () => {
+      const encId = await makeEncrypted();
+      pendingDeletions = [];
+      const encPath = rows.get(encId)!.path;
+
+      const result = await service.decrypt({
+        sdId: encId,
+        targetPath: join(root, 'plain'),
+        name: 'Work (plain)',
+      });
+
+      expect(pendingDeletions).toEqual([
+        {
+          sdId: encId,
+          path: encPath,
+          name: 'Work (encrypted)',
+          wasEncrypted: true,
+          newSdId: result.newSdId,
+        },
+      ]);
     });
 
     it('refuses a locked SD', async () => {

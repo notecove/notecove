@@ -62,6 +62,7 @@ import { ReferenceRepository } from './reference-repository';
 import { ReferenceSyncStateRepository } from './reference-sync-state-repository';
 import { PomodoroRepository } from './pomodoro-repository';
 import { PeerPendingUpdatesRepository } from './peer-pending-updates-repository';
+import { PendingSdDeletionsRepository } from './pending-sd-deletions-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -91,6 +92,7 @@ export class SqliteDatabase implements Database {
   private readonly referenceSyncStateRepo: ReferenceSyncStateRepository;
   private readonly pomodoroRepo: PomodoroRepository;
   private readonly peerPendingUpdatesRepo: PeerPendingUpdatesRepository;
+  private readonly pendingSdDeletionsRepo: PendingSdDeletionsRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -120,6 +122,7 @@ export class SqliteDatabase implements Database {
     this.referenceSyncStateRepo = new ReferenceSyncStateRepository(adapter);
     this.pomodoroRepo = new PomodoroRepository(adapter);
     this.peerPendingUpdatesRepo = new PeerPendingUpdatesRepository(adapter);
+    this.pendingSdDeletionsRepo = new PendingSdDeletionsRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -872,6 +875,15 @@ export class SqliteDatabase implements Database {
    */
   getPeerPendingUpdatesRepository(): PeerPendingUpdatesRepository {
     return this.peerPendingUpdatesRepo;
+  }
+
+  /**
+   * Get the pending SD deletions repository for direct access
+   * Used by the conversion service and its IPC handlers/UI to track and act on
+   * old SD copies left behind after an encrypt/decrypt conversion.
+   */
+  getPendingSdDeletionsRepository(): PendingSdDeletionsRepository {
+    return this.pendingSdDeletionsRepo;
   }
 
   /**

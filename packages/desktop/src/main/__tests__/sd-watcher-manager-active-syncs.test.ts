@@ -358,6 +358,18 @@ describe('SDWatcherManager Active Sync Tracking', () => {
     });
   });
 
+  describe('hasCompletedInitialSync', () => {
+    it('is false for an SD whose first catch-up pass has not finished', () => {
+      expect(manager.hasCompletedInitialSync('sd1')).toBe(false);
+    });
+
+    it('is true once the SD has been recorded as grace-period-ended', () => {
+      (manager as any).gracePeriodEndedSdIds.add('sd1');
+      expect(manager.hasCompletedInitialSync('sd1')).toBe(true);
+      expect(manager.hasCompletedInitialSync('sd2')).toBe(false);
+    });
+  });
+
   describe('removed SD guard', () => {
     it('should ignore addActiveSyncs for removed SDs', async () => {
       // Add syncs before cleanup

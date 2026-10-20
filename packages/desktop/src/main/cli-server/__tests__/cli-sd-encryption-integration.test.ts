@@ -174,6 +174,9 @@ describe('notecove sd encryption commands against a real cli-server', () => {
         state.set(k, v);
         return Promise.resolve();
       },
+      getPendingSdDeletionsRepository: () => ({
+        record: () => Promise.resolve(),
+      }),
     };
 
     const socketPath = join(root, 's.sock');

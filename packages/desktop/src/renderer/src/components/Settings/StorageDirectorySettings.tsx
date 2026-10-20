@@ -45,6 +45,7 @@ import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { ConvertStorageDialog } from './ConvertStorageDialog';
+import { PendingCleanupList } from './PendingCleanupList';
 import { ENCRYPTION_BETA } from '@notecove/shared';
 import { SdEncryptionDialog } from './SdEncryptionDialog';
 import {
@@ -112,6 +113,7 @@ export const StorageDirectorySettings: React.FC<{ attachSuggestion?: AttachSugge
 
   // Rename dialog state
   const [convertSd, setConvertSd] = useState<StorageDirectory | null>(null);
+  const [pendingCleanupRefresh, setPendingCleanupRefresh] = useState(0);
   const [encryptionSd, setEncryptionSd] = useState<StorageDirectory | null>(null);
   const [renameDialog, setRenameDialog] = useState<{
     open: boolean;
@@ -502,6 +504,8 @@ export const StorageDirectorySettings: React.FC<{ attachSuggestion?: AttachSugge
         </Alert>
       )}
 
+      <PendingCleanupList key={pendingCleanupRefresh} />
+
       <Typography
         variant="body2"
         sx={{
@@ -879,6 +883,7 @@ export const StorageDirectorySettings: React.FC<{ attachSuggestion?: AttachSugge
           }}
           onConverted={() => {
             void loadSds();
+            setPendingCleanupRefresh((n) => n + 1);
           }}
         />
       )}

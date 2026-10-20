@@ -10,6 +10,7 @@ import { SdLockOperations } from '../../storage/sd-lock-operations';
 import { SdEncryptionOperations } from '../../storage/sd-encryption-operations';
 import { getSdFileSystem, getSdKeyRegistry } from '../../storage/sd-file-system';
 import { getSdMigrationMonitor } from '../../sd-migration-monitor';
+import type { SqliteDatabase } from '../../database';
 
 export function createSdOperations(ctx: HandlerContext): SdOperations {
   if (!ctx.sdKeyService) throw new Error('Encryption is not available');
@@ -22,6 +23,11 @@ export function createSdOperations(ctx: HandlerContext): SdOperations {
       await ctx.onStorageDirCreated?.(id, path);
     },
     removeSd: (id) => removeStorageDirFromProfile(ctx, id),
+    recordPendingDeletion: (entry) =>
+      (ctx.database as SqliteDatabase).getPendingSdDeletionsRepository().record({
+        ...entry,
+        recordedAt: Date.now(),
+      }),
     afterUnfreeze: async () => {
       await getSdMigrationMonitor()?.checkOnce();
     },

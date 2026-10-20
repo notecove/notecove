@@ -38,6 +38,17 @@ export interface ConversionDeps {
   addSd(id: string, path: string): Promise<void>;
   /** Take the old SD offline and remove it from the profile. The directory stays on disk. */
   removeSd(id: string): Promise<void>;
+  /**
+   * Record that the old SD's directory is now eligible for the backup-and-delete cleanup offer.
+   * Recorded before removeSd() so the entry survives even if removeSd() itself fails.
+   */
+  recordPendingDeletion(entry: {
+    sdId: string;
+    path: string;
+    name: string;
+    wasEncrypted: boolean;
+    newSdId: string;
+  }): Promise<void>;
   newId?: () => string;
 }
 
@@ -202,6 +213,13 @@ export class SdConversionService {
       await this.deps.removeSd(newSdId).catch(() => undefined);
       throw err;
     }
+    await this.deps.recordPendingDeletion({
+      sdId: src.id,
+      path: src.path,
+      name: src.name,
+      wasEncrypted: Boolean(src.encrypted),
+      newSdId,
+    });
     try {
       await this.deps.removeSd(src.id);
     } catch (err) {

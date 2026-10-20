@@ -22,6 +22,13 @@ const api = {
     encrypt: jest.fn(),
     decrypt: jest.fn(),
     onConversionProgress: jest.fn(() => () => undefined),
+    getDefaultBackupLocation: jest.fn(),
+    deletePendingSdNow: jest.fn(),
+    dismissPendingDeletion: jest.fn(),
+  },
+  sync: {
+    getStatus: jest.fn(),
+    onStatusChanged: jest.fn(() => () => undefined),
   },
 };
 
@@ -33,6 +40,17 @@ beforeEach(() => {
   jest.clearAllMocks();
   api.sd.selectPath.mockResolvedValue('/parent');
   api.sd.onConversionProgress.mockReturnValue(() => undefined);
+  api.sd.getDefaultBackupLocation.mockResolvedValue('/mock/downloads');
+  api.sd.deletePendingSdNow.mockResolvedValue({ status: 'deleted' });
+  api.sd.dismissPendingDeletion.mockResolvedValue(undefined);
+  api.sync.getStatus.mockResolvedValue({
+    pendingCount: 0,
+    isSyncing: false,
+    perSd: [
+      { sdId: 'n', sdName: 'Work', pendingCount: 0, pendingNoteIds: [], initialSyncComplete: true },
+    ],
+  });
+  api.sync.onStatusChanged.mockReturnValue(() => undefined);
 });
 
 const renderDialog = (target: typeof sd.plain, extra = {}) => {
@@ -119,6 +137,9 @@ describe('encrypt', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /saved/i }));
     expect(done).toBeEnabled();
     fireEvent.click(done);
+    expect(onConverted).not.toHaveBeenCalled();
+    await screen.findByRole('button', { name: /not now/i });
+    fireEvent.click(screen.getByRole('button', { name: /not now/i }));
     expect(onConverted).toHaveBeenCalledWith('n');
     expect(onClose).toHaveBeenCalled();
   });
@@ -249,17 +270,162 @@ describe('decrypt', () => {
     expect(screen.getByText(/not be protected/i)).toBeInTheDocument();
     await pickLocation();
     fireEvent.click(screen.getByRole('button', { name: /^decrypt$/i }));
-    await waitFor(() => expect(onConverted).toHaveBeenCalledWith('n'));
+    await screen.findByRole('button', { name: /not now/i });
+    expect(onConverted).not.toHaveBeenCalled();
     expect(api.sd.decrypt).toHaveBeenCalledWith({
       sdId: 'a',
       targetPath: '/parent/Work (decrypted)',
       name: 'Work (decrypted)',
     });
+    fireEvent.click(screen.getByRole('button', { name: /not now/i }));
+    expect(onConverted).toHaveBeenCalledWith('n');
     expect(onClose).toHaveBeenCalled();
   });
 
   it('needs no passphrase', async () => {
     renderDialog(sd.encrypted);
     expect(screen.queryByLabelText(/passphrase/i)).toBeNull();
+  });
+});
+
+describe('delete old copy offer', () => {
+  const finishEncrypt = async (): Promise<void> => {
+    api.sd.encrypt.mockResolvedValue({ newSdId: 'n', recoveryKey: 'AAAA-BBBB-CCCC' });
+    renderDialog(sd.plain);
+    await pickLocation();
+    fireEvent.change(screen.getByLabelText(/^passphrase/i), {
+      target: { value: 'long enough pass' },
+    });
+    fireEvent.change(screen.getByLabelText(/confirm passphrase/i), {
+      target: { value: 'long enough pass' },
+    });
+    fireEvent.click(screen.getByLabelText(ENCRYPTION_BETA_ACK_LABEL));
+    fireEvent.click(screen.getByRole('button', { name: /^encrypt$/i }));
+    await screen.findByText('AAAA-BBBB-CCCC');
+    fireEvent.click(screen.getByRole('checkbox', { name: /saved/i }));
+    fireEvent.click(screen.getByRole('button', { name: /done/i }));
+    await screen.findByRole('button', { name: /not now/i });
+  };
+
+  const finishDecrypt = async (): Promise<{ onConverted: jest.Mock; onClose: jest.Mock }> => {
+    api.sd.decrypt.mockResolvedValue({ newSdId: 'n' });
+    const { onConverted, onClose } = renderDialog(sd.encrypted);
+    await pickLocation();
+    fireEvent.click(screen.getByRole('button', { name: /^decrypt$/i }));
+    await screen.findByRole('button', { name: /not now/i });
+    return { onConverted, onClose };
+  };
+
+  it('renders the delete-old-copy step with warning copy after encrypt completes', async () => {
+    await finishEncrypt();
+    expect(screen.getByRole('button', { name: /not now/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete now/i })).toBeInTheDocument();
+    expect(screen.getByText(/still on disk/i)).toBeInTheDocument();
+  });
+
+  it('renders the delete-old-copy step with warning copy after decrypt completes', async () => {
+    await finishDecrypt();
+    expect(screen.getByRole('button', { name: /not now/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete now/i })).toBeInTheDocument();
+    expect(screen.getByText(/still on disk/i)).toBeInTheDocument();
+  });
+
+  it('Delete Now opens the folder picker pre-filled with the default location and forwards the chosen destination to the delete-now IPC', async () => {
+    const { onConverted, onClose } = await finishDecrypt();
+    api.sd.selectPath.mockResolvedValueOnce('/dest/parent');
+    await waitFor(() => expect(screen.getByRole('button', { name: /delete now/i })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: /delete now/i }));
+
+    await waitFor(() => expect(api.sd.getDefaultBackupLocation).toHaveBeenCalled());
+    await waitFor(() => expect(api.sd.selectPath).toHaveBeenCalledWith('/mock/downloads'));
+    await waitFor(() =>
+      expect(api.sd.deletePendingSdNow).toHaveBeenCalledWith('a', '/dest/parent')
+    );
+    await waitFor(() => expect(onConverted).toHaveBeenCalledWith('n'));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('shows an info message and clears the stale record when the old copy is already gone', async () => {
+    const { onConverted, onClose } = await finishDecrypt();
+    api.sd.deletePendingSdNow.mockResolvedValue({ status: 'already-gone' });
+    await waitFor(() => expect(screen.getByRole('button', { name: /delete now/i })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: /delete now/i }));
+
+    await screen.findByText(/already gone from disk/i);
+    expect(api.sd.dismissPendingDeletion).toHaveBeenCalledWith('a');
+    expect(onConverted).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /^done$/i }));
+    expect(onConverted).toHaveBeenCalledWith('n');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('canceling the picker leaves the SD untouched', async () => {
+    const { onConverted, onClose } = await finishDecrypt();
+    api.sd.selectPath.mockResolvedValueOnce(null);
+    await waitFor(() => expect(screen.getByRole('button', { name: /delete now/i })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: /delete now/i }));
+
+    await waitFor(() => expect(api.sd.selectPath).toHaveBeenCalledWith('/mock/downloads'));
+    expect(api.sd.deletePendingSdNow).not.toHaveBeenCalled();
+    expect(onConverted).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /delete now/i })).toBeInTheDocument();
+  });
+
+  it('Not Now closes without deleting', async () => {
+    const { onConverted, onClose } = await finishDecrypt();
+
+    fireEvent.click(screen.getByRole('button', { name: /not now/i }));
+
+    expect(api.sd.deletePendingSdNow).not.toHaveBeenCalled();
+    expect(onConverted).toHaveBeenCalledWith('n');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('disables Delete Now with an explanatory message when the new SD is not yet caught up', async () => {
+    api.sync.getStatus.mockResolvedValue({
+      pendingCount: 3,
+      isSyncing: true,
+      perSd: [
+        {
+          sdId: 'n',
+          sdName: 'Work',
+          pendingCount: 3,
+          pendingNoteIds: ['x'],
+          initialSyncComplete: true,
+        },
+      ],
+    });
+    await finishDecrypt();
+
+    await screen.findByText(/fully synced/i);
+    expect(screen.getByRole('button', { name: /delete now/i })).toBeDisabled();
+  });
+
+  it('disables Delete Now when pendingCount is 0 but the initial sync pass has not completed yet', async () => {
+    // A freshly set-up SD reports 0 pending syncs before its first catch-up pass against other
+    // instances has actually run — pendingCount alone must not be read as "caught up".
+    api.sync.getStatus.mockResolvedValue({
+      pendingCount: 0,
+      isSyncing: false,
+      perSd: [
+        {
+          sdId: 'n',
+          sdName: 'Work',
+          pendingCount: 0,
+          pendingNoteIds: [],
+          initialSyncComplete: false,
+        },
+      ],
+    });
+    await finishDecrypt();
+
+    await screen.findByText(/fully synced/i);
+    expect(screen.getByRole('button', { name: /delete now/i })).toBeDisabled();
   });
 });

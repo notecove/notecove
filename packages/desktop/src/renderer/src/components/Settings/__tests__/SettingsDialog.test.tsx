@@ -25,6 +25,16 @@ const mockElectronAPI = {
     rename: jest.fn(),
     selectPath: jest.fn(),
     getCloudStoragePaths: jest.fn().mockResolvedValue({}),
+    listPendingDeletions: jest.fn().mockResolvedValue([]),
+    getDefaultBackupLocation: jest.fn().mockResolvedValue('/mock/downloads'),
+    deletePendingSdNow: jest.fn(),
+    dismissPendingDeletion: jest.fn(),
+  },
+  sync: {
+    getStatus: jest.fn().mockResolvedValue({ pendingCount: 0, isSyncing: false, perSd: [] }),
+    onStatusChanged: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
   },
   project: {
     list: jest.fn().mockResolvedValue([]),

@@ -177,6 +177,9 @@ export class SchemaRepository {
 
     // Attachments FTS (v51) - must come after the attachments table
     await this.adapter.exec(SCHEMA_SQL.attachmentsFts);
+
+    // Pending SD deletions (v55)
+    await this.adapter.exec(SCHEMA_SQL.pendingSdDeletions);
   }
 
   /**
@@ -451,6 +454,11 @@ export class SchemaRepository {
     // Migration v53 -> v54: Rich comment content (GH #53)
     if (fromVersion < 54) {
       await this.migrateToVersion54();
+    }
+
+    // Migration v54 -> v55: Pending SD deletions tracking table
+    if (fromVersion < 55) {
+      await this.migrateToVersion55();
     }
   }
 
@@ -1558,6 +1566,21 @@ export class SchemaRepository {
     await this.addColumnIfNotExists('comment_replies', 'content_json', 'TEXT');
 
     await this.recordVersion(54, 'Add content_json to comment_threads and comment_replies');
+  }
+
+  /**
+   * Migration v54 -> v55:
+   * - Add pending_sd_deletions table to track old SD copies left behind after
+   *   an encrypt/decrypt conversion, pending backup-and-delete.
+   */
+  private async migrateToVersion55(): Promise<void> {
+    console.log('[Database] Migrating to v55: Adding pending_sd_deletions table');
+
+    await this.adapter.exec(SCHEMA_SQL.pendingSdDeletions);
+    console.log('[Database] Created pending_sd_deletions table');
+
+    await this.recordVersion(55, 'Added pending_sd_deletions table for post-conversion SD cleanup');
+    console.log('[Database] Migration to v55 complete');
   }
 
   /**

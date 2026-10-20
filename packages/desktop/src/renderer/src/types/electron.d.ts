@@ -591,6 +591,22 @@ declare global {
           }) => void
         ) => () => void;
         onMigrationCleared: (callback: (sdId: string) => void) => () => void;
+        listPendingDeletions: () => Promise<
+          {
+            sdId: string;
+            path: string;
+            name: string;
+            wasEncrypted: boolean;
+            newSdId: string;
+            recordedAt: number;
+          }[]
+        >;
+        getDefaultBackupLocation: () => Promise<string>;
+        deletePendingSdNow: (
+          sdId: string,
+          backupDestination: string
+        ) => Promise<{ status: 'deleted' | 'already-gone' }>;
+        dismissPendingDeletion: (sdId: string) => Promise<void>;
       };
 
       sync: {

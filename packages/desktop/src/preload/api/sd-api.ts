@@ -12,6 +12,14 @@ export interface SdEncryptionDetailsDto {
   passwordlessAvailable: boolean;
   slots: { slotId: string; kind: 'passphrase' | 'recovery'; createdAt: number }[];
 }
+export interface PendingSdDeletionDto {
+  sdId: string;
+  path: string;
+  name: string;
+  wasEncrypted: boolean;
+  newSdId: string;
+  recordedAt: number;
+}
 export const sdApi = {
   list: (): Promise<
     {
@@ -339,4 +347,18 @@ export const sdApi = {
   },
   dismissCloudSyncWarning: (data: { sdId: string }): Promise<void> =>
     ipcRenderer.invoke('sd:dismissCloudSyncWarning', data),
+  listPendingDeletions: (): Promise<PendingSdDeletionDto[]> =>
+    ipcRenderer.invoke('sd:listPendingDeletions') as Promise<PendingSdDeletionDto[]>,
+  getDefaultBackupLocation: (): Promise<string> =>
+    ipcRenderer.invoke('sd:getDefaultBackupLocation') as Promise<string>,
+  /** backupDestination is the parent folder the user picked; the backup subfolder name is chosen by the main process. */
+  deletePendingSdNow: (
+    sdId: string,
+    backupDestination: string
+  ): Promise<{ status: 'deleted' | 'already-gone' }> =>
+    ipcRenderer.invoke('sd:deletePendingSdNow', { sdId, backupDestination }) as Promise<{
+      status: 'deleted' | 'already-gone';
+    }>,
+  dismissPendingDeletion: (sdId: string): Promise<void> =>
+    ipcRenderer.invoke('sd:dismissPendingDeletion', sdId) as Promise<void>,
 };

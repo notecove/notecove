@@ -23,6 +23,10 @@ import {
   unregisterSdEncryptionHandlers,
 } from './sd-encryption-handlers';
 import { removeStorageDirFromProfile } from './sd-removal';
+import {
+  registerPendingSdDeletionHandlers,
+  unregisterPendingSdDeletionHandlers,
+} from './pending-sd-deletion-handlers';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import { assertNotEncryptedSd } from '../../storage/sd-operations';
 
@@ -48,6 +52,7 @@ export function registerSDHandlers(ctx: HandlerContext): void {
   ipcMain.handle('sd:dismissCloudSyncWarning', handleDismissCloudSyncWarning(ctx));
   ipcMain.handle('sd:getMigratedSds', () => getSdMigrationMonitor()?.current() ?? []);
   ipcMain.handle('sd:takeAttachSuggestions', () => takeAttachSuggestions());
+  registerPendingSdDeletionHandlers(ctx);
 }
 
 /**
@@ -72,6 +77,7 @@ export function unregisterSDHandlers(): void {
   ipcMain.removeHandler('sd:pinCloudSync');
   ipcMain.removeHandler('sd:dismissCloudSyncWarning');
   ipcMain.removeHandler('sd:getMigratedSds');
+  unregisterPendingSdDeletionHandlers();
 }
 
 // =============================================================================

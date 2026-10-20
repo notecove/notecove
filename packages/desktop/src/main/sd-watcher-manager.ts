@@ -146,6 +146,15 @@ export class SDWatcherManager {
   }
 
   /**
+   * Whether this SD's first activity-log catch-up pass (run once after setupSDWatchers,
+   * in the background) has finished — success or failure. Until this is true, a
+   * pendingCount of 0 for the SD only means "nothing checked yet", not "caught up".
+   */
+  hasCompletedInitialSync(sdId: string): boolean {
+    return this.gracePeriodEndedSdIds.has(sdId);
+  }
+
+  /**
    * Set the project window manager so deletion sync can close open project windows
    */
   setProjectWindowManager(manager: ProjectWindowManager): void {

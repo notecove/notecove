@@ -1615,6 +1615,7 @@ void app.whenReady().then(async () => {
             sdName: sdId, // Will be resolved in UI
             pendingCount: count,
             pendingNoteIds: noteIds,
+            initialSyncComplete: sdWatcherManager?.hasCompletedInitialSync(sdId) ?? false,
           });
         }
 
