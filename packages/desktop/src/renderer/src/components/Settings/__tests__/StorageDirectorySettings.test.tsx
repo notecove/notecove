@@ -30,6 +30,8 @@ const mockElectronAPI = {
     getDefaultBackupLocation: jest.fn().mockResolvedValue('/mock/downloads'),
     deletePendingSdNow: jest.fn(),
     dismissPendingDeletion: jest.fn(),
+    verifyOrphanSd: jest.fn(),
+    deleteOrphanSdNow: jest.fn(),
   },
   user: {
     getCurrentProfile: jest.fn().mockResolvedValue({
@@ -658,6 +660,149 @@ describe('StorageDirectorySettings', () => {
         expect(mockElectronAPI.sd.list).toHaveBeenCalled();
       });
       expect(screen.queryByDisplayValue('/vol/Work (encrypted)')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('retroactive orphan cleanup (GH #59)', () => {
+    const openOrphanCleanup = async (): Promise<void> => {
+      mockElectronAPI.sd.list.mockResolvedValue([]);
+      render(<StorageDirectorySettings />);
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: /clean up an old unencrypted storage directory/i,
+        })
+      );
+    };
+
+    it('opens the native picker for the orphaned folder when clicked', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValue(null);
+      await openOrphanCleanup();
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.selectPath).toHaveBeenCalledWith();
+      });
+    });
+
+    it('does nothing further when the orphan-folder picker is canceled', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValue(null);
+      await openOrphanCleanup();
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.selectPath).toHaveBeenCalledTimes(1);
+      });
+      expect(mockElectronAPI.sd.verifyOrphanSd).not.toHaveBeenCalled();
+    });
+
+    it('verifies the picked folder and shows a warning on success', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce('/old/orphan-sd');
+      mockElectronAPI.sd.verifyOrphanSd.mockResolvedValue({
+        sdId: 'old-id',
+        targetSdId: 'new-id',
+        direction: 'encrypt',
+        targetRegistered: true,
+        targetCaughtUp: true,
+      });
+      await openOrphanCleanup();
+
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.verifyOrphanSd).toHaveBeenCalledWith('/old/orphan-sd');
+      });
+      expect(await screen.findByText(/deleting it is optional/i)).toBeInTheDocument();
+    });
+
+    it('shows the verification error and lets the user dismiss it', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce('/old/orphan-sd');
+      mockElectronAPI.sd.verifyOrphanSd.mockRejectedValue(new Error('no MIGRATED_TO marker found'));
+      await openOrphanCleanup();
+
+      expect(await screen.findByText(/no migrated_to marker found/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /done|close/i }));
+      await waitFor(() => {
+        expect(screen.queryByText(/no migrated_to marker found/i)).not.toBeInTheDocument();
+      });
+    });
+
+    it('disables deletion while the target SD is registered but not caught up', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce('/old/orphan-sd');
+      mockElectronAPI.sd.verifyOrphanSd.mockResolvedValue({
+        sdId: 'old-id',
+        targetSdId: 'new-id',
+        direction: 'encrypt',
+        targetRegistered: true,
+        targetCaughtUp: false,
+      });
+      await openOrphanCleanup();
+
+      await screen.findByText(/deleting it is optional/i);
+      expect(screen.getByRole('button', { name: /delete old copy/i })).toBeDisabled();
+    });
+
+    it('picks a backup destination and backs up + deletes on confirmation', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce('/old/orphan-sd');
+      mockElectronAPI.sd.verifyOrphanSd.mockResolvedValue({
+        sdId: 'old-id',
+        targetSdId: 'new-id',
+        direction: 'encrypt',
+        targetRegistered: true,
+        targetCaughtUp: true,
+      });
+      mockElectronAPI.sd.getDefaultBackupLocation.mockResolvedValue('/mock/downloads');
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce('/dest/parent');
+      mockElectronAPI.sd.deleteOrphanSdNow.mockResolvedValue({ status: 'deleted' });
+      await openOrphanCleanup();
+
+      fireEvent.click(await screen.findByRole('button', { name: /delete old copy/i }));
+
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.getDefaultBackupLocation).toHaveBeenCalled();
+      });
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.selectPath).toHaveBeenLastCalledWith('/mock/downloads');
+      });
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.deleteOrphanSdNow).toHaveBeenCalledWith(
+          '/old/orphan-sd',
+          '/dest/parent'
+        );
+      });
+      expect(await screen.findByText(/backed up and removed/i)).toBeInTheDocument();
+    });
+
+    it('stays on the warning screen when the backup-destination picker is canceled', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce('/old/orphan-sd');
+      mockElectronAPI.sd.verifyOrphanSd.mockResolvedValue({
+        sdId: 'old-id',
+        targetSdId: 'new-id',
+        direction: 'encrypt',
+        targetRegistered: true,
+        targetCaughtUp: true,
+      });
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce(null);
+      await openOrphanCleanup();
+
+      fireEvent.click(await screen.findByRole('button', { name: /delete old copy/i }));
+
+      await waitFor(() => {
+        expect(mockElectronAPI.sd.selectPath).toHaveBeenCalledTimes(2);
+      });
+      expect(mockElectronAPI.sd.deleteOrphanSdNow).not.toHaveBeenCalled();
+      expect(screen.getByText(/deleting it is optional/i)).toBeInTheDocument();
+    });
+
+    it('shows an error if resolving the default backup location fails', async () => {
+      mockElectronAPI.sd.selectPath.mockResolvedValueOnce('/old/orphan-sd');
+      mockElectronAPI.sd.verifyOrphanSd.mockResolvedValue({
+        sdId: 'old-id',
+        targetSdId: 'new-id',
+        direction: 'encrypt',
+        targetRegistered: true,
+        targetCaughtUp: true,
+      });
+      mockElectronAPI.sd.getDefaultBackupLocation.mockRejectedValue(new Error('disk unavailable'));
+      await openOrphanCleanup();
+
+      fireEvent.click(await screen.findByRole('button', { name: /delete old copy/i }));
+
+      expect(await screen.findByText(/disk unavailable/i)).toBeInTheDocument();
+      expect(mockElectronAPI.sd.deleteOrphanSdNow).not.toHaveBeenCalled();
     });
   });
 });

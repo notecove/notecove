@@ -20,6 +20,13 @@ export interface PendingSdDeletionDto {
   newSdId: string;
   recordedAt: number;
 }
+export interface OrphanSdVerifyResultDto {
+  sdId: string;
+  targetSdId: string;
+  direction: 'encrypt' | 'decrypt';
+  targetRegistered: boolean;
+  targetCaughtUp: boolean | null;
+}
 export const sdApi = {
   list: (): Promise<
     {
@@ -361,4 +368,10 @@ export const sdApi = {
     }>,
   dismissPendingDeletion: (sdId: string): Promise<void> =>
     ipcRenderer.invoke('sd:dismissPendingDeletion', sdId) as Promise<void>,
+  verifyOrphanSd: (sdPath: string): Promise<OrphanSdVerifyResultDto> =>
+    ipcRenderer.invoke('sd:verifyOrphanSd', sdPath) as Promise<OrphanSdVerifyResultDto>,
+  deleteOrphanSdNow: (sdPath: string, backupDestination: string): Promise<{ status: 'deleted' }> =>
+    ipcRenderer.invoke('sd:deleteOrphanSdNow', { sdPath, backupDestination }) as Promise<{
+      status: 'deleted';
+    }>,
 };

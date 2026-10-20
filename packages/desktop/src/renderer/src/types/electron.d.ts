@@ -607,6 +607,17 @@ declare global {
           backupDestination: string
         ) => Promise<{ status: 'deleted' | 'already-gone' }>;
         dismissPendingDeletion: (sdId: string) => Promise<void>;
+        verifyOrphanSd: (sdPath: string) => Promise<{
+          sdId: string;
+          targetSdId: string;
+          direction: 'encrypt' | 'decrypt';
+          targetRegistered: boolean;
+          targetCaughtUp: boolean | null;
+        }>;
+        deleteOrphanSdNow: (
+          sdPath: string,
+          backupDestination: string
+        ) => Promise<{ status: 'deleted' }>;
       };
 
       sync: {

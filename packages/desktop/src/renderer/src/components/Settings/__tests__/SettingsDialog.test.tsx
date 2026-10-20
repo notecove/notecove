@@ -29,6 +29,8 @@ const mockElectronAPI = {
     getDefaultBackupLocation: jest.fn().mockResolvedValue('/mock/downloads'),
     deletePendingSdNow: jest.fn(),
     dismissPendingDeletion: jest.fn(),
+    verifyOrphanSd: jest.fn(),
+    deleteOrphanSdNow: jest.fn(),
   },
   sync: {
     getStatus: jest.fn().mockResolvedValue({ pendingCount: 0, isSyncing: false, perSd: [] }),

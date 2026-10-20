@@ -46,6 +46,7 @@ import LockOpenIcon from '@mui/icons-material/LockOpen';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { ConvertStorageDialog } from './ConvertStorageDialog';
 import { PendingCleanupList } from './PendingCleanupList';
+import { OrphanSdCleanupDialog } from './OrphanSdCleanupDialog';
 import { ENCRYPTION_BETA } from '@notecove/shared';
 import { SdEncryptionDialog } from './SdEncryptionDialog';
 import {
@@ -114,6 +115,7 @@ export const StorageDirectorySettings: React.FC<{ attachSuggestion?: AttachSugge
   // Rename dialog state
   const [convertSd, setConvertSd] = useState<StorageDirectory | null>(null);
   const [pendingCleanupRefresh, setPendingCleanupRefresh] = useState(0);
+  const [orphanCleanupOpen, setOrphanCleanupOpen] = useState(false);
   const [encryptionSd, setEncryptionSd] = useState<StorageDirectory | null>(null);
   const [renameDialog, setRenameDialog] = useState<{
     open: boolean;
@@ -506,6 +508,17 @@ export const StorageDirectorySettings: React.FC<{ attachSuggestion?: AttachSugge
 
       <PendingCleanupList key={pendingCleanupRefresh} />
 
+      <Box sx={{ mb: 2 }}>
+        <Button
+          size="small"
+          onClick={() => {
+            setOrphanCleanupOpen(true);
+          }}
+        >
+          Clean up an old unencrypted storage directory…
+        </Button>
+      </Box>
+
       <Typography
         variant="body2"
         sx={{
@@ -887,6 +900,13 @@ export const StorageDirectorySettings: React.FC<{ attachSuggestion?: AttachSugge
           }}
         />
       )}
+
+      <OrphanSdCleanupDialog
+        open={orphanCleanupOpen}
+        onClose={() => {
+          setOrphanCleanupOpen(false);
+        }}
+      />
 
       {/* Rename SD Dialog */}
       <Dialog
