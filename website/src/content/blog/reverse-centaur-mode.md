@@ -3,6 +3,7 @@ title: 'Reverse Centaur Mode: Running a Fleet of Claude Code Agents Through Note
 description: 'Chess centaurs let a human direct a computer. I run the opposite: a fleet of Claude Code agents directing me, relaying everything that needs my judgment through NoteCove tickets instead of a pile of chat windows.'
 date: '2026-10-19'
 author: 'Drew Csillag'
+image: '/images/blog/reverse-centaur-mode-cover.png'
 ---
 
 In chess, a "centaur" is a human-plus-computer pairing where the human makes the final calls and the engine does the grunt work of calculating lines. I've been running the inverse of that for a few months now: a fleet of Claude Code agents doing the grunt work of actual feature development, and me doing the grunt work they can't — approving plans, running production deployments, answering the occasional judgment call. The computer directs; I follow orders. Reverse centaur mode.
@@ -23,7 +24,7 @@ Around then someone showed me something they called "Puppeteer" — not the brow
 
 That lasted about five minutes. A raw stream is fine until you actually have forty-plus open PRs, plus a pile of applies, decisions, and messages to other people mixed in — at that volume an undifferentiated feed is just a new kind of overwhelming. So I had the manager add a type to every ticket (apply, merge, decide, message, review) and built a NoteCove board arranged by type, so I could see what kind of attention something wanted before I opened it.
 
-The next gap was reacting to what I did. NoteCove already had an event stream — I'd added it speculatively, years earlier, for a plugin interface that still doesn't exist — so I had the manager listen to it for ticket state changes. Mark something Done, and the manager goes and tells the right worktree's agent to do the next thing.
+The next gap was reacting to what I did. NoteCove already had an event stream — I'd added it speculatively, months earlier, for a plugin interface that still doesn't exist — so I had the manager listen to it for ticket state changes. Mark something Done, and the manager goes and tells the right worktree's agent to do the next thing.
 
 Then came the back-and-forth problem. I'd be following a runbook the manager had written, the actual result wouldn't match what it predicted, and I'd want to just reply on the ticket and have it respond — not re-explain everything in a chat window I'd long since lost track of. Watching for comments directly turned out to be the wrong trigger: I'd drop a comment and then, ten seconds later, realize I'd left something out or gotten it wrong. So instead I added a dedicated "Waiting for response" state the manager watches for, and it answers in the comments once I actually land there.
 
