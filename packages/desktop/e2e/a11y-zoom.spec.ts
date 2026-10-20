@@ -9,10 +9,13 @@
 
 import { test, expect, type Page } from './fixtures';
 import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import { createNoteWithUnfurledTaskLink } from './utils/task-link-unfurl-helpers';
 
 const openMain = async (page: Page): Promise<void> => {
   await waitForAppReady(page);
   await waitForEditorReady(page, { timeout: 15000 });
+  // Keep a note with an unfurled task-link card (GH #57) open so reflow checks cover it.
+  await createNoteWithUnfurledTaskLink(page);
 };
 
 const setZoom = async (

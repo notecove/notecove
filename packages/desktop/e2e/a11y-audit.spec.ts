@@ -14,6 +14,7 @@ import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 import { scanPage, formatViolations, type AxeViolation } from './utils/axe-scan';
 import { clickMenu } from './utils/app-menu';
+import { createNoteWithUnfurledTaskLink } from './utils/task-link-unfurl-helpers';
 
 const THEMES = ['light', 'vs-code-dark', 'github-dark', 'warm-dark', 'high-contrast'] as const;
 type Theme = (typeof THEMES)[number];
@@ -101,6 +102,9 @@ test.describe('Accessibility audit (axe, WCAG 2.2 AA)', () => {
     test(`all surfaces in the ${theme} theme`, async ({ electronApp, page }) => {
       await waitForAppReady(page);
       await waitForEditorReady(page, { timeout: 15000 });
+      // Keep a note with an unfurled task-link card (GH #57) open and visible so the
+      // main-window surface scan covers it in every theme.
+      await createNoteWithUnfurledTaskLink(page);
       await page.evaluate((t: Theme) => window.electronAPI.theme.set(t), theme);
       await expect
         .poll(() => page.evaluate(() => window.electronAPI.appState.get('themePreset')))

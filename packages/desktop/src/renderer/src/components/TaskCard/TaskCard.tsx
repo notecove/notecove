@@ -151,6 +151,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         {/* State indicator dot */}
         <Tooltip title={task.stateName}>
           <Box
+            role="img"
+            aria-label={task.stateName}
             data-testid="task-state-dot"
             data-state-id={task.stateId}
             sx={{
