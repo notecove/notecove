@@ -157,9 +157,7 @@ struct BoardEditorView: View {
                         }
                     } else if boardType == "custom", let filterJson = column.wrappedValue.filter {
                         if let filter = KanbanFilterMatcher.parseFilter(json: filterJson) {
-                            Text(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: filterJson)
-                                 ? filterSummary(filter) + " · Desktop-only criteria"
-                                 : filterSummary(filter))
+                            Text(filterSummary(filter))
                                 .font(.caption)
                                 .foregroundStyle(.ncSecondary)
                                 .lineLimit(1)
@@ -419,6 +417,22 @@ struct BoardEditorView: View {
         }
         if let isTerminal = filter.isTerminal {
             parts.append(isTerminal ? "Terminal" : "Non-terminal")
+        }
+        if let tagIds = filter.tagIds, !tagIds.isEmpty {
+            parts.append("Tags: \(tagIds.joined(separator: ", "))")
+        }
+        if let excludeTagIds = filter.excludeTagIds, !excludeTagIds.isEmpty {
+            parts.append("Excludes: \(excludeTagIds.joined(separator: ", "))")
+        }
+        if let depths = filter.depths, !depths.isEmpty {
+            parts.append("Depth: \(depths.joined(separator: ", "))")
+        }
+        if let subtree = filter.subtreeTaskId, !subtree.isEmpty {
+            parts.append("Subtree filter")
+        }
+        if filter.createdAfter != nil || filter.createdBefore != nil
+            || filter.modifiedAfter != nil || filter.modifiedBefore != nil {
+            parts.append("Date filter")
         }
         return parts.isEmpty ? "No filter" : parts.joined(separator: " · ")
     }

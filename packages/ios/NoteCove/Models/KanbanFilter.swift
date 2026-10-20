@@ -267,25 +267,6 @@ enum KanbanFilterMatcher {
         return bestScore >= 0 ? bestColumn : nil
     }
 
-    /// Filter keys the iOS column editor can read AND write back. This is an allowlist on
-    /// purpose: any other key in a column's filter JSON (tags, depths, subtree, dates, or a
-    /// field added to desktop later) is "desktop-only", so editing on iOS can't silently drop it.
-    static let iosEditableFilterKeys: Set<String> = [
-        "stateIds", "typeIds", "priorities", "blockerFilter", "hasBlockers", "isTerminal",
-        "tagIds", "excludeTagIds", "depths", "subtreeTaskId",
-        "createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore",
-    ]
-
-    /// True if the filter JSON has any criterion the iOS editor cannot edit.
-    static func hasDesktopOnlyCriteria(json: String?) -> Bool {
-        guard let json = json,
-              let data = json.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return false
-        }
-        return !Set(dict.keys).isSubset(of: iosEditableFilterKeys)
-    }
-
     // MARK: - Private
 
     private static func epochMs(_ date: Date) -> Int64 {

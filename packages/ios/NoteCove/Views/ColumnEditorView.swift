@@ -61,12 +61,6 @@ struct ColumnEditorView: View {
         }
     }
 
-    /// True if this column's filter has criteria iOS can't edit (set on desktop). Editing is
-    /// blocked so saving can't silently drop them.
-    private var hasDesktopOnlyCriteria: Bool {
-        boardType != "state-based" && KanbanFilterMatcher.hasDesktopOnlyCriteria(json: column.filter)
-    }
-
     var body: some View {
         Form {
             // Column name
@@ -101,8 +95,6 @@ struct ColumnEditorView: View {
 
             if boardType == "state-based" {
                 stateBasedSection
-            } else if hasDesktopOnlyCriteria {
-                desktopOnlySection
             } else {
                 customFilterSection
             }
@@ -110,7 +102,7 @@ struct ColumnEditorView: View {
         .navigationTitle("Edit Column")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if !hasDesktopOnlyCriteria { loadFilter() }
+            loadFilter()
             loadAvailableTags()
         }
         .onChange(of: selectedStateIds) { _ in serializeFilter() }
@@ -181,40 +173,6 @@ struct ColumnEditorView: View {
                 }
             }
         }
-    }
-
-    // MARK: - Desktop-only filter
-
-    private var desktopOnlySection: some View {
-        Section("Column Filter") {
-            Text("This column's filter uses criteria that can only be edited on desktop. It still applies on this device.")
-                .font(.callout)
-                .accessibilityLabel("This column's filter must be edited on desktop. It still applies on this device.")
-            if let json = column.filter,
-               let filter = KanbanFilterMatcher.parseFilter(json: json) {
-                Text("Editable here: \(editableSummary(filter))")
-                    .font(.caption)
-                    .foregroundStyle(.ncSecondary)
-            }
-        }
-    }
-
-    private func editableSummary(_ filter: KanbanColumnFilter) -> String {
-        var parts: [String] = []
-        if let ids = filter.stateIds, !ids.isEmpty { parts.append("states") }
-        if let ids = filter.typeIds, !ids.isEmpty { parts.append("types") }
-        if let p = filter.priorities, !p.isEmpty { parts.append("priority") }
-        if let b = filter.blockerFilter, !b.isEmpty { parts.append("blockers") }
-        if filter.isTerminal != nil { parts.append("completion state") }
-        if let tags = filter.tagIds, !tags.isEmpty { parts.append("included tags") }
-        if let excludeTags = filter.excludeTagIds, !excludeTags.isEmpty { parts.append("excluded tags") }
-        if let depths = filter.depths, !depths.isEmpty { parts.append("task depth") }
-        if let subtree = filter.subtreeTaskId, !subtree.isEmpty { parts.append("subtree root") }
-        if filter.createdAfter != nil || filter.createdBefore != nil
-            || filter.modifiedAfter != nil || filter.modifiedBefore != nil {
-            parts.append("date range")
-        }
-        return parts.isEmpty ? "nothing" : parts.joined(separator: ", ")
     }
 
     // MARK: - Custom Filter Section
@@ -479,8 +437,6 @@ struct ColumnEditorView: View {
     }
 
     private func serializeFilter() {
-        // Never rewrite a filter that has criteria we can't represent
-        guard !hasDesktopOnlyCriteria else { return }
         var dict: [String: Any] = [:]
 
         if !selectedStateIds.isEmpty {
