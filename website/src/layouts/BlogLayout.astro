@@ -6,9 +6,10 @@ interface Props {
   description: string;
   date: string;
   author: string;
+  image?: string;
 }
 
-const { title, description, date, author } = Astro.props;
+const { title, description, date, author, image } = Astro.props;
 
 // Calculate reading time
 const content = await Astro.slots.render('default');
@@ -22,7 +23,7 @@ const formattedDate = new Date(date).toLocaleDateString('en-US', {
 });
 ---
 
-<BaseLayout title={`${title} — NoteCove Blog`} description={description}>
+<BaseLayout title={`${title} — NoteCove Blog`} description={description} ogImage={image}>
   <article class="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
     <header class="mb-10 border-b border-navy-100 pb-8">
       <div class="flex items-center gap-2 text-sm text-navy-500">
