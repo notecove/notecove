@@ -24,17 +24,32 @@ interface Deps {
     defaultPath?: string;
   }): Promise<{ canceled: boolean; filePaths: string[] }>;
   inspect(path: string): Promise<{ isSd: boolean; encrypted: boolean }>;
+  /** A fresh, empty folder to boot into when the user takes the "use the encrypted copy"
+   * shortcut instead of picking a folder themselves; Settings prompts for the passphrase once
+   * the window is open. */
+  makeScratchFolder?(): Promise<string>;
+}
+
+export interface ReplacementSdFolder {
+  folder: string;
+  /** True when `folder` is a throwaway scratch folder from the "Use the Encrypted Copy"
+   * shortcut, rather than one the user picked themselves — safe to remove once the real
+   * encrypted copy is attached and this one is confirmed still empty. */
+  scratch: boolean;
 }
 
 /** The folder to use as the profile's storage directory, or null if the user quits. */
-export async function chooseReplacementSdFolder(deps: Deps): Promise<string | null> {
+export async function chooseReplacementSdFolder(deps: Deps): Promise<ReplacementSdFolder | null> {
   // Test hook: native dialogs cannot be driven from e2e tests
   const forced = process.env['E2E_NO_SD_FOLDER'];
-  if (process.env['NODE_ENV'] === 'test' && forced) return forced;
+  if (process.env['NODE_ENV'] === 'test' && forced) return { folder: forced, scratch: false };
 
   const suggested = deps.suggestions?.[0];
   let detail =
     'There is no storage directory to open. Choose a folder to keep your notes in: an empty or new folder starts fresh, an existing unencrypted NoteCove folder is opened as is.';
+  const buttons = suggested
+    ? ['Use the Encrypted Copy', 'Choose Folder…', 'Quit']
+    : ['Choose Folder…', 'Quit'];
   if (suggested) {
     detail += ` NoteCove will then ask for the passphrase of "${suggested.name}" so you can switch to it.`;
   }
@@ -44,12 +59,16 @@ export async function chooseReplacementSdFolder(deps: Deps): Promise<string | nu
       title: 'No Storage Directory',
       message: 'NoteCove has no storage directory to open.',
       detail,
-      buttons: ['Choose Folder…', 'Quit'],
+      buttons,
       defaultId: 0,
-      cancelId: 1,
+      cancelId: buttons.length - 1,
       noLink: true,
     });
-    if (response !== 0) return null;
+    if (response === buttons.length - 1) return null;
+    if (suggested && response === 0) {
+      if (!deps.makeScratchFolder) return null;
+      return { folder: await deps.makeScratchFolder(), scratch: true };
+    }
 
     const picked = await deps.showOpenDialog({
       title: 'Choose Storage Folder',
@@ -65,6 +84,6 @@ export async function chooseReplacementSdFolder(deps: Deps): Promise<string | nu
         'That folder is an encrypted storage directory, which needs its passphrase. Choose another folder for now; once NoteCove is open you can add the encrypted one from Settings.';
       continue;
     }
-    return path;
+    return { folder: path, scratch: false };
   }
 }

@@ -15,6 +15,7 @@ import { getLoadedSDs } from './sd-loading';
 import { resolveSdProblems } from './sd-problem-resolver';
 import { promptSdProblem } from './sd-problem-dialog';
 import { chooseReplacementSdFolder } from './sd-no-storage-prompt';
+import { setPendingScratchSd } from './sd-scratch-cleanup';
 import { setAttachSuggestions } from './sd-attach-suggestions';
 import { inspectSdPath } from './storage/sd-inspect';
 import { checkSdPath, findEncryptedSibling } from './sd-startup-check';
@@ -1233,18 +1234,21 @@ void app.whenReady().then(async () => {
     }
     // Nothing left to open (e.g. the only SD was removed or is missing): let the user pick a folder
     if (!allStorageDirs.some((sd) => !skippedSdIds.has(sd.id))) {
-      const folder = await chooseReplacementSdFolder({
+      const choice = await chooseReplacementSdFolder({
         suggestions: attachSuggestions,
         showMessageBox: (options) => dialog.showMessageBox(options),
         showOpenDialog: (options) => dialog.showOpenDialog(options),
         inspect: (path) => inspectSdPath(fsAdapter, path),
+        makeScratchFolder: () => fs.mkdtemp(join(app.getPath('userData'), 'bootstrap-')),
       });
-      if (!folder) throw new Error('No storage directory available; quitting');
+      if (!choice) throw new Error('No storage directory available; quitting');
+      const { folder, scratch } = choice;
       const newSdId = generateBase32Id();
       await database.createStorageDir(newSdId, basename(folder), folder);
       await database.setActiveStorageDir(newSdId);
       allStorageDirs = await database.getAllStorageDirs();
       console.log(`[Init] Using ${folder} as the storage directory`);
+      if (scratch) setPendingScratchSd({ sdId: newSdId, path: folder });
     }
     // Never leave a skipped, removed or frozen SD as the one new notes go to
     const writableSds = allStorageDirs.filter(

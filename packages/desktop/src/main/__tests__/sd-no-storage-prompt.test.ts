@@ -18,7 +18,10 @@ function deps(over: Partial<Parameters<typeof chooseReplacementSdFolder>[0]> = {
 
 describe('chooseReplacementSdFolder', () => {
   it('returns the folder the user picks', async () => {
-    expect(await chooseReplacementSdFolder(deps())).toBe('/vol/New');
+    expect(await chooseReplacementSdFolder(deps())).toEqual({
+      folder: '/vol/New',
+      scratch: false,
+    });
   });
 
   it('returns null when the user quits', async () => {
@@ -34,7 +37,7 @@ describe('chooseReplacementSdFolder', () => {
         .mockResolvedValueOnce({ canceled: true, filePaths: [] })
         .mockResolvedValueOnce({ canceled: false, filePaths: ['/vol/New'] }),
     });
-    expect(await chooseReplacementSdFolder(d)).toBe('/vol/New');
+    expect(await chooseReplacementSdFolder(d)).toEqual({ folder: '/vol/New', scratch: false });
     expect(d.showMessageBox).toHaveBeenCalledTimes(2);
   });
 
@@ -48,14 +51,18 @@ describe('chooseReplacementSdFolder', () => {
         info(p === '/vol/Enc' ? { isSd: true, encrypted: true } : {})
       ),
     });
-    expect(await chooseReplacementSdFolder(d)).toBe('/vol/New');
+    expect(await chooseReplacementSdFolder(d)).toEqual({ folder: '/vol/New', scratch: false });
     const showMessageBox = d.showMessageBox as jest.Mock;
     const messages = showMessageBox.mock.calls.map((c: unknown[]) => JSON.stringify(c[0]));
     expect(messages.some((m) => m.includes('encrypted'))).toBe(true);
   });
 
-  it('mentions the encrypted copy the user chose and starts the picker next to it', async () => {
-    const d = deps({ suggestions: [{ name: 'Work (encrypted)', path: '/vol/Work (encrypted)' }] });
+  it('mentions the encrypted copy the user chose and, if they pick a folder, starts next to it', async () => {
+    const d = deps({
+      suggestions: [{ name: 'Work (encrypted)', path: '/vol/Work (encrypted)' }],
+      // With a suggestion, "Choose Folder..." is button index 1 (index 0 is the new shortcut)
+      showMessageBox: jest.fn().mockResolvedValue({ response: 1 }),
+    });
     await chooseReplacementSdFolder(d);
     const shown = (d.showMessageBox as jest.Mock).mock.calls[0][0];
     expect(shown.detail).toContain('Work (encrypted)');
@@ -68,5 +75,30 @@ describe('chooseReplacementSdFolder', () => {
     await chooseReplacementSdFolder(d);
     expect((d.showMessageBox as jest.Mock).mock.calls[0][0].detail).not.toContain('passphrase');
     expect((d.showOpenDialog as jest.Mock).mock.calls[0][0].defaultPath).toBeUndefined();
+  });
+
+  it('boots straight into a scratch folder when the user picks the encrypted-copy shortcut', async () => {
+    const makeScratchFolder = jest.fn().mockResolvedValue('/vol/.scratch-123');
+    const d = deps({
+      suggestions: [{ name: 'Work (encrypted)', path: '/vol/Work (encrypted)' }],
+      // Button index 0 is the new "Use the Encrypted Copy" shortcut
+      showMessageBox: jest.fn().mockResolvedValue({ response: 0 }),
+      makeScratchFolder,
+    });
+    expect(await chooseReplacementSdFolder(d)).toEqual({
+      folder: '/vol/.scratch-123',
+      scratch: true,
+    });
+    expect(makeScratchFolder).toHaveBeenCalledTimes(1);
+    expect(d.showOpenDialog).not.toHaveBeenCalled();
+  });
+
+  it('quits on the last button even when the encrypted-copy shortcut is offered', async () => {
+    const d = deps({
+      suggestions: [{ name: 'Work (encrypted)', path: '/vol/Work (encrypted)' }],
+      showMessageBox: jest.fn().mockResolvedValue({ response: 2 }),
+    });
+    expect(await chooseReplacementSdFolder(d)).toBeNull();
+    expect(d.showOpenDialog).not.toHaveBeenCalled();
   });
 });

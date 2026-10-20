@@ -25,18 +25,29 @@ const checkOnce = jest.fn();
 jest.mock('../../../sd-migration-monitor', () => ({
   getSdMigrationMonitor: () => ({ checkOnce }),
 }));
+const rm = jest.fn().mockResolvedValue(undefined);
+jest.mock('fs/promises', () => ({ rm: (...args: unknown[]) => rm(...args) }));
 
 import {
   registerSdConvertHandlers,
   unregisterSdConvertHandlers,
 } from '../../handlers/sd-convert-handlers';
 import { SdOperations } from '../../../storage/sd-operations';
+import { setPendingScratchSd } from '../../../sd-scratch-cleanup';
 
 describe('sd convert handlers', () => {
   const broadcast = jest.fn();
+  const listProjects = jest.fn().mockResolvedValue([]);
+  const getSmartFoldersBySd = jest.fn().mockResolvedValue([]);
+  const getAllNotesCount = jest.fn().mockResolvedValue(0);
+  const deleteStorageDir = jest.fn().mockResolvedValue(undefined);
   const ctx = {
     database: {
       getStorageDir: jest.fn(async (id: string) => (id === 'a' ? { id: 'a', path: '/old' } : null)),
+      getProjectRepository: () => ({ listProjects }),
+      getSmartFolderRepository: () => ({ getSmartFoldersBySd }),
+      getNoteRepository: () => ({ getAllNotesCount }),
+      deleteStorageDir,
     },
     sdKeyService: {},
     onStorageDirCreated: jest.fn(),
@@ -47,6 +58,11 @@ describe('sd convert handlers', () => {
   beforeEach(() => {
     handlers.clear();
     jest.clearAllMocks();
+    listProjects.mockResolvedValue([]);
+    getSmartFoldersBySd.mockResolvedValue([]);
+    getAllNotesCount.mockResolvedValue(0);
+    deleteStorageDir.mockResolvedValue(undefined);
+    setPendingScratchSd(null);
     registerSdConvertHandlers(ctx);
   });
 
@@ -160,6 +176,35 @@ describe('sd convert handlers', () => {
         status: 'wrong-secret',
       });
       expect(broadcast).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    it('cleans up a still-empty pending scratch SD once attach succeeds', async () => {
+      setPendingScratchSd({ sdId: 'scratch-1', path: '/vol/.scratch-123' });
+      const spy = jest.spyOn(SdOperations.prototype, 'attachEncrypted').mockResolvedValue({
+        status: 'attached',
+        sdId: 'n',
+        keyId: 'k',
+        mode: 'passwordless',
+      });
+      await handlers.get('sd:attachEncrypted')!(event, input);
+      expect(deleteStorageDir).toHaveBeenCalledWith('scratch-1');
+      expect(rm).toHaveBeenCalledWith('/vol/.scratch-123', { recursive: true, force: true });
+      spy.mockRestore();
+    });
+
+    it('leaves a pending scratch SD alone if it is no longer empty', async () => {
+      setPendingScratchSd({ sdId: 'scratch-1', path: '/vol/.scratch-123' });
+      listProjects.mockResolvedValue([{ id: 'p1' }]);
+      const spy = jest.spyOn(SdOperations.prototype, 'attachEncrypted').mockResolvedValue({
+        status: 'attached',
+        sdId: 'n',
+        keyId: 'k',
+        mode: 'passwordless',
+      });
+      await handlers.get('sd:attachEncrypted')!(event, input);
+      expect(deleteStorageDir).not.toHaveBeenCalled();
+      expect(rm).not.toHaveBeenCalled();
       spy.mockRestore();
     });
   });

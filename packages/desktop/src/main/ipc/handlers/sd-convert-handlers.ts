@@ -3,6 +3,7 @@
  */
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { rm } from 'fs/promises';
 import type { HandlerContext } from './types';
 import {
   inspectSdPath,
@@ -12,6 +13,9 @@ import {
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import { createSdOperations } from './sd-operations-factory';
 import type { UnlockMode } from '../../storage/sd-key-service';
+import { removeStorageDirFromProfile } from './sd-removal';
+import { cleanupScratchSdIfPending } from '../../sd-scratch-cleanup';
+import type { SqliteDatabase } from '../../database';
 
 interface ConvertInput {
   sdId: string;
@@ -63,7 +67,17 @@ export function registerSdConvertHandlers(ctx: HandlerContext): void {
     'sd:attachEncrypted',
     async (_e: IpcMainInvokeEvent, input: AttachEncryptedOptions) => {
       const result = await createSdOperations(ctx).attachEncrypted(input);
-      if (result.status === 'attached') broadcastSwitchOver(ctx, result.sdId);
+      if (result.status === 'attached') {
+        broadcastSwitchOver(ctx, result.sdId);
+        const db = ctx.database as SqliteDatabase;
+        await cleanupScratchSdIfPending({
+          countProjects: async (sdId) =>
+            (await db.getProjectRepository().listProjects(sdId)).length,
+          countNotes: (sdId) => db.getNoteRepository().getAllNotesCount(sdId),
+          removeFromProfile: (sdId) => removeStorageDirFromProfile(ctx, sdId),
+          deleteFolder: (path) => rm(path, { recursive: true, force: true }),
+        });
+      }
       return result;
     }
   );
