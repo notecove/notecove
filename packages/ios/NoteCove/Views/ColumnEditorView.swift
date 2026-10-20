@@ -16,6 +16,16 @@ struct ColumnEditorView: View {
     @State private var includedTagNames: Set<String> = []
     @State private var excludedTagNames: Set<String> = []
     @State private var availableTags: [TagRecord] = []
+    @State private var selectedDepths: Set<String> = []
+
+    private static let depthOptions: [(value: String, label: String)] = [
+        ("root", "Top-level (no parent)"),
+        ("has-parent", "Has parent"),
+        ("leaf", "Leaf (no children)"),
+        ("parent", "Has children"),
+        ("has-grandchildren", "Has grandchildren"),
+        ("has-great-grandchildren", "Has great-grandchildren"),
+    ]
 
     /// True if this column's filter has criteria iOS can't edit (set on desktop). Editing is
     /// blocked so saving can't silently drop them.
@@ -76,6 +86,7 @@ struct ColumnEditorView: View {
         .onChange(of: isTerminalFilter) { _ in serializeFilter() }
         .onChange(of: includedTagNames) { _ in serializeFilter() }
         .onChange(of: excludedTagNames) { _ in serializeFilter() }
+        .onChange(of: selectedDepths) { _ in serializeFilter() }
     }
 
     // MARK: - State-Based Column
@@ -123,6 +134,9 @@ struct ColumnEditorView: View {
         if let p = filter.priorities, !p.isEmpty { parts.append("priority") }
         if let b = filter.blockerFilter, !b.isEmpty { parts.append("blockers") }
         if filter.isTerminal != nil { parts.append("completion state") }
+        if let tags = filter.tagIds, !tags.isEmpty { parts.append("included tags") }
+        if let excludeTags = filter.excludeTagIds, !excludeTags.isEmpty { parts.append("excluded tags") }
+        if let depths = filter.depths, !depths.isEmpty { parts.append("task depth") }
         return parts.isEmpty ? "nothing" : parts.joined(separator: ", ")
     }
 
@@ -249,6 +263,21 @@ struct ColumnEditorView: View {
                 }
             }
 
+            // Depth filter
+            Section("Task Depth") {
+                ForEach(Self.depthOptions, id: \.value) { option in
+                    Toggle(isOn: Binding(
+                        get: { selectedDepths.contains(option.value) },
+                        set: { isOn in
+                            if isOn { selectedDepths.insert(option.value) } else { selectedDepths.remove(option.value) }
+                        }
+                    )) {
+                        Text(option.label)
+                    }
+                    .accessibilityIdentifier("depth-filter-\(option.value)")
+                }
+            }
+
             // Completion State filter
             Section("Completion State") {
                 Picker("Terminal State", selection: Binding(
@@ -278,6 +307,7 @@ struct ColumnEditorView: View {
         isTerminalFilter = filter.isTerminal
         if let tagIds = filter.tagIds { includedTagNames = Set(tagIds) }
         if let excludeTagIds = filter.excludeTagIds { excludedTagNames = Set(excludeTagIds) }
+        if let depths = filter.depths { selectedDepths = Set(depths) }
     }
 
     private func loadAvailableTags() {
@@ -320,6 +350,9 @@ struct ColumnEditorView: View {
         }
         if !excludedTagNames.isEmpty {
             dict["excludeTagIds"] = Array(excludedTagNames).sorted()
+        }
+        if !selectedDepths.isEmpty {
+            dict["depths"] = Array(selectedDepths).sorted()
         }
 
         if dict.isEmpty {

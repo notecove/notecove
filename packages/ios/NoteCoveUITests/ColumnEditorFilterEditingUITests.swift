@@ -79,4 +79,55 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
         XCTAssertTrue(reloadedRow.waitForExistence(timeout: 15), "Tag row not found after reload")
         XCTAssertEqual(reloadedRow.value as? String, "Include", "Tag selection did not persist across save/reload")
     }
+
+    // MARK: - Depth filter toggling (Step 3)
+
+    /// A labelled Toggle's element centre is its label; the switch is at the trailing edge
+    private func flip(_ toggle: XCUIElement) {
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+    }
+
+    /// Turn a switch on and check that it took; a single tap occasionally does not register in a long run
+    private func turnOn(_ toggle: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<3 where (toggle.value as? String) != "1" {
+            flip(toggle)
+            usleep(500_000)
+        }
+        XCTAssertEqual(toggle.value as? String, "1", "switch did not turn on", file: file, line: line)
+    }
+
+    /// The Depth Filter section sits below several others, so switches may not be in the
+    /// accessibility hierarchy yet (SwiftUI Forms render lazily).
+    private func depthToggle(_ identifier: String) -> XCUIElement {
+        let toggle = app.switches[identifier]
+        var swipes = 0
+        while !(toggle.exists && toggle.isHittable) && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        return toggle
+    }
+
+    func testDepthFilterTogglesPersist() throws {
+        openCustomColumnEditor()
+
+        let rootToggle = depthToggle("depth-filter-root")
+        XCTAssertTrue(rootToggle.waitForExistence(timeout: 10), "Depth filter 'root' toggle not found")
+        turnOn(rootToggle)
+
+        let leafToggle = depthToggle("depth-filter-leaf")
+        XCTAssertTrue(leafToggle.waitForExistence(timeout: 5), "Depth filter 'leaf' toggle not found")
+        turnOn(leafToggle)
+
+        saveBoard()
+        reopenColumnEditor()
+
+        let reloadedRoot = depthToggle("depth-filter-root")
+        XCTAssertTrue(reloadedRoot.waitForExistence(timeout: 10), "Depth filter 'root' toggle not found after reload")
+        XCTAssertEqual(reloadedRoot.value as? String, "1", "'root' depth filter did not persist across save/reload")
+
+        let reloadedLeaf = depthToggle("depth-filter-leaf")
+        XCTAssertTrue(reloadedLeaf.waitForExistence(timeout: 5), "Depth filter 'leaf' toggle not found after reload")
+        XCTAssertEqual(reloadedLeaf.value as? String, "1", "'leaf' depth filter did not persist across save/reload")
+    }
 }
