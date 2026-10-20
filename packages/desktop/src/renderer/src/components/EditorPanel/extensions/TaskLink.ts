@@ -340,6 +340,13 @@ function findAndDecorateTaskLinks(
     const task = taskCache.get(taskId);
     const isBroken = brokenTaskCache.has(taskId);
 
+    // Place the card as a block sibling right after the textblock (paragraph/heading) that
+    // holds the link, rather than at `to` (which would nest it inline inside that textblock).
+    // When the textblock is itself inside a list item, this still lands within that list
+    // item's content (before its closing tag) - inside the item, not after the whole list.
+    const $to = doc.resolve(to);
+    const insertPos = $to.after($to.depth);
+
     const onGoToTicket = (): void => {
       const current = taskCache.get(taskId);
       if (!current) {
@@ -377,7 +384,7 @@ function findAndDecorateTaskLinks(
     element.setAttribute('data-link-to', String(to));
     element.style.display = 'block';
 
-    return Decoration.widget(to, () => element, { side: -1 });
+    return Decoration.widget(insertPos, () => element, { side: 1 });
   };
 
   const decorations: Decoration[] = [];
@@ -1069,6 +1076,21 @@ export const TaskLinkExtension = Extension.create<TaskLinkOptions>({
           }
 
           return {
+            // Scroll a card into view the moment its range transitions from collapsed to
+            // unfurled (not on every doc change/redraw) - `block: 'nearest'` is a no-op if the
+            // card is already visible, so this also covers "only when not already in view".
+            update(view, prevState) {
+              const prevRanges = taskLinkUnfurlPluginKey.getState(prevState) ?? [];
+              const newRanges = taskLinkUnfurlPluginKey.getState(view.state) ?? [];
+              const newlyUnfurled = newRanges.filter(
+                (range) =>
+                  !prevRanges.some((prev) => prev.from === range.from && prev.to === range.to)
+              );
+              for (const range of newlyUnfurled) {
+                const renderer = unfurlCardRenderers.get(`${range.from}:${range.to}`);
+                renderer?.element.scrollIntoView?.({ block: 'nearest' });
+              }
+            },
             destroy() {
               editorView = null;
               if (cleanupUpdated) {

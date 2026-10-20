@@ -94,17 +94,22 @@ const TEST_TASK_DELETED = {
 // Near-miss task ID (27 chars — original bug)
 const NEAR_MISS_TASK_ID = 'rd811a679g0r4dtpa6b7rxdsnag';
 
+// The default task.get dispatcher, keyed by taskId. Restored after any describe block
+// overrides it wholesale (e.g. with a single-return mockImplementation), so that override
+// can't leak into later tests that rely on per-taskId responses.
+function defaultTaskGetImpl(taskId: string): Promise<typeof TEST_TASK | null> {
+  if (taskId === TASK_ID_1) {
+    return Promise.resolve(TEST_TASK);
+  }
+  if (taskId === TASK_ID_DELETED) {
+    return Promise.resolve(TEST_TASK_DELETED);
+  }
+  return Promise.resolve(null);
+}
+
 const mockElectronAPI = {
   task: {
-    get: jest.fn().mockImplementation((taskId: string) => {
-      if (taskId === TASK_ID_1) {
-        return Promise.resolve(TEST_TASK);
-      }
-      if (taskId === TASK_ID_DELETED) {
-        return Promise.resolve(TEST_TASK_DELETED);
-      }
-      return Promise.resolve(null);
-    }),
+    get: jest.fn().mockImplementation(defaultTaskGetImpl),
     findByIdPrefix: jest.fn().mockImplementation((partialId: string) => {
       // Simulate prefix match: "rd81" prefix matches TEST_TASK_1 for testing
       if (partialId.startsWith('rd81')) {
@@ -980,6 +985,9 @@ describe('TaskLink hover title', () => {
     editor.destroy();
     scrollWidth.mockRestore();
     clientWidth.mockRestore();
+    // This describe's beforeEach replaces task.get with a single-return stub; restore the
+    // per-taskId dispatcher so it doesn't leak into later tests (e.g. deleted-task handling).
+    mockElectronAPI.task.get.mockReset().mockImplementation(defaultTaskGetImpl);
   });
 
   async function chip(): Promise<HTMLElement> {
@@ -1356,5 +1364,118 @@ describe('Unfurl card rendering (Step 3)', () => {
     expect(instance?.destroy).toHaveBeenCalled();
     // afterEach's editor.destroy() call would double-destroy otherwise
     editor = undefined as unknown as Editor;
+  });
+});
+
+describe('Unfurl card placement and scroll-into-view (Step 4)', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText1 = `[[T:${TASK_ID_1}|Test Task]]`;
+
+  function rangeOf(linkText: string, offset = 5): { from: number; to: number } {
+    return { from: offset, to: offset + linkText.length };
+  }
+
+  function widgetHost(): HTMLElement | null {
+    return editor.view.dom.querySelector('.react-renderer[data-task-id]');
+  }
+
+  it('places the card as a sibling block after the enclosing paragraph, not nested inside it', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<p>foo ${linkText1}</p><p>bar</p>`,
+    });
+    await flushPromises();
+
+    const [range] = findAllTaskLinkRanges(editor.state.doc);
+    editor.commands.toggleTaskLinkUnfurl(range!.from, range!.to);
+    await flushPromises();
+
+    const firstParagraph = editor.view.dom.querySelectorAll('p')[0]!;
+    const widget = widgetHost();
+    expect(widget).not.toBeNull();
+    // The card must not be nested inside the paragraph that held the link...
+    expect(firstParagraph.contains(widget)).toBe(false);
+    // ...it appears as a block directly below that paragraph.
+    expect(firstParagraph.nextElementSibling).toBe(widget);
+  });
+
+  it('keeps the card inside the enclosing list item, not after the whole list', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, TaskLinkExtension],
+      content: `<ul><li><p>foo ${linkText1}</p><p>bar</p></li></ul>`,
+    });
+    await flushPromises();
+
+    const [range] = findAllTaskLinkRanges(editor.state.doc);
+    editor.commands.toggleTaskLinkUnfurl(range!.from, range!.to);
+    await flushPromises();
+
+    const listItem = editor.view.dom.querySelector('li')!;
+    const list = editor.view.dom.querySelector('ul')!;
+    const firstParagraph = listItem.querySelector('p')!;
+    const widget = widgetHost();
+    expect(widget).not.toBeNull();
+    expect(listItem.contains(widget)).toBe(true);
+    expect(firstParagraph.nextElementSibling).toBe(widget);
+    expect(list.nextElementSibling).not.toBe(widget);
+  });
+
+  describe('scroll-into-view on unfurl', () => {
+    let originalScrollIntoView: typeof Element.prototype.scrollIntoView;
+    let scrollSpy: jest.Mock;
+
+    beforeEach(() => {
+      scrollSpy = jest.fn();
+      originalScrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scrollSpy;
+    });
+
+    afterEach(() => {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    });
+
+    it('scrolls the newly-unfurled card into view', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText1}</p>`,
+      });
+      await flushPromises();
+
+      const { from, to } = rangeOf(linkText1);
+      editor.commands.toggleTaskLinkUnfurl(from, to);
+      await flushPromises();
+
+      expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }));
+    });
+
+    it('does not scroll again on unrelated doc changes while already unfurled', async () => {
+      editor = new Editor({
+        extensions: [StarterKit, TaskLinkExtension],
+        content: `<p>foo ${linkText1}</p>`,
+      });
+      await flushPromises();
+
+      const { from, to } = rangeOf(linkText1);
+      editor.commands.toggleTaskLinkUnfurl(from, to);
+      await flushPromises();
+      scrollSpy.mockClear();
+
+      editor.commands.insertContentAt(editor.state.doc.content.size, ' more text');
+      await flushPromises();
+
+      expect(scrollSpy).not.toHaveBeenCalled();
+    });
   });
 });
