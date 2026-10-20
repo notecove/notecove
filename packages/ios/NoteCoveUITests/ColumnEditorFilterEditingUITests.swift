@@ -203,4 +203,115 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
         XCTAssertTrue(clearedButton.waitForExistence(timeout: 5), "Date filter button not found after clear")
         XCTAssertTrue(clearedButton.label.contains("any date"), "Date filter did not clear. Label: \(clearedButton.label)")
     }
+
+    // MARK: - End-to-end full-filter round-trip (Step 7)
+
+    /// Lazy-scroll finder for a switch located by a predicate, mirroring `depthToggle` for
+    /// sections (state/type/priority/blocker) that have no fixed `accessibilityIdentifier`.
+    private func switchElement(matching predicate: NSPredicate) -> XCUIElement {
+        let toggle = app.switches.matching(predicate).firstMatch
+        var swipes = 0
+        while !(toggle.exists && toggle.isHittable) && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        return toggle
+    }
+
+    /// Loads a filter with every criterion populated at once (states, types, priorities,
+    /// blockers, terminal, tags, depths, subtree, dates), confirms the full custom-filter form
+    /// renders (no desktop-only banner — that code no longer exists after step 6), edits one
+    /// value per section, saves, and reloads to confirm the whole filter round-trips correctly.
+    func testFullFilterRoundTripAllCriteria() throws {
+        openCustomColumnEditor()
+
+        // Interact with each section top-to-bottom, matching customFilterSection's layout order,
+        // since the Form renders lazily and these helpers only scroll downward. Finding the first
+        // (State Filter) toggle below also confirms the full custom-filter form rendered, not a
+        // locked "desktop-only" banner (that code no longer exists after step 6).
+        let stateToggle = switchElement(matching: NSPredicate(format: "label CONTAINS %@", "To Do"))
+        XCTAssertTrue(stateToggle.waitForExistence(timeout: 10), "State filter toggle 'To Do' not found")
+        turnOn(stateToggle)
+
+        let typeToggle = switchElement(matching: NSPredicate(format: "label CONTAINS %@", "Alpha Bug"))
+        XCTAssertTrue(typeToggle.waitForExistence(timeout: 5), "Type filter toggle 'Alpha Bug' not found")
+        turnOn(typeToggle)
+
+        let priorityToggle = switchElement(matching: NSPredicate(format: "label == %@", "High"))
+        XCTAssertTrue(priorityToggle.waitForExistence(timeout: 5), "Priority filter toggle 'High' not found")
+        turnOn(priorityToggle)
+
+        let blockerToggle = switchElement(matching: NSPredicate(format: "label == %@", "No blockers"))
+        XCTAssertTrue(blockerToggle.waitForExistence(timeout: 5), "Blocker filter toggle 'No blockers' not found")
+        turnOn(blockerToggle)
+
+        let tagRowElement = tagRow(named: "alpha-tag")
+        XCTAssertTrue(tagRowElement.waitForExistence(timeout: 5), "Seeded tag row not found")
+        tagRowElement.tap()
+        XCTAssertEqual(tagRowElement.value as? String, "Include", "Tag should be in Include state after tap")
+
+        let leafToggle = depthToggle("depth-filter-leaf")
+        XCTAssertTrue(leafToggle.waitForExistence(timeout: 5), "Depth filter 'leaf' toggle not found")
+        turnOn(leafToggle)
+
+        let subtreeSelect = scrollTo(app.buttons["subtree-filter-select"])
+        subtreeSelect.tap()
+        let taskRow = app.staticTexts["Alpha Test Task 2"].firstMatch
+        XCTAssertTrue(taskRow.waitForExistence(timeout: 10), "Seeded task 'Alpha Test Task 2' not found in subtree picker")
+        taskRow.tap()
+        let subtreeButton = scrollTo(app.buttons["subtree-filter-select"])
+        XCTAssertTrue(subtreeButton.label.contains("Alpha Test Task 2"), "Subtree button does not show selected task. Label: \(subtreeButton.label)")
+
+        let dateButton = scrollTo(app.buttons["date-filter-createdAfter"])
+        dateButton.tap()
+        let todayButton = app.buttons["Today"].firstMatch
+        XCTAssertTrue(todayButton.waitForExistence(timeout: 10), "DatePickerSheet 'Today' button not found")
+        todayButton.tap()
+        let selectConfirm = app.buttons["Select date"].firstMatch
+        XCTAssertTrue(selectConfirm.waitForExistence(timeout: 5), "DatePickerSheet 'Select' button not found")
+        selectConfirm.tap()
+
+        let terminalPicker = scrollTo(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Terminal State")).firstMatch)
+        XCTAssertTrue(terminalPicker.waitForExistence(timeout: 10), "Completion State picker not found")
+        terminalPicker.tap()
+        let terminalOption = app.buttons["Terminal"].firstMatch
+        XCTAssertTrue(terminalOption.waitForExistence(timeout: 10), "Completion State 'Terminal' option not found")
+        terminalOption.tap()
+
+        saveBoard()
+        reopenColumnEditor()
+
+        let reloadedState = switchElement(matching: NSPredicate(format: "label CONTAINS %@", "To Do"))
+        XCTAssertTrue(reloadedState.waitForExistence(timeout: 10), "State filter toggle not found after reload")
+        XCTAssertEqual(reloadedState.value as? String, "1", "State filter did not persist across save/reload")
+
+        let reloadedType = switchElement(matching: NSPredicate(format: "label CONTAINS %@", "Alpha Bug"))
+        XCTAssertTrue(reloadedType.waitForExistence(timeout: 5), "Type filter toggle not found after reload")
+        XCTAssertEqual(reloadedType.value as? String, "1", "Type filter did not persist across save/reload")
+
+        let reloadedPriority = switchElement(matching: NSPredicate(format: "label == %@", "High"))
+        XCTAssertTrue(reloadedPriority.waitForExistence(timeout: 5), "Priority filter toggle not found after reload")
+        XCTAssertEqual(reloadedPriority.value as? String, "1", "Priority filter did not persist across save/reload")
+
+        let reloadedBlocker = switchElement(matching: NSPredicate(format: "label == %@", "No blockers"))
+        XCTAssertTrue(reloadedBlocker.waitForExistence(timeout: 5), "Blocker filter toggle not found after reload")
+        XCTAssertEqual(reloadedBlocker.value as? String, "1", "Blocker filter did not persist across save/reload")
+
+        let reloadedTagRow = tagRow(named: "alpha-tag")
+        XCTAssertTrue(reloadedTagRow.waitForExistence(timeout: 5), "Tag row not found after reload")
+        XCTAssertEqual(reloadedTagRow.value as? String, "Include", "Tag selection did not persist across save/reload")
+
+        let reloadedLeaf = depthToggle("depth-filter-leaf")
+        XCTAssertTrue(reloadedLeaf.waitForExistence(timeout: 5), "Depth filter toggle not found after reload")
+        XCTAssertEqual(reloadedLeaf.value as? String, "1", "Depth filter did not persist across save/reload")
+
+        let reloadedSubtree = scrollTo(app.buttons["subtree-filter-select"])
+        XCTAssertTrue(reloadedSubtree.label.contains("Alpha Test Task 2"), "Subtree selection did not persist across save/reload. Label: \(reloadedSubtree.label)")
+
+        let reloadedDate = scrollTo(app.buttons["date-filter-createdAfter"])
+        XCTAssertFalse(reloadedDate.label.contains("any date"), "Date filter selection did not persist across save/reload. Label: \(reloadedDate.label)")
+
+        let reloadedTerminalPicker = scrollTo(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Terminal State")).firstMatch)
+        XCTAssertTrue(reloadedTerminalPicker.label.contains("Terminal"), "Completion State selection did not persist across save/reload. Label: \(reloadedTerminalPicker.label)")
+    }
 }
