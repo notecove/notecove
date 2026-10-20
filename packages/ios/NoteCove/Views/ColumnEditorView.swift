@@ -17,6 +17,9 @@ struct ColumnEditorView: View {
     @State private var excludedTagNames: Set<String> = []
     @State private var availableTags: [TagRecord] = []
     @State private var selectedDepths: Set<String> = []
+    @State private var subtreeTaskId: String?
+    @State private var subtreeTask: NCTask?
+    @State private var showingSubtreePicker = false
 
     private static let depthOptions: [(value: String, label: String)] = [
         ("root", "Top-level (no parent)"),
@@ -87,6 +90,21 @@ struct ColumnEditorView: View {
         .onChange(of: includedTagNames) { _ in serializeFilter() }
         .onChange(of: excludedTagNames) { _ in serializeFilter() }
         .onChange(of: selectedDepths) { _ in serializeFilter() }
+        .onChange(of: subtreeTaskId) { _ in serializeFilter() }
+        .sheet(isPresented: $showingSubtreePicker) {
+            TaskPickerView(
+                mode: .generic,
+                currentProjectId: project.id,
+                onSelect: { task in
+                    subtreeTaskId = task.id
+                    subtreeTask = task
+                    showingSubtreePicker = false
+                },
+                onCancel: {
+                    showingSubtreePicker = false
+                }
+            )
+        }
     }
 
     // MARK: - State-Based Column
@@ -137,6 +155,7 @@ struct ColumnEditorView: View {
         if let tags = filter.tagIds, !tags.isEmpty { parts.append("included tags") }
         if let excludeTags = filter.excludeTagIds, !excludeTags.isEmpty { parts.append("excluded tags") }
         if let depths = filter.depths, !depths.isEmpty { parts.append("task depth") }
+        if let subtree = filter.subtreeTaskId, !subtree.isEmpty { parts.append("subtree root") }
         return parts.isEmpty ? "nothing" : parts.joined(separator: ", ")
     }
 
@@ -278,6 +297,32 @@ struct ColumnEditorView: View {
                 }
             }
 
+            // Subtree filter
+            Section("Subtree") {
+                Button {
+                    showingSubtreePicker = true
+                } label: {
+                    HStack {
+                        if let subtreeTask = subtreeTask {
+                            Text(subtreeTask.title.isEmpty ? "Untitled Task" : subtreeTask.title)
+                                .foregroundStyle(.primary)
+                        } else {
+                            Text("Select Task")
+                        }
+                        Spacer()
+                    }
+                }
+                .accessibilityIdentifier("subtree-filter-select")
+                .accessibilityLabel(subtreeTask.map { "Subtree root: \($0.title)" } ?? "Select subtree root task")
+                if subtreeTaskId != nil {
+                    Button("Clear", role: .destructive) {
+                        subtreeTaskId = nil
+                        subtreeTask = nil
+                    }
+                    .accessibilityIdentifier("subtree-filter-clear")
+                }
+            }
+
             // Completion State filter
             Section("Completion State") {
                 Picker("Terminal State", selection: Binding(
@@ -308,6 +353,10 @@ struct ColumnEditorView: View {
         if let tagIds = filter.tagIds { includedTagNames = Set(tagIds) }
         if let excludeTagIds = filter.excludeTagIds { excludedTagNames = Set(excludeTagIds) }
         if let depths = filter.depths { selectedDepths = Set(depths) }
+        if let subtreeId = filter.subtreeTaskId, !subtreeId.isEmpty {
+            subtreeTaskId = subtreeId
+            subtreeTask = (try? DatabaseManager.shared.getTask(id: subtreeId)).flatMap { $0 }.map { NCTask(from: $0) }
+        }
     }
 
     private func loadAvailableTags() {
@@ -353,6 +402,9 @@ struct ColumnEditorView: View {
         }
         if !selectedDepths.isEmpty {
             dict["depths"] = Array(selectedDepths).sorted()
+        }
+        if let subtreeTaskId = subtreeTaskId, !subtreeTaskId.isEmpty {
+            dict["subtreeTaskId"] = subtreeTaskId
         }
 
         if dict.isEmpty {

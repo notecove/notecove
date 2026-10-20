@@ -130,4 +130,40 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
         XCTAssertTrue(reloadedLeaf.waitForExistence(timeout: 5), "Depth filter 'leaf' toggle not found after reload")
         XCTAssertEqual(reloadedLeaf.value as? String, "1", "'leaf' depth filter did not persist across save/reload")
     }
+
+    // MARK: - Subtree picker selection (Step 4)
+
+    /// The Subtree section sits below several others, so the button may not be in the
+    /// accessibility hierarchy yet (SwiftUI Forms render lazily).
+    private func scrollTo(_ element: XCUIElement) -> XCUIElement {
+        var swipes = 0
+        while !(element.exists && element.isHittable) && swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        return element
+    }
+
+    func testSubtreePickerSelectionPersists() throws {
+        openCustomColumnEditor()
+
+        let selectButton = scrollTo(app.buttons["subtree-filter-select"])
+        XCTAssertTrue(selectButton.waitForExistence(timeout: 10), "Subtree 'Select Task' button not found")
+        selectButton.tap()
+
+        let taskRow = app.staticTexts["Alpha Test Task 1"].firstMatch
+        XCTAssertTrue(taskRow.waitForExistence(timeout: 10), "Seeded task 'Alpha Test Task 1' not found in subtree picker")
+        taskRow.tap()
+
+        let reselectedButton = scrollTo(app.buttons["subtree-filter-select"])
+        XCTAssertTrue(reselectedButton.waitForExistence(timeout: 10), "Subtree button not found after selection")
+        XCTAssertTrue(reselectedButton.label.contains("Alpha Test Task 1"), "Subtree button does not show selected task. Label: \(reselectedButton.label)")
+
+        saveBoard()
+        reopenColumnEditor()
+
+        let reloadedButton = scrollTo(app.buttons["subtree-filter-select"])
+        XCTAssertTrue(reloadedButton.waitForExistence(timeout: 10), "Subtree button not found after reload")
+        XCTAssertTrue(reloadedButton.label.contains("Alpha Test Task 1"), "Subtree selection did not persist across save/reload. Label: \(reloadedButton.label)")
+    }
 }

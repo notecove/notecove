@@ -272,7 +272,7 @@ enum KanbanFilterMatcher {
     /// field added to desktop later) is "desktop-only", so editing on iOS can't silently drop it.
     static let iosEditableFilterKeys: Set<String> = [
         "stateIds", "typeIds", "priorities", "blockerFilter", "hasBlockers", "isTerminal",
-        "tagIds", "excludeTagIds", "depths",
+        "tagIds", "excludeTagIds", "depths", "subtreeTaskId",
     ]
 
     /// True if the filter JSON has any criterion the iOS editor cannot edit.
