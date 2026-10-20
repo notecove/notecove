@@ -2391,6 +2391,7 @@
 		94F24AA90384F1F3900BE386 /* emoji_u1f4d3.svg in Resources */ = {isa = PBXBuildFile; fileRef = 1A5160F4E5E42F299709FB8D /* emoji_u1f4d3.svg */; };
 		94F4547E7DA4B88C29B4AF8D /* emoji_u1f93e_1f3fe_200d_2640.svg in Resources */ = {isa = PBXBuildFile; fileRef = C6E4FF947F4AE396469E5238 /* emoji_u1f93e_1f3fe_200d_2640.svg */; };
 		94FD168FC6ABB54FE88535EF /* emoji_u1f469_1f3fb_200d_1f9b2.svg in Resources */ = {isa = PBXBuildFile; fileRef = BD99736454891465A993BC71 /* emoji_u1f469_1f3fb_200d_1f9b2.svg */; };
+		9504631FD17938562DF207FE /* ColumnEditorFilterEditingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA222973A18803CDC75F5CA4 /* ColumnEditorFilterEditingUITests.swift */; };
 		9505286AE37943927F6E8AAD /* emoji_u1f468_200d_1f3a4.svg in Resources */ = {isa = PBXBuildFile; fileRef = F3E7DB146BA4F4547B14BB8E /* emoji_u1f468_200d_1f3a4.svg */; };
 		950876F47BF0DC59A7FE7782 /* emoji_u1f314.svg in Resources */ = {isa = PBXBuildFile; fileRef = 864B8A64BF62D813257D19E4 /* emoji_u1f314.svg */; };
 		950D749AD58CC531BF0048FB /* emoji_u1f235.svg in Resources */ = {isa = PBXBuildFile; fileRef = C5585F4BAD3D16C3C5DCC899 /* emoji_u1f235.svg */; };
@@ -7818,6 +7819,7 @@
 		E9FE964ED05F45D80FE3EC69 /* person surfing medium-dark skin tone.svg */ = {isa = PBXFileReference; path = "person surfing medium-dark skin tone.svg"; sourceTree = "<group>"; };
 		EA0ED8788C25ACF952BDE133 /* emoji_u1f46b_1f3fb.svg */ = {isa = PBXFileReference; path = emoji_u1f46b_1f3fb.svg; sourceTree = "<group>"; };
 		EA10CFEEA37807E2945859E9 /* person light skin tone blond hair.svg */ = {isa = PBXFileReference; path = "person light skin tone blond hair.svg"; sourceTree = "<group>"; };
+		EA222973A18803CDC75F5CA4 /* ColumnEditorFilterEditingUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ColumnEditorFilterEditingUITests.swift; sourceTree = "<group>"; };
 		EA3A50C421763482434FEF0A /* emoji_u1f467_1f3ff.svg */ = {isa = PBXFileReference; path = emoji_u1f467_1f3ff.svg; sourceTree = "<group>"; };
 		EA4683534C3498628BC4B68C /* cook dark skin tone.svg */ = {isa = PBXFileReference; path = "cook dark skin tone.svg"; sourceTree = "<group>"; };
 		EA59228865ABA791C93EEA94 /* man medium skin tone curly hair.svg */ = {isa = PBXFileReference; path = "man medium skin tone curly hair.svg"; sourceTree = "<group>"; };
@@ -12160,6 +12162,7 @@
 				80BBBD2A6F721D5F317A09BF /* TaskTrackingUITests.swift */,
 				A5851F875EBCC44732B0ADA4 /* TypePickerUITests.swift */,
 				C229AB031C5FFE9AE75C7D0F /* WidgetDeepLinkUITests.swift */,
+				EA222973A18803CDC75F5CA4 /* ColumnEditorFilterEditingUITests.swift */,
 			);
 			path = NoteCoveUITests;
 			sourceTree = "<group>";
@@ -12574,8 +12577,6 @@
 				C14C3704439B08DE0CC812A3 /* PBXTargetDependency */,
 			);
 			name = NoteCoveTests;
-			packageProductDependencies = (
-			);
 			productName = NoteCoveTests;
 			productReference = AEB5841B19AF45DCB5986817 /* NoteCoveTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -12631,8 +12632,6 @@
 				753AEE06C319B76AC702D2E5 /* PBXTargetDependency */,
 			);
 			name = NoteCoveUITests;
-			packageProductDependencies = (
-			);
 			productName = NoteCoveUITests;
 			productReference = 8A5B02D2F68923922EC149E1 /* NoteCoveUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -16838,6 +16837,7 @@
 				B3FDF21F67258E2757C75503 /* TaskTrackingUITests.swift in Sources */,
 				239436D891C51FF19F725215 /* TypePickerUITests.swift in Sources */,
 				D0A8BEE15A326368E3E5229A /* WidgetDeepLinkUITests.swift in Sources */,
+				9504631FD17938562DF207FE /* ColumnEditorFilterEditingUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

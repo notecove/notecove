@@ -13,6 +13,7 @@ final class KanbanFilterTests: XCTestCase {
         totalBlockerCount: Int = 0,
         id: String = UUID().uuidString,
         parentTaskId: String? = nil,
+        childCount: Int = 0,
         createdAtMs: Int64? = nil,
         modifiedAtMs: Int64? = nil
     ) -> NCTask {
@@ -28,7 +29,7 @@ final class KanbanFilterTests: XCTestCase {
             parentTaskId: parentTaskId,
             slugShort: "TST-1",
             slugFull: "task/TST/1",
-            childCount: 0,
+            childCount: childCount,
             blockerCount: blockerCount,
             totalBlockerCount: totalBlockerCount,
             discoveredFromCount: 0,
@@ -481,15 +482,140 @@ final class KanbanFilterTests: XCTestCase {
         XCTAssertEqual(Set(NCTask.ancestorIds(of: "x", parentById: cyclic)), ["y"])
     }
 
+    // MARK: - Tags and depths (GH #50)
+
+    func testTagIdsANDLogic() {
+        let filter = KanbanColumnFilter(tagIds: ["urgent", "ios"])
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hashtags: ["urgent", "ios", "other"]))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hashtags: ["urgent"]))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hashtags: []))
+    }
+
+    func testExcludeTagIdsNoneLogic() {
+        let filter = KanbanColumnFilter(excludeTagIds: ["blocked"])
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hashtags: ["urgent"]))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hashtags: ["blocked", "urgent"]))
+    }
+
+    func testTagIdsEmptyArrayMatchesAll() {
+        let filter = KanbanColumnFilter(tagIds: [], excludeTagIds: [])
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: task, filter: filter, isTerminal: false, hashtags: []))
+    }
+
+    func testDepthsRootMatches() {
+        let filter = KanbanColumnFilter(depths: ["root"])
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(parentTaskId: nil), filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(parentTaskId: "p"), filter: filter, isTerminal: false))
+    }
+
+    func testDepthsHasParentMatches() {
+        let filter = KanbanColumnFilter(depths: ["has-parent"])
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(parentTaskId: "p"), filter: filter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(parentTaskId: nil), filter: filter, isTerminal: false))
+    }
+
+    func testDepthsLeafAndParentUseChildCount() {
+        let leafFilter = KanbanColumnFilter(depths: ["leaf"])
+        let parentFilter = KanbanColumnFilter(depths: ["parent"])
+        let leafTask = makeTask(childCount: 0)
+        let parentTask = makeTask(childCount: 3)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: leafTask, filter: leafFilter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: parentTask, filter: leafFilter, isTerminal: false))
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(task: parentTask, filter: parentFilter, isTerminal: false))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(task: leafTask, filter: parentFilter, isTerminal: false))
+    }
+
+    func testDepthsHasGrandchildrenMatches() {
+        let filter = KanbanColumnFilter(depths: ["has-grandchildren"])
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hasGrandchildren: true))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hasGrandchildren: false))
+    }
+
+    func testDepthsHasGreatGrandchildrenMatches() {
+        let filter = KanbanColumnFilter(depths: ["has-great-grandchildren"])
+        let task = makeTask()
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hasGreatGrandchildren: true))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, hasGreatGrandchildren: false))
+    }
+
+    func testDepthsORLogicMultipleValues() {
+        let filter = KanbanColumnFilter(depths: ["root", "leaf"])
+        // Root but not leaf (has children) - matches via "root"
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(parentTaskId: nil, childCount: 2), filter: filter, isTerminal: false))
+        // Not root but is leaf - matches via "leaf"
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(parentTaskId: "p", childCount: 0), filter: filter, isTerminal: false))
+        // Neither root nor leaf
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: makeTask(parentTaskId: "p", childCount: 2), filter: filter, isTerminal: false))
+    }
+
+    func testParseFilterReadsTagsAndDepths() {
+        let json = #"{"tagIds":["urgent"],"excludeTagIds":["blocked"],"depths":["root","leaf"]}"#
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertEqual(filter?.tagIds, ["urgent"])
+        XCTAssertEqual(filter?.excludeTagIds, ["blocked"])
+        XCTAssertEqual(filter?.depths, ["root", "leaf"])
+    }
+
+    func testCountMatchingCriteriaCountsTagsExcludeTagsAndDepths() {
+        let filter = KanbanColumnFilter(tagIds: ["urgent"], excludeTagIds: ["blocked"], depths: ["root"])
+        let task = makeTask(parentTaskId: nil)
+        let count = KanbanFilterMatcher.countMatchingCriteria(
+            task: task, filter: filter, isTerminal: false, hashtags: ["urgent"])
+        XCTAssertEqual(count, 3)
+    }
+
+    func testIsFilterEmptyConsidersTagsAndDepths() {
+        let emptyTags = KanbanColumnFilter(tagIds: [], excludeTagIds: [], depths: [])
+        XCTAssertEqual(
+            KanbanFilterMatcher.countMatchingCriteria(task: makeTask(), filter: emptyTags, isTerminal: false), 0)
+    }
+
+    func testBestMatchingColumnUsesTagsAndDepths() {
+        let columns = [
+            KanbanColumnConfig(id: "c1", name: "All", stateId: nil, filter: nil, color: nil, sortOrder: 0),
+            KanbanColumnConfig(id: "c2", name: "Urgent Leaf", stateId: nil, filter: #"{"tagIds":["urgent"],"depths":["leaf"]}"#, color: nil, sortOrder: 1),
+        ]
+        let task = makeTask(childCount: 0)
+        let best = KanbanFilterMatcher.bestMatchingColumn(
+            task: task, columns: columns, states: [], hashtags: ["urgent"])
+        XCTAssertEqual(best?.id, "c2")
+    }
+
     // MARK: - Desktop-only criteria guard (allowlist)
 
     func testEditableKeysAreNotDesktopOnly() {
-        let json = #"{"stateIds":["a"],"typeIds":["b"],"priorities":[1],"blockerFilter":["none"],"hasBlockers":true,"isTerminal":false}"#
+        let json = #"{"stateIds":["a"],"typeIds":["b"],"priorities":[1],"blockerFilter":["none"],"hasBlockers":true,"isTerminal":false,"tagIds":["x"],"excludeTagIds":["y"]}"#
         XCTAssertFalse(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: json))
     }
 
-    func testTagsDepthsSubtreeAndDatesAreDesktopOnly() {
-        for key in ["tagIds", "depths", "subtreeTaskId", "createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore"] {
+    func testDepthsSubtreeAndDatesAreDesktopOnly() {
+        for key in ["depths", "subtreeTaskId", "createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore"] {
             let json = "{\"stateIds\":[\"a\"],\"\(key)\":1}"
             XCTAssertTrue(KanbanFilterMatcher.hasDesktopOnlyCriteria(json: json), key)
         }

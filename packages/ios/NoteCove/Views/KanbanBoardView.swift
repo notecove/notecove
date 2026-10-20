@@ -69,10 +69,25 @@ struct KanbanBoardView: View {
     }
 
     /// Whether any column of the active board sorts by tag (then task tags must be loaded)
-    private var needsTagLookup: Bool {
+    private var needsTagSortLookup: Bool {
         activeBoard?.columns.contains {
             columnSort($0)?.criteria.contains { $0.key == .tag } ?? false
         } ?? false
+    }
+
+    /// Whether any column's filter has a tag criterion (then task tags must be loaded)
+    private var needsTagFilterLookup: Bool {
+        guard let board = activeBoard else { return false }
+        return board.columns.contains { column in
+            guard let filter = column.filter.flatMap({ KanbanFilterMatcher.parseFilter(json: $0) }) else {
+                return false
+            }
+            return !(filter.tagIds ?? []).isEmpty || !(filter.excludeTagIds ?? []).isEmpty
+        }
+    }
+
+    private var needsTagLookup: Bool {
+        needsTagSortLookup || needsTagFilterLookup
     }
 
     /// Order a column's tasks by its sort. A sorted column ignores manual positions.
@@ -123,18 +138,28 @@ struct KanbanBoardView: View {
 
         // Ancestry for subtree column filters comes from the unfiltered task list
         var parentById: [String: String] = [:]
-        for t in tasks { if let p = t.parentTaskId { parentById[t.id] = p } }
+        var childrenByParent: [String: [String]] = [:]
+        for t in tasks {
+            if let p = t.parentTaskId {
+                parentById[t.id] = p
+                childrenByParent[p, default: []].append(t.id)
+            }
+        }
 
         for task in filteredTasks {
             let isTerminal = project.resolveState(stateId: task.stateId)?.isTerminal ?? false
             let ancestorIds = NCTask.ancestorIds(of: task.id, parentById: parentById)
+            let hashtags = tagsByTask[task.id] ?? []
+            let depthFlags = NCTask.descendantDepthFlags(of: task.id, childrenByParent: childrenByParent)
 
             // 1. Check explicit position first, but verify it still matches the column's filter
             if let pos = taskPositions[task.id],
                let column = board.columns.first(where: { $0.id == pos.columnId }) {
                 let filter = column.filter.flatMap { KanbanFilterMatcher.parseFilter(json: $0) }
                 if KanbanFilterMatcher.countMatchingCriteria(
-                    task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds) >= 0 {
+                    task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds,
+                    hashtags: hashtags, hasGrandchildren: depthFlags.hasGrandchildren,
+                    hasGreatGrandchildren: depthFlags.hasGreatGrandchildren) >= 0 {
                     result[column.id]!.append(task)
                     continue
                 }
@@ -145,7 +170,10 @@ struct KanbanBoardView: View {
                 task: task,
                 columns: board.columns,
                 states: project.states,
-                ancestorIds: ancestorIds
+                ancestorIds: ancestorIds,
+                hashtags: hashtags,
+                hasGrandchildren: depthFlags.hasGrandchildren,
+                hasGreatGrandchildren: depthFlags.hasGreatGrandchildren
             ) {
                 result[bestColumn.id]?.append(task)
             }

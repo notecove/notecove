@@ -281,6 +281,19 @@ extension NCTask {
         }
         return result
     }
+
+    /// Whether `taskId` has any grandchildren / great-grandchildren, for the Kanban filter
+    /// "has-grandchildren" / "has-great-grandchildren" depth criteria.
+    /// - Parameter childrenByParent: maps a task ID to its immediate children's IDs.
+    static func descendantDepthFlags(
+        of taskId: String, childrenByParent: [String: [String]]
+    ) -> (hasGrandchildren: Bool, hasGreatGrandchildren: Bool) {
+        let children = childrenByParent[taskId] ?? []
+        let grandchildren = children.flatMap { childrenByParent[$0] ?? [] }
+        let hasGrandchildren = !grandchildren.isEmpty
+        let hasGreatGrandchildren = grandchildren.contains { !(childrenByParent[$0] ?? []).isEmpty }
+        return (hasGrandchildren, hasGreatGrandchildren)
+    }
 }
 
 // MARK: - Database Row Conversion

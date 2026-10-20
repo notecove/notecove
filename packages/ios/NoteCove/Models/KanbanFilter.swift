@@ -8,12 +8,19 @@ struct KanbanColumnFilter {
     var stateIds: [String]?
     /// Tasks must be one of these types (OR)
     var typeIds: [String]?
+    /// Tasks must have ALL of these hashtags (AND logic - each tag must be present)
+    var tagIds: [String]?
+    /// Tasks must have NONE of these hashtags
+    var excludeTagIds: [String]?
     /// Tasks must have one of these priorities (OR)
     var priorities: [TaskPriority]?
     /// Blocker status filter: "none" | "all-completed" | "has-uncompleted" (OR within array)
     var blockerFilter: [String]?
     /// Tasks must be terminal (true) or non-terminal (false)
     var isTerminal: Bool?
+    /// Tasks must match one of these depth filters (OR): "root" | "leaf" | "parent" |
+    /// "has-parent" | "has-grandchildren" | "has-great-grandchildren"
+    var depths: [String]?
     /// Tasks must be this task or one of its descendants
     var subtreeTaskId: String?
     /// Created at or after this time (ms since epoch, inclusive)
@@ -39,11 +46,17 @@ enum KanbanFilterMatcher {
     ///   - filter: The filter to match against (nil = match all)
     ///   - isTerminal: Whether the task's current state is terminal
     ///   - ancestorIds: IDs of the task's ancestors (excluding itself); needed for `subtreeTaskId`
+    ///   - hashtags: Lowercase hashtag names on the task (no "#"); needed for `tagIds`/`excludeTagIds`
+    ///   - hasGrandchildren: Whether any child of the task has children; needed for `depths`
+    ///   - hasGreatGrandchildren: Whether any grandchild of the task has children; needed for `depths`
     static func matchesFilter(
         task: NCTask,
         filter: KanbanColumnFilter?,
         isTerminal: Bool,
-        ancestorIds: [String] = []
+        ancestorIds: [String] = [],
+        hashtags: [String] = [],
+        hasGrandchildren: Bool = false,
+        hasGreatGrandchildren: Bool = false
     ) -> Bool {
         guard let filter = filter else { return true }
 
@@ -64,6 +77,20 @@ enum KanbanFilterMatcher {
                 if !typeIds.contains(kanbanNoTypeSentinel) {
                     return false
                 }
+            }
+        }
+
+        // tagIds: AND within array - task must have every listed hashtag
+        if let tagIds = filter.tagIds, !tagIds.isEmpty {
+            if !tagIds.allSatisfy({ hashtags.contains($0) }) {
+                return false
+            }
+        }
+
+        // excludeTagIds: task must have none of the listed hashtags
+        if let excludeTagIds = filter.excludeTagIds, !excludeTagIds.isEmpty {
+            if excludeTagIds.contains(where: { hashtags.contains($0) }) {
+                return false
             }
         }
 
@@ -92,6 +119,24 @@ enum KanbanFilterMatcher {
             }
         }
 
+        // depths: OR within array
+        if let depths = filter.depths, !depths.isEmpty {
+            let matchesAnyDepth = depths.contains { depth in
+                switch depth {
+                case "root": return task.parentTaskId == nil
+                case "leaf": return task.childCount == 0
+                case "parent": return task.childCount > 0
+                case "has-parent": return task.parentTaskId != nil
+                case "has-grandchildren": return hasGrandchildren
+                case "has-great-grandchildren": return hasGreatGrandchildren
+                default: return false
+                }
+            }
+            if !matchesAnyDepth {
+                return false
+            }
+        }
+
         // subtreeTaskId: the task itself or any descendant
         if let subtreeId = filter.subtreeTaskId, !subtreeId.isEmpty {
             if task.id != subtreeId && !ancestorIds.contains(subtreeId) {
@@ -116,7 +161,10 @@ enum KanbanFilterMatcher {
         task: NCTask,
         filter: KanbanColumnFilter?,
         isTerminal: Bool,
-        ancestorIds: [String] = []
+        ancestorIds: [String] = [],
+        hashtags: [String] = [],
+        hasGrandchildren: Bool = false,
+        hasGreatGrandchildren: Bool = false
     ) -> Int {
         guard let filter = filter else { return 0 }
 
@@ -124,16 +172,22 @@ enum KanbanFilterMatcher {
             return 0
         }
 
-        if !matchesFilter(task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds) {
+        if !matchesFilter(
+            task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds,
+            hashtags: hashtags, hasGrandchildren: hasGrandchildren,
+            hasGreatGrandchildren: hasGreatGrandchildren) {
             return -1
         }
 
         var count = 0
         if let stateIds = filter.stateIds, !stateIds.isEmpty { count += 1 }
         if let typeIds = filter.typeIds, !typeIds.isEmpty { count += 1 }
+        if let tagIds = filter.tagIds, !tagIds.isEmpty { count += 1 }
+        if let excludeTagIds = filter.excludeTagIds, !excludeTagIds.isEmpty { count += 1 }
         if let priorities = filter.priorities, !priorities.isEmpty { count += 1 }
         if let blockerFilter = filter.blockerFilter, !blockerFilter.isEmpty { count += 1 }
         if filter.isTerminal != nil { count += 1 }
+        if let depths = filter.depths, !depths.isEmpty { count += 1 }
         if let subtreeId = filter.subtreeTaskId, !subtreeId.isEmpty { count += 1 }
         for bound in [filter.createdAfter, filter.createdBefore, filter.modifiedAfter, filter.modifiedBefore]
         where bound != nil {
@@ -154,6 +208,9 @@ enum KanbanFilterMatcher {
         var filter = KanbanColumnFilter()
         filter.stateIds = dict["stateIds"] as? [String]
         filter.typeIds = dict["typeIds"] as? [String]
+        filter.tagIds = dict["tagIds"] as? [String]
+        filter.excludeTagIds = dict["excludeTagIds"] as? [String]
+        filter.depths = dict["depths"] as? [String]
 
         if let priorityInts = dict["priorities"] as? [Int] {
             filter.priorities = priorityInts.compactMap { TaskPriority(rawValue: $0) }
@@ -184,7 +241,10 @@ enum KanbanFilterMatcher {
         task: NCTask,
         columns: [KanbanColumnConfig],
         states: [StateConfig],
-        ancestorIds: [String] = []
+        ancestorIds: [String] = [],
+        hashtags: [String] = [],
+        hasGrandchildren: Bool = false,
+        hasGreatGrandchildren: Bool = false
     ) -> KanbanColumnConfig? {
         let isTerminal = states.first(where: { $0.id == task.stateId })?.isTerminal ?? false
         let sortedColumns = columns.sorted(by: { $0.sortOrder < $1.sortOrder })
@@ -195,7 +255,9 @@ enum KanbanFilterMatcher {
         for column in sortedColumns {
             let filter: KanbanColumnFilter? = column.filter.flatMap { parseFilter(json: $0) }
             let score = countMatchingCriteria(
-                task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds)
+                task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds,
+                hashtags: hashtags, hasGrandchildren: hasGrandchildren,
+                hasGreatGrandchildren: hasGreatGrandchildren)
             if score > bestScore {
                 bestScore = score
                 bestColumn = column
@@ -210,6 +272,7 @@ enum KanbanFilterMatcher {
     /// field added to desktop later) is "desktop-only", so editing on iOS can't silently drop it.
     static let iosEditableFilterKeys: Set<String> = [
         "stateIds", "typeIds", "priorities", "blockerFilter", "hasBlockers", "isTerminal",
+        "tagIds", "excludeTagIds",
     ]
 
     /// True if the filter JSON has any criterion the iOS editor cannot edit.
@@ -242,12 +305,16 @@ enum KanbanFilterMatcher {
     private static func isFilterEmpty(_ filter: KanbanColumnFilter) -> Bool {
         let noStates = filter.stateIds == nil || filter.stateIds!.isEmpty
         let noTypes = filter.typeIds == nil || filter.typeIds!.isEmpty
+        let noTagIds = filter.tagIds == nil || filter.tagIds!.isEmpty
+        let noExcludeTagIds = filter.excludeTagIds == nil || filter.excludeTagIds!.isEmpty
         let noPriorities = filter.priorities == nil || filter.priorities!.isEmpty
         let noBlockers = filter.blockerFilter == nil || filter.blockerFilter!.isEmpty
         let noTerminal = filter.isTerminal == nil
+        let noDepths = filter.depths == nil || filter.depths!.isEmpty
         let noSubtree = filter.subtreeTaskId == nil || filter.subtreeTaskId!.isEmpty
         let noDates = filter.createdAfter == nil && filter.createdBefore == nil
             && filter.modifiedAfter == nil && filter.modifiedBefore == nil
-        return noStates && noTypes && noPriorities && noBlockers && noTerminal && noSubtree && noDates
+        return noStates && noTypes && noTagIds && noExcludeTagIds && noPriorities && noBlockers
+            && noTerminal && noDepths && noSubtree && noDates
     }
 }

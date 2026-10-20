@@ -306,6 +306,24 @@ class TestDataSetup {
                 )
                 log("  ✅ Added board to Alpha")
 
+                // A custom-filter board (GH #50) so UITests can reach the filter editor
+                // (tags/depths/subtree/dates) that only shows for non-state-based boards.
+                try await crdtManager.addBoard(
+                    sdId: sdId,
+                    projectId: alphaId,
+                    board: KanbanBoardConfig(
+                        id: "alpha-custom-board",
+                        name: "Custom Board",
+                        boardType: "custom",
+                        columns: [
+                            KanbanColumnConfig(
+                                id: "alpha-custom-col-filtered", name: "Filtered", stateId: nil,
+                                filter: nil, color: nil, sortOrder: 0)
+                        ]
+                    )
+                )
+                log("  ✅ Added custom board to Alpha")
+
                 // Add types unique to Alpha — used by TypePickerUITests to verify isolation
                 try await crdtManager.addProjectType(
                     sdId: sdId,

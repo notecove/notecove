@@ -13,6 +13,9 @@ struct ColumnEditorView: View {
     @State private var selectedPriorities: Set<TaskPriority> = []
     @State private var selectedBlockerFilter: Set<String> = []
     @State private var isTerminalFilter: Bool?
+    @State private var includedTagNames: Set<String> = []
+    @State private var excludedTagNames: Set<String> = []
+    @State private var availableTags: [TagRecord] = []
 
     /// True if this column's filter has criteria iOS can't edit (set on desktop). Editing is
     /// blocked so saving can't silently drop them.
@@ -62,12 +65,17 @@ struct ColumnEditorView: View {
         }
         .navigationTitle("Edit Column")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if !hasDesktopOnlyCriteria { loadFilter() } }
+        .onAppear {
+            if !hasDesktopOnlyCriteria { loadFilter() }
+            loadAvailableTags()
+        }
         .onChange(of: selectedStateIds) { _ in serializeFilter() }
         .onChange(of: selectedTypeIds) { _ in serializeFilter() }
         .onChange(of: selectedPriorities) { _ in serializeFilter() }
         .onChange(of: selectedBlockerFilter) { _ in serializeFilter() }
         .onChange(of: isTerminalFilter) { _ in serializeFilter() }
+        .onChange(of: includedTagNames) { _ in serializeFilter() }
+        .onChange(of: excludedTagNames) { _ in serializeFilter() }
     }
 
     // MARK: - State-Based Column
@@ -200,6 +208,47 @@ struct ColumnEditorView: View {
                 ))
             }
 
+            // Tag filter
+            Section("Tags") {
+                if availableTags.isEmpty {
+                    Text("No tags in this space yet")
+                        .font(.caption)
+                        .foregroundStyle(.ncSecondary)
+                        .accessibilityLabel("No tags available for filtering")
+                }
+                ForEach(availableTags, id: \.id) { (tag: TagRecord) in
+                    HStack {
+                        Text(tag.name)
+                        Spacer()
+                        if includedTagNames.contains(tag.name) {
+                            Image(systemName: "plus.circle.fill")
+                                .foregroundStyle(.green)
+                                .accessibilityHidden(true)
+                        } else if excludedTagNames.contains(tag.name) {
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundStyle(.red)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: "circle")
+                                .foregroundStyle(.ncSecondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        cycleTagState(tagName: tag.name)
+                    }
+                    .accessibilityLabel(tag.name)
+                    .accessibilityValue(includedTagNames.contains(tag.name) ? "Include" : excludedTagNames.contains(tag.name) ? "Exclude" : "Not filtered")
+                    .accessibilityHint("Tap to cycle: not filtered, include, exclude")
+                }
+                if !includedTagNames.isEmpty || !excludedTagNames.isEmpty {
+                    Text("Tap to cycle: neutral → include → exclude")
+                        .font(.caption)
+                        .foregroundStyle(.ncSecondary)
+                }
+            }
+
             // Completion State filter
             Section("Completion State") {
                 Picker("Terminal State", selection: Binding(
@@ -227,6 +276,23 @@ struct ColumnEditorView: View {
         if let priorities = filter.priorities { selectedPriorities = Set(priorities) }
         if let blockerFilter = filter.blockerFilter { selectedBlockerFilter = Set(blockerFilter) }
         isTerminalFilter = filter.isTerminal
+        if let tagIds = filter.tagIds { includedTagNames = Set(tagIds) }
+        if let excludeTagIds = filter.excludeTagIds { excludedTagNames = Set(excludeTagIds) }
+    }
+
+    private func loadAvailableTags() {
+        availableTags = (try? DatabaseManager.shared.fetchAllTags()) ?? []
+    }
+
+    private func cycleTagState(tagName: String) {
+        if includedTagNames.contains(tagName) {
+            includedTagNames.remove(tagName)
+            excludedTagNames.insert(tagName)
+        } else if excludedTagNames.contains(tagName) {
+            excludedTagNames.remove(tagName)
+        } else {
+            includedTagNames.insert(tagName)
+        }
     }
 
     private func serializeFilter() {
@@ -248,6 +314,12 @@ struct ColumnEditorView: View {
         }
         if let isTerminal = isTerminalFilter {
             dict["isTerminal"] = isTerminal
+        }
+        if !includedTagNames.isEmpty {
+            dict["tagIds"] = Array(includedTagNames).sorted()
+        }
+        if !excludedTagNames.isEmpty {
+            dict["excludeTagIds"] = Array(excludedTagNames).sorted()
         }
 
         if dict.isEmpty {
