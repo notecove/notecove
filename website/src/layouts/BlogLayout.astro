@@ -39,6 +39,13 @@ const formattedDate = new Date(date).toLocaleDateString('en-US', {
         <span>&middot;</span>
         <span>{readingTime} min read</span>
       </div>
+      {image && (
+        <img
+          src={image}
+          alt={title}
+          class="mt-8 w-full rounded-xl"
+        />
+      )}
     </header>
 
     <div class="prose prose-lg prose-navy max-w-none
