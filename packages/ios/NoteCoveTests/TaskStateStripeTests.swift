@@ -81,4 +81,113 @@ final class TaskStateStripeTests: XCTestCase {
             TaskDetailView.stateToApply(current: "waiting", stored: "todo", lastStored: "waiting", isUpdating: false),
             "todo")
     }
+
+    // MARK: - GH #55: priority refresh from outside the screen
+
+    func testRemotePriorityChangeIsApplied() {
+        guard let result = TaskDetailView.priorityToApply(
+            current: .low, stored: .high, lastStored: .low, isUpdating: false) else {
+            return XCTFail("expected a value to apply")
+        }
+        XCTAssertEqual(result, .high)
+    }
+
+    func testUnchangedPriorityIsNotReapplied() {
+        XCTAssertNil(TaskDetailView.priorityToApply(current: .medium, stored: .medium, lastStored: .medium, isUpdating: false))
+    }
+
+    func testPriorityClearedRemotelyIsApplied() {
+        // nil is a legitimate stored value (no priority set), distinct from "no change".
+        guard let result = TaskDetailView.priorityToApply(
+            current: .medium, stored: nil, lastStored: .medium, isUpdating: false) else {
+            return XCTFail("expected a value to apply (clearing to nil)")
+        }
+        XCTAssertNil(result)
+    }
+
+    func testPriorityIsIgnoredWhileLocalWriteIsInFlight() {
+        XCTAssertNil(TaskDetailView.priorityToApply(current: .high, stored: .medium, lastStored: .medium, isUpdating: true))
+    }
+
+    func testStalePriorityReadAfterLocalWriteDoesNotRevertPicker() {
+        XCTAssertNil(TaskDetailView.priorityToApply(current: .high, stored: .medium, lastStored: .medium, isUpdating: false))
+    }
+
+    func testRemotePriorityChangeBackToEarlierValueIsApplied() {
+        guard let result = TaskDetailView.priorityToApply(
+            current: .high, stored: .medium, lastStored: .high, isUpdating: false) else {
+            return XCTFail("expected a value to apply")
+        }
+        XCTAssertEqual(result, .medium)
+    }
+
+    // MARK: - GH #55: typeIds refresh from outside the screen
+
+    func testRemoteTypeIdsChangeIsApplied() {
+        XCTAssertEqual(
+            TaskDetailView.typeIdsToApply(current: ["a"], stored: ["b"], lastStored: ["a"], isUpdating: false), ["b"])
+    }
+
+    func testUnchangedTypeIdsIsNotReapplied() {
+        XCTAssertNil(TaskDetailView.typeIdsToApply(current: ["a"], stored: ["a"], lastStored: ["a"], isUpdating: false))
+    }
+
+    func testTypeIdsOrderDifferenceIsNotReapplied() {
+        // Same members, different order: storage/CRDT order isn't guaranteed to match the UI's.
+        XCTAssertNil(
+            TaskDetailView.typeIdsToApply(current: ["a", "b"], stored: ["b", "a"], lastStored: ["a", "b"], isUpdating: false))
+    }
+
+    func testTypeIdsIsIgnoredWhileLocalWriteIsInFlight() {
+        XCTAssertNil(TaskDetailView.typeIdsToApply(current: ["b"], stored: ["a"], lastStored: ["a"], isUpdating: true))
+    }
+
+    func testStaleTypeIdsReadAfterLocalWriteDoesNotRevertPicker() {
+        XCTAssertNil(TaskDetailView.typeIdsToApply(current: ["b"], stored: ["a"], lastStored: ["a"], isUpdating: false))
+    }
+
+    func testRemoteTypeIdsClearedIsApplied() {
+        XCTAssertEqual(TaskDetailView.typeIdsToApply(current: ["a"], stored: [], lastStored: ["a"], isUpdating: false), [])
+    }
+
+    // MARK: - GH #55: title refresh from outside the screen
+
+    func testRemoteTitleChangeIsApplied() {
+        XCTAssertEqual(
+            TaskDetailView.titleToApply(current: "Old", stored: "New", lastStored: "Old", isUpdating: false, isEditing: false),
+            "New")
+    }
+
+    func testUnchangedTitleIsNotReapplied() {
+        XCTAssertNil(
+            TaskDetailView.titleToApply(current: "Same", stored: "Same", lastStored: "Same", isUpdating: false, isEditing: false))
+    }
+
+    func testMissingStoredTitleIsIgnored() {
+        XCTAssertNil(
+            TaskDetailView.titleToApply(current: "Old", stored: nil, lastStored: "Old", isUpdating: false, isEditing: false))
+    }
+
+    func testTitleIsIgnoredWhileLocalWriteIsInFlight() {
+        XCTAssertNil(
+            TaskDetailView.titleToApply(current: "New", stored: "Old", lastStored: "Old", isUpdating: true, isEditing: false))
+    }
+
+    func testStaleTitleReadAfterLocalWriteDoesNotRevertField() {
+        XCTAssertNil(
+            TaskDetailView.titleToApply(current: "New", stored: "Old", lastStored: "Old", isUpdating: false, isEditing: false))
+    }
+
+    func testRemoteTitleChangeBackToEarlierValueIsApplied() {
+        XCTAssertEqual(
+            TaskDetailView.titleToApply(current: "B", stored: "A", lastStored: "B", isUpdating: false, isEditing: false),
+            "A")
+    }
+
+    func testTitleIsIgnoredWhileUserIsEditing() {
+        // Mid-edit: even a genuinely new remote value must not clobber what's on screen.
+        XCTAssertNil(
+            TaskDetailView.titleToApply(
+                current: "User is typing", stored: "Remote value", lastStored: "Old", isUpdating: false, isEditing: true))
+    }
 }

@@ -28,6 +28,10 @@ out/
 # Logs
 logs/
 *.log
+# Encrypted-SD test fixtures legitimately contain files named logs/ and *.log; un-ignore them.
+!packages/ios/fixtures/encrypted-sd/**/logs/
+!packages/ios/fixtures/encrypted-sd/**/logs/**
+!packages/ios/fixtures/encrypted-sd/**/*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

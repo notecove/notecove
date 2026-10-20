@@ -23,6 +23,8 @@ final class GatewayBypassGuardTests: XCTestCase {
         "App/TestDataSetup.swift": "simulator/UI-test seeding of plaintext test SDs",
         "Crypto/EncryptedSDSetup.swift": "writes only the plaintext bootstrap files (SD_ID, SD_VERSION) of a new SD and removes only directories it just created",
         "Views/ProjectListView.swift": "debug log in /tmp",
+        "Views/CommentSuggestions.swift": "reads bundled emoji data, not SD content",
+        "Views/CommentComposerView.swift": "reads the bundled comment-composer HTML/JS resources, not SD content",
     ]
 
     private static let forbidden: [(name: String, pattern: String)] = [

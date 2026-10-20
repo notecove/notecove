@@ -71,13 +71,30 @@ export function TaskDetailHeader({
   const [isDeleting, setIsDeleting] = useState(false);
   const [localTitle, setLocalTitle] = useState(task.title);
   const [isTitleEditing, setIsTitleEditing] = useState(false);
+  const isTitleEditingRef = useRef(false);
   const titleUpdateTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const previousTaskIdRef = useRef(task.id);
   const slug = task.slug;
 
-  // Update local title when task title changes externally
+  // Update local title when task title changes externally, but not while the user
+  // is mid-edit (a remote change landing then would clobber what they're typing).
+  // If the panel is pointed at a different task entirely, the in-progress edit
+  // belongs to the old task and must be discarded, not committed onto the new one.
   useEffect(() => {
+    if (task.id !== previousTaskIdRef.current) {
+      previousTaskIdRef.current = task.id;
+      if (titleUpdateTimerRef.current) {
+        clearTimeout(titleUpdateTimerRef.current);
+        titleUpdateTimerRef.current = null;
+      }
+      isTitleEditingRef.current = false;
+      setIsTitleEditing(false);
+      setLocalTitle(task.title);
+      return;
+    }
+    if (isTitleEditingRef.current) return;
     setLocalTitle(task.title);
-  }, [task.title]);
+  }, [task.id, task.title]);
 
   const handleTitleChange = (newTitle: string) => {
     setLocalTitle(newTitle);
@@ -93,6 +110,7 @@ export function TaskDetailHeader({
   };
 
   const handleTitleBlur = () => {
+    isTitleEditingRef.current = false;
     setIsTitleEditing(false);
     // Immediate update on blur
     if (titleUpdateTimerRef.current) {
@@ -105,6 +123,7 @@ export function TaskDetailHeader({
   };
 
   const handleTitleDisplayClick = useCallback(() => {
+    isTitleEditingRef.current = true;
     setIsTitleEditing(true);
   }, []);
 

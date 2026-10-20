@@ -310,6 +310,52 @@ describe('TaskDetailHeader', () => {
     });
   });
 
+  describe('mid-edit clobber race', () => {
+    it('keeps the in-progress edit when the task title changes externally while editing', () => {
+      const { rerender } = render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+
+      // Enter edit mode and type something that hasn't been saved yet.
+      fireEvent.click(screen.getByText('Test Task'));
+      const input = screen.getByRole('textbox', { name: /task title/i });
+      simulateTyping(input, 'User is typing a new title');
+
+      // Simulate a remote change landing (e.g. sync from another device) without blurring.
+      rerender(
+        <TaskDetailHeader
+          task={{ ...mockTask, title: 'Remotely changed title' }}
+          project={mockProject}
+        />
+      );
+
+      expect(input.textContent).toBe('User is typing a new title');
+      expect(input.textContent).not.toContain('Remotely changed title');
+    });
+
+    it('discards the in-progress edit instead of leaking it onto a different task when the selected task changes', () => {
+      const onTitleUpdate = jest.fn();
+      const { rerender } = render(
+        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+      );
+
+      // Enter edit mode and type something that hasn't been saved yet.
+      fireEvent.click(screen.getByText('Test Task'));
+      const input = screen.getByRole('textbox', { name: /task title/i });
+      simulateTyping(input, 'User is typing a new title');
+
+      // The panel gets pointed at a different task entirely, without the title field
+      // ever blurring (e.g. a programmatic selection change, not a click on a sibling).
+      const otherTask: TaskCache = { ...mockTask, id: 'other-task-id', title: 'A different task' };
+      rerender(
+        <TaskDetailHeader task={otherTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+      );
+
+      // The stale draft must never be committed onto the newly selected task.
+      expect(onTitleUpdate).not.toHaveBeenCalled();
+      expect(screen.queryByText('User is typing a new title')).not.toBeInTheDocument();
+      expect(screen.getByText('A different task')).toBeInTheDocument();
+    });
+  });
+
   describe('state colour stripe', () => {
     const stripe = () => screen.getByTestId('task-detail-header');
 

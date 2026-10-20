@@ -43,10 +43,18 @@ struct TaskDetailView: View {
     /// cache read right after a local write (which must not revert the picker).
     @State private var lastStoredStateId: String
     @State private var editablePriority: TaskPriority?
+    /// Last priority a picker change we made ourselves settled on; see `syncedStateId` for why this exists.
+    @State private var syncedPriority: TaskPriority?
+    /// Last priority read back from storage; see `lastStoredStateId` for why this exists.
+    @State private var lastStoredPriority: TaskPriority?
     @State private var editableTypeIds: [String]
+    /// Last typeIds read back from storage; see `lastStoredStateId` for why this exists.
+    @State private var lastStoredTypeIds: [String]
     @State private var showingTypePicker = false
     @State private var errorMessage: String?
     @State private var isUpdating = false
+    /// Last title read back from storage; see `lastStoredStateId` for why this exists.
+    @State private var lastStoredTitle: String
 
     // Move to project
     @State private var showingMoveToProject = false
@@ -97,7 +105,11 @@ struct TaskDetailView: View {
         _syncedStateId = State(initialValue: task.stateId)
         _lastStoredStateId = State(initialValue: task.stateId)
         _editablePriority = State(initialValue: task.priority)
+        _syncedPriority = State(initialValue: task.priority)
+        _lastStoredPriority = State(initialValue: task.priority)
         _editableTypeIds = State(initialValue: task.typeIds)
+        _lastStoredTypeIds = State(initialValue: task.typeIds)
+        _lastStoredTitle = State(initialValue: task.title)
     }
 
     var state: StateConfig? {
@@ -221,6 +233,9 @@ struct TaskDetailView: View {
             loadTaskDetails()
             #if DEBUG
             simulateRemoteStateChangeIfRequested()
+            simulateRemoteTitleChangeIfRequested()
+            simulateRemotePriorityChangeIfRequested()
+            simulateRemoteTypeIdsChangeIfRequested()
             #endif
         }
         .onDisappear {
@@ -248,7 +263,7 @@ struct TaskDetailView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .tasksDidChange)) { _ in
             checkIfTaskDeleted()
-            refreshStateFromStorage()
+            refreshEditableFieldsFromStorage()
         }
         .alert("Task Deleted", isPresented: $showDeletedAlert) {
             Button("OK") { dismiss() }
@@ -318,10 +333,12 @@ struct TaskDetailView: View {
                     font: .title2,
                     fontWeight: .semibold
                 )
+                .accessibilityIdentifier("TaskTitleField")
             } else {
                 Text(EmojiRenderer.render(editableTitle.isEmpty ? "Untitled Task" : editableTitle))
                     .font(.title2)
                     .fontWeight(.semibold)
+                    .accessibilityIdentifier("TaskTitleDisplay")
             }
         }
         .padding(.leading, 12)
@@ -403,7 +420,7 @@ struct TaskDetailView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .onChange(of: editablePriority) { oldValue, newValue in
-                    if oldValue != newValue, let priority = newValue {
+                    if oldValue != newValue, newValue != syncedPriority, let priority = newValue {
                         updateTaskPriority(priority.rawValue)
                     }
                 }
@@ -825,6 +842,37 @@ struct TaskDetailView: View {
         return stored
     }
 
+    /// Priority to show after storage changed under us, or nil to keep the current one.
+    /// The outer optional is "no change"; the inner optional is the value to apply, which may
+    /// itself be nil — storage clearing the priority remotely is a legitimate change to apply,
+    /// distinct from "nothing changed".
+    static func priorityToApply(
+        current: TaskPriority?, stored: TaskPriority?, lastStored: TaskPriority?, isUpdating: Bool
+    ) -> TaskPriority?? {
+        guard !isUpdating, stored != current, stored != lastStored else { return nil }
+        return stored
+    }
+
+    /// TypeIds to show after storage changed under us, or nil to keep the current ones.
+    /// Compared as sets: storage/CRDT order isn't guaranteed to match the UI's.
+    static func typeIdsToApply(
+        current: [String], stored: [String], lastStored: [String], isUpdating: Bool
+    ) -> [String]? {
+        guard !isUpdating, Set(stored) != Set(current), Set(stored) != Set(lastStored) else { return nil }
+        return stored
+    }
+
+    /// Title to show after storage changed under us, or nil to keep the current one.
+    /// Also ignored while the user is actively editing, so a remote change can't clobber a keystroke.
+    static func titleToApply(
+        current: String, stored: String?, lastStored: String, isUpdating: Bool, isEditing: Bool
+    ) -> String? {
+        guard !isUpdating, !isEditing, let stored, !stored.isEmpty, stored != current, stored != lastStored else {
+            return nil
+        }
+        return stored
+    }
+
     #if DEBUG
     /// UI-test hook: UI tests run in another process and cannot change storage under an open screen,
     /// so this flag does what a sync / agent write does: updates the task's state in the DB, then posts
@@ -842,23 +890,86 @@ struct TaskDetailView: View {
             NotificationCenter.default.post(name: .tasksDidChange, object: nil)
         }
     }
+
+    /// UI-test hook: see `simulateRemoteStateChangeIfRequested`.
+    private func simulateRemoteTitleChangeIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("--test-simulate-remote-title-change") else { return }
+        let taskId = task.id
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            try? dbManager.updateTaskTitle(id: taskId, title: "Remotely changed title")
+            NotificationCenter.default.post(name: .tasksDidChange, object: nil)
+        }
+    }
+
+    /// UI-test hook: see `simulateRemoteStateChangeIfRequested`.
+    private func simulateRemotePriorityChangeIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("--test-simulate-remote-priority-change") else { return }
+        let taskId = task.id
+        let currentPriority = editablePriority
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            let target = TaskPriority.allCases.first { $0 != currentPriority } ?? .medium
+            try? dbManager.updateTaskPriority(id: taskId, priority: target.rawValue)
+            NotificationCenter.default.post(name: .tasksDidChange, object: nil)
+        }
+    }
+
+    /// UI-test hook: see `simulateRemoteStateChangeIfRequested`.
+    private func simulateRemoteTypeIdsChangeIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("--test-simulate-remote-typeids-change") else { return }
+        let taskId = task.id
+        let currentTypeIds = Set(editableTypeIds)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            guard let target = project.types.first(where: { !currentTypeIds.contains($0.id) }) else { return }
+            try? dbManager.updateTaskTypes(id: taskId, typeIds: [target.id])
+            NotificationCenter.default.post(name: .tasksDidChange, object: nil)
+        }
+    }
     #endif
 
-    /// Pick up a state change made outside this screen so the picker and stripe stay current.
-    private func refreshStateFromStorage() {
+    /// Pick up a state/title/priority/typeIds change made outside this screen (an agent, the CLI,
+    /// or sync from another device) so the open screen stays current.
+    private func refreshEditableFieldsFromStorage() {
         guard dbManager.isInitialized else { return }
         do {
-            let stored = try dbManager.getTask(id: task.id)?.stateId
+            guard let record = try dbManager.getTask(id: task.id) else { return }
+            let stored = NCTask(from: record)
+
             let newState = Self.stateToApply(
-                current: editableStateId, stored: stored, lastStored: lastStoredStateId, isUpdating: isUpdating)
+                current: editableStateId, stored: stored.stateId, lastStored: lastStoredStateId, isUpdating: isUpdating)
             // Record what storage holds, but not mid-write: a remote change landing then must still be seen.
-            if !isUpdating, let stored { lastStoredStateId = stored }
+            if !isUpdating { lastStoredStateId = stored.stateId }
             if let newState {
                 syncedStateId = newState
                 editableStateId = newState
             }
+
+            let newPriority = Self.priorityToApply(
+                current: editablePriority, stored: stored.priority, lastStored: lastStoredPriority, isUpdating: isUpdating)
+            if !isUpdating { lastStoredPriority = stored.priority }
+            if let newPriority {
+                syncedPriority = newPriority
+                editablePriority = newPriority
+            }
+
+            let newTypeIds = Self.typeIdsToApply(
+                current: editableTypeIds, stored: stored.typeIds, lastStored: lastStoredTypeIds, isUpdating: isUpdating)
+            if !isUpdating { lastStoredTypeIds = stored.typeIds }
+            if let newTypeIds {
+                editableTypeIds = newTypeIds
+            }
+
+            let newTitle = Self.titleToApply(
+                current: editableTitle, stored: stored.title, lastStored: lastStoredTitle, isUpdating: isUpdating,
+                isEditing: isEditing)
+            if !isUpdating { lastStoredTitle = stored.title }
+            if let newTitle {
+                editableTitle = newTitle
+            }
         } catch {
-            print("[TaskDetailView] Error refreshing task state: \(error)")
+            print("[TaskDetailView] Error refreshing task fields: \(error)")
         }
     }
 
@@ -1111,14 +1222,17 @@ struct TaskDetailView: View {
         // (emoji chars) while task.title may still contain shortcodes from desktop sync.
         guard newTitle != EmojiRenderer.render(task.title) else { return }
 
+        isUpdating = true
         Task { @MainActor in
             do {
                 try await TaskDataBridge.shared.updateTaskTitle(taskId: task.id, sdId: task.sdId, title: newTitle)
                 NSLog("[TaskDetailView] Updated title to: \(newTitle)")
                 notifyAndSync()
+                isUpdating = false
             } catch {
                 NSLog("[TaskDetailView] Error updating title: \(error)")
                 errorMessage = "Failed to update title"
+                isUpdating = false
             }
         }
     }
@@ -1273,6 +1387,7 @@ struct TaskDetailView: View {
 
                 try await bridge.updateTaskPriority(taskId: task.id, sdId: task.sdId, priority: priority)
                 NSLog("[TaskDetailView] Updated task priority to: \(priority)")
+                syncedPriority = TaskPriority(rawValue: priority)
 
                 // Trigger database refresh and sync
                 notifyAndSync()
