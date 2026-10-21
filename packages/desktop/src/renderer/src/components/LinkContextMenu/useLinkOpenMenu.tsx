@@ -29,6 +29,8 @@ interface OpenState {
 export function useLinkOpenMenu({ onOpen, openOnActivate = false, canOpen }: Options = {}): {
   onContextMenu: (e: React.MouseEvent, target: LinkTarget) => void;
   onKeyDown: (e: React.KeyboardEvent, target: LinkTarget) => void;
+  /** Left click: navigate directly, same as choosing "Open" from the menu. */
+  onClick: (e: React.MouseEvent, target: LinkTarget) => void;
   menu: React.ReactNode;
 } {
   const [state, setState] = useState<OpenState | null>(null);
@@ -38,6 +40,16 @@ export function useLinkOpenMenu({ onOpen, openOnActivate = false, canOpen }: Opt
     e.stopPropagation();
     setState({ target, position: { top: e.clientY, left: e.clientX } });
   }, []);
+
+  const onClick = useCallback(
+    (e: React.MouseEvent, target: LinkTarget) => {
+      if (!onOpen || (canOpen && !canOpen(target))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onOpen(target);
+    },
+    [onOpen, canOpen]
+  );
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent, target: LinkTarget) => {
@@ -66,5 +78,5 @@ export function useLinkOpenMenu({ onOpen, openOnActivate = false, canOpen }: Opt
       />
     );
 
-  return { onContextMenu, onKeyDown, menu };
+  return { onContextMenu, onKeyDown, onClick, menu };
 }

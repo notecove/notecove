@@ -330,3 +330,34 @@ describe('CommentContent link context menu (GH #43)', () => {
     expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 });
+
+describe('CommentContent link click navigation (GH #67)', () => {
+  it('navigates to the note on a single click, with the heading', () => {
+    const onOpenNote = jest.fn();
+    render(
+      <CommentContent
+        content="[[abcdefghijklmnopqrstuvwxyz#h_abcd1234|My Note#Section]]"
+        onOpenNote={onOpenNote}
+      />
+    );
+    fireEvent.click(screen.getByText('My Note#Section'));
+    expect(onOpenNote).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz', 'h_abcd1234');
+  });
+
+  it('navigates to the task on a single click', () => {
+    const onOpenTask = jest.fn();
+    render(
+      <CommentContent content="[[T:abcdefghijklmnopqrstuvwxyz|Fix it]]" onOpenTask={onOpenTask} />
+    );
+    fireEvent.click(screen.getByText('Fix it'));
+    expect(onOpenTask).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz');
+  });
+
+  it('does nothing on click when no open handler is given', () => {
+    render(<CommentContent content="[[abcdefghijklmnopqrstuvwxyz|My Note]]" />);
+    expect(() => {
+      fireEvent.click(screen.getByText('My Note'));
+    }).not.toThrow();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});

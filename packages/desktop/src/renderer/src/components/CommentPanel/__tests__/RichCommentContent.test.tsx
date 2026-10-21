@@ -236,6 +236,19 @@ describe('RichCommentContent', () => {
       expect(screen.getByRole('button', { name: 'Note link: My Note' })).toBeInTheDocument();
     });
 
+    it('navigates to the note on a single click (GH #67)', () => {
+      const onOpenNote = jest.fn();
+      renderRich(
+        <RichCommentContent
+          content=""
+          contentJson={doc(p(t('see [[abc123|My Note]]')))}
+          onOpenNote={onOpenNote}
+        />
+      );
+      fireEvent.click(screen.getByText('My Note'));
+      expect(onOpenNote).toHaveBeenCalledWith('abc123', undefined);
+    });
+
     it('does not interpret raw HTML in text as markup', () => {
       const { container } = renderRich(
         <RichCommentContent content="" contentJson={doc(p(t('<img src=x onerror=alert(1)>')))} />

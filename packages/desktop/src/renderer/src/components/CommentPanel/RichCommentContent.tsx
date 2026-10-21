@@ -325,7 +325,7 @@ export const RichCommentContent: React.FC<RichCommentContentProps> = ({
   onOpenTask,
   variant = 'body2',
 }) => {
-  const { onContextMenu, onKeyDown, menu } = useLinkOpenMenu({
+  const { onContextMenu, onKeyDown, onClick, menu } = useLinkOpenMenu({
     openOnActivate: true,
     canOpen: (target) => (target.kind === 'task' ? !!onOpenTask : !!onOpenNote),
     onOpen: (target) => {
@@ -352,7 +352,7 @@ export const RichCommentContent: React.FC<RichCommentContentProps> = ({
       component="div"
       sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, overflowWrap: 'anywhere' }}
     >
-      {renderChildren(doc, { onContextMenu, onKeyDown }, 'n')}
+      {renderChildren(doc, { onContextMenu, onKeyDown, onClick }, 'n')}
       {menu}
     </Typography>
   );

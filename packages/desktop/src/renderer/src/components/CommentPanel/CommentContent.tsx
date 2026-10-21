@@ -61,10 +61,14 @@ function extractLinkTitle(raw: string): string {
   return raw.slice(pipeIdx + 1, raw.length - 2); // strip trailing ]]
 }
 
-/** Props that make a chip open the link menu (right-click, ContextMenu key, Enter/Space). */
+/**
+ * Props that make a chip clickable and open the link menu (right-click,
+ * ContextMenu key, Enter/Space).
+ */
 export interface ChipMenuHandlers {
   onContextMenu: (e: React.MouseEvent, target: LinkTarget) => void;
   onKeyDown: (e: React.KeyboardEvent, target: LinkTarget) => void;
+  onClick: (e: React.MouseEvent, target: LinkTarget) => void;
 }
 
 function chipMenuProps(handlers: ChipMenuHandlers, target: LinkTarget, title: string) {
@@ -73,6 +77,9 @@ function chipMenuProps(handlers: ChipMenuHandlers, target: LinkTarget, title: st
     tabIndex: 0,
     'aria-haspopup': 'menu' as const,
     'aria-label': `${target.kind === 'task' ? 'Task' : 'Note'} link: ${title}`,
+    onClick: (e: React.MouseEvent) => {
+      handlers.onClick(e, target);
+    },
     onContextMenu: (e: React.MouseEvent) => {
       handlers.onContextMenu(e, target);
     },
@@ -126,7 +133,7 @@ export function parseCommentContent(content: string, menu: ChipMenuHandlers): Re
             fontWeight: 500,
             bgcolor: 'action.hover',
             mx: 0.25,
-            cursor: 'default',
+            cursor: 'pointer',
             whiteSpace: 'nowrap',
           }}
         >
@@ -153,7 +160,7 @@ export function parseCommentContent(content: string, menu: ChipMenuHandlers): Re
             borderBottom: '1px dotted',
             borderColor: 'secondary.main',
             mx: 0.125,
-            cursor: 'default',
+            cursor: 'pointer',
           }}
         >
           {title}
@@ -280,7 +287,7 @@ export const CommentContent: React.FC<CommentContentProps> = ({
   onOpenTask,
   variant = 'body2',
 }) => {
-  const { onContextMenu, onKeyDown, menu } = useLinkOpenMenu({
+  const { onContextMenu, onKeyDown, onClick, menu } = useLinkOpenMenu({
     openOnActivate: true,
     // Open is only offered for a kind the parent can navigate to
     canOpen: (target) => (target.kind === 'task' ? !!onOpenTask : !!onOpenNote),
@@ -289,7 +296,7 @@ export const CommentContent: React.FC<CommentContentProps> = ({
       else onOpenNote?.(target.id, target.headingId);
     },
   });
-  const parts = parseCommentContent(content, { onContextMenu, onKeyDown });
+  const parts = parseCommentContent(content, { onContextMenu, onKeyDown, onClick });
 
   if (parts.length === 1 && typeof parts[0] === 'string') {
     return (
