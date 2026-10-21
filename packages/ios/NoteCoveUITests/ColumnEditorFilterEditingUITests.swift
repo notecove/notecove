@@ -27,17 +27,20 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
         XCTAssertTrue(app.navigationBars["Edit Column"].waitForExistence(timeout: 15), "Column editor did not open. NavBars: \(app.navigationBars.allElementsBoundByIndex.map { $0.identifier })")
     }
 
-    /// The Tags section sits below several other sections in the column editor's Form, so the row
-    /// may not exist in the accessibility hierarchy yet (SwiftUI Forms render lazily).
-    @discardableResult
-    private func tagRow(named name: String) -> XCUIElement {
-        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+    /// Several sections in the column editor's Form sit below others, so an element may not be
+    /// in the accessibility hierarchy yet (SwiftUI Forms render lazily). Swipe up until it is.
+    private func scrollTo(_ element: XCUIElement) -> XCUIElement {
         var swipes = 0
-        while !row.waitForExistence(timeout: 2) && swipes < 8 {
+        while !(element.exists && element.isHittable) && swipes < 8 {
             app.swipeUp()
             swipes += 1
         }
-        return row
+        return element
+    }
+
+    @discardableResult
+    private func tagRow(named name: String) -> XCUIElement {
+        scrollTo(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)
     }
 
     private func saveBoard() {
@@ -96,16 +99,8 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
         XCTAssertEqual(toggle.value as? String, "1", "switch did not turn on", file: file, line: line)
     }
 
-    /// The Depth Filter section sits below several others, so switches may not be in the
-    /// accessibility hierarchy yet (SwiftUI Forms render lazily).
     private func depthToggle(_ identifier: String) -> XCUIElement {
-        let toggle = app.switches[identifier]
-        var swipes = 0
-        while !(toggle.exists && toggle.isHittable) && swipes < 8 {
-            app.swipeUp()
-            swipes += 1
-        }
-        return toggle
+        scrollTo(app.switches[identifier])
     }
 
     func testDepthFilterTogglesPersist() throws {
@@ -132,17 +127,6 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
     }
 
     // MARK: - Subtree picker selection (Step 4)
-
-    /// The Subtree section sits below several others, so the button may not be in the
-    /// accessibility hierarchy yet (SwiftUI Forms render lazily).
-    private func scrollTo(_ element: XCUIElement) -> XCUIElement {
-        var swipes = 0
-        while !(element.exists && element.isHittable) && swipes < 8 {
-            app.swipeUp()
-            swipes += 1
-        }
-        return element
-    }
 
     func testSubtreePickerSelectionPersists() throws {
         openCustomColumnEditor()
@@ -206,16 +190,9 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
 
     // MARK: - End-to-end full-filter round-trip (Step 7)
 
-    /// Lazy-scroll finder for a switch located by a predicate, mirroring `depthToggle` for
-    /// sections (state/type/priority/blocker) that have no fixed `accessibilityIdentifier`.
+    /// For sections (state/type/priority/blocker) that have no fixed `accessibilityIdentifier`.
     private func switchElement(matching predicate: NSPredicate) -> XCUIElement {
-        let toggle = app.switches.matching(predicate).firstMatch
-        var swipes = 0
-        while !(toggle.exists && toggle.isHittable) && swipes < 8 {
-            app.swipeUp()
-            swipes += 1
-        }
-        return toggle
+        scrollTo(app.switches.matching(predicate).firstMatch)
     }
 
     /// Loads a filter with every criterion populated at once (states, types, priorities,
@@ -313,5 +290,57 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
 
         let reloadedTerminalPicker = scrollTo(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Terminal State")).firstMatch)
         XCTAssertTrue(reloadedTerminalPicker.label.contains("Terminal"), "Completion State selection did not persist across save/reload. Label: \(reloadedTerminalPicker.label)")
+    }
+
+    // MARK: - Filter actually changes kanban column membership (code review finding #3)
+
+    /// `KanbanColumnView` combines its header into one accessibility element labelled
+    /// "{name} column, {N} tasks" (see `KanbanColumnView.swift`) — reading it is the only way to
+    /// observe actual column membership from a UI test, as opposed to the column editor's own
+    /// (separately verified) form state.
+    private func filteredColumnLabel() -> XCUIElement {
+        scrollTo(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Filtered column,'")).firstMatch)
+    }
+
+    /// The persistence tests above only check that the column editor's own form state round-trips.
+    /// This confirms a saved filter changes which tasks the *board* actually shows in the column —
+    /// the actual point of the feature, and the gap code review finding #3 identified. None of the
+    /// 15 "Alpha Test Task" fixture tasks carry the "alpha-tag" hashtag, so requiring it (Include)
+    /// must drop them all, and excluding it (Exclude) must bring them all back.
+    func testTagFilterChangesColumnMembership() throws {
+        openCustomColumnEditor()
+
+        // No filter yet: every fixture task falls into the one "Filtered" column.
+        saveBoard()
+        let unfiltered = filteredColumnLabel()
+        XCTAssertTrue(unfiltered.waitForExistence(timeout: 10), "Filtered column header not found")
+        XCTAssertTrue(unfiltered.label.contains("15 task"), "Expected all 15 fixture tasks with no filter set. Label: \(unfiltered.label)")
+
+        // Require "alpha-tag" (Include): none of the fixture tasks carry it, so they must all
+        // drop out of the column.
+        reopenColumnEditor()
+        let tagRowInclude = tagRow(named: "alpha-tag")
+        XCTAssertTrue(tagRowInclude.waitForExistence(timeout: 15), "Seeded tag row not found in column editor")
+        tagRowInclude.tap()
+        XCTAssertEqual(tagRowInclude.value as? String, "Include")
+        saveBoard()
+
+        let excluded = filteredColumnLabel()
+        XCTAssertTrue(excluded.waitForExistence(timeout: 10), "Filtered column header not found after requiring alpha-tag")
+        XCTAssertTrue(excluded.label.contains("0 task"), "Tag filter did not exclude the untagged fixture tasks. Label: \(excluded.label)")
+
+        // Switch to excluding "alpha-tag" instead: since none of the tasks carry it, they must
+        // all come back — confirms the column is reacting to the filter, not some unrelated
+        // side effect of saving.
+        reopenColumnEditor()
+        let tagRowExclude = tagRow(named: "alpha-tag")
+        XCTAssertTrue(tagRowExclude.waitForExistence(timeout: 15), "Seeded tag row not found after reload")
+        tagRowExclude.tap()
+        XCTAssertEqual(tagRowExclude.value as? String, "Exclude")
+        saveBoard()
+
+        let included = filteredColumnLabel()
+        XCTAssertTrue(included.waitForExistence(timeout: 10), "Filtered column header not found after excluding alpha-tag")
+        XCTAssertTrue(included.label.contains("15 task"), "Tag filter did not re-include the fixture tasks when switched to Exclude. Label: \(included.label)")
     }
 }

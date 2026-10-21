@@ -190,4 +190,44 @@ final class TaskStateStripeTests: XCTestCase {
             TaskDetailView.titleToApply(
                 current: "User is typing", stored: "Remote value", lastStored: "Old", isUpdating: false, isEditing: true))
     }
+
+    func testRemoteTitleClearIsApplied() {
+        // A remotely-cleared title is a legitimate change, same as priorityToApply/typeIdsToApply
+        // applying their own "cleared" values — it must not be treated as "no change".
+        XCTAssertEqual(
+            TaskDetailView.titleToApply(current: "Old Title", stored: "", lastStored: "Old Title", isUpdating: false, isEditing: false),
+            "")
+    }
+
+    // MARK: - Cross-field isUpdating race (code review finding #1)
+
+    /// An in-flight write to one field must not suppress a genuine remote change to a different
+    /// field — each field is gated by its own membership in `updatingFields`, not a single shared flag.
+    func testInFlightPriorityWriteDoesNotSuppressUnrelatedTitleRefresh() {
+        let current = TaskDetailView.TrackedFields(stateId: "todo", priority: .low, typeIds: ["a"], title: "Old")
+        let lastStored = current
+        let stored = TaskDetailView.StoredFields(stateId: "todo", priority: .high, typeIds: ["a"], title: "New")
+
+        let result = TaskDetailView.fieldsToApply(
+            current: current, stored: stored, lastStored: lastStored,
+            updatingFields: [.priority], isEditingTitle: false)
+
+        XCTAssertEqual(result.title, "New", "An in-flight priority write must not block the title refresh")
+        XCTAssertNil(result.priority, "The field actually in flight must still be suppressed")
+        XCTAssertNil(result.stateId)
+        XCTAssertNil(result.typeIds)
+    }
+
+    func testInFlightTitleWriteSuppressesOnlyTitle() {
+        let current = TaskDetailView.TrackedFields(stateId: "todo", priority: .low, typeIds: ["a"], title: "Old")
+        let lastStored = current
+        let stored = TaskDetailView.StoredFields(stateId: "waiting", priority: .low, typeIds: ["a"], title: "Remote")
+
+        let result = TaskDetailView.fieldsToApply(
+            current: current, stored: stored, lastStored: lastStored,
+            updatingFields: [.title], isEditingTitle: false)
+
+        XCTAssertNil(result.title, "The field actually in flight must still be suppressed")
+        XCTAssertEqual(result.stateId, "waiting", "An in-flight title write must not block the state refresh")
+    }
 }

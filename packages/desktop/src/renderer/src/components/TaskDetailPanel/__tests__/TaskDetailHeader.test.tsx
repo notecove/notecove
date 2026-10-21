@@ -331,7 +331,7 @@ describe('TaskDetailHeader', () => {
       expect(input.textContent).not.toContain('Remotely changed title');
     });
 
-    it('discards the in-progress edit instead of leaking it onto a different task when the selected task changes', () => {
+    it('flushes the in-progress edit to the previous task instead of silently losing it when the selected task changes', () => {
       const onTitleUpdate = jest.fn();
       const { rerender } = render(
         <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
@@ -349,10 +349,113 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader task={otherTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
       );
 
-      // The stale draft must never be committed onto the newly selected task.
-      expect(onTitleUpdate).not.toHaveBeenCalled();
+      // The draft must be flushed (not lost), but it must never be committed onto the
+      // newly selected task's display.
+      expect(onTitleUpdate).toHaveBeenCalledWith('User is typing a new title');
       expect(screen.queryByText('User is typing a new title')).not.toBeInTheDocument();
       expect(screen.getByText('A different task')).toBeInTheDocument();
+    });
+
+    it('flushes the in-progress edit via the callback bound to the previous task, not the one bound to the newly selected task', () => {
+      // In the real app, onTitleUpdate closes over the task id (see TaskDetailPanel's
+      // handleTitleUpdate), so a different function instance is passed in for each task.
+      // Flushing via the wrong (new) instance would write the old task's draft onto the
+      // new task's id.
+      const onTitleUpdateForOldTask = jest.fn();
+      const onTitleUpdateForNewTask = jest.fn();
+      const { rerender } = render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          onTitleUpdate={onTitleUpdateForOldTask}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Test Task'));
+      const input = screen.getByRole('textbox', { name: /task title/i });
+      simulateTyping(input, 'User is typing a new title');
+
+      const otherTask: TaskCache = { ...mockTask, id: 'other-task-id', title: 'A different task' };
+      rerender(
+        <TaskDetailHeader
+          task={otherTask}
+          project={mockProject}
+          onTitleUpdate={onTitleUpdateForNewTask}
+        />
+      );
+
+      expect(onTitleUpdateForOldTask).toHaveBeenCalledWith('User is typing a new title');
+      expect(onTitleUpdateForNewTask).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('blur save-ack race', () => {
+    it('ignores a stale save ack for an edit that has since been superseded by a newer one', () => {
+      const onTitleUpdate = jest.fn();
+      const { rerender } = render(
+        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+      );
+
+      // First edit, blurred (save #1 kicked off, not yet acked).
+      fireEvent.click(screen.getByText('Test Task'));
+      let input = screen.getByRole('textbox', { name: /task title/i });
+      simulateTyping(input, 'First save');
+      fireEvent.blur(input);
+
+      // User re-enters edit mode and makes a second edit before save #1 is acked, then
+      // blurs again (save #2 kicked off).
+      fireEvent.click(screen.getByText('First save'));
+      input = screen.getByRole('textbox', { name: /task title/i });
+      simulateTyping(input, 'Second save');
+      fireEvent.blur(input);
+
+      expect(onTitleUpdate).toHaveBeenNthCalledWith(1, 'First save');
+      expect(onTitleUpdate).toHaveBeenNthCalledWith(2, 'Second save');
+
+      // Save #1's ack now lands — but it's stale, since save #2 has already superseded it.
+      rerender(
+        <TaskDetailHeader
+          task={{ ...mockTask, title: 'First save' }}
+          project={mockProject}
+          onTitleUpdate={onTitleUpdate}
+        />
+      );
+
+      // Must not revert to the stale, already-superseded value.
+      expect(screen.getByText('Second save')).toBeInTheDocument();
+      expect(screen.queryByText('First save')).not.toBeInTheDocument();
+    });
+
+    it('accepts the externally confirmed title once it catches up to the save, and resumes syncing afterwards', () => {
+      const onTitleUpdate = jest.fn();
+      const { rerender } = render(
+        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+      );
+
+      fireEvent.click(screen.getByText('Test Task'));
+      const input = screen.getByRole('textbox', { name: /task title/i });
+      simulateTyping(input, 'Saved via blur');
+      fireEvent.blur(input);
+
+      // Ack arrives: task.title now reflects what was saved.
+      rerender(
+        <TaskDetailHeader
+          task={{ ...mockTask, title: 'Saved via blur' }}
+          project={mockProject}
+          onTitleUpdate={onTitleUpdate}
+        />
+      );
+      expect(screen.getByText('Saved via blur')).toBeInTheDocument();
+
+      // A later, genuinely new external change (e.g. from another device) must now sync normally.
+      rerender(
+        <TaskDetailHeader
+          task={{ ...mockTask, title: 'Changed elsewhere' }}
+          project={mockProject}
+          onTitleUpdate={onTitleUpdate}
+        />
+      );
+      expect(screen.getByText('Changed elsewhere')).toBeInTheDocument();
     });
   });
 

@@ -37,6 +37,28 @@ struct KanbanColumnFilter {
 /// Matches the TypeScript `KANBAN_NO_TYPE_SENTINEL` constant.
 let kanbanNoTypeSentinel = "__no_type__"
 
+/// A depth-based Kanban filter criterion. The single source of truth for the filter's string
+/// keys (stored in filter JSON and matched in `KanbanFilterMatcher`) and their editor label, so
+/// the two can't drift apart as they did before this type existed.
+enum TaskDepthFilter: String, CaseIterable {
+    case root
+    case hasParent = "has-parent"
+    case leaf, parent
+    case hasGrandchildren = "has-grandchildren"
+    case hasGreatGrandchildren = "has-great-grandchildren"
+
+    var label: String {
+        switch self {
+        case .root: return "Top-level (no parent)"
+        case .hasParent: return "Has parent"
+        case .leaf: return "Leaf (no children)"
+        case .parent: return "Has children"
+        case .hasGrandchildren: return "Has grandchildren"
+        case .hasGreatGrandchildren: return "Has great-grandchildren"
+        }
+    }
+}
+
 /// Pure functions for matching tasks against Kanban column filters.
 enum KanbanFilterMatcher {
 
@@ -122,14 +144,14 @@ enum KanbanFilterMatcher {
         // depths: OR within array
         if let depths = filter.depths, !depths.isEmpty {
             let matchesAnyDepth = depths.contains { depth in
-                switch depth {
-                case "root": return task.parentTaskId == nil
-                case "leaf": return task.childCount == 0
-                case "parent": return task.childCount > 0
-                case "has-parent": return task.parentTaskId != nil
-                case "has-grandchildren": return hasGrandchildren
-                case "has-great-grandchildren": return hasGreatGrandchildren
-                default: return false
+                switch TaskDepthFilter(rawValue: depth) {
+                case .root: return task.parentTaskId == nil
+                case .leaf: return task.childCount == 0
+                case .parent: return task.childCount > 0
+                case .hasParent: return task.parentTaskId != nil
+                case .hasGrandchildren: return hasGrandchildren
+                case .hasGreatGrandchildren: return hasGreatGrandchildren
+                case nil: return false
                 }
             }
             if !matchesAnyDepth {

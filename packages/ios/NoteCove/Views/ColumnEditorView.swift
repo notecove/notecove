@@ -19,6 +19,9 @@ struct ColumnEditorView: View {
     @State private var selectedDepths: Set<String> = []
     @State private var subtreeTaskId: String?
     @State private var subtreeTask: NCTask?
+    /// Whether the last attempt to load `subtreeTask` from storage threw, as opposed to
+    /// succeeding with no record (the task was deleted). See `subtreeSelectionDisplay`.
+    @State private var subtreeTaskLoadError = false
     @State private var showingSubtreePicker = false
     @State private var createdAfterDate: Date?
     @State private var createdBeforeDate: Date?
@@ -26,15 +29,12 @@ struct ColumnEditorView: View {
     @State private var modifiedBeforeDate: Date?
     @State private var showingDatePicker = false
     @State private var datePickerField: DateFilterField?
+    /// Raw filter JSON as loaded, kept so `serializeFilter()` can preserve any key this editor
+    /// doesn't understand (see `mergedFilterDict`).
+    @State private var originalFilterDict: [String: Any] = [:]
 
-    private static let depthOptions: [(value: String, label: String)] = [
-        ("root", "Top-level (no parent)"),
-        ("has-parent", "Has parent"),
-        ("leaf", "Leaf (no children)"),
-        ("parent", "Has children"),
-        ("has-grandchildren", "Has grandchildren"),
-        ("has-great-grandchildren", "Has great-grandchildren"),
-    ]
+    private static let depthOptions: [(value: String, label: String)] =
+        TaskDepthFilter.allCases.map { ($0.rawValue, $0.label) }
 
     private static let dateFilterFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -319,11 +319,20 @@ struct ColumnEditorView: View {
                     showingSubtreePicker = true
                 } label: {
                     HStack {
-                        if let subtreeTask = subtreeTask {
-                            Text(subtreeTask.title.isEmpty ? "Untitled Task" : subtreeTask.title)
-                                .foregroundStyle(.primary)
-                        } else {
+                        switch Self.subtreeSelectionDisplay(
+                            hasSubtreeId: subtreeTaskId != nil, loadedTask: subtreeTask, loadThrew: subtreeTaskLoadError
+                        ) {
+                        case .none:
                             Text("Select Task")
+                        case .task(let title):
+                            Text(title.isEmpty ? "Untitled Task" : title)
+                                .foregroundStyle(.primary)
+                        case .deleted:
+                            Text("Task no longer exists")
+                                .foregroundStyle(.secondary)
+                        case .error:
+                            Text("Unable to load task")
+                                .foregroundStyle(.orange)
                         }
                         Spacer()
                     }
@@ -334,6 +343,7 @@ struct ColumnEditorView: View {
                     Button("Clear", role: .destructive) {
                         subtreeTaskId = nil
                         subtreeTask = nil
+                        subtreeTaskLoadError = false
                     }
                     .accessibilityIdentifier("subtree-filter-clear")
                 }
@@ -388,6 +398,11 @@ struct ColumnEditorView: View {
             return
         }
 
+        if let data = filterJson.data(using: .utf8),
+           let rawDict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            originalFilterDict = rawDict
+        }
+
         if let ids = filter.stateIds { selectedStateIds = Set(ids) }
         if let ids = filter.typeIds { selectedTypeIds = Set(ids) }
         if let priorities = filter.priorities { selectedPriorities = Set(priorities) }
@@ -398,7 +413,15 @@ struct ColumnEditorView: View {
         if let depths = filter.depths { selectedDepths = Set(depths) }
         if let subtreeId = filter.subtreeTaskId, !subtreeId.isEmpty {
             subtreeTaskId = subtreeId
-            subtreeTask = (try? DatabaseManager.shared.getTask(id: subtreeId)).flatMap { $0 }.map { NCTask(from: $0) }
+            do {
+                subtreeTask = try DatabaseManager.shared.getTask(id: subtreeId).map { NCTask(from: $0) }
+                subtreeTaskLoadError = false
+            } catch {
+                // Distinguish from "task deleted" (a successful read returning nil): this is a
+                // transient failure, not a confirmed absence, so it must not look the same in the UI.
+                subtreeTask = nil
+                subtreeTaskLoadError = true
+            }
         }
         if let ms = filter.createdAfter { createdAfterDate = Self.displayDate(storedMs: ms, inclusiveEnd: false) }
         if let ms = filter.createdBefore { createdBeforeDate = Self.displayDate(storedMs: ms, inclusiveEnd: true) }
@@ -408,7 +431,7 @@ struct ColumnEditorView: View {
 
     /// Port of desktop's `fromDateInputValue`: the local day a date falls on, converted to the
     /// stored boundary (start of that day, or start of the next day for an exclusive "to" bound).
-    private static func storedMs(_ date: Date, inclusiveEnd: Bool) -> Int64 {
+    static func storedMs(_ date: Date, inclusiveEnd: Bool) -> Int64 {
         let startOfDay = Calendar.current.startOfDay(for: date)
         let boundary = inclusiveEnd ? (Calendar.current.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay) : startOfDay
         return Int64((boundary.timeIntervalSince1970 * 1000).rounded())
@@ -416,9 +439,45 @@ struct ColumnEditorView: View {
 
     /// Port of desktop's `toDateInputValue(inclusiveEnd ? stored - 1 : stored)`: recovers the
     /// local day the user picked from a stored boundary.
-    private static func displayDate(storedMs: Int64, inclusiveEnd: Bool) -> Date {
+    static func displayDate(storedMs: Int64, inclusiveEnd: Bool) -> Date {
         let adjustedMs = inclusiveEnd ? storedMs - 1 : storedMs
         return Date(timeIntervalSince1970: Double(adjustedMs) / 1000)
+    }
+
+    /// Keys `serializeFilter()` knows how to write. Any other key present in the originally
+    /// loaded filter JSON is passed through unchanged by `mergedFilterDict`, so a filter field
+    /// this build doesn't understand (e.g. one a newer desktop build added) survives an
+    /// edit-and-save round trip instead of being silently dropped.
+    static let knownFilterKeys: Set<String> = [
+        "stateIds", "typeIds", "tagIds", "excludeTagIds", "priorities", "blockerFilter", "hasBlockers",
+        "isTerminal", "depths", "subtreeTaskId", "createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore",
+    ]
+
+    /// Merge freshly-serialized known filter fields over the originally loaded filter JSON,
+    /// preserving any key this editor doesn't understand. A known key absent from
+    /// `updatedKnownFields` (the user cleared it) is dropped, not resurrected from `original`.
+    static func mergedFilterDict(original: [String: Any], updatedKnownFields: [String: Any]) -> [String: Any] {
+        var merged = original.filter { !knownFilterKeys.contains($0.key) }
+        merged.merge(updatedKnownFields) { _, new in new }
+        return merged
+    }
+
+    /// What the Subtree filter's task-selection row should show. Separates three states that a
+    /// bare `Optional<NCTask>` can't: no selection at all, a selection whose task record is
+    /// genuinely gone (deleted), and a selection storage transiently failed to read (error) —
+    /// the latter two must not look identical to each other or to "no selection".
+    enum SubtreeSelectionDisplay: Equatable {
+        case none
+        case task(title: String)
+        case deleted
+        case error
+    }
+
+    static func subtreeSelectionDisplay(hasSubtreeId: Bool, loadedTask: NCTask?, loadThrew: Bool) -> SubtreeSelectionDisplay {
+        guard hasSubtreeId else { return .none }
+        if loadThrew { return .error }
+        guard let loadedTask else { return .deleted }
+        return .task(title: loadedTask.title)
     }
 
     private func loadAvailableTags() {
@@ -479,9 +538,11 @@ struct ColumnEditorView: View {
             dict["modifiedBefore"] = Self.storedMs(date, inclusiveEnd: true)
         }
 
-        if dict.isEmpty {
+        let merged = Self.mergedFilterDict(original: originalFilterDict, updatedKnownFields: dict)
+
+        if merged.isEmpty {
             column.filter = nil
-        } else if let data = try? JSONSerialization.data(withJSONObject: dict),
+        } else if let data = try? JSONSerialization.data(withJSONObject: merged),
                   let json = String(data: data, encoding: .utf8) {
             column.filter = json
         }

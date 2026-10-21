@@ -52,9 +52,16 @@ struct TaskDetailView: View {
     @State private var lastStoredTypeIds: [String]
     @State private var showingTypePicker = false
     @State private var errorMessage: String?
-    @State private var isUpdating = false
+    /// Fields with a local write currently in flight. Gated per-field so one write finishing
+    /// can't be mistaken for another field's write being safe to overwrite with a storage read.
+    @State private var updatingFields: Set<UpdatingField> = []
     /// Last title read back from storage; see `lastStoredStateId` for why this exists.
     @State private var lastStoredTitle: String
+
+    /// Whether any tracked field has a local write in flight. Used to disable the State/Priority/
+    /// Type pickers while any of this screen's writes — including relationship/project-move edits
+    /// that don't participate in `refreshEditableFieldsFromStorage` — are in progress.
+    private var isUpdating: Bool { !updatingFields.isEmpty }
 
     // Move to project
     @State private var showingMoveToProject = false
@@ -836,6 +843,64 @@ struct TaskDetailView: View {
         }
     }
 
+    /// A field with a local write currently in flight. Tracked individually (rather than one
+    /// shared "is anything updating" flag) so one write finishing can't be mistaken for a
+    /// different field's write being safe to overwrite with a storage read.
+    enum UpdatingField: Hashable {
+        case state, priority, typeIds, title
+        /// Writes that don't participate in `refreshEditableFieldsFromStorage` (relationships,
+        /// project moves) but still disable the State/Priority/Type pickers while in flight.
+        case other
+    }
+
+    /// The 4 fields `refreshEditableFieldsFromStorage` reconciles against storage, as currently
+    /// shown on screen (or last known to match storage).
+    struct TrackedFields: Equatable {
+        var stateId: String
+        var priority: TaskPriority?
+        var typeIds: [String]
+        var title: String
+    }
+
+    /// The same 4 fields as read back from storage. `nil` for `stateId`/`title` means storage
+    /// couldn't supply a value, as opposed to an empty string, which is a value.
+    struct StoredFields: Equatable {
+        var stateId: String?
+        var priority: TaskPriority?
+        var typeIds: [String]
+        var title: String?
+    }
+
+    /// Result of reconciling `TrackedFields` against `StoredFields`: `nil` means "keep the
+    /// current value", matching each field's individual `xToApply` function.
+    struct FieldsToApply {
+        var stateId: String?
+        var priority: TaskPriority??
+        var typeIds: [String]?
+        var title: String?
+    }
+
+    /// Reconcile all 4 tracked fields against storage in one pass, gating each one by its own
+    /// membership in `updatingFields` rather than a single shared flag.
+    static func fieldsToApply(
+        current: TrackedFields, stored: StoredFields, lastStored: TrackedFields,
+        updatingFields: Set<UpdatingField>, isEditingTitle: Bool
+    ) -> FieldsToApply {
+        FieldsToApply(
+            stateId: stateToApply(
+                current: current.stateId, stored: stored.stateId, lastStored: lastStored.stateId,
+                isUpdating: updatingFields.contains(.state)),
+            priority: priorityToApply(
+                current: current.priority, stored: stored.priority, lastStored: lastStored.priority,
+                isUpdating: updatingFields.contains(.priority)),
+            typeIds: typeIdsToApply(
+                current: current.typeIds, stored: stored.typeIds, lastStored: lastStored.typeIds,
+                isUpdating: updatingFields.contains(.typeIds)),
+            title: titleToApply(
+                current: current.title, stored: stored.title, lastStored: lastStored.title,
+                isUpdating: updatingFields.contains(.title), isEditing: isEditingTitle))
+    }
+
     /// State to show after storage changed under us (an agent, the CLI, or sync), or nil to keep the current one.
     static func stateToApply(current: String, stored: String?, lastStored: String, isUpdating: Bool) -> String? {
         guard !isUpdating, let stored, !stored.isEmpty, stored != current, stored != lastStored else { return nil }
@@ -864,10 +929,12 @@ struct TaskDetailView: View {
 
     /// Title to show after storage changed under us, or nil to keep the current one.
     /// Also ignored while the user is actively editing, so a remote change can't clobber a keystroke.
+    /// A remotely-cleared title (empty string) is applied, consistent with how `priorityToApply`/
+    /// `typeIdsToApply` apply their own "cleared" values.
     static func titleToApply(
         current: String, stored: String?, lastStored: String, isUpdating: Bool, isEditing: Bool
     ) -> String? {
-        guard !isUpdating, !isEditing, let stored, !stored.isEmpty, stored != current, stored != lastStored else {
+        guard !isUpdating, !isEditing, let stored, stored != current, stored != lastStored else {
             return nil
         }
         return stored
@@ -937,35 +1004,38 @@ struct TaskDetailView: View {
             guard let record = try dbManager.getTask(id: task.id) else { return }
             let stored = NCTask(from: record)
 
-            let newState = Self.stateToApply(
-                current: editableStateId, stored: stored.stateId, lastStored: lastStoredStateId, isUpdating: isUpdating)
-            // Record what storage holds, but not mid-write: a remote change landing then must still be seen.
-            if !isUpdating { lastStoredStateId = stored.stateId }
-            if let newState {
+            let current = TrackedFields(
+                stateId: editableStateId, priority: editablePriority, typeIds: editableTypeIds, title: editableTitle)
+            let lastStored = TrackedFields(
+                stateId: lastStoredStateId, priority: lastStoredPriority, typeIds: lastStoredTypeIds, title: lastStoredTitle)
+            let storedFields = StoredFields(
+                stateId: stored.stateId, priority: stored.priority, typeIds: stored.typeIds, title: stored.title)
+
+            let toApply = Self.fieldsToApply(
+                current: current, stored: storedFields, lastStored: lastStored,
+                updatingFields: updatingFields, isEditingTitle: isEditing)
+
+            // Record what storage holds per field, but not mid-write for that field: a remote
+            // change landing then must still be seen once the write completes.
+            if !updatingFields.contains(.state) { lastStoredStateId = stored.stateId }
+            if let newState = toApply.stateId {
                 syncedStateId = newState
                 editableStateId = newState
             }
 
-            let newPriority = Self.priorityToApply(
-                current: editablePriority, stored: stored.priority, lastStored: lastStoredPriority, isUpdating: isUpdating)
-            if !isUpdating { lastStoredPriority = stored.priority }
-            if let newPriority {
+            if !updatingFields.contains(.priority) { lastStoredPriority = stored.priority }
+            if let newPriority = toApply.priority {
                 syncedPriority = newPriority
                 editablePriority = newPriority
             }
 
-            let newTypeIds = Self.typeIdsToApply(
-                current: editableTypeIds, stored: stored.typeIds, lastStored: lastStoredTypeIds, isUpdating: isUpdating)
-            if !isUpdating { lastStoredTypeIds = stored.typeIds }
-            if let newTypeIds {
+            if !updatingFields.contains(.typeIds) { lastStoredTypeIds = stored.typeIds }
+            if let newTypeIds = toApply.typeIds {
                 editableTypeIds = newTypeIds
             }
 
-            let newTitle = Self.titleToApply(
-                current: editableTitle, stored: stored.title, lastStored: lastStoredTitle, isUpdating: isUpdating,
-                isEditing: isEditing)
-            if !isUpdating { lastStoredTitle = stored.title }
-            if let newTitle {
+            if !updatingFields.contains(.title) { lastStoredTitle = stored.title }
+            if let newTitle = toApply.title {
                 editableTitle = newTitle
             }
         } catch {
@@ -1222,17 +1292,17 @@ struct TaskDetailView: View {
         // (emoji chars) while task.title may still contain shortcodes from desktop sync.
         guard newTitle != EmojiRenderer.render(task.title) else { return }
 
-        isUpdating = true
+        updatingFields.insert(.title)
         Task { @MainActor in
             do {
                 try await TaskDataBridge.shared.updateTaskTitle(taskId: task.id, sdId: task.sdId, title: newTitle)
                 NSLog("[TaskDetailView] Updated title to: \(newTitle)")
                 notifyAndSync()
-                isUpdating = false
+                updatingFields.remove(.title)
             } catch {
                 NSLog("[TaskDetailView] Error updating title: \(error)")
                 errorMessage = "Failed to update title"
-                isUpdating = false
+                updatingFields.remove(.title)
             }
         }
     }
@@ -1330,7 +1400,7 @@ struct TaskDetailView: View {
 
     private func updateTaskState(_ stateId: String) {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.state)
 
         // Notify list views immediately so they can show the new value before the
         // async CRDT write propagates to the SQL cache (avoids stale state on back-nav).
@@ -1355,11 +1425,11 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.state)
             } catch {
                 NSLog("[TaskDetailView] Error updating task state: \(error)")
                 errorMessage = "Failed to update state"
-                isUpdating = false
+                updatingFields.remove(.state)
                 // Revert the picker
                 editableStateId = syncedStateId
             }
@@ -1368,7 +1438,7 @@ struct TaskDetailView: View {
 
     private func updateTaskPriority(_ priority: Int) {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.priority)
 
         // Notify list views immediately (see updateTaskState comment)
         NotificationCenter.default.post(
@@ -1392,11 +1462,11 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.priority)
             } catch {
                 NSLog("[TaskDetailView] Error updating task priority: \(error)")
                 errorMessage = "Failed to update priority"
-                isUpdating = false
+                updatingFields.remove(.priority)
                 // Revert the picker
                 editablePriority = task.priority
             }
@@ -1405,7 +1475,7 @@ struct TaskDetailView: View {
 
     private func updateTaskTypes(_ typeIds: [String]) {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.typeIds)
 
         // Notify list views immediately so they can apply optimistic updates.
         NotificationCenter.default.post(
@@ -1428,11 +1498,11 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.typeIds)
             } catch {
                 NSLog("[TaskDetailView] Error updating task types: \(error)")
                 errorMessage = "Failed to update type"
-                isUpdating = false
+                updatingFields.remove(.typeIds)
                 // Revert the picker
                 editableTypeIds = task.typeIds
             }
@@ -1458,7 +1528,7 @@ struct TaskDetailView: View {
 
     private func moveTaskToProject(targetProjectId: String, stateId: String, typeId: String?, folderId: String?) {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.other)
 
         Task { @MainActor in
             do {
@@ -1479,11 +1549,11 @@ struct TaskDetailView: View {
                 NSLog("[TaskDetailView] Moved task to project: \(targetProjectId)")
 
                 notifyAndSync()
-                isUpdating = false
+                updatingFields.remove(.other)
             } catch {
                 NSLog("[TaskDetailView] Error moving task to project: \(error)")
                 errorMessage = "Failed to move task"
-                isUpdating = false
+                updatingFields.remove(.other)
             }
         }
     }
@@ -1492,7 +1562,7 @@ struct TaskDetailView: View {
 
     private func setParentTask(_ selectedTask: NCTask) {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.other)
 
         Task { @MainActor in
             do {
@@ -1511,18 +1581,18 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.other)
             } catch {
                 NSLog("[TaskDetailView] Error setting parent task: \(error)")
                 errorMessage = "Failed to set parent task"
-                isUpdating = false
+                updatingFields.remove(.other)
             }
         }
     }
 
     private func removeParentTask() {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.other)
 
         Task { @MainActor in
             do {
@@ -1541,11 +1611,11 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.other)
             } catch {
                 NSLog("[TaskDetailView] Error removing parent task: \(error)")
                 errorMessage = "Failed to remove parent task"
-                isUpdating = false
+                updatingFields.remove(.other)
             }
         }
     }
@@ -1557,7 +1627,7 @@ struct TaskDetailView: View {
         }
 
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.other)
 
         Task { @MainActor in
             do {
@@ -1579,18 +1649,18 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.other)
             } catch {
                 NSLog("[TaskDetailView] Error adding blocker: \(error)")
                 errorMessage = "Failed to add blocker"
-                isUpdating = false
+                updatingFields.remove(.other)
             }
         }
     }
 
     private func removeBlocker(_ blocker: NCTask) {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.other)
 
         Task { @MainActor in
             do {
@@ -1612,11 +1682,11 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.other)
             } catch {
                 NSLog("[TaskDetailView] Error removing blocker: \(error)")
                 errorMessage = "Failed to remove blocker"
-                isUpdating = false
+                updatingFields.remove(.other)
             }
         }
     }
@@ -1628,7 +1698,7 @@ struct TaskDetailView: View {
         }
 
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.other)
 
         Task { @MainActor in
             do {
@@ -1650,18 +1720,18 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.other)
             } catch {
                 NSLog("[TaskDetailView] Error adding discovered-from: \(error)")
                 errorMessage = "Failed to add source task"
-                isUpdating = false
+                updatingFields.remove(.other)
             }
         }
     }
 
     private func removeDiscoveredFrom(_ source: NCTask) {
         errorMessage = nil
-        isUpdating = true
+        updatingFields.insert(.other)
 
         Task { @MainActor in
             do {
@@ -1683,11 +1753,11 @@ struct TaskDetailView: View {
                 // Trigger database refresh and sync
                 notifyAndSync()
 
-                isUpdating = false
+                updatingFields.remove(.other)
             } catch {
                 NSLog("[TaskDetailView] Error removing discovered-from: \(error)")
                 errorMessage = "Failed to remove source task"
-                isUpdating = false
+                updatingFields.remove(.other)
             }
         }
     }

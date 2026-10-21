@@ -74,30 +74,57 @@ export function TaskDetailHeader({
   const isTitleEditingRef = useRef(false);
   const titleUpdateTimerRef = useRef<NodeJS.Timeout | null>(null);
   const previousTaskIdRef = useRef(task.id);
+  // The callback bound to whichever task previousTaskIdRef currently points at — kept distinct
+  // from the latest `onTitleUpdate` prop so a flush on task switch (below) reaches the task
+  // being left, not the newly selected one (the two can be different closures; see
+  // TaskDetailPanel.handleTitleUpdate, which closes over its own taskId).
+  const previousTaskOnTitleUpdateRef = useRef(onTitleUpdate);
+  // The title text of the most recent save we asked the parent to persist, while we're still
+  // waiting for it to come back as task.title. Non-null means "a save is in flight."
+  const pendingSaveRef = useRef<string | null>(null);
+  // Mirrors `localTitle` for the task-switch effect below, so that effect doesn't need
+  // `localTitle` in its dependency array (which would rerun it on every keystroke).
+  const localTitleRef = useRef(localTitle);
   const slug = task.slug;
 
   // Update local title when task title changes externally, but not while the user
   // is mid-edit (a remote change landing then would clobber what they're typing).
-  // If the panel is pointed at a different task entirely, the in-progress edit
-  // belongs to the old task and must be discarded, not committed onto the new one.
+  // If the panel is pointed at a different task entirely, flush any in-progress edit to
+  // the task being left (via its own callback, not the new task's) instead of losing it,
+  // then reset for the new task. If a save is in flight for the current task, ignore a
+  // stale ack that doesn't match the latest save we issued — it belongs to an edit that has
+  // since been superseded, and accepting it would revert the title the user already moved on from.
   useEffect(() => {
     if (task.id !== previousTaskIdRef.current) {
-      previousTaskIdRef.current = task.id;
       if (titleUpdateTimerRef.current) {
         clearTimeout(titleUpdateTimerRef.current);
         titleUpdateTimerRef.current = null;
       }
+      if (isTitleEditingRef.current) {
+        previousTaskOnTitleUpdateRef.current?.(localTitleRef.current || 'Untitled');
+      }
+      previousTaskIdRef.current = task.id;
+      previousTaskOnTitleUpdateRef.current = onTitleUpdate;
+      pendingSaveRef.current = null;
       isTitleEditingRef.current = false;
       setIsTitleEditing(false);
       setLocalTitle(task.title);
+      localTitleRef.current = task.title;
       return;
     }
+    previousTaskOnTitleUpdateRef.current = onTitleUpdate;
     if (isTitleEditingRef.current) return;
+    if (pendingSaveRef.current !== null) {
+      if (task.title !== pendingSaveRef.current) return;
+      pendingSaveRef.current = null;
+    }
     setLocalTitle(task.title);
-  }, [task.id, task.title]);
+    localTitleRef.current = task.title;
+  }, [task.id, task.title, onTitleUpdate]);
 
   const handleTitleChange = (newTitle: string) => {
     setLocalTitle(newTitle);
+    localTitleRef.current = newTitle;
 
     // Debounce the actual update
     if (titleUpdateTimerRef.current) {
@@ -105,6 +132,7 @@ export function TaskDetailHeader({
     }
 
     titleUpdateTimerRef.current = setTimeout(() => {
+      pendingSaveRef.current = newTitle || 'Untitled';
       onTitleUpdate?.(newTitle || 'Untitled');
     }, 500);
   };
@@ -118,7 +146,9 @@ export function TaskDetailHeader({
       titleUpdateTimerRef.current = null;
     }
     if (localTitle !== task.title) {
-      onTitleUpdate?.(localTitle || 'Untitled');
+      const toSave = localTitle || 'Untitled';
+      pendingSaveRef.current = toSave;
+      onTitleUpdate?.(toSave);
     }
   };
 
