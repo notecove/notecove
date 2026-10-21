@@ -23,6 +23,8 @@ import {
   noteExternalUpdateCallbacks,
   noteTitleUpdatedCallbacks,
   noteMovedCallbacks,
+  taskUpdatedCallbacks,
+  taskStateChangedCallbacks,
 } from './test-utils';
 
 describe('NotesListPanel - Search', () => {
@@ -717,6 +719,188 @@ describe('NotesListPanel - Search', () => {
 
       // note.list should NOT have been called
       expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+  });
+
+  describe('Search preservation during task events (GH #66)', () => {
+    // Must be a valid UUID/compact-ID shape — formatTaskSlug (called while rendering
+    // search results) throws on arbitrary strings like "task1".
+    const TASK_ID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+
+    const makeTaskResult = (overrides: Partial<Record<string, unknown>> = {}) => ({
+      type: 'task' as const,
+      taskId: TASK_ID,
+      noteId: 'note-for-task',
+      title: 'My Test Task',
+      snippet: 'task snippet',
+      rank: 1,
+      projectId: 'project-1',
+      projectSlugPrefix: 'NOTE',
+      stateId: 'state-todo',
+      stateName: 'To Do',
+      stateColor: '#6B7280',
+      priority: 3 as const,
+      folderId: 'folder-123',
+      created: Date.now(),
+      modified: Date.now(),
+      sdId: 'default',
+      typeNames: [],
+      ...overrides,
+    });
+
+    /**
+     * Helper to put the component into search mode by typing in the search input.
+     * Returns after searchUnified has been called.
+     */
+    async function enterTaskSearchMode() {
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search notes...')).toBeInTheDocument();
+      });
+
+      const searchInput = screen.getByPlaceholderText('Search notes...');
+      fireEvent.change(searchInput, { target: { value: 'My Test' } });
+
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('My Test', 50, undefined);
+      });
+
+      // Typing also schedules a 300ms-debounced performSearch (independent of the
+      // immediate one triggered by the searchQuery-change effect). Wait it out so
+      // it can't fire later and be mistaken for a live-update re-search.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+
+    it('should live-update a task search result when its state changes (task:stateChanged)', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue([makeTaskResult()]);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await enterTaskSearchMode();
+
+      // The task is showing with its original state
+      await waitFor(() => {
+        expect(screen.getByText('My Test Task')).toBeInTheDocument();
+      });
+
+      // Now the task's state changes elsewhere (e.g. moved to "Done" on the kanban board).
+      // Simulate the DB/search index reflecting that by having the next search return
+      // the updated state.
+      mockElectronAPI.note.searchUnified.mockClear();
+      mockElectronAPI.note.searchUnified.mockResolvedValue([
+        makeTaskResult({ stateId: 'state-done', stateName: 'Done', stateColor: '#22C55E' }),
+      ]);
+
+      // Fire task:stateChanged for the task currently shown in the search results
+      taskStateChangedCallbacks.forEach((cb) =>
+        cb({ task: { id: TASK_ID }, projectId: 'project-1', newStateId: 'state-done' })
+      );
+
+      // The middle pane must re-run the search to pick up the new state — this is the bug:
+      // without live-update wiring for task events, searchUnified is never called again and
+      // the card keeps showing the stale "To Do" state until the user retypes the query.
+      await waitFor(() => {
+        expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('My Test', 50, undefined);
+      });
+
+      unmount();
+    });
+
+    it('should re-run search when task:updated fires during search', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue([makeTaskResult()]);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await enterTaskSearchMode();
+
+      mockElectronAPI.note.list.mockClear();
+      mockElectronAPI.note.searchUnified.mockClear();
+      mockElectronAPI.note.searchUnified.mockResolvedValue([makeTaskResult()]);
+
+      // Fire task:updated (e.g. title or priority changed)
+      taskUpdatedCallbacks.forEach((cb) =>
+        cb({ task: { id: TASK_ID }, projectId: 'project-1', updates: { priority: 1 } })
+      );
+
+      await waitFor(
+        () => {
+          expect(mockElectronAPI.note.searchUnified).toHaveBeenCalledWith('My Test', 50, undefined);
+        },
+        { timeout: 2000 }
+      );
+
+      // note.list should NOT have been called (no fetchNotes during search)
+      expect(mockElectronAPI.note.list).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should NOT re-run search for task events when not searching (regression)', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search notes...')).toBeInTheDocument();
+      });
+
+      mockElectronAPI.note.searchUnified.mockClear();
+
+      // Fire task:stateChanged while NOT searching
+      taskStateChangedCallbacks.forEach((cb) =>
+        cb({ task: { id: 'task1' }, projectId: 'project-1', newStateId: 'state-done' })
+      );
+
+      // searchUnified should never be called when there's no active search —
+      // the normal (non-search) task list already live-updates via useTasks.ts
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(mockElectronAPI.note.searchUnified).not.toHaveBeenCalled();
+
+      unmount();
+    });
+
+    it('should NOT re-run search when task:stateChanged fires for a task not in the current search results', async () => {
+      jest.useRealTimers();
+
+      mockElectronAPI.note.list.mockResolvedValue([]);
+      mockElectronAPI.note.searchUnified.mockResolvedValue([]);
+
+      const { unmount } = render(
+        <NotesListPanel {...defaultProps} selectedFolderId="all-notes" />,
+        { wrapper: TestWrapper }
+      );
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Search notes...')).toBeInTheDocument();
+      });
+
+      mockElectronAPI.note.searchUnified.mockClear();
+
+      // Fire task:stateChanged while not searching at all (no query typed yet)
+      taskStateChangedCallbacks.forEach((cb) =>
+        cb({ task: { id: 'unrelated-task' }, projectId: 'project-1', newStateId: 'state-done' })
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(mockElectronAPI.note.searchUnified).not.toHaveBeenCalled();
 
       unmount();
     });

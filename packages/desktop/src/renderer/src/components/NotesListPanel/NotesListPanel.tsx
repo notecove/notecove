@@ -59,6 +59,7 @@ import {
   useNotesListFiltering,
   useNoteContextMenu,
   useNoteEvents,
+  useTaskSearchEvents,
   useTaskContextMenu,
   useNotesData,
   useAutoScrollOnDrag,
@@ -884,6 +885,15 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
     isSearchingRef,
     searchQueryRef,
     searchTimeoutRef,
+  });
+
+  // Keep task search results live during an active search (GH #66) — the non-search
+  // task list already live-updates via useTasks.ts, but the unified search list has no
+  // equivalent wiring.
+  useTaskSearchEvents({
+    performSearch,
+    isSearchingRef,
+    searchQueryRef,
   });
 
   // Report visible notes to main process for polling group prioritization

@@ -52,6 +52,23 @@ export let noteMovedCallbacks: ((data: {
 // Store for note.onPinned callbacks so tests can trigger them
 export let notePinnedCallbacks: ((data: { noteId: string; pinned: boolean }) => void)[] = [];
 
+// Store for task event callbacks so tests can trigger them
+export let taskUpdatedCallbacks: ((data: {
+  task: { id: string };
+  projectId: string;
+  updates: Record<string, unknown>;
+}) => void)[] = [];
+export let taskStateChangedCallbacks: ((data: {
+  task: { id: string };
+  projectId: string;
+  newStateId: string;
+}) => void)[] = [];
+export let taskDeletedCallbacks: ((data: {
+  taskId: string;
+  projectId: string;
+  folderId: string | null;
+}) => void)[] = [];
+
 // ============================================================================
 // Reset Callbacks
 // ============================================================================
@@ -66,6 +83,9 @@ export function resetCallbacks(): void {
   noteExternalUpdateCallbacks = [];
   noteTitleUpdatedCallbacks = [];
   notePinnedCallbacks = [];
+  taskUpdatedCallbacks = [];
+  taskStateChangedCallbacks = [];
+  taskDeletedCallbacks = [];
 }
 
 // ============================================================================
@@ -175,6 +195,10 @@ export const mockElectronAPI = {
     togglePin: jest.fn().mockResolvedValue(undefined),
     onCreated: jest.fn().mockReturnValue(noop),
     onUpdated: jest.fn().mockReturnValue(noop),
+    onStateChanged: jest.fn().mockReturnValue(noop),
+    onPriorityChanged: jest.fn().mockReturnValue(noop),
+    onMoved: jest.fn().mockReturnValue(noop),
+    onMovedToProject: jest.fn().mockReturnValue(noop),
     onSynced: jest.fn().mockReturnValue(noop),
     onDeleted: jest.fn().mockReturnValue(noop),
     onPermanentDeleted: jest.fn().mockReturnValue(noop),
@@ -302,9 +326,43 @@ export function setupMocks(): void {
   mockElectronAPI.task.list.mockResolvedValue([]);
   mockElectronAPI.task.update.mockResolvedValue({});
   mockElectronAPI.task.onCreated.mockReturnValue(noop);
-  mockElectronAPI.task.onUpdated.mockReturnValue(noop);
   mockElectronAPI.task.onSynced.mockReturnValue(noop);
-  mockElectronAPI.task.onDeleted.mockReturnValue(noop);
+
+  // Set up task.onUpdated to capture callbacks
+  mockElectronAPI.task.onUpdated.mockImplementation(
+    (
+      callback: (data: {
+        task: { id: string };
+        projectId: string;
+        updates: Record<string, unknown>;
+      }) => void
+    ) => {
+      taskUpdatedCallbacks.push(callback);
+      return () => {
+        taskUpdatedCallbacks = taskUpdatedCallbacks.filter((cb) => cb !== callback);
+      };
+    }
+  );
+
+  // Set up task.onStateChanged to capture callbacks
+  mockElectronAPI.task.onStateChanged.mockImplementation(
+    (callback: (data: { task: { id: string }; projectId: string; newStateId: string }) => void) => {
+      taskStateChangedCallbacks.push(callback);
+      return () => {
+        taskStateChangedCallbacks = taskStateChangedCallbacks.filter((cb) => cb !== callback);
+      };
+    }
+  );
+
+  // Set up task.onDeleted to capture callbacks
+  mockElectronAPI.task.onDeleted.mockImplementation(
+    (callback: (data: { taskId: string; projectId: string; folderId: string | null }) => void) => {
+      taskDeletedCallbacks.push(callback);
+      return () => {
+        taskDeletedCallbacks = taskDeletedCallbacks.filter((cb) => cb !== callback);
+      };
+    }
+  );
   mockElectronAPI.project.list.mockResolvedValue([]);
   mockElectronAPI.project.getStates.mockResolvedValue([]);
   mockElectronAPI.project.onCreated.mockReturnValue(noop);
