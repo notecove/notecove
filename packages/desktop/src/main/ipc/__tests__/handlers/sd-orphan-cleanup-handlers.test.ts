@@ -163,6 +163,7 @@ describe('SD orphan cleanup handlers', () => {
         direction: 'encrypt',
       });
       resolveBackupFolderName.mockResolvedValue('orphan-backup-old-id');
+      getStorageDir.mockResolvedValue(null);
     });
 
     it('re-verifies, computes a non-colliding backup subfolder, and backs up then deletes', async () => {
@@ -216,6 +217,52 @@ describe('SD orphan cleanup handlers', () => {
         })
       ).rejects.toThrow('now registered');
       expect(backupAndDeleteSd).not.toHaveBeenCalled();
+    });
+
+    it('refuses to delete when the target SD is registered but not caught up', async () => {
+      getStorageDir.mockImplementation(async (id: string) =>
+        id === 'new-id' ? { id: 'new-id', name: 'New', path: '/new', created: 0 } : null
+      );
+      getSyncStatus.mockReturnValue({
+        perSd: [{ sdId: 'new-id', pendingCount: 3, initialSyncComplete: true }],
+      });
+
+      await expect(
+        handlers.get('sd:deleteOrphanSdNow')!(event, {
+          sdPath: '/old/path/orphan',
+          backupDestination: '/dest/parent',
+        })
+      ).rejects.toThrow(/not.*caught up/i);
+      expect(backupAndDeleteSd).not.toHaveBeenCalled();
+    });
+
+    it('deletes once the registered target SD is caught up', async () => {
+      getStorageDir.mockImplementation(async (id: string) =>
+        id === 'new-id' ? { id: 'new-id', name: 'New', path: '/new', created: 0 } : null
+      );
+      getSyncStatus.mockReturnValue({
+        perSd: [{ sdId: 'new-id', pendingCount: 0, initialSyncComplete: true }],
+      });
+
+      const res = await handlers.get('sd:deleteOrphanSdNow')!(event, {
+        sdPath: '/old/path/orphan',
+        backupDestination: '/dest/parent',
+      });
+
+      expect(backupAndDeleteSd).toHaveBeenCalled();
+      expect(res).toEqual({ status: 'deleted' });
+    });
+
+    it('proceeds when the target SD is not registered here (not checkable)', async () => {
+      getStorageDir.mockResolvedValue(null);
+
+      const res = await handlers.get('sd:deleteOrphanSdNow')!(event, {
+        sdPath: '/old/path/orphan',
+        backupDestination: '/dest/parent',
+      });
+
+      expect(backupAndDeleteSd).toHaveBeenCalled();
+      expect(res).toEqual({ status: 'deleted' });
     });
   });
 });

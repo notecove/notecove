@@ -13,6 +13,13 @@ import { backupAndDeleteSd, resolveBackupFolderName } from '@notecove/shared';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import { isSdCaughtUp } from '../../storage/sd-caught-up';
 
+export class OrphanTargetNotCaughtUpError extends Error {
+  constructor(readonly sdId: string) {
+    super(`Storage directory ${sdId}'s target is not yet caught up; refusing to delete`);
+    this.name = 'OrphanTargetNotCaughtUpError';
+  }
+}
+
 export interface OrphanSdVerifyResult {
   sdId: string;
   targetSdId: string;
@@ -71,6 +78,15 @@ function handleDeleteOrphanSdNow(ctx: HandlerContext) {
       async (sdId) => (await ctx.database.getStorageDir(sdId)) !== null,
       sdPath
     );
+
+    // Re-check caught-up status server-side too, not just in the UI: if the target SD is
+    // registered here (so catch-up is actually knowable), refuse rather than trust a possibly
+    // stale renderer-side gate. When it isn't registered there is nothing to check against, so
+    // this falls through and allows the delete, matching sd:verifyOrphanSd's targetCaughtUp: null.
+    const targetEntry = await ctx.database.getStorageDir(info.targetSdId);
+    if (targetEntry !== null && !isSdCaughtUp(ctx.getSyncStatus, info.targetSdId)) {
+      throw new OrphanTargetNotCaughtUpError(info.sdId);
+    }
 
     const folderName = await resolveBackupFolderName(
       backupDestination,
