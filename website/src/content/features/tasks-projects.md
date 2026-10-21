@@ -395,9 +395,22 @@ Click any task link chip to see a preview popup with:
 - Subtask count and blocker warnings
 - "Open Task" button to navigate to the task
 
+### Inline Unfurl (Desktop)
+
+Right-click a task link chip and choose **Unfurl** to expand it in place into a card, right inside the note — no popup, no navigation away from what you're writing. The card shows the same fields as a task card on the board (state, slug, type, pinned status, title, tags, folder path, priority) plus the task's full body, rendered live and read-only. Right-click the card (or the chip) again and choose **Collapse** to fold it back into a chip.
+
+- **Unfurl all / Collapse all**: right-click any task link or unfurled card and choose "Unfurl all task links" / "Collapse all task links" to expand or fold every task link in the note at once
+- **Placement**: the card appears directly below the paragraph containing the link, or inside the enclosing list item if the link is in a list
+- **Live**: both the card's header (state, title, tags, etc.) and its body update instantly as the linked task changes, including from edits made in another window
+- **Deleted tasks**: unfurling a link to a deleted task shows a placeholder card with just a Collapse button
+- **No nested unfurl**: task links that appear inside an unfurled card's body always render as plain chips, so unfurling can't cascade
+- **Keyboard accessible**: reachable via the context menu's keyboard navigation, and the card's own Collapse/"Go to ticket" buttons work with Tab and Enter/Space
+
+Unfurl state isn't saved — it's a per-session view preference, so a note always opens with every task link collapsed to a chip.
+
 ### Live Updates
 
-Task link chips update automatically when:
+Task link chips (and unfurled cards, see above) update automatically when:
 
 - Task state changes (e.g., moved to "Done")
 - Task title is edited
@@ -517,6 +530,10 @@ The dedicated project window feature is desktop-only, providing:
 - Persistent window positions across restarts
 
 See the [Project Windows](#project-windows) section above for full details.
+
+### Inline Task Link Unfurl
+
+Expand a task link into a live, read-only card right inside a note, instead of opening a preview popup. See [Inline Unfurl](#inline-unfurl-desktop) above for full details.
 
 ## iOS Support
 
