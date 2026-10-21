@@ -10,7 +10,7 @@ import type {
   PendingSdDeletionsRepository,
 } from '../database/pending-sd-deletions-repository';
 import type { SyncStatus } from '../ipc/types';
-import { backupAndDeleteSd } from './sd-backup-and-delete';
+import { backupAndDeleteSd } from '@notecove/shared';
 import { isSdCaughtUp } from './sd-caught-up';
 
 async function defaultPathExists(path: string): Promise<boolean> {

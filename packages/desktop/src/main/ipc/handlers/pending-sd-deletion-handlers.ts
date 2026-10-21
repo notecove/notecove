@@ -14,10 +14,8 @@ import {
   PendingDeletionNotFoundError,
   type DeleteSdNowResult,
 } from '../../storage/sd-pending-deletion-service';
-import {
-  resolveBackupFolderName,
-  resolveDefaultBackupParent,
-} from '../../storage/sd-backup-destination';
+import { resolveBackupFolderName } from '@notecove/shared';
+import { resolveDefaultBackupParent } from '../../storage/sd-backup-destination';
 
 export function registerPendingSdDeletionHandlers(ctx: HandlerContext): void {
   ipcMain.handle(

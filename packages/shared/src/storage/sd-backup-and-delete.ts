@@ -26,6 +26,16 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
+/** Best-effort cleanup of a partial/failed backup; never lets a cleanup error mask the original. */
+async function removeQuietly(path: string): Promise<void> {
+  try {
+    await rm(path, { recursive: true, force: true });
+  } catch {
+    // e.g. ENOTDIR when `path`'s parent turned out not to be a directory at all - `force` only
+    // swallows "doesn't exist", not that. Either way there is nothing more we can clean up.
+  }
+}
+
 /** Finds the first file whose byte size differs between src and dest, or null if all match. */
 async function findSizeMismatch(src: string, dest: string, relPath = ''): Promise<string | null> {
   const srcDir = join(src, relPath);
@@ -79,7 +89,7 @@ export async function backupAndDeleteSd(src: string, dest: string): Promise<void
     // moment src is deleted below, silently corrupting the backup.
     await cp(src, dest, { recursive: true, verbatimSymlinks: true });
   } catch (err) {
-    await rm(dest, { recursive: true, force: true });
+    await removeQuietly(dest);
     throw new SdBackupDeleteError(
       'copy-failed',
       `Failed to copy ${src} to ${dest}: ${(err as Error).message}`
@@ -88,7 +98,7 @@ export async function backupAndDeleteSd(src: string, dest: string): Promise<void
 
   const mismatch = await findSizeMismatch(src, dest);
   if (mismatch !== null) {
-    await rm(dest, { recursive: true, force: true });
+    await removeQuietly(dest);
     throw new SdBackupDeleteError(
       'verification-failed',
       `Backup verification failed for "${mismatch}": size differs between source and backup`

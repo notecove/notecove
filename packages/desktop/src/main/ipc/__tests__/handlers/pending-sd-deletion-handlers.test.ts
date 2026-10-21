@@ -19,9 +19,16 @@ jest.mock('../../../storage/sd-pending-deletion-service', () => {
 });
 
 const resolveBackupFolderName = jest.fn();
+jest.mock('@notecove/shared', () => {
+  const actual = jest.requireActual<Record<string, unknown>>('@notecove/shared');
+  return {
+    ...actual,
+    resolveBackupFolderName: (...args: unknown[]) => resolveBackupFolderName(...args),
+  };
+});
+
 const resolveDefaultBackupParent = jest.fn();
 jest.mock('../../../storage/sd-backup-destination', () => ({
-  resolveBackupFolderName: (...args: unknown[]) => resolveBackupFolderName(...args),
   resolveDefaultBackupParent: (...args: unknown[]) => resolveDefaultBackupParent(...args),
 }));
 

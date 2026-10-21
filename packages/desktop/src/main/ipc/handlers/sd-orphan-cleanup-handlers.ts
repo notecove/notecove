@@ -9,8 +9,7 @@ import { basename, join } from 'path';
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import { verifyOrphanSd } from '../../storage/sd-orphan-verify';
-import { backupAndDeleteSd } from '../../storage/sd-backup-and-delete';
-import { resolveBackupFolderName } from '../../storage/sd-backup-destination';
+import { backupAndDeleteSd, resolveBackupFolderName } from '@notecove/shared';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import { isSdCaughtUp } from '../../storage/sd-caught-up';
 

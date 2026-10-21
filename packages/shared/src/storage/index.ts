@@ -27,6 +27,8 @@ export {
 export { DeletionLogger, type ItemType as DeletionItemType } from './deletion-logger.js';
 export { DeletionSync, type DeletionSyncCallbacks } from './deletion-sync.js';
 export { SdUuidManager, type SdIdFile, type SdUuidInitResult } from './sd-uuid.js';
+export { backupAndDeleteSd, SdBackupDeleteError } from './sd-backup-and-delete.js';
+export { resolveBackupFolderName } from './sd-backup-folder-name.js';
 export {
   ImageStorage,
   getMimeTypeFromExtension as getMimeTypeFromExtensionLegacy,

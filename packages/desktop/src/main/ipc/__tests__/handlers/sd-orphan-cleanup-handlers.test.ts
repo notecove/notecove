@@ -27,14 +27,15 @@ jest.mock('../../../storage/sd-orphan-verify', () => ({
 }));
 
 const backupAndDeleteSd = jest.fn();
-jest.mock('../../../storage/sd-backup-and-delete', () => ({
-  backupAndDeleteSd: (...args: unknown[]) => backupAndDeleteSd(...args),
-}));
-
 const resolveBackupFolderName = jest.fn();
-jest.mock('../../../storage/sd-backup-destination', () => ({
-  resolveBackupFolderName: (...args: unknown[]) => resolveBackupFolderName(...args),
-}));
+jest.mock('@notecove/shared', () => {
+  const actual = jest.requireActual<Record<string, unknown>>('@notecove/shared');
+  return {
+    ...actual,
+    backupAndDeleteSd: (...args: unknown[]) => backupAndDeleteSd(...args),
+    resolveBackupFolderName: (...args: unknown[]) => resolveBackupFolderName(...args),
+  };
+});
 
 const getSdFileSystem = jest.fn(() => 'fake-fs');
 jest.mock('../../../storage/sd-file-system', () => ({
