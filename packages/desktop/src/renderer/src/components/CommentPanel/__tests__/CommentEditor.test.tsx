@@ -41,6 +41,9 @@ Object.defineProperty(window, 'electronAPI', {
 const emptyRect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 };
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => emptyRect as DOMRect;
+// jsdom doesn't implement elementFromPoint at all; ProseMirror's own (unrelated) native
+// drop handling calls it via posAtCoords and throws without this stub.
+document.elementFromPoint = () => null;
 
 (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
   observe() {}
@@ -361,6 +364,27 @@ describe('CommentEditor', () => {
       await waitFor(() => expect(images(lastDraft(onChange))).toHaveLength(1));
       expect(mockImageSave).toHaveBeenCalledWith('sd1', expect.any(Uint8Array), 'image/png');
       expect(images(lastDraft(onChange))[0]!.attrs).toMatchObject({ imageId: 'pasted-1' });
+    });
+
+    it('saves a dropped image whose file.type is empty (Finder drag on macOS)', async () => {
+      mockImageSave.mockResolvedValue({ imageId: 'dropped-1', filename: 'dropped-1.png' });
+      const { onChange } = renderEditor();
+      await screen.findByRole('textbox', { name: 'Comment' });
+      const file = new File([new Uint8Array([1, 2, 3])], 'dropped.png', { type: '' });
+      Object.defineProperty(file, 'arrayBuffer', {
+        value: () => Promise.resolve(new Uint8Array([1, 2, 3]).buffer),
+      });
+      fireEvent.drop(editorEl(), {
+        dataTransfer: {
+          files: [file],
+          items: [{ kind: 'file', type: '', getAsFile: () => file }],
+          types: ['Files'],
+          getData: () => '',
+        },
+      });
+      await waitFor(() => expect(images(lastDraft(onChange))).toHaveLength(1));
+      expect(mockImageSave).toHaveBeenCalledWith('sd1', expect.any(Uint8Array), 'image/png');
+      expect(images(lastDraft(onChange))[0]!.attrs).toMatchObject({ imageId: 'dropped-1' });
     });
   });
 });

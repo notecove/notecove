@@ -66,6 +66,7 @@ import {
   type EmojiItem,
 } from '../EditorPanel/extensions/EmojiAutocomplete';
 import { NotecoveImage } from '../EditorPanel/extensions/Image';
+import { getImageMimeType } from '../EditorPanel/useEditorImages';
 import { MentionAutocomplete, type MentionUser } from './MentionAutocomplete';
 import {
   CommentLinkAutocomplete,
@@ -207,7 +208,10 @@ async function saveImageFiles(view: EditorView, files: File[]): Promise<void> {
     const imageIds: string[] = [];
     for (const file of files) {
       const data = new Uint8Array(await file.arrayBuffer());
-      const result = await window.electronAPI.image.save(sdId, data, file.type);
+      // file.type is often empty for files dropped from Finder on macOS; getImageMimeType
+      // falls back to the filename extension in that case.
+      const mimeType = getImageMimeType(file) ?? file.type;
+      const result = await window.electronAPI.image.save(sdId, data, mimeType);
       imageIds.push(result.imageId);
     }
     insertImageNodes(view, imageIds, sdId);
@@ -398,14 +402,6 @@ export function CommentEditor({
           void saveImageFiles(view, files);
           return true;
         },
-        handleDrop: (view, event) => {
-          const files = Array.from(event.dataTransfer?.files ?? []).filter((f) =>
-            f.type.startsWith('image/')
-          );
-          if (files.length === 0) return false;
-          void saveImageFiles(view, files);
-          return true;
-        },
         handleKeyDown: (_view, event) => {
           const trigger = activeTriggerRef.current;
 
@@ -459,6 +455,43 @@ export function CommentEditor({
   useEffect(() => {
     editor.setEditable(!disabled);
   }, [editor, disabled]);
+
+  // Document-level drop handler for image files. ProseMirror's own handleDrop editor
+  // prop only fires when the drop coordinates resolve to a document position (see
+  // posAtCoords in prosemirror-view), which native Finder drops onto padding/whitespace
+  // can miss entirely. Listening at the document level, like the note editor does,
+  // avoids that and lets us classify files consistently via getImageMimeType.
+  useEffect(() => {
+    const dropZone = containerRef.current;
+    if (!dropZone) return;
+
+    const handleDragOver = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      if (!dropZone.contains(event.target as Node)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    };
+
+    const handleDocumentDrop = (event: DragEvent) => {
+      const dataTransfer = event.dataTransfer;
+      if (!dataTransfer?.types.includes('Files')) return;
+      if (!dropZone.contains(event.target as Node)) return;
+
+      const files = Array.from(dataTransfer.files).filter((f) => getImageMimeType(f) !== null);
+      if (files.length === 0) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      void saveImageFiles(editor.view, files);
+    };
+
+    document.addEventListener('dragover', handleDragOver);
+    document.addEventListener('drop', handleDocumentDrop);
+    return () => {
+      document.removeEventListener('dragover', handleDragOver);
+      document.removeEventListener('drop', handleDocumentDrop);
+    };
+  }, [editor]);
 
   // Report the initial state so parents can compute draft/Save state without typing first
   useEffect(() => {

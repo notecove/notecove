@@ -37,7 +37,7 @@ function getMimeTypeFromFilename(filename: string): string | null {
  * Check if a file is an image, using both file.type and filename extension.
  * Returns the MIME type if it's an image, or null otherwise.
  */
-function getImageMimeType(file: File): string | null {
+export function getImageMimeType(file: File): string | null {
   // First try the file's MIME type
   if (file.type.startsWith('image/')) {
     return file.type;
