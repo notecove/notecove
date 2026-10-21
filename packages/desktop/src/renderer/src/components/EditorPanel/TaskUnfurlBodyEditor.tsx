@@ -49,7 +49,17 @@ export function TaskUnfurlBodyEditor({ taskId }: TaskUnfurlBodyEditorProps) {
     <Box
       data-testid="task-unfurl-body"
       sx={{
-        '& .ProseMirror': { outline: 'none' },
+        '& .ProseMirror': {
+          outline: 'none',
+          // This card is a node view mounted inside the host note's own editor DOM, so
+          // the host editor's `.ProseMirror` descendant-selector rules (tipTapEditorStyles.ts:
+          // scroll-past-end paddingBottom: 50vh, minHeight: 100%) match this nested,
+          // unrelated editor too. Both selectors have equal specificity, so without
+          // !important here the outcome would depend on emotion's insertion order.
+          // Reset them so a short body doesn't reserve a huge empty scrollable area (GH #57).
+          minHeight: '0 !important',
+          paddingBottom: '0 !important',
+        },
         maxHeight: 160,
         overflowY: 'auto',
         fontSize: '0.8125rem',

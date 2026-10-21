@@ -340,6 +340,66 @@ test.describe('Task Link Unfurl - Live updates', () => {
   });
 });
 
+test.describe('Task Link Unfurl - Body sizing', () => {
+  test('does not reserve excess scrollable space under a short description', async ({
+    page,
+    electronApp,
+  }) => {
+    const { sdId, projectId } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+    const task = await createTask(page, projectId, 'Body Sizing Task');
+
+    // Seed a short, single-paragraph body via the real description editor - the same
+    // path the user hit (GH #57 bug report): a two-line task description showing a
+    // scrollbar and a large empty area underneath it once unfurled.
+    const initialCount = electronApp.windows().length;
+    await page.evaluate(
+      async ({ pid, taskId }) => {
+        await window.electronAPI.project.openWindowWithTask(pid, taskId);
+      },
+      { pid: projectId, taskId: task.id }
+    );
+    await expect(async () => {
+      expect(electronApp.windows().length).toBe(initialCount + 1);
+    }).toPass({ timeout: 10000 });
+
+    const windows = electronApp.windows();
+    const seedWindow = windows[windows.length - 1];
+    await seedWindow.waitForLoadState('domcontentloaded');
+    const seedDetailPanel = seedWindow.locator('[data-testid="task-detail-panel"]');
+    const seedEditor = seedDetailPanel.locator('.ProseMirror').first();
+    await expect(seedEditor).toHaveAttribute('contenteditable', 'true', { timeout: 10000 });
+    await seedEditor.click();
+    await seedWindow.keyboard.type('A short two-line task description, nothing more.');
+    await seedWindow.waitForTimeout(KEYBOARD_SETTLE);
+    await seedWindow.close();
+
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+    await page.keyboard.type(`Body sizing: [[T:${task.id}|Body Sizing Task]]`);
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+    await page.keyboard.press('Escape');
+
+    const chip = editor.locator('.task-link');
+    await unfurlViaContextMenu(page, chip);
+
+    const card = page.locator('[data-testid="task-link-unfurl-card"]');
+    await expect(card).toBeVisible();
+    const body = card.locator('[data-testid="task-unfurl-body"]');
+    await expect(body).toContainText('A short two-line task description', { timeout: 10000 });
+
+    // The embedded read-only editor must not inherit the host note editor's own
+    // scroll-past-end padding/min-height (tipTapEditorStyles.ts's `.ProseMirror` rule) -
+    // for a short body, its content must fit without needing to scroll at all.
+    await expect(async () => {
+      const overflowing = await body.evaluate((el) => el.scrollHeight > el.clientHeight);
+      expect(overflowing).toBe(false);
+    }).toPass({ timeout: 5000 });
+  });
+});
+
 test.describe('Task Link Unfurl - Deleted task', () => {
   test('shows a deleted-task placeholder with a working Collapse button', async ({ page }) => {
     const { sdId, projectId } = await setupProject(page);
