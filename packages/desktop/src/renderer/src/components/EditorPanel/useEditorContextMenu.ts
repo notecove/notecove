@@ -120,22 +120,38 @@ export function getWordAtPos(
  * Near-miss widgets are not links.
  */
 export function getLinkTargetFromElement(element: Element | null): LinkTarget | null {
-  const link = element?.closest('.inter-note-link, .task-link');
+  // A link inside an embedded unfurl-card body belongs to a separate TipTap instance
+  // (TaskUnfurlBodyEditor) with its own document. Its data-link-from/to positions are
+  // meaningless against the outer editor's document, so never resolve a link target for
+  // it - this is what keeps "no nested unfurl" from being reachable via right-click.
+  if (element?.closest('[data-testid="task-unfurl-body"]')) return null;
+  // The unfurl card's own rendered root carries no .task-link class - it's the
+  // ReactRenderer wrapper TaskLink.ts mounts it in that carries data-task-id/
+  // data-link-from/data-link-to (see createUnfurlCardWidget). Matching on the
+  // attribute (excluding near-miss widgets, which carry it too but aren't real
+  // links) lets right-clicking the card itself reach Unfurl/Collapse all, even
+  // when every link in the note is already unfurled and no chip remains.
+  const link = element?.closest(
+    '.inter-note-link, .task-link, [data-task-id]:not(.task-link-near-miss)'
+  );
   if (!link) return null;
-  if (link.classList.contains('task-link')) {
-    const id = link.getAttribute('data-task-id');
-    if (!id) return null;
+  const taskId = link.getAttribute('data-task-id');
+  if (taskId) {
     const fromAttr = link.getAttribute('data-link-from');
     const toAttr = link.getAttribute('data-link-to');
     if (fromAttr !== null && toAttr !== null) {
-      return { kind: 'task', id, linkRange: { from: Number(fromAttr), to: Number(toAttr) } };
+      return {
+        kind: 'task',
+        id: taskId,
+        linkRange: { from: Number(fromAttr), to: Number(toAttr) },
+      };
     }
-    return { kind: 'task', id };
+    return { kind: 'task', id: taskId };
   }
-  const id = link.getAttribute('data-note-id');
-  if (!id) return null;
+  const noteId = link.getAttribute('data-note-id');
+  if (!noteId) return null;
   const headingId = link.getAttribute('data-heading-id');
-  return headingId ? { kind: 'note', id, headingId } : { kind: 'note', id };
+  return headingId ? { kind: 'note', id: noteId, headingId } : { kind: 'note', id: noteId };
 }
 
 /**

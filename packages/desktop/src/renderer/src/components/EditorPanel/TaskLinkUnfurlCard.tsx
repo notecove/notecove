@@ -29,6 +29,18 @@ export interface TaskLinkUnfurlCardProps {
   onCollapse: () => void;
 }
 
+// These buttons are rendered as a widget decoration inside ProseMirror's own
+// DOM (view.dom). A native <button>'s Enter-activates-click behavior is
+// triggered by the browser only after the keydown event has finished
+// bubbling, and ProseMirror's own keymap (e.g. StarterKit's Enter handler)
+// intercepts that bubbling keydown first and calls preventDefault() on it -
+// silently swallowing the keypress before the browser can synthesize the
+// click. Stopping propagation here keeps the event from ever reaching
+// ProseMirror's view-level handler, so native button activation proceeds.
+const stopKeyDownPropagation = (event: React.KeyboardEvent): void => {
+  event.stopPropagation();
+};
+
 export const TaskLinkUnfurlCard: React.FC<TaskLinkUnfurlCardProps> = ({
   task,
   taskId,
@@ -56,7 +68,12 @@ export const TaskLinkUnfurlCard: React.FC<TaskLinkUnfurlCardProps> = ({
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
           This task has been deleted.
         </Typography>
-        <Button size="small" onClick={onCollapse} aria-expanded="true">
+        <Button
+          size="small"
+          onClick={onCollapse}
+          onKeyDown={stopKeyDownPropagation}
+          aria-expanded="true"
+        >
           Collapse
         </Button>
       </Box>
@@ -177,10 +194,20 @@ export const TaskLinkUnfurlCard: React.FC<TaskLinkUnfurlCardProps> = ({
       </Box>
 
       <Box sx={{ display: 'flex', gap: 1 }}>
-        <Button size="small" variant="outlined" onClick={onGoToTicket}>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={onGoToTicket}
+          onKeyDown={stopKeyDownPropagation}
+        >
           Go to ticket
         </Button>
-        <Button size="small" onClick={onCollapse} aria-expanded="true">
+        <Button
+          size="small"
+          onClick={onCollapse}
+          onKeyDown={stopKeyDownPropagation}
+          aria-expanded="true"
+        >
           Collapse
         </Button>
       </Box>

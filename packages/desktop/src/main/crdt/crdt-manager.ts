@@ -534,6 +534,16 @@ export class CRDTManagerImpl implements CRDTManager {
         mainLogger.debug(`[CRDT Manager] unloadNote ${noteId}: pending updates complete`);
       }
 
+      // A concurrent loadNote() may have bumped refCount back up while we were
+      // awaiting pending updates above - re-check before destroying the document,
+      // otherwise we'd evict it out from under whoever just (re)claimed it.
+      if (state.refCount > 0) {
+        mainLogger.debug(
+          `[CRDT Manager] unloadNote ${noteId}: refCount is ${state.refCount} after waiting, note was reloaded - keeping it loaded`
+        );
+        return;
+      }
+
       // Check if we should create a snapshot before unloading
       this.snapshotManager.checkAndCreateSnapshot(noteId);
 

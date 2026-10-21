@@ -64,6 +64,41 @@ describe('getLinkTargetFromElement', () => {
     expect(getLinkTargetFromElement(el('<span>plain</span>'))).toBeNull();
     expect(getLinkTargetFromElement(null)).toBeNull();
   });
+
+  it('ignores a task-link near-miss widget even though it carries data-task-id', () => {
+    // Near-miss widgets (TaskLink.ts) carry data-task-id for hover-preview purposes but
+    // are not real links - they must never resolve to a LinkTarget.
+    expect(
+      getLinkTargetFromElement(el('<span class="task-link-near-miss" data-task-id="t1">x</span>'))
+    ).toBeNull();
+  });
+
+  it('reads the unfurl card itself as its task link target (GH #57)', () => {
+    // The unfurl card's own rendered root carries no .task-link class, but the
+    // ReactRenderer wrapper TaskLink.ts mounts it in does carry data-task-id/
+    // data-link-from/data-link-to (see createUnfurlCardWidget). Once every task
+    // link in a note is unfurled, right-clicking the card is the only way left to
+    // reach "Collapse all task links" - this must resolve a task LinkTarget.
+    const cardWrapper = el(
+      '<div data-task-id="t1" data-link-from="5" data-link-to="20"><div data-testid="task-link-unfurl-card">card</div></div>'
+    );
+    expect(getLinkTargetFromElement(cardWrapper.firstElementChild)).toEqual({
+      kind: 'task',
+      id: 't1',
+      linkRange: { from: 5, to: 20 },
+    });
+  });
+
+  it('ignores a task link nested inside an embedded unfurl-card body (GH #57)', () => {
+    // A task link inside TaskUnfurlBodyEditor's embedded, read-only body belongs to a
+    // separate TipTap instance with its own document - its data-link-from/to positions
+    // are meaningless against the outer editor's document, so no link target (and
+    // therefore no Unfurl/Collapse menu items) should ever be offered for it.
+    const link = el(
+      '<div data-testid="task-unfurl-body"><span class="task-link" data-task-id="t1" data-link-from="5" data-link-to="20">x</span></div>'
+    );
+    expect(getLinkTargetFromElement(link.firstElementChild)).toBeNull();
+  });
 });
 
 describe('useEditorContextMenu link target', () => {

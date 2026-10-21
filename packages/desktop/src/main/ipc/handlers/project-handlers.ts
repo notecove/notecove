@@ -1146,9 +1146,7 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
       }
 
       // Create new project window, passing taskId so the renderer can select
-      // it on first mount via `window:configure` instead of racing against
-      // the `did-finish-load` fallback below (which fires before React has
-      // mounted and subscribed its `project:selectTask` listener).
+      // it on first mount via `window:configure`.
       window = createWindow({
         projectWindow: projectId,
         projectName: project.name,
@@ -1173,18 +1171,12 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
       if (!isHeadlessTestRun()) window.focus();
     }
 
-    // Send task selection event to the project window
-    // Use a slight delay for new windows to ensure React has mounted
-    const sendSelectTask = (): void => {
-      if (!window || window.isDestroyed()) return;
+    // Send task selection event to already-open project windows. A brand-new
+    // window already received taskId directly via the `taskId` param passed to
+    // createWindow above (consumed on first mount through window:configure), so
+    // no IPC send is needed here for that case.
+    if (!isNewWindow && !window.isDestroyed()) {
       window.webContents.send('project:selectTask', { projectId, taskId });
-    };
-
-    if (isNewWindow) {
-      // Wait for window to load before sending event
-      window.webContents.once('did-finish-load', sendSelectTask);
-    } else {
-      sendSelectTask();
     }
   };
 }

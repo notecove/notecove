@@ -60,6 +60,11 @@ jest.mock('@shared/storage', () => {
               vectorClock = { ...newVectorClock };
             }
           ),
+          recordExternalUpdate: jest.fn(
+            (instanceId: string, sequence: number, offset: number, file: string) => {
+              vectorClock[instanceId] = { sequence, offset, file };
+            }
+          ),
         };
       }),
       fromStorage: jest.fn((state: Uint8Array, initialVectorClock: NoteVectorClock) => {
@@ -102,6 +107,11 @@ jest.mock('@shared/storage', () => {
               newVectorClock: Record<string, { sequence: number; offset: number; file: string }>
             ) => {
               vectorClock = { ...newVectorClock };
+            }
+          ),
+          recordExternalUpdate: jest.fn(
+            (instanceId: string, sequence: number, offset: number, file: string) => {
+              vectorClock[instanceId] = { sequence, offset, file };
             }
           ),
         };
@@ -290,6 +300,50 @@ describe('CRDTManagerImpl', () => {
       // Second unload - decrements refCount to 0, note is removed
       await manager.unloadNote('test-note');
       expect(manager.getLoadedNotes()).not.toContain('test-note');
+    });
+
+    // Use real timers: this test relies on real microtask ordering between the
+    // in-flight unloadNote() and a concurrent loadNote() landing while it awaits.
+    it('should not evict a note that was reloaded while unload was waiting on pending updates', async () => {
+      jest.useRealTimers();
+
+      // Control exactly when the disk write backing the pending update resolves,
+      // so unloadNote's `await Promise.all(this.pendingUpdates)` stays pending
+      // long enough for a concurrent loadNote() to race in.
+      let resolveWrite!: () => void;
+      mockStorageManager.writeNoteUpdate = jest.fn().mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveWrite = () => resolve({ sequence: 1, offset: 0, file: 'test.crdtlog' });
+          })
+      );
+
+      await manager.loadNote('race-note', 'test-sd');
+      const doc = manager.getDocument('race-note');
+      expect(doc).toBeDefined();
+
+      // Produce a local update so unloadNote has a pending write to wait on.
+      doc!.getMap('race-test-map').set('key', 'value');
+
+      // refCount drops to 0, but unloadNote must wait for the pending write above
+      // before it's allowed to actually evict the document.
+      const unloadPromise = manager.unloadNote('race-note');
+
+      // While unloadNote is still waiting, a second consumer (e.g. another window)
+      // reloads the same note - this is a legitimate cache hit since the document
+      // has not been deleted yet, and should bump refCount back up to 1.
+      await manager.loadNote('race-note', 'test-sd');
+
+      // Now let the pending write complete, unblocking unloadNote's wait.
+      resolveWrite();
+      await unloadPromise;
+
+      // The note must still be loaded: a new consumer claimed it before the
+      // original unload finished, so the original unload must not evict it.
+      expect(manager.getLoadedNotes()).toContain('race-note');
+      expect(manager.getDocument('race-note')).toBeDefined();
+
+      jest.useFakeTimers();
     });
   });
 
