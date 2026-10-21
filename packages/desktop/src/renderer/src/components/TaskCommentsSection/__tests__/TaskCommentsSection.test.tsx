@@ -395,6 +395,35 @@ describe('TaskCommentsSection', () => {
     });
   });
 
+  it('constrains the comment content flex item so long unbroken text cannot overflow its frame', async () => {
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-1',
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: 'a'.repeat(200),
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    const content = await screen.findByTestId('comment-content');
+    // The content sits in a `flex: 1` box; without `min-width: 0` a flex item's
+    // default min-width ('auto') lets an unbroken run of text force it wider
+    // than the available space, overflowing past the comment card's border.
+    const flexItem = content.parentElement;
+    expect(flexItem).not.toBeNull();
+    expect(window.getComputedStyle(flexItem!).minWidth).toBe('0px');
+  });
+
   describe('reply expansion', () => {
     const thread = {
       id: 'thread-1',

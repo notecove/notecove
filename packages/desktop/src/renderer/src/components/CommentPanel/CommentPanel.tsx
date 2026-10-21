@@ -776,7 +776,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                     </Box>
                   ) : (
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                      <Box sx={{ flex: 1 }}>
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
                         {commentPlainText(thread) ? (
                           <RichCommentContent
                             content={thread.content}

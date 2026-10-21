@@ -356,6 +356,7 @@ function CommentThread({
         border: 1,
         borderColor: 'divider',
         borderRadius: 1,
+        overflow: 'hidden',
       }}
     >
       {/* Header */}
@@ -424,7 +425,7 @@ function CommentThread({
           </Box>
         ) : (
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-            <Box sx={{ flex: 1 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
               {commentPlainText(thread) ? (
                 <RichCommentContent
                   content={thread.content}

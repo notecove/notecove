@@ -137,6 +137,33 @@ describe('CommentPanel', () => {
     });
   });
 
+  it('constrains the comment content flex item so long unbroken text cannot overflow its frame', async () => {
+    const longContent = 'a'.repeat(200);
+    const mockThreads = [
+      {
+        id: 'thread-1',
+        noteId: 'test-note',
+        authorName: 'Test User',
+        authorHandle: '@testuser',
+        content: longContent,
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      },
+    ];
+    mockGetThreads.mockResolvedValue(mockThreads);
+
+    render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
+
+    const contentEl = await screen.findByText(longContent);
+    // The content sits in a `flex: 1` box; without `min-width: 0` a flex item's
+    // default min-width ('auto') lets an unbroken run of text force it wider
+    // than the available space, overflowing past the comment card's border.
+    const flexItem = contentEl.parentElement;
+    expect(flexItem).not.toBeNull();
+    expect(window.getComputedStyle(flexItem!).minWidth).toBe('0px');
+  });
+
   it('should show resolved threads count when they exist', async () => {
     const mockThreads = [
       {
