@@ -3,8 +3,8 @@
  *
  * Pure utility functions for filtering the list of storage directories
  * that are actually loaded (registered) during app initialization.
- * Dev SDs skipped in prod builds must be excluded from all downstream
- * initialization loops to prevent panics.
+ * SDs skipped due to problems (e.g. missing/broken paths, GH #42) must be
+ * excluded from all downstream initialization loops to prevent panics.
  */
 
 interface StorageDir {
@@ -21,7 +21,7 @@ interface StorageDir {
  * valid; the caller shows the unlock prompt before opening the main window.
  *
  * @param allSDs - Full list of SDs from the database
- * @param skippedIds - IDs of SDs that were skipped during registration (e.g. dev SDs in prod)
+ * @param skippedIds - IDs of SDs that were skipped during registration (e.g. missing/broken paths)
  * @param lockedIds - IDs of encrypted SDs that are locked and not yet initialised
  */
 export function getLoadedSDs<T extends StorageDir>(
@@ -33,10 +33,8 @@ export function getLoadedSDs<T extends StorageDir>(
 
   if (loaded.length === 0 && allSDs.length > 0 && !allSDs.some((sd) => lockedIds.has(sd.id))) {
     throw new Error(
-      'No production storage directories available. ' +
-        'All registered storage directories were created by a development build ' +
-        'and cannot be opened in a production build. ' +
-        'Open the app with a development build to access your data.'
+      'No storage directories available. ' +
+        'All registered storage directories are missing, broken, or were skipped.'
     );
   }
 

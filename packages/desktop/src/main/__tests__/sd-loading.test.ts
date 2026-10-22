@@ -1,8 +1,8 @@
 /**
  * Tests for SD loading helper: getLoadedSDs
  *
- * Verifies that dev SDs skipped during prod-build registration are correctly
- * excluded from all subsequent initialization loops.
+ * Verifies that SDs skipped during registration (e.g. missing/broken paths)
+ * are correctly excluded from all subsequent initialization loops.
  */
 
 import { getLoadedSDs } from '../sd-loading';
@@ -43,13 +43,13 @@ describe('getLoadedSDs', () => {
   it('throws when all SDs were skipped', () => {
     const all = [makeSD('a'), makeSD('b')];
     const skipped = new Set(['a', 'b']);
-    expect(() => getLoadedSDs(all, skipped)).toThrow('No production storage directories available');
+    expect(() => getLoadedSDs(all, skipped)).toThrow('No storage directories available');
   });
 
   it('throws when all SDs were skipped with helpful message', () => {
     const all = [makeSD('x')];
     const skipped = new Set(['x']);
-    expect(() => getLoadedSDs(all, skipped)).toThrow('created by a development build');
+    expect(() => getLoadedSDs(all, skipped)).toThrow('missing, broken, or were skipped');
   });
 
   describe('locked SDs', () => {
@@ -67,7 +67,7 @@ describe('getLoadedSDs', () => {
       expect(getLoadedSDs(all, new Set(), new Set(['a', 'b']))).toEqual([]);
     });
 
-    it('does not throw when SDs are a mix of locked and dev-skipped', () => {
+    it('does not throw when SDs are a mix of locked and skipped', () => {
       const all = [makeSD('a'), makeSD('b')];
       expect(getLoadedSDs(all, new Set(['a']), new Set(['b']))).toEqual([]);
     });
@@ -75,7 +75,7 @@ describe('getLoadedSDs', () => {
     it('still throws when everything was skipped and nothing is locked', () => {
       const all = [makeSD('a')];
       expect(() => getLoadedSDs(all, new Set(['a']), new Set())).toThrow(
-        'No production storage directories available'
+        'No storage directories available'
       );
     });
   });

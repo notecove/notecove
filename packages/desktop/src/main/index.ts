@@ -1278,24 +1278,9 @@ void app.whenReady().then(async () => {
         continue;
       }
 
-      // Check SD marker for safety (skip in test mode)
+      // Write the SD-TYPE marker if missing (bookkeeping only; dev-built SDs are not
+      // blocked from loading in production builds, or vice versa) (skip in test mode)
       if (!process.env['TEST_STORAGE_DIR']) {
-        const existingMarker = await sdMarker.readSDMarker(sd.path);
-
-        // Production build: refuse to load dev SDs
-        if (!isDevBuild && existingMarker === 'dev') {
-          console.warn(`[Init] Skipping dev SD in production: ${sd.name} at ${sd.path}`);
-          dialog.showMessageBoxSync({
-            type: 'warning',
-            title: 'Storage Directory Skipped',
-            message: `"${sd.name}" was created by a development build and cannot be opened in a production build.`,
-            detail: `Path: ${sd.path}\n\nTo use this storage directory, remove the .notecove marker file inside it and relaunch, or open it with a development build instead.\n\nYour data is safe — nothing has been modified or deleted.`,
-          });
-          skippedSdIds.add(sd.id);
-          continue;
-        }
-
-        // Ensure marker exists (will write current build type if missing)
         await sdMarker.ensureMarker(sd.path, currentSDType);
       }
 
