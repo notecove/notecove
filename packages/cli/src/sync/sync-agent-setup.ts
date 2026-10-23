@@ -36,6 +36,14 @@ export interface SyncAgentSetupResult {
   bridge: SyncAgentBridge;
   instanceId: string;
   db: InstanceType<typeof Database>;
+  /**
+   * Builds another bridge for the same local SD(s), sharing `instanceId`/watermarks/
+   * sent-offsets with `bridge` but with its own independent peer-handshake state.
+   * `notecove link --ssh host1 --ssh host2 ...` needs one bridge per remote — a shared
+   * bridge's single `peerInstanceId` field would have each remote's handshake stomp on
+   * the others'.
+   */
+  createBridge: () => SyncAgentBridge;
 }
 
 export async function setupSyncAgent(
@@ -58,7 +66,9 @@ export async function setupSyncAgent(
   const sds = new Map([
     [options.sdId, { root: options.root, physicalFs: disk, logicalFs: opened.fs }],
   ]);
-  const bridge = new SyncAgentBridge({ instanceId, sds, watermarks, sentOffsets });
+  const createBridge = (): SyncAgentBridge =>
+    new SyncAgentBridge({ instanceId, sds, watermarks, sentOffsets });
+  const bridge = createBridge();
 
-  return { bridge, instanceId, db };
+  return { bridge, instanceId, db, createBridge };
 }

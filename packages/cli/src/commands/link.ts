@@ -1,41 +1,53 @@
 /**
  * `notecove link --ssh` — bidirectional sync of one local storage directory with the
- * same SD on a remote host, over an ssh-spawned `notecove sync-agent` process.
+ * same SD on one or more remote hosts, each over its own ssh-spawned `notecove
+ * sync-agent` process.
  *
  * Wires together the pieces built across Phase C: `setupSyncAgent` opens the local SD
  * and its watermark/identity db exactly as `notecove sync-agent` does, `RemoteLinkSession`
- * drives the connection lifecycle (handshake, poll, heartbeat, reconnect), and
+ * drives each remote's connection lifecycle (handshake, poll, heartbeat, reconnect), and
  * `connectSshFrameTransport` is the `connect` function it calls on start and after every
- * disconnect. Every inbound frame is handed to the local `SyncAgentBridge`, and whatever
- * reply frames it produces are pushed back out via `session.send()` — this file owns none
- * of that protocol logic itself, only the plumbing between the two.
+ * disconnect. Every inbound frame is handed to that remote's own `SyncAgentBridge`, and
+ * whatever reply frames it produces are pushed back out via that remote's `session.send()`
+ * — this file owns none of that protocol logic itself, only the plumbing between them.
  *
- * Before starting the session, `ensureRemoteCliReady` fails fast (with a "run notecove
- * install-cli first" message) if the remote host has no usable notecove/Node.js, unless
- * `--remote-notecove-command` was given explicitly to bypass the check.
+ * Multi-remote: `--ssh` is repeatable. Each occurrence gets its own `SyncAgentBridge`
+ * (via `setup.createBridge()`) and its own `RemoteLinkSession` + SSH transport, so one
+ * remote's connect failure, backoff, or malformed traffic can never affect another's —
+ * `SyncAgentBridge` tracks a single peer's handshake state internally, so sharing one
+ * bridge across remotes would let one remote's handshake stomp on another's. The local
+ * SD/watermark/sent-offset state from a single `setupSyncAgent()` call is shared across
+ * all of them, since `link_watermarks`/`link_sent_offsets` are keyed by
+ * `(peer_instance_id, sd_id)` and already partition safely per remote.
+ *
+ * Before starting each remote's session, `ensureRemoteCliReady` fails fast for that host
+ * (with a "run notecove install-cli first" message) if it has no usable notecove/Node.js,
+ * unless `--remote-notecove-command` was given explicitly to bypass the check. A host
+ * that fails this check is skipped (not started) rather than aborting every other remote.
  */
 
 import os from 'node:os';
 import path from 'node:path';
 import { Command } from 'commander';
+import type { Frame } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
 import { createProcessSdKeyResolutionIo } from '../sync/process-sd-key-resolution-io.js';
 import { processExec } from '../sync/process-exec.js';
 import { detectKeystoreProvider } from '../sync/keystore-providers.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
-import { RemoteLinkSession } from '../sync/remote-link-session.js';
+import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-session.js';
 import { connectSshFrameTransport } from '../sync/ssh-frame-transport.js';
 import { ensureRemoteCliReady } from '../lib/remote-cli-provision.js';
 import { parseSSHOpts } from './serve.js';
 
 interface LinkCliOptions {
-  ssh: string;
+  ssh: string[];
   root: string;
   sdId: string;
-  remoteRoot: string;
-  remoteSdId?: string;
+  remoteRoot: string[];
+  remoteSdId: string[];
   dbPath?: string;
-  remoteDbPath?: string;
+  remoteDbPath: string[];
   sshCommand?: string;
   sshOpts?: string;
   remoteNotecoveCommand?: string;
@@ -43,32 +55,146 @@ interface LinkCliOptions {
   recoveryKeyStdin?: boolean;
 }
 
+export interface RemoteLinkTarget {
+  sshHost: string;
+  remoteRoot: string;
+  remoteSdId: string;
+  remoteDbPath: string | undefined;
+}
+
+function collect(value: string, previous: string[]): string[] {
+  return previous.concat([value]);
+}
+
 function defaultDbPath(sdId: string): string {
   return path.join(os.homedir(), '.notecove', 'link', `${sdId}.sqlite`);
 }
 
+/**
+ * Validates and pairs up the repeatable `--ssh`/`--remote-root`/`--remote-sd-id`/
+ * `--remote-db-path` flags into one target per `--ssh` occurrence, positionally (the
+ * Nth value of each repeated flag belongs to the Nth `--ssh`). `--remote-sd-id`/
+ * `--remote-db-path` may be omitted entirely (defaulting per-remote), but if given at
+ * all must be given once per `--ssh`.
+ */
+export function buildRemoteTargets(options: {
+  ssh: string[];
+  remoteRoot: string[];
+  remoteSdId: string[];
+  remoteDbPath: string[];
+  localSdId: string;
+}): RemoteLinkTarget[] {
+  if (options.ssh.length === 0) {
+    throw new Error('link: at least one --ssh <host> is required');
+  }
+  if (options.remoteRoot.length !== options.ssh.length) {
+    throw new Error(
+      `link: --remote-root given ${options.remoteRoot.length} time(s) but --ssh given ${options.ssh.length} time(s); provide exactly one --remote-root per --ssh`
+    );
+  }
+  if (options.remoteSdId.length !== 0 && options.remoteSdId.length !== options.ssh.length) {
+    throw new Error(
+      `link: --remote-sd-id given ${options.remoteSdId.length} time(s) but --ssh given ${options.ssh.length} time(s); omit --remote-sd-id entirely or provide exactly one per --ssh`
+    );
+  }
+  if (options.remoteDbPath.length !== 0 && options.remoteDbPath.length !== options.ssh.length) {
+    throw new Error(
+      `link: --remote-db-path given ${options.remoteDbPath.length} time(s) but --ssh given ${options.ssh.length} time(s); omit --remote-db-path entirely or provide exactly one per --ssh`
+    );
+  }
+
+  return options.ssh.map((sshHost, i) => ({
+    sshHost,
+    remoteRoot: options.remoteRoot[i],
+    remoteSdId: options.remoteSdId[i] ?? options.localSdId,
+    remoteDbPath: options.remoteDbPath[i],
+  }));
+}
+
+/**
+ * Builds a `RemoteLinkSession` for one remote target, wiring its inbound frames to the
+ * given bridge and the bridge's reply frames back out through the session.
+ */
+export function createRemoteLinkSession(
+  target: RemoteLinkTarget,
+  deps: {
+    bridge: { handleFrame(frame: Frame): Promise<Frame[]> };
+    connect: () => Promise<import('../sync/transport.js').Transport>;
+    localInstanceId: string;
+    localSdId: string;
+    onStateChange?: (host: string, state: RemoteLinkState) => void;
+  }
+): RemoteLinkSession {
+  const session = new RemoteLinkSession({
+    connect: deps.connect,
+    localHandshake: {
+      header: {
+        type: 'handshake',
+        instanceId: deps.localInstanceId,
+        sdIds: [deps.localSdId],
+        watermarks: {},
+      },
+      payload: new Uint8Array(0),
+    },
+    sdIds: [deps.localSdId],
+    onMessage: (message) => {
+      void deps.bridge
+        .handleFrame(message)
+        .then((replies) => {
+          for (const reply of replies) {
+            void session.send(reply).catch(() => undefined);
+          }
+        })
+        .catch((err: unknown) => {
+          process.stderr.write(
+            `link[${target.sshHost}]: error handling frame: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+        });
+    },
+    onStateChange: (state) => deps.onStateChange?.(target.sshHost, state),
+  });
+  return session;
+}
+
 export const linkCommand = new Command('link')
   .description(
-    'Bidirectional sync of a storage directory with the same SD on a remote host, over ssh'
+    'Bidirectional sync of a storage directory with the same SD on one or more remote hosts, over ssh'
   )
-  .requiredOption('--ssh <host>', 'ssh destination (e.g. user@host) running `notecove sync-agent`')
+  .requiredOption(
+    '--ssh <host>',
+    'ssh destination (e.g. user@host) running `notecove sync-agent`; repeatable for multiple remotes',
+    collect,
+    []
+  )
   .requiredOption('--root <path>', 'Path to the local storage directory')
   .requiredOption('--sd-id <id>', "This storage directory's id")
-  .requiredOption('--remote-root <path>', 'Path to the storage directory on the remote host')
-  .option('--remote-sd-id <id>', 'The SD id on the remote side, if different from --sd-id')
+  .requiredOption(
+    '--remote-root <path>',
+    'Path to the storage directory on the remote host; one per --ssh, in order',
+    collect,
+    []
+  )
+  .option(
+    '--remote-sd-id <id>',
+    'The SD id on a remote, if different from --sd-id; one per --ssh, in order',
+    collect,
+    []
+  )
   .option(
     '--db-path <path>',
     'Local sqlite file for watermark/identity state (default: ~/.notecove/link/<sd-id>.sqlite)'
   )
   .option(
     '--remote-db-path <path>',
-    "The remote sync-agent's --db-path, if its default location isn't writable there"
+    "A remote sync-agent's --db-path, if its default location isn't writable there; one per --ssh, in order",
+    collect,
+    []
   )
   .option('--ssh-command <cmd>', "Override the local ssh binary/command (default: 'ssh')")
   .option('--ssh-opts <opts>', 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")')
   .option(
     '--remote-notecove-command <cmd>',
-    "Override the remote notecove binary/command (default: 'notecove')"
+    "Override the remote notecove binary/command (default: 'notecove'); applies to all remotes"
   )
   .option(
     '--passphrase-stdin',
@@ -83,6 +209,20 @@ export const linkCommand = new Command('link')
   });
 
 async function runLink(options: LinkCliOptions): Promise<void> {
+  let targets: RemoteLinkTarget[];
+  try {
+    targets = buildRemoteTargets({
+      ssh: options.ssh,
+      remoteRoot: options.remoteRoot,
+      remoteSdId: options.remoteSdId,
+      remoteDbPath: options.remoteDbPath,
+      localSdId: options.sdId,
+    });
+  } catch (err) {
+    process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  }
+
   const dbPath = options.dbPath ?? defaultDbPath(options.sdId);
   const disk = new NodeFileSystemAdapter();
   const io = createProcessSdKeyResolutionIo();
@@ -106,56 +246,59 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
   }
-  const { bridge, instanceId, db } = setup;
+  const { instanceId, db, createBridge } = setup;
 
-  const remoteSdId = options.remoteSdId ?? options.sdId;
   const sshArgs = parseSSHOpts(options.sshOpts);
 
-  let remoteNotecoveCommand = options.remoteNotecoveCommand;
-  if (!remoteNotecoveCommand) {
-    try {
-      const ready = await ensureRemoteCliReady(options.ssh, sshArgs);
-      remoteNotecoveCommand = ready.cliPath;
-    } catch (err) {
-      process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
-      db.close();
-      process.exit(1);
-    }
+  const sessions: RemoteLinkSession[] = [];
+  await Promise.all(
+    targets.map(async (target) => {
+      let remoteNotecoveCommand = options.remoteNotecoveCommand;
+      if (!remoteNotecoveCommand) {
+        try {
+          const ready = await ensureRemoteCliReady(target.sshHost, sshArgs);
+          remoteNotecoveCommand = ready.cliPath;
+        } catch (err) {
+          process.stderr.write(
+            `link[${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+          return;
+        }
+      }
+
+      const session = createRemoteLinkSession(target, {
+        bridge: createBridge(),
+        connect: () =>
+          connectSshFrameTransport({
+            host: target.sshHost,
+            remoteRoot: target.remoteRoot,
+            sdId: target.remoteSdId,
+            remoteDbPath: target.remoteDbPath,
+            sshArgs,
+            sshCommand: options.sshCommand,
+            remoteNotecoveCommand,
+          }),
+        localInstanceId: instanceId,
+        localSdId: options.sdId,
+        onStateChange: (host, state) => {
+          process.stderr.write(`link[${host}]: ${state}\n`);
+        },
+      });
+      sessions.push(session);
+    })
+  );
+
+  if (sessions.length === 0) {
+    process.stderr.write('link: no remotes could be started\n');
+    db.close();
+    process.exit(1);
   }
 
-  const session = new RemoteLinkSession({
-    connect: () =>
-      connectSshFrameTransport({
-        host: options.ssh,
-        remoteRoot: options.remoteRoot,
-        sdId: remoteSdId,
-        remoteDbPath: options.remoteDbPath,
-        sshArgs,
-        sshCommand: options.sshCommand,
-        remoteNotecoveCommand,
-      }),
-    localHandshake: {
-      header: { type: 'handshake', instanceId, sdIds: [options.sdId], watermarks: {} },
-      payload: new Uint8Array(0),
-    },
-    sdIds: [options.sdId],
-    onMessage: (message) => {
-      void bridge.handleFrame(message).then((replies) => {
-        for (const reply of replies) {
-          void session.send(reply).catch(() => undefined);
-        }
-      });
-    },
-    onStateChange: (state) => {
-      process.stderr.write(`link: ${state}\n`);
-    },
-  });
-
-  session.start();
+  for (const session of sessions) session.start();
 
   await new Promise<void>((resolve) => {
     const shutdown = (): void => {
-      void session.stop().then(resolve);
+      void Promise.all(sessions.map((session) => session.stop())).then(() => resolve());
     };
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);

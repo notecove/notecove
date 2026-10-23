@@ -1,0 +1,206 @@
+import { InMemoryTransport } from '../../sync/in-memory-transport';
+import { buildRemoteTargets, createRemoteLinkSession } from '../link';
+import type { Frame } from '@notecove/shared';
+
+function fakeBridge(handleFrame: (frame: Frame) => Promise<Frame[]>): {
+  handleFrame(frame: Frame): Promise<Frame[]>;
+} {
+  return { handleFrame };
+}
+
+describe('buildRemoteTargets', () => {
+  it('defaults remoteSdId to the local sdId and remoteDbPath to undefined when not given', () => {
+    const targets = buildRemoteTargets({
+      ssh: ['host1', 'host2'],
+      remoteRoot: ['/root1', '/root2'],
+      remoteSdId: [],
+      remoteDbPath: [],
+      localSdId: 'sd-local',
+    });
+
+    expect(targets).toEqual([
+      { sshHost: 'host1', remoteRoot: '/root1', remoteSdId: 'sd-local', remoteDbPath: undefined },
+      { sshHost: 'host2', remoteRoot: '/root2', remoteSdId: 'sd-local', remoteDbPath: undefined },
+    ]);
+  });
+
+  it('pairs --remote-sd-id/--remote-db-path positionally with --ssh when all are given', () => {
+    const targets = buildRemoteTargets({
+      ssh: ['host1', 'host2'],
+      remoteRoot: ['/root1', '/root2'],
+      remoteSdId: ['sd-1', 'sd-2'],
+      remoteDbPath: ['/db1', '/db2'],
+      localSdId: 'sd-local',
+    });
+
+    expect(targets).toEqual([
+      { sshHost: 'host1', remoteRoot: '/root1', remoteSdId: 'sd-1', remoteDbPath: '/db1' },
+      { sshHost: 'host2', remoteRoot: '/root2', remoteSdId: 'sd-2', remoteDbPath: '/db2' },
+    ]);
+  });
+
+  it('throws when at least one --ssh is not given', () => {
+    expect(() =>
+      buildRemoteTargets({
+        ssh: [],
+        remoteRoot: [],
+        remoteSdId: [],
+        remoteDbPath: [],
+        localSdId: 'sd',
+      })
+    ).toThrow(/--ssh/);
+  });
+
+  it('throws when --remote-root count does not match --ssh count', () => {
+    expect(() =>
+      buildRemoteTargets({
+        ssh: ['host1', 'host2'],
+        remoteRoot: ['/root1'],
+        remoteSdId: [],
+        remoteDbPath: [],
+        localSdId: 'sd',
+      })
+    ).toThrow(/--remote-root/);
+  });
+
+  it('throws when --remote-sd-id is given a partial, mismatched count', () => {
+    expect(() =>
+      buildRemoteTargets({
+        ssh: ['host1', 'host2'],
+        remoteRoot: ['/root1', '/root2'],
+        remoteSdId: ['sd-1'],
+        remoteDbPath: [],
+        localSdId: 'sd',
+      })
+    ).toThrow(/--remote-sd-id/);
+  });
+});
+
+describe('createRemoteLinkSession', () => {
+  it('routes each remote through its own bridge, independent of other remotes', async () => {
+    jest.useFakeTimers();
+    try {
+      const pairA = InMemoryTransport.createPair();
+      const pairB = InMemoryTransport.createPair();
+      const handledByA: Frame[] = [];
+      const handledByB: Frame[] = [];
+
+      const sessionA = createRemoteLinkSession(
+        { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge((frame) => {
+            handledByA.push(frame);
+            return Promise.resolve([]);
+          }),
+          connect: () => Promise.resolve(pairA.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-local',
+        }
+      );
+      const sessionB = createRemoteLinkSession(
+        { sshHost: 'hostB', remoteRoot: '/b', remoteSdId: 'sd-b', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge((frame) => {
+            handledByB.push(frame);
+            return Promise.resolve([]);
+          }),
+          connect: () => Promise.resolve(pairB.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-local',
+        }
+      );
+
+      sessionA.start();
+      sessionB.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      await pairA.b.send({ header: { type: 'ping' }, payload: new Uint8Array(0) });
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(handledByA).toHaveLength(1);
+      expect(handledByB).toHaveLength(0);
+
+      await sessionA.stop();
+      await sessionB.stop();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("one remote's connect failure does not block or delay the other remote's handshake", async () => {
+    jest.useFakeTimers();
+    try {
+      const pairB = InMemoryTransport.createPair();
+      const receivedByRemoteB: Frame[] = [];
+      pairB.b.onMessage((m) => receivedByRemoteB.push(m));
+
+      const sessionA = createRemoteLinkSession(
+        { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge(() => Promise.resolve([])),
+          connect: () => Promise.reject(new Error('ssh: connection refused')),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-local',
+        }
+      );
+      const sessionB = createRemoteLinkSession(
+        { sshHost: 'hostB', remoteRoot: '/b', remoteSdId: 'sd-b', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge(() => Promise.resolve([])),
+          connect: () => Promise.resolve(pairB.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-local',
+        }
+      );
+
+      sessionA.start();
+      sessionB.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(sessionA.getState()).toBe('reconnecting');
+      expect(sessionB.getState()).toBe('connected');
+      expect(receivedByRemoteB).toHaveLength(1);
+      expect((receivedByRemoteB[0].header as { instanceId: string }).instanceId).toBe(
+        'local-instance'
+      );
+
+      await sessionA.stop();
+      await sessionB.stop();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a rejecting bridge.handleFrame is caught and contained, never an unhandled rejection (B5 contract)', async () => {
+    const rejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown): void => {
+      rejections.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandledRejection);
+
+    const pair = InMemoryTransport.createPair();
+    const session = createRemoteLinkSession(
+      { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+      {
+        bridge: fakeBridge(() => Promise.reject(new Error('malformed frame'))),
+        connect: () => Promise.resolve(pair.a),
+        localInstanceId: 'local-instance',
+        localSdId: 'sd-local',
+      }
+    );
+
+    try {
+      session.start();
+      await pair.b.send({ header: { type: 'ping' }, payload: new Uint8Array(0) });
+      // Give the rejected handleFrame()'s rejection a few event-loop turns to surface
+      // as an unhandled rejection, if it were going to.
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandledRejection);
+      await session.stop();
+    }
+  });
+});

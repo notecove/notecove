@@ -155,4 +155,32 @@ describe('setupSyncAgent', () => {
     });
     expect(ping).toEqual([{ header: { type: 'pong' }, payload: new Uint8Array(0) }]);
   });
+
+  it('createBridge() builds additional bridges sharing instanceId/watermarks but with independent peer state', async () => {
+    const result = await setupSyncAgent({
+      root: 'sd-root',
+      sdId: 'sd-a',
+      dbPath: tmpDbPath,
+      secretOptions: {},
+      io: neverAskedIo(),
+      disk: new MemoryFs(),
+    });
+
+    const second = result.createBridge();
+    expect(second).not.toBe(result.bridge);
+
+    // Each bridge tracks its own peer handshake independently: a handshake on one
+    // must not satisfy the other's requirePeer() check for a later sync-request.
+    await result.bridge.handleFrame({
+      header: { type: 'handshake', instanceId: 'peer-one', sdIds: ['sd-a'], watermarks: {} },
+      payload: new Uint8Array(0),
+    });
+
+    await expect(
+      second.handleFrame({
+        header: { type: 'ack', sdId: 'sd-a', watermark: { activitySeq: 0, deletionSeq: 0 } },
+        payload: new Uint8Array(0),
+      })
+    ).rejects.toThrow();
+  });
 });
