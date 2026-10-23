@@ -1,0 +1,328 @@
+/**
+ * Reactive stdio<->direct-SD-function bridge for `notecove sync-agent`.
+ *
+ * By design this has NO internal timer: it only acts in response to an inbound
+ * {@link Frame}, replying with zero or more frames to send back. The caller (real stdio
+ * for a deployed sync-agent process, or an in-memory pipe in tests) owns framing
+ * (`encodeFrame`/`tryDecodeFrame` from `@notecove/shared`) and delivery; this class only
+ * decides what each message means and which of C1/C2's direct-SD functions to call.
+ *
+ * All periodic polling (the ADR's "each side runs a background poller") and SSH
+ * reconnect/backoff live in `notecove link` (Phase C6/C7), which drives both ends by
+ * sending `sync-request` frames on its own schedule — sync-agent itself never decides
+ * when to look for new local work. `--fresh` (Phase F) reuses the same `sync-request`
+ * mechanism out of cadence rather than needing a standing real-time mode. Confirmed with
+ * the user 2026-10-23; see the feature's Plan note.
+ *
+ * Outbound batch assembly (`handleSyncRequest`): scans `activity/` for files whose
+ * current physical size exceeds what this side has *confirmed* (via `ack`) the peer
+ * already has, and sends only the new tail of each. Progress is tracked purely in
+ * physical-byte terms per `(peer, sd, file path)` — never by mapping a logical
+ * `activitySeq` to a physical offset, which would require reasoning about NCE1 framing
+ * overhead for an encrypted SD — so the same logic works unchanged for encrypted and
+ * unencrypted SDs. Progress is committed to `LinkSentOffsetRepository` only when an
+ * `ack` for that SD arrives, never optimistically at assembly time: if the connection
+ * drops before the ack, the next connection's `sync-request` re-offers the same bytes
+ * rather than silently skipping them. `applyFileChunk` tolerates that overlap (a
+ * duplicate/overlapping chunk is trimmed to its new tail, or dropped if fully
+ * redundant) rather than erroring, since a resend after a dropped ack is expected, not a
+ * protocol violation. While one offer for an SD is outstanding (sent but not yet
+ * acked), a further `sync-request` for it resends that same offer rather than
+ * rescanning, so an overlapping request (e.g. right after a reconnect) can't race a
+ * fresh scan against bytes already in flight.
+ *
+ * Deliberately still out of scope for this increment: CRDT/deletion/attachment files
+ * (only `activity/` is scanned for outbound assembly so far — the inbound/apply side
+ * already handles any file path generically, so widening this later is additive) and
+ * `deletionSeq` bookkeeping. Deletion log entries (`itemtype|itemid|timestamp|vectorclock`
+ * — see `deletion-logger.ts`) carry no sequence field the way activity log entries do
+ * (`ParsedActivityLine.sequence`), so there is no content-derived number to re-derive
+ * here; `deletionSeq` is passed through unchanged.
+ */
+
+import type { Frame, FileSystemAdapter } from '@notecove/shared';
+import { parseActivityFilename } from '@notecove/shared';
+import type { LinkWatermarkRepository } from './link-watermark-repository';
+import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
+import { listActivityLogFiles, readActivityLogEntries, readPhysicalFile } from './sd-direct-access';
+import {
+  asSyncFrameHeader,
+  type AckHeader,
+  type HandshakeHeader,
+  type SdWatermark,
+  type SyncBatchFileRef,
+  type SyncBatchHeader,
+  type SyncRequestHeader,
+  type SyncResponseHeader,
+} from './sync-protocol';
+
+export class ProtocolError extends Error {}
+
+export class UnknownSdError extends Error {
+  constructor(sdId: string) {
+    super(`Unknown SD: ${sdId}`);
+  }
+}
+
+export class SyncBatchOffsetMismatchError extends Error {
+  constructor(path: string, expectedOffset: number, actualSize: number) {
+    super(
+      `Offset mismatch applying sync-batch to ${path}: frame declares offset ${expectedOffset}, ` +
+        `local file is currently ${actualSize} bytes`
+    );
+  }
+}
+
+/** One SD as seen by the bridge: both access paths, per `sd-direct-access.ts`'s split. */
+export interface SyncAgentSdEntry {
+  /**
+   * This SD's root directory. `file.path` values on the wire are SD-relative (per
+   * `SyncBatchFileRef`'s doc comment); both ends must join them against their own
+   * (generally different) local root before touching `physicalFs`/`logicalFs`.
+   */
+  root: string;
+  /** Raw disk adapter — never an `EncryptingFileSystemAdapter`. Used for all wire I/O. */
+  physicalFs: FileSystemAdapter;
+  /** Decrypting (or passthrough) adapter. Used only to parse activity log content. */
+  logicalFs: FileSystemAdapter;
+}
+
+export interface SyncAgentBridgeOptions {
+  instanceId: string;
+  sds: Map<string, SyncAgentSdEntry>;
+  watermarks: LinkWatermarkRepository;
+  sentOffsets: LinkSentOffsetRepository;
+}
+
+function parentDir(path: string): string {
+  const idx = path.lastIndexOf('/');
+  return idx === -1 ? '.' : path.slice(0, idx);
+}
+
+function concatBytes(chunks: Uint8Array[]): Uint8Array {
+  const total = chunks.reduce((sum, c) => sum + c.length, 0);
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
+interface PendingOffer {
+  peerInstanceId: string;
+  frame: Frame;
+  newOffsets: Map<string, number>;
+}
+
+export class SyncAgentBridge {
+  private peerInstanceId: string | null = null;
+  private readonly lastAcks = new Map<string, SdWatermark>();
+  private readonly pendingOffers = new Map<string, PendingOffer>();
+
+  constructor(private readonly opts: SyncAgentBridgeOptions) {}
+
+  /** Last `ack` watermark received for `sdId` this connection, if any. Test/diagnostic use. */
+  getLastAck(sdId: string): SdWatermark | undefined {
+    return this.lastAcks.get(sdId);
+  }
+
+  async handleFrame(frame: Frame): Promise<Frame[]> {
+    const header = asSyncFrameHeader(frame.header);
+    switch (header.type) {
+      case 'ping':
+        return [{ header: { type: 'pong' }, payload: new Uint8Array(0) }];
+      case 'pong':
+        return [];
+      case 'handshake':
+        return this.handleHandshake(header);
+      case 'sync-batch':
+        return this.handleSyncBatch(header, frame.payload);
+      case 'ack':
+        return this.handleAck(header);
+      case 'sync-request':
+        return this.handleSyncRequest(header);
+      case 'sync-response':
+        return [];
+    }
+  }
+
+  private handleHandshake(header: HandshakeHeader): Frame[] {
+    this.peerInstanceId = header.instanceId;
+
+    const watermarks: Record<string, SdWatermark> = {};
+    for (const sdId of header.sdIds) {
+      if (!this.opts.sds.has(sdId)) continue;
+      const stored = this.opts.watermarks.getWatermark(header.instanceId, sdId);
+      watermarks[sdId] = stored
+        ? { activitySeq: stored.activitySeq, deletionSeq: stored.deletionSeq }
+        : { activitySeq: 0, deletionSeq: 0 };
+    }
+
+    const reply: HandshakeHeader = {
+      type: 'handshake',
+      instanceId: this.opts.instanceId,
+      sdIds: [...this.opts.sds.keys()],
+      watermarks,
+    };
+    return [{ header: reply, payload: new Uint8Array(0) }];
+  }
+
+  private requirePeer(): string {
+    if (!this.peerInstanceId) {
+      throw new ProtocolError('Received frame before handshake');
+    }
+    return this.peerInstanceId;
+  }
+
+  private async handleSyncBatch(header: SyncBatchHeader, payload: Uint8Array): Promise<Frame[]> {
+    const peerInstanceId = this.requirePeer();
+    const entry = this.opts.sds.get(header.sdId);
+    if (!entry) throw new UnknownSdError(header.sdId);
+
+    const declaredTotal = header.files.reduce((sum, f) => sum + f.len, 0);
+    if (payload.length !== declaredTotal) {
+      throw new ProtocolError(
+        `sync-batch payload length ${payload.length} does not match declared files total ${declaredTotal}`
+      );
+    }
+
+    const existing = this.opts.watermarks.getWatermark(peerInstanceId, header.sdId);
+    let activitySeq = existing?.activitySeq ?? 0;
+    const deletionSeq = existing?.deletionSeq ?? 0;
+
+    let cursor = 0;
+    for (const file of header.files) {
+      const chunk = payload.slice(cursor, cursor + file.len);
+      cursor += file.len;
+
+      // `file.path` is SD-relative (see `SyncBatchFileRef`'s doc comment) — join against
+      // this side's own root, which generally differs from the sender's.
+      const localPath = entry.physicalFs.joinPath(entry.root, file.path);
+      await this.applyFileChunk(entry.physicalFs, localPath, file.offset, chunk);
+
+      if (parseActivityFilename(entry.physicalFs.basename(localPath))) {
+        const entries = await readActivityLogEntries(entry.logicalFs, localPath);
+        for (const parsed of entries) {
+          if (parsed.sequence > activitySeq) activitySeq = parsed.sequence;
+        }
+      }
+    }
+
+    this.opts.watermarks.upsertWatermark(peerInstanceId, header.sdId, { activitySeq, deletionSeq });
+
+    const ack: AckHeader = {
+      type: 'ack',
+      sdId: header.sdId,
+      watermark: { activitySeq, deletionSeq },
+    };
+    return [{ header: ack, payload: new Uint8Array(0) }];
+  }
+
+  /**
+   * A chunk whose declared `offset` lands strictly beyond the receiver's current file
+   * size is a real gap (missing bytes) and still throws. One at or before the current
+   * size is an overlapping/duplicate resend — expected after a dropped connection whose
+   * `ack` never arrived (see the class doc comment) — and is trimmed to just its new
+   * tail (or dropped entirely if fully redundant) rather than rejected.
+   */
+  private async applyFileChunk(
+    fs: FileSystemAdapter,
+    path: string,
+    offset: number,
+    data: Uint8Array
+  ): Promise<void> {
+    const exists = await fs.exists(path);
+    const currentSize = exists ? (await fs.stat(path)).size : 0;
+    if (offset > currentSize) {
+      throw new SyncBatchOffsetMismatchError(path, offset, currentSize);
+    }
+    if (offset < currentSize) {
+      const alreadyApplied = currentSize - offset;
+      if (alreadyApplied >= data.length) return;
+      data = data.slice(alreadyApplied);
+    }
+    if (!exists) {
+      await fs.mkdir(parentDir(path));
+      await fs.writeFile(path, data);
+    } else {
+      await fs.appendFile(path, data);
+    }
+  }
+
+  private handleAck(header: AckHeader): Frame[] {
+    this.requirePeer();
+    this.lastAcks.set(header.sdId, header.watermark);
+
+    const pending = this.pendingOffers.get(header.sdId);
+    if (pending) {
+      this.opts.sentOffsets.upsertSentOffsets(
+        pending.peerInstanceId,
+        header.sdId,
+        pending.newOffsets
+      );
+      this.pendingOffers.delete(header.sdId);
+    }
+
+    return [];
+  }
+
+  private async handleSyncRequest(header: SyncRequestHeader): Promise<Frame[]> {
+    const peerInstanceId = this.requirePeer();
+    const entry = this.opts.sds.get(header.sdId);
+    if (!entry) throw new UnknownSdError(header.sdId);
+
+    const response: Frame = {
+      header: { type: 'sync-response', sdId: header.sdId } satisfies SyncResponseHeader,
+      payload: new Uint8Array(0),
+    };
+
+    const pending = this.pendingOffers.get(header.sdId);
+    if (pending) {
+      return [pending.frame, response];
+    }
+
+    const batch = await this.assembleOutboundBatch(peerInstanceId, header.sdId, entry);
+    if (!batch) return [response];
+
+    this.pendingOffers.set(header.sdId, {
+      peerInstanceId,
+      frame: batch.frame,
+      newOffsets: batch.newOffsets,
+    });
+    return [batch.frame, response];
+  }
+
+  private async assembleOutboundBatch(
+    peerInstanceId: string,
+    sdId: string,
+    entry: SyncAgentSdEntry
+  ): Promise<{ frame: Frame; newOffsets: Map<string, number> } | null> {
+    const activityDir = entry.logicalFs.joinPath(entry.root, 'activity');
+    const files = await listActivityLogFiles(entry.logicalFs, activityDir);
+    const sentOffsets = this.opts.sentOffsets.getAllSentOffsets(peerInstanceId, sdId);
+
+    const fileRefs: SyncBatchFileRef[] = [];
+    const chunks: Uint8Array[] = [];
+    const newOffsets = new Map<string, number>();
+
+    for (const file of files) {
+      const relativePath = entry.physicalFs.joinPath('activity', file.filename);
+      const alreadySent = sentOffsets.get(relativePath) ?? 0;
+      const stat = await entry.physicalFs.stat(file.path);
+      if (stat.size <= alreadySent) continue;
+
+      const data = await readPhysicalFile(entry.physicalFs, file.path);
+      const chunk = data.slice(alreadySent);
+      fileRefs.push({ path: relativePath, offset: alreadySent, len: chunk.length });
+      chunks.push(chunk);
+      newOffsets.set(relativePath, stat.size);
+    }
+
+    if (fileRefs.length === 0) return null;
+
+    const batchHeader: SyncBatchHeader = { type: 'sync-batch', sdId, files: fileRefs };
+    return { frame: { header: batchHeader, payload: concatBytes(chunks) }, newOffsets };
+  }
+}

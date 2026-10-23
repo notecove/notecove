@@ -21,6 +21,8 @@ import { eventsCommand } from './commands/events.js';
 import { activityCommand } from './commands/activity.js';
 import { contextCommand } from './commands/context/index.js';
 import { syncCommand } from './commands/sync/index.js';
+import { syncAgentCommand } from './commands/sync-agent.js';
+import { linkCommand } from './commands/link.js';
 import { smartFolderCommand } from './commands/smart-folder/index.js';
 import { setVerbose } from './utils/logger.js';
 import { setExplicitConfigPath } from './config/notecove-file.js';
@@ -59,6 +61,8 @@ program.addCommand(eventsCommand);
 program.addCommand(activityCommand);
 program.addCommand(contextCommand);
 program.addCommand(syncCommand);
+program.addCommand(syncAgentCommand);
+program.addCommand(linkCommand);
 program.addCommand(smartFolderCommand);
 program.addHelpText('after', AGENT_HINT);
 

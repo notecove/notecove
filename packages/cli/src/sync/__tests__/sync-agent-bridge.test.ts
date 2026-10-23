@@ -1,0 +1,570 @@
+import type { FileStats, FileSystemAdapter } from '@notecove/shared';
+import Database from 'better-sqlite3';
+import { LinkWatermarkRepository } from '../link-watermark-repository';
+import { LinkSentOffsetRepository } from '../link-sent-offset-repository';
+import {
+  SyncAgentBridge,
+  ProtocolError,
+  UnknownSdError,
+  SyncBatchOffsetMismatchError,
+} from '../sync-agent-bridge';
+import type {
+  HandshakeHeader,
+  SyncBatchHeader,
+  AckHeader,
+  SyncRequestHeader,
+  SyncResponseHeader,
+} from '../sync-protocol';
+
+class MemoryFs implements FileSystemAdapter {
+  readonly files = new Map<string, Uint8Array>();
+  readonly dirs = new Set<string>();
+  private readonly mtimes = new Map<string, number>();
+  private clock = 0;
+
+  exists(path: string): Promise<boolean> {
+    return Promise.resolve(this.files.has(path) || this.dirs.has(path));
+  }
+
+  mkdir(path: string): Promise<void> {
+    this.dirs.add(path);
+    return Promise.resolve();
+  }
+
+  readFile(path: string): Promise<Uint8Array> {
+    const data = this.files.get(path);
+    if (!data) return Promise.reject(enoent(path));
+    return Promise.resolve(data.slice());
+  }
+
+  writeFile(path: string, data: Uint8Array): Promise<void> {
+    this.files.set(path, data.slice());
+    this.mtimes.set(path, ++this.clock);
+    return Promise.resolve();
+  }
+
+  appendFile(path: string, data: Uint8Array): Promise<void> {
+    const old = this.files.get(path) ?? new Uint8Array(0);
+    const next = new Uint8Array(old.length + data.length);
+    next.set(old, 0);
+    next.set(data, old.length);
+    this.files.set(path, next);
+    this.mtimes.set(path, ++this.clock);
+    return Promise.resolve();
+  }
+
+  deleteFile(path: string): Promise<void> {
+    if (!this.files.has(path)) return Promise.reject(enoent(path));
+    this.files.delete(path);
+    return Promise.resolve();
+  }
+
+  listFiles(path: string): Promise<string[]> {
+    const prefix = path.endsWith('/') ? path : path + '/';
+    const names: string[] = [];
+    for (const p of this.files.keys()) {
+      if (p.startsWith(prefix) && !p.slice(prefix.length).includes('/')) {
+        names.push(p.slice(prefix.length));
+      }
+    }
+    return Promise.resolve(names);
+  }
+
+  joinPath(...segments: string[]): string {
+    return segments
+      .filter((s) => s.length > 0)
+      .join('/')
+      .replace(/\/+/g, '/');
+  }
+
+  basename(path: string): string {
+    return path.slice(path.lastIndexOf('/') + 1);
+  }
+
+  stat(path: string): Promise<FileStats> {
+    const data = this.files.get(path);
+    if (!data) return Promise.reject(enoent(path));
+    return Promise.resolve({ size: data.length, mtimeMs: this.mtimes.get(path) ?? 0, ctimeMs: 0 });
+  }
+
+  rename(oldPath: string, newPath: string): Promise<void> {
+    const data = this.files.get(oldPath);
+    if (!data) return Promise.reject(enoent(oldPath));
+    this.files.delete(oldPath);
+    this.files.set(newPath, data);
+    return Promise.resolve();
+  }
+}
+
+function enoent(path: string): NodeJS.ErrnoException {
+  const err: NodeJS.ErrnoException = new Error(`ENOENT: ${path}`);
+  err.code = 'ENOENT';
+  return err;
+}
+
+function makeRepo(): LinkWatermarkRepository {
+  return new LinkWatermarkRepository(new Database(':memory:'));
+}
+
+function makeSentOffsets(): LinkSentOffsetRepository {
+  return new LinkSentOffsetRepository(new Database(':memory:'));
+}
+
+function handshakeFrom(
+  instanceId: string,
+  sdIds: string[]
+): { header: HandshakeHeader; payload: Uint8Array } {
+  return {
+    header: { type: 'handshake', instanceId, sdIds, watermarks: {} },
+    payload: new Uint8Array(0),
+  };
+}
+
+const textEncoder = new TextEncoder();
+
+describe('SyncAgentBridge', () => {
+  describe('ping/pong', () => {
+    it('replies to ping with pong', async () => {
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds: new Map(),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+      const result = await bridge.handleFrame({
+        header: { type: 'ping' },
+        payload: new Uint8Array(0),
+      });
+      expect(result).toEqual([{ header: { type: 'pong' }, payload: new Uint8Array(0) }]);
+    });
+
+    it('does not reply to pong', async () => {
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds: new Map(),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+      const result = await bridge.handleFrame({
+        header: { type: 'pong' },
+        payload: new Uint8Array(0),
+      });
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('handshake', () => {
+    it('replies with own instanceId, configured sdIds, and stored watermarks', async () => {
+      const repo = makeRepo();
+      repo.upsertWatermark('peer-1', 'sd-a', { activitySeq: 7, deletionSeq: 2 });
+      const sds = new Map([
+        ['sd-a', { root: '', physicalFs: new MemoryFs(), logicalFs: new MemoryFs() }],
+        ['sd-b', { root: '', physicalFs: new MemoryFs(), logicalFs: new MemoryFs() }],
+      ]);
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds,
+        watermarks: repo,
+        sentOffsets: makeSentOffsets(),
+      });
+
+      const result = await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a', 'sd-b']));
+
+      expect(result).toHaveLength(1);
+      const header = result[0].header as HandshakeHeader;
+      expect(header.type).toBe('handshake');
+      expect(header.instanceId).toBe('local-1');
+      expect(new Set(header.sdIds)).toEqual(new Set(['sd-a', 'sd-b']));
+      expect(header.watermarks['sd-a']).toEqual({ activitySeq: 7, deletionSeq: 2 });
+      expect(header.watermarks['sd-b']).toEqual({ activitySeq: 0, deletionSeq: 0 });
+    });
+
+    it('omits SDs the peer asked about that are not configured locally', async () => {
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds: new Map([
+          ['sd-a', { root: '', physicalFs: new MemoryFs(), logicalFs: new MemoryFs() }],
+        ]),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+
+      const result = await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a', 'sd-missing']));
+      const header = result[0].header as HandshakeHeader;
+      expect(header.watermarks['sd-missing']).toBeUndefined();
+    });
+  });
+
+  describe('sync-batch', () => {
+    function setup() {
+      const repo = makeRepo();
+      const physicalFs = new MemoryFs();
+      const logicalFs = physicalFs;
+      const sentOffsets = makeSentOffsets();
+      const sds = new Map([['sd-a', { root: '', physicalFs, logicalFs }]]);
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds,
+        watermarks: repo,
+        sentOffsets,
+      });
+      return { repo, physicalFs, bridge, sentOffsets };
+    }
+
+    it('throws ProtocolError if sent before a handshake', async () => {
+      const { bridge } = setup();
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 0, len: 0 }],
+      };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        ProtocolError
+      );
+    });
+
+    it('throws UnknownSdError for an unconfigured SD', async () => {
+      const { bridge } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncBatchHeader = { type: 'sync-batch', sdId: 'sd-nope', files: [] };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        UnknownSdError
+      );
+    });
+
+    it('rejects a payload whose length does not match the declared files total', async () => {
+      const { bridge } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 0, len: 10 }],
+      };
+      await expect(
+        bridge.handleFrame({ header, payload: textEncoder.encode('short') })
+      ).rejects.toThrow();
+    });
+
+    it('writes a brand-new file at offset 0 and acks with unchanged watermark', async () => {
+      const { bridge, physicalFs } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const data = textEncoder.encode('hello crdt log');
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 0, len: data.length }],
+      };
+
+      const result = await bridge.handleFrame({ header, payload: data });
+
+      expect(physicalFs.files.get('notes/n1.crdtlog')).toEqual(data);
+      expect(result).toHaveLength(1);
+      const ack = result[0].header as AckHeader;
+      expect(ack).toEqual({
+        type: 'ack',
+        sdId: 'sd-a',
+        watermark: { activitySeq: 0, deletionSeq: 0 },
+      });
+    });
+
+    it('appends to an existing file at the matching offset', async () => {
+      const { bridge, physicalFs } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      physicalFs.files.set('notes/n1.crdtlog', textEncoder.encode('AAAA'));
+
+      const more = textEncoder.encode('BBBB');
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 4, len: more.length }],
+      };
+      await bridge.handleFrame({ header, payload: more });
+
+      expect(new TextDecoder().decode(physicalFs.files.get('notes/n1.crdtlog'))).toBe('AAAABBBB');
+    });
+
+    it('throws SyncBatchOffsetMismatchError without writing when offset is beyond current size (a true gap)', async () => {
+      const { bridge, physicalFs } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      physicalFs.files.set('notes/n1.crdtlog', textEncoder.encode('AAAA'));
+
+      const more = textEncoder.encode('BBBB');
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 999, len: more.length }],
+      };
+
+      await expect(bridge.handleFrame({ header, payload: more })).rejects.toThrow(
+        SyncBatchOffsetMismatchError
+      );
+      expect(new TextDecoder().decode(physicalFs.files.get('notes/n1.crdtlog'))).toBe('AAAA');
+    });
+
+    it('trims an overlapping resend to just its new tail instead of throwing', async () => {
+      const { bridge, physicalFs } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      physicalFs.files.set('notes/n1.crdtlog', textEncoder.encode('AAAABBBB'));
+
+      // Resend starting at offset 4 (already applied) with payload "BBBBCCCC" — only
+      // "CCCC" is genuinely new.
+      const resent = textEncoder.encode('BBBBCCCC');
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 4, len: resent.length }],
+      };
+      await bridge.handleFrame({ header, payload: resent });
+
+      expect(new TextDecoder().decode(physicalFs.files.get('notes/n1.crdtlog'))).toBe(
+        'AAAABBBBCCCC'
+      );
+    });
+
+    it('no-ops a fully redundant resend', async () => {
+      const { bridge, physicalFs } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      physicalFs.files.set('notes/n1.crdtlog', textEncoder.encode('AAAABBBB'));
+
+      const resent = textEncoder.encode('BBBB');
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 4, len: resent.length }],
+      };
+      await bridge.handleFrame({ header, payload: resent });
+
+      expect(new TextDecoder().decode(physicalFs.files.get('notes/n1.crdtlog'))).toBe('AAAABBBB');
+    });
+
+    it('re-derives and persists activitySeq when an activity-log file is touched', async () => {
+      const { bridge, physicalFs, repo } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      const activityPath = 'activity/profile1_instance1_1700000000000.log';
+      const line1 = 'note|item-1|1\n';
+      const line2 = 'note|item-2|5\n';
+      const content = textEncoder.encode(line1 + line2);
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: activityPath, offset: 0, len: content.length }],
+      };
+
+      const result = await bridge.handleFrame({ header, payload: content });
+
+      expect(physicalFs.files.get(activityPath)).toEqual(content);
+      const ack = result[0].header as AckHeader;
+      expect(ack.watermark.activitySeq).toBe(5);
+      expect(repo.getWatermark('peer-1', 'sd-a')?.activitySeq).toBe(5);
+    });
+  });
+
+  describe('ack', () => {
+    it('throws ProtocolError if received before a handshake', async () => {
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds: new Map(),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+      const header: AckHeader = {
+        type: 'ack',
+        sdId: 'sd-a',
+        watermark: { activitySeq: 1, deletionSeq: 0 },
+      };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        ProtocolError
+      );
+    });
+
+    it('records the ack in-memory and returns no reply frames', async () => {
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds: new Map(),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+      await bridge.handleFrame(handshakeFrom('peer-1', []));
+      const header: AckHeader = {
+        type: 'ack',
+        sdId: 'sd-a',
+        watermark: { activitySeq: 3, deletionSeq: 1 },
+      };
+
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(result).toEqual([]);
+      expect(bridge.getLastAck('sd-a')).toEqual({ activitySeq: 3, deletionSeq: 1 });
+    });
+  });
+
+  describe('sync-request / sync-response', () => {
+    function setup() {
+      const physicalFs = new MemoryFs();
+      const logicalFs = physicalFs;
+      const sentOffsets = makeSentOffsets();
+      const sds = new Map([['sd-a', { root: '', physicalFs, logicalFs }]]);
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds,
+        watermarks: makeRepo(),
+        sentOffsets,
+      });
+      return { physicalFs, logicalFs, sentOffsets, bridge };
+    }
+
+    it('throws ProtocolError if sent before a handshake', async () => {
+      const { bridge } = setup();
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        ProtocolError
+      );
+    });
+
+    it('replies to sync-request with sync-response for a configured SD with nothing new to send', async () => {
+      const { bridge } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(result).toEqual([
+        { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
+      ]);
+    });
+
+    it('throws UnknownSdError for sync-request on an unconfigured SD', async () => {
+      const { bridge } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-nope' };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        UnknownSdError
+      );
+    });
+
+    it('treats an inbound sync-response as a no-op', async () => {
+      const { bridge } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncResponseHeader = { type: 'sync-response', sdId: 'sd-a' };
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+      expect(result).toEqual([]);
+    });
+
+    it('assembles a sync-batch of new activity-log bytes alongside the sync-response', async () => {
+      const { physicalFs, bridge } = setup();
+      const path = 'activity/profile1_instance1_1700000000000.log';
+      await physicalFs.writeFile(path, textEncoder.encode('note|note-1|1\n'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(result).toEqual([
+        {
+          header: {
+            type: 'sync-batch',
+            sdId: 'sd-a',
+            files: [{ path, offset: 0, len: 14 }],
+          },
+          payload: textEncoder.encode('note|note-1|1\n'),
+        },
+        { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
+      ]);
+    });
+
+    it('does not persist sent-offsets until the peer acks the batch', async () => {
+      const { physicalFs, sentOffsets, bridge } = setup();
+      const path = 'activity/profile1_instance1_1700000000000.log';
+      await physicalFs.writeFile(path, textEncoder.encode('note|note-1|1\n'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      await bridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+
+      expect(sentOffsets.getAllSentOffsets('peer-1', 'sd-a').size).toBe(0);
+
+      const ackHeader: AckHeader = {
+        type: 'ack',
+        sdId: 'sd-a',
+        watermark: { activitySeq: 1, deletionSeq: 0 },
+      };
+      await bridge.handleFrame({ header: ackHeader, payload: new Uint8Array(0) });
+
+      expect(sentOffsets.getSentOffset('peer-1', 'sd-a', path)).toBe(14);
+    });
+
+    it('resends the same pending offer instead of rescanning when sync-request arrives again before an ack', async () => {
+      const { physicalFs, bridge } = setup();
+      const path = 'activity/profile1_instance1_1700000000000.log';
+      await physicalFs.writeFile(path, textEncoder.encode('note|note-1|1\n'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+
+      const first = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      // More bytes arrive locally, but since the first offer is still unacked, a
+      // second sync-request must resend the exact same offer, not a rescanned one.
+      await physicalFs.appendFile(path, textEncoder.encode('note|note-1|2\n'));
+      const second = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(second).toEqual(first);
+    });
+
+    it('offers only the new tail once a prior batch has already been acked', async () => {
+      const { physicalFs, bridge } = setup();
+      const path = 'activity/profile1_instance1_1700000000000.log';
+      await physicalFs.writeFile(path, textEncoder.encode('note|note-1|1\n'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+
+      await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+      await bridge.handleFrame({
+        header: { type: 'ack', sdId: 'sd-a', watermark: { activitySeq: 1, deletionSeq: 0 } },
+        payload: new Uint8Array(0),
+      });
+
+      await physicalFs.appendFile(path, textEncoder.encode('note|note-1|2\n'));
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(result).toEqual([
+        {
+          header: {
+            type: 'sync-batch',
+            sdId: 'sd-a',
+            files: [{ path, offset: 14, len: 14 }],
+          },
+          payload: textEncoder.encode('note|note-1|2\n'),
+        },
+        { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
+      ]);
+    });
+  });
+
+  describe('malformed input', () => {
+    it('throws for a header with an unknown type', async () => {
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds: new Map(),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+      await expect(
+        bridge.handleFrame({ header: { type: 'bogus' }, payload: new Uint8Array(0) })
+      ).rejects.toThrow();
+    });
+
+    it('throws for a header with no type field', async () => {
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds: new Map(),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+      await expect(
+        bridge.handleFrame({ header: {}, payload: new Uint8Array(0) })
+      ).rejects.toThrow();
+    });
+  });
+});

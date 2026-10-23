@@ -1,0 +1,373 @@
+import { InMemoryTransport } from '../in-memory-transport';
+import {
+  RemoteLinkSession,
+  DEFAULT_BACKOFF_SCHEDULE_MS,
+  type RemoteLinkState,
+} from '../remote-link-session';
+import type { Transport, TransportMessage } from '../transport';
+
+function localHandshake(): TransportMessage {
+  return {
+    header: { type: 'handshake', instanceId: 'local', sdIds: ['sd-1'], watermarks: {} },
+    payload: new Uint8Array(0),
+  };
+}
+
+describe('RemoteLinkSession', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('sends a handshake immediately after connecting', async () => {
+    const { a: local, b: remote } = InMemoryTransport.createPair();
+    const received: TransportMessage[] = [];
+    remote.onMessage((m) => received.push(m));
+
+    const session = new RemoteLinkSession({
+      connect: () => Promise.resolve(local),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(received).toEqual([localHandshake()]);
+    expect(session.getState()).toBe<RemoteLinkState>('connected');
+    await session.stop();
+  });
+
+  it('sends a ping every heartbeatIntervalMs once connected', async () => {
+    const { a: local, b: remote } = InMemoryTransport.createPair();
+    const pings: TransportMessage[] = [];
+    remote.onMessage((m) => {
+      if ((m.header as { type: string }).type === 'ping') pings.push(m);
+    });
+
+    const session = new RemoteLinkSession({
+      connect: () => Promise.resolve(local),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+      heartbeatIntervalMs: 10_000,
+    });
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(pings).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(pings).toHaveLength(2);
+
+    await session.stop();
+  });
+
+  it('sends a sync-request for each configured SD every pollIntervalMs', async () => {
+    const { a: local, b: remote } = InMemoryTransport.createPair();
+    const requests: TransportMessage[] = [];
+    remote.onMessage((m) => {
+      if ((m.header as { type: string }).type === 'sync-request') requests.push(m);
+    });
+
+    const session = new RemoteLinkSession({
+      connect: () => Promise.resolve(local),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1', 'sd-2'],
+      pollIntervalMs: 5_000,
+    });
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(requests.map((m) => m.header)).toEqual([
+      { type: 'sync-request', sdId: 'sd-1' },
+      { type: 'sync-request', sdId: 'sd-2' },
+    ]);
+
+    await session.stop();
+  });
+
+  it('forwards non-housekeeping inbound frames via onMessage', async () => {
+    const { a: local, b: remote } = InMemoryTransport.createPair();
+    const forwarded: TransportMessage[] = [];
+
+    const session = new RemoteLinkSession({
+      connect: () => Promise.resolve(local),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+      onMessage: (m) => forwarded.push(m),
+    });
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    const ack: TransportMessage = {
+      header: { type: 'ack', sdId: 'sd-1', watermark: { activitySeq: 1, deletionSeq: 0 } },
+      payload: new Uint8Array(0),
+    };
+    await remote.send(ack);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(forwarded).toEqual([ack]);
+    await session.stop();
+  });
+
+  it('send() forwards a frame to the remote over the current transport', async () => {
+    const { a: local, b: remote } = InMemoryTransport.createPair();
+    const received: TransportMessage[] = [];
+    remote.onMessage((m) => received.push(m));
+
+    const session = new RemoteLinkSession({
+      connect: () => Promise.resolve(local),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+    received.length = 0; // drop the initial handshake
+
+    const ack: TransportMessage = {
+      header: { type: 'ack', sdId: 'sd-1', watermark: { activitySeq: 1, deletionSeq: 0 } },
+      payload: new Uint8Array(0),
+    };
+    await session.send(ack);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(received).toEqual([ack]);
+    await session.stop();
+  });
+
+  it('send() rejects when not connected', async () => {
+    const session = new RemoteLinkSession({
+      connect: () => new Promise(() => undefined), // never resolves — stays 'connecting'
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+    session.start();
+
+    await expect(
+      session.send({ header: { type: 'ping' }, payload: new Uint8Array(0) })
+    ).rejects.toThrow(/not connected/);
+  });
+
+  it('send() triggers the same reconnect handling as any other send failure', async () => {
+    const { a: local } = InMemoryTransport.createPair();
+    const states: RemoteLinkState[] = [];
+
+    const session = new RemoteLinkSession({
+      connect: () => Promise.resolve(local),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+      onStateChange: (s) => states.push(s),
+    });
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(session.getState()).toBe<RemoteLinkState>('connected');
+
+    await local.close(); // closing makes any further send() on it reject
+
+    await expect(
+      session.send({ header: { type: 'ping' }, payload: new Uint8Array(0) })
+    ).rejects.toThrow();
+    expect(session.getState()).toBe<RemoteLinkState>('reconnecting');
+
+    await session.stop();
+  });
+
+  it('reconnects with exponential backoff after a transport error', async () => {
+    let connectCount = 0;
+    const pairs: Array<ReturnType<typeof InMemoryTransport.createPair>> = [];
+    const states: RemoteLinkState[] = [];
+
+    const session = new RemoteLinkSession({
+      connect: () => {
+        connectCount++;
+        const pair = InMemoryTransport.createPair();
+        pairs.push(pair);
+        return Promise.resolve(pair.a);
+      },
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+      onStateChange: (s) => states.push(s),
+    });
+
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(connectCount).toBe(1);
+    expect(session.getState()).toBe<RemoteLinkState>('connected');
+
+    // Simulate the remote side dropping: fire an error on the first pair's local transport.
+    pairs[0].a.simulateFailure(new Error('connection reset'));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(session.getState()).toBe<RemoteLinkState>('reconnecting');
+    expect(session.getReconnectAttempt()).toBe(1);
+
+    // First backoff: 5s. Nothing happens before then.
+    await jest.advanceTimersByTimeAsync(DEFAULT_BACKOFF_SCHEDULE_MS[0] - 1);
+    expect(connectCount).toBe(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(connectCount).toBe(2);
+    expect(session.getState()).toBe<RemoteLinkState>('connected');
+    expect(session.getReconnectAttempt()).toBe(0);
+
+    await session.stop();
+  });
+
+  it('caps backoff delay at the schedule maximum across repeated failures', async () => {
+    let connectCount = 0;
+
+    const session = new RemoteLinkSession({
+      connect: () => {
+        connectCount++;
+        // Always fail to connect, to walk through the whole backoff schedule.
+        return Promise.reject(new Error('refused'));
+      },
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(connectCount).toBe(1);
+
+    for (const delay of DEFAULT_BACKOFF_SCHEDULE_MS) {
+      await jest.advanceTimersByTimeAsync(delay);
+    }
+    expect(connectCount).toBe(1 + DEFAULT_BACKOFF_SCHEDULE_MS.length);
+
+    // Beyond the schedule, delay stays capped at the last entry rather than growing further
+    // or resetting.
+    const capped = DEFAULT_BACKOFF_SCHEDULE_MS[DEFAULT_BACKOFF_SCHEDULE_MS.length - 1];
+    const before = connectCount;
+    await jest.advanceTimersByTimeAsync(capped - 1);
+    expect(connectCount).toBe(before);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(connectCount).toBe(before + 1);
+
+    await session.stop();
+  });
+
+  it('treats heartbeat silence as a dead connection and reconnects', async () => {
+    let connectCount = 0;
+    const session = new RemoteLinkSession({
+      connect: () => {
+        connectCount++;
+        const pair = InMemoryTransport.createPair();
+        return Promise.resolve(pair.a);
+      },
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+      heartbeatIntervalMs: 10_000,
+      heartbeatTimeoutMs: 30_000,
+    });
+
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(connectCount).toBe(1);
+
+    // No inbound traffic at all (the peer never replies) for heartbeatTimeoutMs: dead.
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(session.getState()).toBe<RemoteLinkState>('reconnecting');
+
+    await session.stop();
+  });
+
+  it('isolates one remote failing from another remote session entirely', async () => {
+    let connectCountB = 0;
+    const pairsA: Array<ReturnType<typeof InMemoryTransport.createPair>> = [];
+
+    const sessionA = new RemoteLinkSession({
+      connect: () => {
+        const pair = InMemoryTransport.createPair();
+        pairsA.push(pair);
+        return Promise.resolve(pair.a);
+      },
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+    const { a: localB, b: remoteB } = InMemoryTransport.createPair();
+    const sessionB = new RemoteLinkSession({
+      connect: () => {
+        connectCountB++;
+        return Promise.resolve(localB);
+      },
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+    const pingsOnB: TransportMessage[] = [];
+    remoteB.onMessage((m) => {
+      if ((m.header as { type: string }).type === 'ping') pingsOnB.push(m);
+    });
+
+    sessionA.start();
+    sessionB.start();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(sessionA.getState()).toBe<RemoteLinkState>('connected');
+    expect(sessionB.getState()).toBe<RemoteLinkState>('connected');
+
+    // A's transport dies; B must be completely unaffected.
+    pairsA[0].a.simulateFailure(new Error('A is down'));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(sessionA.getState()).toBe<RemoteLinkState>('reconnecting');
+    expect(sessionB.getState()).toBe<RemoteLinkState>('connected');
+    expect(connectCountB).toBe(1);
+
+    // B keeps heartbeating normally while A is busy backing off.
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(pingsOnB.length).toBeGreaterThanOrEqual(1);
+    expect(sessionB.getState()).toBe<RemoteLinkState>('connected');
+
+    await sessionA.stop();
+    await sessionB.stop();
+  });
+
+  it('stop() clears timers and never reconnects afterward', async () => {
+    let connectCount = 0;
+    const session = new RemoteLinkSession({
+      connect: () => {
+        connectCount++;
+        const pair = InMemoryTransport.createPair();
+        return Promise.resolve(pair.a);
+      },
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+      heartbeatIntervalMs: 10_000,
+      pollIntervalMs: 5_000,
+    });
+
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(connectCount).toBe(1);
+
+    await session.stop();
+    expect(session.getState()).toBe<RemoteLinkState>('stopped');
+
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(connectCount).toBe(1);
+    expect(session.getState()).toBe<RemoteLinkState>('stopped');
+  });
+
+  it('does not reconnect after stop() even if connect() resolves late', async () => {
+    let resolveConnect: ((t: Transport) => void) | undefined;
+    const session = new RemoteLinkSession({
+      connect: () =>
+        new Promise<Transport>((resolve) => {
+          resolveConnect = resolve;
+        }),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+
+    session.start();
+    await session.stop();
+    expect(session.getState()).toBe<RemoteLinkState>('stopped');
+
+    const pair = InMemoryTransport.createPair();
+    resolveConnect?.(pair.a);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(session.getState()).toBe<RemoteLinkState>('stopped');
+  });
+});

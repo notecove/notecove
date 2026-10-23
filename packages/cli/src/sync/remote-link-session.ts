@@ -1,0 +1,231 @@
+/**
+ * Drives one remote's connection lifecycle for `notecove link`: connect, send our
+ * handshake, periodic polling (`sync-request` per configured SD), ping/pong heartbeat,
+ * and exponential-backoff reconnect. Independent of any particular `Transport` medium
+ * (`ssh-frame`, `local-fs`, or `InMemoryTransport` in tests) — see `transport.ts`.
+ *
+ * Per the B5 failure-isolation contract (ADR/architecture/headless-disconnected-mode.md):
+ * every failure this session can hit — a transport-level error, a `send()` rejection, a
+ * heartbeat timeout — is caught here and turned into a state transition plus a backoff
+ * reconnect attempt. Nothing ever escapes as an uncaught exception/unhandled rejection,
+ * and nothing here touches any other remote's state, so one remote misbehaving cannot
+ * affect another's poller/heartbeat/backoff (`notecove link` just runs one
+ * `RemoteLinkSession` per remote with no shared state between them).
+ *
+ * Heartbeat liveness is tracked from ANY inbound message, not only `pong` replies to our
+ * own `ping` — a `sync-batch`, `ack`, or `sync-response` arriving is just as much proof
+ * the connection is alive, and treating only `pong` as liveness would falsely declare a
+ * busy-but-healthy connection dead.
+ *
+ * Outbound batch assembly (the actual diffing/chunking that decides what goes in a
+ * `sync-batch`) is deliberately out of scope here — that logic lives in
+ * `SyncAgentBridge.handleSyncRequest`/`assembleOutboundBatch`. This class only drives
+ * the cadence (connect, handshake, poll, heartbeat, reconnect) and the raw frame
+ * pipe; `notecove link` is expected to feed each inbound frame to a bridge and push
+ * whatever frames the bridge produces back out via this session's `send()`.
+ */
+
+import type { Transport, TransportMessage } from './transport';
+
+export type RemoteLinkState = 'connecting' | 'connected' | 'reconnecting' | 'stopped';
+
+const DEFAULT_POLL_INTERVAL_MS = 5_000;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 10_000;
+const DEFAULT_HEARTBEAT_TIMEOUT_MS = 30_000;
+export const DEFAULT_BACKOFF_SCHEDULE_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
+
+export interface RemoteLinkSessionOptions {
+  /** Produces a fresh connected Transport. Called on start and after every disconnect. */
+  connect: () => Promise<Transport>;
+  /** This side's handshake frame, (re)sent immediately after every successful connect. */
+  localHandshake: TransportMessage;
+  /** SD ids to send a periodic `sync-request` for. */
+  sdIds: string[];
+  /** Forwards every received frame that isn't purely heartbeat/housekeeping. */
+  onMessage?: (message: TransportMessage) => void;
+  onStateChange?: (state: RemoteLinkState) => void;
+  pollIntervalMs?: number;
+  heartbeatIntervalMs?: number;
+  heartbeatTimeoutMs?: number;
+  backoffScheduleMs?: number[];
+}
+
+export class RemoteLinkSession {
+  private readonly opts: Required<
+    Pick<
+      RemoteLinkSessionOptions,
+      'pollIntervalMs' | 'heartbeatIntervalMs' | 'heartbeatTimeoutMs' | 'backoffScheduleMs'
+    >
+  > &
+    RemoteLinkSessionOptions;
+
+  private state: RemoteLinkState = 'stopped';
+  private transport: Transport | null = null;
+  private reconnectAttempt = 0;
+  private pollTimer: NodeJS.Timeout | null = null;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
+  private deadManTimer: NodeJS.Timeout | null = null;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  /** Guards against a connect() that resolves after stop()/a newer connect() has won. */
+  private connectGeneration = 0;
+
+  constructor(options: RemoteLinkSessionOptions) {
+    this.opts = {
+      pollIntervalMs: DEFAULT_POLL_INTERVAL_MS,
+      heartbeatIntervalMs: DEFAULT_HEARTBEAT_INTERVAL_MS,
+      heartbeatTimeoutMs: DEFAULT_HEARTBEAT_TIMEOUT_MS,
+      backoffScheduleMs: DEFAULT_BACKOFF_SCHEDULE_MS,
+      ...options,
+    };
+  }
+
+  getState(): RemoteLinkState {
+    return this.state;
+  }
+
+  getReconnectAttempt(): number {
+    return this.reconnectAttempt;
+  }
+
+  /**
+   * Sends a frame to this remote over its current transport — used by `notecove link`
+   * to push a `SyncAgentBridge`-generated reply (e.g. a `sync-batch` or `ack` produced
+   * while handling an inbound frame) back out. Rejects if not currently connected; a
+   * send failure is routed through the same `handleDisconnect` path as every other
+   * failure source (heartbeat, poll, transport `onError`), so the caller doesn't need
+   * its own reconnect handling.
+   */
+  async send(message: TransportMessage): Promise<void> {
+    if (this.state !== 'connected' || !this.transport) {
+      throw new Error(`Cannot send: RemoteLinkSession is ${this.state}, not connected`);
+    }
+    try {
+      await this.transport.send(message);
+    } catch (err) {
+      this.handleDisconnect();
+      throw err;
+    }
+  }
+
+  start(): void {
+    if (this.state !== 'stopped') return;
+    this.setState('connecting');
+    this.attemptConnect();
+  }
+
+  async stop(): Promise<void> {
+    this.connectGeneration++;
+    this.clearAllTimers();
+    const transport = this.transport;
+    this.transport = null;
+    this.setState('stopped');
+    if (transport) {
+      await transport.close().catch(() => undefined);
+    }
+  }
+
+  private setState(state: RemoteLinkState): void {
+    this.state = state;
+    this.opts.onStateChange?.(state);
+  }
+
+  private attemptConnect(): void {
+    const generation = this.connectGeneration;
+    this.opts
+      .connect()
+      .then((transport) => {
+        if (generation !== this.connectGeneration) {
+          // stop() or a subsequent attemptConnect() already moved on.
+          void transport.close().catch(() => undefined);
+          return;
+        }
+        this.onConnected(transport);
+      })
+      .catch(() => {
+        if (generation !== this.connectGeneration) return;
+        this.scheduleReconnect();
+      });
+  }
+
+  private onConnected(transport: Transport): void {
+    this.transport = transport;
+    this.reconnectAttempt = 0;
+    this.setState('connected');
+
+    transport.onMessage((message) => {
+      this.resetDeadMan();
+      this.opts.onMessage?.(message);
+    });
+    transport.onError(() => {
+      this.handleDisconnect();
+    });
+
+    void transport.send(this.opts.localHandshake).catch(() => {
+      this.handleDisconnect();
+    });
+
+    this.resetDeadMan();
+    this.heartbeatTimer = setInterval(() => {
+      void this.transport
+        ?.send({ header: { type: 'ping' }, payload: new Uint8Array(0) })
+        .catch(() => {
+          this.handleDisconnect();
+        });
+    }, this.opts.heartbeatIntervalMs);
+
+    this.pollTimer = setInterval(() => {
+      for (const sdId of this.opts.sdIds) {
+        void this.transport
+          ?.send({ header: { type: 'sync-request', sdId }, payload: new Uint8Array(0) })
+          .catch(() => {
+            this.handleDisconnect();
+          });
+      }
+    }, this.opts.pollIntervalMs);
+  }
+
+  private resetDeadMan(): void {
+    if (this.deadManTimer) clearTimeout(this.deadManTimer);
+    this.deadManTimer = setTimeout(() => {
+      this.handleDisconnect();
+    }, this.opts.heartbeatTimeoutMs);
+  }
+
+  /** A single entry point for every failure source: transport error, send() rejection,
+   *  or heartbeat silence timing out. Idempotent — a second call while already
+   *  reconnecting/stopped is a no-op. */
+  private handleDisconnect(): void {
+    if (this.state === 'stopped' || this.state === 'reconnecting') return;
+
+    this.clearAllTimers();
+    const transport = this.transport;
+    this.transport = null;
+    this.setState('reconnecting');
+    if (transport) void transport.close().catch(() => undefined);
+
+    this.scheduleReconnect();
+  }
+
+  private scheduleReconnect(): void {
+    if (this.state === 'stopped') return;
+    this.setState('reconnecting');
+    const schedule = this.opts.backoffScheduleMs;
+    const delay = schedule[Math.min(this.reconnectAttempt, schedule.length - 1)];
+    this.reconnectAttempt++;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.attemptConnect();
+    }, delay);
+  }
+
+  private clearAllTimers(): void {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (this.deadManTimer) clearTimeout(this.deadManTimer);
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.pollTimer = null;
+    this.heartbeatTimer = null;
+    this.deadManTimer = null;
+    this.reconnectTimer = null;
+  }
+}
