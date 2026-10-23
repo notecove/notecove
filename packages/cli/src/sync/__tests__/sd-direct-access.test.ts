@@ -9,6 +9,8 @@ import {
   readLogicalFile,
   scanLogFileTolerant,
   listActivityLogFiles,
+  readActivityLogEntries,
+  verifySequenceReached,
   PhysicalAccessViolationError,
 } from '../sd-direct-access';
 
@@ -149,6 +151,68 @@ describe('readLogicalFile', () => {
     const logical = await readLogicalFile(raw, '/plain/a');
     expect(new TextDecoder().decode(logical)).toBe('hello');
   });
+
+  describe('NCE1 torn-tail classification', () => {
+    function setup(): { raw: MemoryFs; registry: SdKeyRegistry; fs: EncryptingFileSystemAdapter } {
+      const raw = new MemoryFs();
+      const crypto = new NodeCryptoProvider();
+      const registry = new SdKeyRegistry();
+      registry.registerUnlocked('/sd', crypto.randomBytes(16), crypto.randomBytes(32));
+      const fs = new EncryptingFileSystemAdapter(raw, registry, crypto);
+      return { raw, registry, fs };
+    }
+
+    it('tolerates an incomplete final frame, returning only the earlier-verified content', async () => {
+      const { raw, fs } = setup();
+      await fs.appendFile('/sd/a', new TextEncoder().encode('good'));
+      await fs.appendFile('/sd/a', new TextEncoder().encode('lost'));
+      const physical = raw.files.get('/sd/a') ?? new Uint8Array();
+      await raw.writeFile('/sd/a', physical.slice(0, physical.length - 5));
+
+      const logical = await readLogicalFile(fs, '/sd/a');
+      expect(new TextDecoder().decode(logical)).toBe('good');
+    });
+
+    it('tolerates a complete-but-auth-failed final frame once an earlier frame has verified the key', async () => {
+      const { raw, fs } = setup();
+      await fs.appendFile('/sd/a', new TextEncoder().encode('good'));
+      await fs.appendFile('/sd/a', new TextEncoder().encode('torn'));
+      const physical = (raw.files.get('/sd/a') ?? new Uint8Array()).slice();
+      physical[physical.length - 1] ^= 0xff; // damage the tag of the last frame only
+      await raw.writeFile('/sd/a', physical);
+
+      const logical = await readLogicalFile(fs, '/sd/a');
+      expect(new TextDecoder().decode(logical)).toBe('good');
+    });
+
+    it('tolerates a damaged lone (also final) frame as an empty/torn file rather than erroring', async () => {
+      // Classification is purely positional: a failure in a non-final frame always
+      // throws (see shared's own "wrong key material (non-final frame)" test); a
+      // failure in the final frame is always tolerated as a torn tail, even when it's
+      // also the first/only frame and so no earlier frame verified the key.
+      const { raw, fs } = setup();
+      await fs.appendFile('/sd/a', new TextEncoder().encode('only'));
+      const physical = (raw.files.get('/sd/a') ?? new Uint8Array()).slice();
+      physical[physical.length - 1] ^= 0xff; // damage the tag of the only frame
+      await raw.writeFile('/sd/a', physical);
+
+      const logical = await readLogicalFile(fs, '/sd/a');
+      expect(logical).toHaveLength(0);
+    });
+
+    it('still throws for a damaged middle frame, even with a verified frame before it', async () => {
+      const { raw, fs } = setup();
+      await fs.appendFile('/sd/a', new TextEncoder().encode('one'));
+      await fs.appendFile('/sd/a', new TextEncoder().encode('two'));
+      await fs.appendFile('/sd/a', new TextEncoder().encode('three'));
+      const physical = (raw.files.get('/sd/a') ?? new Uint8Array()).slice();
+      // Damage a byte inside the middle (non-final) frame's ciphertext, not the last one.
+      physical[20] ^= 0x01;
+      await raw.writeFile('/sd/a', physical);
+
+      await expect(readLogicalFile(fs, '/sd/a')).rejects.toThrow();
+    });
+  });
 });
 
 describe('scanLogFileTolerant', () => {
@@ -211,6 +275,103 @@ describe('scanLogFileTolerant', () => {
     const fs = new MemoryFs();
     const result = scanLogFileTolerant(fs, '/sd/notes/n1/logs/missing.crdtlog');
     await expect(result).rejects.toThrow();
+  });
+});
+
+describe('readActivityLogEntries', () => {
+  it('decrypts and parses entries from an encrypted activity log', async () => {
+    const raw = new MemoryFs();
+    const crypto = new NodeCryptoProvider();
+    const registry = new SdKeyRegistry();
+    registry.registerUnlocked('/sd', crypto.randomBytes(16), crypto.randomBytes(32));
+    const fs = new EncryptingFileSystemAdapter(raw, registry, crypto);
+
+    const content = 'note|note-1|5\ntask|task-1|9\n';
+    await fs.writeFile('/sd/activity/a.log', new TextEncoder().encode(content));
+
+    // The physical bytes are not the plaintext.
+    const physical = raw.files.get('/sd/activity/a.log') ?? new Uint8Array();
+    expect(Buffer.from(physical).includes(Buffer.from('note-1'))).toBe(false);
+
+    const entries = await readActivityLogEntries(fs, '/sd/activity/a.log');
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ itemType: 'note', itemId: 'note-1', sequence: 5 });
+    expect(entries[1]).toMatchObject({ itemType: 'task', itemId: 'task-1', sequence: 9 });
+  });
+
+  it('parses entries straight from an unencrypted activity log', async () => {
+    const fs = new MemoryFs();
+    await fs.writeFile('/sd/activity/a.log', new TextEncoder().encode('note|note-1|5\n'));
+    const entries = await readActivityLogEntries(fs, '/sd/activity/a.log');
+    expect(entries).toEqual([
+      expect.objectContaining({ itemType: 'note', itemId: 'note-1', sequence: 5 }),
+    ]);
+  });
+
+  it('drops a malformed/partial trailing line without throwing', async () => {
+    const fs = new MemoryFs();
+    // Second line is a torn write: cut off mid-field, no sequence at all.
+    await fs.writeFile('/sd/activity/a.log', new TextEncoder().encode('note|note-1|5\ntask|ta'));
+    const entries = await readActivityLogEntries(fs, '/sd/activity/a.log');
+    expect(entries).toEqual([
+      expect.objectContaining({ itemType: 'note', itemId: 'note-1', sequence: 5 }),
+    ]);
+  });
+});
+
+describe('verifySequenceReached', () => {
+  function buildLogFile(
+    records: { timestamp: number; sequence: number; data: Uint8Array }[]
+  ): Uint8Array {
+    const parts = [
+      writeLogHeader(),
+      ...records.map((r) => writeLogRecord(r.timestamp, r.sequence, r.data)),
+    ];
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const p of parts) {
+      out.set(p, offset);
+      offset += p.length;
+    }
+    return out;
+  }
+
+  it('reports reached=true once a record carries the expected sequence', async () => {
+    const fs = new MemoryFs();
+    await fs.writeFile(
+      '/sd/notes/n1/logs/a.crdtlog',
+      buildLogFile([
+        { timestamp: 1000, sequence: 1, data: new Uint8Array() },
+        { timestamp: 2000, sequence: 5, data: new Uint8Array() },
+      ])
+    );
+
+    const result = await verifySequenceReached(fs, '/sd/notes/n1/logs/a.crdtlog', 5);
+    expect(result).toEqual({ reached: true, highestSequence: 5, torn: false });
+  });
+
+  it('reports reached=false when the file exists but has not caught up to the expected sequence', async () => {
+    const fs = new MemoryFs();
+    await fs.writeFile(
+      '/sd/notes/n1/logs/a.crdtlog',
+      buildLogFile([{ timestamp: 1000, sequence: 1, data: new Uint8Array() }])
+    );
+
+    const result = await verifySequenceReached(fs, '/sd/notes/n1/logs/a.crdtlog', 5);
+    expect(result).toEqual({ reached: false, highestSequence: 1, torn: false });
+  });
+
+  it('reports reached=false and torn=true when the expected record was cut off mid-write', async () => {
+    const fs = new MemoryFs();
+    const full = buildLogFile([
+      { timestamp: 1000, sequence: 1, data: new Uint8Array() },
+      { timestamp: 2000, sequence: 5, data: new TextEncoder().encode('longer-payload') },
+    ]);
+    await fs.writeFile('/sd/notes/n1/logs/a.crdtlog', full.slice(0, full.length - 5));
+
+    const result = await verifySequenceReached(fs, '/sd/notes/n1/logs/a.crdtlog', 5);
+    expect(result).toEqual({ reached: false, highestSequence: 1, torn: true });
   });
 });
 

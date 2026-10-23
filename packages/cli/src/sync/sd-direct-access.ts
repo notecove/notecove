@@ -20,7 +20,13 @@
  */
 
 import type { FileSystemAdapter } from '@notecove/shared';
-import { LogReader, parseActivityFilename, type ParsedActivityFilename } from '@notecove/shared';
+import {
+  LogReader,
+  parseActivityFilename,
+  parseActivityLine,
+  type ParsedActivityFilename,
+  type ParsedActivityLine,
+} from '@notecove/shared';
 import { EncryptingFileSystemAdapter } from '@notecove/shared/crypto/encrypting-fs-adapter';
 
 export class PhysicalAccessViolationError extends Error {
@@ -147,4 +153,61 @@ export async function listActivityLogFiles(
     (a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0) || a.filename.localeCompare(b.filename)
   );
   return parsed;
+}
+
+/**
+ * Decrypt (if needed) and parse an activity log file's content into its individual
+ * entries. Activity logs are NCE1-encrypted on an encrypted SD like everything else, not
+ * plaintext-allowlisted, so discovering *what changed* (not just which files exist, as
+ * `listActivityLogFiles` does) requires going through the logical/decrypting path.
+ *
+ * A malformed trailing line — e.g. a partial line left by a torn write — simply fails to
+ * parse and is dropped by `parseActivityLine`, the same tolerance its other callers
+ * (`ActivitySync`) already rely on; there is no separate torn-tail handling needed here.
+ */
+export async function readActivityLogEntries(
+  logicalFs: FileSystemAdapter,
+  path: string
+): Promise<ParsedActivityLine[]> {
+  const bytes = await readLogicalFile(logicalFs, path);
+  const text = new TextDecoder().decode(bytes);
+  const entries: ParsedActivityLine[] = [];
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    const parsed = parseActivityLine(line);
+    if (parsed) entries.push(parsed);
+  }
+  return entries;
+}
+
+export interface SequenceCheckResult {
+  /** Whether a record with `sequence >= expectedSequence` was found. */
+  reached: boolean;
+  /** Highest sequence number seen across all records read (0 if none). */
+  highestSequence: number;
+  /** Whether the scan hit a tolerated torn tail (binary-truncation-level signal only). */
+  torn: boolean;
+}
+
+/**
+ * Implements the "sequence-verified-consumption" invariant from
+ * ADR/storage/activity-log-consumption.md: a CRDT log file's mere *existence* is not
+ * sufficient to consider an activity-log-advertised change "done", because log files are
+ * append-only and a stale-but-existing file passes an existence check. The correct check
+ * is whether the expected sequence number has actually been scanned out of the file's
+ * records — `torn` is a secondary signal (binary truncation), not the primary one:
+ * a file can be untorn yet still lag behind `expectedSequence` (sync hasn't caught up
+ * yet), and callers must retry in both cases until `reached` is true.
+ */
+export async function verifySequenceReached(
+  logicalFs: FileSystemAdapter,
+  path: string,
+  expectedSequence: number
+): Promise<SequenceCheckResult> {
+  const { records, torn } = await scanLogFileTolerant(logicalFs, path);
+  let highestSequence = 0;
+  for (const record of records) {
+    if (record.sequence > highestSequence) highestSequence = record.sequence;
+  }
+  return { reached: highestSequence >= expectedSequence, highestSequence, torn };
 }
