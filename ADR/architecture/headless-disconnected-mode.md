@@ -1,84 +1,121 @@
 ---
 status: active
-date: 2026-05-19
-tags: [architecture, headless, disconnected, ssh, sync, remote, daemon, electron]
+date: 2026-10-23
+tags: [architecture, link, sync, ssh, local-fs, remote, transport]
 ---
 
-# Headless / Disconnected Mode Architecture
+# Storage Directory Link Architecture (SSH + Local-fs Replication)
+
+> **2026-10-23 rewrite.** This ADR originally described headless-daemon-centric remote access
+> (an Electron process running on the remote with no window, reachable only via a sync link paired
+> with that daemon). That coupling has been removed. `notecove link` / `notecove sync-agent` are now
+> fully standalone: neither side needs any notecove app, headed or headless, running at all — the
+> sync agent talks directly to the SD's file tree via plain read/write functions. The previous
+> design's headless-daemon, event-streaming, and `notecove open`-forwarding components are retained
+> below only as a historical record of work now deferred to other tickets; see the "Deferred
+> Components" section. Use `git log` on this file for the full pre-rewrite text if needed.
 
 ## Problem Statement
 
-NoteCove's remote-access story today is `notecove serve --ssh user@vm`: the Mac desktop's Unix
-socket is reverse-forwarded to a remote Linux VM so the CLI there can use the local desktop as its
-backend. This works well when connected, but fails entirely when the SSH link drops — the remote
-CLI has no local storage and cannot operate at all.
+NoteCove stores each Space in a plain-file **storage directory (SD)**, normally kept in sync
+across a user's own devices via iCloud/Google Drive. There is no way to replicate an SD to a
+machine or path **outside** that cloud-sync mechanism — e.g. to a remote Linux VM with no cloud
+client, or to a second local cloud-storage provider on the same Mac (iCloud Drive and Google Drive
+both mounted locally, each wanting an independent copy for redundancy).
 
-The target use case is a developer with one or more remote machines (Linux VMs or Mac minis)
-running long-lived Claude Code agent sessions. The agent (via the NoteCove CLI) creates notes,
-opens them for the developer, marks tasks done, and reads user feedback. The developer works on a
-Mac with the NoteCove desktop app. Two timing requirements sit in tension:
+**Two use cases, one mechanism:**
 
-1. **Background async (remote → Mac):** The agent may work for hours while the developer is away
-   (commuting, sleeping). Notes and task-state changes accumulate on the remote and must eventually
-   sync back to the Mac. Latency of minutes is acceptable.
+1. **Cross-machine (SSH):** A remote machine (Linux VM, Mac mini) has no access to the user's
+   iCloud/Google Drive. `notecove link --ssh user@host` replicates one or more SDs to/from that
+   machine over an SSH connection, using `notecove sync-agent` as the remote-side peer.
+2. **Same-machine (local-fs):** Two paths on one machine (e.g. an iCloud Drive folder and a Google
+   Drive folder) should mirror each other, each acting as an independent backup/redundancy copy.
+   `notecove link --local <path>` replicates against a second local path directly, no network
+   transport involved.
 
-2. **Foreground near-synchronous (Mac → remote):** The developer edits a questions note or drops a
-   plan comment in the desktop app, then switches to the terminal and types `continue`. The agent
-   calls `notecove note show` within seconds. The remote must have the latest version of that note
-   **before** the agent reads it. Target: < 500 ms from Mac write to remote visibility.
+Both cases are driven by the same CLI tool and the same underlying `Transport` abstraction —
+only the transport implementation differs (`ssh-frame` vs. `local-fs`).
 
-Neither requirement is met by the current serve model alone:
+**Standalone requirement:** `notecove link` and `notecove sync-agent` require **no notecove app
+process, headed or headless**, running on either side. `notecove sync-agent` reads and writes the
+remote SD's file tree directly (see "notecove sync-agent" below) — it is not a thin proxy to a
+running daemon's HTTP API. A user or agent may optionally wire a headless daemon (tracked
+separately as GH issue #33) to also run on a remote machine for interactive CLI access, but that is
+an independent concern, not a dependency of replication.
 
-- **Disconnected writes are impossible** — the remote CLI dies when the SSH tunnel drops.
-- **Mac → remote propagation is purely async** — there is no mechanism to prioritize individual
-  item delivery based on what the user just edited.
+**Scope:**
 
-**Scope:** Multiple remote machines are a hard requirement. A developer may have several VMs or
-Mac minis running concurrent agent sessions, all linking to the same Mac.
+- Multiple remote machines/paths per Mac are a hard requirement (star topology: one `notecove
+  link` process, many `--ssh`/`--local` destinations via repeated flags, or via a `--config` file
+  for multiple SDs — see "Multi-SD Configuration" below).
+- Media/attachment files are in scope from the start — replicated as plain file bytes alongside
+  CRDT logs, not deferred to a follow-up design.
+- True mesh/multi-hop relay (a remote re-forwarding to a third machine) is explicitly out of
+  scope — each hop is the user's own responsibility to run as a separate `notecove link`
+  invocation.
+- Near-real-time event-driven push, headless daemon mode, and `notecove open` command forwarding
+  to a headed peer are out of scope for this design (see "Deferred Components"). Replication here
+  is periodic background polling plus an on-demand synchronous pull (`--fresh`, Component 4).
 
 ---
 
 ## Architecture Overview
 
+### Cross-machine (SSH transport)
+
 ```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│  Mac (always on, iCloud-backed SD)                                                     │
-│                                                                                         │
-│  ┌────────────────────┐    SSE /events    ┌───────────────────────────────────────────┐│
-│  │  NoteCove Desktop  │ ──────────────── >│   notecove link process                   ││
-│  │  (main process)    │ < ─ cmd:open ─── │   (long-running; one per remote machine)  ││
-│  └────────────────────┘                  └────────┬──────────────────────────────────┘│
-│           │ SD (iCloud)                            │ SSH channels (one per remote)      │
-│           ▼                                        │ (bidirectional)                    │
-│  iCloud SD/{sdId}/                                 │                                    │
-│    notes/ tasks/ activity/ deleted/                │                                    │
-└────────────────────────────────────────────────────┼───────────────────────────────────┘
-                                                     │ SSH (one connection per remote)
-           ┌─────────────────────────────────────────┴──────────────────────────────────┐
-           │  Remote machine (Linux VM or macOS — e.g. Mac mini)                        │
-           │                                                                             │
-           │                                     ┌─────────────────────────────────┐    │
-           │                                     │   nc-sync-agent (SSH stdio)     │    │
-           │                                     └────────────────┬────────────────┘    │
-           │                                                      │ Unix socket          │
-           │  ┌────────────────────┐           ┌─────────────────▼────────────────┐    │
-           │  │  notecove CLI      │─ socket ─>│  NoteCove Headless Daemon        │    │
-           │  │  (Claude Code)     │           │  (Electron, NOTECOVE_HEADLESS=1) │    │
-           │  └────────────────────┘           └─────────────────┬────────────────┘    │
-           │                                                      │ SD (local disk)      │
-           │                                                      ▼                      │
-           │                                   {dataDir}/{sdId}/                         │
-           │                                     notes/ tasks/ activity/ deleted/        │
-           └─────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────┐          ┌──────────────────────────────────┐
+│  Machine A                        │          │  Machine B (remote)               │
+│                                    │   SSH    │                                    │
+│  notecove link --ssh user@B  ─────┼─────────>│  notecove sync-agent (stdio)       │
+│       (one SSH sub-process/peer)  │<─────────┼─────                               │
+│            │                      │          │            │                       │
+│            ▼                      │          │            ▼                       │
+│  SD/{sdId}/                       │          │  SD/{sdId}/                        │
+│    notes/ tasks/ activity/        │          │    notes/ tasks/ activity/          │
+│    deleted/  attachments/         │          │    deleted/  attachments/           │
+└──────────────────────────────────┘          └──────────────────────────────────┘
 ```
 
-**`{dataDir}` note:** The exact local data directory path on the remote is TBD (pending
-clarification on whether to use `.notecove.d/` in the home directory, the Electron default
-`~/.config/Notecove/`, or another convention). The ADR uses `{dataDir}` as a placeholder.
+Neither side runs any other notecove process. `notecove link` spawns `ssh user@B notecove
+sync-agent` as a child process per remote; the SSH stdio channel carries the binary frame
+protocol (Component 2). `notecove sync-agent` on the remote reads/writes its local SD tree
+directly (Component 3) — there is no daemon, no HTTP server, no window.
 
-The remote's SD (`{dataDir}/{sdId}/`) contains the same `sdId` as the Mac's SD. The SSH link is
-the transport layer that keeps the two SD directories in sync — replacing what iCloud would do in
-the desktop-only model.
+### Same-machine (local-fs transport)
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  One machine                                                   │
+│                                                                  │
+│  notecove link --local /path/to/other-sd                        │
+│       (in-process local-fs Transport, no network)               │
+│            │                                     │               │
+│            ▼                                     ▼               │
+│  SD A: ~/Library/.../iCloud Drive/{sdId}/   SD B: ~/Google Drive/{sdId}/ │
+│    notes/ tasks/ activity/ deleted/              notes/ tasks/ activity/ deleted/ │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Both paths are read/written in-process by the same `notecove link` invocation — no subprocess, no
+framing is strictly required (though the `local-fs` Transport still implements the same interface
+as `ssh-frame` for symmetry; see "Transport Abstraction").
+
+### Multi-SD, mixed-transport (star topology via `--config`)
+
+One `notecove link --config <file>` process can manage several SDs at once, each with its own
+independent destination list, transports mixed freely:
+
+```
+notecove link --config link.json
+│
+├── SD "main"   -> local-fs -> ~/Google Drive/{sdId}/          (backup copy, same machine)
+└── SD "backup" -> ssh-frame -> user@linux-vm:{sdPath}          (remote agent machine)
+```
+
+Running N separate `notecove link` processes (one per SD, using the flags above) remains an
+always-available alternative; `--config` is the convenience layer for doing it from one process.
+See "Multi-SD Configuration" below for the schema and isolation requirements.
 
 ---
 
@@ -86,36 +123,34 @@ the desktop-only model.
 
 ### SD Identity
 
-Both the Mac desktop and the remote headless daemon use the **same `sdId`** per SD. From the
-CRDT layer's perspective they are two instances accessing the same storage directory — the same
-relationship the Mac and an iPhone share when both access an iCloud-backed SD.
-
-**Multi-SD:** A remote headless daemon may be configured with multiple SDs (same as the desktop).
-The setup flow specifies which SD paths to attach. The sync link handles all configured SDs; the
-`ssh_link_watermarks` table has a row per `(peer_instance_id, sd_id)` pair.
+Both sides of a link use the **same `sdId`** for a given SD. From the CRDT layer's perspective
+they are two instances accessing the same storage directory — the same relationship a Mac and an
+iPhone share when both access an iCloud-backed SD.
 
 This decision is critical because:
 
 - **No new conflict-resolution logic.** CRDT files are single-writer: each instance authors files
-  under its own `instanceId`. Mac files and remote files coexist cleanly in the same SD tree.
-- **Activity logs are already per-instance.** The Mac reads the remote's activity log as a peer
+  under its own `instanceId`. Both sides' files coexist cleanly in the same SD tree.
+- **Activity logs are already per-instance.** Each side reads the other's activity log as a peer
   instance, exactly as it would read an iPhone's activity log. No new discovery mechanism needed.
 - **Deletion log vector clocks work as-is.** Deletion conflicts resolve via the existing vector
   clock mechanism in `sync-coordination.md`.
-- **The incremental-sync machinery already handles this.** Once the remote's CRDT files and
-  activity log entries are present on the Mac (delivered via SSH instead of iCloud), the Mac's
+- **The incremental-sync machinery already handles this.** Once a peer's CRDT files and activity
+  log entries are present (delivered via the link's Transport instead of iCloud), the normal
   SDWatcher and activity monitor process them identically to iCloud-delivered files.
 
 ### File-Copy Transport (not Y.Doc Apply)
 
-The SSH link copies **raw SD file bytes** — it does not apply CRDT deltas to a Y.Doc and
-re-encode them. Concretely:
+The link copies **raw SD file bytes** — it does not apply CRDT deltas to a Y.Doc and re-encode
+them. Concretely:
 
 - CRDT log file segments (new bytes appended to `{instanceId}.{timestamp}.crdtlog` since last
   watermark)
 - Activity log tails (new lines in `{profileId}.{instanceId}.{timestamp}.log` since last
   watermark)
 - Deletion log entries (new lines in `{profileId}.{instanceId}.{timestamp}.log` under `deleted/`)
+- Attachment/media files under `attachments/` (whole-file copy; no delta — these are
+  content-addressed and immutable once written)
 
 The receiver writes received bytes into the **exact same SD path structure** as on the sender.
 After writing, the receiver's normal incremental-sync path processes the new data.
@@ -124,240 +159,309 @@ This preserves the single-writer invariant from `ADR/storage/peer-received-updat
 files retain their original `instanceId` authorship tags. The receiver never creates a new CRDT
 log file to hold another instance's updates.
 
----
+**Encryption transparency — corrected (2026-10-23):** when an SD is encrypted at rest (NCE1
+format, see `ADR/security/encryption-at-rest.md`), the *wire-level copy* of CRDT/activity/
+attachment file bytes is transparent to encryption — no decrypt/re-encrypt step in transit, and
+the `ssh-frame` Transport never needs the peer's key to move those bytes. But this does **not**
+mean the sync-agent/Transport layer is encryption-blind end-to-end:
 
-## Component 1: Headless Electron Daemon
+- **Selective discovery requires decryption.** `notecove link`/`notecove sync-agent` decide
+  *which* CRDT log segments and attachments changed by reading the activity log for the SD they
+  serve. Activity logs are NCE1 content — they are not on the plaintext allowlist
+  (`ADR/security/encryption-at-rest.md`, "Plaintext allowlist") — so discovering what to send
+  requires decrypting the local activity log with that SD's content key; it cannot be done by
+  scanning raw bytes.
+- **Torn-tail detection requires the key.** In a "sloppy sync" deployment — some other mechanism
+  (iCloud Drive, Google Drive's own client, etc.) moves SD files between machines outside
+  `notecove link` entirely — a reader can observe a partially-written file. The same NCE1 read
+  rules the desktop app already follows apply here: an incomplete final frame (short read) is a
+  torn tail and is dropped/reported; a complete-but-tag-invalid final frame is tolerated as a torn
+  tail only once the key has been verified by an earlier frame, otherwise it's an error
+  (`ADR/security/encryption-at-rest.md`, "Format: NCE1"). Making that call requires the key —
+  without it, a reader cannot tell a benign torn tail apart from genuine corruption.
 
-### What It Is
+So: **the Transport layer never needs the *peer's* key** (nothing is decrypted or re-encrypted
+mid-flight, and a Transport never touches an SD it doesn't itself own), but **`notecove
+sync-agent` and `notecove link` each need their own local SD's content key** to read that SD
+correctly — the same requirement any other SD reader has. See "Key Access for Standalone
+Processes" below.
 
-The NoteCove desktop Electron app, started with a flag that suppresses all window creation. It
-runs the full main-process feature set: SD management (one or more SDs), CRDTManager,
-SDWatcherManager, CLI HTTP server, activity log monitoring, polling groups.
+**Physical vs. logical access — two separate code paths (added 2026-10-23, Phase 3 re-critique).**
+The paragraphs above describe *what* needs the key; they do not by themselves guarantee "no
+decrypt/re-encrypt in transit," and a literal reading of "all direct read/write functions go
+through the `EncryptingFileSystemAdapter`" (as C1/C2's task bodies originally said) produces
+exactly the forbidden pipeline: `EncryptingFileSystemAdapter` presents **plaintext logical
+offsets** (`ADR/security/encryption-at-rest.md`, "Logical Offsets") — reading through it yields
+decrypted bytes, and writing through it re-encrypts with a **fresh** nonce/salt. Using it for the
+actual wire payload would mean the sender decrypts, the plaintext transits inside `sync-batch`
+frames, and the receiver re-encrypts into a **different physical ciphertext file** at the same
+path — not a byte-for-byte copy, and a security regression (plaintext briefly on the wire/in a
+frame buffer). To avoid this, `sync-agent`/`link` implement **two distinct access paths** against
+the same SD:
 
-### Startup Mechanism
+1. **Logical (decrypting) path** — goes through `EncryptingFileSystemAdapter`. Used *only* to
+   *understand* the SD: reading the activity log to discover which byte ranges changed, and
+   reading far enough into a CRDT log segment to classify a final frame as a benign torn tail vs.
+   corruption. This path's output (an understanding of *what* changed and *whether a tail is
+   valid*) never itself becomes wire payload.
+2. **Physical (raw) path** — plain `fs` read/write at physical byte offsets, no decryption, no
+   re-encryption. Used for the actual bytes placed into a `sync-batch` frame and the actual bytes
+   the receiver writes to disk. The receiver's physical write is a pure byte copy into the same
+   path, preserving the original NCE1 header/salt/nonce/tag exactly as the sender had it — which is
+   what makes it a true file-copy transport rather than a decrypt/re-encrypt relay.
 
-A single environment variable controls headless mode:
+C1/C2 (direct SD read/write functions) and D1/D2 (local-fs Transport) must each expose both paths
+as distinct functions, and the wire-payload/receiver-write code must call *only* the physical
+path. This is a correctness requirement for the first failing tests in C1/D1, not an implementation
+detail to discover later — TDD on the wrong model here would bake in the forbidden pipeline before
+anyone notices.
 
-```
-NOTECOVE_HEADLESS=1 notecove-desktop
-```
-
-Or equivalently, as a CLI flag parsed before Electron initializes:
-
-```
-notecove-desktop --headless
-```
-
-In `packages/desktop/src/main/index.ts`, the `app.whenReady()` callback checks for headless mode
-and branches:
-
-```typescript
-if (isHeadlessMode()) {
-  // Skip createWindow(). Register instance, start CLI server, start sync.
-  await initHeadlessMode();
-} else {
-  // Normal desktop startup: create window, show UI.
-  await initDesktopMode();
-}
-```
-
-### Profile Selection
-
-The headless daemon's profile is specified at setup time via an environment variable in the
-systemd unit:
-
-```
-NOTECOVE_PROFILE_ID=<profileId>
-```
-
-This eliminates the need for any interactive profile selection dialog. The profile ID is written
-into the systemd unit file (or equivalent launchd plist on macOS) when `--install-headless` runs.
-Multiple profiles on the same remote machine require multiple daemon instances, each with its own
-unit file and NOTECOVE_PROFILE_ID.
-
-### What Headless Mode Skips
-
-- `BrowserWindow` creation
-- Tray icon setup
-- Native menus
-- Auto-updater
-- Dock icon (macOS) — not applicable on Linux
-
-### What Headless Mode Keeps
-
-- Instance registry entry (`~/.config/notecove/instances/{instanceId}.json` on Linux) — the CLI
-  discovers the daemon via the normal registry lookup
-- CLI HTTP server on Unix socket — serving all existing CLI endpoints
-- SD initialization for all configured SDs: cold start (full sync) on first run, warm start on
-  subsequent runs
-- CRDTManager: loads notes/tasks into Y.Doc as needed to serve CLI reads/writes
-- SDWatcherManager: watches the local SD for changes (from the SSH link writing files)
-- Activity log monitoring: incremental sync as new files arrive
-- `notecove open` handler (modified — see Component 4)
-
-### SD Initialization on First Run
-
-On cold start, the headless daemon reads its SD configuration (SD paths and their sdIds, specified
-by the setup flow). For each SD it initializes the local directory structure and runs `fullSync()`
-over any files already present (pre-populated by `--install-headless`). On warm start (daemon
-restart), the existing DB is trusted; incremental sync catches up via activity log.
-
-### Packaging and Binary Distribution
-
-The headless daemon is **not** a separate binary. It is the same `notecove-desktop` Electron
-binary with `NOTECOVE_HEADLESS=1`.
-
-**Distribution:** `notecove serve --install-headless` downloads the official NoteCove release
-for the target platform from the release server and caches it locally on the Mac (in
-`~/.local/lib/notecove-releases/`). The same cached download is reused when installing to multiple
-remote machines of the same platform. The remote platform and architecture are detected via the
-existing SSH setup script (`uname -s` + `uname -m`).
-
-**Supported remote platforms:**
-
-- Linux x64 / arm64
-- macOS arm64 / x64 (e.g., Mac mini as a remote)
-
-### systemd Unit (Linux)
-
-```ini
-[Unit]
-Description=NoteCove Headless Daemon
-After=network.target
-Wants=network.target
-
-[Service]
-Type=simple
-Environment=NOTECOVE_HEADLESS=1
-Environment=NOTECOVE_PROFILE_ID={profileId}
-Environment=DISPLAY=
-ExecStart={dataDir}/notecove-desktop
-Restart=on-failure
-RestartSec=5
-User={user}
-
-[Install]
-WantedBy=default.target
-```
-
-The `DISPLAY=` override ensures X11 is not required. See open questions for Electron headless
-display caveats.
-
-### launchd Plist (macOS remote — e.g. Mac mini)
-
-```xml
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.notecove.headless</string>
-  <key>ProgramArguments</key>
-  <array><string>{dataDir}/NoteCove.app/Contents/MacOS/NoteCove</string></array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>NOTECOVE_HEADLESS</key><string>1</string>
-    <key>NOTECOVE_PROFILE_ID</key><string>{profileId}</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-</dict>
-</plist>
-```
+**Torn-tail handling generalizes beyond encryption (added 2026-10-23, Phase 3 re-critique).** The
+NCE1 AEAD-tag check above is encryption-specific, but the underlying problem — a reader observing
+a partially-written file because some other mechanism (iCloud Drive, Google Drive, `--local`'s
+sloppy-sync fixtures) copied it mid-write — applies identically to **plaintext SDs**. That general
+case already has an established fix: `ADR/storage/activity-log-consumption.md`'s Key Invariant
+(don't treat an activity-log entry as "done" until the CRDT log's own vector-clock sequence
+actually reflects it, because append-only files can be read mid-sync). `sync-agent`/`link` must
+reuse that verified-consumption pattern for **every** SD, encrypted or not — the NCE1 tag check is
+an *additional*, encryption-specific defense layered on top (it can catch a corrupt-but-length-
+plausible final frame that a sequence check alone might not), not a replacement for it. A plan that
+only wires up NCE1-aware torn-tail logic and never requires the general sequence-verification
+pattern for plaintext SDs would leave the plaintext case exposed to exactly the same class of bug
+under sloppy-sync (D4).
 
 ---
 
-## Component 2: SSH Sync Link Protocol
+### Key Access for Standalone Processes
+
+Per the "no notecove app process on either side" requirement, `sync-agent`/`link` cannot depend
+on `SdKeyService` (`packages/desktop/src/main/storage/sd-key-service.ts`) — it is Electron-main-
+process-only (depends on `safeStorage`) and lives in `packages/desktop`. Research into the
+existing code (2026-10-23) found:
+
+- `packages/cli`'s `sd unlock`/`lock`/`status` are thin HTTP clients against a **running desktop
+  app's** `cli-server.ts`; they have no local crypto code and are useless standalone.
+- `SdKeyService` already defines a `KeySource` interface ("a non-interactive source of content
+  keys... leaves room for headless unlock") but **it has zero implementations anywhere in the
+  codebase** — it's aspirational, not usable as-is.
+- `packages/admin-cli` has the one existing standalone pattern: `resolveSecret()`
+  (`sd-access.ts`) reads a passphrase or recovery key from `--passphrase-stdin` /
+  `--recovery-key-stdin` / the `NOTECOVE_SD_PASSPHRASE` env var (never argv, to avoid shell-
+  history/process-listing leaks), then `attachSdAccess()` (`sd-session.ts`) builds a
+  `NodeCryptoProvider` + `SdKeyRegistry` + `EncryptingFileSystemAdapter` in-process from that
+  secret — no Electron dependency.
+
+**Decision:** `notecove link`/`notecove sync-agent` reuse the admin-cli secret-resolution pattern
+(not `SdKeyService`/`KeySource`), since it has no Electron dependency. The secret is supplied once
+per encrypted SD at process startup (same `--passphrase-stdin`/`--recovery-key-stdin`/
+`NOTECOVE_SD_PASSPHRASE` conventions as admin-cli) and the derived content key is held in memory
+for the process's lifetime — admin-cli's pattern has no cross-invocation persistence because its
+commands are one-shot, but `sync-agent`/`link` are long-running, so "resolve once at startup, keep
+in memory" is the natural extension, not a new caching mechanism. An unencrypted SD needs no
+secret. Managing several SDs (multiple `--ssh`/`--local` destinations for one SD, or multiple SDs
+via the Phase I `--config` file) may require a secret per SD if they use different passphrases.
+
+**Native keystore as a preferred source (added 2026-10-23, user feedback).** Before falling back
+to the stdin/env conventions above, `sync-agent`/`link` probe for a native OS keystore and prefer
+it when present: Linux Secret Service (libsecret over D-Bus) or macOS Keychain. This is a genuine
+**probe, not an assumption** — a bare headless Linux VM with no logged-in desktop session
+typically has no Secret Service provider running at all (gnome-keyring/kwallet need an unlocked
+login session to expose the D-Bus service), so the realistic beneficiaries are a Mac-mini-as-remote
+(Keychain, logged-in session) or a Linux box that happens to run a standalone keyring daemon — not
+the common bare-VM case. The fallback chain, in order: (1) native keystore lookup for this SD's
+secret, if a provider is detected as actually running; (2) `--passphrase-stdin` /
+`--recovery-key-stdin` / `NOTECOVE_SD_PASSPHRASE` (existing admin-cli convention); (3) interactive
+prompt if attached to a TTY and neither above is supplied. After a secret is resolved via (2) or
+(3) and a keystore provider is present, offer to store it in the keystore for next time (opt-in,
+not automatic) — this is additive convenience, not a new bespoke credential store, since it only
+writes to the OS's own existing secret storage.
+
+**Consequence for an always-running process:** restarting `notecove link` (crash, reboot, manual
+restart) requires the secret to be resupplied *only when no native keystore holds it* — there is no
+persisted unlock across process restarts for the stdin/env path. When a native keystore is
+available and holds the SD's secret (pre-existing, or stored via the opt-in offer above), restart
+resolves it automatically from the keystore with no user interaction, closing most of this gap
+without a new persistence mechanism. A future persistent headless daemon (GH #33, deferred) would
+still be the natural place for a fuller `KeySource` implementation (e.g. covering remotes with
+neither a keystore nor an interactive TTY available at restart time).
+
+---
+
+## Transport Abstraction
+
+`notecove link` and `notecove sync-agent` are built against a pluggable `Transport` interface with
+two implementations:
+
+| Transport    | Used by                          | Mechanism                                                                   |
+| ------------ | --------------------------------- | ---------------------------------------------------------------------------- |
+| `ssh-frame`  | `notecove link --ssh user@host`   | One `ssh` child process per remote running `notecove sync-agent`; binary frame protocol over its stdio (Component 2). |
+| `local-fs`   | `notecove link --local <path>`    | In-process file-copy against a second local SD path; no subprocess, no network (Component "Local-fs Transport"). |
+
+### Failure-Signaling Contract
+
+A Transport's errors must surface **per-instance** — a rejected promise or typed error from that
+Transport instance's own `send`/`receive` methods — and must **never** manifest as a process-wide
+uncaught exception. This is the foundation every isolation guarantee below depends on: without a
+pinned-down failure convention, each orchestration layer (multi-remote, multi-destination,
+multi-SD) would have to invent its own, and a single Transport implementation bug could crash the
+whole `notecove link` process.
+
+### Why This Matters More Than It First Appears
+
+A single `notecove link` process can mix `ssh-frame` and `local-fs` destinations for one SD, and
+the multi-SD config (below) extends this across SDs. `ssh-frame` destinations get *partial*
+process-boundary isolation for free — the actual sync work for that remote happens inside its own
+`ssh` child process, so many failure classes there can't directly corrupt the parent process's
+heap. `local-fs` destinations get no such isolation: they run in the same Node.js event loop as
+everything else in `notecove link`. An uncaught error or unhandled promise rejection in one
+destination's sync loop — local-fs or the frame-parsing/handshake code that runs in the main
+process even for `ssh-frame` remotes — must be caught and contained at the orchestration layer, or
+it can crash the entire process and silently take down every other destination and every other SD
+being managed by that process.
+
+---
+
+## Component: `notecove sync-agent` (Direct SD Access)
+
+`notecove sync-agent` is a new CLI subcommand, run either locally (as the `local-fs` Transport's
+peer, in-process) or remotely over SSH (`ssh user@remote notecove sync-agent`, as the `ssh-frame`
+Transport's peer). It has **no dependency on any running notecove app**:
+
+1. Resolves the target SD path(s) directly from its own config/args — no socket, no HTTP client.
+2. Reads and writes SD files directly via a small set of functions (file read at offset, file
+   append, directory listing, watermark get/set) shared with the `local-fs` Transport.
+3. Speaks the binary frame protocol (Component 2) over stdio when running as the SSH-side peer.
+
+There is no `/sync/*` HTTP server and no headless Electron process involved anywhere in this path.
+
+**Not a general remote-CLI surface (added 2026-10-23, user feedback).** `sync-agent`'s job is
+syncing its local SD's file tree — nothing else. It does not register an `InstanceRegistry` entry,
+does not open a control socket, and does not dispatch arbitrary CLI commands. Running `notecove
+link --ssh user@host` does **not** make `notecove note list` (or any other read/write command)
+work when run *on* `host` against that SD — there is no remote process backing it. That capability
+already exists separately, as `notecove serve --ssh`: a tunnel that projects a *local* desktop
+app's `InstanceRegistry` entry onto the remote host (see "Component: `notecove link` — Wire
+Protocol" footnote below and `website/src/content/features/remote-cli-access.md`) so a command
+typed on the remote reaches the user's own desktop app back home. The two `--ssh` modes share only
+the `install-cli` provisioning step (next section) — they are otherwise unrelated: one syncs an SD
+between two machines with no app involved on either side, the other tunnels full CLI command
+dispatch to a single already-running desktop app. Don't conflate the `kind: "link"` registry entry
+in "Local Control Channel" (below) with this either — that entry is registered by the **local**
+`notecove link` process for the **local** `--fresh` flag to find it; `sync-agent`, wherever it
+runs, never touches the registry.
+
+---
+
+## Component: `notecove install-cli` — Remote CLI/Node Provisioning (added 2026-10-23, user feedback)
+
+`notecove link --ssh user@host` works by having `notecove link` spawn `ssh user@host notecove
+sync-agent` as a child process (see "Wire Protocol" below). That spawn silently assumes the
+`notecove` CLI — and a Node runtime capable of running it — are already reachable on the remote.
+Nothing earlier in this design says how that gets there. `notecove install-cli --ssh host` is a
+new, standalone command that closes that gap.
+
+**Scope — provisioning only, not a service installer.** `install-cli` gets the `notecove` CLI
+binary and a usable Node runtime onto the remote. It does **not** install or start any persistent
+service (systemd unit, launchd plist, headless Electron daemon) — that remains GH issue #33's
+scope, deferred, if/when built. This is a deliberate split from the old `notecove serve
+--install-headless` flow (Phase H2, deferred), which conflated "get the CLI onto the remote" with
+"stand up and start a headless daemon" in one step — making a Node-detection failure during install
+hard to diagnose independently of agent-startup failures. `install-cli` is mode-agnostic: both
+`notecove link --ssh` (this ticket) and the existing `notecove serve --ssh --install-cli` tunnel
+mode depend on it as a shared prerequisite step, run once per remote.
+
+**Correction (2026-10-23, engineering-completeness check): this must not be built from scratch —
+it already exists for `serve`.** `notecove serve --ssh --install-cli` has shipped, tested detection
+and install logic in `packages/cli/src/commands/serve-remote-cli.ts`: `findRemoteCli()` (checks
+`which notecove` then `COMMON_CLI_LOCATIONS`, both via a login shell), `checkRemoteNodeVersion()`
+(`bash -l -c 'node --version'`, rejects <18), and `installRemoteCli()` (scp's `cli.cjs` + a wrapper
+script to `~/.local/lib/notecove`, symlinks into `~/.local/bin`). `install-cli`'s job is to
+**extract this into a shared module** (e.g. `packages/cli/src/lib/remote-cli-provision.ts`) that
+both `serve.ts`'s existing `--install-cli` flag and the new standalone `notecove install-cli --ssh
+host` command call, rather than re-probing/re-implementing Node/CLI detection a second, divergent
+way. The original draft of this section proposed a from-scratch "two-pass plain-then-login-shell"
+Node probe without checking for prior art — that was redundant: the existing single login-shell
+probe (`bash -l -c '...'`) already handles the nvm/fnm/asdf/volta PATH case correctly, and is fine
+as the one-time, interactive-setup-time check both commands need. Keep it; do not reinvent it.
+
+**What's actually new — path caching for `link`'s repeated non-interactive invocations.** The gap
+the existing code doesn't cover: `serve --install-cli` runs its login-shell probe once, at tunnel
+setup. `notecove link --ssh` is different — it needs to exec `sync-agent` on the remote on every
+sync pass (poll interval, plus on-demand `--fresh`), for the life of a long-running process, and
+paying a login-shell startup cost on every single one of those execs is real, avoidable overhead.
+So `install-cli` additionally resolves Node's absolute path (`bash -l -c 'which node'`, once) and
+the CLI's absolute path (already returned by `findRemoteCli()`), and persists both in a small
+remote-side marker file (e.g. `~/.notecove/remote-install.json`). `notecove link`'s long-running,
+per-sync-pass SSH invocations of `sync-agent` then exec via that cached absolute path over a
+**plain, non-login** SSH command — avoiding login-shell startup overhead on every single invocation
+while still working correctly for a version-manager-only setup. If a cached path later fails
+(`ENOENT` — e.g. a version manager moved the active version after a Node upgrade), `link` falls
+back to a login-shell-wrapped invocation for that attempt (reusing the extracted probe) and
+re-resolves/refreshes the cached entry, rather than failing outright.
+
+**Node bootstrap — nice-to-have fallback, genuinely new (not in `serve-remote-cli.ts` today).** If
+`checkRemoteNodeVersion()`'s login-shell probe finds no usable Node, `install-cli` offers to
+bootstrap a private, self-contained Node runtime into a NoteCove-managed directory on the remote
+(direct binary download, no `sudo`/system-package-manager dependency, so it can't conflict with
+whatever version-manager setup is or isn't already there). Offered interactively by default
+(prompt, since this writes to the remote filesystem); a non-interactive/scripted flag accepts the
+offer automatically for automated provisioning. `serve --install-cli` keeps its current behavior
+(error out telling the user to install Node 18+ themselves) unless/until it's also wired to this
+fallback — that's an optional follow-on, not required for this ticket.
+
+**Fail-fast dependency.** `notecove link --ssh` assumes `install-cli` has already been run for a
+given remote. If the cached-path lookup fails and the extracted login-shell probe (reused from
+`findRemoteCli()`/`checkRemoteNodeVersion()`) also fails at connect time, `link` fails fast with an
+explicit "run `notecove install-cli --ssh host` first" error rather than a confusing raw exec
+failure. (`serve --ssh` already has its own equivalent prompt/warn behavior via
+`checkOrInstallRemoteCli()` — unchanged by this ticket.)
+
+---
+
+## Component: `notecove link` — Wire Protocol (`ssh-frame` Transport)
 
 ### Overview
 
-`notecove link --ssh user@remote` (run from the Mac) opens one long-lived SSH connection **per
-remote machine** and runs `nc-sync-agent` on each remote. The SSH stdio channel carries
-bidirectional binary-framed messages. The two sides exchange SD file bytes, activity log tails,
-deletion log entries, and forwarded commands.
+`notecove link --ssh user@remote` opens one long-lived SSH connection **per remote machine** and
+runs `notecove sync-agent` on each. The SSH stdio channel carries bidirectional binary-framed
+messages. Multiple remotes run concurrently, each in its own SSH sub-process, orchestrated
+independently (see "Failure Isolation" below).
 
-Multiple remotes are supported simultaneously: the Mac's `notecove link` process maintains one
-SSH sub-process per remote, each in its own goroutine-equivalent (Node.js async context).
+### Framing
 
-### Wire Protocol
-
-**Transport:** SSH stdin/stdout of `notecove sync-agent` on the remote.
-
-**Framing:** Binary length-prefixed frames. Each frame:
+Binary length-prefixed frames:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │  4 bytes (uint32 BE)  │  header bytes (JSON)  │  payload bytes  │
 │  total frame length   │                       │  (raw binary)   │
 └─────────────────────────────────────────────────────────────────┘
-  frame length = 4 + header_len + payload_len
 ```
 
-The JSON header is always compact (no whitespace). It contains the message type and metadata. The
-payload carries raw binary data (CRDT log bytes, activity log text, etc.) without base64 encoding.
-This avoids the ~33% overhead of base64 for CRDT file transfers.
+The JSON header is always compact (no whitespace); the payload carries raw binary data (CRDT log
+bytes, activity log text, attachment bytes) without base64 encoding, avoiding ~33% overhead for
+binary transfers.
 
-**Message types:**
+### Message Types
 
-| Type         | Direction    | Header fields                                                                 | Payload                                   |
-| ------------ | ------------ | ----------------------------------------------------------------------------- | ----------------------------------------- |
-| `handshake`  | both         | `type`, `instanceId`, `sdIds[]`, `watermarks`                                 | none                                      |
-| `sync-batch` | both         | `type`, `sdId`, `files[]` (path+offset+len), `activityDelta`, `deletionDelta` | CRDT bytes + activity/deletion text bytes |
-| `ack`        | both         | `type`, `watermarks`                                                          | none                                      |
-| `event-push` | Mac → remote | `type`, `event` (NotecoveEvent JSON)                                          | none                                      |
-| `cmd`        | remote → Mac | `type`, `command` (`"open"`), `params`                                        | none                                      |
-| `cmd-result` | Mac → remote | `type`, `command`, `success`, `error?`                                        | none                                      |
-| `ping`       | both         | `type`                                                                        | none                                      |
-| `pong`       | both         | `type`                                                                        | none                                      |
+| Type             | Direction | Header fields                                                | Payload                                    |
+| ----------------- | --------- | -------------------------------------------------------------- | -------------------------------------------- |
+| `handshake`       | both      | `type`, `instanceId`, `sdIds[]`, `watermarks`                   | none                                          |
+| `sync-batch`       | both      | `type`, `sdId`, `files[]` (path+offset+len)                      | CRDT/activity/deletion/attachment bytes     |
+| `ack`             | both      | `type`, `watermarks`                                            | none                                          |
+| `sync-request`    | both      | `type`, `sdId` — forces an immediate out-of-band sync pass ahead of the periodic poller (backs `--fresh`, Component 4) | none |
+| `sync-response`   | both      | `type`, `sdId`, acknowledges a `sync-request` once the resulting `sync-batch`/`ack` exchange completes | none |
+| `ping` / `pong`    | both      | `type`                                                          | none                                          |
 
-**`handshake` header example:**
-
-```json
-{
-  "type": "handshake",
-  "instanceId": "mac-instance-uuid",
-  "sdIds": ["sd-id-1", "sd-id-2"],
-  "watermarks": {
-    "remote-instance-uuid": {
-      "sd-id-1": { "activitySeq": 42, "deletionSeq": 3 },
-      "sd-id-2": { "activitySeq": 17, "deletionSeq": 0 }
-    }
-  }
-}
-```
-
-Both sides send a handshake immediately on connect. Each side's `watermarks` tells the other side
-what it has already received per (instanceId, sdId) pair. The other side only sends data after
-the last-acknowledged sequence.
-
-**`sync-batch` header example:**
-
-```json
-{
-  "type": "sync-batch",
-  "from": "mac-instance-uuid",
-  "sdId": "sd-id-1",
-  "files": [
-    { "path": "notes/a/b/abcdef.../logs/profile.mac-inst.1234.crdtlog", "offset": 1024, "len": 512 }
-  ],
-  "activityDelta": {
-    "filename": "profile.mac-inst.1234.log",
-    "offset": 512,
-    "len": 48
-  },
-  "deletionDelta": {
-    "filename": "profile.mac-inst.1234.log",
-    "len": 120
-  }
-}
-```
-
-The payload contains all referenced bytes concatenated in the order declared in the header. The
-receiver uses `len` values to split them back out.
+(`event-push` and `cmd`/`cmd-result` message types from the pre-rewrite design are dropped — see
+"Deferred Components".)
 
 ### Watermark Persistence
 
-Each side maintains a `ssh_link_watermarks` table in its local SQLite database:
+Each side maintains a `link_watermarks` table in its local SQLite database:
 
 ```sql
-CREATE TABLE ssh_link_watermarks (
+CREATE TABLE link_watermarks (
   peer_instance_id TEXT NOT NULL,
   sd_id            TEXT NOT NULL,
   activity_seq     INTEGER NOT NULL DEFAULT 0,
@@ -367,374 +471,227 @@ CREATE TABLE ssh_link_watermarks (
 );
 ```
 
-On reconnect, the handshake message is populated from this table so both sides know exactly where
-to resume across all SDs. This prevents re-sending data that has already been received.
+(Renamed from `ssh_link_watermarks` — the table is transport-agnostic; `local-fs` links use it
+identically to `ssh-frame` links.) On reconnect, the handshake is populated from this table so
+both sides resume exactly where they left off, across all configured SDs.
 
 ### Sync Polling (Background Path)
 
-While the link is active, each side runs a background poller (default interval: 5 seconds) that:
+While a link is active, each side runs a background poller (default interval: 5 seconds) that,
+per configured SD: reads the local activity log since the peer's last-ACKed sequence, reads the
+corresponding CRDT log and attachment bytes since the last known offset, sends a `sync-batch`
+frame, waits for `ack`, and updates `link_watermarks`.
 
-1. For each configured SD: reads the local activity log since the last ACKed sequence for the peer
-2. For each new activity entry, reads the corresponding CRDT log file bytes since last known offset
-3. Sends a `sync-batch` frame with the new bytes
-4. Waits for an `ack` from the peer
-5. Updates `ssh_link_watermarks`
+### Heartbeat and Reconnection
 
-### nc-sync-agent
-
-`nc-sync-agent` is the notecove CLI itself:
-
-```
-ssh user@remote notecove sync-agent
-```
-
-`notecove sync-agent` is a new subcommand that:
-
-1. Connects to the local headless daemon via Unix socket
-2. Reads binary frames from stdin, proxies them to the daemon's `/sync/*` HTTP endpoints
-3. Writes binary frame responses from the daemon back to stdout
-
-The headless daemon exposes HTTP endpoints under `/sync/`:
-
-- `POST /sync/receive-batch` — write received SD bytes
-- `GET /sync/pending-batch?sd={sdId}&since={seq}` — get new data to send to Mac
-- `POST /sync/ack` — record ACK watermark
-- `POST /sync/cmd` — handle a forwarded command (e.g., open)
-
-### Heartbeat and Automatic Reconnection
-
-`notecove link` sends a `ping` frame to each remote every 10 seconds. If no `pong` is received
-within 30 seconds, the connection is declared dead and the SSH sub-process is torn down.
-
-`notecove link` then enters a reconnect loop for that remote, retrying with exponential backoff:
-5 s → 10 s → 20 s → 40 s → 60 s (cap). Each attempt spawns a fresh SSH sub-process to the same
-remote. The loop runs indefinitely — `notecove link` never exits due to a connection failure.
-
-This makes Mac sleep/wake fully transparent: when the Mac wakes and its network interfaces come
-back up, the next retry attempt succeeds, the handshake runs, and both sides catch up from their
-watermarks. No user action is required.
-
-**When the Mac desktop is not running** (e.g., `notecove link` starts before the desktop app is
-launched), the reconnect loop waits until the Mac socket becomes available.
-
-### Reconnection and Catchup
-
-When `notecove link` reconnects after a gap:
-
-1. Both sides send a fresh `handshake` with their persisted watermarks (all SDs)
-2. Each side computes the delta since the ACKed watermark per (SD, instance) and sends `sync-batch` frames
-3. After both catchup streams are exhausted, normal background polling and heartbeat resumption resumes
-
-For gaps of hours (commute scenario), the catchup may take a few seconds depending on the volume
-of changes. The existing incremental-sync machinery processes received files efficiently.
+`notecove link` sends `ping` every 10 seconds; if no `pong` arrives within 30 seconds, the
+connection is declared dead and the SSH sub-process is torn down. Reconnection retries with
+exponential backoff (5 s → 10 s → 20 s → 40 s → 60 s cap), indefinitely, per remote. Each remote's
+heartbeat/backoff state is independent of every other remote's — see "Failure Isolation."
 
 ---
 
-## Component 3: Event Streaming (Mac → Remote Near-Real-Time Path)
+## Local-fs Transport (Same-Machine Replication)
 
-### Motivation
+`notecove link --local <path>` replicates against a second local SD path with no network hop:
 
-The background poller (5-second default) is too slow for the interactive scenario where the
-developer edits a note and types `continue` within seconds. The event streaming path reduces
-Mac → remote latency to ~100–500 ms.
-
-### Mechanism
-
-The Mac's `notecove link` process subscribes to the Mac desktop's SSE event stream:
-
-```
-GET /events
-Accept: text/event-stream
-```
-
-(This is the existing EventBus SSE endpoint documented in `ADR/integration/event-system.md`.)
-
-When the Mac desktop emits a `note.modified` or `task.modified` event, `notecove link`:
-
-1. Receives the SSE event (within ~10 ms of the write)
-2. Reads the CRDT log file bytes for that item since the last ACKed offset **for each remote**
-3. For each connected remote, sends an immediate `sync-batch` frame (bypassing the 5-second poll
-   interval for that item)
-4. The remote receives the frame, writes the bytes, triggers incremental sync for that item
-
-### Latency Breakdown (LAN scenario)
-
-| Step                                            | Typical Latency |
-| ----------------------------------------------- | --------------- |
-| Mac write → EventBus fires                      | < 10 ms         |
-| EventBus → SSE delivery to `notecove link`      | < 10 ms         |
-| `notecove link` reads CRDT delta from SD        | < 5 ms          |
-| SSH transmission (LAN)                          | 10–50 ms        |
-| Remote writes bytes + triggers incremental sync | 20–50 ms        |
-| **Total**                                       | **~50–125 ms**  |
-
-For WAN (e.g., remote VPS or distant Mac mini): SSH hop adds 50–150 ms; total typically
-100–350 ms.
-
-### The Race Window
-
-If the developer types `continue` faster than the event-streaming path delivers (< ~100 ms on
-LAN), the remote daemon may serve stale data for that note.
-
-**Accepted behavior (default):** The race window is typically < 100 ms. Human switching time
-between "stop typing in NoteCove" and "type `continue` in a terminal" is almost always > 500 ms.
-The race is documented and accepted for the default path.
-
-**Mitigation (`--fresh` flag):** For agent workflows where deterministic freshness is required:
-
-```
-notecove note show {noteId} --fresh
-```
-
-`--fresh` triggers a synchronous pull from the Mac before returning: the remote daemon sends a
-`sync-request` to the Mac via the link channel, the Mac pushes the current delta for that item,
-the remote applies it, then serves the read. Adds ~50–300 ms of latency but guarantees the latest
-version.
-
-### Items Excluded from Event Streaming
-
-Singleton items (folders, projects, virtual folders) flow via the background poller only.
+- No framing/subprocess is required in principle (both paths are locally readable/writable by the
+  same process), but the implementation still conforms to the `Transport` interface (send/receive/
+  failure-signaling contract) for symmetry with `ssh-frame` and so the same orchestration code
+  (poller, watermarks, multi-destination isolation) works unmodified for both transports.
+- Two independent writers, each with its own `instanceId`, each appending to its own CRDT/activity
+  log files — the same single-writer model as any other peer relationship.
+- Runs **in-process**, sharing the `notecove link` event loop — this is exactly why the
+  failure-signaling contract and per-destination crash containment (above) matter: an uncaught
+  error in one `local-fs` destination's sync loop must not take down the whole process.
 
 ---
 
-## Component 4: `notecove open` Forwarding
+## Multi-SD Configuration (`--config <file>`)
 
-### Current Behavior
-
-`notecove open {noteId}` sends a request to the local instance's `/instance/open-file` endpoint,
-which focuses the main window and navigates to the note.
-
-### Headless Behavior
-
-When the remote headless daemon receives an `open` request:
-
-1. **If `notecove link` is active (link channel is connected):** The daemon sends a `cmd:open`
-   frame over the sync channel to the Mac. The Mac's `notecove link` process receives it and
-   makes an HTTP request to the Mac desktop's `/instance/open-file` endpoint. The note opens on
-   the developer's Mac.
-
-2. **If no link is active (disconnected):** The daemon returns the note's title and ID as plain
-   text — a no-op for the UI layer.
-
-### `cmd` Frame Details
-
-Header:
+For a user managing several SDs on one machine, each with its own destination set (possibly mixed
+transports — e.g. the main SD replicated via `local-fs` to a second cloud folder, another SD
+replicated via `ssh-frame` to a backup host), `notecove link --config <file>` reads a config file
+whose schema is a **list of entries**, each naming an SD and its own independent destination list:
 
 ```json
-{ "type": "cmd", "command": "open", "params": { "noteId": "abc123..." } }
+[
+  { "sd": "main-sd-id", "destinations": [{ "type": "local-fs", "path": "/Users/me/Google Drive/notecove" }] },
+  { "sd": "other-sd-id", "destinations": [{ "type": "ssh", "host": "user@backup-host" }] }
+]
 ```
 
-The Mac's `notecove link` process handles `cmd:open` by calling:
+Running N separate `notecove link` processes (one per SD) remains an always-available
+zero-extra-work alternative; `--config` exists purely as a one-process convenience.
 
-```
-POST http://unix:{macSocketPath}/instance/open-file
-{ "id": "abc123..." }
-```
+### Failure Isolation — Two Independent Axes
 
-No additional auth — the `notecove link` process already holds a valid bearer token from the Mac's
-`.notecove` config.
+1. **Per-SD isolation:** one SD's destinations failing must not affect another SD's destinations.
+2. **Per-destination isolation within one SD's set:** one destination (an `ssh-frame` remote or a
+   `local-fs` path) failing must not affect another destination belonging to the *same* SD.
+
+Both axes rely on the Transport failure-signaling contract above, and on each destination's sync
+loop being individually wrapped so an uncaught error or rejected promise is caught and logged
+locally rather than propagating to crash the shared process or any other destination's loop.
 
 ---
 
-## Component 5: Setup and Configuration Flow
+## Component: `--fresh` Flag (On-Demand Synchronous Pull)
 
-### One-Command Setup (from Mac)
+`notecove note show {id} --fresh` / `notecove task show {id} --fresh` trigger a synchronous
+out-of-band pull from the peer before returning, using the `sync-request`/`sync-response` message
+type (not an event-streaming subscription — see "Deferred Components"). The invoking CLI command
+sends `sync-request` over the link channel for the relevant SD, waits for the resulting
+`sync-batch`/`ack` exchange to complete (`sync-response`), then serves the read from the
+now-up-to-date local SD. This works even when the invoking CLI command is the only notecove
+process running on that machine, because `notecove link` is a separate, already-running process
+that owns the link channel.
 
-```
-notecove serve --install-headless --ssh user@remote [--binary /path/to/local-build]
-```
+### The Race Window (Without `--fresh`)
 
-This extends the existing `notecove serve` flow. It:
+The default background poller (5-second interval) means a peer's just-written change may not be
+visible locally for up to ~5 seconds. `--fresh` closes this gap on demand at the cost of
+synchronous latency (bounded by the round-trip over the link channel).
 
-1. Detects the remote platform via `uname -s` + `uname -m`
-2. Obtains the binary for the remote platform — either:
-   - **Default:** downloads the official NoteCove release from the release server (cached at
-     `~/.local/lib/notecove-releases/{platform}-{arch}/`; reused across multiple remotes of the
-     same platform)
-   - **`--binary <path>`:** uses the specified local file (AppImage, `.app` bundle, or unpacked
-     directory) instead of downloading. No internet access required. Useful for pre-release
-     testing or air-gapped setups.
-3. Uploads the binary to the remote via SSH/rsync
-4. Performs a first-run SD bootstrap: full rsync of all configured Mac SDs to the remote
-   (`rsync -az {sdPath}/ user@remote:{dataDir}/{sdId}/`)
-5. Copies the `.notecove` auth config to the remote (same as `--with-auth`)
-6. Writes the systemd unit file (Linux) or launchd plist (macOS) with the correct environment
-   variables (NOTECOVE_HEADLESS, NOTECOVE_PROFILE_ID, SD paths)
-7. Enables and starts the service
-8. Waits for the daemon to register in the instance registry
-9. Prints instructions for starting the sync link
+### Local Control Channel: Reaching the Running `notecove link` Process (added 2026-10-23, Phase 3 re-critique)
 
-**Bootstrap rsync is always full:** The remote's SD needs unpredictable items (not just recent
-ones), so the bootstrap does a complete rsync of the Mac's SD directory. This is a one-time cost;
-subsequent syncs use the SSH link's delta mechanism.
+The description above elides a structurally necessary piece: `notecove note show --fresh` is a
+short-lived CLI invocation, and `notecove link` is a **separate, already-running, long-lived**
+process. The `sync-request`/`sync-response` message *type* (Component 2) is the link↔sync-agent
+wire protocol over SSH/local-fs — a different channel entirely from "a CLI command on this machine
+talking to the `link` process also on this machine." Nothing in Phase B/C/D/F specifies that local
+hop, and `--fresh` cannot be implemented without it.
 
-**Network requirements:** The remote machine requires only SSH connectivity — it never contacts
-the release server or any external service. All downloading happens on the Mac; the binary and SD
-data reach the remote exclusively over SSH. This means network-constrained VMs (no outbound
-internet, private subnets, etc.) work without any special configuration.
-
-### Auth for the Headless Daemon
-
-The headless daemon uses the **same shared secret** as the existing `.notecove` auth config
-(copied by `--with-auth`). No interactive approval is required — the secret was already approved
-when `notecove init` ran on the Mac.
-
-### Starting the Sync Link
-
-After setup, start the sync link from the Mac:
-
-```
-notecove link --ssh user@remote [--ssh user2@remote2 ...]
-```
-
-Multiple remotes can be specified on the same command. This is a long-running process; run it in a
-tmux or screen session.
-
-`notecove link` reconnects automatically when SSH connections drop (Mac sleep/wake, network
-blips). No manual intervention is needed after the initial `notecove link` invocation.
+**Decision:** reuse the existing **instance registry** pattern from
+`ADR/integration/cli-ipc-architecture.md` rather than invent a link-specific protocol — that doc's
+own stated principle is "any tool that wants to expose a Notecove-compatible endpoint should
+register an entry there," and `notecove serve` already proves the pattern generalizes (it writes a
+*fake* registry entry on a remote to project a real desktop instance's socket). `notecove link`
+registers a **real** entry on startup (same `{pid, socketPath, sharedSecret}` shape, keyed by
+`profileId` as usual, with a `kind: "link"` field added to disambiguate it from a desktop-app
+entry for the same profile) and listens on that Unix socket for a small set of local control
+requests — minimally, "run a `sync-request`/`sync-response` exchange for SD `{sdId}` now and tell
+me when it's acked." `notecove note show --fresh` / `task show --fresh` look up the `kind: "link"`
+registry entry for the relevant profile via the same `InstanceRegistry`/`getClient()` machinery the
+CLI already uses to reach the desktop app, send that control request over the local socket, wait
+for the reply, then read the now-fresh local SD. `cleanupStale()`'s existing dead-entry handling
+(liveness via `process.kill(pid, 0)`) applies unchanged. Exact request/response shape is left to
+F1/F2's TDD; what's pinned down here is the discovery mechanism itself, since F2 cannot be
+implemented without it.
 
 ---
 
-## `notecove serve` vs. Headless + Link
+## Deferred Components (Not Part of This Design)
 
-These two modes are **alternatives**, not complements:
+The following were part of the pre-2026-10-23 design and remain useful ideas, but are explicitly
+out of scope for this ticket. They are listed here only so a future implementer has a pointer to
+where the prior thinking lives (`git log -p` on this file for the full pre-rewrite sections).
 
-| Mode                              | When to Use                                                                                                      |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `notecove serve --ssh`            | Lightweight proxy; no local storage on remote; requires Mac desktop running; remote CLI dies when disconnected   |
-| Headless daemon + `notecove link` | Autonomous remote operation; full read/write when disconnected; near-real-time bidirectional sync when connected |
-
-Do not run both simultaneously for the same profile on a remote. Two registry entries for the same
-profileId would cause the CLI to connect to whichever it discovers first, producing unpredictable
-behavior.
-
-**Migration path:** stop `notecove serve`, run `notecove serve --install-headless`, switch to
-`notecove link`.
+- **Headless Electron daemon** (`NOTECOVE_HEADLESS=1`, systemd/launchd install) — tracked
+  separately as **GH issue #33**. `notecove sync-agent`/`notecove link` have no dependency on it.
+  Note (2026-10-23): the *provisioning* half of the old `--install-headless` flow (getting the CLI
+  + Node runtime onto the remote) has been extracted into this ticket's own `notecove install-cli`
+  (see "Component: `notecove install-cli`" above) since Phase C's `--ssh` mode needs it regardless
+  of headless-daemon status. GH #33's remaining scope, if/when built, is narrower than before: only
+  the service-installer half (systemd/launchd unit, headless Electron startup) — it would call
+  `install-cli` as its own first step rather than reimplementing provisioning.
+- **Event streaming** (Mac → remote push via SSE subscription, sub-second latency) — out of scope;
+  replication here is periodic polling plus the on-demand `--fresh` pull above.
+- **`notecove open` forwarding** to a headed peer over the link channel — a future plugin
+  concern, out of scope here.
 
 ---
 
 ## Failure Modes
 
-### Link Drops (SSH Disconnects)
+### Link Drops (SSH Disconnects, or a `local-fs` Destination Becoming Unreachable)
 
-- Remote daemon continues operating with its local SD. All CLI operations work.
-- Writes on the remote accumulate locally; reads serve the last-known state.
-- Mac → remote changes (user edits) are not visible on the remote until the link reconnects.
-- Remote → Mac changes (agent writes) are not visible on the Mac until the link reconnects.
+- The unaffected side(s) continue operating with their local SD; all CLI operations work.
+- Writes accumulate locally; reads serve the last-known state for that destination.
+- Changes on either side of the dropped destination are not visible to the other until it
+  reconnects — but **other destinations and other SDs managed by the same `notecove link`
+  process are unaffected** (see "Failure Isolation").
 
-`notecove link` detects the dead connection via heartbeat timeout and retries automatically with
-exponential backoff. On reconnect: watermark-based delta sync catches up both sides.
+`notecove link` detects a dead SSH connection via heartbeat timeout and retries with exponential
+backoff, independently per remote. A `local-fs` destination whose path becomes unreadable (e.g. an
+unmounted drive) is retried on the same poll cadence until the path becomes available again.
 
-### Remote Daemon Crash
+### Process-Level Crash Containment
 
-systemd/launchd restarts the daemon. The daemon performs a warm start from the local SQLite DB.
-In-flight writes at the crash instant may be lost; the Mac will push those updates again on the
-next sync batch (CRDT idempotency guarantees safety).
-
-### Mac Desktop Not Running
-
-`notecove link` cannot connect to the Mac desktop's Unix socket. It retries continuously with
-exponential backoff until the desktop app is running. The remote continues operating locally.
+An uncaught exception or unhandled promise rejection inside one destination's sync loop —
+especially likely for `local-fs` destinations, which share the process event loop with everything
+else — must be caught and logged at that destination's boundary, never allowed to propagate and
+crash the shared `notecove link` process. This is validated directly (not just inferred from
+timing isolation) by dedicated test scenarios — see "Future Testing Requirements."
 
 ### Diverged State (Long Disconnection)
 
-If the Mac and remote both modify the same note during disconnection, CRDT semantics guarantee
-convergence on reconnect. No user intervention required. Deletion conflicts resolve via the
-existing deletion-log vector clock mechanism (see `ADR/storage/sync-coordination.md`).
+CRDT semantics guarantee convergence on reconnect for both transports. Deletion conflicts resolve
+via the existing deletion-log vector clock mechanism (see `ADR/storage/sync-coordination.md`). No
+user intervention required.
 
-### Remote SD Disk Full
+### Destination Disk Full
 
-The remote daemon logs an error and stops accepting writes. The developer must free disk space and
-restart the daemon.
-
-### Remote Machine Destroyed
-
-Re-run `notecove serve --install-headless` to bootstrap a new machine. Any unsynced remote writes
-that were not pushed to the Mac before destruction are lost — the remote SD has no iCloud backup.
+The affected destination's sync loop logs an error and stops making progress for that destination
+only; other destinations continue. The user must free disk space; the destination resumes once
+space is available (watermark-based resume, no data loss for already-ACKed data).
 
 ---
 
 ## Open Questions (for Implementers)
 
-1. **`{dataDir}` path convention:** The exact base data directory on the remote is TBD — whether
-   to use `~/.notecove.d/`, `~/.config/Notecove/` (Electron default on Linux), or another path.
-   All other paths in this document are expressed relative to `{dataDir}` and will resolve once
-   this is decided.
-
-2. **Electron on Linux without a display:** Electron 29+ can run without X11 via `--headless` or
-   with `DISPLAY=` empty, but behavior varies by platform and version. The implementation must
-   verify support on the target Linux distros (Ubuntu 22.04+, Debian 12+). If not supported, a
-   virtual framebuffer (`Xvfb`) may be required.
-
-3. **`notecove link` auto-start on Mac login:** The process auto-reconnects on SSH failure but
-   still requires a manual start after a Mac reboot. A future enhancement would wrap it in a
-   launchd agent so it starts automatically on login.
-
-4. **Media/attachment sync:** Attachment files (images, PDFs, etc.) stored at
-   `{SD}/notes/{shard}/{noteId}/attachments/` and `{SD}/tasks/{shard}/{taskId}/attachments/` are
-   **not covered by this design**. A separate design is required (see NOTE-6s9). This is
-   prioritized as a near-term follow-up — SD items that don't replicate at all are not acceptable
-   beyond the very short term.
+1. **`--config` file validation details:** exact error messages/behavior for duplicate SD
+   entries, unknown SD ids, and malformed destination entries are left to I1/I2's test-driven
+   design, not pinned down here.
+2. **Local-fs transport exact mechanism:** whether the `local-fs` Transport runs as "two full
+   sync-agent instances talking to each other in-process" or a lighter-weight watch+copy loop is
+   an implementation-time decision for D1/D2 — the design above only commits to the externally
+   observable behavior (two independent writers converging).
+3. **Multi-secret supply for `--config`:** when `--config` (Phase I) lists several encrypted SDs
+   with different passphrases, exactly how each secret is supplied to the one `notecove link`
+   process (one env var can't hold N secrets) is left to I1/I2 — e.g. a secrets map in the config
+   file's own schema (pointing at per-SD `--passphrase-stdin`-equivalent files) vs. one prompt per
+   SD at startup. Either way, a secret must never be embedded as plaintext directly in the config
+   file; it must reference an external source (file, env var name, stdin).
 
 ---
 
 ## Future Testing Requirements
 
-When implementation begins, the following test strategies are required (see `ADR/testing/README.md`
-for patterns):
+See `ADR/testing/README.md` for strategy patterns. Phase labels below refer to the Plan note's
+task breakdown (Phase B–D, F, I, J).
 
-| Strategy                              | What to Test                                                                                                                                                |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Unit tests**                        | Binary frame parser/serializer; watermark table operations; headless daemon startup (no window created); `notecove sync-agent` message routing              |
-| **Multi-instance**                    | Two Electron instances (one headless) with no shared filesystem, syncing only via the SSH link mock; verify both SDs converge after N writes from each side |
-| **Multi-instance (disconnected)**     | Remote writes N notes while link is down; reconnect; verify Mac receives all N; verify watermarks are correct                                               |
-| **Multi-instance (multiple remotes)** | Two remote headless instances + one Mac; each remote writes concurrently; verify all three converge                                                         |
-| **Sloppy-sync adapted**               | Use the SSH link mock transport with simulated drops, reorders, and reconnects; verify CRDT convergence                                                     |
-| **CRDT inspection**                   | After round-trip sync, inspect CRDT log files on both sides; verify single-writer invariant; verify Y.Doc state matches on both sides                       |
-| **Event streaming timing**            | Measure Mac write → remote visibility latency; assert < 500 ms on LAN                                                                                       |
-| **Race window with `--fresh`**        | Verify `notecove note show --fresh` returns the latest Mac version even when called within 50 ms of a Mac write                                             |
+| Strategy                              | What to Test                                                                                                   | Phase    |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------- |
+| **Unit tests**                        | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the *physical* access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); local control-channel registry lookup (`kind: "link"` entries) for `--fresh`; `install-cli`'s extraction from `serve-remote-cli.ts` (behavior-preserving), absolute-path cache write/read + staleness fallback+refresh, and Node-bootstrap offer/consent flow (mocked SSH) | B, C, F, I, J  |
+| **Multi-instance**                    | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash | C, D, I  |
+| **Sloppy-sync**                       | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                      | D        |
+| **Race window**                       | `--fresh` returns the latest peer version even when called within ~50 ms of a peer write                        | F        |
+| **CRDT inspection**                   | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship | —  |
 
 ---
 
 ## Suggested Implementation Phases
 
-1. **Headless Electron mode** (self-contained; no sync yet)
-   - `NOTECOVE_HEADLESS=1` + `NOTECOVE_PROFILE_ID` detection in main process
-   - Skip window creation; keep CLI server + full SD stack + profile/SD config from env vars
-   - systemd unit and launchd plist templates
-   - Test: daemon starts, registers, serves CLI requests for notes/tasks
+(Matches the Plan note's actual phase breakdown; Phases A, E, G from the original design are
+deferred — see "Deferred Components" — and are omitted here.)
 
-2. **Binary frame protocol and `notecove sync-agent`**
-   - Binary frame parser/serializer (shared library used by both Mac and remote)
-   - `notecove sync-agent` subcommand (thin stdio → HTTP bridge)
-   - `/sync/*` endpoints on the headless daemon
-   - `ssh_link_watermarks` table
-   - Test: two local daemon instances sync via a mock pipe
-
-3. **`notecove link` command** (background poller, multi-remote)
-   - Long-running Mac process; one SSH sub-process per remote
-   - Background 5-second poller for all SDs
-   - Reconnection and catchup
-   - Test: background sync convergence with simulated disconnect; two remotes concurrently
-
-4. **Event streaming** (Mac → remote near-real-time)
-   - `notecove link` subscribes to Mac desktop SSE
-   - On `note.modified` / `task.modified`: immediate sync push to all connected remotes
-   - Test: event-driven path delivers in < 500 ms
-
-5. **`notecove open` forwarding**
-   - `cmd:open` frame over link channel
-   - Daemon's `/instance/open-file` routes to Mac when link is active
-   - Test: VM CLI `notecove open {noteId}` opens note in Mac desktop
-
-6. **`notecove serve --install-headless`**
-   - Platform detection, release download and cache, binary upload, SD bootstrap rsync
-   - systemd/launchd service install
-   - End-to-end setup test
-
-7. **`--fresh` flag on read commands**
-   - `notecove note show --fresh`, `notecove task show --fresh`
-   - Synchronous pull via link channel
-   - Test: race-window test passes with `--fresh`
-
-8. **Media/attachment sync** (separate design — see NOTE-6s9)
+1. **Transport abstraction, binary frame protocol, watermarks table** — `Transport` interface +
+   stub implementations incl. failure-signaling contract; frame parser/serializer;
+   `link_watermarks` migration + repository.
+2. **`notecove install-cli`** — remote CLI/Node provisioning: extract the existing detection/install
+   logic out of `serve-remote-cli.ts` into a shared module, add absolute-path caching and the
+   Node-bootstrap fallback. Sequenced here, ahead of step 3, because `notecove link --ssh`'s
+   implementation (not its tests, which use a mocked SSH transport) calls this component's
+   fail-fast cached-path-lookup function before spawning `sync-agent` — step 3 cannot be correctly
+   implemented until this exists.
+3. **`notecove sync-agent` (direct SD access) + `notecove link --ssh`** — direct SD read/write
+   functions; `sync-agent` stdio bridge; `ssh-frame` Transport with multi-remote failure isolation
+   and crash containment; sync-link observability.
+4. **`notecove link --local <path>`** — `local-fs` Transport covering the full SD tree incl.
+   attachments; sloppy-sync robustness test.
+5. **`--fresh` flag on read commands** — `sync-request`/`sync-response` message type; local control
+   channel (instance-registry `kind: "link"` entry) so a short-lived CLI invocation can reach the
+   running `notecove link` process; synchronous pull on `note show`/`task show --fresh`.
+6. **Multi-target config file (`--config`)** — multi-SD, mixed-transport destination sets from one
+   process; per-SD and per-destination failure isolation incl. crash containment.

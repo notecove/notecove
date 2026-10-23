@@ -1,3 +1,17 @@
 1779156604:/Users/drew/devel/notecove-2/packages/cli/src/commands/task/change-batch.ts
 1779156604:/Users/drew/devel/notecove-2/packages/cli/src/config/notecove-file.ts
 1779156649:/Users/drew/devel/notecove-2/packages/eslint-rules/__tests__/exhaustive-update-origin.test.cjs
+1792777480:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve-remote-cli.ts
+1792777553:/Users/drew/devel/notecove-4/packages/cli/src/lib/__tests__/remote-cli-provision.test.ts
+1792777583:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve-remote-cli.ts
+1792777624:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve-remote-cli.ts
+1792777673:/Users/drew/devel/notecove-4/packages/cli/src/lib/remote-cli-provision.ts
+1792777733:/Users/drew/devel/notecove-4/packages/cli/src/index.ts
+1792777756:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve.ts
+1792777777:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve.ts
+1792780026:/Users/drew/devel/notecove-4/packages/cli/src/lib/remote-cli-provision.ts
+1792780029:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve-remote-cli.ts
+1792780032:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/serve-remote-cli.test.ts
+1792780175:/Users/drew/.claude/projects/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/tool-results/bzu4wb0ox.txt
+1792780360:/tmp/nc-plan-current.md
+1792780518:/tmp/nc-plan-update-lVjFiq

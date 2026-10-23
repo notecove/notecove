@@ -47,6 +47,7 @@ export {
   type UpdateReferenceInput,
 } from './crdt/index.js';
 export * from './storage/index.js';
+export * from './sync/index.js';
 export * from './database/index.js';
 export * from './logging/index.js';
 export * from './utils/index.js';
