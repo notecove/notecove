@@ -13,14 +13,14 @@ import { backupAndDeleteSd, resolveBackupFolderName } from '@notecove/shared';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import { isSdCaughtUp } from '../../storage/sd-caught-up';
 
-export class OrphanTargetNotCaughtUpError extends Error {
+class OrphanTargetNotCaughtUpError extends Error {
   constructor(readonly sdId: string) {
     super(`Storage directory ${sdId}'s target is not yet caught up; refusing to delete`);
     this.name = 'OrphanTargetNotCaughtUpError';
   }
 }
 
-export interface OrphanSdVerifyResult {
+interface OrphanSdVerifyResult {
   sdId: string;
   targetSdId: string;
   direction: 'encrypt' | 'decrypt';

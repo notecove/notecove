@@ -87,7 +87,7 @@ export interface TaskLinkRange {
  * TaskLinkRanges, remapped through tr.mapping on every document change so toggled state
  * survives unrelated edits. Not persisted to the Yjs document - resets on editor unmount.
  */
-export const taskLinkUnfurlPluginKey = new PluginKey<TaskLinkRange[]>('taskLinkUnfurl');
+const taskLinkUnfurlPluginKey = new PluginKey<TaskLinkRange[]>('taskLinkUnfurl');
 
 type TaskLinkUnfurlMeta =
   | { type: 'toggle'; from: number; to: number }
@@ -209,7 +209,7 @@ export function clearTaskLinkCache(): void {
  * Whether $position falls strictly inside an already-complete [[T:id|title]] link in its
  * text block (not merely at its start or end, where normal typing/trigger detection applies).
  */
-export function isPositionInsideCompleteTaskLink($position: ResolvedPos): boolean {
+function isPositionInsideCompleteTaskLink($position: ResolvedPos): boolean {
   const textFrom = $position.start();
   const textTo = $position.end();
   const fullText = $position.doc.textBetween(textFrom, textTo, '\0', '\0');

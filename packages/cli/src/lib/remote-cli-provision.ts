@@ -63,7 +63,7 @@ export interface InstallCliOnRemoteOptions {
 
 // ─── Common locations to probe when notecove isn't on PATH ───────────────────
 
-export const COMMON_CLI_LOCATIONS = [
+const COMMON_CLI_LOCATIONS = [
   '~/.local/bin/notecove',
   '~/bin/notecove',
   '/usr/local/bin/notecove',
@@ -78,7 +78,7 @@ const NODE_BOOTSTRAP_VERSION = '20.18.1';
 /**
  * Strip a leading 'v' and split into [major, minor, patch] integers.
  */
-export function parseSemver(v: string): [number, number, number] {
+function parseSemver(v: string): [number, number, number] {
   const clean = v.replace(/^v/, '');
   const parts = clean.split('.').map(Number);
   return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
@@ -108,11 +108,7 @@ export function translateSshOptsForScp(sshArgv: string[]): string[] {
 // ─── SSH helpers ──────────────────────────────────────────────────────────────
 
 /** Run a command over SSH and return its stdout. Rejects on non-zero exit. */
-export function sshExec(
-  sshHost: string,
-  extraSSHOpts: string[],
-  remoteCmd: string
-): Promise<string> {
+function sshExec(sshHost: string, extraSSHOpts: string[], remoteCmd: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const proc = spawn('ssh', [...extraSSHOpts, sshHost, remoteCmd], {
       stdio: 'pipe',
@@ -128,7 +124,7 @@ export function sshExec(
 }
 
 /** Run an scp command to copy a local file to the remote. */
-export function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]): Promise<void> {
+function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = [...scpOpts, localPath, remoteDest];
     const proc = spawn('scp', args, { stdio: 'pipe' });
@@ -146,7 +142,7 @@ export function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]
  * Guards against profile scripts (e.g. NVM) that echo messages to stdout
  * before the actual command output.
  */
-export function lastLine(output: string): string {
+function lastLine(output: string): string {
   return (
     output
       .split('\n')
@@ -381,7 +377,7 @@ export async function ensureRemoteNodeAvailable(
   );
 }
 
-export function askQuestion(prompt: string): Promise<string> {
+function askQuestion(prompt: string): Promise<string> {
   return new Promise((resolve) => {
     const rl = readline.createInterface({
       input: process.stdin,

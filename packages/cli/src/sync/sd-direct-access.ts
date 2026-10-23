@@ -69,7 +69,7 @@ export async function readLogicalFile(
   return logicalFs.readFile(path);
 }
 
-export interface LogFileScanRecord {
+interface LogFileScanRecord {
   sequence: number;
   timestamp: number;
   data: Uint8Array;

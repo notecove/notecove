@@ -61,7 +61,7 @@ export function clearFolderLinkCache(): void {
  * Whether $position falls strictly inside an already-complete [[F:id|path]] link in its
  * text block (not merely at its start or end, where normal typing/trigger detection applies).
  */
-export function isPositionInsideCompleteFolderLink($position: ResolvedPos): boolean {
+function isPositionInsideCompleteFolderLink($position: ResolvedPos): boolean {
   const textFrom = $position.start();
   const textTo = $position.end();
   const fullText = $position.doc.textBetween(textFrom, textTo, '\0', '\0');
