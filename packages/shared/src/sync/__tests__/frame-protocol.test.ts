@@ -173,10 +173,7 @@ describe('encodeFrame / tryDecodeFrame', () => {
 
     it('returns null when the header length prefix is readable but the header bytes are not', () => {
       const encoded = encodeFrame({ type: 'handshake', instanceId: 'abc' });
-      const partial = encoded.slice(
-        0,
-        FRAME_LENGTH_PREFIX_SIZE + FRAME_HEADER_LENGTH_SIZE + 1
-      );
+      const partial = encoded.slice(0, FRAME_LENGTH_PREFIX_SIZE + FRAME_HEADER_LENGTH_SIZE + 1);
 
       expect(tryDecodeFrame(partial, 0)).toBeNull();
     });

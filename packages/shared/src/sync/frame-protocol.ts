@@ -146,7 +146,9 @@ export function tryDecodeFrame(
   try {
     header = JSON.parse(textDecoder.decode(headerBytes));
   } catch (err) {
-    throw new Error(`Malformed frame: header is not valid JSON (${(err as Error).message})`);
+    throw new Error(`Malformed frame: header is not valid JSON (${(err as Error).message})`, {
+      cause: err,
+    });
   }
 
   const payloadStart = headerStart + headerLength;

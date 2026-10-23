@@ -46,7 +46,7 @@ an independent concern, not a dependency of replication.
 **Scope:**
 
 - Multiple remote machines/paths per Mac are a hard requirement (star topology: one `notecove
-  link` process, many `--ssh`/`--local` destinations via repeated flags, or via a `--config` file
+link` process, many `--ssh`/`--local` destinations via repeated flags, or via a `--config` file
   for multiple SDs — see "Multi-SD Configuration" below).
 - Media/attachment files are in scope from the start — replicated as plain file bytes alongside
   CRDT logs, not deferred to a follow-up design.
@@ -160,13 +160,13 @@ files retain their original `instanceId` authorship tags. The receiver never cre
 log file to hold another instance's updates.
 
 **Encryption transparency — corrected (2026-10-23):** when an SD is encrypted at rest (NCE1
-format, see `ADR/security/encryption-at-rest.md`), the *wire-level copy* of CRDT/activity/
+format, see `ADR/security/encryption-at-rest.md`), the _wire-level copy_ of CRDT/activity/
 attachment file bytes is transparent to encryption — no decrypt/re-encrypt step in transit, and
 the `ssh-frame` Transport never needs the peer's key to move those bytes. But this does **not**
 mean the sync-agent/Transport layer is encryption-blind end-to-end:
 
 - **Selective discovery requires decryption.** `notecove link`/`notecove sync-agent` decide
-  *which* CRDT log segments and attachments changed by reading the activity log for the SD they
+  _which_ CRDT log segments and attachments changed by reading the activity log for the SD they
   serve. Activity logs are NCE1 content — they are not on the plaintext allowlist
   (`ADR/security/encryption-at-rest.md`, "Plaintext allowlist") — so discovering what to send
   requires decrypting the local activity log with that SD's content key; it cannot be done by
@@ -180,14 +180,14 @@ mean the sync-agent/Transport layer is encryption-blind end-to-end:
   (`ADR/security/encryption-at-rest.md`, "Format: NCE1"). Making that call requires the key —
   without it, a reader cannot tell a benign torn tail apart from genuine corruption.
 
-So: **the Transport layer never needs the *peer's* key** (nothing is decrypted or re-encrypted
+So: **the Transport layer never needs the _peer's_ key** (nothing is decrypted or re-encrypted
 mid-flight, and a Transport never touches an SD it doesn't itself own), but **`notecove
 sync-agent` and `notecove link` each need their own local SD's content key** to read that SD
 correctly — the same requirement any other SD reader has. See "Key Access for Standalone
 Processes" below.
 
 **Physical vs. logical access — two separate code paths (added 2026-10-23, Phase 3 re-critique).**
-The paragraphs above describe *what* needs the key; they do not by themselves guarantee "no
+The paragraphs above describe _what_ needs the key; they do not by themselves guarantee "no
 decrypt/re-encrypt in transit," and a literal reading of "all direct read/write functions go
 through the `EncryptingFileSystemAdapter`" (as C1/C2's task bodies originally said) produces
 exactly the forbidden pipeline: `EncryptingFileSystemAdapter` presents **plaintext logical
@@ -199,11 +199,11 @@ path — not a byte-for-byte copy, and a security regression (plaintext briefly 
 frame buffer). To avoid this, `sync-agent`/`link` implement **two distinct access paths** against
 the same SD:
 
-1. **Logical (decrypting) path** — goes through `EncryptingFileSystemAdapter`. Used *only* to
-   *understand* the SD: reading the activity log to discover which byte ranges changed, and
+1. **Logical (decrypting) path** — goes through `EncryptingFileSystemAdapter`. Used _only_ to
+   _understand_ the SD: reading the activity log to discover which byte ranges changed, and
    reading far enough into a CRDT log segment to classify a final frame as a benign torn tail vs.
-   corruption. This path's output (an understanding of *what* changed and *whether a tail is
-   valid*) never itself becomes wire payload.
+   corruption. This path's output (an understanding of _what_ changed and _whether a tail is
+   valid_) never itself becomes wire payload.
 2. **Physical (raw) path** — plain `fs` read/write at physical byte offsets, no decryption, no
    re-encryption. Used for the actual bytes placed into a `sync-batch` frame and the actual bytes
    the receiver writes to disk. The receiver's physical write is a pure byte copy into the same
@@ -211,7 +211,7 @@ the same SD:
    what makes it a true file-copy transport rather than a decrypt/re-encrypt relay.
 
 C1/C2 (direct SD read/write functions) and D1/D2 (local-fs Transport) must each expose both paths
-as distinct functions, and the wire-payload/receiver-write code must call *only* the physical
+as distinct functions, and the wire-payload/receiver-write code must call _only_ the physical
 path. This is a correctness requirement for the first failing tests in C1/D1, not an implementation
 detail to discover later — TDD on the wrong model here would bake in the forbidden pipeline before
 anyone notices.
@@ -224,7 +224,7 @@ case already has an established fix: `ADR/storage/activity-log-consumption.md`'s
 (don't treat an activity-log entry as "done" until the CRDT log's own vector-clock sequence
 actually reflects it, because append-only files can be read mid-sync). `sync-agent`/`link` must
 reuse that verified-consumption pattern for **every** SD, encrypted or not — the NCE1 tag check is
-an *additional*, encryption-specific defense layered on top (it can catch a corrupt-but-length-
+an _additional_, encryption-specific defense layered on top (it can catch a corrupt-but-length-
 plausible final frame that a sequence check alone might not), not a replacement for it. A plan that
 only wires up NCE1-aware torn-tail logic and never requires the general sequence-verification
 pattern for plaintext SDs would leave the plaintext case exposed to exactly the same class of bug
@@ -277,7 +277,7 @@ not automatic) — this is additive convenience, not a new bespoke credential st
 writes to the OS's own existing secret storage.
 
 **Consequence for an always-running process:** restarting `notecove link` (crash, reboot, manual
-restart) requires the secret to be resupplied *only when no native keystore holds it* — there is no
+restart) requires the secret to be resupplied _only when no native keystore holds it_ — there is no
 persisted unlock across process restarts for the stdin/env path. When a native keystore is
 available and holds the SD's secret (pre-existing, or stored via the opt-in offer above), restart
 resolves it automatically from the keystore with no user interaction, closing most of this gap
@@ -292,10 +292,10 @@ neither a keystore nor an interactive TTY available at restart time).
 `notecove link` and `notecove sync-agent` are built against a pluggable `Transport` interface with
 two implementations:
 
-| Transport    | Used by                          | Mechanism                                                                   |
-| ------------ | --------------------------------- | ---------------------------------------------------------------------------- |
-| `ssh-frame`  | `notecove link --ssh user@host`   | One `ssh` child process per remote running `notecove sync-agent`; binary frame protocol over its stdio (Component 2). |
-| `local-fs`   | `notecove link --local <path>`    | In-process file-copy against a second local SD path; no subprocess, no network (Component "Local-fs Transport"). |
+| Transport   | Used by                         | Mechanism                                                                                                             |
+| ----------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `ssh-frame` | `notecove link --ssh user@host` | One `ssh` child process per remote running `notecove sync-agent`; binary frame protocol over its stdio (Component 2). |
+| `local-fs`  | `notecove link --local <path>`  | In-process file-copy against a second local SD path; no subprocess, no network (Component "Local-fs Transport").      |
 
 ### Failure-Signaling Contract
 
@@ -309,7 +309,7 @@ whole `notecove link` process.
 ### Why This Matters More Than It First Appears
 
 A single `notecove link` process can mix `ssh-frame` and `local-fs` destinations for one SD, and
-the multi-SD config (below) extends this across SDs. `ssh-frame` destinations get *partial*
+the multi-SD config (below) extends this across SDs. `ssh-frame` destinations get _partial_
 process-boundary isolation for free — the actual sync work for that remote happens inside its own
 `ssh` child process, so many failure classes there can't directly corrupt the parent process's
 heap. `local-fs` destinations get no such isolation: they run in the same Node.js event loop as
@@ -338,8 +338,8 @@ There is no `/sync/*` HTTP server and no headless Electron process involved anyw
 syncing its local SD's file tree — nothing else. It does not register an `InstanceRegistry` entry,
 does not open a control socket, and does not dispatch arbitrary CLI commands. Running `notecove
 link --ssh user@host` does **not** make `notecove note list` (or any other read/write command)
-work when run *on* `host` against that SD — there is no remote process backing it. That capability
-already exists separately, as `notecove serve --ssh`: a tunnel that projects a *local* desktop
+work when run _on_ `host` against that SD — there is no remote process backing it. That capability
+already exists separately, as `notecove serve --ssh`: a tunnel that projects a _local_ desktop
 app's `InstanceRegistry` entry onto the remote host (see "Component: `notecove link` — Wire
 Protocol" footnote below and `website/src/content/features/remote-cli-access.md`) so a command
 typed on the remote reaches the user's own desktop app back home. The two `--ssh` modes share only
@@ -444,14 +444,14 @@ binary transfers.
 
 ### Message Types
 
-| Type             | Direction | Header fields                                                | Payload                                    |
-| ----------------- | --------- | -------------------------------------------------------------- | -------------------------------------------- |
-| `handshake`       | both      | `type`, `instanceId`, `sdIds[]`, `watermarks`                   | none                                          |
-| `sync-batch`       | both      | `type`, `sdId`, `files[]` (path+offset+len)                      | CRDT/activity/deletion/attachment bytes     |
-| `ack`             | both      | `type`, `watermarks`                                            | none                                          |
-| `sync-request`    | both      | `type`, `sdId` — forces an immediate out-of-band sync pass ahead of the periodic poller (backs `--fresh`, Component 4) | none |
-| `sync-response`   | both      | `type`, `sdId`, acknowledges a `sync-request` once the resulting `sync-batch`/`ack` exchange completes | none |
-| `ping` / `pong`    | both      | `type`                                                          | none                                          |
+| Type            | Direction | Header fields                                                                                                          | Payload                                 |
+| --------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `handshake`     | both      | `type`, `instanceId`, `sdIds[]`, `watermarks`                                                                          | none                                    |
+| `sync-batch`    | both      | `type`, `sdId`, `files[]` (path+offset+len)                                                                            | CRDT/activity/deletion/attachment bytes |
+| `ack`           | both      | `type`, `watermarks`                                                                                                   | none                                    |
+| `sync-request`  | both      | `type`, `sdId` — forces an immediate out-of-band sync pass ahead of the periodic poller (backs `--fresh`, Component 4) | none                                    |
+| `sync-response` | both      | `type`, `sdId`, acknowledges a `sync-request` once the resulting `sync-batch`/`ack` exchange completes                 | none                                    |
+| `ping` / `pong` | both      | `type`                                                                                                                 | none                                    |
 
 (`event-push` and `cmd`/`cmd-result` message types from the pre-rewrite design are dropped — see
 "Deferred Components".)
@@ -516,7 +516,10 @@ whose schema is a **list of entries**, each naming an SD and its own independent
 
 ```json
 [
-  { "sd": "main-sd-id", "destinations": [{ "type": "local-fs", "path": "/Users/me/Google Drive/notecove" }] },
+  {
+    "sd": "main-sd-id",
+    "destinations": [{ "type": "local-fs", "path": "/Users/me/Google Drive/notecove" }]
+  },
   { "sd": "other-sd-id", "destinations": [{ "type": "ssh", "host": "user@backup-host" }] }
 ]
 ```
@@ -528,7 +531,7 @@ zero-extra-work alternative; `--config` exists purely as a one-process convenien
 
 1. **Per-SD isolation:** one SD's destinations failing must not affect another SD's destinations.
 2. **Per-destination isolation within one SD's set:** one destination (an `ssh-frame` remote or a
-   `local-fs` path) failing must not affect another destination belonging to the *same* SD.
+   `local-fs` path) failing must not affect another destination belonging to the _same_ SD.
 
 Both axes rely on the Transport failure-signaling contract above, and on each destination's sync
 loop being individually wrapped so an uncaught error or rejected promise is caught and logged
@@ -557,7 +560,7 @@ synchronous latency (bounded by the round-trip over the link channel).
 
 The description above elides a structurally necessary piece: `notecove note show --fresh` is a
 short-lived CLI invocation, and `notecove link` is a **separate, already-running, long-lived**
-process. The `sync-request`/`sync-response` message *type* (Component 2) is the link↔sync-agent
+process. The `sync-request`/`sync-response` message _type_ (Component 2) is the link↔sync-agent
 wire protocol over SSH/local-fs — a different channel entirely from "a CLI command on this machine
 talking to the `link` process also on this machine." Nothing in Phase B/C/D/F specifies that local
 hop, and `--fresh` cannot be implemented without it.
@@ -566,7 +569,7 @@ hop, and `--fresh` cannot be implemented without it.
 `ADR/integration/cli-ipc-architecture.md` rather than invent a link-specific protocol — that doc's
 own stated principle is "any tool that wants to expose a Notecove-compatible endpoint should
 register an entry there," and `notecove serve` already proves the pattern generalizes (it writes a
-*fake* registry entry on a remote to project a real desktop instance's socket). `notecove link`
+_fake_ registry entry on a remote to project a real desktop instance's socket). `notecove link`
 registers a **real** entry on startup (same `{pid, socketPath, sharedSecret}` shape, keyed by
 `profileId` as usual, with a `kind: "link"` field added to disambiguate it from a desktop-app
 entry for the same profile) and listens on that Unix socket for a small set of local control
@@ -589,12 +592,12 @@ where the prior thinking lives (`git log -p` on this file for the full pre-rewri
 
 - **Headless Electron daemon** (`NOTECOVE_HEADLESS=1`, systemd/launchd install) — tracked
   separately as **GH issue #33**. `notecove sync-agent`/`notecove link` have no dependency on it.
-  Note (2026-10-23): the *provisioning* half of the old `--install-headless` flow (getting the CLI
-  + Node runtime onto the remote) has been extracted into this ticket's own `notecove install-cli`
-  (see "Component: `notecove install-cli`" above) since Phase C's `--ssh` mode needs it regardless
-  of headless-daemon status. GH #33's remaining scope, if/when built, is narrower than before: only
-  the service-installer half (systemd/launchd unit, headless Electron startup) — it would call
-  `install-cli` as its own first step rather than reimplementing provisioning.
+  Note (2026-10-23): the _provisioning_ half of the old `--install-headless` flow (getting the CLI
+  - Node runtime onto the remote) has been extracted into this ticket's own `notecove install-cli`
+    (see "Component: `notecove install-cli`" above) since Phase C's `--ssh` mode needs it regardless
+    of headless-daemon status. GH #33's remaining scope, if/when built, is narrower than before: only
+    the service-installer half (systemd/launchd unit, headless Electron startup) — it would call
+    `install-cli` as its own first step rather than reimplementing provisioning.
 - **Event streaming** (Mac → remote push via SSE subscription, sub-second latency) — out of scope;
   replication here is periodic polling plus the on-demand `--fresh` pull above.
 - **`notecove open` forwarding** to a headed peer over the link channel — a future plugin
@@ -661,13 +664,13 @@ space is available (watermark-based resume, no data loss for already-ACKed data)
 See `ADR/testing/README.md` for strategy patterns. Phase labels below refer to the Plan note's
 task breakdown (Phase B–D, F, I, J).
 
-| Strategy                              | What to Test                                                                                                   | Phase    |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------- |
-| **Unit tests**                        | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the *physical* access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); local control-channel registry lookup (`kind: "link"` entries) for `--fresh`; `install-cli`'s extraction from `serve-remote-cli.ts` (behavior-preserving), absolute-path cache write/read + staleness fallback+refresh, and Node-bootstrap offer/consent flow (mocked SSH) | B, C, F, I, J  |
-| **Multi-instance**                    | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash | C, D, I  |
-| **Sloppy-sync**                       | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                      | D        |
-| **Race window**                       | `--fresh` returns the latest peer version even when called within ~50 ms of a peer write                        | F        |
-| **CRDT inspection**                   | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship | —  |
+| Strategy            | What to Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Phase         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **Unit tests**      | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the _physical_ access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); local control-channel registry lookup (`kind: "link"` entries) for `--fresh`; `install-cli`'s extraction from `serve-remote-cli.ts` (behavior-preserving), absolute-path cache write/read + staleness fallback+refresh, and Node-bootstrap offer/consent flow (mocked SSH) | B, C, F, I, J |
+| **Multi-instance**  | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | C, D, I       |
+| **Sloppy-sync**     | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | D             |
+| **Race window**     | `--fresh` returns the latest peer version even when called within ~50 ms of a peer write                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | F             |
+| **CRDT inspection** | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | —             |
 
 ---
 

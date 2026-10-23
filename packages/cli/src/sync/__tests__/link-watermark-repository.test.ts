@@ -29,9 +29,10 @@ describe('LinkWatermarkRepository', () => {
 
   describe('schema', () => {
     it('creates the link_watermarks table with the expected columns', () => {
-      const columns = db
-        .prepare('PRAGMA table_info(link_watermarks)')
-        .all() as Array<{ name: string; pk: number }>;
+      const columns = db.prepare('PRAGMA table_info(link_watermarks)').all() as Array<{
+        name: string;
+        pk: number;
+      }>;
       const columnNames = columns.map((c) => c.name).sort();
 
       expect(columnNames).toEqual(
@@ -40,9 +41,10 @@ describe('LinkWatermarkRepository', () => {
     });
 
     it('declares (peer_instance_id, sd_id) as the composite primary key', () => {
-      const columns = db
-        .prepare('PRAGMA table_info(link_watermarks)')
-        .all() as Array<{ name: string; pk: number }>;
+      const columns = db.prepare('PRAGMA table_info(link_watermarks)').all() as Array<{
+        name: string;
+        pk: number;
+      }>;
       const pkColumns = columns
         .filter((c) => c.pk > 0)
         .sort((a, b) => a.pk - b.pk)
@@ -97,9 +99,7 @@ describe('LinkWatermarkRepository', () => {
       repo.upsertWatermark('peer-1', 'sd-1', { activitySeq: 7, deletionSeq: 4 });
 
       const result = repo.getWatermark('peer-1', 'sd-1');
-      expect(result).toEqual(
-        expect.objectContaining({ activitySeq: 7, deletionSeq: 4 })
-      );
+      expect(result).toEqual(expect.objectContaining({ activitySeq: 7, deletionSeq: 4 }));
 
       const rowCount = (
         db.prepare('SELECT COUNT(*) as count FROM link_watermarks').get() as { count: number }

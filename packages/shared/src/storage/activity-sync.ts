@@ -230,7 +230,7 @@ export function parseActivityFilename(filename: string): ParsedActivityFilename 
 /**
  * Parsed activity log line
  */
-interface ParsedActivityLine {
+export interface ParsedActivityLine {
   /** Note ID (null if not a note entry) - kept for backward compatibility */
   noteId: string | null;
   /** Item ID (the actual ID for any item type) */
