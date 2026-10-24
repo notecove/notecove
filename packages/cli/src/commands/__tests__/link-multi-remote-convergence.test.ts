@@ -13,6 +13,9 @@
  * runs a session with its own polling cadence.
  */
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { FileStats, FileSystemAdapter, Frame } from '@notecove/shared';
 import Database from 'better-sqlite3';
 import { LinkWatermarkRepository } from '../../sync/link-watermark-repository';
@@ -20,6 +23,7 @@ import { LinkSentOffsetRepository } from '../../sync/link-sent-offset-repository
 import { SyncAgentBridge } from '../../sync/sync-agent-bridge';
 import { InMemoryTransport } from '../../sync/in-memory-transport';
 import type { Transport } from '../../sync/transport';
+import type { SyncBatchHeader } from '../../sync/sync-protocol';
 import { createRemoteLinkSession, type RemoteLinkTarget } from '../link';
 
 class MemoryFs implements FileSystemAdapter {
@@ -297,6 +301,117 @@ describe('C8: notecove link orchestration converges one local SD against two ind
       await session2.stop();
     } finally {
       jest.useRealTimers();
+    }
+  });
+
+  it('resumes correctly after a simulated notecove-link process restart (kill -9), with no data loss and no duplicate resend of already-ACKed data', async () => {
+    jest.useFakeTimers();
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-link-restart-'));
+    const dbPath = path.join(tmpDir, 'link.db');
+    try {
+      const localFs = new MemoryFs();
+      const remoteFs = new MemoryFs();
+      const localInstanceId = 'local';
+
+      const localPath = 'activity/local_1700000000000.log';
+      const firstLine = 'note|note-local|1\n';
+      await localFs.writeFile(localPath, textEncoder.encode(firstLine));
+
+      // The only things that survive a real `notecove link` process crash: the sqlite
+      // db file (link_watermarks/link_sent_offsets, opened the same way `setupSyncAgent`
+      // does, via one shared `Database(dbPath)` for both repositories) and the SD's own
+      // files on disk. Everything else — the bridge's in-memory pendingOffers/lastAcks,
+      // the session, the transport — is gone and rebuilt fresh on relaunch.
+      let db = new Database(dbPath);
+      const makeLocalBridge = (): SyncAgentBridge =>
+        new SyncAgentBridge({
+          instanceId: localInstanceId,
+          sds: new Map([[SD_ID, { root: '', physicalFs: localFs, logicalFs: localFs }]]),
+          watermarks: new LinkWatermarkRepository(db),
+          sentOffsets: new LinkSentOffsetRepository(db),
+        });
+      let localBridge = makeLocalBridge();
+      const remoteBridge = makeBridge('remote-1', remoteFs);
+
+      const capture: { current: InMemoryTransport | null } = { current: null };
+      let session = createRemoteLinkSession(target('r1'), {
+        bridge: localBridge,
+        connect: makeConnectFactory(remoteBridge, capture),
+        localInstanceId,
+        localSdId: SD_ID,
+      });
+
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+      await jest.advanceTimersByTimeAsync(5_000);
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+
+      expect(session.getState()).toBe('connected');
+      expect(remoteFs.files.has(localPath)).toBe(true);
+      const bytesSentBeforeCrash = textEncoder.encode(firstLine).length;
+      expect((await remoteFs.stat(localPath)).size).toBe(bytesSentBeforeCrash);
+
+      // Crash: close the db handle and drop every other in-memory object. No
+      // session.stop() — a real kill -9 runs no graceful-shutdown code at all.
+      db.close();
+
+      // New local work happens before the process is relaunched — this must not be lost.
+      const secondLine = 'note|note-local-2|2\n';
+      await localFs.appendFile(localPath, textEncoder.encode(secondLine));
+
+      // Relaunch: reopen the SAME db file and build entirely fresh objects.
+      db = new Database(dbPath);
+      localBridge = makeLocalBridge();
+
+      const sentToRemote: Frame[] = [];
+      session = createRemoteLinkSession(target('r1'), {
+        bridge: localBridge,
+        connect: () => {
+          const pair = InMemoryTransport.createPair();
+          wireRemotePump(remoteBridge, pair.b);
+          pair.b.onMessage((frame) => sentToRemote.push(frame));
+          return Promise.resolve(pair.a);
+        },
+        localInstanceId,
+        localSdId: SD_ID,
+      });
+
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+      await jest.advanceTimersByTimeAsync(5_000);
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+
+      expect(session.getState()).toBe('connected');
+
+      // No data loss: the remote ends up with the full, concatenated content, not just
+      // what it had before the crash.
+      const remoteContent = new TextDecoder().decode(remoteFs.files.get(localPath));
+      expect(remoteContent).toBe(firstLine + secondLine);
+
+      // No duplicate resend of already-ACKed data: the post-restart sync-batch must offer
+      // only the new tail, starting at the byte offset already acked before the crash —
+      // not from offset 0, which would mean the restart forgot the persisted
+      // link_sent_offsets row and re-sent bytes the remote already has.
+      const batchFrame = sentToRemote.find(
+        (f) => (f.header as SyncBatchHeader).type === 'sync-batch'
+      );
+      expect(batchFrame).toBeDefined();
+      const fileRef = (batchFrame!.header as SyncBatchHeader).files.find(
+        (file) => file.path === localPath
+      );
+      expect(fileRef).toBeDefined();
+      expect(fileRef!.offset).toBe(bytesSentBeforeCrash);
+      expect(fileRef!.len).toBe(textEncoder.encode(secondLine).length);
+
+      await session.stop();
+      db.close();
+    } finally {
+      jest.useRealTimers();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });
