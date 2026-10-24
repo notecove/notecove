@@ -27,12 +27,12 @@ import {
 } from './sd-key-resolution';
 import { LinkWatermarkRepository } from './link-watermark-repository';
 
-export interface SdKeyStatus {
+interface SdKeyStatus {
   state: 'unencrypted' | 'awaiting-secret' | 'unlocked';
   source?: SdSecretSource;
 }
 
-export interface SdDestinationStatus {
+interface SdDestinationStatus {
   peerInstanceId: string;
   activitySeq: number;
   deletionSeq: number;
