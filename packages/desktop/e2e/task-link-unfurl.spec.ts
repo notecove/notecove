@@ -101,8 +101,8 @@ test.describe('Task Link Unfurl - Toggle', () => {
     const card = page.locator('[data-testid="task-link-unfurl-card"]');
     await expect(card).toBeVisible();
     await expect(card).toContainText('Unfurl Toggle Task');
-    // The original chip is hidden (not removed) while unfurled.
-    await expect(chip).not.toBeVisible();
+    // The original chip stays visible while unfurled (GH #69).
+    await expect(chip).toBeVisible();
 
     await card.getByRole('button', { name: 'Collapse' }).click();
 
@@ -141,10 +141,9 @@ test.describe('Task Link Unfurl - Unfurl all / Collapse all', () => {
 
     const cards = page.locator('[data-testid="task-link-unfurl-card"]');
     await expect(cards).toHaveCount(2);
-    // Both original chips are gone now that they're unfurled - there is no task-link
-    // chip left anywhere in the note. "Collapse all task links" must still be reachable
-    // by right-clicking a card itself (GH #57 fix in useEditorContextMenu.ts).
-    await expect(chips).toHaveCount(0);
+    // The original chips stay visible while unfurled (GH #69); "Collapse all task links"
+    // must still be reachable by right-clicking a card itself (GH #57 fix in useEditorContextMenu.ts).
+    await expect(chips).toHaveCount(2);
 
     // Right-click the card's title row, not the card's own bounding-box center - that
     // center can land inside the embedded body editor (task-unfurl-body), which is

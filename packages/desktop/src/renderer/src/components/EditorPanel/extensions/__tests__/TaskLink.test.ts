@@ -1255,7 +1255,7 @@ describe('Unfurl card rendering (Step 3)', () => {
     return MockReactRenderer.mock.results.at(-1)?.value as { destroy: jest.Mock } | undefined;
   }
 
-  it('mounts a card renderer with the mapped task data and hides the chip when unfurled', async () => {
+  it('mounts a card renderer with the mapped task data and keeps the chip visible when unfurled', async () => {
     editor = new Editor({
       extensions: [StarterKit, TaskLinkExtension],
       content: `<p>foo ${linkText1}</p>`,
@@ -1268,7 +1268,7 @@ describe('Unfurl card rendering (Step 3)', () => {
     editor.commands.toggleTaskLinkUnfurl(from, to);
     await flushPromises();
 
-    expect(chip()).toBeNull();
+    expect(chip()).not.toBeNull();
     expect(widgetHost()).not.toBeNull();
     const call = latestCardCall();
     expect(call?.props['task']).toMatchObject({ id: TASK_ID_1, title: 'Test Task' });
@@ -1579,7 +1579,7 @@ describe('Live header updates on the unfurl card (Step 5)', () => {
     expect(latestCardCall()?.props['task']).toBeNull();
     // Still unfurled (not collapsed back to a chip) - just showing the placeholder.
     expect(widgetHost()).not.toBeNull();
-    expect(chip()).toBeNull();
+    expect(chip()).not.toBeNull();
     expect(isTaskLinkUnfurled(editor.state, from, to)).toBe(true);
   });
 });

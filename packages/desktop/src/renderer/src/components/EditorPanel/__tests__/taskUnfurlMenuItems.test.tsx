@@ -38,7 +38,7 @@ describe('taskUnfurlMenuItems', () => {
     expect(screen.getByRole('menuitem', { name: 'Unfurl' })).toBeTruthy();
   });
 
-  it('labels the toggle item "Collapse" when unfurled', () => {
+  it('labels the toggle item "Collapse unfurl" when unfurled', () => {
     renderItems({
       isUnfurled: true,
       anyUnfurled: true,
@@ -46,7 +46,7 @@ describe('taskUnfurlMenuItems', () => {
       onToggleAll: jest.fn(),
       onDone: jest.fn(),
     });
-    expect(screen.getByRole('menuitem', { name: 'Collapse' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Collapse unfurl' })).toBeTruthy();
   });
 
   it('calls onToggle and onDone when the toggle item is clicked', () => {

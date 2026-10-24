@@ -37,7 +37,7 @@ export function taskUnfurlMenuItems({
         onToggle();
       }}
     >
-      {isUnfurled ? 'Collapse' : 'Unfurl'}
+      {isUnfurled ? 'Collapse unfurl' : 'Unfurl'}
     </MenuItem>,
     <MenuItem
       key="toggle-unfurl-all"

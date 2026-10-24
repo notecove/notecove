@@ -415,15 +415,16 @@ function findAndDecorateTaskLinks(
       const isLoading = loadingCache.has(capturedTaskId);
       const isUnfurled = unfurledRanges.some((range) => range.from === from && range.to === to);
 
-      if (isUnfurled && !isLoading) {
-        const hideDecoration = Decoration.inline(from, to, {
-          class: 'task-link-hidden',
-        });
-        decorations.push(hideDecoration, createUnfurlCardWidget(from, to, capturedTaskId));
-        continue;
-      }
+      // Hide the original [[T:taskId|title]] text (kept hidden even when unfurled,
+      // so the rendered chip below is what stays visible — GH #69).
+      const hideDecoration = Decoration.inline(from, to, {
+        class: 'task-link-hidden',
+      });
+      decorations.push(hideDecoration);
 
-      // Create a widget that renders the task chip
+      // Create a widget that renders the task chip. The original ticket link is
+      // kept visible when the link is unfurled (GH #69) — only the unfurled
+      // card is added alongside it, the chip itself no longer disappears.
       const widget = Decoration.widget(
         to,
         () => {
@@ -500,12 +501,12 @@ function findAndDecorateTaskLinks(
         }
       );
 
-      // Hide the original [[T:taskId|title]] text
-      const hideDecoration = Decoration.inline(from, to, {
-        class: 'task-link-hidden',
-      });
+      decorations.push(widget);
 
-      decorations.push(hideDecoration, widget);
+      // When unfurled, additionally render the unfurled card alongside the chip.
+      if (isUnfurled && !isLoading) {
+        decorations.push(createUnfurlCardWidget(from, to, capturedTaskId));
+      }
     }
   }
 
