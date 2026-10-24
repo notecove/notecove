@@ -1,0 +1,280 @@
+/**
+ * D5: `notecove link --local <path>` orchestration (`createLocalLinkSession` +
+ * `setupLocalLinkTarget`) driving the real `RemoteLinkSession` connect/poll/heartbeat/
+ * reconnect machinery against a real `LocalFsTransport` pair between two on-disk SD
+ * roots — the same orchestration layer C8's `link-multi-remote-convergence.test.ts`
+ * exercises for `--ssh`, but for a same-machine local-fs target instead of an
+ * `InMemoryTransport` standing in for an ssh-spawned remote.
+ *
+ * D1-D4 already covered `LocalFsTransport`/`SyncAgentBridge`'s own byte-level/sloppy-sync
+ * behavior directly; what's new and untested here is specifically `link.ts`'s own
+ * wiring: building a second bridge with its own identity db, pairing it with a fresh
+ * `LocalFsTransport` on every `connect()` call, and driving it through
+ * `createRemoteLinkSession`'s existing poll/heartbeat/reconnect cadence.
+ */
+
+import * as fsSync from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import Database from 'better-sqlite3';
+import { NodeFileSystemAdapter } from '../../sync/node-fs-adapter';
+import { setupLocalLinkTarget, createLocalLinkSession, type LocalLinkTarget } from '../link';
+
+const SD_ID = 'shared-sd';
+const textEncoder = new TextEncoder();
+
+function mkTempSdRoot(label: string): string {
+  return fsSync.mkdtempSync(path.join(os.tmpdir(), `nc-link-local-${label}-`));
+}
+
+// Each test's own unique directory for bridgeB's identity/watermark db — NOT a fixed
+// path shared across runs (e.g. `path.join(rootB, '..', '<fixed-name>.sqlite')` resolves
+// to the shared OS tmpdir, since rootB's own randomness is in its last path segment),
+// which would leak sentOffsets/watermark state between otherwise-independent test runs.
+function mkTempLocalDbPath(): string {
+  return path.join(fsSync.mkdtempSync(path.join(os.tmpdir(), 'nc-link-local-db-')), 'db.sqlite');
+}
+
+function rmTempSdRoot(root: string): void {
+  fsSync.rmSync(root, { recursive: true, force: true });
+}
+
+/**
+ * A sync-batch/ack round trip over `LocalFsTransport` chains several real-fs-I/O hops
+ * (each `send()`'s `checkAlive`, the batch write itself) on top of the fake timers, so a
+ * fixed number of `advanceTimersByTimeAsync(0)` flushes is inherently guesswork. Loop
+ * against the actual condition instead, bounded so a genuine stall still fails fast.
+ */
+/** True once `destPath` exists and is fully written (same size as `srcPath`) — a file
+ * can exist but still be mid-write (e.g. truncated-then-appended) partway through a
+ * sync-batch's application, so existence alone is not a safe wait condition. */
+function fileFullyArrived(srcPath: string, destPath: string): boolean {
+  if (!fsSync.existsSync(destPath)) return false;
+  return fsSync.statSync(destPath).size === fsSync.statSync(srcPath).size;
+}
+
+async function flushUntil(condition: () => boolean, maxIterations = 200): Promise<void> {
+  // Check AFTER advancing, not before: `connect()` resolving synchronously can make
+  // `condition` true before the handshake frame's real-fs-I/O delivery chain has even
+  // started, so checking first would skip flushing it entirely.
+  for (let i = 0; i < maxIterations; i++) {
+    await jest.advanceTimersByTimeAsync(0);
+    if (condition()) return;
+  }
+}
+
+describe('D5: notecove link --local orchestration', () => {
+  let rootA: string;
+  let rootB: string;
+  let db: InstanceType<typeof Database>;
+
+  beforeEach(() => {
+    rootA = mkTempSdRoot('a');
+    rootB = mkTempSdRoot('b');
+    db = new Database(':memory:');
+  });
+
+  afterEach(() => {
+    db.close();
+    rmTempSdRoot(rootA);
+    rmTempSdRoot(rootB);
+  });
+
+  it('converges notes and attachments bidirectionally from a cold start, through the real session/transport wiring', async () => {
+    fsSync.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
+    const pathOnA = 'activity/icloud_1700000000000.log';
+    fsSync.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
+
+    const itemIdA = '0000000000000000000000a01';
+    const attachmentIdA = 'atta0000000000000000000a1';
+    const attachmentsDirA = path.join(
+      rootA,
+      'notes',
+      itemIdA.charAt(0),
+      itemIdA.charAt(1),
+      itemIdA,
+      'attachments'
+    );
+    fsSync.mkdirSync(attachmentsDirA, { recursive: true });
+    const attachmentBytesA = new Uint8Array([0xff, 0xd8, 1, 2, 3]);
+    fsSync.writeFileSync(path.join(attachmentsDirA, `${attachmentIdA}.bin`), attachmentBytesA);
+    fsSync.appendFileSync(
+      path.join(rootA, pathOnA),
+      textEncoder.encode(`media-note|${itemIdA}|${attachmentIdA}\n`)
+    );
+
+    fsSync.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
+    const pathOnB = 'activity/gdrive_1700000000001.log';
+    fsSync.writeFileSync(path.join(rootB, pathOnB), textEncoder.encode('note|note-b1|7\n'));
+
+    const target: LocalLinkTarget = {
+      localPath: rootB,
+      localDbPath: mkTempLocalDbPath(),
+    };
+    const { bridgeA, bridgeB, dbB } = await setupLocalLinkTarget(target, {
+      disk: new NodeFileSystemAdapter(),
+      root: rootA,
+      sdId: SD_ID,
+      secret: null,
+      localInstanceId: 'icloud-path',
+      localDb: db,
+      onEvent: () => undefined,
+    });
+
+    const session = createLocalLinkSession(target, {
+      bridgeA,
+      bridgeB,
+      root: rootA,
+      localInstanceId: 'icloud-path',
+      localSdId: SD_ID,
+    });
+
+    jest.useFakeTimers();
+    try {
+      const attachmentPathOnA = path.join(
+        rootA,
+        'notes',
+        itemIdA.charAt(0),
+        itemIdA.charAt(1),
+        itemIdA,
+        'attachments',
+        `${attachmentIdA}.bin`
+      );
+      const attachmentPathOnB = path.join(
+        rootB,
+        'notes',
+        itemIdA.charAt(0),
+        itemIdA.charAt(1),
+        itemIdA,
+        'attachments',
+        `${attachmentIdA}.bin`
+      );
+
+      session.start();
+      // `session.getState()` flips to 'connected' synchronously as soon as `connect()`
+      // resolves — well before the handshake frame's real-fs-I/O delivery chain
+      // (LocalFsTransport.send()'s checkAlive) actually completes — so it's not a
+      // usable condition to flush against here; just give it a fixed, unconditional
+      // flush to settle before the first poll tick fires below.
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      expect(session.getState()).toBe('connected');
+
+      await jest.advanceTimersByTimeAsync(5_000);
+      // A full sync-batch/ack round trip chains several more real-fs-I/O hops (send's
+      // checkAlive, the batch write itself, the ack's checkAlive) than the handshake
+      // above, so wait on the actual outcome rather than guessing an iteration count.
+      await flushUntil(
+        () =>
+          fileFullyArrived(path.join(rootA, pathOnA), path.join(rootB, pathOnA)) &&
+          fileFullyArrived(attachmentPathOnA, attachmentPathOnB) &&
+          fileFullyArrived(path.join(rootB, pathOnB), path.join(rootA, pathOnB))
+      );
+
+      expect(fsSync.existsSync(path.join(rootB, pathOnA))).toBe(true);
+      expect(new Uint8Array(fsSync.readFileSync(path.join(rootB, pathOnA)))).toEqual(
+        new Uint8Array(fsSync.readFileSync(path.join(rootA, pathOnA)))
+      );
+      expect(new Uint8Array(fsSync.readFileSync(attachmentPathOnB))).toEqual(
+        new Uint8Array(fsSync.readFileSync(attachmentPathOnA))
+      );
+
+      expect(fsSync.existsSync(path.join(rootA, pathOnB))).toBe(true);
+      expect(new Uint8Array(fsSync.readFileSync(path.join(rootA, pathOnB)))).toEqual(
+        new Uint8Array(fsSync.readFileSync(path.join(rootB, pathOnB)))
+      );
+    } finally {
+      await session.stop();
+      // RemoteLinkSession.stop() closes the transport but doesn't await any
+      // fire-and-forget heartbeat/poll send already in flight; LocalFsTransport.send()'s
+      // checkAlive does real fs I/O (unlike InMemoryTransport's synchronous delivery), and
+      // the far side's own reciprocal sync-request chains several more such hops, so loop
+      // the flush to give all of it a chance to settle here instead of bleeding into real
+      // time after Jest tears the environment down.
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      dbB.close();
+      jest.useRealTimers();
+    }
+  });
+
+  it('reconnects and still converges after the --local target path is briefly removed and recreated', async () => {
+    fsSync.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
+    const pathOnA = 'activity/icloud_1700000000000.log';
+    fsSync.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
+    fsSync.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
+
+    const target: LocalLinkTarget = {
+      localPath: rootB,
+      localDbPath: mkTempLocalDbPath(),
+    };
+    const { bridgeA, bridgeB, dbB } = await setupLocalLinkTarget(target, {
+      disk: new NodeFileSystemAdapter(),
+      root: rootA,
+      sdId: SD_ID,
+      secret: null,
+      localInstanceId: 'icloud-path',
+      localDb: db,
+      onEvent: () => undefined,
+    });
+
+    const session = createLocalLinkSession(target, {
+      bridgeA,
+      bridgeB,
+      root: rootA,
+      localInstanceId: 'icloud-path',
+      localSdId: SD_ID,
+    });
+
+    jest.useFakeTimers();
+    try {
+      session.start();
+      // See the cold-start test above: `session.getState()` flips to 'connected'
+      // before the handshake frame's real-fs-I/O delivery chain actually completes, so
+      // just give it a fixed, unconditional flush rather than a condition to wait on.
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      expect(session.getState()).toBe('connected');
+
+      // Simulate the --local target becoming unreadable (e.g. an unmounted external/
+      // cloud-synced drive): every send over the far-side transport checks this path's
+      // own liveness (LocalFsTransport's doc comment), so replies (including heartbeat
+      // pongs) stop reaching side A, and its dead-man timer eventually declares the
+      // session disconnected and reconnects with backoff.
+      rmTempSdRoot(rootB);
+
+      await jest.advanceTimersByTimeAsync(30_000); // default heartbeatTimeoutMs
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      expect(session.getState()).not.toBe('connected');
+
+      // The path comes back before the next reconnect attempt fires.
+      fsSync.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
+
+      await jest.advanceTimersByTimeAsync(60_000); // top of the backoff schedule
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      await jest.advanceTimersByTimeAsync(5_000); // a poll tick once reconnected
+      await flushUntil(() =>
+        fileFullyArrived(path.join(rootA, pathOnA), path.join(rootB, pathOnA))
+      );
+
+      expect(session.getState()).toBe('connected');
+      expect(new Uint8Array(fsSync.readFileSync(path.join(rootB, pathOnA)))).toEqual(
+        new Uint8Array(fsSync.readFileSync(path.join(rootA, pathOnA)))
+      );
+    } finally {
+      await session.stop();
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      dbB.close();
+      jest.useRealTimers();
+    }
+  });
+});

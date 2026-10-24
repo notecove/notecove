@@ -1,5 +1,5 @@
 import { InMemoryTransport } from '../../sync/in-memory-transport';
-import { buildRemoteTargets, createRemoteLinkSession } from '../link';
+import { buildRemoteTargets, buildLocalTargets, createRemoteLinkSession } from '../link';
 import type { Frame } from '@notecove/shared';
 
 function fakeBridge(handleFrame: (frame: Frame) => Promise<Frame[]>): {
@@ -39,16 +39,15 @@ describe('buildRemoteTargets', () => {
     ]);
   });
 
-  it('throws when at least one --ssh is not given', () => {
-    expect(() =>
-      buildRemoteTargets({
-        ssh: [],
-        remoteRoot: [],
-        remoteSdId: [],
-        remoteDbPath: [],
-        localSdId: 'sd',
-      })
-    ).toThrow(/--ssh/);
+  it('returns an empty list when no --ssh is given, so --local-only invocations are not rejected', () => {
+    const targets = buildRemoteTargets({
+      ssh: [],
+      remoteRoot: [],
+      remoteSdId: [],
+      remoteDbPath: [],
+      localSdId: 'sd',
+    });
+    expect(targets).toEqual([]);
   });
 
   it('throws when --remote-root count does not match --ssh count', () => {
@@ -73,6 +72,45 @@ describe('buildRemoteTargets', () => {
         localSdId: 'sd',
       })
     ).toThrow(/--remote-sd-id/);
+  });
+});
+
+describe('buildLocalTargets', () => {
+  it('defaults localDbPath to undefined when --local-db-path is not given', () => {
+    const targets = buildLocalTargets({
+      local: ['/path/a', '/path/b'],
+      localDbPath: [],
+    });
+
+    expect(targets).toEqual([
+      { localPath: '/path/a', localDbPath: undefined },
+      { localPath: '/path/b', localDbPath: undefined },
+    ]);
+  });
+
+  it('pairs --local-db-path positionally with --local when given', () => {
+    const targets = buildLocalTargets({
+      local: ['/path/a', '/path/b'],
+      localDbPath: ['/db-a.sqlite', '/db-b.sqlite'],
+    });
+
+    expect(targets).toEqual([
+      { localPath: '/path/a', localDbPath: '/db-a.sqlite' },
+      { localPath: '/path/b', localDbPath: '/db-b.sqlite' },
+    ]);
+  });
+
+  it('returns an empty list when no --local is given', () => {
+    expect(buildLocalTargets({ local: [], localDbPath: [] })).toEqual([]);
+  });
+
+  it('throws when --local-db-path count does not match --local count', () => {
+    expect(() =>
+      buildLocalTargets({
+        local: ['/path/a', '/path/b'],
+        localDbPath: ['/db-a.sqlite'],
+      })
+    ).toThrow(/--local-db-path/);
   });
 });
 

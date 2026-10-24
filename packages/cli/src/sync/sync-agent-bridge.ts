@@ -130,6 +130,10 @@ export class SyncAgentBridge {
   private peerInstanceId: string | null = null;
   private readonly lastAcks = new Map<string, SdWatermark>();
   private readonly pendingOffers = new Map<string, PendingOffer>();
+  private readonly inFlightAssembly = new Map<
+    string,
+    Promise<{ frame: Frame; newOffsets: Map<string, number> } | null>
+  >();
 
   constructor(private readonly opts: SyncAgentBridgeOptions) {}
 
@@ -322,7 +326,22 @@ export class SyncAgentBridge {
       return [pending.frame, response];
     }
 
-    const batch = await this.assembleOutboundBatch(peerInstanceId, header.sdId, entry);
+    // `assembleOutboundBatch` is real async disk I/O; a second `sync-request` for the
+    // same sdId can arrive (another poll tick, or a resend) before this one resolves and
+    // sets `pendingOffers` below — a classic check-then-act race. Share one in-flight
+    // assembly per sdId so overlapping callers all await the SAME result instead of each
+    // independently re-reading the same files and separately resending identical bytes.
+    let assembly = this.inFlightAssembly.get(header.sdId);
+    if (!assembly) {
+      assembly = this.assembleOutboundBatch(peerInstanceId, header.sdId, entry);
+      this.inFlightAssembly.set(header.sdId, assembly);
+      // `.finally()` returns its OWN promise that re-rejects when `assembly` does; that
+      // derived promise has no consumer of its own, so without this `.catch()` a reject
+      // here surfaces as an unhandled rejection (and fails the test) even though
+      // `assembly` itself is properly handled below via the `await`/caller `.catch()` chain.
+      void assembly.finally(() => this.inFlightAssembly.delete(header.sdId)).catch(() => undefined);
+    }
+    const batch = await assembly;
     if (!batch) return [response];
 
     this.pendingOffers.set(header.sdId, {

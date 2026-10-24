@@ -2,8 +2,13 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { FileStats, FileSystemAdapter } from '@notecove/shared';
+import { NodeCryptoProvider } from '@notecove/shared/crypto/node';
+import { SdKeyMaterial } from '@notecove/shared/crypto/sd-key-material';
 import { setupSyncAgent } from '../sync-agent-setup';
+import { NodeFileSystemAdapter } from '../node-fs-adapter';
 import type { SdKeyResolutionIo } from '../sd-key-resolution';
+
+const FAST = { memoryKiB: 64, iterations: 1, parallelism: 1, length: 32 };
 
 class MemoryFs implements FileSystemAdapter {
   readonly files = new Map<string, Uint8Array>();
@@ -154,6 +159,39 @@ describe('setupSyncAgent', () => {
       payload: new Uint8Array(0),
     });
     expect(ping).toEqual([{ header: { type: 'pong' }, payload: new Uint8Array(0) }]);
+  });
+
+  it('returns null for secret when the SD is unencrypted', async () => {
+    const result = await setupSyncAgent({
+      root: 'sd-root',
+      sdId: 'sd-a',
+      dbPath: tmpDbPath,
+      secretOptions: {},
+      io: neverAskedIo(),
+      disk: new MemoryFs(),
+    });
+
+    expect(result.secret).toBeNull();
+  });
+
+  it('returns the resolved secret for an encrypted SD, so a caller can reuse it elsewhere without re-prompting', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-sync-agent-setup-root-'));
+    const disk = new NodeFileSystemAdapter();
+    const crypto = new NodeCryptoProvider();
+    const km = new SdKeyMaterial(crypto, disk, tmpRoot, { argon2Params: FAST });
+    const created = await km.create({ passphrase: 'correct horse battery staple' });
+    created.contentKey.fill(0);
+
+    const result = await setupSyncAgent({
+      root: tmpRoot,
+      sdId: 'sd-a',
+      dbPath: tmpDbPath,
+      secretOptions: {},
+      io: { ...neverAskedIo(), env: { NOTECOVE_SD_PASSPHRASE: 'correct horse battery staple' } },
+      disk,
+    });
+
+    expect(result.secret).toEqual({ passphrase: 'correct horse battery staple' });
   });
 
   it('createBridge() builds additional bridges sharing instanceId/watermarks but with independent peer state', async () => {

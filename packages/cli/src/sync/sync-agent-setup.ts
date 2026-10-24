@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { FileSystemAdapter } from '@notecove/shared';
+import type { UnlockSecret } from '@notecove/shared/crypto/sd-key-material';
 import { isEncryptedSd, openSd } from './sd-unlock';
 import {
   resolveSdSecret,
@@ -39,6 +40,13 @@ export interface SyncAgentSetupResult {
   bridge: SyncAgentBridge;
   instanceId: string;
   db: InstanceType<typeof Database>;
+  /**
+   * The secret resolved to unlock `options.root`, or `null` for an unencrypted SD.
+   * Exposed so a caller juggling a second local path for the same SD (e.g. `notecove
+   * link --local <path>`) can reuse it with `openLocalFsSdPair` instead of resolving
+   * (and potentially re-prompting for) a secret a second time.
+   */
+  secret: UnlockSecret | null;
   /**
    * Builds another bridge for the same local SD(s), sharing `instanceId`/watermarks/
    * sent-offsets with `bridge` but with its own independent peer-handshake state.
@@ -83,5 +91,5 @@ export async function setupSyncAgent(
     });
   const bridge = createBridge();
 
-  return { bridge, instanceId, db, createBridge };
+  return { bridge, instanceId, db, createBridge, secret: resolved?.secret ?? null };
 }

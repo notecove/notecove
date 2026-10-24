@@ -18,6 +18,7 @@
  * SDs each needing their own unlock.
  */
 
+import { promises as fsPromises } from 'node:fs';
 import type { FileSystemAdapter } from '@notecove/shared';
 import { NodeCryptoProvider } from '@notecove/shared/crypto/node';
 import {
@@ -38,9 +39,8 @@ export interface LocalFsTransportSide {
 }
 
 async function defaultCheckAlive(root: string): Promise<boolean> {
-  const { promises: fs } = await import('node:fs');
   try {
-    await fs.access(root);
+    await fsPromises.access(root);
     return true;
   } catch {
     return false;

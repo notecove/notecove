@@ -34,9 +34,11 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { Command } from 'commander';
-import type { Frame } from '@notecove/shared';
+import type { Frame, FileSystemAdapter } from '@notecove/shared';
+import type { UnlockSecret } from '@notecove/shared/crypto/sd-key-material';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
 import { createProcessSdKeyResolutionIo } from '../sync/process-sd-key-resolution-io.js';
 import { processExec } from '../sync/process-exec.js';
@@ -48,6 +50,12 @@ import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-ses
 import { connectSshFrameTransport } from '../sync/ssh-frame-transport.js';
 import { asSyncFrameHeader } from '../sync/sync-protocol.js';
 import { ensureRemoteCliReady } from '../lib/remote-cli-provision.js';
+import { LinkWatermarkRepository } from '../sync/link-watermark-repository.js';
+import { LinkSentOffsetRepository } from '../sync/link-sent-offset-repository.js';
+import { getOrCreateInstanceId } from '../sync/sync-agent-identity.js';
+import { SyncAgentBridge } from '../sync/sync-agent-bridge.js';
+import { LocalFsTransport, openLocalFsSdPair } from '../sync/local-fs-transport.js';
+import type { Transport } from '../sync/transport.js';
 import { parseSSHOpts } from './serve.js';
 
 interface LinkCliOptions {
@@ -58,6 +66,8 @@ interface LinkCliOptions {
   remoteSdId: string[];
   dbPath?: string;
   remoteDbPath: string[];
+  local: string[];
+  localDbPath: string[];
   sshCommand?: string;
   sshOpts?: string;
   remoteNotecoveCommand?: string;
@@ -73,12 +83,52 @@ export interface RemoteLinkTarget {
   remoteDbPath: string | undefined;
 }
 
+export interface LocalLinkTarget {
+  localPath: string;
+  localDbPath: string | undefined;
+}
+
 function collect(value: string, previous: string[]): string[] {
   return previous.concat([value]);
 }
 
 function defaultDbPath(sdId: string): string {
   return path.join(os.homedir(), '.notecove', 'link', `${sdId}.sqlite`);
+}
+
+/**
+ * Default identity/watermark db for a `--local <path>` target's own bridge. Unlike a
+ * remote host (which owns its own `~/.notecove/link/<sd-id>.sqlite` default), a local
+ * path has no separate process to own a default location, and the same `sdId` may
+ * appear in multiple `--local` targets at once — so the path itself is folded into the
+ * filename to keep targets from colliding on the same default db.
+ */
+function defaultLocalDbPath(sdId: string, localPath: string): string {
+  const slug = createHash('sha256').update(localPath).digest('hex').slice(0, 16);
+  return path.join(os.homedir(), '.notecove', 'link', `${sdId}-local-${slug}.sqlite`);
+}
+
+/**
+ * Validates and pairs up the repeatable `--local`/`--local-db-path` flags into one
+ * target per `--local` occurrence, positionally — mirrors `buildRemoteTargets`, minus
+ * `--remote-sd-id`: a `--local` target is, by construction, a second physical copy of
+ * the SAME SD (see `openLocalFsSdPair`'s doc comment), so there is no separate sdId to
+ * configure.
+ */
+export function buildLocalTargets(options: {
+  local: string[];
+  localDbPath: string[];
+}): LocalLinkTarget[] {
+  if (options.localDbPath.length !== 0 && options.localDbPath.length !== options.local.length) {
+    throw new Error(
+      `link: --local-db-path given ${options.localDbPath.length} time(s) but --local given ${options.local.length} time(s); omit --local-db-path entirely or provide exactly one per --local`
+    );
+  }
+
+  return options.local.map((localPath, i) => ({
+    localPath,
+    localDbPath: options.localDbPath[i],
+  }));
 }
 
 /**
@@ -95,9 +145,6 @@ export function buildRemoteTargets(options: {
   remoteDbPath: string[];
   localSdId: string;
 }): RemoteLinkTarget[] {
-  if (options.ssh.length === 0) {
-    throw new Error('link: at least one --ssh <host> is required');
-  }
   if (options.remoteRoot.length !== options.ssh.length) {
     throw new Error(
       `link: --remote-root given ${options.remoteRoot.length} time(s) but --ssh given ${options.ssh.length} time(s); provide exactly one --remote-root per --ssh`
@@ -130,7 +177,7 @@ export function createRemoteLinkSession(
   target: RemoteLinkTarget,
   deps: {
     bridge: { handleFrame(frame: Frame): Promise<Frame[]> };
-    connect: () => Promise<import('../sync/transport.js').Transport>;
+    connect: () => Promise<Transport>;
     localInstanceId: string;
     localSdId: string;
     onStateChange?: (host: string, state: RemoteLinkState) => void;
@@ -206,13 +253,137 @@ export function createRemoteLinkSession(
   return session;
 }
 
+/**
+ * Builds the pair of bridges for one `--local <path>` target: `bridgeA` (our own root,
+ * sharing `instanceId`/watermarks/sent-offsets with the rest of `notecove link`, exactly
+ * like a `--ssh` target's `setup.createBridge()`) and `bridgeB` (the local path's OWN
+ * identity, backed by its own dedicated sqlite db — mirroring how a real remote
+ * `notecove sync-agent` process would persist its own identity, since there is no
+ * separate process here to own one). `openLocalFsSdPair` resolves the already-unlocked
+ * `secret` once more (cheap key-derivation reuse, not a re-prompt) so both sides share
+ * one content key without decrypting through two independent registries.
+ */
+export async function setupLocalLinkTarget(
+  target: LocalLinkTarget,
+  deps: {
+    disk: FileSystemAdapter;
+    root: string;
+    sdId: string;
+    secret: UnlockSecret | null;
+    localInstanceId: string;
+    localDb: InstanceType<typeof Database>;
+    onEvent: (host: string, event: SyncLinkEvent) => void;
+  }
+): Promise<{
+  bridgeA: SyncAgentBridge;
+  bridgeB: SyncAgentBridge;
+  dbB: InstanceType<typeof Database>;
+}> {
+  const dbPath = target.localDbPath ?? defaultLocalDbPath(deps.sdId, target.localPath);
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const dbB = new Database(dbPath);
+  const instanceIdB = getOrCreateInstanceId(dbB);
+
+  const { fsA, fsB } = await openLocalFsSdPair(deps.disk, deps.root, target.localPath, deps.secret);
+
+  const bridgeA = new SyncAgentBridge({
+    instanceId: deps.localInstanceId,
+    sds: new Map([[deps.sdId, { root: deps.root, physicalFs: deps.disk, logicalFs: fsA }]]),
+    watermarks: new LinkWatermarkRepository(deps.localDb),
+    sentOffsets: new LinkSentOffsetRepository(deps.localDb),
+    onEvent: (event) => deps.onEvent(target.localPath, event),
+  });
+
+  const bridgeB = new SyncAgentBridge({
+    instanceId: instanceIdB,
+    sds: new Map([[deps.sdId, { root: target.localPath, physicalFs: deps.disk, logicalFs: fsB }]]),
+    watermarks: new LinkWatermarkRepository(dbB),
+    sentOffsets: new LinkSentOffsetRepository(dbB),
+  });
+
+  return { bridgeA, bridgeB, dbB };
+}
+
+/**
+ * Builds a `RemoteLinkSession` for one `--local <path>` target. Reuses
+ * `createRemoteLinkSession` as-is (it only ever reads `target.sshHost` as a display
+ * label, never actually sshes) with the local path standing in for that label.
+ *
+ * Unlike `connectSshFrameTransport`, `LocalFsTransport.createPair` has no real connect
+ * step to retry — `connect()` instead creates a brand-new pair on every call (initial
+ * start AND every reconnect, since `RemoteLinkSession.attemptConnect()` calls it fresh
+ * each time: a `LocalFsTransport` pair is single-use once either side closes) and
+ * re-wires the far side's reactive pump onto the new pair. `bridgeB`'s identity/db
+ * persists across reconnects exactly like a real remote `sync-agent`'s would — only the
+ * transport is rebuilt.
+ */
+export function createLocalLinkSession(
+  target: LocalLinkTarget,
+  deps: {
+    bridgeA: { handleFrame(frame: Frame): Promise<Frame[]> };
+    bridgeB: { handleFrame(frame: Frame): Promise<Frame[]> };
+    root: string;
+    localInstanceId: string;
+    localSdId: string;
+    onStateChange?: (host: string, state: RemoteLinkState) => void;
+    onEvent?: (host: string, event: SyncLinkEvent) => void;
+  }
+): RemoteLinkSession {
+  const label = target.localPath;
+
+  const connect = (): Promise<Transport> => {
+    const { a: transportA, b: transportB } = LocalFsTransport.createPair(
+      { root: deps.root },
+      { root: target.localPath }
+    );
+    // Mirrors `pumpFrames`'s reactive-stdio role for a real remote `sync-agent`
+    // process: this local path has no separate process of its own, so this is its
+    // in-process equivalent — react to inbound frames, never initiate. Side A's own
+    // `RemoteLinkSession` already sends a real wire-level `sync-request` to this side on
+    // every poll tick (see its `pollTimer`), which is what pulls bridgeB's own new data
+    // back to A — no separate push trigger is needed here.
+    transportB.onMessage((message) => {
+      void deps.bridgeB
+        .handleFrame(message)
+        .then((replies) => {
+          for (const reply of replies) {
+            void transportB.send(reply).catch(() => undefined);
+          }
+        })
+        .catch((err: unknown) => {
+          process.stderr.write(
+            `link[${label}]: local far side error handling frame: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+        });
+    });
+    return Promise.resolve(transportA);
+  };
+
+  return createRemoteLinkSession(
+    {
+      sshHost: label,
+      remoteRoot: target.localPath,
+      remoteSdId: deps.localSdId,
+      remoteDbPath: undefined,
+    },
+    {
+      bridge: deps.bridgeA,
+      connect,
+      localInstanceId: deps.localInstanceId,
+      localSdId: deps.localSdId,
+      onStateChange: deps.onStateChange,
+      onEvent: deps.onEvent,
+    }
+  );
+}
+
 export const linkCommand = new Command('link')
   .description(
     'Bidirectional sync of a storage directory with the same SD on one or more remote hosts, over ssh'
   )
   .option(
     '--ssh <host>',
-    'ssh destination (e.g. user@host) running `notecove sync-agent`; repeatable for multiple remotes; required unless --status',
+    'ssh destination (e.g. user@host) running `notecove sync-agent`; repeatable for multiple remotes; at least one --ssh or --local is required unless --status',
     collect,
     []
   )
@@ -237,6 +408,18 @@ export const linkCommand = new Command('link')
   .option(
     '--remote-db-path <path>',
     "A remote sync-agent's --db-path, if its default location isn't writable there; one per --ssh, in order",
+    collect,
+    []
+  )
+  .option(
+    '--local <path>',
+    'Path to a second local copy of the same storage directory to sync with (no network/ssh, same machine); repeatable; alternative/additional to --ssh',
+    collect,
+    []
+  )
+  .option(
+    '--local-db-path <path>',
+    "A --local target's own identity/watermark sqlite file (default: ~/.notecove/link/<sd-id>-local-<hash>.sqlite); one per --local, in order",
     collect,
     []
   )
@@ -308,6 +491,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   }
 
   let targets: RemoteLinkTarget[];
+  let localTargets: LocalLinkTarget[];
   try {
     targets = buildRemoteTargets({
       ssh: options.ssh,
@@ -316,8 +500,17 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       remoteDbPath: options.remoteDbPath,
       localSdId: options.sdId,
     });
+    localTargets = buildLocalTargets({
+      local: options.local,
+      localDbPath: options.localDbPath,
+    });
   } catch (err) {
     process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  }
+
+  if (targets.length === 0 && localTargets.length === 0) {
+    process.stderr.write('link: at least one --ssh <host> or --local <path> is required\n');
     process.exit(1);
   }
 
@@ -339,13 +532,48 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
   }
-  const { instanceId, db, createBridge } = setup;
+  const { instanceId, db, createBridge, secret } = setup;
   const logger = createSyncLinkLogger();
   const logEvent = (host: string, event: SyncLinkEvent): void => logger.log({ host, ...event });
 
   const sshArgs = parseSSHOpts(options.sshOpts);
 
   const sessions: RemoteLinkSession[] = [];
+  const localDbs: InstanceType<typeof Database>[] = [];
+
+  await Promise.all(
+    localTargets.map(async (target) => {
+      let localSetup;
+      try {
+        localSetup = await setupLocalLinkTarget(target, {
+          disk,
+          root: options.root,
+          sdId: options.sdId,
+          secret,
+          localInstanceId: instanceId,
+          localDb: db,
+          onEvent: logEvent,
+        });
+      } catch (err) {
+        process.stderr.write(
+          `link[${target.localPath}]: ${err instanceof Error ? err.message : String(err)}\n`
+        );
+        return;
+      }
+      localDbs.push(localSetup.dbB);
+
+      const session = createLocalLinkSession(target, {
+        bridgeA: localSetup.bridgeA,
+        bridgeB: localSetup.bridgeB,
+        root: options.root,
+        localInstanceId: instanceId,
+        localSdId: options.sdId,
+        onEvent: logEvent,
+      });
+      sessions.push(session);
+    })
+  );
+
   await Promise.all(
     targets.map(async (target) => {
       let remoteNotecoveCommand = options.remoteNotecoveCommand;
@@ -382,8 +610,9 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   );
 
   if (sessions.length === 0) {
-    process.stderr.write('link: no remotes could be started\n');
+    process.stderr.write('link: no targets could be started\n');
     db.close();
+    for (const localDb of localDbs) localDb.close();
     process.exit(1);
   }
 
@@ -398,4 +627,5 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   });
 
   db.close();
+  for (const localDb of localDbs) localDb.close();
 }
