@@ -1,6 +1,3 @@
-1792848508:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/local-fs-multi-instance-convergence.test.ts
-1792848514:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-multi-remote-convergence.test.ts
-1792848840:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/tasks/b8shoky0w.output
 1792848851:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/tasks/b8shoky0w.output
 1792849515:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-d5-local-target-test1.log
 1792849541:/Users/drew/devel/notecove-4/packages/cli/src/commands/link.ts
@@ -98,3 +95,6 @@
 1792869426:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/phase-i/typecheck-after-fix.log
 1792869465:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-config-multi-instance.test.ts
 1792869471:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-config-multi-instance.test.ts
+1792870828:/Users/drew/devel/notecove-4/packages/cli/src/commands/link.ts
+1792870837:/Users/drew/devel/notecove-4/packages/cli/src/commands/sync-agent.ts
+1792870972:/Users/drew/devel/notecove-4/website/src/content/features/remote-cli-access.md

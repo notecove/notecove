@@ -6,8 +6,14 @@ order: 12
 
 `notecove serve --install-headless` installs a full NoteCove daemon on a remote machine. The
 daemon operates completely independently — creating notes, reading tasks, opening files — even
-when there's no network connection. When your Mac is reachable, changes sync bidirectionally with
-sub-second latency in the Mac-to-remote direction.
+when there's no network connection. When your Mac is reachable, a `notecove link` process keeps
+both sides converged, with changes propagating near-instantly in both directions.
+
+The daemon itself is an optional convenience layer: it can start and manage a `notecove link`
+process for you so the remote stays synced without you running `link` by hand. `notecove link`
+works standalone without any daemon at all — see
+[Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) if you'd
+rather skip the daemon and run `link` directly.
 
 This is the right setup when you have a remote Linux server or Mac mini running
 [Claude Code](https://claude.ai/claude-code) or other long-lived agent sessions and you need the
@@ -118,25 +124,10 @@ notecove note create --title "Agent session 2026-05-24"
 
 The daemon serves all CLI requests from its local copy. No network needed.
 
-### Opening a note on your Mac
-
-```bash
-notecove open <noteId>
-```
-
-When the sync link is active, this opens the note in your Mac's desktop app — even though the
-command ran on the remote.
-
 ### Getting the latest version of a note
 
-If you just edited a note on your Mac and need the agent to see the changes immediately:
-
-```bash
-notecove note show <noteId> --fresh
-```
-
-`--fresh` does a synchronous pull from the Mac before returning — useful when sub-second freshness
-is critical. Without `--fresh`, the note is typically updated within 500 ms of your Mac edit; in
+If you just edited a note on your Mac, the remote's local copy catches up automatically —
+`notecove link` pushes changes as soon as it sees them, typically well within a second. In
 practice the race almost never matters since switching from the NoteCove app to a terminal takes
 longer than that.
 
@@ -224,6 +215,7 @@ the CLI will connect to whichever it discovers first, producing unpredictable be
 
 ## Related documentation
 
-- [Remote CLI Access](/docs/features/remote-cli-access) — overview of both remote access modes
+- [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) — run `notecove link` standalone, without the daemon
+- [Remote CLI Access](/docs/features/remote-cli-access) — overview of all the remote access modes
 - [Agent Workflows](/docs/howto/agent-workflows) — using NoteCove with Claude Code and other agents
 - [Access NoteCove Remotely](/docs/howto/access-remotely) — the simpler `notecove serve` approach

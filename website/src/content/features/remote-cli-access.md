@@ -3,12 +3,13 @@ title: 'Remote CLI Access'
 order: 13
 ---
 
-NoteCove offers two ways to use the CLI on a remote machine:
+NoteCove offers a few ways to use the CLI on or with a remote machine:
 
-| Mode                                                             | Best for                                                                                     |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`notecove serve --ssh`](#notecove-serve-ssh-forwarded-tunnel)   | Occasional or short-lived access; simplest setup; requires Mac desktop running and connected |
-| [Headless daemon](#headless-daemon-persistent-autonomous-remote) | Permanent remote machines; works offline; near-real-time sync when connected                 |
+| Mode                                                             | Best for                                                                                       |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [`notecove serve --ssh`](#notecove-serve-ssh-forwarded-tunnel)   | Occasional or short-lived access; simplest setup; requires Mac desktop running and connected   |
+| [`notecove link`](#notecove-link-standalone-bidirectional-sync)  | A remote with its own full copy of your data; standalone CLI, no app required anywhere         |
+| [Headless daemon](#headless-daemon-persistent-autonomous-remote) | Permanent remote machines; optional convenience layer that can manage a `link` process for you |
 
 ---
 
@@ -71,54 +72,67 @@ notecove serve --ssh user@remotehost --ssh-opts "-i ~/.ssh/mykey -p 2222"
 
 ---
 
-## Headless daemon — persistent, autonomous remote
+## `notecove link` — standalone bidirectional sync
 
-`notecove serve --install-headless` installs a full NoteCove daemon on the remote that runs
-independently — with its own local copy of your Space data. The daemon operates without any
-connection to your Mac. When the Mac is reachable, changes sync bidirectionally with sub-second
-Mac-to-remote latency.
+`notecove link` keeps a storage directory bidirectionally in sync with copies on remote hosts (or
+elsewhere on disk) — permanently and automatically. Unlike `notecove serve`, it doesn't require
+any app process to be running anywhere: not a desktop app, not a headless app, nothing. Each side
+just needs the `notecove` CLI and its own copy of the storage directory's files on disk.
 
 ### When to Use This
 
-- The remote machine runs long-lived agent sessions (Claude Code, etc.) that must keep working when your Mac is asleep or offline
-- You need the agent to read your latest note edits with minimal delay after you type `continue`
-- You have multiple remote machines that all need NoteCove access concurrently
+- The remote machine runs long-lived agent sessions (Claude Code, etc.) that need their own local
+  copy of your notes/tasks and must keep working even when nothing else on your Mac is running
+- You want a remote to stay synced with minimal delay, without installing or managing any daemon
+- You want to replicate a storage directory to another location on the same machine (an external
+  drive, a backup path) with no network involved at all
 
 ### How It Works
 
-The same `notecove-desktop` binary used for the Mac desktop app runs in headless mode on the
-remote (`NOTECOVE_HEADLESS=1`). It keeps a local copy of your Space data, serves all CLI requests
-locally, and syncs with your Mac via `notecove link` when connected.
-
-`notecove link` runs on your Mac as a long-lived process. It maintains one SSH connection per
-remote and pushes CRDT changes bidirectionally. When your Mac desktop emits a "note modified"
-event, `notecove link` delivers the changes to all connected remotes within ~100–500 ms.
+`notecove link` runs as a long-lived process wherever you start it. For each `--ssh` target it
+maintains one SSH connection, running `notecove sync-agent` on the other end, and pushes CRDT
+changes — plus any media/attachment files, not just the logs that reference them — bidirectionally.
+Changes propagate near-instantly: `link` watches for local file changes and pushes as soon as it
+sees one, with a 30-second poll as a pure backstop. It reconnects automatically on drops (Mac
+sleep, network blips, SSH timeouts) with exponential backoff.
 
 ### Quick Start
 
-**Install on the remote** (run on your Mac):
-
 ```bash
-notecove serve --install-headless --ssh user@remotehost
-```
-
-**Start the sync link** (on your Mac — run once; auto-reconnects on sleep/wake):
-
-```bash
-notecove link --ssh user@remotehost
+notecove link --root /path/to/sd --sd-id <sd-id> --ssh user@remotehost --remote-root /path/to/remote/sd
 ```
 
 **Multiple remotes:**
 
 ```bash
-notecove link --ssh user@vm1 --ssh user@mac-mini
+notecove link --root /path/to/sd --sd-id <sd-id> \
+  --ssh user@vm1 --remote-root /sd/on/vm1 \
+  --ssh user@mac-mini --remote-root /sd/on/mac-mini
 ```
 
-**Get the latest version of a note before the agent reads it:**
+**Sync locally instead (no network):**
 
 ```bash
-notecove note show <noteId> --fresh
+notecove link --root /path/to/sd --sd-id <sd-id> --local /Volumes/Backup/sd-copy
 ```
+
+For full details, see [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories).
+
+---
+
+## Headless daemon — persistent, autonomous remote
+
+`notecove serve --install-headless` installs a full NoteCove daemon on the remote that runs
+independently, with its own local copy of your Space data, and can manage a `notecove link`
+process for you so the remote stays in sync without you starting `link` by hand. This is purely a
+convenience layer — everything it does, `notecove link` already does standalone (see above);
+the daemon is only worth setting up if you'd rather not manage `link` yourself.
+
+### When to Use This
+
+- You want the remote's sync and startup managed by a systemd service / launchd agent instead of a
+  manually-started `notecove link` process
+- You have multiple remote machines and want a consistent, auto-starting setup on each
 
 For full setup instructions, see [Set Up a Headless Remote Daemon](/docs/howto/set-up-headless-daemon).
 
@@ -126,7 +140,8 @@ For full setup instructions, see [Set Up a Headless Remote Daemon](/docs/howto/s
 
 ## Related Documentation
 
-- [Set Up a Headless Remote Daemon](/docs/howto/set-up-headless-daemon) — full setup guide
+- [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) — `notecove link` full guide
+- [Set Up a Headless Remote Daemon](/docs/howto/set-up-headless-daemon) — the optional daemon convenience layer
 - [Access NoteCove Remotely](/docs/howto/access-remotely) — `notecove serve` step-by-step
 - [Agent Workflows](/docs/howto/agent-workflows) — using NoteCove with Claude Code and other agents
 - [Command Line Interface (CLI)](/docs/features/cli) — full CLI reference
