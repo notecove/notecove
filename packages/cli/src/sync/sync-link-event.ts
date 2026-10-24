@@ -35,7 +35,9 @@ export type SyncLinkEvent =
     };
 
 export interface SyncLinkLogger {
-  log(event: SyncLinkEvent & { host?: string }): void;
+  /** `sdId` is only passed by `notecove link --config` (Phase I) — a single-SD `link`
+   *  process has no need to tag its own events with an sdId the reader already knows. */
+  log(event: SyncLinkEvent & { host?: string; sdId?: string }): void;
 }
 
 /** Writes each event as one JSON line to `stream` (default `process.stderr`). */

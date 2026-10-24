@@ -24,6 +24,12 @@ export interface SdSecretOptions {
   passphraseStdin?: boolean;
   /** Read a secret from stdin and force it to be interpreted as a recovery key. */
   recoveryKeyStdin?: boolean;
+  /**
+   * Env var to check instead of the fixed `NOTECOVE_SD_PASSPHRASE` — needed when one
+   * process unlocks multiple SDs with different secrets (`notecove link --config`,
+   * Phase I), where a single fixed env var name can't carry more than one SD's secret.
+   */
+  passphraseEnvVar?: string;
 }
 
 /**
@@ -95,8 +101,9 @@ function classify(raw: string, forced: ForcedKind): UnlockSecret {
  * Resolve the secret needed to unlock an encrypted SD.
  *
  * Order: (1) native keystore, if a provider is given and its backing service probes as
- * running; (2) --passphrase-stdin / --recovery-key-stdin / NOTECOVE_SD_PASSPHRASE env
- * var; (3) interactive TTY prompt. A secret resolved via (2)/(3) is, when a keystore
+ * running; (2) --passphrase-stdin / --recovery-key-stdin / NOTECOVE_SD_PASSPHRASE env var
+ * (or `options.passphraseEnvVar`, if given, in place of that fixed name); (3) interactive
+ * TTY prompt. A secret resolved via (2)/(3) is, when a keystore
  * provider is present and running but had nothing stored, offered (opt-in) for storage.
  *
  * Returns null when no secret could be resolved (e.g. no stdin flag, no env var, and no
@@ -147,7 +154,7 @@ export async function resolveSdSecret(
     return { secret: classify(raw, forced), source: 'stdin-or-env' };
   }
 
-  const envValue = io.env[SD_PASSPHRASE_ENV];
+  const envValue = io.env[options.passphraseEnvVar ?? SD_PASSPHRASE_ENV];
   if (envValue) {
     return { secret: classify(envValue, forced), source: 'stdin-or-env' };
   }

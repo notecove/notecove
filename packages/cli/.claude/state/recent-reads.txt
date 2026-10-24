@@ -1,10 +1,3 @@
-1792848303:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-d5-test-pre.log
-1792848306:/Users/drew/devel/notecove-4/packages/cli/src/sync/sync-agent-setup.ts
-1792848346:/Users/drew/devel/notecove-4/packages/cli/src/commands/link.ts
-1792848351:/Users/drew/devel/notecove-4/packages/cli/src/sync/remote-link-session.ts
-1792848357:/Users/drew/devel/notecove-4/packages/cli/src/sync/local-fs-transport.ts
-1792848412:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link.test.ts
-1792848503:/Users/drew/devel/notecove-4/packages/cli/src/commands/link.ts
 1792848508:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/local-fs-multi-instance-convergence.test.ts
 1792848514:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-multi-remote-convergence.test.ts
 1792848840:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/tasks/b8shoky0w.output
@@ -98,3 +91,10 @@
 1792867148:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-plan-live.md
 1792867153:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-plan-update.md
 1792867161:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-plan-update.md
+1792867594:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/phase-i-parent.json
+1792867625:/Users/drew/devel/notecove-4/packages/cli/src/commands/link.ts
+1792869309:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/phase-i/typecheck-final.log
+1792869399:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/sync-agent.test.ts
+1792869426:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/phase-i/typecheck-after-fix.log
+1792869465:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-config-multi-instance.test.ts
+1792869471:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-config-multi-instance.test.ts

@@ -63,12 +63,18 @@ import { SyncAgentBridge } from '../sync/sync-agent-bridge.js';
 import { LocalFsTransport, openLocalFsSdPair } from '../sync/local-fs-transport.js';
 import type { Transport } from '../sync/transport.js';
 import { watchActivityLog } from '../sync/activity-log-watcher.js';
+import {
+  loadLinkConfigFile,
+  type LinkConfigSdEntry,
+  type LinkConfigFile,
+} from '../sync/link-config.js';
+import type { SdKeyResolutionIo, KeystoreProvider } from '../sync/sd-key-resolution.js';
 import { parseSSHOpts } from './serve.js';
 
 interface LinkCliOptions {
   ssh: string[];
-  root: string;
-  sdId: string;
+  root?: string;
+  sdId?: string;
   remoteRoot: string[];
   remoteSdId: string[];
   dbPath?: string;
@@ -81,6 +87,7 @@ interface LinkCliOptions {
   passphraseStdin?: boolean;
   recoveryKeyStdin?: boolean;
   status?: boolean;
+  config?: string;
 }
 
 export interface RemoteLinkTarget {
@@ -389,6 +396,232 @@ export function createLocalLinkSession(
   );
 }
 
+function isLocalDestination(
+  d: LinkConfigSdEntry['destinations'][number]
+): d is Extract<LinkConfigSdEntry['destinations'][number], { type: 'local' }> {
+  return d.type === 'local';
+}
+
+function isSshDestination(
+  d: LinkConfigSdEntry['destinations'][number]
+): d is Extract<LinkConfigSdEntry['destinations'][number], { type: 'ssh' }> {
+  return d.type === 'ssh';
+}
+
+export interface RunConfigSdEntryDeps {
+  disk: FileSystemAdapter;
+  io: SdKeyResolutionIo;
+  keystore?: KeystoreProvider | null;
+  sshArgs: string[];
+  sshCommand?: string;
+  remoteNotecoveCommand?: string;
+  onEvent: (sdId: string, host: string, event: SyncLinkEvent) => void;
+}
+
+export interface ConfigSdEntryRunResult {
+  sessions: RemoteLinkSession[];
+  dbs: InstanceType<typeof Database>[];
+  activityWatcher: ReturnType<typeof watchActivityLog>;
+}
+
+/**
+ * Runs one `--config` SD entry: unlocks/opens its own root, builds one session per
+ * destination, and starts its own activity-log watcher — the per-entry equivalent of
+ * `runLink`'s single-SD body (Phase I calls this once per `LinkConfigFile` entry instead
+ * of once per process). Never throws: this entry's own unlock/db-open failure, or any one
+ * destination's own setup failure, is caught and logged right here, so it can never take
+ * down a sibling entry (per-SD isolation) OR a sibling destination within this same entry
+ * (per-destination isolation) — mirroring `runLink`'s existing per-target try/catches.
+ */
+export async function runConfigSdEntry(
+  entry: LinkConfigSdEntry,
+  deps: RunConfigSdEntryDeps
+): Promise<ConfigSdEntryRunResult | null> {
+  const dbPath = entry.dbPath ?? defaultDbPath(entry.sdId);
+  let setup;
+  try {
+    setup = await setupSyncAgent({
+      root: entry.root,
+      sdId: entry.sdId,
+      dbPath,
+      secretOptions: { passphraseEnvVar: entry.secretEnvVar },
+      io: deps.io,
+      keystore: deps.keystore,
+      disk: deps.disk,
+    });
+  } catch (err) {
+    process.stderr.write(
+      `link[${entry.sdId}]: ${err instanceof Error ? err.message : String(err)}\n`
+    );
+    return null;
+  }
+  const { instanceId, db, createBridge, secret } = setup;
+  const logEvent = (host: string, event: SyncLinkEvent): void =>
+    deps.onEvent(entry.sdId, host, event);
+
+  const sessions: RemoteLinkSession[] = [];
+  const dbs: InstanceType<typeof Database>[] = [db];
+
+  const localTargets: LocalLinkTarget[] = entry.destinations
+    .filter(isLocalDestination)
+    .map((d) => ({ localPath: d.path, localDbPath: d.dbPath }));
+  const remoteTargets: RemoteLinkTarget[] = entry.destinations
+    .filter(isSshDestination)
+    .map((d) => ({
+      sshHost: d.host,
+      remoteRoot: d.remoteRoot,
+      remoteSdId: d.remoteSdId ?? entry.sdId,
+      remoteDbPath: d.remoteDbPath,
+    }));
+
+  await Promise.all(
+    localTargets.map(async (target) => {
+      let localSetup;
+      try {
+        localSetup = await setupLocalLinkTarget(target, {
+          disk: deps.disk,
+          root: entry.root,
+          sdId: entry.sdId,
+          secret,
+          localInstanceId: instanceId,
+          localDb: db,
+          onEvent: logEvent,
+        });
+      } catch (err) {
+        process.stderr.write(
+          `link[${entry.sdId}][${target.localPath}]: ${err instanceof Error ? err.message : String(err)}\n`
+        );
+        return;
+      }
+      dbs.push(localSetup.dbB);
+      sessions.push(
+        createLocalLinkSession(target, {
+          bridgeA: localSetup.bridgeA,
+          bridgeB: localSetup.bridgeB,
+          root: entry.root,
+          localInstanceId: instanceId,
+          localSdId: entry.sdId,
+          onEvent: logEvent,
+        })
+      );
+    })
+  );
+
+  await Promise.all(
+    remoteTargets.map(async (target) => {
+      let remoteNotecoveCommand = deps.remoteNotecoveCommand;
+      if (!remoteNotecoveCommand) {
+        try {
+          const ready = await ensureRemoteCliReady(target.sshHost, deps.sshArgs);
+          remoteNotecoveCommand = ready.cliPath;
+        } catch (err) {
+          process.stderr.write(
+            `link[${entry.sdId}][${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+          return;
+        }
+      }
+      sessions.push(
+        createRemoteLinkSession(target, {
+          bridge: createBridge((event) => logEvent(target.sshHost, event)),
+          connect: () =>
+            connectSshFrameTransport({
+              host: target.sshHost,
+              remoteRoot: target.remoteRoot,
+              sdId: target.remoteSdId,
+              remoteDbPath: target.remoteDbPath,
+              sshArgs: deps.sshArgs,
+              sshCommand: deps.sshCommand,
+              remoteNotecoveCommand,
+            }),
+          localInstanceId: instanceId,
+          localSdId: entry.sdId,
+          onEvent: logEvent,
+        })
+      );
+    })
+  );
+
+  if (sessions.length === 0) {
+    process.stderr.write(`link[${entry.sdId}]: no destinations could be started\n`);
+    for (const d of dbs) d.close();
+    return null;
+  }
+
+  const activityWatcher = watchActivityLog(path.join(entry.root, 'activity'), () => {
+    for (const session of sessions) session.triggerPoll(entry.sdId);
+  });
+
+  return { sessions, dbs, activityWatcher };
+}
+
+/**
+ * `notecove link --config <file>`: runs `runConfigSdEntry` once per SD entry in the
+ * config file, in parallel, then waits on every session from every entry under one
+ * shared SIGINT/SIGTERM shutdown. One entry's failure (per `runConfigSdEntry`'s own
+ * isolation) never stops the others from starting or running.
+ */
+async function runLinkFromConfig(
+  config: LinkConfigFile,
+  options: {
+    sshCommand?: string;
+    sshOpts?: string;
+    remoteNotecoveCommand?: string;
+    disk: FileSystemAdapter;
+    io: SdKeyResolutionIo;
+    keystore?: KeystoreProvider | null;
+  }
+): Promise<void> {
+  const sshArgs = parseSSHOpts(options.sshOpts);
+  const logger = createSyncLinkLogger();
+  const logEvent = (sdId: string, host: string, event: SyncLinkEvent): void =>
+    logger.log({ sdId, host, ...event });
+
+  const results = await Promise.all(
+    config.sds.map((entry) =>
+      runConfigSdEntry(entry, {
+        disk: options.disk,
+        io: options.io,
+        keystore: options.keystore,
+        sshArgs,
+        sshCommand: options.sshCommand,
+        remoteNotecoveCommand: options.remoteNotecoveCommand,
+        onEvent: logEvent,
+      }).catch((err: unknown) => {
+        process.stderr.write(
+          `link[${entry.sdId}]: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`
+        );
+        return null;
+      })
+    )
+  );
+
+  const entryResults = results.filter((r): r is ConfigSdEntryRunResult => r !== null);
+  const sessions = entryResults.flatMap((r) => r.sessions);
+  const dbs = entryResults.flatMap((r) => r.dbs);
+  const watchers = entryResults.map((r) => r.activityWatcher);
+
+  if (sessions.length === 0) {
+    process.stderr.write('link --config: no SD entries could be started\n');
+    for (const w of watchers) w.close();
+    for (const db of dbs) db.close();
+    process.exit(1);
+  }
+
+  for (const session of sessions) session.start();
+
+  await new Promise<void>((resolve) => {
+    const shutdown = (): void => {
+      for (const w of watchers) w.close();
+      void Promise.all(sessions.map((session) => session.stop())).then(() => resolve());
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
+  });
+
+  for (const db of dbs) db.close();
+}
+
 export const linkCommand = new Command('link')
   .description(
     'Bidirectional sync of a storage directory with the same SD on one or more remote hosts, over ssh'
@@ -399,8 +632,8 @@ export const linkCommand = new Command('link')
     collect,
     []
   )
-  .requiredOption('--root <path>', 'Path to the local storage directory')
-  .requiredOption('--sd-id <id>', "This storage directory's id")
+  .option('--root <path>', 'Path to the local storage directory; required unless --config is given')
+  .option('--sd-id <id>', "This storage directory's id; required unless --config is given")
   .option(
     '--remote-root <path>',
     'Path to the storage directory on the remote host; one per --ssh, in order; required unless --status',
@@ -453,6 +686,10 @@ export const linkCommand = new Command('link')
     '--status',
     "Print this SD's key state and per-destination watermarks as JSON, then exit — never starts a session or connects to any remote"
   )
+  .option(
+    '--config <file>',
+    'Path to a JSON config file listing multiple SDs, each with its own destination set (multi-SD support); mutually exclusive with --root/--sd-id/--ssh/--local'
+  )
   .action(async (options: LinkCliOptions) => {
     await runLink(options);
   });
@@ -464,7 +701,7 @@ export const linkCommand = new Command('link')
  * key probe) — it's meant to be safe to run alongside an already-running `link` session.
  */
 async function printLinkStatus(
-  options: LinkCliOptions,
+  options: LinkCliOptions & { root: string; sdId: string },
   dbPath: string,
   disk: NodeFileSystemAdapter,
   io: ReturnType<typeof createProcessSdKeyResolutionIo>,
@@ -492,13 +729,76 @@ async function printLinkStatus(
 }
 
 async function runLink(options: LinkCliOptions): Promise<void> {
-  const dbPath = options.dbPath ?? defaultDbPath(options.sdId);
   const disk = new NodeFileSystemAdapter();
   const io = createProcessSdKeyResolutionIo();
   const keystore = detectKeystoreProvider(processExec);
 
+  if (options.config) {
+    if (options.root || options.sdId || options.ssh.length > 0 || options.local.length > 0) {
+      process.stderr.write(
+        'link: --config is mutually exclusive with --root/--sd-id/--ssh/--local\n'
+      );
+      process.exit(1);
+    }
+    let config: LinkConfigFile;
+    try {
+      config = loadLinkConfigFile(options.config);
+    } catch (err) {
+      process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.exit(1);
+    }
+
+    if (options.status) {
+      const reports = await Promise.all(
+        config.sds.map(async (entry) => {
+          const dbPath = entry.dbPath ?? defaultDbPath(entry.sdId);
+          fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+          const db = new Database(dbPath);
+          try {
+            return await buildLinkStatusReport({
+              disk,
+              root: entry.root,
+              sdId: entry.sdId,
+              db,
+              secretOptions: { passphraseEnvVar: entry.secretEnvVar },
+              io,
+              keystore,
+            });
+          } finally {
+            db.close();
+          }
+        })
+      );
+      process.stdout.write(JSON.stringify({ sds: reports }, null, 2) + '\n');
+      return;
+    }
+
+    await runLinkFromConfig(config, {
+      sshCommand: options.sshCommand,
+      sshOpts: options.sshOpts,
+      remoteNotecoveCommand: options.remoteNotecoveCommand,
+      disk,
+      io,
+      keystore,
+    });
+    return;
+  }
+
+  if (!options.root || !options.sdId) {
+    process.stderr.write('link: --root and --sd-id are required unless --config is given\n');
+    process.exit(1);
+  }
+  // Bound to local consts (rather than repeatedly reading `options.root`/`options.sdId`):
+  // the guard above narrows a property access, but that narrowing doesn't carry into the
+  // nested closures below (the `targets.map(async ...)` / `localTargets.map(async ...)`
+  // callbacks), so a plain `const` capture is needed for TS to still see these as `string`
+  // inside them.
+  const root = options.root;
+  const sdId = options.sdId;
+  const dbPath = options.dbPath ?? defaultDbPath(sdId);
+
   if (options.status) {
-    await printLinkStatus(options, dbPath, disk, io, keystore);
+    await printLinkStatus({ ...options, root, sdId }, dbPath, disk, io, keystore);
     return;
   }
 
@@ -510,7 +810,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       remoteRoot: options.remoteRoot,
       remoteSdId: options.remoteSdId,
       remoteDbPath: options.remoteDbPath,
-      localSdId: options.sdId,
+      localSdId: sdId,
     });
     localTargets = buildLocalTargets({
       local: options.local,
@@ -529,8 +829,8 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   let setup;
   try {
     setup = await setupSyncAgent({
-      root: options.root,
-      sdId: options.sdId,
+      root,
+      sdId,
       dbPath,
       secretOptions: {
         passphraseStdin: options.passphraseStdin,
@@ -559,8 +859,8 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       try {
         localSetup = await setupLocalLinkTarget(target, {
           disk,
-          root: options.root,
-          sdId: options.sdId,
+          root,
+          sdId,
           secret,
           localInstanceId: instanceId,
           localDb: db,
@@ -577,9 +877,9 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       const session = createLocalLinkSession(target, {
         bridgeA: localSetup.bridgeA,
         bridgeB: localSetup.bridgeB,
-        root: options.root,
+        root,
         localInstanceId: instanceId,
-        localSdId: options.sdId,
+        localSdId: sdId,
         onEvent: logEvent,
       });
       sessions.push(session);
@@ -614,7 +914,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
             remoteNotecoveCommand,
           }),
         localInstanceId: instanceId,
-        localSdId: options.sdId,
+        localSdId: sdId,
         onEvent: logEvent,
       });
       sessions.push(session);
@@ -632,10 +932,10 @@ async function runLink(options: LinkCliOptions): Promise<void> {
 
   // Phase E: an fs-watch event on our own local SD immediately triggers every target's
   // poll instead of waiting for its (now backstop-only) pollIntervalMs — one shared
-  // watcher on `options.root`, fanned out to every session, since they all serve the
-  // same local sdId.
-  const activityWatcher = watchActivityLog(path.join(options.root, 'activity'), () => {
-    for (const session of sessions) session.triggerPoll(options.sdId);
+  // watcher on `root`, fanned out to every session, since they all serve the same local
+  // sdId.
+  const activityWatcher = watchActivityLog(path.join(root, 'activity'), () => {
+    for (const session of sessions) session.triggerPoll(sdId);
   });
 
   await new Promise<void>((resolve) => {

@@ -113,6 +113,19 @@ describe('attachProactivePush', () => {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  // Polls instead of a fixed sleep: under heavy parallel-test CPU contention, a fixed
+  // wait can elapse before the real fs.watch event + debounce + handleFrame microtask
+  // chain actually completes, producing a flaky failure despite correct behavior.
+  async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (!predicate()) {
+      if (Date.now() >= deadline) {
+        throw new Error(`waitFor: condition not met within ${timeoutMs}ms`);
+      }
+      await sleep(10);
+    }
+  }
+
   it('pushes the bridge-produced frames to output when the watched directory changes, with no inbound frame', async () => {
     const dir = mkTempDir('push');
     const output = new PassThrough();
@@ -129,7 +142,8 @@ describe('attachProactivePush', () => {
     const handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
 
     fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
-    await sleep(200);
+    await waitFor(() => (bridge.handleFrame as jest.Mock).mock.calls.length > 0);
+    await waitFor(() => received.length > 0);
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
     expect(received).toEqual([pong]);
@@ -156,7 +170,9 @@ describe('attachProactivePush', () => {
     fsSync.appendFileSync(file, 'line two\n');
     await sleep(20);
     fsSync.appendFileSync(file, 'line three\n');
-    await sleep(300);
+    await waitFor(() => (bridge.handleFrame as jest.Mock).mock.calls.length > 0);
+    // Give any (incorrect) extra debounced firing a further chance to land before asserting.
+    await sleep(150);
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
 

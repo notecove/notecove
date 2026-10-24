@@ -89,6 +89,24 @@ describe('resolveSdSecret', () => {
     expect(result).toEqual({ secret: { passphrase: 'env-secret' }, source: 'stdin-or-env' });
   });
 
+  it('reads from a per-SD-specified env var instead of NOTECOVE_SD_PASSPHRASE when passphraseEnvVar is given', async () => {
+    const io = makeIo({
+      env: { [SD_PASSPHRASE_ENV]: 'wrong-sd-secret', SD1_PASSPHRASE: 'sd1-secret' },
+    });
+    const result = await resolveSdSecret('sd1', { passphraseEnvVar: 'SD1_PASSPHRASE' }, io);
+    expect(result).toEqual({ secret: { passphrase: 'sd1-secret' }, source: 'stdin-or-env' });
+  });
+
+  it('falls through to a TTY prompt when passphraseEnvVar is given but that env var is unset', async () => {
+    const io = makeIo({
+      env: { [SD_PASSPHRASE_ENV]: 'wrong-sd-secret' },
+      isTTY: true,
+      promptHidden: jest.fn().mockResolvedValue('typed-secret'),
+    });
+    const result = await resolveSdSecret('sd1', { passphraseEnvVar: 'SD1_PASSPHRASE' }, io);
+    expect(result).toEqual({ secret: { passphrase: 'typed-secret' }, source: 'prompt' });
+  });
+
   it('falls through to a TTY prompt when nothing else resolves', async () => {
     const io = makeIo({ isTTY: true, promptHidden: jest.fn().mockResolvedValue('typed-secret') });
     const result = await resolveSdSecret('sd1', {}, io);
