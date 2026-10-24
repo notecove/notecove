@@ -26,13 +26,25 @@
  * (`onPoll`) — the remote's `sync-agent` never sends one back on its own, so `onPoll` is
  * the only thing that ever asks our side to offer our own new data — pushing whatever
  * frames either produces back out via this session's `send()`.
+ *
+ * Phase E (file-watch-triggered proactive push) layers on top via `triggerPoll`: an
+ * fs-watch event on a local SD's activity log calls `triggerPoll(sdId)` to do
+ * immediately what the next poll tick would have done anyway (send our `sync-request`,
+ * fire `onPoll`), instead of waiting out `pollIntervalMs`. Because of that, the periodic
+ * poll is now purely a backstop against a missed/coalesced fs-watch event, so its
+ * default interval is lengthened accordingly (see `DEFAULT_POLL_INTERVAL_MS`).
  */
 
 import type { Transport, TransportMessage } from './transport';
 
 export type RemoteLinkState = 'connecting' | 'connected' | 'reconnecting' | 'stopped';
 
-const DEFAULT_POLL_INTERVAL_MS = 5_000;
+/**
+ * Purely a backstop now that Phase E's fs-watch-triggered `triggerPoll` handles the
+ * common case immediately — lengthened from the original 5s (when polling was the only
+ * sync trigger) since a missed fs-watch event is the rare case this exists to catch.
+ */
+export const DEFAULT_POLL_INTERVAL_MS = 30_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 10_000;
 const DEFAULT_HEARTBEAT_TIMEOUT_MS = 30_000;
 export const DEFAULT_BACKOFF_SCHEDULE_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
@@ -192,14 +204,30 @@ export class RemoteLinkSession {
 
     this.pollTimer = setInterval(() => {
       for (const sdId of this.opts.sdIds) {
-        void this.transport
-          ?.send({ header: { type: 'sync-request', sdId }, payload: new Uint8Array(0) })
-          .catch(() => {
-            this.handleDisconnect();
-          });
-        this.opts.onPoll?.(sdId);
+        this.pollOne(sdId);
       }
     }, this.opts.pollIntervalMs);
+  }
+
+  private pollOne(sdId: string): void {
+    void this.transport
+      ?.send({ header: { type: 'sync-request', sdId }, payload: new Uint8Array(0) })
+      .catch(() => {
+        this.handleDisconnect();
+      });
+    this.opts.onPoll?.(sdId);
+  }
+
+  /**
+   * Phase E: lets an fs-watch event on `sdId`'s local activity log do immediately what
+   * the next poll tick would have done anyway, instead of waiting out
+   * `pollIntervalMs` (now a pure backstop). A no-op while not connected — there's
+   * nothing to send to yet, and the backstop poll (or the reconnect's own fresh
+   * handshake/poll cycle) picks it up once connected.
+   */
+  triggerPoll(sdId: string): void {
+    if (this.state !== 'connected' || !this.transport) return;
+    this.pollOne(sdId);
   }
 
   private resetDeadMan(): void {

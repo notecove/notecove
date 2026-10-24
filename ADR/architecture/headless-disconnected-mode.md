@@ -11,9 +11,19 @@ tags: [architecture, link, sync, ssh, local-fs, remote, transport]
 > with that daemon). That coupling has been removed. `notecove link` / `notecove sync-agent` are now
 > fully standalone: neither side needs any notecove app, headed or headless, running at all — the
 > sync agent talks directly to the SD's file tree via plain read/write functions. The previous
-> design's headless-daemon, event-streaming, and `notecove open`-forwarding components are retained
-> below only as a historical record of work now deferred to other tickets; see the "Deferred
-> Components" section. Use `git log` on this file for the full pre-rewrite text if needed.
+> design's headless-daemon and `notecove open`-forwarding components are retained below only as a
+> historical record of work now deferred to other tickets; see the "Deferred Components" section.
+> Use `git log` on this file for the full pre-rewrite text if needed.
+>
+> **2026-10-24 correction.** The pre-rewrite design's SSE-subscription-based "event streaming"
+> component (Mac desktop app pushes on its own `/events` stream) and this ticket's own
+> originally-planned `--fresh` CLI flag (synchronous on-demand pull via a local control channel to
+> an already-running `notecove link` process) have both been scrapped in favor of one simpler
+> mechanism: `notecove link` and `notecove sync-agent` watch their own local SD directly via
+> `fs.watch`, with no desktop app or event-streaming endpoint involved on either side. See
+> "Component: File-Watch-Triggered Proactive Push" below; the old SSE design is preserved under
+> "Deferred Components" for history, and the `--fresh` design has been removed from this document
+> (see `git log -p` for the removed text).
 
 ## Problem Statement
 
@@ -53,9 +63,13 @@ link` process, many `--ssh`/`--local` destinations via repeated flags, or via a 
 - True mesh/multi-hop relay (a remote re-forwarding to a third machine) is explicitly out of
   scope — each hop is the user's own responsibility to run as a separate `notecove link`
   invocation.
-- Near-real-time event-driven push, headless daemon mode, and `notecove open` command forwarding
-  to a headed peer are out of scope for this design (see "Deferred Components"). Replication here
-  is periodic background polling plus an on-demand synchronous pull (`--fresh`, Component 4).
+- Headless daemon mode and `notecove open` command forwarding to a headed peer are out of scope
+  for this design (see "Deferred Components"). Near-real-time propagation, however, **is** in
+  scope: `notecove link` and `notecove sync-agent` watch their own local SD's activity-log
+  directory directly via `fs.watch` and proactively trigger a sync pass on change, with the
+  periodic background poll kept only as a backstop (see "Component: File-Watch-Triggered
+  Proactive Push"). This has no dependency on any desktop app or event-streaming endpoint — it
+  works identically when `notecove sync-agent` is the only notecove process on a machine.
 
 ---
 
@@ -340,15 +354,14 @@ does not open a control socket, and does not dispatch arbitrary CLI commands. Ru
 link --ssh user@host` does **not** make `notecove note list` (or any other read/write command)
 work when run _on_ `host` against that SD — there is no remote process backing it. That capability
 already exists separately, as `notecove serve --ssh`: a tunnel that projects a _local_ desktop
-app's `InstanceRegistry` entry onto the remote host (see "Component: `notecove link` — Wire
-Protocol" footnote below and `website/src/content/features/remote-cli-access.md`) so a command
-typed on the remote reaches the user's own desktop app back home. The two `--ssh` modes share only
-the `install-cli` provisioning step (next section) — they are otherwise unrelated: one syncs an SD
-between two machines with no app involved on either side, the other tunnels full CLI command
-dispatch to a single already-running desktop app. Don't conflate the `kind: "link"` registry entry
-in "Local Control Channel" (below) with this either — that entry is registered by the **local**
-`notecove link` process for the **local** `--fresh` flag to find it; `sync-agent`, wherever it
-runs, never touches the registry.
+app's `InstanceRegistry` entry onto the remote host (see
+`website/src/content/features/remote-cli-access.md`) so a command typed on the remote reaches the
+user's own desktop app back home. The two `--ssh` modes share only the `install-cli` provisioning
+step (next section) — they are otherwise unrelated: one syncs an SD between two machines with no
+app involved on either side, the other tunnels full CLI command dispatch to a single
+already-running desktop app. `sync-agent` never touches the `InstanceRegistry` — its own
+fs-watch-triggered push (see "Component: File-Watch-Triggered Proactive Push") talks only over the
+already-open link channel, not through any registry or socket discovery mechanism.
 
 ---
 
@@ -387,8 +400,9 @@ as the one-time, interactive-setup-time check both commands need. Keep it; do no
 **What's actually new — path caching for `link`'s repeated non-interactive invocations.** The gap
 the existing code doesn't cover: `serve --install-cli` runs its login-shell probe once, at tunnel
 setup. `notecove link --ssh` is different — it needs to exec `sync-agent` on the remote on every
-sync pass (poll interval, plus on-demand `--fresh`), for the life of a long-running process, and
-paying a login-shell startup cost on every single one of those execs is real, avoidable overhead.
+sync pass (backstop poll tick, plus every fs-watch-triggered pass), for the life of a long-running
+process, and paying a login-shell startup cost on every single one of those execs is real,
+avoidable overhead.
 So `install-cli` additionally resolves Node's absolute path (`bash -l -c 'which node'`, once) and
 the CLI's absolute path (already returned by `findRemoteCli()`), and persists both in a small
 remote-side marker file (e.g. `~/.notecove/remote-install.json`). `notecove link`'s long-running,
@@ -444,14 +458,14 @@ binary transfers.
 
 ### Message Types
 
-| Type            | Direction | Header fields                                                                                                          | Payload                                 |
-| --------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `handshake`     | both      | `type`, `instanceId`, `sdIds[]`, `watermarks`                                                                          | none                                    |
-| `sync-batch`    | both      | `type`, `sdId`, `files[]` (path+offset+len)                                                                            | CRDT/activity/deletion/attachment bytes |
-| `ack`           | both      | `type`, `watermarks`                                                                                                   | none                                    |
-| `sync-request`  | both      | `type`, `sdId` — forces an immediate out-of-band sync pass ahead of the periodic poller (backs `--fresh`, Component 4) | none                                    |
-| `sync-response` | both      | `type`, `sdId`, acknowledges a `sync-request` once the resulting `sync-batch`/`ack` exchange completes                 | none                                    |
-| `ping` / `pong` | both      | `type`                                                                                                                 | none                                    |
+| Type            | Direction | Header fields                                                                                                                                                                  | Payload                                 |
+| --------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| `handshake`     | both      | `type`, `instanceId`, `sdIds[]`, `watermarks`                                                                                                                                  | none                                    |
+| `sync-batch`    | both      | `type`, `sdId`, `files[]` (path+offset+len)                                                                                                                                    | CRDT/activity/deletion/attachment bytes |
+| `ack`           | both      | `type`, `watermarks`                                                                                                                                                           | none                                    |
+| `sync-request`  | both      | `type`, `sdId` — forces an immediate out-of-band sync pass ahead of the periodic poller; sent both on an fs-watch-detected local change and on the periodic backstop poll tick | none                                    |
+| `sync-response` | both      | `type`, `sdId`, acknowledges a `sync-request` once the resulting `sync-batch`/`ack` exchange completes                                                                         | none                                    |
+| `ping` / `pong` | both      | `type`                                                                                                                                                                         | none                                    |
 
 (`event-push` and `cmd`/`cmd-result` message types from the pre-rewrite design are dropped — see
 "Deferred Components".)
@@ -475,12 +489,15 @@ CREATE TABLE link_watermarks (
 identically to `ssh-frame` links.) On reconnect, the handshake is populated from this table so
 both sides resume exactly where they left off, across all configured SDs.
 
-### Sync Polling (Background Path)
+### Sync Polling (Backstop Path)
 
-While a link is active, each side runs a background poller (default interval: 5 seconds) that,
+While a link is active, each side runs a background poller (default interval: 30-60 seconds —
+lengthened from the original 5s now that fs-watch, below, is the primary low-latency path) that,
 per configured SD: reads the local activity log since the peer's last-ACKed sequence, reads the
 corresponding CRDT log and attachment bytes since the last known offset, sends a `sync-batch`
-frame, waits for `ack`, and updates `link_watermarks`.
+frame, waits for `ack`, and updates `link_watermarks`. This exists purely as a backstop against a
+missed fs-watch event (see "Component: File-Watch-Triggered Proactive Push") — e.g. an editor's
+atomic-rename write pattern that some watchers miss, or a brief network blip.
 
 ### Heartbeat and Reconnection
 
@@ -539,48 +556,39 @@ locally rather than propagating to crash the shared process or any other destina
 
 ---
 
-## Component: `--fresh` Flag (On-Demand Synchronous Pull)
+## Component: File-Watch-Triggered Proactive Push (added 2026-10-24, replaces `--fresh` and SSE)
 
-`notecove note show {id} --fresh` / `notecove task show {id} --fresh` trigger a synchronous
-out-of-band pull from the peer before returning, using the `sync-request`/`sync-response` message
-type (not an event-streaming subscription — see "Deferred Components"). The invoking CLI command
-sends `sync-request` over the link channel for the relevant SD, waits for the resulting
-`sync-batch`/`ack` exchange to complete (`sync-response`), then serves the read from the
-now-up-to-date local SD. This works even when the invoking CLI command is the only notecove
-process running on that machine, because `notecove link` is a separate, already-running process
-that owns the link channel.
+**Problem:** the background poller alone means a peer's just-written change may not be visible
+locally for a full poll interval. Two earlier designs tried to close this gap and both were
+rejected:
 
-### The Race Window (Without `--fresh`)
+- An on-demand `--fresh` CLI flag (`notecove note show --fresh`) that would synchronously pull
+  from the peer before reading, reaching an already-running `notecove link` process via a new
+  local control channel (`InstanceRegistry` `kind: "link"` entry + Unix socket). Rejected: it only
+  helps the one invocation that happens to pass `--fresh`; every other read (and every other
+  client, like the desktop app's own live view) still waits out the full poll interval. It also
+  added a second local-IPC surface for no real gain.
+- An SSE-subscription design (`notecove link` subscribes to the local desktop app's `/events`
+  stream and pushes on `note.modified`/`task.modified`) — see "Deferred Components" below.
+  Rejected: it depends on a desktop app being installed and running locally, which directly
+  contradicts the standalone requirement (e.g. a bare remote machine running only `notecove
+sync-agent`, no desktop app anywhere).
 
-The default background poller (5-second interval) means a peer's just-written change may not be
-visible locally for up to ~5 seconds. `--fresh` closes this gap on demand at the cost of
-synchronous latency (bounded by the round-trip over the link channel).
+**Decision:** both `notecove link` (local side) and `notecove sync-agent` (remote or local-fs peer
+side) watch their own local SD's activity-log directory directly via `fs.watch`/chokidar — no
+desktop app, no SSE stream, no other notecove process required on either side. On detecting a
+local change, the watching side immediately triggers a `sync-request`/`sync-response` exchange
+over the **already-open** link channel (the same SSH stdio pipe or in-process local-fs channel
+used by the background poller), instead of waiting for the next poll tick. Both directions benefit
+automatically: whichever side writes first is the one whose watcher fires and pushes.
 
-### Local Control Channel: Reaching the Running `notecove link` Process (added 2026-10-23, Phase 3 re-critique)
+Rapid successive local writes are debounced into a single triggered sync pass rather than firing
+one `sync-request` per file write. The periodic poll (see "Sync Polling (Backstop Path)") keeps
+running at a lengthened interval purely as a safety net against a missed fs-watch event.
 
-The description above elides a structurally necessary piece: `notecove note show --fresh` is a
-short-lived CLI invocation, and `notecove link` is a **separate, already-running, long-lived**
-process. The `sync-request`/`sync-response` message _type_ (Component 2) is the link↔sync-agent
-wire protocol over SSH/local-fs — a different channel entirely from "a CLI command on this machine
-talking to the `link` process also on this machine." Nothing in Phase B/C/D/F specifies that local
-hop, and `--fresh` cannot be implemented without it.
-
-**Decision:** reuse the existing **instance registry** pattern from
-`ADR/integration/cli-ipc-architecture.md` rather than invent a link-specific protocol — that doc's
-own stated principle is "any tool that wants to expose a Notecove-compatible endpoint should
-register an entry there," and `notecove serve` already proves the pattern generalizes (it writes a
-_fake_ registry entry on a remote to project a real desktop instance's socket). `notecove link`
-registers a **real** entry on startup (same `{pid, socketPath, sharedSecret}` shape, keyed by
-`profileId` as usual, with a `kind: "link"` field added to disambiguate it from a desktop-app
-entry for the same profile) and listens on that Unix socket for a small set of local control
-requests — minimally, "run a `sync-request`/`sync-response` exchange for SD `{sdId}` now and tell
-me when it's acked." `notecove note show --fresh` / `task show --fresh` look up the `kind: "link"`
-registry entry for the relevant profile via the same `InstanceRegistry`/`getClient()` machinery the
-CLI already uses to reach the desktop app, send that control request over the local socket, wait
-for the reply, then read the now-fresh local SD. `cleanupStale()`'s existing dead-entry handling
-(liveness via `process.kill(pid, 0)`) applies unchanged. Exact request/response shape is left to
-F1/F2's TDD; what's pinned down here is the discovery mechanism itself, since F2 cannot be
-implemented without it.
+This requires no new local-IPC surface: the fs-watch trigger and the resulting `sync-request`/
+`sync-response` round trip both happen entirely within the already-running `notecove link` /
+`notecove sync-agent` process, over the channel it already owns.
 
 ---
 
@@ -598,8 +606,10 @@ where the prior thinking lives (`git log -p` on this file for the full pre-rewri
     of headless-daemon status. GH #33's remaining scope, if/when built, is narrower than before: only
     the service-installer half (systemd/launchd unit, headless Electron startup) — it would call
     `install-cli` as its own first step rather than reimplementing provisioning.
-- **Event streaming** (Mac → remote push via SSE subscription, sub-second latency) — out of scope;
-  replication here is periodic polling plus the on-demand `--fresh` pull above.
+- **Event streaming via SSE subscription** (`notecove link` subscribing to a local desktop app's
+  `/events` stream to trigger push) — superseded by "Component: File-Watch-Triggered Proactive
+  Push" above, which achieves the same low-latency propagation without depending on a desktop app
+  being present. Retained here only as a historical record.
 - **`notecove open` forwarding** to a headed peer over the link channel — a future plugin
   concern, out of scope here.
 
@@ -662,22 +672,25 @@ space is available (watermark-based resume, no data loss for already-ACKed data)
 ## Future Testing Requirements
 
 See `ADR/testing/README.md` for strategy patterns. Phase labels below refer to the Plan note's
-task breakdown (Phase B–D, F, I, J).
+task breakdown (Phase B–E, I, J).
 
-| Strategy            | What to Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Phase         |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| **Unit tests**      | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the _physical_ access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); local control-channel registry lookup (`kind: "link"` entries) for `--fresh`; `install-cli`'s extraction from `serve-remote-cli.ts` (behavior-preserving), absolute-path cache write/read + staleness fallback+refresh, and Node-bootstrap offer/consent flow (mocked SSH) | B, C, F, I, J |
-| **Multi-instance**  | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | C, D, I       |
-| **Sloppy-sync**     | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | D             |
-| **Race window**     | `--fresh` returns the latest peer version even when called within ~50 ms of a peer write                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | F             |
-| **CRDT inspection** | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | —             |
+| Strategy            | What to Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Phase         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **Unit tests**      | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the _physical_ access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); fs.watch-triggered immediate sync (debouncing, no-desktop-app case, backstop poll catching a missed event); `install-cli`'s extraction from `serve-remote-cli.ts` (behavior-preserving), absolute-path cache write/read + staleness fallback+refresh, and Node-bootstrap offer/consent flow (mocked SSH) | B, C, E, I, J |
+| **Multi-instance**  | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | C, D, I       |
+| **Sloppy-sync**     | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | D             |
+| **Latency**         | fs-watch-triggered propagation delivers well under the old poll interval, over both SSH and local-fs transports, with no desktop app or event-streaming dependency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | E             |
+| **CRDT inspection** | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | —             |
 
 ---
 
 ## Suggested Implementation Phases
 
-(Matches the Plan note's actual phase breakdown; Phases A, E, G from the original design are
-deferred — see "Deferred Components" — and are omitted here.)
+(Matches the Plan note's actual phase breakdown; Phases A, G from the original design are
+deferred — see "Deferred Components" — and are omitted here. Phase E was originally an
+SSE-subscription design, also deferred, then replaced 2026-10-24 with the file-watch mechanism
+below — see "Component: File-Watch-Triggered Proactive Push." Phase F, the `--fresh` CLI flag, has
+been scrapped entirely in favor of Phase E's always-on propagation; it no longer appears below.)
 
 1. **Transport abstraction, binary frame protocol, watermarks table** — `Transport` interface +
    stub implementations incl. failure-signaling contract; frame parser/serializer;
@@ -693,8 +706,9 @@ deferred — see "Deferred Components" — and are omitted here.)
    and crash containment; sync-link observability.
 4. **`notecove link --local <path>`** — `local-fs` Transport covering the full SD tree incl.
    attachments; sloppy-sync robustness test.
-5. **`--fresh` flag on read commands** — `sync-request`/`sync-response` message type; local control
-   channel (instance-registry `kind: "link"` entry) so a short-lived CLI invocation can reach the
-   running `notecove link` process; synchronous pull on `note show`/`task show --fresh`.
+5. **File-watch-triggered proactive push** — `fs.watch` on both `notecove link`'s and `notecove
+sync-agent`'s local SD activity-log directory, triggering an immediate `sync-request`/
+   `sync-response` exchange over the already-open channel on detected change; lengthened backstop
+   poll interval; latency test over SSH and local-fs transports.
 6. **Multi-target config file (`--config`)** — multi-SD, mixed-transport destination sets from one
    process; per-SD and per-destination failure isolation incl. crash containment.

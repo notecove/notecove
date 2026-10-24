@@ -10,9 +10,15 @@
  * All periodic polling (the ADR's "each side runs a background poller") and SSH
  * reconnect/backoff live in `notecove link` (Phase C6/C7), which drives both ends by
  * sending `sync-request` frames on its own schedule — sync-agent itself never decides
- * when to look for new local work. `--fresh` (Phase F) reuses the same `sync-request`
- * mechanism out of cadence rather than needing a standing real-time mode. Confirmed with
- * the user 2026-10-23; see the feature's Plan note.
+ * when to look for new local work on its own initiative via this class alone. Phase E's
+ * fs-watch-triggered proactive push (see `ADR/architecture/headless-disconnected-mode.md`,
+ * "Component: File-Watch-Triggered Proactive Push") layers on top of this bridge from the
+ * outside — on a detected local change, the caller synthesizes the same `sync-request`
+ * frame this class already handles for the periodic poller, immediately instead of
+ * waiting for the next tick. This class itself needs no changes for that: it has always
+ * reacted the same way to a `sync-request` regardless of what triggered it. (The earlier
+ * `--fresh`-flag design, Phase F, that this paragraph used to describe is deferred — see
+ * the Plan note's "Phase E/F Correction (2026-10-24)".)
  *
  * Outbound batch assembly (`handleSyncRequest`): scans `activity/` for files whose
  * current physical size exceeds what this side has *confirmed* (via `ack`) the peer

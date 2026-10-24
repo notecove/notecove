@@ -3,11 +3,19 @@
  *
  * Reads length-prefixed frames (see `@notecove/shared`'s frame-protocol) from stdin,
  * applies them to a single SD via `SyncAgentBridge`, and writes reply frames to stdout.
- * It has no internal timer: all polling/reconnect/backoff cadence belongs to the caller
- * (`notecove link`, or an operator testing manually over `ssh`). See
+ * It has no internal timer of its own: all polling/reconnect/backoff cadence belongs to
+ * the caller (`notecove link`, or an operator testing manually over `ssh`). See
  * `sync-agent-bridge.ts`'s class doc comment for outbound batch assembly's design and
  * its remaining scope gap (only `activity/` is scanned so far) and for `deletionSeq`,
  * which is not yet re-derived from applied deletion-log writes.
+ *
+ * Phase E's file-watch-triggered proactive push (`attachProactivePush`, below) is the
+ * one exception to "no internal timer": it watches this SD's own activity-log directory
+ * and, on a local change, synthesizes a `sync-request` into the bridge and writes
+ * whatever it replies with straight to stdout — on its own initiative, not in response
+ * to any inbound frame. This still isn't a timer/cadence of this command's own; it's
+ * reacting to local fs changes exactly the way it already reacts to inbound frames, just
+ * from a second source.
  */
 
 import os from 'node:os';
@@ -20,6 +28,7 @@ import { processExec } from '../sync/process-exec.js';
 import { detectKeystoreProvider } from '../sync/keystore-providers.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
 import { createSyncLinkLogger } from '../sync/sync-link-event.js';
+import { watchActivityLog, type ActivityLogWatcherHandle } from '../sync/activity-log-watcher.js';
 
 interface SyncAgentCliOptions {
   root: string;
@@ -86,7 +95,17 @@ async function runSyncAgent(options: SyncAgentCliOptions): Promise<void> {
     process.exit(1);
   }
 
-  await pumpFrames(bridge, process.stdin, process.stdout);
+  const activityWatcher = attachProactivePush(
+    bridge,
+    options.sdId,
+    path.join(options.root, 'activity'),
+    process.stdout
+  );
+  try {
+    await pumpFrames(bridge, process.stdin, process.stdout);
+  } finally {
+    activityWatcher.close();
+  }
 }
 
 /**
@@ -134,4 +153,41 @@ export function pumpFrames(
     });
     input.on('error', reject);
   });
+}
+
+/**
+ * Phase E: watches this SD's own `activity/` directory and, on a detected local change,
+ * synthesizes a `sync-request` into `bridge` and writes whatever frames it replies with
+ * straight to `output` — the same reaction `pumpFrames` already gives an inbound
+ * `sync-request` from the remote, just triggered locally instead of over the wire. This
+ * is what lets a local write become visible to the other side without waiting for its
+ * next poll tick.
+ */
+export function attachProactivePush(
+  bridge: { handleFrame(frame: Frame): Promise<Frame[]> },
+  sdId: string,
+  activityLogDir: string,
+  output: NodeJS.WritableStream,
+  options?: { debounceMs?: number }
+): ActivityLogWatcherHandle {
+  return watchActivityLog(
+    activityLogDir,
+    () => {
+      void bridge
+        .handleFrame({ header: { type: 'sync-request', sdId }, payload: new Uint8Array(0) })
+        .then((replies) => {
+          for (const reply of replies) {
+            output.write(encodeFrame(reply.header, reply.payload));
+          }
+        })
+        .catch((err: unknown) => {
+          process.stderr.write(
+            `sync-agent: error handling fs-watch-triggered sync-request for ${sdId}: ${
+              err instanceof Error ? err.message : String(err)
+            }\n`
+          );
+        });
+    },
+    options
+  );
 }

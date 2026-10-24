@@ -22,6 +22,7 @@ import { LinkWatermarkRepository } from '../../sync/link-watermark-repository';
 import { LinkSentOffsetRepository } from '../../sync/link-sent-offset-repository';
 import { SyncAgentBridge } from '../../sync/sync-agent-bridge';
 import { InMemoryTransport } from '../../sync/in-memory-transport';
+import { DEFAULT_POLL_INTERVAL_MS } from '../../sync/remote-link-session';
 import type { Transport } from '../../sync/transport';
 import type { SyncBatchHeader } from '../../sync/sync-protocol';
 import { createRemoteLinkSession, type RemoteLinkTarget } from '../link';
@@ -197,7 +198,7 @@ describe('C8: notecove link orchestration converges one local SD against two ind
       // resolution takes more hops than remote2's single-file batch), and a single
       // advanceTimersByTimeAsync call doesn't loop until every chain is fully quiescent —
       // so follow it with a few zero-width advances to drain any stragglers.
-      await jest.advanceTimersByTimeAsync(5_000);
+      await jest.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
       for (let i = 0; i < 10; i++) {
         await jest.advanceTimersByTimeAsync(0);
       }
@@ -282,8 +283,8 @@ describe('C8: notecove link orchestration converges one local SD against two ind
       // links exchange their pending data. A few extra zero-width advances drain any
       // promise-chain stragglers left over from independent per-session microtask depths
       // (see the comment in the previous test).
-      await jest.advanceTimersByTimeAsync(5_000);
-      await jest.advanceTimersByTimeAsync(5_000);
+      await jest.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
+      await jest.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
       for (let i = 0; i < 10; i++) {
         await jest.advanceTimersByTimeAsync(0);
       }
@@ -343,7 +344,7 @@ describe('C8: notecove link orchestration converges one local SD against two ind
 
       session.start();
       await jest.advanceTimersByTimeAsync(0);
-      await jest.advanceTimersByTimeAsync(5_000);
+      await jest.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
       for (let i = 0; i < 10; i++) {
         await jest.advanceTimersByTimeAsync(0);
       }
@@ -380,7 +381,7 @@ describe('C8: notecove link orchestration converges one local SD against two ind
 
       session.start();
       await jest.advanceTimersByTimeAsync(0);
-      await jest.advanceTimersByTimeAsync(5_000);
+      await jest.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
       for (let i = 0; i < 10; i++) {
         await jest.advanceTimersByTimeAsync(0);
       }

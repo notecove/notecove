@@ -1,6 +1,9 @@
+import * as fsSync from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { Readable, PassThrough } from 'node:stream';
 import { encodeFrame, tryDecodeFrame, type Frame } from '@notecove/shared';
-import { pumpFrames } from '../sync-agent';
+import { pumpFrames, attachProactivePush } from '../sync-agent';
 
 function collectFrames(output: PassThrough): Frame[] {
   const frames: Frame[] = [];
@@ -86,5 +89,95 @@ describe('pumpFrames', () => {
     input.push(null);
 
     await expect(pumping).rejects.toThrow('boom');
+  });
+});
+
+// E1 (Phase E: file-watch-triggered proactive push). `notecove sync-agent`'s
+// `pumpFrames` loop is purely reactive to inbound frames on stdin — it has no mechanism
+// to write to stdout on its own initiative. `attachProactivePush` is the new entry point
+// that lets an fs-watch event on the local SD's activity log trigger a `sync-request`
+// into the bridge immediately (same frame shape the poller on the `notecove link` side
+// already sends) and push whatever the bridge replies with straight to `output`, without
+// any inbound frame arriving first. Neither it nor its dependency, `watchActivityLog`
+// (see `../../sync/activity-log-watcher.ts`), exists yet — E2 implements both.
+describe('attachProactivePush', () => {
+  function mkTempDir(label: string): string {
+    return fsSync.mkdtempSync(path.join(os.tmpdir(), `nc-sync-agent-proactive-push-${label}-`));
+  }
+
+  function rmTempDir(dir: string): void {
+    fsSync.rmSync(dir, { recursive: true, force: true });
+  }
+
+  function sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  it('pushes the bridge-produced frames to output when the watched directory changes, with no inbound frame', async () => {
+    const dir = mkTempDir('push');
+    const output = new PassThrough();
+    const received = collectFrames(output);
+
+    const pong: Frame = { header: { type: 'pong' }, payload: new Uint8Array(0) };
+    const bridge = {
+      handleFrame: jest.fn((frame: Frame) => {
+        expect(frame.header).toEqual({ type: 'sync-request', sdId: 'sd-1' });
+        return Promise.resolve([pong]);
+      }),
+    };
+
+    const handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
+
+    fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
+    await sleep(200);
+
+    expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
+    expect(received).toEqual([pong]);
+
+    handle.close();
+    rmTempDir(dir);
+  });
+
+  it('debounces a burst of rapid local writes into a single proactive sync-request', async () => {
+    const dir = mkTempDir('debounce');
+    const output = new PassThrough();
+
+    const bridge = {
+      handleFrame: jest.fn(() =>
+        Promise.resolve([{ header: { type: 'pong' }, payload: new Uint8Array(0) }])
+      ),
+    };
+
+    const handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 100 });
+
+    const file = path.join(dir, 'activity-000001.log');
+    fsSync.writeFileSync(file, 'line one\n');
+    await sleep(20);
+    fsSync.appendFileSync(file, 'line two\n');
+    await sleep(20);
+    fsSync.appendFileSync(file, 'line three\n');
+    await sleep(300);
+
+    expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
+
+    handle.close();
+    rmTempDir(dir);
+  });
+
+  it('does not push anything once closed', async () => {
+    const dir = mkTempDir('closed');
+    const output = new PassThrough();
+
+    const bridge = { handleFrame: jest.fn(() => Promise.resolve<Frame[]>([])) };
+
+    const handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
+    handle.close();
+
+    fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
+    await sleep(200);
+
+    expect(bridge.handleFrame).not.toHaveBeenCalled();
+
+    rmTempDir(dir);
   });
 });

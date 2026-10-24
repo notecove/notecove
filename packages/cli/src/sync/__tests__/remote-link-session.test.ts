@@ -2,6 +2,7 @@ import { InMemoryTransport } from '../in-memory-transport';
 import {
   RemoteLinkSession,
   DEFAULT_BACKOFF_SCHEDULE_MS,
+  DEFAULT_POLL_INTERVAL_MS,
   type RemoteLinkState,
 } from '../remote-link-session';
 import type { Transport, TransportMessage } from '../transport';
@@ -398,5 +399,107 @@ describe('RemoteLinkSession', () => {
     await jest.advanceTimersByTimeAsync(0);
 
     expect(session.getState()).toBe<RemoteLinkState>('stopped');
+  });
+
+  // E1 (Phase E: file-watch-triggered proactive push). `triggerPoll` lets an fs-watch
+  // event on the local SD do immediately what a poll tick already does, instead of
+  // waiting for the (now-lengthened, backstop-only) `pollIntervalMs`. `triggerPoll`
+  // does not exist on `RemoteLinkSession` yet — E2 implements it.
+  describe('triggerPoll', () => {
+    it('immediately sends a sync-request for the given sdId without waiting for pollIntervalMs', async () => {
+      const { a: local, b: remote } = InMemoryTransport.createPair();
+      const requests: TransportMessage[] = [];
+      remote.onMessage((m) => {
+        if ((m.header as { type: string }).type === 'sync-request') requests.push(m);
+      });
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1', 'sd-2'],
+        pollIntervalMs: 60_000,
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      session.triggerPoll('sd-1');
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(requests.map((m) => m.header)).toEqual([{ type: 'sync-request', sdId: 'sd-1' }]);
+
+      await session.stop();
+    });
+
+    it('invokes onPoll for the triggered sdId, same as a regular poll tick', async () => {
+      const { a: local } = InMemoryTransport.createPair();
+      const polled: string[] = [];
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+        pollIntervalMs: 60_000,
+        onPoll: (sdId) => polled.push(sdId),
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      session.triggerPoll('sd-1');
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(polled).toEqual(['sd-1']);
+      await session.stop();
+    });
+
+    it('is a no-op when not yet connected, rather than throwing', async () => {
+      const session = new RemoteLinkSession({
+        connect: () => new Promise(() => {}),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(session.getState()).toBe<RemoteLinkState>('connecting');
+      expect(() => session.triggerPoll('sd-1')).not.toThrow();
+
+      await session.stop();
+    });
+  });
+
+  // E1: the periodic poll becomes a pure backstop against a missed fs-watch event once
+  // Phase E lands, so its default interval is lengthened (it was 5s, tuned for being the
+  // *only* sync trigger). `DEFAULT_POLL_INTERVAL_MS` is not exported yet — E2 exports it
+  // and raises its value.
+  describe('backstop poll interval (Phase E)', () => {
+    it('defaults to a lengthened interval now that fs-watch triggers immediate syncs', () => {
+      expect(DEFAULT_POLL_INTERVAL_MS).toBeGreaterThanOrEqual(30_000);
+    });
+
+    it('still eventually sends a sync-request via the backstop poll if triggerPoll is never called', async () => {
+      const { a: local, b: remote } = InMemoryTransport.createPair();
+      const requests: TransportMessage[] = [];
+      remote.onMessage((m) => {
+        if ((m.header as { type: string }).type === 'sync-request') requests.push(m);
+      });
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+        // This bare pair never echoes anything back, so nothing ever resets the
+        // dead-man timer (unlike a real connection, where the remote's own replies do)
+        // — give it enough headroom that it doesn't fire before the backstop poll this
+        // test is actually exercising.
+        heartbeatTimeoutMs: DEFAULT_POLL_INTERVAL_MS + 10_000,
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      await jest.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
+      expect(requests).toHaveLength(1);
+
+      await session.stop();
+    });
   });
 });

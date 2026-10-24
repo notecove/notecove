@@ -19,6 +19,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { NodeFileSystemAdapter } from '../../sync/node-fs-adapter';
 import { setupLocalLinkTarget, createLocalLinkSession, type LocalLinkTarget } from '../link';
+import { DEFAULT_POLL_INTERVAL_MS } from '../../sync/remote-link-session';
 
 const SD_ID = 'shared-sd';
 const textEncoder = new TextEncoder();
@@ -60,6 +61,29 @@ async function flushUntil(condition: () => boolean, maxIterations = 200): Promis
   for (let i = 0; i < maxIterations; i++) {
     await jest.advanceTimersByTimeAsync(0);
     if (condition()) return;
+  }
+}
+
+/**
+ * Advancing fake timers by `totalMs` in one jump fires every timer due within that
+ * whole window (heartbeat ticks, the poll tick, …) back-to-back without pausing between
+ * them — but `LocalFsTransport.send()`'s `checkAlive` is a REAL `fsPromises.access()`
+ * call, dispatched to libuv's threadpool rather than resolved as a plain microtask. A
+ * single big `advanceTimersByTimeAsync` call doesn't reliably give the real event loop
+ * enough turns to let an EARLIER tick's pending real I/O (e.g. a heartbeat pong that
+ * would reset the dead-man timer) complete before the clock reaches a LATER tick (e.g.
+ * the dead-man timeout itself) — so advance in small steps, with real flush iterations
+ * between each, instead of one jump spanning multiple timer periods.
+ */
+async function advanceAndSettle(totalMs: number, stepMs = 500): Promise<void> {
+  let remaining = totalMs;
+  while (remaining > 0) {
+    const step = Math.min(stepMs, remaining);
+    await jest.advanceTimersByTimeAsync(step);
+    remaining -= step;
+    for (let i = 0; i < 10; i++) {
+      await jest.advanceTimersByTimeAsync(0);
+    }
   }
 }
 
@@ -161,7 +185,7 @@ describe('D5: notecove link --local orchestration', () => {
       }
       expect(session.getState()).toBe('connected');
 
-      await jest.advanceTimersByTimeAsync(5_000);
+      await advanceAndSettle(DEFAULT_POLL_INTERVAL_MS);
       // A full sync-batch/ack round trip chains several more real-fs-I/O hops (send's
       // checkAlive, the batch write itself, the ack's checkAlive) than the handshake
       // above, so wait on the actual outcome rather than guessing an iteration count.
@@ -255,11 +279,8 @@ describe('D5: notecove link --local orchestration', () => {
       // The path comes back before the next reconnect attempt fires.
       fsSync.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
 
-      await jest.advanceTimersByTimeAsync(60_000); // top of the backoff schedule
-      for (let i = 0; i < 10; i++) {
-        await jest.advanceTimersByTimeAsync(0);
-      }
-      await jest.advanceTimersByTimeAsync(5_000); // a poll tick once reconnected
+      await advanceAndSettle(60_000); // top of the backoff schedule
+      await advanceAndSettle(DEFAULT_POLL_INTERVAL_MS); // a poll tick once reconnected
       await flushUntil(() =>
         fileFullyArrived(path.join(rootA, pathOnA), path.join(rootB, pathOnA))
       );

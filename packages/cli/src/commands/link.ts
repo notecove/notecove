@@ -29,6 +29,12 @@
  * (with a "run notecove install-cli first" message) if it has no usable notecove/Node.js,
  * unless `--remote-notecove-command` was given explicitly to bypass the check. A host
  * that fails this check is skipped (not started) rather than aborting every other remote.
+ *
+ * Phase E (file-watch-triggered proactive push): `runLink` also watches our own local
+ * SD's activity log directly (`watchActivityLog`) and calls `triggerPoll(sdId)` on every
+ * session the moment it sees a change, instead of waiting for that session's own
+ * (now backstop-only) poll tick. One watcher is shared across all sessions since they
+ * all serve the same local `sdId`.
  */
 
 import os from 'node:os';
@@ -56,6 +62,7 @@ import { getOrCreateInstanceId } from '../sync/sync-agent-identity.js';
 import { SyncAgentBridge } from '../sync/sync-agent-bridge.js';
 import { LocalFsTransport, openLocalFsSdPair } from '../sync/local-fs-transport.js';
 import type { Transport } from '../sync/transport.js';
+import { watchActivityLog } from '../sync/activity-log-watcher.js';
 import { parseSSHOpts } from './serve.js';
 
 interface LinkCliOptions {
@@ -339,9 +346,14 @@ export function createLocalLinkSession(
     // Mirrors `pumpFrames`'s reactive-stdio role for a real remote `sync-agent`
     // process: this local path has no separate process of its own, so this is its
     // in-process equivalent — react to inbound frames, never initiate. Side A's own
-    // `RemoteLinkSession` already sends a real wire-level `sync-request` to this side on
-    // every poll tick (see its `pollTimer`), which is what pulls bridgeB's own new data
-    // back to A — no separate push trigger is needed here.
+    // `RemoteLinkSession` sends a real wire-level `sync-request` to this side on every
+    // poll tick (see its `pollTimer`), which is what pulls bridgeB's own new data back to
+    // A. Since Phase E's fs-watch-triggered `triggerPoll` (wired in `runLink`) made that
+    // poll a backstop rather than the primary trigger, this path now has backstop-only
+    // latency for data written directly into `target.localPath` by anything other than
+    // this same `notecove link` process round-tripping through A — a known gap (bridgeB
+    // has no fs-watch of its own here, unlike a real `notecove sync-agent`'s
+    // `attachProactivePush`) rather than something this comment should paper over.
     transportB.onMessage((message) => {
       void deps.bridgeB
         .handleFrame(message)
@@ -618,8 +630,17 @@ async function runLink(options: LinkCliOptions): Promise<void> {
 
   for (const session of sessions) session.start();
 
+  // Phase E: an fs-watch event on our own local SD immediately triggers every target's
+  // poll instead of waiting for its (now backstop-only) pollIntervalMs — one shared
+  // watcher on `options.root`, fanned out to every session, since they all serve the
+  // same local sdId.
+  const activityWatcher = watchActivityLog(path.join(options.root, 'activity'), () => {
+    for (const session of sessions) session.triggerPoll(options.sdId);
+  });
+
   await new Promise<void>((resolve) => {
     const shutdown = (): void => {
+      activityWatcher.close();
       void Promise.all(sessions.map((session) => session.stop())).then(() => resolve());
     };
     process.once('SIGINT', shutdown);
