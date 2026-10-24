@@ -31,17 +31,24 @@
  * rescanning, so an overlapping request (e.g. right after a reconnect) can't race a
  * fresh scan against bytes already in flight.
  *
- * Deliberately still out of scope for this increment: CRDT/deletion/attachment files
- * (only `activity/` is scanned for outbound assembly so far — the inbound/apply side
- * already handles any file path generically, so widening this later is additive) and
- * `deletionSeq` bookkeeping. Deletion log entries (`itemtype|itemid|timestamp|vectorclock`
+ * Attachment files: a `media-note`/`media-task` activity log entry carries only a
+ * pointer (itemId + attachmentId) to its content/metadata files, which live outside
+ * `activity/` under `notes|tasks/{sharded}/{itemId}/attachments/` (see
+ * `ADR/storage/format-design.md`). `assembleOutboundBatch` resolves those pointers and
+ * offers the referenced files too, using the same offset-tracking as activity log files.
+ *
+ * Deliberately still out of scope for this increment: CRDT/deletion files (only
+ * `activity/` and resolved attachment files are scanned for outbound assembly so far —
+ * the inbound/apply side already handles any file path generically, so widening this
+ * later is additive) and `deletionSeq` bookkeeping. Deletion log entries
+ * (`itemtype|itemid|timestamp|vectorclock`
  * — see `deletion-logger.ts`) carry no sequence field the way activity log entries do
  * (`ParsedActivityLine.sequence`), so there is no content-derived number to re-derive
  * here; `deletionSeq` is passed through unchanged.
  */
 
 import type { Frame, FileSystemAdapter } from '@notecove/shared';
-import { parseActivityFilename } from '@notecove/shared';
+import { parseActivityFilename, getShardedPath } from '@notecove/shared';
 import type { LinkWatermarkRepository } from './link-watermark-repository';
 import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
 import { listActivityLogFiles, readActivityLogEntries, readPhysicalFile } from './sd-direct-access';
@@ -307,17 +314,52 @@ export class SyncAgentBridge {
     const chunks: Uint8Array[] = [];
     const newOffsets = new Map<string, number>();
 
-    for (const file of files) {
-      const relativePath = entry.physicalFs.joinPath('activity', file.filename);
+    const offerFile = async (relativePath: string, fullPath: string): Promise<void> => {
       const alreadySent = sentOffsets.get(relativePath) ?? 0;
-      const stat = await entry.physicalFs.stat(file.path);
-      if (stat.size <= alreadySent) continue;
+      const stat = await entry.physicalFs.stat(fullPath);
+      if (stat.size <= alreadySent) return;
 
-      const data = await readPhysicalFile(entry.physicalFs, file.path);
+      const data = await readPhysicalFile(entry.physicalFs, fullPath);
       const chunk = data.slice(alreadySent);
       fileRefs.push({ path: relativePath, offset: alreadySent, len: chunk.length });
       chunks.push(chunk);
       newOffsets.set(relativePath, stat.size);
+    };
+
+    // An activity log entry for a media-note/media-task carries only a pointer
+    // (itemId + attachmentId) to the attachment's content/metadata files, which live
+    // outside activity/ under notes|tasks/{sharded}/{itemId}/attachments/ (see
+    // ADR/storage/format-design.md). Resolve and offer those files' bytes here too,
+    // reusing the same sentOffsets-based offset tracking as activity log files.
+    const offeredAttachments = new Set<string>();
+
+    for (const file of files) {
+      const relativePath = entry.physicalFs.joinPath('activity', file.filename);
+      await offerFile(relativePath, file.path);
+
+      const entries = await readActivityLogEntries(entry.logicalFs, file.path);
+      for (const parsed of entries) {
+        if (parsed.itemType !== 'media-note' && parsed.itemType !== 'media-task') continue;
+        if (!parsed.itemId || !parsed.attachmentId) continue;
+
+        const baseDir = parsed.itemType === 'media-note' ? 'notes' : 'tasks';
+        const shardedDir = getShardedPath(baseDir, parsed.itemId);
+        const attachmentKey = `${shardedDir}${parsed.attachmentId}`;
+        if (offeredAttachments.has(attachmentKey)) continue;
+        offeredAttachments.add(attachmentKey);
+
+        const attachmentsDir = entry.physicalFs.joinPath(shardedDir, 'attachments');
+        const fullAttachmentsDir = entry.physicalFs.joinPath(entry.root, attachmentsDir);
+        const names = (await entry.physicalFs.listFiles(fullAttachmentsDir))
+          .filter((name) => name.startsWith(`${parsed.attachmentId}.`))
+          .sort();
+
+        for (const name of names) {
+          const attachmentRelativePath = entry.physicalFs.joinPath(attachmentsDir, name);
+          const attachmentFullPath = entry.physicalFs.joinPath(entry.root, attachmentRelativePath);
+          await offerFile(attachmentRelativePath, attachmentFullPath);
+        }
+      }
     }
 
     if (fileRefs.length === 0) return null;

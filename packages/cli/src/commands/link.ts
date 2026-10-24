@@ -10,6 +10,11 @@
  * disconnect. Every inbound frame is handed to that remote's own `SyncAgentBridge`, and
  * whatever reply frames it produces are pushed back out via that remote's `session.send()`
  * — this file owns none of that protocol logic itself, only the plumbing between them.
+ * On every poll tick, a synthetic `sync-request` is ALSO fed into that same bridge
+ * directly (`RemoteLinkSession`'s `onPoll`), so our own new data gets offered to the
+ * remote too — the remote's `sync-agent` is purely reactive and never sends a
+ * `sync-request` back on its own, so without this, local's new data would never be
+ * pushed to any remote.
  *
  * Multi-remote: `--ssh` is repeatable. Each occurrence gets its own `SyncAgentBridge`
  * (via `setup.createBridge()`) and its own `RemoteLinkSession` + SSH transport, so one
@@ -37,6 +42,7 @@ import { detectKeystoreProvider } from '../sync/keystore-providers.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
 import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-session.js';
 import { connectSshFrameTransport } from '../sync/ssh-frame-transport.js';
+import { asSyncFrameHeader } from '../sync/sync-protocol.js';
 import { ensureRemoteCliReady } from '../lib/remote-cli-provision.js';
 import { parseSSHOpts } from './serve.js';
 
@@ -125,6 +131,24 @@ export function createRemoteLinkSession(
     onStateChange?: (host: string, state: RemoteLinkState) => void;
   }
 ): RemoteLinkSession {
+  // Shared by onMessage (frames that actually arrived from the remote) and onPoll (a
+  // synthetic sync-request fed into our OWN bridge so it offers our own new data — see
+  // RemoteLinkSession's doc comment on `onPoll`): whatever frames the bridge produces in
+  // response go back out to the remote the same way either way.
+  const forwardReplies = (replies: Frame[]): void => {
+    for (const reply of replies) {
+      // SyncAgentBridge.handleHandshake replies to ANY inbound handshake
+      // unconditionally. The initial handshake is already sent directly at connect
+      // time (localHandshake, below), so a handshake-type reply here is always a reply
+      // TO that announcement — the bridge still needs to process it (to learn the
+      // peer's instanceId/watermarks), but forwarding what it replies with would feed
+      // straight back into the remote's own always-replies handshake handling and
+      // ping-pong forever.
+      if (asSyncFrameHeader(reply.header).type === 'handshake') continue;
+      void session.send(reply).catch(() => undefined);
+    }
+  };
+
   const session = new RemoteLinkSession({
     connect: deps.connect,
     localHandshake: {
@@ -140,14 +164,20 @@ export function createRemoteLinkSession(
     onMessage: (message) => {
       void deps.bridge
         .handleFrame(message)
-        .then((replies) => {
-          for (const reply of replies) {
-            void session.send(reply).catch(() => undefined);
-          }
-        })
+        .then(forwardReplies)
         .catch((err: unknown) => {
           process.stderr.write(
             `link[${target.sshHost}]: error handling frame: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+        });
+    },
+    onPoll: (sdId) => {
+      void deps.bridge
+        .handleFrame({ header: { type: 'sync-request', sdId }, payload: new Uint8Array(0) })
+        .then(forwardReplies)
+        .catch((err: unknown) => {
+          process.stderr.write(
+            `link[${target.sshHost}]: error assembling outbound batch: ${err instanceof Error ? err.message : String(err)}\n`
           );
         });
     },

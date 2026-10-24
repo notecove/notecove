@@ -21,8 +21,11 @@
  * `sync-batch`) is deliberately out of scope here — that logic lives in
  * `SyncAgentBridge.handleSyncRequest`/`assembleOutboundBatch`. This class only drives
  * the cadence (connect, handshake, poll, heartbeat, reconnect) and the raw frame
- * pipe; `notecove link` is expected to feed each inbound frame to a bridge and push
- * whatever frames the bridge produces back out via this session's `send()`.
+ * pipe; `notecove link` is expected to feed each inbound frame to a bridge (`onMessage`)
+ * and also feed a synthetic `sync-request` into its OWN local bridge on every poll tick
+ * (`onPoll`) — the remote's `sync-agent` never sends one back on its own, so `onPoll` is
+ * the only thing that ever asks our side to offer our own new data — pushing whatever
+ * frames either produces back out via this session's `send()`.
  */
 
 import type { Transport, TransportMessage } from './transport';
@@ -43,6 +46,17 @@ export interface RemoteLinkSessionOptions {
   sdIds: string[];
   /** Forwards every received frame that isn't purely heartbeat/housekeeping. */
   onMessage?: (message: TransportMessage) => void;
+  /**
+   * Fired for each configured SD on every poll tick, alongside (not instead of) sending
+   * our own `sync-request` to the remote. The remote's own `sync-agent` is deliberately
+   * reactive with no timer of its own (see `SyncAgentBridge`'s doc comment) — it never
+   * sends a `sync-request` back to us, so nothing would ever ask our side's bridge to
+   * assemble and offer OUR new data unless this side does it too. The caller is expected
+   * to feed a synthetic `sync-request` for `sdId` into its own local bridge here and push
+   * whatever batch it produces back out via this session's `send()` — the same way
+   * `onMessage` is expected to do for frames that actually arrived from the remote.
+   */
+  onPoll?: (sdId: string) => void;
   onStateChange?: (state: RemoteLinkState) => void;
   pollIntervalMs?: number;
   heartbeatIntervalMs?: number;
@@ -180,6 +194,7 @@ export class RemoteLinkSession {
           .catch(() => {
             this.handleDisconnect();
           });
+        this.opts.onPoll?.(sdId);
       }
     }, this.opts.pollIntervalMs);
   }

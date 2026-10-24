@@ -171,6 +171,62 @@ describe('createRemoteLinkSession', () => {
     }
   });
 
+  it('does not ping-pong forever when the remote replies to our handshake with its own handshake (regression)', async () => {
+    // A real SyncAgentBridge's handleHandshake replies to ANY inbound handshake
+    // unconditionally — this fakeBridge mirrors that one behavior to exercise the
+    // same loop a real remote would trigger, without pulling in the full bridge.
+    jest.useFakeTimers();
+    try {
+      const pair = InMemoryTransport.createPair();
+      let handshakesReceivedByRemote = 0;
+      pair.b.onMessage((frame) => {
+        if ((frame.header as { type: string }).type !== 'handshake') return;
+        handshakesReceivedByRemote++;
+        void pair.b.send({
+          header: { type: 'handshake', instanceId: 'remote', sdIds: ['sd-a'], watermarks: {} },
+          payload: new Uint8Array(0),
+        });
+      });
+
+      const session = createRemoteLinkSession(
+        { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge((frame) =>
+            Promise.resolve(
+              (frame.header as { type: string }).type === 'handshake'
+                ? [
+                    {
+                      header: {
+                        type: 'handshake',
+                        instanceId: 'local-instance',
+                        sdIds: ['sd-local'],
+                        watermarks: {},
+                      },
+                      payload: new Uint8Array(0),
+                    },
+                  ]
+                : []
+            )
+          ),
+          connect: () => Promise.resolve(pair.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-local',
+        }
+      );
+
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      // Exactly one handshake from the initial connect — never a second one from a
+      // reply-to-a-reply loop.
+      expect(handshakesReceivedByRemote).toBe(1);
+
+      await session.stop();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('a rejecting bridge.handleFrame is caught and contained, never an unhandled rejection (B5 contract)', async () => {
     const rejections: unknown[] = [];
     const onUnhandledRejection = (reason: unknown): void => {

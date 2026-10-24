@@ -122,6 +122,17 @@ function handshakeFrom(
 
 const textEncoder = new TextEncoder();
 
+function concatBytes(...parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((sum, p) => sum + p.length, 0);
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
 describe('SyncAgentBridge', () => {
   describe('ping/pong', () => {
     it('replies to ping with pong', async () => {
@@ -537,6 +548,65 @@ describe('SyncAgentBridge', () => {
           },
           payload: textEncoder.encode('note|note-1|2\n'),
         },
+        { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
+      ]);
+    });
+
+    it('resolves a media-note activity entry to its attachment files and includes them in the sync-batch', async () => {
+      const { physicalFs, bridge } = setup();
+      const logPath = 'activity/profile1_instance1_1700000000000.log';
+      const logBytes = textEncoder.encode('media-note|note-1|attach123\n');
+      await physicalFs.writeFile(logPath, logBytes);
+
+      const metaPath = 'notes/n/o/note-1/attachments/attach123.meta.json';
+      const metaBytes = textEncoder.encode('{"filename":"photo.png"}');
+      await physicalFs.writeFile(metaPath, metaBytes);
+
+      const imagePath = 'notes/n/o/note-1/attachments/attach123.png';
+      const imageBytes = textEncoder.encode('fake-png-bytes');
+      await physicalFs.writeFile(imagePath, imageBytes);
+
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(result).toEqual([
+        {
+          header: {
+            type: 'sync-batch',
+            sdId: 'sd-a',
+            files: [
+              { path: logPath, offset: 0, len: logBytes.length },
+              { path: metaPath, offset: 0, len: metaBytes.length },
+              { path: imagePath, offset: 0, len: imageBytes.length },
+            ],
+          },
+          payload: concatBytes(logBytes, metaBytes, imageBytes),
+        },
+        { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
+      ]);
+    });
+
+    it('does not re-offer an attachment file already sent and acked', async () => {
+      const { physicalFs, bridge } = setup();
+      const logPath = 'activity/profile1_instance1_1700000000000.log';
+      await physicalFs.writeFile(logPath, textEncoder.encode('media-note|note-1|attach123\n'));
+      const metaPath = 'notes/n/o/note-1/attachments/attach123.meta.json';
+      await physicalFs.writeFile(metaPath, textEncoder.encode('{"filename":"photo.png"}'));
+      const imagePath = 'notes/n/o/note-1/attachments/attach123.png';
+      await physicalFs.writeFile(imagePath, textEncoder.encode('fake-png-bytes'));
+
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+      await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+      await bridge.handleFrame({
+        header: { type: 'ack', sdId: 'sd-a', watermark: { activitySeq: 0, deletionSeq: 0 } },
+        payload: new Uint8Array(0),
+      });
+
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(result).toEqual([
         { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
       ]);
     });
