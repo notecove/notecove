@@ -20,6 +20,7 @@ import { LinkWatermarkRepository } from './link-watermark-repository';
 import { LinkSentOffsetRepository } from './link-sent-offset-repository';
 import { getOrCreateInstanceId } from './sync-agent-identity';
 import { SyncAgentBridge } from './sync-agent-bridge';
+import type { SyncLinkEvent } from './sync-link-event';
 
 export interface SyncAgentSetupOptions {
   root: string;
@@ -30,6 +31,8 @@ export interface SyncAgentSetupOptions {
   keystore?: KeystoreProvider | null;
   /** Raw disk adapter. Defaults to a real `NodeFileSystemAdapter`; injectable for tests. */
   disk: FileSystemAdapter;
+  /** Forwarded to every bridge `createBridge()` produces — see `SyncAgentBridgeOptions.onEvent`. */
+  onEvent?: (event: SyncLinkEvent) => void;
 }
 
 export interface SyncAgentSetupResult {
@@ -42,8 +45,12 @@ export interface SyncAgentSetupResult {
    * `notecove link --ssh host1 --ssh host2 ...` needs one bridge per remote — a shared
    * bridge's single `peerInstanceId` field would have each remote's handshake stomp on
    * the others'.
+   *
+   * `onEvent`, if given, overrides `SyncAgentSetupOptions.onEvent` for this bridge only
+   * — `notecove link` uses this to tag each remote's events with its own host before
+   * logging, which a single setup-wide callback couldn't do.
    */
-  createBridge: () => SyncAgentBridge;
+  createBridge: (onEvent?: (event: SyncLinkEvent) => void) => SyncAgentBridge;
 }
 
 export async function setupSyncAgent(
@@ -52,10 +59,10 @@ export async function setupSyncAgent(
   const { disk } = options;
 
   const encrypted = await isEncryptedSd(disk, options.root);
-  const secret = encrypted
+  const resolved = encrypted
     ? await resolveSdSecret(options.sdId, options.secretOptions, options.io, options.keystore)
     : null;
-  const opened = await openSd(disk, options.root, secret);
+  const opened = await openSd(disk, options.root, resolved?.secret ?? null);
 
   fs.mkdirSync(path.dirname(options.dbPath), { recursive: true });
   const db = new Database(options.dbPath);
@@ -66,8 +73,14 @@ export async function setupSyncAgent(
   const sds = new Map([
     [options.sdId, { root: options.root, physicalFs: disk, logicalFs: opened.fs }],
   ]);
-  const createBridge = (): SyncAgentBridge =>
-    new SyncAgentBridge({ instanceId, sds, watermarks, sentOffsets });
+  const createBridge = (onEvent?: (event: SyncLinkEvent) => void): SyncAgentBridge =>
+    new SyncAgentBridge({
+      instanceId,
+      sds,
+      watermarks,
+      sentOffsets,
+      onEvent: onEvent ?? options.onEvent,
+    });
   const bridge = createBridge();
 
   return { bridge, instanceId, db, createBridge };

@@ -52,6 +52,7 @@ import { parseActivityFilename, getShardedPath } from '@notecove/shared';
 import type { LinkWatermarkRepository } from './link-watermark-repository';
 import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
 import { listActivityLogFiles, readActivityLogEntries, readPhysicalFile } from './sd-direct-access';
+import type { SyncLinkEvent } from './sync-link-event';
 import {
   asSyncFrameHeader,
   type AckHeader,
@@ -99,6 +100,8 @@ export interface SyncAgentBridgeOptions {
   sds: Map<string, SyncAgentSdEntry>;
   watermarks: LinkWatermarkRepository;
   sentOffsets: LinkSentOffsetRepository;
+  /** Structured-logging hook for C9 observability — see `sync-link-event.ts`. */
+  onEvent?: (event: SyncLinkEvent) => void;
 }
 
 function parentDir(path: string): string {
@@ -157,6 +160,12 @@ export class SyncAgentBridge {
 
   private handleHandshake(header: HandshakeHeader): Frame[] {
     this.peerInstanceId = header.instanceId;
+    this.opts.onEvent?.({
+      type: 'handshake',
+      direction: 'received',
+      sdIds: header.sdIds,
+      peerInstanceId: header.instanceId,
+    });
 
     const watermarks: Record<string, SdWatermark> = {};
     for (const sdId of header.sdIds) {
@@ -173,6 +182,7 @@ export class SyncAgentBridge {
       sdIds: [...this.opts.sds.keys()],
       watermarks,
     };
+    this.opts.onEvent?.({ type: 'handshake', direction: 'sent', sdIds: reply.sdIds });
     return [{ header: reply, payload: new Uint8Array(0) }];
   }
 
@@ -194,6 +204,13 @@ export class SyncAgentBridge {
         `sync-batch payload length ${payload.length} does not match declared files total ${declaredTotal}`
       );
     }
+    this.opts.onEvent?.({
+      type: 'sync-batch',
+      direction: 'received',
+      sdId: header.sdId,
+      fileCount: header.files.length,
+      totalBytes: declaredTotal,
+    });
 
     const existing = this.opts.watermarks.getWatermark(peerInstanceId, header.sdId);
     let activitySeq = existing?.activitySeq ?? 0;
@@ -224,6 +241,13 @@ export class SyncAgentBridge {
       sdId: header.sdId,
       watermark: { activitySeq, deletionSeq },
     };
+    this.opts.onEvent?.({
+      type: 'ack',
+      direction: 'sent',
+      sdId: header.sdId,
+      activitySeq,
+      deletionSeq,
+    });
     return [{ header: ack, payload: new Uint8Array(0) }];
   }
 
@@ -260,6 +284,13 @@ export class SyncAgentBridge {
 
   private handleAck(header: AckHeader): Frame[] {
     this.requirePeer();
+    this.opts.onEvent?.({
+      type: 'ack',
+      direction: 'received',
+      sdId: header.sdId,
+      activitySeq: header.watermark.activitySeq,
+      deletionSeq: header.watermark.deletionSeq,
+    });
     this.lastAcks.set(header.sdId, header.watermark);
 
     const pending = this.pendingOffers.get(header.sdId);
@@ -287,6 +318,7 @@ export class SyncAgentBridge {
 
     const pending = this.pendingOffers.get(header.sdId);
     if (pending) {
+      this.emitSyncBatchSent(header.sdId, pending.frame);
       return [pending.frame, response];
     }
 
@@ -298,7 +330,19 @@ export class SyncAgentBridge {
       frame: batch.frame,
       newOffsets: batch.newOffsets,
     });
+    this.emitSyncBatchSent(header.sdId, batch.frame);
     return [batch.frame, response];
+  }
+
+  private emitSyncBatchSent(sdId: string, frame: Frame): void {
+    const header = frame.header as SyncBatchHeader;
+    this.opts.onEvent?.({
+      type: 'sync-batch',
+      direction: 'sent',
+      sdId,
+      fileCount: header.files.length,
+      totalBytes: frame.payload.length,
+    });
   }
 
   private async assembleOutboundBatch(

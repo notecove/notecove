@@ -69,6 +69,16 @@ export interface KeystoreProvider {
 
 type ForcedKind = 'passphrase' | 'recoveryKey' | undefined;
 
+/** Which of `resolveSdSecret`'s three resolution steps produced the secret. Used by the
+ *  `notecove link --status` surface to report *where* a secret came from without ever
+ *  reporting the secret itself. */
+export type SdSecretSource = 'keystore' | 'stdin-or-env' | 'prompt';
+
+export interface ResolvedSdSecret {
+  secret: UnlockSecret;
+  source: SdSecretSource;
+}
+
 /**
  * Classify a resolved secret value as a passphrase or recovery key. `forced` (set when
  * the caller passed --passphrase-stdin/--recovery-key-stdin) always wins; otherwise the
@@ -97,7 +107,7 @@ export async function resolveSdSecret(
   options: SdSecretOptions,
   io: SdKeyResolutionIo,
   keystore?: KeystoreProvider | null
-): Promise<UnlockSecret | null> {
+): Promise<ResolvedSdSecret | null> {
   if (options.passphraseStdin && options.recoveryKeyStdin) {
     throw new SdSecretResolutionError(
       '--passphrase-stdin and --recovery-key-stdin are mutually exclusive'
@@ -115,7 +125,7 @@ export async function resolveSdSecret(
     if (keystoreRunning) {
       const stored = await keystore.get(sdId);
       if (stored !== null) {
-        return classify(stored, forced);
+        return { secret: classify(stored, forced), source: 'keystore' };
       }
     }
   }
@@ -134,19 +144,19 @@ export async function resolveSdSecret(
       throw new SdSecretResolutionError('No secret received on stdin');
     }
     await offerToStore(raw);
-    return classify(raw, forced);
+    return { secret: classify(raw, forced), source: 'stdin-or-env' };
   }
 
   const envValue = io.env[SD_PASSPHRASE_ENV];
   if (envValue) {
-    return classify(envValue, forced);
+    return { secret: classify(envValue, forced), source: 'stdin-or-env' };
   }
 
   if (io.isTTY) {
     const raw = (await io.promptHidden('SD passphrase or recovery key: ')).trim();
     if (!raw) return null;
     await offerToStore(raw);
-    return classify(raw, forced);
+    return { secret: classify(raw, forced), source: 'prompt' };
   }
 
   return null;

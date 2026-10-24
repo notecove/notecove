@@ -2,6 +2,7 @@ import type { FileStats, FileSystemAdapter } from '@notecove/shared';
 import Database from 'better-sqlite3';
 import { LinkWatermarkRepository } from '../link-watermark-repository';
 import { LinkSentOffsetRepository } from '../link-sent-offset-repository';
+import type { SyncLinkEvent } from '../sync-link-event';
 import {
   SyncAgentBridge,
   ProtocolError,
@@ -608,6 +609,104 @@ describe('SyncAgentBridge', () => {
 
       expect(result).toEqual([
         { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
+      ]);
+    });
+  });
+
+  describe('onEvent observability (C9)', () => {
+    function setup(): {
+      physicalFs: MemoryFs;
+      bridge: SyncAgentBridge;
+      events: SyncLinkEvent[];
+    } {
+      const physicalFs = new MemoryFs();
+      const logicalFs = physicalFs;
+      const sds = new Map([['sd-a', { root: '', physicalFs, logicalFs }]]);
+      const events: SyncLinkEvent[] = [];
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds,
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+        onEvent: (event) => events.push(event),
+      });
+      return { physicalFs, bridge, events };
+    }
+
+    it('emits a received-then-sent handshake pair, never the secret material (there is none to leak)', async () => {
+      const { bridge, events } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      expect(events).toEqual([
+        { type: 'handshake', direction: 'received', sdIds: ['sd-a'], peerInstanceId: 'peer-1' },
+        { type: 'handshake', direction: 'sent', sdIds: ['sd-a'] },
+      ]);
+    });
+
+    it('emits a received sync-batch event with file/byte counts, then a sent ack event', async () => {
+      const { bridge, events } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      events.length = 0;
+
+      const data = textEncoder.encode('hello crdt log');
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [{ path: 'notes/n1.crdtlog', offset: 0, len: data.length }],
+      };
+      await bridge.handleFrame({ header, payload: data });
+
+      expect(events).toEqual([
+        { type: 'sync-batch', direction: 'received', sdId: 'sd-a', fileCount: 1, totalBytes: 14 },
+        { type: 'ack', direction: 'sent', sdId: 'sd-a', activitySeq: 0, deletionSeq: 0 },
+      ]);
+    });
+
+    it('emits a received ack event', async () => {
+      const { bridge, events } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      events.length = 0;
+
+      await bridge.handleFrame({
+        header: { type: 'ack', sdId: 'sd-a', watermark: { activitySeq: 3, deletionSeq: 1 } },
+        payload: new Uint8Array(0),
+      });
+
+      expect(events).toEqual([
+        { type: 'ack', direction: 'received', sdId: 'sd-a', activitySeq: 3, deletionSeq: 1 },
+      ]);
+    });
+
+    it('emits a sent sync-batch event when a sync-request produces a fresh outbound batch', async () => {
+      const { physicalFs, bridge, events } = setup();
+      const path = 'activity/profile1_instance1_1700000000000.log';
+      await physicalFs.writeFile(path, textEncoder.encode('note|note-1|1\n'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      events.length = 0;
+
+      await bridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+
+      expect(events).toEqual([
+        { type: 'sync-batch', direction: 'sent', sdId: 'sd-a', fileCount: 1, totalBytes: 14 },
+      ]);
+    });
+
+    it('emits a sent sync-batch event again on a resend of the same pending offer', async () => {
+      const { physicalFs, bridge, events } = setup();
+      const path = 'activity/profile1_instance1_1700000000000.log';
+      await physicalFs.writeFile(path, textEncoder.encode('note|note-1|1\n'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: SyncRequestHeader = { type: 'sync-request', sdId: 'sd-a' };
+      await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+      events.length = 0;
+
+      await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(events).toEqual([
+        { type: 'sync-batch', direction: 'sent', sdId: 'sd-a', fileCount: 1, totalBytes: 14 },
       ]);
     });
   });

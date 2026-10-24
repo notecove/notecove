@@ -47,7 +47,7 @@ describe('resolveSdSecret', () => {
       get: jest.fn().mockResolvedValue('from-keystore'),
     });
     const result = await resolveSdSecret('sd1', { passphraseStdin: true }, io, keystore);
-    expect(result).toEqual({ passphrase: 'from-keystore' });
+    expect(result).toEqual({ secret: { passphrase: 'from-keystore' }, source: 'keystore' });
     expect(io.readStdinLine).not.toHaveBeenCalled();
   });
 
@@ -55,7 +55,7 @@ describe('resolveSdSecret', () => {
     const io = makeIo({ readStdinLine: jest.fn().mockResolvedValue('secret-value\n') });
     const keystore = makeKeystore({ probe: jest.fn().mockResolvedValue(false) });
     const result = await resolveSdSecret('sd1', { passphraseStdin: true }, io, keystore);
-    expect(result).toEqual({ passphrase: 'secret-value' });
+    expect(result).toEqual({ secret: { passphrase: 'secret-value' }, source: 'stdin-or-env' });
     expect(keystore.get).not.toHaveBeenCalled();
     expect(keystore.set).not.toHaveBeenCalled();
   });
@@ -67,13 +67,13 @@ describe('resolveSdSecret', () => {
       get: jest.fn().mockResolvedValue(null),
     });
     const result = await resolveSdSecret('sd1', { passphraseStdin: true }, io, keystore);
-    expect(result).toEqual({ passphrase: 'secret-value' });
+    expect(result).toEqual({ secret: { passphrase: 'secret-value' }, source: 'stdin-or-env' });
   });
 
   it('reads a recovery key from stdin when --recovery-key-stdin is set', async () => {
     const io = makeIo({ readStdinLine: jest.fn().mockResolvedValue('RK-1234') });
     const result = await resolveSdSecret('sd1', { recoveryKeyStdin: true }, io);
-    expect(result).toEqual({ recoveryKey: 'RK-1234' });
+    expect(result).toEqual({ secret: { recoveryKey: 'RK-1234' }, source: 'stdin-or-env' });
   });
 
   it('throws when --passphrase-stdin yields an empty line', async () => {
@@ -86,13 +86,13 @@ describe('resolveSdSecret', () => {
   it('falls through to the env var when no stdin flag is set', async () => {
     const io = makeIo({ env: { [SD_PASSPHRASE_ENV]: 'env-secret' } });
     const result = await resolveSdSecret('sd1', {}, io);
-    expect(result).toEqual({ passphrase: 'env-secret' });
+    expect(result).toEqual({ secret: { passphrase: 'env-secret' }, source: 'stdin-or-env' });
   });
 
   it('falls through to a TTY prompt when nothing else resolves', async () => {
     const io = makeIo({ isTTY: true, promptHidden: jest.fn().mockResolvedValue('typed-secret') });
     const result = await resolveSdSecret('sd1', {}, io);
-    expect(result).toEqual({ passphrase: 'typed-secret' });
+    expect(result).toEqual({ secret: { passphrase: 'typed-secret' }, source: 'prompt' });
   });
 
   it('returns null when nothing resolves and there is no TTY', async () => {
@@ -151,7 +151,7 @@ describe('resolveSdSecret', () => {
       });
       // No stdin flag at all this invocation — the keystore doesn't tag what it stored.
       const result = await resolveSdSecret('sd1', {}, io, keystore);
-      expect(result).toEqual({ recoveryKey: RECOVERY_KEY_SHAPED });
+      expect(result).toEqual({ secret: { recoveryKey: RECOVERY_KEY_SHAPED }, source: 'keystore' });
     });
 
     it('classifies a non-recovery-key-shaped keystore value as a passphrase', async () => {
@@ -161,13 +161,19 @@ describe('resolveSdSecret', () => {
         get: jest.fn().mockResolvedValue('plain-old-passphrase'),
       });
       const result = await resolveSdSecret('sd1', {}, io, keystore);
-      expect(result).toEqual({ passphrase: 'plain-old-passphrase' });
+      expect(result).toEqual({
+        secret: { passphrase: 'plain-old-passphrase' },
+        source: 'keystore',
+      });
     });
 
     it('classifies an env-sourced value by shape', async () => {
       const io = makeIo({ env: { [SD_PASSPHRASE_ENV]: RECOVERY_KEY_SHAPED } });
       const result = await resolveSdSecret('sd1', {}, io);
-      expect(result).toEqual({ recoveryKey: RECOVERY_KEY_SHAPED });
+      expect(result).toEqual({
+        secret: { recoveryKey: RECOVERY_KEY_SHAPED },
+        source: 'stdin-or-env',
+      });
     });
 
     it('classifies a TTY-typed value by shape', async () => {
@@ -176,19 +182,22 @@ describe('resolveSdSecret', () => {
         promptHidden: jest.fn().mockResolvedValue(RECOVERY_KEY_SHAPED),
       });
       const result = await resolveSdSecret('sd1', {}, io);
-      expect(result).toEqual({ recoveryKey: RECOVERY_KEY_SHAPED });
+      expect(result).toEqual({ secret: { recoveryKey: RECOVERY_KEY_SHAPED }, source: 'prompt' });
     });
 
     it('--passphrase-stdin forces passphrase interpretation even when the value matches recovery-key shape', async () => {
       const io = makeIo({ readStdinLine: jest.fn().mockResolvedValue(RECOVERY_KEY_SHAPED) });
       const result = await resolveSdSecret('sd1', { passphraseStdin: true }, io);
-      expect(result).toEqual({ passphrase: RECOVERY_KEY_SHAPED });
+      expect(result).toEqual({
+        secret: { passphrase: RECOVERY_KEY_SHAPED },
+        source: 'stdin-or-env',
+      });
     });
 
     it('--recovery-key-stdin forces recovery-key interpretation even when the value does not match the shape', async () => {
       const io = makeIo({ readStdinLine: jest.fn().mockResolvedValue('short') });
       const result = await resolveSdSecret('sd1', { recoveryKeyStdin: true }, io);
-      expect(result).toEqual({ recoveryKey: 'short' });
+      expect(result).toEqual({ secret: { recoveryKey: 'short' }, source: 'stdin-or-env' });
     });
 
     it('a forced flag overrides shape detection for a keystore-retrieved value too', async () => {
@@ -198,7 +207,7 @@ describe('resolveSdSecret', () => {
         get: jest.fn().mockResolvedValue(RECOVERY_KEY_SHAPED),
       });
       const result = await resolveSdSecret('sd1', { passphraseStdin: true }, io, keystore);
-      expect(result).toEqual({ passphrase: RECOVERY_KEY_SHAPED });
+      expect(result).toEqual({ secret: { passphrase: RECOVERY_KEY_SHAPED }, source: 'keystore' });
     });
   });
 });

@@ -4,16 +4,17 @@ This document helps agents diagnose and resolve data issues in NoteCove Storage 
 
 ## Quick Reference
 
-| Tool                                   | Purpose                           | Location                                 |
-| -------------------------------------- | --------------------------------- | ---------------------------------------- |
-| `notecove-admin crdt-health <sd-path>` | Comprehensive SD health check     | `packages/admin-cli/`                    |
-| `dump-crdtlog`                         | Inspect individual CRDT log files | `packages/shared/tools/dump-crdtlog.ts`  |
-| `dump-snapshot`                        | Inspect snapshot files            | `packages/shared/tools/dump-snapshot.ts` |
-| `dump-activity`                        | Inspect activity logs             | `packages/shared/tools/dump-activity.ts` |
-| `dump-deletion`                        | Inspect deletion logs             | `packages/shared/tools/dump-deletion.ts` |
-| `notecove-admin crdt-surgery remove`   | Remove destructive log entries    | `packages/admin-cli/`                    |
-| `notecove-admin crdt-restore`          | Point-in-time CRDT recovery       | `packages/admin-cli/`                    |
-| `NOTECOVE_LOG_LEVEL=debug`             | Enable verbose desktop logging    | Environment variable at launch           |
+| Tool                                   | Purpose                                                                                | Location                                 |
+| -------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `notecove-admin crdt-health <sd-path>` | Comprehensive SD health check                                                          | `packages/admin-cli/`                    |
+| `dump-crdtlog`                         | Inspect individual CRDT log files                                                      | `packages/shared/tools/dump-crdtlog.ts`  |
+| `dump-snapshot`                        | Inspect snapshot files                                                                 | `packages/shared/tools/dump-snapshot.ts` |
+| `dump-activity`                        | Inspect activity logs                                                                  | `packages/shared/tools/dump-activity.ts` |
+| `dump-deletion`                        | Inspect deletion logs                                                                  | `packages/shared/tools/dump-deletion.ts` |
+| `notecove-admin crdt-surgery remove`   | Remove destructive log entries                                                         | `packages/admin-cli/`                    |
+| `notecove-admin crdt-restore`          | Point-in-time CRDT recovery                                                            | `packages/admin-cli/`                    |
+| `NOTECOVE_LOG_LEVEL=debug`             | Enable verbose desktop logging                                                         | Environment variable at launch           |
+| `notecove link --status`               | SD key state + per-destination watermarks for a sync-link (never connects to a remote) | `packages/cli/src/commands/link.ts`      |
 
 ## Verbose Logging
 
@@ -134,6 +135,26 @@ notecove-admin crdt-health --json /path/to/sd
 1. Run health check and look for `reference` findings
 2. Specifically check for "non-existent state in project" and "non-existent type in project" errors
 3. These indicate the project's state/type configuration was modified after tasks were created
+
+### "sync-link not progressing / destination stuck"
+
+1. Run `notecove link --status --root /path/to/sd --sd-id <id>` — prints key state
+   (`unencrypted` / `awaiting-secret` / `unlocked`, with which source resolved it:
+   `keystore` / `stdin-or-env` / `prompt`) and, per remote peer, the watermark this
+   instance has recorded (`activitySeq`/`deletionSeq`/`updatedAt`). It never connects to
+   any remote, never blocks on a prompt, and never prints the passphrase/recovery
+   key/content key.
+2. `key.state: "awaiting-secret"` means the local SD can't be unlocked with what's
+   available non-interactively (no keystore entry, no env var, no `--*-stdin` flag) —
+   the real `notecove link`/`sync-agent` process is stuck waiting on a TTY prompt.
+3. If a destination is missing from `destinations` entirely, this instance has never
+   received an `ack` from that peer — check that peer's reachability/handshake instead
+   of assuming data loss.
+4. A watermark present but not advancing across repeated `--status` calls points to a
+   stalled link; cross-check against the structured JSON log lines `notecove link`/
+   `notecove sync-agent` write to stderr (`handshake`/`sync-batch`/`ack`/`heartbeat`/
+   `reconnect` events, one per line, tagged with `host` for `notecove link`) for the
+   last activity on that connection.
 
 ## Finding the SD Path
 

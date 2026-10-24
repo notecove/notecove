@@ -33,6 +33,8 @@
 
 import os from 'node:os';
 import path from 'node:path';
+import fs from 'node:fs';
+import Database from 'better-sqlite3';
 import { Command } from 'commander';
 import type { Frame } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
@@ -40,6 +42,8 @@ import { createProcessSdKeyResolutionIo } from '../sync/process-sd-key-resolutio
 import { processExec } from '../sync/process-exec.js';
 import { detectKeystoreProvider } from '../sync/keystore-providers.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
+import { buildLinkStatusReport } from '../sync/link-status.js';
+import { createSyncLinkLogger, type SyncLinkEvent } from '../sync/sync-link-event.js';
 import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-session.js';
 import { connectSshFrameTransport } from '../sync/ssh-frame-transport.js';
 import { asSyncFrameHeader } from '../sync/sync-protocol.js';
@@ -59,6 +63,7 @@ interface LinkCliOptions {
   remoteNotecoveCommand?: string;
   passphraseStdin?: boolean;
   recoveryKeyStdin?: boolean;
+  status?: boolean;
 }
 
 export interface RemoteLinkTarget {
@@ -129,6 +134,11 @@ export function createRemoteLinkSession(
     localInstanceId: string;
     localSdId: string;
     onStateChange?: (host: string, state: RemoteLinkState) => void;
+    /** Structured heartbeat/reconnect events for this remote (C9 observability) — handshake/
+     *  sync-batch/ack events are tagged and emitted at bridge-construction time instead (see
+     *  `runLink`'s `createBridge(onEvent)` call), since this function never sees the bridge's
+     *  own `onEvent` hook. */
+    onEvent?: (host: string, event: SyncLinkEvent) => void;
   }
 ): RemoteLinkSession {
   // Shared by onMessage (frames that actually arrived from the remote) and onPoll (a
@@ -181,7 +191,17 @@ export function createRemoteLinkSession(
           );
         });
     },
-    onStateChange: (state) => deps.onStateChange?.(target.sshHost, state),
+    onStateChange: (state) => {
+      deps.onStateChange?.(target.sshHost, state);
+      deps.onEvent?.(target.sshHost, {
+        type: 'reconnect',
+        state,
+        attempt: session.getReconnectAttempt(),
+      });
+    },
+    onHeartbeatSent: () => {
+      deps.onEvent?.(target.sshHost, { type: 'heartbeat', direction: 'ping-sent' });
+    },
   });
   return session;
 }
@@ -190,17 +210,17 @@ export const linkCommand = new Command('link')
   .description(
     'Bidirectional sync of a storage directory with the same SD on one or more remote hosts, over ssh'
   )
-  .requiredOption(
+  .option(
     '--ssh <host>',
-    'ssh destination (e.g. user@host) running `notecove sync-agent`; repeatable for multiple remotes',
+    'ssh destination (e.g. user@host) running `notecove sync-agent`; repeatable for multiple remotes; required unless --status',
     collect,
     []
   )
   .requiredOption('--root <path>', 'Path to the local storage directory')
   .requiredOption('--sd-id <id>', "This storage directory's id")
-  .requiredOption(
+  .option(
     '--remote-root <path>',
-    'Path to the storage directory on the remote host; one per --ssh, in order',
+    'Path to the storage directory on the remote host; one per --ssh, in order; required unless --status',
     collect,
     []
   )
@@ -234,11 +254,59 @@ export const linkCommand = new Command('link')
     '--recovery-key-stdin',
     'Read the local SD recovery key from stdin (one line) before starting'
   )
+  .option(
+    '--status',
+    "Print this SD's key state and per-destination watermarks as JSON, then exit — never starts a session or connects to any remote"
+  )
   .action(async (options: LinkCliOptions) => {
     await runLink(options);
   });
 
+/**
+ * `notecove link --status`: a read-only diagnostic snapshot (key state + per-destination
+ * watermarks) for one SD, printed as JSON to stdout. Never connects to a remote and never
+ * blocks on an interactive secret prompt (see `buildLinkStatusReport`'s non-interactive
+ * key probe) — it's meant to be safe to run alongside an already-running `link` session.
+ */
+async function printLinkStatus(
+  options: LinkCliOptions,
+  dbPath: string,
+  disk: NodeFileSystemAdapter,
+  io: ReturnType<typeof createProcessSdKeyResolutionIo>,
+  keystore: ReturnType<typeof detectKeystoreProvider>
+): Promise<void> {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new Database(dbPath);
+  try {
+    const report = await buildLinkStatusReport({
+      disk,
+      root: options.root,
+      sdId: options.sdId,
+      db,
+      secretOptions: {
+        passphraseStdin: options.passphraseStdin,
+        recoveryKeyStdin: options.recoveryKeyStdin,
+      },
+      io,
+      keystore,
+    });
+    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  } finally {
+    db.close();
+  }
+}
+
 async function runLink(options: LinkCliOptions): Promise<void> {
+  const dbPath = options.dbPath ?? defaultDbPath(options.sdId);
+  const disk = new NodeFileSystemAdapter();
+  const io = createProcessSdKeyResolutionIo();
+  const keystore = detectKeystoreProvider(processExec);
+
+  if (options.status) {
+    await printLinkStatus(options, dbPath, disk, io, keystore);
+    return;
+  }
+
   let targets: RemoteLinkTarget[];
   try {
     targets = buildRemoteTargets({
@@ -252,11 +320,6 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
   }
-
-  const dbPath = options.dbPath ?? defaultDbPath(options.sdId);
-  const disk = new NodeFileSystemAdapter();
-  const io = createProcessSdKeyResolutionIo();
-  const keystore = detectKeystoreProvider(processExec);
 
   let setup;
   try {
@@ -277,6 +340,8 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     process.exit(1);
   }
   const { instanceId, db, createBridge } = setup;
+  const logger = createSyncLinkLogger();
+  const logEvent = (host: string, event: SyncLinkEvent): void => logger.log({ host, ...event });
 
   const sshArgs = parseSSHOpts(options.sshOpts);
 
@@ -297,7 +362,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       }
 
       const session = createRemoteLinkSession(target, {
-        bridge: createBridge(),
+        bridge: createBridge((event) => logEvent(target.sshHost, event)),
         connect: () =>
           connectSshFrameTransport({
             host: target.sshHost,
@@ -310,9 +375,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
           }),
         localInstanceId: instanceId,
         localSdId: options.sdId,
-        onStateChange: (host, state) => {
-          process.stderr.write(`link[${host}]: ${state}\n`);
-        },
+        onEvent: logEvent,
       });
       sessions.push(session);
     })

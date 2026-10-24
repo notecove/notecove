@@ -19,6 +19,7 @@ import { createProcessSdKeyResolutionIo } from '../sync/process-sd-key-resolutio
 import { processExec } from '../sync/process-exec.js';
 import { detectKeystoreProvider } from '../sync/keystore-providers.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
+import { createSyncLinkLogger } from '../sync/sync-link-event.js';
 
 interface SyncAgentCliOptions {
   root: string;
@@ -60,6 +61,10 @@ async function runSyncAgent(options: SyncAgentCliOptions): Promise<void> {
   const io = createProcessSdKeyResolutionIo();
   const keystore = detectKeystoreProvider(processExec);
 
+  // stdout carries the wire protocol, so structured events (C9 observability) are
+  // logged to stderr instead, same as every other diagnostic in this command.
+  const logger = createSyncLinkLogger(process.stderr);
+
   let bridge;
   try {
     const result = await setupSyncAgent({
@@ -73,6 +78,7 @@ async function runSyncAgent(options: SyncAgentCliOptions): Promise<void> {
       io,
       keystore,
       disk,
+      onEvent: (event) => logger.log(event),
     });
     bridge = result.bridge;
   } catch (err) {

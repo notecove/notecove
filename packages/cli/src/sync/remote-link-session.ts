@@ -58,6 +58,8 @@ export interface RemoteLinkSessionOptions {
    */
   onPoll?: (sdId: string) => void;
   onStateChange?: (state: RemoteLinkState) => void;
+  /** Fired each time a `ping` heartbeat is sent (C9 observability), before the send itself. */
+  onHeartbeatSent?: () => void;
   pollIntervalMs?: number;
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
@@ -180,6 +182,7 @@ export class RemoteLinkSession {
 
     this.resetDeadMan();
     this.heartbeatTimer = setInterval(() => {
+      this.opts.onHeartbeatSent?.();
       void this.transport
         ?.send({ header: { type: 'ping' }, payload: new Uint8Array(0) })
         .catch(() => {

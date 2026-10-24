@@ -65,6 +65,35 @@ describe('RemoteLinkSession', () => {
     await session.stop();
   });
 
+  it('fires onHeartbeatSent once per ping, before the ping is actually sent (C9)', async () => {
+    const { a: local, b: remote } = InMemoryTransport.createPair();
+    const pings: TransportMessage[] = [];
+    remote.onMessage((m) => {
+      if ((m.header as { type: string }).type === 'ping') pings.push(m);
+    });
+    const heartbeatsSent: number[] = [];
+
+    const session = new RemoteLinkSession({
+      connect: () => Promise.resolve(local),
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+      heartbeatIntervalMs: 10_000,
+      onHeartbeatSent: () => heartbeatsSent.push(pings.length),
+    });
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    // Fired before the ping it accompanies was received on the other end.
+    expect(heartbeatsSent).toEqual([0]);
+    expect(pings).toHaveLength(1);
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(heartbeatsSent).toEqual([0, 1]);
+
+    await session.stop();
+  });
+
   it('sends a sync-request for each configured SD every pollIntervalMs', async () => {
     const { a: local, b: remote } = InMemoryTransport.createPair();
     const requests: TransportMessage[] = [];
