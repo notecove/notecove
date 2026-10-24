@@ -45,7 +45,11 @@ function makeSentOffsets(db: InstanceType<typeof Database>): LinkSentOffsetRepos
   return new LinkSentOffsetRepository(db);
 }
 
-function buildBridge(instanceId: string, root: string, db: InstanceType<typeof Database>): SyncAgentBridge {
+function buildBridge(
+  instanceId: string,
+  root: string,
+  db: InstanceType<typeof Database>
+): SyncAgentBridge {
   const fs = new NodeFileSystemAdapter();
   return new SyncAgentBridge({
     instanceId,
@@ -102,7 +106,10 @@ async function pullInto(
   sourceInbox: Frame[]
 ): Promise<number> {
   const requestHeader: SyncRequestHeader = { type: 'sync-request', sdId: SD_ID };
-  const offer = await sourceBridge.handleFrame({ header: requestHeader, payload: new Uint8Array(0) });
+  const offer = await sourceBridge.handleFrame({
+    header: requestHeader,
+    payload: new Uint8Array(0),
+  });
   const batch = offer[0];
   if ((batch.header as { type: string }).type !== 'sync-batch') return 0;
 
@@ -156,7 +163,14 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
 
     const itemIdA = '0000000000000000000000a01';
     const attachmentIdA = 'atta0000000000000000000a1';
-    const attachmentsDirA = path.join(rootA, 'notes', itemIdA.charAt(0), itemIdA.charAt(1), itemIdA, 'attachments');
+    const attachmentsDirA = path.join(
+      rootA,
+      'notes',
+      itemIdA.charAt(0),
+      itemIdA.charAt(1),
+      itemIdA,
+      'attachments'
+    );
     fsSync.mkdirSync(attachmentsDirA, { recursive: true });
     const attachmentBytesA = new Uint8Array([0xff, 0xd8, 1, 2, 3]);
     fsSync.writeFileSync(path.join(attachmentsDirA, `${attachmentIdA}.bin`), attachmentBytesA);
@@ -172,7 +186,14 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
 
     const itemIdB = '0000000000000000000000b01';
     const attachmentIdB = 'attb0000000000000000000b1';
-    const attachmentsDirB = path.join(rootB, 'notes', itemIdB.charAt(0), itemIdB.charAt(1), itemIdB, 'attachments');
+    const attachmentsDirB = path.join(
+      rootB,
+      'notes',
+      itemIdB.charAt(0),
+      itemIdB.charAt(1),
+      itemIdB,
+      'attachments'
+    );
     fsSync.mkdirSync(attachmentsDirB, { recursive: true });
     const attachmentBytesB = new Uint8Array([0x89, 0x50, 4, 5, 6]);
     fsSync.writeFileSync(path.join(attachmentsDirB, `${attachmentIdB}.bin`), attachmentBytesB);
@@ -185,7 +206,10 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
     const dbB = new Database(':memory:');
     const bridgeA = buildBridge('icloud-path', rootA, dbA);
     const bridgeB = buildBridge('gdrive-path', rootB, dbB);
-    const { a: transportA, b: transportB } = LocalFsTransport.createPair({ root: rootA }, { root: rootB });
+    const { a: transportA, b: transportB } = LocalFsTransport.createPair(
+      { root: rootA },
+      { root: rootB }
+    );
     const inboxA = wireInbox(transportA);
     const inboxB = wireInbox(transportB);
 
@@ -201,7 +225,17 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
     );
     expect(
       new Uint8Array(
-        fsSync.readFileSync(path.join(rootB, 'notes', itemIdA.charAt(0), itemIdA.charAt(1), itemIdA, 'attachments', `${attachmentIdA}.bin`))
+        fsSync.readFileSync(
+          path.join(
+            rootB,
+            'notes',
+            itemIdA.charAt(0),
+            itemIdA.charAt(1),
+            itemIdA,
+            'attachments',
+            `${attachmentIdA}.bin`
+          )
+        )
       )
     ).toEqual(attachmentBytesA);
 
@@ -213,7 +247,17 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
     );
     expect(
       new Uint8Array(
-        fsSync.readFileSync(path.join(rootA, 'notes', itemIdB.charAt(0), itemIdB.charAt(1), itemIdB, 'attachments', `${attachmentIdB}.bin`))
+        fsSync.readFileSync(
+          path.join(
+            rootA,
+            'notes',
+            itemIdB.charAt(0),
+            itemIdB.charAt(1),
+            itemIdB,
+            'attachments',
+            `${attachmentIdB}.bin`
+          )
+        )
       )
     ).toEqual(attachmentBytesB);
 
@@ -239,7 +283,10 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
       let bridgeA = buildBridge('icloud-path', rootA, dbA);
       const bridgeB = buildBridge('gdrive-path', rootB, dbB);
 
-      let { a: transportA, b: transportB } = LocalFsTransport.createPair({ root: rootA }, { root: rootB });
+      let { a: transportA, b: transportB } = LocalFsTransport.createPair(
+        { root: rootA },
+        { root: rootB }
+      );
       let inboxA = wireInbox(transportA);
       let inboxB = wireInbox(transportB);
 
@@ -264,7 +311,10 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
       // destination, matching the never-crashing remote in the analogous SSH test.
       dbA = new Database(dbPath);
       bridgeA = buildBridge('icloud-path', rootA, dbA);
-      ({ a: transportA, b: transportB } = LocalFsTransport.createPair({ root: rootA }, { root: rootB }));
+      ({ a: transportA, b: transportB } = LocalFsTransport.createPair(
+        { root: rootA },
+        { root: rootB }
+      ));
       inboxA = wireInbox(transportA);
       inboxB = wireInbox(transportB);
 
@@ -273,7 +323,10 @@ describe('D3: notecove link --local converges two local-fs SD paths, each its ow
       // Capture the first post-restart offer directly so we can assert its offset/len
       // before convergeFully's loop drains it.
       const requestHeader: SyncRequestHeader = { type: 'sync-request', sdId: SD_ID };
-      const offer = await bridgeA.handleFrame({ header: requestHeader, payload: new Uint8Array(0) });
+      const offer = await bridgeA.handleFrame({
+        header: requestHeader,
+        payload: new Uint8Array(0),
+      });
       const batchFrame = offer[0];
       expect((batchFrame.header as { type: string }).type).toBe('sync-batch');
       const fileRef = (batchFrame.header as SyncBatchHeader).files.find((f) => f.path === pathOnA);
