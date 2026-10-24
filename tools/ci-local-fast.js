@@ -17,7 +17,7 @@ const fastMode = process.argv.includes('--fast');
 const checks = [
   {
     name: 'Cleanup',
-    cmd: 'find . -path ./packages/ios/fixtures -prune -o -name "*.log" -type f -delete ; rm -rf packages/*/coverage packages/*/.nyc_output',
+    cmd: 'find . -name "*.log" -type f -not -path "./packages/ios/fixtures/*" -delete ; rm -rf packages/*/coverage packages/*/.nyc_output',
   },
   { name: 'Format Check', cmd: 'pnpm format' },
   { name: 'Lint', cmd: 'pnpm lint' },

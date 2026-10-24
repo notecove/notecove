@@ -24,7 +24,7 @@ const skipIos = process.argv.includes('--skip-ios');
 const checks = [
   {
     name: 'Cleanup',
-    cmd: 'find . -name "*.log" -type f -delete && rm -rf packages/*/coverage packages/*/.nyc_output',
+    cmd: 'find . -name "*.log" -type f -not -path "./packages/ios/fixtures/*" -delete && rm -rf packages/*/coverage packages/*/.nyc_output',
   },
   { name: 'Format Check', cmd: 'pnpm format' },
   { name: 'Lint', cmd: 'pnpm lint' },
