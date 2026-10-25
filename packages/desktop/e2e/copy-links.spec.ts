@@ -15,6 +15,7 @@ import {
   waitForFolderTreeUpdate,
   captureNoteIdForNewNoteWait,
   CLIPBOARD_SETTLE,
+  DEBOUNCE_SAVE_PERIOD,
 } from './utils/e2e-wait-helpers';
 
 test.describe.configure({ mode: 'serial' });
@@ -96,10 +97,14 @@ test.describe('Copy links', () => {
     await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
     expect(await electronApp.evaluate(({ clipboard }) => clipboard.readText())).toBe(noteId);
 
-    await breadcrumb.getByLabel('Copy note link').click();
-    await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
-    expect(await electronApp.evaluate(({ clipboard }) => clipboard.readText())).toBe(
-      `[[${noteId as string}|Breadcrumb Note]]`
-    );
+    // The breadcrumb's title comes from an async note.onTitleUpdated round trip
+    // (editor debounce-save -> main process persist -> broadcast), which lags behind
+    // the just-typed title, so retry the copy until the save/broadcast has caught up.
+    await expect(async () => {
+      await breadcrumb.getByLabel('Copy note link').click();
+      await page.waitForTimeout(CLIPBOARD_SETTLE); // No observable signal for clipboard write completion
+      const copied = await electronApp.evaluate(({ clipboard }) => clipboard.readText());
+      expect(copied).toBe(`[[${noteId as string}|Breadcrumb Note]]`);
+    }).toPass({ timeout: DEBOUNCE_SAVE_PERIOD + 5000 });
   });
 });

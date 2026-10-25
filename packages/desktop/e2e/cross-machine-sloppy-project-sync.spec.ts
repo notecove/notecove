@@ -102,6 +102,11 @@ test.describe('cross-machine sloppy sync - projects', () => {
 
   async function setupSloppyInstances(): Promise<void> {
     const mainPath = resolve(__dirname, '..', 'dist-electron', 'main', 'index.js');
+    // Without TEST_SD_ID, each instance derives its own SD id from a hash of its own
+    // TEST_STORAGE_DIR path (see src/main/index.ts), so sd1 and sd2 — different temp
+    // dirs — would never agree on an SD id even once their file contents converge.
+    // Share one explicit id so both instances recognize the synced data as the same SD.
+    const sharedSdId = 'test-sd-sloppyproj-shared';
 
     const logger = new SimulatorLogger({ prefix: '[SloppyProject]' });
     simulator = new FileSyncSimulator(sd1, sd2, {
@@ -120,6 +125,7 @@ test.describe('cross-machine sloppy sync - projects', () => {
         E2E_HEADLESS: '1',
         E2E_SUPPRESS_STARTUP_TIPS: '1',
         TEST_STORAGE_DIR: sd1,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: instanceId('sloppyproj-01'),
       },
       timeout: 60000,
@@ -139,6 +145,7 @@ test.describe('cross-machine sloppy sync - projects', () => {
         E2E_HEADLESS: '1',
         E2E_SUPPRESS_STARTUP_TIPS: '1',
         TEST_STORAGE_DIR: sd2,
+        TEST_SD_ID: sharedSdId,
         INSTANCE_ID: instanceId('sloppyproj-02'),
       },
       timeout: 60000,
