@@ -1,9 +1,11 @@
-import { stat } from 'fs/promises';
-import { join } from 'path';
+// Namespace import, not named — see no-named-node-io-imports.test.ts for why.
+import * as fsp from 'fs/promises';
+// nodePath, not `path` — a `path` identifier is already used as a parameter name below.
+import * as nodePath from 'path';
 
 async function pathExists(path: string): Promise<boolean> {
   try {
-    await stat(path);
+    await fsp.stat(path);
     return true;
   } catch {
     return false;
@@ -21,10 +23,10 @@ export async function resolveBackupFolderName(
   sdId: string
 ): Promise<string> {
   const base = `${oldSdDirName}-backup-${sdId}`;
-  if (!(await pathExists(join(destParent, base)))) return base;
+  if (!(await pathExists(nodePath.join(destParent, base)))) return base;
 
   for (let suffix = 2; ; suffix++) {
     const candidate = `${base}-${suffix}`;
-    if (!(await pathExists(join(destParent, candidate)))) return candidate;
+    if (!(await pathExists(nodePath.join(destParent, candidate)))) return candidate;
   }
 }

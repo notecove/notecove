@@ -432,6 +432,19 @@ export async function showProfilePicker(
       },
     });
 
+    pickerWindow.webContents.on('console-message', (event) => {
+      console.log(`[PickerRenderer] ${event.message} (${event.sourceId}:${event.lineNumber})`);
+    });
+    pickerWindow.webContents.on(
+      'did-fail-load',
+      (_event, errorCode, errorDescription, validatedURL) => {
+        console.log(`[PickerRenderer] did-fail-load`, errorCode, errorDescription, validatedURL);
+      }
+    );
+    pickerWindow.webContents.on('render-process-gone', (_event, details) => {
+      console.log(`[PickerRenderer] render-process-gone`, details);
+    });
+
     pickerWindow.on('ready-to-show', () => {
       // Don't show window in test/headless mode (E2E tests)
       const isHeadless = process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1';

@@ -1,5 +1,12 @@
-import { cp, readdir, readlink, rm, stat } from 'fs/promises';
-import { join } from 'path';
+// Namespace import, not named: this module is reachable from the shared package's top-level
+// barrel, which browser renderer code imports for value exports. Vite externalizes
+// un-polyfillable Node builtins as a Proxy that throws on property access, and a named
+// import destructures that property eagerly at module-evaluation time — crashing the
+// renderer even though nothing here is ever called from it. A namespace import only
+// touches `fsp.cp` etc. when actually invoked. See no-named-node-io-imports.test.ts.
+import * as fsp from 'fs/promises';
+// nodePath, not `path` — a `path` identifier is already used as a parameter name below.
+import * as nodePath from 'path';
 
 /**
  * `source-missing`: the directory to back up no longer exists on disk.
@@ -19,7 +26,7 @@ export class SdBackupDeleteError extends Error {
 
 async function pathExists(path: string): Promise<boolean> {
   try {
-    await stat(path);
+    await fsp.stat(path);
     return true;
   } catch {
     return false;
@@ -29,7 +36,7 @@ async function pathExists(path: string): Promise<boolean> {
 /** Best-effort cleanup of a partial/failed backup; never lets a cleanup error mask the original. */
 async function removeQuietly(path: string): Promise<void> {
   try {
-    await rm(path, { recursive: true, force: true });
+    await fsp.rm(path, { recursive: true, force: true });
   } catch {
     // e.g. ENOTDIR when `path`'s parent turned out not to be a directory at all - `force` only
     // swallows "doesn't exist", not that. Either way there is nothing more we can clean up.
@@ -38,22 +45,22 @@ async function removeQuietly(path: string): Promise<void> {
 
 /** Finds the first file whose byte size differs between src and dest, or null if all match. */
 async function findSizeMismatch(src: string, dest: string, relPath = ''): Promise<string | null> {
-  const srcDir = join(src, relPath);
-  for (const entry of await readdir(srcDir, { withFileTypes: true })) {
-    const entryRel = join(relPath, entry.name);
+  const srcDir = nodePath.join(src, relPath);
+  for (const entry of await fsp.readdir(srcDir, { withFileTypes: true })) {
+    const entryRel = nodePath.join(relPath, entry.name);
     if (entry.isDirectory()) {
       const nested = await findSizeMismatch(src, dest, entryRel);
       if (nested) return nested;
     } else if (entry.isFile()) {
-      const srcSize = (await stat(join(src, entryRel))).size;
-      const destStat = await stat(join(dest, entryRel)).catch(() => null);
+      const srcSize = (await fsp.stat(nodePath.join(src, entryRel))).size;
+      const destStat = await fsp.stat(nodePath.join(dest, entryRel)).catch(() => null);
       if (!destStat || destStat.size !== srcSize) return entryRel;
     } else if (entry.isSymbolicLink()) {
       // cp() copies symlinks as symlinks rather than following them; a size check wouldn't
       // mean anything here, so compare link targets instead.
       const [srcTarget, destTarget] = await Promise.all([
-        readlink(join(src, entryRel)).catch(() => null),
-        readlink(join(dest, entryRel)).catch(() => null),
+        fsp.readlink(nodePath.join(src, entryRel)).catch(() => null),
+        fsp.readlink(nodePath.join(dest, entryRel)).catch(() => null),
       ]);
       if (srcTarget === null || destTarget === null || srcTarget !== destTarget) return entryRel;
     }
@@ -87,7 +94,7 @@ export async function backupAndDeleteSd(src: string, dest: string): Promise<void
     // verbatimSymlinks: true is essential here, not just stylistic: without it, Node rewrites
     // relative symlink targets to absolute paths resolved against src — which then dangle the
     // moment src is deleted below, silently corrupting the backup.
-    await cp(src, dest, { recursive: true, verbatimSymlinks: true });
+    await fsp.cp(src, dest, { recursive: true, verbatimSymlinks: true });
   } catch (err) {
     await removeQuietly(dest);
     throw new SdBackupDeleteError(
@@ -105,5 +112,5 @@ export async function backupAndDeleteSd(src: string, dest: string): Promise<void
     );
   }
 
-  await rm(src, { recursive: true, force: true });
+  await fsp.rm(src, { recursive: true, force: true });
 }
