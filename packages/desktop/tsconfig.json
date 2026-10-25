@@ -30,6 +30,7 @@
   "include": [
     "src",
     "e2e/encrypted-sd-*.spec.ts",
+    "e2e/cross-machine-sync-helpers.ts",
     "e2e/utils/encrypted-sd-helpers.ts",
     "e2e/utils/sd-plaintext-scanner.ts",
     "e2e/utils/sync-simulator.ts"

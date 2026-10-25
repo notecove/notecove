@@ -27,7 +27,7 @@
     "build:linux": "NOTECOVE_RELEASE=true pnpm build && pnpm build:cli && electron-builder --linux",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src e2e/encrypted-sd-*.spec.ts e2e/utils/encrypted-sd-helpers.ts e2e/utils/sd-plaintext-scanner.ts e2e/utils/sync-simulator.ts",
+    "lint": "eslint src e2e/encrypted-sd-*.spec.ts e2e/cross-machine-sync-helpers.ts e2e/utils/encrypted-sd-helpers.ts e2e/utils/sd-plaintext-scanner.ts e2e/utils/sync-simulator.ts",
     "test": "jest",
     "test:coverage": "jest --coverage",
     "pretest:e2e": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp && pnpm exec electron-rebuild -f -w @notecove/mpc-native && pnpm exec electron-rebuild -f -w @notecove/mac-tabs",
