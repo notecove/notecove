@@ -28,7 +28,7 @@ import {
 } from '@notecove/shared/crypto/sd-key-material';
 import { SdKeyRegistry } from '@notecove/shared/crypto/sd-key-registry';
 import { EncryptingFileSystemAdapter } from '@notecove/shared/crypto/encrypting-fs-adapter';
-import { isEncryptedSd, SdUnlockError } from './sd-unlock';
+import { isEncryptedSd, SdUnlockError } from './sd-unlock.js';
 import type { Transport, TransportMessage, TransportPair } from './transport';
 
 export interface LocalFsTransportSide {

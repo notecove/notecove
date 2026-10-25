@@ -20,7 +20,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { ProcessFrameTransport, type ChildProcessLike } from './process-frame-transport';
+import { ProcessFrameTransport, type ChildProcessLike } from './process-frame-transport.js';
 import type { Transport } from './transport';
 
 export interface SshFrameTransportOptions {

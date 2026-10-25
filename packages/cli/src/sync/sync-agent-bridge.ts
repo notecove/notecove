@@ -57,7 +57,11 @@ import type { Frame, FileSystemAdapter } from '@notecove/shared';
 import { parseActivityFilename, getShardedPath } from '@notecove/shared';
 import type { LinkWatermarkRepository } from './link-watermark-repository';
 import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
-import { listActivityLogFiles, readActivityLogEntries, readPhysicalFile } from './sd-direct-access';
+import {
+  listActivityLogFiles,
+  readActivityLogEntries,
+  readPhysicalFile,
+} from './sd-direct-access.js';
 import type { SyncLinkEvent } from './sync-link-event';
 import {
   asSyncFrameHeader,
@@ -68,7 +72,7 @@ import {
   type SyncBatchHeader,
   type SyncRequestHeader,
   type SyncResponseHeader,
-} from './sync-protocol';
+} from './sync-protocol.js';
 
 export class ProtocolError extends Error {}
 

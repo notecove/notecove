@@ -1,6 +1,3 @@
-1792848851:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/tasks/b8shoky0w.output
-1792849515:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-d5-local-target-test1.log
-1792849541:/Users/drew/devel/notecove-4/packages/cli/src/commands/link.ts
 1792849614:/Users/drew/devel/notecove-4/packages/cli/src/sync/remote-link-session.ts
 1792849697:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
 1792849712:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
@@ -98,3 +95,6 @@
 1792870828:/Users/drew/devel/notecove-4/packages/cli/src/commands/link.ts
 1792870837:/Users/drew/devel/notecove-4/packages/cli/src/commands/sync-agent.ts
 1792870972:/Users/drew/devel/notecove-4/website/src/content/features/remote-cli-access.md
+1792880797:/Users/drew/devel/notecove-4/packages/cli/src/sync/link-status.ts
+1792880821:/Users/drew/devel/notecove-4/packages/cli/src/sync/sync-agent-setup.ts
+1792887528:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve.ts

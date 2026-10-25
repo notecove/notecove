@@ -10,17 +10,17 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { FileSystemAdapter } from '@notecove/shared';
 import type { UnlockSecret } from '@notecove/shared/crypto/sd-key-material';
-import { isEncryptedSd, openSd } from './sd-unlock';
+import { isEncryptedSd, openSd } from './sd-unlock.js';
 import {
   resolveSdSecret,
   type SdKeyResolutionIo,
   type SdSecretOptions,
   type KeystoreProvider,
-} from './sd-key-resolution';
-import { LinkWatermarkRepository } from './link-watermark-repository';
-import { LinkSentOffsetRepository } from './link-sent-offset-repository';
-import { getOrCreateInstanceId } from './sync-agent-identity';
-import { SyncAgentBridge } from './sync-agent-bridge';
+} from './sd-key-resolution.js';
+import { LinkWatermarkRepository } from './link-watermark-repository.js';
+import { LinkSentOffsetRepository } from './link-sent-offset-repository.js';
+import { getOrCreateInstanceId } from './sync-agent-identity.js';
+import { SyncAgentBridge } from './sync-agent-bridge.js';
 import type { SyncLinkEvent } from './sync-link-event';
 
 export interface SyncAgentSetupOptions {

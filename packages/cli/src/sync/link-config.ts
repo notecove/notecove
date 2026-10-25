@@ -17,7 +17,7 @@
 
 import fs from 'node:fs';
 
-export interface LinkConfigSshDestination {
+interface LinkConfigSshDestination {
   type: 'ssh';
   host: string;
   remoteRoot: string;
@@ -25,13 +25,13 @@ export interface LinkConfigSshDestination {
   remoteDbPath: string | undefined;
 }
 
-export interface LinkConfigLocalDestination {
+interface LinkConfigLocalDestination {
   type: 'local';
   path: string;
   dbPath: string | undefined;
 }
 
-export type LinkConfigDestination = LinkConfigSshDestination | LinkConfigLocalDestination;
+type LinkConfigDestination = LinkConfigSshDestination | LinkConfigLocalDestination;
 
 export interface LinkConfigSdEntry {
   sdId: string;
