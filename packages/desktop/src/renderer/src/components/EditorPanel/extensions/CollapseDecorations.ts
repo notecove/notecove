@@ -27,7 +27,7 @@ const COLLAPSE_DECORATIONS_KEY = new PluginKey('collapseDecorations');
  *
  * Returns an array of [startPos, endPos] ranges for nodes that should be hidden.
  */
-function calculateHiddenRanges(doc: ProseMirrorNode): { from: number; to: number }[] {
+export function calculateHiddenRanges(doc: ProseMirrorNode): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = [];
 
   // Track collapsed headings we're currently "inside" of
@@ -78,6 +78,18 @@ function calculateHiddenRanges(doc: ProseMirrorNode): { from: number; to: number
   }
 
   return ranges;
+}
+
+/**
+ * Whether `pos` falls within any range hidden by a collapsed heading (see
+ * {@link calculateHiddenRanges}). Used by other plugins (e.g. TaskLink's unfurl-card widget)
+ * whose decorations aren't document nodes themselves, so they can't rely on the
+ * `collapsed-content` node decoration CollapseDecorations applies to actual document nodes.
+ * Bounds are inclusive on both ends: a position exactly at a hidden range's end (e.g. the end
+ * of the last hidden node, right before the next visible heading) is still "under" that range.
+ */
+export function isPositionHidden(doc: ProseMirrorNode, pos: number): boolean {
+  return calculateHiddenRanges(doc).some((range) => pos >= range.from && pos <= range.to);
 }
 
 /**

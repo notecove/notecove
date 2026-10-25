@@ -35,6 +35,7 @@ import { syncChipTitleOnHover } from '../../../utils/clipped-title';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 import { TaskLinkUnfurlCard } from '../TaskLinkUnfurlCard';
 import type { TaskCardData } from '../../TaskCard/TaskCard';
+import { isPositionHidden } from './CollapseDecorations';
 
 interface TaskLinkOptions {
   HTMLAttributes: Record<string, unknown>;
@@ -392,6 +393,15 @@ function findAndDecorateTaskLinks(
     element.setAttribute('data-link-from', String(from));
     element.setAttribute('data-link-to', String(to));
     element.style.display = 'block';
+
+    // The card is a widget decoration placed in the gap after the enclosing textblock, so
+    // it's a DOM sibling of that textblock rather than one of its children - CollapseDecorations'
+    // `collapsed-content` node decoration (applied to the textblock itself when a heading above
+    // it is collapsed) never reaches it. Apply the same class directly here so the card is hidden
+    // (and shown again on expand/print) exactly when its enclosing content is - GH #68.
+    if (isPositionHidden(doc, insertPos)) {
+      element.classList.add('collapsed-content');
+    }
 
     return Decoration.widget(insertPos, () => element, { side: 1 });
   };

@@ -44,6 +44,8 @@ import {
   getUnfurledTaskLinkRanges,
   findAllTaskLinkRanges,
 } from '../TaskLink';
+import { CollapsibleHeading } from '../CollapsibleHeading';
+import { CollapseDecorations } from '../CollapseDecorations';
 import { waitForCondition, flushPromises } from '../../../../__tests__/test-utils';
 
 // Full-length task IDs (22-26 char base32)
@@ -1653,5 +1655,95 @@ describe('allowUnfurl: false disables unfurl entirely (Step 6)', () => {
     expect(editor.commands.collapseTaskLinkUnfurl(from, to)).toBe(false);
     expect(editor.commands.unfurlAllTaskLinks()).toBe(false);
     expect(editor.commands.collapseAllTaskLinks()).toBe(false);
+  });
+});
+
+describe('Unfurl card under a collapsed heading (GH #68)', () => {
+  let editor: Editor;
+
+  beforeEach(() => {
+    clearTaskLinkCache();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  const linkText1 = `[[T:${TASK_ID_1}|Test Task]]`;
+
+  function widgetHost(): HTMLElement | null {
+    return editor.view.dom.querySelector('.react-renderer[data-task-id]');
+  }
+
+  it('hides the unfurled card when its enclosing heading is collapsed', async () => {
+    editor = new Editor({
+      extensions: [
+        StarterKit.configure({ heading: false }),
+        CollapsibleHeading,
+        CollapseDecorations,
+        TaskLinkExtension,
+      ],
+      content: `<h2 data-collapsed="true">Heading</h2><p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const [range] = findAllTaskLinkRanges(editor.state.doc);
+    expect(range).toBeDefined();
+    editor.commands.toggleTaskLinkUnfurl(range!.from, range!.to);
+    await flushPromises();
+
+    const host = widgetHost();
+    expect(host).not.toBeNull();
+    expect(host!.classList.contains('collapsed-content')).toBe(true);
+  });
+
+  it('does not hide the unfurled card when the enclosing heading is expanded', async () => {
+    editor = new Editor({
+      extensions: [
+        StarterKit.configure({ heading: false }),
+        CollapsibleHeading,
+        CollapseDecorations,
+        TaskLinkExtension,
+      ],
+      content: `<h2>Heading</h2><p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const [range] = findAllTaskLinkRanges(editor.state.doc);
+    expect(range).toBeDefined();
+    editor.commands.toggleTaskLinkUnfurl(range!.from, range!.to);
+    await flushPromises();
+
+    const host = widgetHost();
+    expect(host).not.toBeNull();
+    expect(host!.classList.contains('collapsed-content')).toBe(false);
+  });
+
+  it('un-hides the card once the heading is expanded again', async () => {
+    editor = new Editor({
+      extensions: [
+        StarterKit.configure({ heading: false }),
+        CollapsibleHeading,
+        CollapseDecorations,
+        TaskLinkExtension,
+      ],
+      content: `<h2 data-collapsed="true">Heading</h2><p>foo ${linkText1}</p>`,
+    });
+    await flushPromises();
+
+    const [range] = findAllTaskLinkRanges(editor.state.doc);
+    editor.commands.toggleTaskLinkUnfurl(range!.from, range!.to);
+    await flushPromises();
+    expect(widgetHost()!.classList.contains('collapsed-content')).toBe(true);
+
+    // Expand the heading - find it by position (always at doc position 0 here).
+    editor.commands.focus('start');
+    editor.commands.toggleHeadingCollapse();
+    await flushPromises();
+
+    expect(widgetHost()!.classList.contains('collapsed-content')).toBe(false);
   });
 });
