@@ -1,5 +1,10 @@
+import crypto from 'crypto';
 import os from 'os';
 import path from 'path';
+
+// macOS/BSD's sockaddr_un.sun_path is 104 bytes including the NUL terminator, and Linux's is
+// 108; bind()/connect() fail with ENAMETOOLONG past that. 103 is the safe cross-platform ceiling.
+const MAX_UNIX_SOCKET_PATH_LENGTH = 103;
 
 /**
  * Get the directory where instance registry files are stored.
@@ -57,5 +62,15 @@ export function getSocketPath(instanceId: string): string {
     // Windows named pipe
     return `\\\\.\\pipe\\notecove-${instanceId}`;
   }
-  return path.join(getSocketDir(), `${instanceId}.sock`);
+  const dir = getSocketDir();
+  const fullPath = path.join(dir, `${instanceId}.sock`);
+  if (fullPath.length <= MAX_UNIX_SOCKET_PATH_LENGTH) {
+    return fullPath;
+  }
+  // instanceId is too long to fit in a Unix domain socket path (e.g. a verbose e2e test
+  // instance name, or a long $HOME). Hash it down to a fixed-width, collision-resistant
+  // name so bind()/connect() still succeed; instanceId itself is left unchanged everywhere
+  // else (registry files, logs, etc), so this only affects the socket filename.
+  const shortId = crypto.createHash('sha256').update(instanceId).digest('hex').slice(0, 16);
+  return path.join(dir, `${shortId}.sock`);
 }

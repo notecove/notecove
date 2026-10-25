@@ -220,5 +220,49 @@ describe('Path Constants', () => {
         expect(socketPath2).toContain('xyz-789.sock');
       }
     });
+
+    // macOS/BSD's sockaddr_un.sun_path is 104 bytes including the NUL terminator, so
+    // bind()/connect() fail with ENAMETOOLONG past 103 characters. e2e tests generate
+    // long, human-readable instance ids (tag + timestamp + parallel-worker suffix) that
+    // can exceed this once combined with a real $HOME — e.g. cli-comment-sync.spec.ts
+    // crashed the whole app at startup (fastify.listen threw, which is fatal per
+    // index.ts) with instanceId
+    // 'cli-comment-note-comment-1792882236521-01-w2' under 3 Playwright workers.
+    it('should keep the socket path within the Unix domain socket length limit for a long instanceId', () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const longInstanceId = 'cli-comment-note-comment-1792882236521-01-w2';
+      const socketPath = getSocketPath(longInstanceId);
+
+      expect(socketPath.length).toBeLessThanOrEqual(103);
+    });
+
+    it('should deterministically shorten the same long instanceId to the same path', () => {
+      const longInstanceId = 'a'.repeat(80);
+
+      expect(getSocketPath(longInstanceId)).toBe(getSocketPath(longInstanceId));
+    });
+
+    it('should not collide when shortening two different long instanceIds that share a prefix', () => {
+      const shared = 'a'.repeat(80);
+
+      expect(getSocketPath(`${shared}-one`)).not.toBe(getSocketPath(`${shared}-two`));
+    });
+
+    it('should not shorten a Windows named pipe path regardless of instanceId length', () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'win32',
+        writable: true,
+        configurable: true,
+      });
+
+      const longInstanceId = 'a'.repeat(80);
+
+      expect(getSocketPath(longInstanceId)).toBe(`\\\\.\\pipe\\notecove-${longInstanceId}`);
+    });
   });
 });
