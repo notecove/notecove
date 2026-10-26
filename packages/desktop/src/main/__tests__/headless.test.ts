@@ -3,6 +3,7 @@
  */
 import {
   focusWindowUnlessHeadless,
+  isHeadlessDaemon,
   isHeadlessTestRun,
   showWindowsUnlessHeadless,
 } from '../headless';
@@ -33,6 +34,24 @@ describe('isHeadlessTestRun', () => {
   ])('NODE_ENV=%s E2E_HEADLESS=%s -> %s', (nodeEnv, headless, expected) => {
     set(nodeEnv, headless);
     expect(isHeadlessTestRun()).toBe(expected);
+  });
+});
+
+describe('isHeadlessDaemon', () => {
+  const original = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...original };
+  });
+
+  it.each([
+    [undefined, false],
+    ['0', false],
+    ['1', true],
+  ])('ELECTRON_RUN_AS_NODE=%s -> %s', (value, expected) => {
+    if (value === undefined) delete process.env['ELECTRON_RUN_AS_NODE'];
+    else process.env['ELECTRON_RUN_AS_NODE'] = value;
+    expect(isHeadlessDaemon()).toBe(expected);
   });
 });
 

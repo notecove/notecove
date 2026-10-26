@@ -54,7 +54,12 @@ describe('InstanceRegistry', () => {
 
   describe('register', () => {
     it('should create registry file with instance info', async () => {
-      const registry = new InstanceRegistry('test-instance-1', 'profile-1', 'Test Profile');
+      const registry = new InstanceRegistry(
+        'test-instance-1',
+        'profile-1',
+        'Test Profile',
+        '0.3.0'
+      );
       const socketPath = '/tmp/test.sock';
 
       await registry.register(socketPath);
@@ -72,11 +77,35 @@ describe('InstanceRegistry', () => {
       expect(info.startedAt).toBeGreaterThan(0);
     });
 
+    it('should use the caller-supplied version instead of reading Electron app.getVersion() itself', async () => {
+      // No Electron dependency: the constructor's version param should win even
+      // though the module-level jest.mock('electron', ...) above would supply
+      // '0.3.0' if register() still called app.getVersion() internally.
+      const registry = new InstanceRegistry(
+        'test-instance-version',
+        'profile-1',
+        'Test Profile',
+        '9.9.9-headless'
+      );
+      await registry.register('/tmp/test.sock');
+
+      const filePath = getInstanceFilePath('test-instance-version');
+      const content = await fs.readFile(filePath, 'utf-8');
+      const info: RunningInstanceInfo = JSON.parse(content);
+
+      expect(info.version).toBe('9.9.9-headless');
+    });
+
     it('should create registry directory if it does not exist', async () => {
       // Remove the directory
       await fs.rm(testDir, { recursive: true, force: true });
 
-      const registry = new InstanceRegistry('test-instance-2', 'profile-1', 'Test Profile');
+      const registry = new InstanceRegistry(
+        'test-instance-2',
+        'profile-1',
+        'Test Profile',
+        '0.3.0'
+      );
       await registry.register('/tmp/test.sock');
 
       // Directory should exist now
@@ -90,7 +119,12 @@ describe('InstanceRegistry', () => {
 
   describe('unregister', () => {
     it('should remove registry file', async () => {
-      const registry = new InstanceRegistry('test-instance-3', 'profile-1', 'Test Profile');
+      const registry = new InstanceRegistry(
+        'test-instance-3',
+        'profile-1',
+        'Test Profile',
+        '0.3.0'
+      );
       await registry.register('/tmp/test.sock');
 
       const filePath = getInstanceFilePath('test-instance-3');
@@ -110,7 +144,12 @@ describe('InstanceRegistry', () => {
     });
 
     it('should not throw if file already deleted', async () => {
-      const registry = new InstanceRegistry('test-instance-4', 'profile-1', 'Test Profile');
+      const registry = new InstanceRegistry(
+        'test-instance-4',
+        'profile-1',
+        'Test Profile',
+        '0.3.0'
+      );
       await registry.register('/tmp/test.sock');
 
       const filePath = getInstanceFilePath('test-instance-4');
@@ -128,8 +167,8 @@ describe('InstanceRegistry', () => {
     });
 
     it('should list all registered instances', async () => {
-      const registry1 = new InstanceRegistry('instance-1', 'profile-1', 'Profile 1');
-      const registry2 = new InstanceRegistry('instance-2', 'profile-2', 'Profile 2');
+      const registry1 = new InstanceRegistry('instance-1', 'profile-1', 'Profile 1', '0.3.0');
+      const registry2 = new InstanceRegistry('instance-2', 'profile-2', 'Profile 2', '0.3.0');
 
       await registry1.register('/tmp/sock1.sock');
       await registry2.register('/tmp/sock2.sock');
@@ -142,7 +181,7 @@ describe('InstanceRegistry', () => {
     });
 
     it('should skip invalid JSON files', async () => {
-      const registry = new InstanceRegistry('instance-valid', 'profile-1', 'Profile 1');
+      const registry = new InstanceRegistry('instance-valid', 'profile-1', 'Profile 1', '0.3.0');
       await registry.register('/tmp/sock.sock');
 
       // Create an invalid JSON file
@@ -157,7 +196,7 @@ describe('InstanceRegistry', () => {
     });
 
     it('should skip non-JSON files', async () => {
-      const registry = new InstanceRegistry('instance-valid', 'profile-1', 'Profile 1');
+      const registry = new InstanceRegistry('instance-valid', 'profile-1', 'Profile 1', '0.3.0');
       await registry.register('/tmp/sock.sock');
 
       // Create a non-JSON file
@@ -206,7 +245,12 @@ describe('InstanceRegistry', () => {
   describe('cleanupStale', () => {
     it('should remove files for dead instances', async () => {
       // Create instance with current PID (alive)
-      const aliveRegistry = new InstanceRegistry('alive-instance', 'profile-1', 'Profile 1');
+      const aliveRegistry = new InstanceRegistry(
+        'alive-instance',
+        'profile-1',
+        'Profile 1',
+        '0.3.0'
+      );
       await aliveRegistry.register('/tmp/alive.sock');
 
       // Create instance with non-existent PID (stale)
@@ -302,7 +346,12 @@ describe('InstanceRegistry', () => {
     it('unregister removes the instance socket file', async () => {
       const socketPath = path.join(socketDir, 'a.sock');
       await fs.writeFile(socketPath, '');
-      const registry = new InstanceRegistry('test-instance-5', 'profile-1', 'Test Profile');
+      const registry = new InstanceRegistry(
+        'test-instance-5',
+        'profile-1',
+        'Test Profile',
+        '0.3.0'
+      );
       await registry.register(socketPath);
 
       await registry.unregister();
@@ -346,7 +395,7 @@ describe('InstanceRegistry', () => {
     it('cleanupStale keeps the socket of a live registered instance', async () => {
       const socketPath = path.join(socketDir, 'mine.sock');
       await fs.writeFile(socketPath, '');
-      const registry = new InstanceRegistry('live-instance', 'profile-1', 'Profile 1');
+      const registry = new InstanceRegistry('live-instance', 'profile-1', 'Profile 1', '0.3.0');
       await registry.register(socketPath);
 
       await InstanceRegistry.cleanupStale();
@@ -399,7 +448,12 @@ describe('InstanceRegistry', () => {
       });
 
       itWindowsOnly('cleanupStale keeps the registry entry of a live instance', async () => {
-        const registry = new InstanceRegistry('live-pipe-instance', 'profile-1', 'Profile 1');
+        const registry = new InstanceRegistry(
+          'live-pipe-instance',
+          'profile-1',
+          'Profile 1',
+          '0.3.0'
+        );
         await registry.register(pipePath('live'));
 
         await InstanceRegistry.cleanupStale();
@@ -410,7 +464,7 @@ describe('InstanceRegistry', () => {
       itWindowsOnly(
         'unregister removes the registry entry and does not touch the pipe',
         async () => {
-          const registry = new InstanceRegistry('pipe-instance', 'profile-1', 'Profile 1');
+          const registry = new InstanceRegistry('pipe-instance', 'profile-1', 'Profile 1', '0.3.0');
           await registry.register(pipePath('unregister'));
 
           await registry.unregister();

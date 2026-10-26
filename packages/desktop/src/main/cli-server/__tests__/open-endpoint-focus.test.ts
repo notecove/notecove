@@ -18,7 +18,11 @@ jest.mock('electron', () => ({
 // that as headless. Drive the headless decision explicitly; the helper itself is covered in
 // headless.test.ts.
 let mockHeadless = false;
-jest.mock('../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+let mockHeadlessDaemon = false;
+jest.mock('../../headless', () => ({
+  isHeadlessTestRun: () => mockHeadless,
+  isHeadlessDaemon: () => mockHeadlessDaemon,
+}));
 
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
@@ -85,6 +89,7 @@ describe('POST /cli/open — raises the window', () => {
     savedE2EHeadless = process.env['E2E_HEADLESS'];
     delete process.env['E2E_HEADLESS'];
     mockHeadless = false;
+    mockHeadlessDaemon = false;
     server = await createCLIServer({ socketPath: testSocketPath(`open-focus-${Date.now()}`) });
     await server.ready();
   });
@@ -144,5 +149,43 @@ describe('POST /cli/open — raises the window', () => {
       expect(mockAppFocus).not.toHaveBeenCalled();
       expect(win.focus).not.toHaveBeenCalled();
     });
+
+    it('does NOT steal focus or focus the window in the headless daemon (ELECTRON_RUN_AS_NODE=1), and logs instead of throwing', async () => {
+      mockHeadlessDaemon = true;
+      const win = makeMockWindow();
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+      try {
+        setCLIServerContext(buildContext(branch, jest.fn().mockReturnValue(win)));
+
+        const res = await postOpen(server, branch);
+
+        expect(res.statusCode).toBe(200);
+        expect(mockAppFocus).not.toHaveBeenCalled();
+        expect(win.focus).not.toHaveBeenCalled();
+        expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('[Headless]'));
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+
+    if (branch !== 'folder') {
+      it('still emits the *.opened event when the headless daemon no-ops raiseWindow', async () => {
+        mockHeadlessDaemon = true;
+        jest.spyOn(console, 'error').mockImplementation();
+        const win = makeMockWindow();
+        const context = buildContext(branch, jest.fn().mockReturnValue(win));
+        (context.openedEventDebouncer.shouldEmit as jest.Mock).mockReturnValue(true);
+        setCLIServerContext(context);
+
+        const res = await postOpen(server, branch);
+
+        const expectedType = branch === 'note' ? 'note.opened' : 'task.opened';
+        expect(res.statusCode).toBe(200);
+        expect(mockAppFocus).not.toHaveBeenCalled();
+        expect(context.eventBus.emit).toHaveBeenCalledWith(
+          expect.objectContaining({ type: expectedType })
+        );
+      });
+    }
   });
 });

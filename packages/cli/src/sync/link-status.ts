@@ -17,14 +17,14 @@
 
 import type Database from 'better-sqlite3';
 import type { FileSystemAdapter } from '@notecove/shared';
-import { isEncryptedSd } from './sd-unlock.js';
 import {
   resolveSdSecret,
   type SdKeyResolutionIo,
   type SdSecretOptions,
   type SdSecretSource,
   type KeystoreProvider,
-} from './sd-key-resolution.js';
+} from '@notecove/shared';
+import { isEncryptedSd } from './sd-unlock.js';
 import { LinkWatermarkRepository } from './link-watermark-repository.js';
 
 interface SdKeyStatus {

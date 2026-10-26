@@ -1,7 +1,6 @@
 import fs from 'fs/promises';
 import net from 'net';
 import path from 'path';
-import { app } from 'electron';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import {
   getInstanceRegistryDir,
@@ -56,7 +55,8 @@ export class InstanceRegistry {
   constructor(
     instanceId: string,
     private profileId: string,
-    private profileName: string
+    private profileName: string,
+    private version: string
   ) {
     this.instanceId = instanceId;
     this.filePath = getInstanceFilePath(instanceId);
@@ -78,7 +78,7 @@ export class InstanceRegistry {
       pid: process.pid,
       socketPath,
       startedAt: Date.now(),
-      version: app.getVersion(),
+      version: this.version,
     };
 
     await fs.writeFile(this.filePath, JSON.stringify(info, null, 2), 'utf-8');

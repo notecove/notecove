@@ -45,10 +45,14 @@ import Database from 'better-sqlite3';
 import { Command } from 'commander';
 import type { Frame, FileSystemAdapter } from '@notecove/shared';
 import type { UnlockSecret } from '@notecove/shared/crypto/sd-key-material';
+import {
+  createProcessSdKeyResolutionIo,
+  processExec,
+  detectKeystoreProvider,
+  type SdKeyResolutionIo,
+  type KeystoreProvider,
+} from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
-import { createProcessSdKeyResolutionIo } from '../sync/process-sd-key-resolution-io.js';
-import { processExec } from '../sync/process-exec.js';
-import { detectKeystoreProvider } from '../sync/keystore-providers.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
 import { buildLinkStatusReport } from '../sync/link-status.js';
 import { createSyncLinkLogger, type SyncLinkEvent } from '../sync/sync-link-event.js';
@@ -60,7 +64,11 @@ import { LinkWatermarkRepository } from '../sync/link-watermark-repository.js';
 import { LinkSentOffsetRepository } from '../sync/link-sent-offset-repository.js';
 import { getOrCreateInstanceId } from '../sync/sync-agent-identity.js';
 import { SyncAgentBridge } from '../sync/sync-agent-bridge.js';
-import { LocalFsTransport, openLocalFsSdPair } from '../sync/local-fs-transport.js';
+import {
+  LocalFsTransport,
+  openLocalFsSdPair,
+  defaultCheckAlive,
+} from '../sync/local-fs-transport.js';
 import type { Transport } from '../sync/transport.js';
 import { watchActivityLog } from '../sync/activity-log-watcher.js';
 import {
@@ -68,7 +76,6 @@ import {
   type LinkConfigSdEntry,
   type LinkConfigFile,
 } from '../sync/link-config.js';
-import type { SdKeyResolutionIo, KeystoreProvider } from '../sync/sd-key-resolution.js';
 import { parseSSHOpts } from './serve.js';
 
 interface LinkCliOptions {
@@ -345,7 +352,20 @@ export function createLocalLinkSession(
 ): RemoteLinkSession {
   const label = target.localPath;
 
-  const connect = (): Promise<Transport> => {
+  const connect = async (): Promise<Transport> => {
+    // `LocalFsTransport.createPair` is just two plain objects — pairing itself can
+    // never fail, so a reconnect attempt against a still-missing `target.localPath`
+    // would otherwise always "succeed" and flip this session straight back to
+    // `'connected'`, masking the outage until the very next `send()` on either side
+    // fails. Check the peer root's liveness up front instead, so a still-unreachable
+    // target keeps this session in `'reconnecting'` (via the caller's backoff) rather
+    // than bouncing through a falsely-`'connected'` state.
+    const alive = await defaultCheckAlive(target.localPath);
+    if (!alive) {
+      throw new Error(
+        `local-fs destination unreadable: ${target.localPath} (unmounted or removed?)`
+      );
+    }
     const { a: transportA, b: transportB } = LocalFsTransport.createPair(
       { root: deps.root },
       { root: target.localPath }
@@ -362,8 +382,21 @@ export function createLocalLinkSession(
     // has no fs-watch of its own here, unlike a real `notecove sync-agent`'s
     // `attachProactivePush`) rather than something this comment should paper over.
     transportB.onMessage((message) => {
-      void deps.bridgeB
-        .handleFrame(message)
+      // Checked *before* handing off to `bridgeB.handleFrame`, not just relying on
+      // `transportB.send()`'s own check when replying: `applyFileChunk` (inside a
+      // `sync-batch`'s handling) calls `fs.mkdir` on a missing parent directory, which
+      // would otherwise silently *recreate* `target.localPath` from scratch on the next
+      // retried write — resurrecting an empty directory in place of the real
+      // unmounted/removed destination and masking the outage instead of surfacing it.
+      void defaultCheckAlive(target.localPath)
+        .then((alive) => {
+          if (!alive) {
+            throw new Error(
+              `local-fs destination unreadable: ${target.localPath} (unmounted or removed?)`
+            );
+          }
+          return deps.bridgeB.handleFrame(message);
+        })
         .then((replies) => {
           for (const reply of replies) {
             void transportB.send(reply).catch(() => undefined);

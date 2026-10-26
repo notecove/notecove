@@ -9,7 +9,7 @@
  * optionally be stored in the keystore for next restart.
  */
 
-import type { UnlockSecret } from '@notecove/shared/crypto/sd-key-material';
+import type { UnlockSecret } from '../crypto/sd-key-material.js';
 
 export const SD_PASSPHRASE_ENV = 'NOTECOVE_SD_PASSPHRASE';
 

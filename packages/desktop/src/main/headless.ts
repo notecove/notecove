@@ -10,6 +10,17 @@ export function isHeadlessTestRun(): boolean {
   return process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1';
 }
 
+/**
+ * True when running as the headless daemon (GH #33): the Electron binary reused as plain
+ * Node via `ELECTRON_RUN_AS_NODE=1`. In that mode `require('electron')` resolves to a path
+ * string instead of the real API, so `app`/`dialog`/`BrowserWindow` are all unavailable —
+ * any code that would open a window, show a dialog, or steal OS focus must check this and
+ * no-op instead of touching those bindings, which would throw.
+ */
+export function isHeadlessDaemon(): boolean {
+  return process.env['ELECTRON_RUN_AS_NODE'] === '1';
+}
+
 interface Showable {
   isDestroyed(): boolean;
   show(): void;

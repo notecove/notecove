@@ -22,7 +22,7 @@ import * as fsSync from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { NodeFileSystemAdapter } from '../../sync/node-fs-adapter';
-import type { SdKeyResolutionIo } from '../../sync/sd-key-resolution';
+import type { SdKeyResolutionIo } from '@notecove/shared';
 import { runConfigSdEntry } from '../link';
 import type { LinkConfigSdEntry } from '../../sync/link-config';
 

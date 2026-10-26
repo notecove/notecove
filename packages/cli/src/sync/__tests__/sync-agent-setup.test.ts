@@ -6,7 +6,7 @@ import { NodeCryptoProvider } from '@notecove/shared/crypto/node';
 import { SdKeyMaterial } from '@notecove/shared/crypto/sd-key-material';
 import { setupSyncAgent } from '../sync-agent-setup';
 import { NodeFileSystemAdapter } from '../node-fs-adapter';
-import type { SdKeyResolutionIo } from '../sd-key-resolution';
+import type { SdKeyResolutionIo } from '@notecove/shared';
 
 const FAST = { memoryKiB: 64, iterations: 1, parallelism: 1, length: 32 };
 

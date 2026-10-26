@@ -1096,7 +1096,8 @@ void app.whenReady().then(async () => {
     instanceRegistry = new InstanceRegistry(
       instanceId,
       profileId,
-      selectedProfileName ?? 'Default'
+      selectedProfileName ?? 'Default',
+      app.getVersion()
     );
 
     // Start CLI server for command-line interface communication.

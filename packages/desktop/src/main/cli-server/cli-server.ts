@@ -18,7 +18,10 @@ import {
   type CLIAuthorization,
   type CLIAccessScope,
 } from '../cli-auth/cli-auth-store.js';
-import { handleCLIAuthRequest } from '../cli-auth/cli-auth-handler.js';
+import {
+  handleCLIAuthRequest,
+  handleHeadlessCLIAuthRequest,
+} from '../cli-auth/cli-auth-handler.js';
 import { resolveAccessScope, ResolvedAccessScope } from '../cli-auth/cli-scope-resolver.js';
 import { validateAndResolveScope } from '../cli-auth/cli-scope-validation.js';
 import type { HandlerContext } from '../ipc/handlers/types';
@@ -126,7 +129,7 @@ import { TrustedPeersRepository } from '../database/trusted-peers-repository.js'
 import { TimelineBuilder as MomentumTimelineBuilder } from '../temporal/timeline-builder.js';
 import { WingDetector } from '../temporal/wing-detector.js';
 import { liveDocMissesDiskState } from './live-doc-freshness.js';
-import { isHeadlessTestRun } from '../headless';
+import { isHeadlessDaemon, isHeadlessTestRun } from '../headless';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -188,6 +191,15 @@ let openFileTargetFn: (() => BrowserWindow | null) | null = null;
 
 export function setCLIServerOpenFileTarget(fn: () => BrowserWindow | null): void {
   openFileTargetFn = fn;
+}
+
+// Pre-shared token the headless daemon trusts in place of a dialog round-trip (see
+// ensureHeadlessAuthToken / handleHeadlessCLIAuthRequest). Set by daemon-main.ts after
+// bootstrap; never set (stays null) when running as the desktop app.
+let headlessAuthToken: string | null = null;
+
+export function setCLIServerHeadlessAuthToken(token: string | null): void {
+  headlessAuthToken = token;
 }
 
 // ---------------------------------------------------------------------------
@@ -589,9 +601,17 @@ function extractContentFromDoc(
  * Bring NoteCove to the foreground after a CLI-triggered window open.
  * `win.show()` alone does not raise the app above other apps when triggered from a
  * background context (the CLI socket). Skipped under headless test runs to avoid stealing
- * OS focus during playwright runs (same guard as /instance/open-file).
+ * OS focus during playwright runs (same guard as /instance/open-file), and skipped entirely
+ * under the headless daemon (ELECTRON_RUN_AS_NODE=1) — there's no window to raise there, and
+ * `app`/`win` are backed by the unavailable Electron API in that mode. The caller's
+ * emitLocalEvent('note.opened'|'task.opened', ...) call is a separate statement and still
+ * fires regardless of this no-op.
  */
 function raiseWindow(win?: BrowserWindow | null): void {
+  if (isHeadlessDaemon()) {
+    console.error('[Headless] raiseWindow skipped: no window to raise in headless daemon mode');
+    return;
+  }
   if (isHeadlessTestRun()) return;
   app.focus({ steal: true });
   if (win && !win.isDestroyed()) {
@@ -1191,9 +1211,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       projectSlugPrefix: string;
       cwd: string;
       scope?: CLIAccessScope;
+      /** Presented only by CLI clients talking to the headless daemon (ELECTRON_RUN_AS_NODE=1) — proves trust via ensureHeadlessAuthToken's pre-shared token instead of a dialog round-trip. */
+      token?: string;
     };
   }>('/cli/auth', async (request, reply) => {
-    const { projectSlugPrefix, cwd, scope } = request.body;
+    const { projectSlugPrefix, cwd, scope, token } = request.body;
 
     if (!handlerContext?.database) {
       reply.code(503).send({ error: 'Database not ready' });
@@ -1201,6 +1223,23 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const authDb = (handlerContext.database as SqliteDatabase).getAdapter();
+
+    // Headless daemon: no window to show a dialog in, so trust is established by
+    // presenting the pre-shared token instead (see ensureHeadlessAuthToken).
+    if (isHeadlessDaemon()) {
+      if (!headlessAuthToken) {
+        reply.code(503).send({ error: 'Headless auth token not ready' });
+        return;
+      }
+      return handleHeadlessCLIAuthRequest(
+        authDb,
+        headlessAuthToken,
+        token,
+        projectSlugPrefix,
+        cwd,
+        scope
+      );
+    }
 
     // Validate and resolve scope if provided
     if (scope) {

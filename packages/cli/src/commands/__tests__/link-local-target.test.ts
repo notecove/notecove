@@ -298,4 +298,65 @@ describe('D5: notecove link --local orchestration', () => {
       jest.useRealTimers();
     }
   });
+
+  it('does not resurrect the removed --local target directory via a retried sync-batch write (regression)', async () => {
+    fsSync.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
+    const pathOnA = 'activity/icloud_1700000000000.log';
+    fsSync.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
+    fsSync.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
+
+    const target: LocalLinkTarget = {
+      localPath: rootB,
+      localDbPath: mkTempLocalDbPath(),
+    };
+    const { bridgeA, bridgeB, dbB } = await setupLocalLinkTarget(target, {
+      disk: new NodeFileSystemAdapter(),
+      root: rootA,
+      sdId: SD_ID,
+      secret: null,
+      localInstanceId: 'icloud-path',
+      localDb: db,
+      onEvent: () => undefined,
+    });
+
+    const session = createLocalLinkSession(target, {
+      bridgeA,
+      bridgeB,
+      root: rootA,
+      localInstanceId: 'icloud-path',
+      localSdId: SD_ID,
+    });
+
+    jest.useFakeTimers();
+    try {
+      session.start();
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      expect(session.getState()).toBe('connected');
+
+      // Removed, exactly as the sibling reconnect test above does — but this time never
+      // recreated, and a fresh activity-log write on A's side is queued below so the
+      // far side has something unacked to keep *retrying* onto the missing root.
+      rmTempSdRoot(rootB);
+      fsSync.appendFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a2|4\n'));
+
+      // Several poll ticks' worth of retried `sync-batch` writes onto the missing
+      // root, each of which `applyFileChunk` would otherwise answer with a bare
+      // `fs.mkdir` on the (now-missing) parent directory — recreating an empty
+      // `rootB` from scratch and making the destination look alive again, instead of
+      // the outage staying surfaced as `'reconnecting'`.
+      await advanceAndSettle(DEFAULT_POLL_INTERVAL_MS * 3);
+
+      expect(fsSync.existsSync(rootB)).toBe(false);
+      expect(session.getState()).not.toBe('connected');
+    } finally {
+      await session.stop();
+      for (let i = 0; i < 10; i++) {
+        await jest.advanceTimersByTimeAsync(0);
+      }
+      dbB.close();
+      jest.useRealTimers();
+    }
+  });
 });

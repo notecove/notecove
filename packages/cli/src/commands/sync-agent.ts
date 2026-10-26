@@ -22,11 +22,15 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { Command } from 'commander';
-import { encodeFrame, tryDecodeFrame, type Frame } from '@notecove/shared';
+import {
+  encodeFrame,
+  tryDecodeFrame,
+  type Frame,
+  createProcessSdKeyResolutionIo,
+  processExec,
+  detectKeystoreProvider,
+} from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
-import { createProcessSdKeyResolutionIo } from '../sync/process-sd-key-resolution-io.js';
-import { processExec } from '../sync/process-exec.js';
-import { detectKeystoreProvider } from '../sync/keystore-providers.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
 import { createSyncLinkLogger } from '../sync/sync-link-event.js';
 import { watchActivityLog, type ActivityLogWatcherHandle } from '../sync/activity-log-watcher.js';

@@ -16,7 +16,10 @@ import {
 } from 'electron';
 import { join } from 'path';
 import * as os from 'os';
-import { is } from '@electron-toolkit/utils';
+// Not imported at module scope: @electron-toolkit/utils's `is.dev` reads `electron.app.isPackaged`
+// eagerly at import time, which throws under ELECTRON_RUN_AS_NODE=1 (electron resolves to a path
+// string there, so `electron.app` is undefined). getProfileStorage (used by the headless daemon)
+// never touches `is`; only the GUI-only showProfilePicker below does, so it's loaded lazily there.
 import {
   ProfileStorage,
   type Profile,
@@ -471,13 +474,16 @@ export async function showProfilePicker(
     });
 
     // Load the picker renderer
-    if (process.env['NODE_ENV'] === 'test' || !is.dev || !process.env['ELECTRON_RENDERER_URL']) {
-      void pickerWindow.loadFile(getProfilePickerRendererPath());
-    } else {
-      void pickerWindow.loadURL(
-        `${process.env['ELECTRON_RENDERER_URL']}/profile-picker/index.html`
-      );
-    }
+    void (async () => {
+      const { is } = await import('@electron-toolkit/utils');
+      if (process.env['NODE_ENV'] === 'test' || !is.dev || !process.env['ELECTRON_RENDERER_URL']) {
+        void pickerWindow?.loadFile(getProfilePickerRendererPath());
+      } else {
+        void pickerWindow?.loadURL(
+          `${process.env['ELECTRON_RENDERER_URL']}/profile-picker/index.html`
+        );
+      }
+    })();
   });
 }
 

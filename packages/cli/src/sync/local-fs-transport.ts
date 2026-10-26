@@ -38,7 +38,14 @@ export interface LocalFsTransportSide {
   checkAlive?: () => Promise<boolean>;
 }
 
-async function defaultCheckAlive(root: string): Promise<boolean> {
+/**
+ * Exported so a `connect()` implementation (e.g. `createLocalLinkSession`) can check a
+ * peer root's liveness *before* resolving a fresh pair — without this, a reconnect
+ * attempt against a still-missing root would always "succeed" (pairing is just two
+ * plain objects; nothing about `createPair` itself can fail), masking the outage behind
+ * a `'connected'` state that the first subsequent `send()` would immediately contradict.
+ */
+export async function defaultCheckAlive(root: string): Promise<boolean> {
   try {
     await fsPromises.access(root);
     return true;

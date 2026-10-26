@@ -1,5 +1,6 @@
 import { dialog } from 'electron';
 import crypto from 'crypto';
+import fs from 'fs/promises';
 import type { DatabaseAdapter } from '@notecove/shared';
 import { storeCLIAuthorization, type CLIAccessScope } from './cli-auth-store.js';
 import type { ResolvedScopeDetails } from './cli-scope-validation.js';
@@ -133,6 +134,87 @@ export async function handleCLIAuthRequest(
   }
 
   return { approved: false };
+}
+
+export interface HeadlessAuthTokenIO {
+  exists: (path: string) => Promise<boolean>;
+  readFile: (path: string) => Promise<string>;
+  writeFile: (path: string, content: string, mode: number) => Promise<void>;
+}
+
+const nodeHeadlessAuthTokenIO: HeadlessAuthTokenIO = {
+  exists: async (path) => {
+    try {
+      await fs.access(path);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  readFile: (path) => fs.readFile(path, 'utf-8'),
+  writeFile: async (path, content, mode) => {
+    await fs.writeFile(path, content, { mode });
+  },
+};
+
+/**
+ * Ensure a pre-shared CLI-authorization token file exists at `tokenPath`, generating
+ * one (restrictive 0600 permissions) on first run. Returns the token, new or existing.
+ *
+ * Used by the headless daemon in place of the desktop app's dialog-based first-time
+ * approval: at install time there may be no SSH session to lean on for trust, so the
+ * CLI instead proves itself by presenting this token (see `handleHeadlessCLIAuthRequest`).
+ */
+export async function ensureHeadlessAuthToken(
+  tokenPath: string,
+  io: HeadlessAuthTokenIO = nodeHeadlessAuthTokenIO
+): Promise<string> {
+  if (await io.exists(tokenPath)) {
+    return (await io.readFile(tokenPath)).trim();
+  }
+  const token = crypto.randomBytes(32).toString('hex');
+  await io.writeFile(tokenPath, token, 0o600);
+  return token;
+}
+
+function headlessTokensMatch(expected: string, presented: string): boolean {
+  const expectedBuf = Buffer.from(expected);
+  const presentedBuf = Buffer.from(presented);
+  if (expectedBuf.length !== presentedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, presentedBuf);
+}
+
+/**
+ * Headless counterpart to `handleCLIAuthRequest`. There is no window to show a dialog
+ * in, so a CLI request is trusted directly when it presents the pre-shared token from
+ * `ensureHeadlessAuthToken` — no dialog round-trip, and no dependency on SSH-session
+ * trust (install time may not have one).
+ */
+export async function handleHeadlessCLIAuthRequest(
+  db: DatabaseAdapter,
+  expectedToken: string,
+  presentedToken: string | undefined,
+  projectSlugPrefix: string,
+  cwd: string,
+  scope?: CLIAccessScope
+): Promise<{ approved: boolean; sharedSecret?: string; resolvedScope?: CLIAccessScope }> {
+  if (!presentedToken || !headlessTokensMatch(expectedToken, presentedToken)) {
+    return { approved: false };
+  }
+
+  const resolvedScope = scope || defaultScopeFromSlug(projectSlugPrefix);
+  const sharedSecret = crypto.randomBytes(32).toString('hex');
+
+  await storeCLIAuthorization(db, {
+    scope: resolvedScope,
+    cwd,
+    sharedSecret,
+    createdAt: Date.now(),
+  });
+
+  return { approved: true, sharedSecret, resolvedScope };
 }
 
 /**

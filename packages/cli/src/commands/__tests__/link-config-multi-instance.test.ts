@@ -34,7 +34,7 @@ import { LinkSentOffsetRepository } from '../../sync/link-sent-offset-repository
 import { InMemoryTransport } from '../../sync/in-memory-transport';
 import { DEFAULT_POLL_INTERVAL_MS } from '../../sync/remote-link-session';
 import type { RemoteLinkState } from '../../sync/remote-link-session';
-import type { SdKeyResolutionIo } from '../../sync/sd-key-resolution';
+import type { SdKeyResolutionIo } from '@notecove/shared';
 import type { LinkConfigSdEntry } from '../../sync/link-config';
 import type { SyncLinkEvent } from '../../sync/sync-link-event';
 
@@ -153,6 +153,31 @@ async function advanceAndSettle(totalMs: number, stepMs = 500): Promise<void> {
     for (let i = 0; i < 10; i++) {
       await jest.advanceTimersByTimeAsync(0);
     }
+  }
+}
+
+/**
+ * Advances fake time in `stepMs` increments, checking `condition` after each step, until it
+ * is satisfied or `maxMs` total has elapsed. A single `heartbeatTimeoutMs`-sized advance (as
+ * this test used to do) assumes the failure happens to land right at a heartbeat ping's
+ * boundary; in the worst-case phase alignment, detection can take up to one more
+ * `heartbeatIntervalMs` on top of `heartbeatTimeoutMs` before the next ping is even sent, so
+ * a fixed single advance was intermittently too short (flaky). Polling in small steps up to a
+ * generous ceiling removes the dependency on that phase alignment.
+ */
+async function advanceUntil(
+  condition: () => boolean,
+  maxMs: number,
+  stepMs = 1_000
+): Promise<void> {
+  let elapsed = 0;
+  while (elapsed < maxMs) {
+    await jest.advanceTimersByTimeAsync(stepMs);
+    elapsed += stepMs;
+    for (let i = 0; i < 10; i++) {
+      await jest.advanceTimersByTimeAsync(0);
+    }
+    if (condition()) return;
   }
 }
 
@@ -284,10 +309,10 @@ describe('I3: notecove link --config multi-instance (two SDs, mixed local+ssh, p
       // external/cloud-synced drive backing that one destination.
       fsSync.rmSync(targetBBad, { recursive: true, force: true });
 
-      await jest.advanceTimersByTimeAsync(30_000); // default heartbeatTimeoutMs
-      for (let i = 0; i < 10; i++) {
-        await jest.advanceTimersByTimeAsync(0);
-      }
+      // heartbeatIntervalMs (10s) + heartbeatTimeoutMs (30s): the worst-case wait before a
+      // ping sent *after* the removal can time out, regardless of where in the heartbeat
+      // cycle the removal happened to land.
+      await advanceUntil(() => states.get('sd-b:' + targetBBad) !== 'connected', 10_000 + 30_000);
 
       // Only the broken destination's session noticed anything — detected (not silently
       // ignored), but never thrown as an unhandled rejection that would crash the whole

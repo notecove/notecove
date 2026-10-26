@@ -2,7 +2,7 @@ import type { FileStats, FileSystemAdapter } from '@notecove/shared';
 import Database from 'better-sqlite3';
 import { LinkWatermarkRepository } from '../link-watermark-repository';
 import { buildLinkStatusReport } from '../link-status';
-import type { SdKeyResolutionIo, KeystoreProvider } from '../sd-key-resolution';
+import type { SdKeyResolutionIo, KeystoreProvider } from '@notecove/shared';
 
 class MemoryFs implements FileSystemAdapter {
   readonly files = new Map<string, Uint8Array>();

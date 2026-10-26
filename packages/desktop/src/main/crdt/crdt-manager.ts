@@ -27,6 +27,7 @@ import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
 import { dialog } from 'electron';
 import { mainLogger } from '../logger';
 import { CRDT_DEBUG_LOG } from '../debug-log-paths';
+import { isHeadlessDaemon } from '../headless';
 
 // Debug logging to file for E2E testing
 function debugLog(message: string): void {
@@ -37,6 +38,39 @@ function debugLog(message: string): void {
       // Ignore errors
     }
   }
+}
+
+/**
+ * Builds the integrity-violation handler CRDTManagerImpl wires into its delegated
+ * managers. Normally pops a native dialog to alert the user; under the headless daemon
+ * (ELECTRON_RUN_AS_NODE=1) there's no window to pop it over and `electron`'s `dialog`
+ * export is unavailable in that mode, so the dialog is skipped and logged instead —
+ * via console.error (not mainLogger), since journalctl/launchd log inspection is what
+ * actually has to work with this, and there's no structured logger wired up yet.
+ */
+export function createIntegrityViolationHandler(): (sdId: string, details: string) => void {
+  return (sdId: string, details: string) => {
+    mainLogger.error(`[CRDT-INTEGRITY] Violation in SD ${sdId}: ${details}`);
+    if (isHeadlessDaemon()) {
+      console.error(`[Headless] integrity violation dialog suppressed for SD ${sdId}: ${details}`);
+      return;
+    }
+    dialog
+      .showMessageBox({
+        type: 'warning',
+        title: 'Data Integrity Notice',
+        message: 'A data integrity issue was detected.',
+        detail:
+          'NoteCove detected an inconsistency in your data. Your data on disk is safe — ' +
+          'the problematic write was blocked. You can continue using the app normally.\n\n' +
+          'If this happens repeatedly, please contact support.\n\n' +
+          `Technical details: ${details}`,
+        buttons: ['OK'],
+      })
+      .catch(() => {
+        // Dialog may fail if no window is available — that's OK, the mainLogger.error is sufficient
+      });
+  };
 }
 
 export class CRDTManagerImpl implements CRDTManager {
@@ -76,25 +110,9 @@ export class CRDTManagerImpl implements CRDTManager {
     private storageManager: AppendLogManager,
     private database?: SqliteDatabase
   ) {
-    // Integrity violation handler — shows a native dialog to alert the user
-    const onIntegrityViolation = (sdId: string, details: string) => {
-      mainLogger.error(`[CRDT-INTEGRITY] Violation in SD ${sdId}: ${details}`);
-      dialog
-        .showMessageBox({
-          type: 'warning',
-          title: 'Data Integrity Notice',
-          message: 'A data integrity issue was detected.',
-          detail:
-            'NoteCove detected an inconsistency in your data. Your data on disk is safe — ' +
-            'the problematic write was blocked. You can continue using the app normally.\n\n' +
-            'If this happens repeatedly, please contact support.\n\n' +
-            `Technical details: ${details}`,
-          buttons: ['OK'],
-        })
-        .catch(() => {
-          // Dialog may fail if no window is available — that's OK, the mainLogger.error is sufficient
-        });
-    };
+    // Integrity violation handler — shows a native dialog to alert the user (no-ops under
+    // the headless daemon; see createIntegrityViolationHandler above)
+    const onIntegrityViolation = createIntegrityViolationHandler();
 
     // Create delegated managers
     this.folderTreeManager = new FolderTreeManager(

@@ -173,6 +173,7 @@ export default tseslint.config(
       'src/main/thumbnail/thumbnail-generator.ts', // thumbnail cache in app data
       'src/main/storage/migrate-flag-byte.ts', // standalone legacy migration script
       'src/main/migrate/**', // legacy v1->v2 layout migration; runs before any encryption
+      'src/main/cli-auth/cli-auth-handler.ts', // headless CLI pre-shared auth token in app data
     ],
     rules: {
       'no-restricted-syntax': [
