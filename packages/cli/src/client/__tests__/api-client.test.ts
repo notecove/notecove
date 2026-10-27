@@ -28,7 +28,7 @@ function makeResponse(statusCode: number, body: string): FakeResponse {
 function mockHttpRequest(res: ReturnType<typeof makeResponse>) {
   const req = {
     on: jest.fn().mockReturnThis(),
-    write: jest.fn(),
+    write: jest.fn<void, [string]>(),
     end: jest.fn(),
   };
   (http.request as jest.Mock).mockImplementationOnce((_opts: unknown, cb: (r: unknown) => void) => {
@@ -113,6 +113,44 @@ describe('APIClient error handling', () => {
     await expect(client.healthCheck()).rejects.toMatchObject({
       message: expect.stringContaining('Request failed: 400'),
     });
+  });
+});
+
+describe('APIClient requestCLIAccess', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock');
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('includes token in the request body when provided', async () => {
+    const req = mockHttpRequest(makeResponse(200, JSON.stringify({ approved: true })));
+
+    await client.requestCLIAccess({
+      projectSlugPrefix: 'TEST',
+      cwd: '/work',
+      token: 'preshared-token-abc',
+    });
+
+    const written = req.write.mock.calls[0]?.[0];
+    expect(JSON.parse(written)).toMatchObject({
+      projectSlugPrefix: 'TEST',
+      cwd: '/work',
+      token: 'preshared-token-abc',
+    });
+  });
+
+  it('omits token from the request body when not provided', async () => {
+    const req = mockHttpRequest(makeResponse(200, JSON.stringify({ approved: true })));
+
+    await client.requestCLIAccess({ projectSlugPrefix: 'TEST', cwd: '/work' });
+
+    const written = req.write.mock.calls[0]?.[0];
+    expect(JSON.parse(written)).not.toHaveProperty('token');
   });
 });
 
@@ -726,7 +764,7 @@ describe('APIClient smart folder methods', () => {
     const [opts] = (http.request as jest.Mock).mock.calls[0] as [http.RequestOptions, unknown];
     expect(opts.method).toBe('POST');
     expect(opts.path).toBe('/cli/smart-folders');
-    const writtenBody = req.write.mock.calls[0][0] as unknown as string;
+    const writtenBody = req.write.mock.calls[0][0];
     const parsed = JSON.parse(writtenBody) as { name: string };
     expect(parsed.name).toBe('My Folder');
     expect(result.smartFolder).toEqual(created);

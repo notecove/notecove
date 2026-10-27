@@ -72,5 +72,15 @@ export function getSocketPath(instanceId: string): string {
   // name so bind()/connect() still succeed; instanceId itself is left unchanged everywhere
   // else (registry files, logs, etc), so this only affects the socket filename.
   const shortId = crypto.createHash('sha256').update(instanceId).digest('hex').slice(0, 16);
-  return path.join(dir, `${shortId}.sock`);
+  const shortenedPath = path.join(dir, `${shortId}.sock`);
+  if (shortenedPath.length <= MAX_UNIX_SOCKET_PATH_LENGTH) {
+    return shortenedPath;
+  }
+  // Even the shortest possible filename doesn't fit: `dir` itself (driven by a long $HOME or
+  // $XDG_RUNTIME_DIR) already exceeds the limit on its own. Fall back to a short, deterministic
+  // directory under the OS temp root rather than os.tmpdir() — on macOS that can itself be a
+  // long sandboxed per-process path, which is exactly the kind of value that gets us here.
+  const fallbackDirName = `nc-${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 12)}`;
+  const fallbackDir = path.join('/tmp', fallbackDirName);
+  return path.join(fallbackDir, `${shortId}.sock`);
 }

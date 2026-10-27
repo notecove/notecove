@@ -24,13 +24,15 @@ jest.mock('@notecove/shared/constants/instance-registry', () => ({
   isInstanceAlive: jest.fn(),
 }));
 
+const requestCLIAccessMock = jest.fn().mockResolvedValue({
+  approved: true,
+  sharedSecret: 'test-secret',
+  resolvedScope: undefined,
+});
+
 jest.mock('../../client/api-client', () => ({
   APIClient: jest.fn().mockImplementation(() => ({
-    requestCLIAccess: jest.fn().mockResolvedValue({
-      approved: true,
-      sharedSecret: 'test-secret',
-      resolvedScope: undefined,
-    }),
+    requestCLIAccess: requestCLIAccessMock,
   })),
 }));
 
@@ -124,6 +126,26 @@ describe('init command --config option', () => {
 
     // Parent dirs should have been created
     expect(fs.existsSync(configDir)).toBe(true);
+  });
+
+  it('should forward --token to requestCLIAccess (headless pre-shared-token auth)', async () => {
+    await initCommand.parseAsync(
+      ['--profile', 'test-profile', '--tasks-project', 'TEST', '--token', 'preshared-abc'],
+      { from: 'user' }
+    );
+
+    expect(requestCLIAccessMock).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'preshared-abc' })
+    );
+  });
+
+  it('should omit token from requestCLIAccess when --token is not passed', async () => {
+    await initCommand.parseAsync(['--profile', 'test-profile', '--tasks-project', 'TEST'], {
+      from: 'user',
+    });
+
+    const call = requestCLIAccessMock.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(call.token).toBeUndefined();
   });
 
   it('should write to CWD when no --config or --global', async () => {

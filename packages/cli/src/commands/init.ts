@@ -28,6 +28,10 @@ export function createInitCommand(): Command {
     .option('--sd-admin', 'Request permission to create, rename, and remove storage directories')
     .option('--events', 'Request permission to subscribe to the SSE events stream')
     .option(
+      '--token <token>',
+      'Pre-shared auth token for a headless daemon (bypasses dialog approval)'
+    )
+    .option(
       '--sd <id...>',
       'Restrict notes access to specific storage directory ID(s) (repeatable, requires --notes)'
     )
@@ -48,6 +52,7 @@ export function createInitCommand(): Command {
         events?: boolean;
         sd?: string[];
         folder?: string[];
+        token?: string;
       }) => {
         const { profile: profileId } = options;
         const explicitConfigPath = getExplicitConfigPath();
@@ -162,6 +167,7 @@ export function createInitCommand(): Command {
             projectSlugPrefix: options.allTasks ? '__ALL__' : (options.tasksProject?.[0] ?? ''),
             cwd: process.cwd(),
             scope,
+            token: options.token,
           });
         } catch (error: unknown) {
           const errMsg = error instanceof Error ? error.message : String(error);

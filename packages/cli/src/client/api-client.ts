@@ -196,6 +196,8 @@ export class APIClient {
     projectSlugPrefix: string;
     cwd: string;
     scope?: CLIAccessScope;
+    /** Pre-shared token for the headless daemon's token-based auth (bypasses dialog approval). */
+    token?: string;
   }): Promise<{ approved: boolean; sharedSecret?: string; resolvedScope?: CLIAccessScope }> {
     return this.request<{
       approved: boolean;

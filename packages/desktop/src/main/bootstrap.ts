@@ -37,7 +37,23 @@ try {
 // Now it's safe to load the main module which has many dependencies
 // Use dynamic import to ensure this runs AFTER the cwd fix above
 async function main(): Promise<void> {
-  await import('./index.js');
+  // ELECTRON_RUN_AS_NODE=1 means `require('electron')` resolves to a path string, not the real
+  // API object — index.ts imports the real `electron` module at top level and calls
+  // app.commandLine.appendSwitch(...) immediately, which throws in that mode. Dispatch to the
+  // separate headless entry point instead, before either module graph loads.
+  const { isHeadlessDaemon } = await import('./headless.js');
+  if (isHeadlessDaemon()) {
+    // Call main() explicitly rather than relying on a require.main self-exec guard inside
+    // daemon-entry.ts: when it's loaded via this dynamic import, require.main is always
+    // bootstrap.ts's own module, never daemon-entry's, so such a guard would never fire.
+    const { main: daemonMain } = await import('./daemon-entry.js');
+    await daemonMain();
+  } else {
+    await import('./index.js');
+  }
 }
 
-void main();
+main().catch((err: unknown) => {
+  console.error('[Bootstrap] Fatal error during startup:', err);
+  process.exit(1);
+});

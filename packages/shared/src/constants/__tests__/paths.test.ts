@@ -264,5 +264,61 @@ describe('Path Constants', () => {
 
       expect(getSocketPath(longInstanceId)).toBe(`\\\\.\\pipe\\notecove-${longInstanceId}`);
     });
+
+    // Shortening the filename (above) isn't enough when the socket *directory* is itself
+    // already too long — e.g. a long $HOME, as happens under some sandboxed test runners and
+    // potentially headless/server deployments with unusual home or data directories. Even a
+    // maximally-shortened 16-char filename can't rescue a path whose directory portion alone
+    // exceeds the limit.
+    it('should fall back to a short path when the socket directory itself is too long', () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+      const homedirSpy = jest.spyOn(os, 'homedir').mockReturnValue(`/Users/${'a'.repeat(120)}`);
+
+      try {
+        const socketPath = getSocketPath('short-id');
+        expect(socketPath.length).toBeLessThanOrEqual(103);
+      } finally {
+        homedirSpy.mockRestore();
+      }
+    });
+
+    it('should deterministically fall back to the same short path for the same long home directory', () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+      const homedirSpy = jest.spyOn(os, 'homedir').mockReturnValue(`/Users/${'b'.repeat(120)}`);
+
+      try {
+        expect(getSocketPath('instance-one')).toBe(getSocketPath('instance-one'));
+      } finally {
+        homedirSpy.mockRestore();
+      }
+    });
+
+    it('should not collide when two different long home directories both fall back', () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+      const homedirSpy = jest.spyOn(os, 'homedir');
+
+      try {
+        homedirSpy.mockReturnValue(`/Users/${'c'.repeat(120)}`);
+        const pathForHomeOne = getSocketPath('same-instance-id');
+        homedirSpy.mockReturnValue(`/Users/${'d'.repeat(120)}`);
+        const pathForHomeTwo = getSocketPath('same-instance-id');
+
+        expect(pathForHomeOne).not.toBe(pathForHomeTwo);
+      } finally {
+        homedirSpy.mockRestore();
+      }
+    });
   });
 });

@@ -44,7 +44,10 @@ describe('watchActivityLog', () => {
     const handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 50 });
 
     fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
-    await sleep(200);
+    // `pnpm test` runs this package's suite concurrently with the rest of the monorepo
+    // (no turbo concurrency cap), so the real FSEvents dispatch behind fs.watch can lag well
+    // past the 50ms debounce under full-CI load; 200ms margin wasn't enough and flaked.
+    await sleep(600);
 
     expect(calls).toHaveLength(1);
     handle.close();
@@ -60,7 +63,7 @@ describe('watchActivityLog', () => {
     fsSync.appendFileSync(file, 'line two\n');
     await sleep(20);
     fsSync.appendFileSync(file, 'line three\n');
-    await sleep(300);
+    await sleep(600);
 
     expect(calls).toHaveLength(1);
     handle.close();
@@ -72,9 +75,9 @@ describe('watchActivityLog', () => {
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
-    await sleep(200);
+    await sleep(400);
     fsSync.appendFileSync(file, 'line two\n');
-    await sleep(200);
+    await sleep(400);
 
     expect(calls).toHaveLength(2);
     handle.close();

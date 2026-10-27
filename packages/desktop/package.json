@@ -34,6 +34,8 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",
+    "pretest:integration": "pnpm run rebuild:node && pnpm build",
+    "test:integration": "jest --config jest.integration.config.js",
     "rebuild": "npx @electron/rebuild",
     "rebuild:node": "node -e \"const p=require.resolve('better-sqlite3/package.json'),d=require('path').dirname(p);require('child_process').execSync('npm run build-release',{cwd:d,stdio:'inherit'})\"",
     "rebuild:electron": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp && pnpm exec electron-rebuild -f -w @notecove/mpc-native && pnpm exec electron-rebuild -f -w @notecove/mac-tabs",

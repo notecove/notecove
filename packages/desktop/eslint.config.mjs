@@ -40,6 +40,7 @@ export default tseslint.config(
           // Excluded from tsconfig.json because it imports the notecove CLI sources
           allowDefaultProject: [
             'src/main/cli-server/__tests__/cli-sd-encryption-integration.test.ts',
+            'src/main/__integration__/headless-daemon-cli.test.ts',
           ],
         },
         tsconfigRootDir: import.meta.dirname,
@@ -174,6 +175,7 @@ export default tseslint.config(
       'src/main/storage/migrate-flag-byte.ts', // standalone legacy migration script
       'src/main/migrate/**', // legacy v1->v2 layout migration; runs before any encryption
       'src/main/cli-auth/cli-auth-handler.ts', // headless CLI pre-shared auth token in app data
+      'src/main/daemon-entry.ts', // headless daemon instanceId file in app data
     ],
     rules: {
       'no-restricted-syntax': [
