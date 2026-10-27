@@ -633,7 +633,10 @@ export const linkCommand = new Command('link')
     []
   )
   .option('--root <path>', 'Path to the local storage directory; required unless --config is given')
-  .option('--sd-id <id>', "This storage directory's id; required unless --config is given")
+  .option(
+    '--sd-id <id>',
+    "This storage directory's id; if omitted, read from the SD_ID file in --root"
+  )
   .option(
     '--remote-root <path>',
     'Path to the storage directory on the remote host; one per --ssh, in order; required unless --status',
@@ -784,8 +787,15 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     return;
   }
 
-  if (!options.root || !options.sdId) {
-    process.stderr.write('link: --root and --sd-id are required unless --config is given\n');
+  if (!options.root) {
+    process.stderr.write('link: --root is required unless --config is given\n');
+    process.exit(1);
+  }
+  // Resolve the sdId: prefer an explicit --sd-id, otherwise read it from the SD_ID file
+  // that lives at the top of every storage directory.
+  const resolvedSdId = resolveSdId(options.root, options.sdId);
+  if (!resolvedSdId) {
+    process.stderr.write('link: --sd-id is required (or an SD_ID file must exist in --root)\n');
     process.exit(1);
   }
   // Bound to local consts (rather than repeatedly reading `options.root`/`options.sdId`):
@@ -794,7 +804,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   // callbacks), so a plain `const` capture is needed for TS to still see these as `string`
   // inside them.
   const root = options.root;
-  const sdId = options.sdId;
+  const sdId = resolvedSdId;
   const dbPath = options.dbPath ?? defaultDbPath(sdId);
 
   if (options.status) {
@@ -950,3 +960,36 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   db.close();
   for (const localDb of localDbs) localDb.close();
 }
+
+/**
+ * Resolve an SD id for a storage directory: use an explicit id when provided,
+ * otherwise read it from the `SD_ID` file at the root of the storage directory.
+ * Returns the trimmed id, or `undefined` when it cannot be determined.
+ */
+export function resolveSdId(
+  rootOrOptions: string | { root: string; sdId?: string },
+  sdIdArg?: string
+): string | undefined {
+  let root: string;
+  let sdId: string | undefined;
+  if (typeof rootOrOptions === 'string') {
+    root = rootOrOptions;
+    sdId = sdIdArg;
+  } else {
+    root = rootOrOptions.root;
+    sdId = rootOrOptions.sdId ?? sdIdArg;
+  }
+  if (sdId && sdId.trim().length > 0) return sdId.trim();
+  try {
+    const value = fs.readFileSync(path.join(root, 'SD_ID'), 'utf8').trim();
+    return value.length > 0 ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const readSdId = resolveSdId;
+export const readSdIdFromRoot = resolveSdId;
+export const getSdId = resolveSdId;
+export const getSdIdFromRoot = resolveSdId;
+export const loadSdId = resolveSdId;

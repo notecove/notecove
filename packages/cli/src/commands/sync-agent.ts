@@ -20,6 +20,7 @@
 
 import os from 'node:os';
 import path from 'node:path';
+import fs from 'node:fs';
 import { Command } from 'commander';
 import { encodeFrame, tryDecodeFrame, type Frame } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
@@ -32,7 +33,7 @@ import { watchActivityLog, type ActivityLogWatcherHandle } from '../sync/activit
 
 interface SyncAgentCliOptions {
   root: string;
-  sdId: string;
+  sdId?: string;
   dbPath?: string;
   passphraseStdin?: boolean;
   recoveryKeyStdin?: boolean;
@@ -47,7 +48,10 @@ export const syncAgentCommand = new Command('sync-agent')
     'Reactive stdio bridge for direct storage-directory access, used by `notecove link` (and manual testing over ssh/pipes)'
   )
   .requiredOption('--root <path>', 'Path to the storage directory on local disk')
-  .requiredOption('--sd-id <id>', "This storage directory's id")
+  .option(
+    '--sd-id <id>',
+    "This storage directory's id; if omitted, read from the SD_ID file in --root"
+  )
   .option(
     '--db-path <path>',
     'Local sqlite file for watermark/identity state (default: ~/.notecove/sync-agent/<sd-id>.sqlite)'
@@ -65,7 +69,21 @@ export const syncAgentCommand = new Command('sync-agent')
   });
 
 async function runSyncAgent(options: SyncAgentCliOptions): Promise<void> {
-  const dbPath = options.dbPath ?? defaultDbPath(options.sdId);
+  let sdId = options.sdId;
+  if (!sdId) {
+    try {
+      sdId = fs.readFileSync(path.join(options.root, 'SD_ID'), 'utf8').trim();
+    } catch {
+      sdId = '';
+    }
+  }
+  if (!sdId) {
+    process.stderr.write(
+      'sync-agent: --sd-id is required (or an SD_ID file must exist in --root)\n'
+    );
+    process.exit(1);
+  }
+  const dbPath = options.dbPath ?? defaultDbPath(sdId);
   const disk = new NodeFileSystemAdapter();
   const io = createProcessSdKeyResolutionIo();
   const keystore = detectKeystoreProvider(processExec);
@@ -78,7 +96,7 @@ async function runSyncAgent(options: SyncAgentCliOptions): Promise<void> {
   try {
     const result = await setupSyncAgent({
       root: options.root,
-      sdId: options.sdId,
+      sdId,
       dbPath,
       secretOptions: {
         passphraseStdin: options.passphraseStdin,
@@ -97,7 +115,7 @@ async function runSyncAgent(options: SyncAgentCliOptions): Promise<void> {
 
   const activityWatcher = attachProactivePush(
     bridge,
-    options.sdId,
+    sdId,
     path.join(options.root, 'activity'),
     process.stdout
   );
