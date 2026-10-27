@@ -23,6 +23,7 @@
  */
 import { spawn } from 'child_process';
 import path from 'path';
+import * as fs from 'node:fs';
 import readline from 'readline';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -137,6 +138,19 @@ function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]): Prom
   });
 }
 
+/** Run an scp -r command to copy a local directory to the remote. */
+function scpCopyRecursive(localPath: string, remoteDest: string, scpOpts: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const args = ['-r', ...scpOpts, localPath, remoteDest];
+    const proc = spawn('scp', args, { stdio: 'pipe' });
+    proc.stdout.on('data', () => {});
+    proc.on('close', (code) => {
+      if (code !== 0) reject(new Error(`scp failed (exit ${code}): ${localPath} → ${remoteDest}`));
+      else resolve();
+    });
+    proc.on('error', reject);
+  });
+}
 /**
  * Return the last non-empty line of output.
  * Guards against profile scripts (e.g. NVM) that echo messages to stdout
@@ -274,6 +288,12 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
 
   // 2. Copy cli.cjs
   await scpCopy(path.join(localBundleDir, 'cli.cjs'), `${sshHost}:${REMOTE_BUNDLE}`, scpOpts);
+
+  // 2b. Copy native module (node_modules) if present, so better-sqlite3 resolves on the remote.
+  const nativeModuleDir = path.join(localBundleDir, 'node_modules');
+  if (fs.existsSync(nativeModuleDir)) {
+    await scpCopyRecursive(nativeModuleDir, `${sshHost}:${REMOTE_LIB_DIR}/node_modules`, scpOpts);
+  }
 
   // 3. Copy notecove wrapper
   await scpCopy(path.join(localBundleDir, 'notecove'), `${sshHost}:${REMOTE_WRAPPER}`, scpOpts);

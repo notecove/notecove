@@ -91,6 +91,12 @@
       "filter": ["cli.cjs", "notecove", "icon.png"]
     },
     {
+      // better-sqlite3 native module for the CLI bundle (externalized require)
+      "from": "../cli/dist-bundle/node_modules/better-sqlite3",
+      "to": "cli/node_modules/better-sqlite3",
+      "filter": ["**/*"]
+    },
+    {
       // Admin CLI bundle - CRDT diagnostics tool, uses Electron binary as runtime
       "from": "../admin-cli/dist-bundle",
       "to": "admin-cli",

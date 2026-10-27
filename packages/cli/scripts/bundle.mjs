@@ -45,6 +45,7 @@ async function bundle() {
         'net',
         'tty',
         'process',
+        'better-sqlite3',
       ],
       // Handle node built-ins
       define: {
@@ -57,6 +58,19 @@ async function bundle() {
       // Tree shake unused code
       treeShaking: true,
     });
+
+    // Ship better-sqlite3 as a real node_modules entry alongside the bundle so the
+    // bundled (externalized) require('better-sqlite3') resolves at runtime — both under
+    // the Electron-as-Node installed app and under a plain Node.js remote install.
+    const nativeModuleSrc = join(__dirname, '..', 'node_modules', 'better-sqlite3');
+    const nativeModuleDst = join(outdir, 'node_modules', 'better-sqlite3');
+    if (existsSync(nativeModuleSrc)) {
+      mkdirSync(join(outdir, 'node_modules'), { recursive: true });
+      // fs.cpSync is available on Node 16.7+
+      const { cpSync } = await import('node:fs');
+      cpSync(nativeModuleSrc, nativeModuleDst, { recursive: true, dereference: true });
+      console.log('  - dist-bundle/node_modules/better-sqlite3 (native module)');
+    }
 
     // Create a self-contained bash runner that discovers a JS runtime without relying on PATH.
     // Tries the NoteCove Electron binary first (ELECTRON_RUN_AS_NODE=1 makes it behave as
