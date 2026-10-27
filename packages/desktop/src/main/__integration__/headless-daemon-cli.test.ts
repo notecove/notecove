@@ -11,7 +11,7 @@
  */
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
-import { mkdtemp, rm, readFile, access } from 'fs/promises';
+import { mkdtemp, rm, readFile, writeFile, access, realpath } from 'fs/promises';
 import os, { tmpdir } from 'os';
 import { join } from 'path';
 import { randomBytes } from 'crypto';
@@ -24,6 +24,12 @@ import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types'
 // this file (same pattern as cli-server/__tests__/cli-sd-encryption-integration.test.ts).
 import { createInitCommand } from '../../../../cli/src/commands/init';
 import { listCommand as projectListCommand } from '../../../../cli/src/commands/project/list';
+import { createCommand as projectCreateCommand } from '../../../../cli/src/commands/project/create';
+import { createCreateCommand as createSdCreateCommand } from '../../../../cli/src/commands/sd/create';
+import { createCreateCommand as createTaskCreateCommand } from '../../../../cli/src/commands/task/create';
+import { listCommand as taskListCommand } from '../../../../cli/src/commands/task/list';
+import { createCreateCommand as createNoteCreateCommand } from '../../../../cli/src/commands/note/create';
+import { createListCommand as createNoteListCommand } from '../../../../cli/src/commands/note/list';
 import {
   setExplicitConfigPath,
   resetExplicitConfigPath,
@@ -220,5 +226,163 @@ describe('headless daemon + real CLI integration', () => {
     const jsonCall = consoleLogSpy.mock.calls.at(-1)?.[0];
     expect(() => JSON.parse(jsonCall as string)).not.toThrow();
     expect(JSON.parse(jsonCall as string)).toEqual([]);
+  });
+
+  it('rejects notecove init when the profile does not match any running instance', async () => {
+    const token = await waitForAuthToken();
+    const configPath = join(configDir, '.notecove');
+    setExplicitConfigPath(configPath);
+
+    await expect(
+      createInitCommand().parseAsync(
+        [
+          'node',
+          'init',
+          '--profile',
+          'no-such-profile-id',
+          '--tasks-project',
+          'TEST',
+          '--token',
+          token,
+        ],
+        { from: 'node' }
+      )
+    ).rejects.toThrow(ExitCalled);
+
+    expect(consoleErrorSpy.mock.calls.flat().join(' ')).toMatch(
+      /no running notecove instance found for profile/i
+    );
+    await expect(access(configPath)).rejects.toThrow();
+  });
+
+  it('fails a non-interactive command when its config profile does not match any running instance', async () => {
+    const token = await waitForAuthToken();
+    const configPath = join(configDir, '.notecove');
+    setExplicitConfigPath(configPath);
+
+    await createInitCommand().parseAsync(
+      ['node', 'init', '--profile', profileId, '--tasks-project', 'TEST', '--token', token],
+      { from: 'node' }
+    );
+
+    // Every command besides `init` re-resolves the running instance from the config's
+    // profileId the same way `init` does (see getClient in cli/src/utils/index.ts) — editing
+    // the written config to a profile nothing is running under exercises that exact path
+    // without needing a second real daemon.
+    const written = JSON.parse(await readFile(configPath, 'utf-8')) as Record<string, unknown>;
+    written.profileId = 'no-such-profile-id';
+    await writeFile(configPath, JSON.stringify(written));
+
+    consoleErrorSpy.mockClear();
+    await expect(
+      projectListCommand.parseAsync(['node', 'list', '--json'], { from: 'node' })
+    ).rejects.toThrow(ExitCalled);
+
+    expect(consoleErrorSpy.mock.calls.flat().join(' ')).toMatch(
+      /no running notecove instance found for profile/i
+    );
+  });
+
+  it('creates and lists a task and a note through the CLI, asserting JSON output and exit codes', async () => {
+    const token = await waitForAuthToken();
+    const configPath = join(configDir, '.notecove');
+    setExplicitConfigPath(configPath);
+
+    await createInitCommand().parseAsync(
+      [
+        'node',
+        'init',
+        '--profile',
+        profileId,
+        '--all-tasks',
+        '--all-notes',
+        '--sd-admin',
+        '--token',
+        token,
+      ],
+      { from: 'node' }
+    );
+
+    // A brand-new daemon/profile has zero storage directories and zero projects — both a task
+    // and a note need at least one SD to exist first, and a task also needs its project.
+    // realpath: on macOS, tmpdir() is under /var, a symlink to /private/var. The SD
+    // file-system layer resolves paths to their real location internally, so creating the SD
+    // at the symlinked path while later storage reads resolve the real one causes task/note
+    // creation to appear to succeed while the immediate read-back after creation can never
+    // find the data (see cli-sd-encryption-integration.test.ts's identical realpath call).
+    const sdPath = await realpath(await mkdtemp(join(tmpdir(), 'nc-integration-sd-')));
+    consoleLogSpy.mockClear();
+    await createSdCreateCommand().parseAsync(
+      ['node', 'create', 'Integration SD', '--path', sdPath, '--json'],
+      { from: 'node' }
+    );
+    const sd = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as { id: string };
+    expect(sd.id).toBeTruthy();
+
+    await projectCreateCommand.parseAsync(
+      ['node', 'create', 'Integration Project', '--slug', 'TEST'],
+      {
+        from: 'node',
+      }
+    );
+
+    // --- task CRUD ---
+    consoleLogSpy.mockClear();
+    consoleErrorSpy.mockClear();
+    await createTaskCreateCommand().parseAsync(
+      ['node', 'create', 'Integration task', '--project', 'TEST', '--json'],
+      { from: 'node' }
+    );
+    const createdTask = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
+      id: string;
+      title: string;
+      slug: { full: string };
+    };
+    expect(createdTask.title).toBe('Integration task');
+    expect(createdTask.slug.full).toMatch(/^TEST-/);
+
+    consoleLogSpy.mockClear();
+    await taskListCommand.parseAsync(['node', 'list', '--project', 'TEST', '--json'], {
+      from: 'node',
+    });
+    const taskList = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as Array<{
+      id: string;
+    }>;
+    expect(taskList).toHaveLength(1);
+    expect(taskList[0]?.id).toBe(createdTask.id);
+
+    // Exit-code path: creating a task against a project that was never created fails cleanly.
+    consoleErrorSpy.mockClear();
+    exitSpy.mockClear();
+    await expect(
+      createTaskCreateCommand().parseAsync(
+        ['node', 'create', 'Orphan task', '--project', 'NOPE', '--json'],
+        { from: 'node' }
+      )
+    ).rejects.toThrow(ExitCalled);
+    expect(consoleErrorSpy.mock.calls.flat().join(' ')).toMatch(/failed to create task/i);
+    expect(exitSpy).toHaveBeenCalledWith(1);
+
+    // --- note CRUD ---
+    consoleLogSpy.mockClear();
+    await createNoteCreateCommand().parseAsync(
+      ['node', 'create', '--content', 'Integration note content', '--json'],
+      { from: 'node' }
+    );
+    const createdNote = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
+      id: string;
+      contentPreview: string;
+    };
+    expect(createdNote.contentPreview).toContain('Integration note content');
+
+    consoleLogSpy.mockClear();
+    await createNoteListCommand().parseAsync(['node', 'list', '--json'], { from: 'node' });
+    const noteList = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as Array<{
+      id: string;
+    }>;
+    expect(noteList).toHaveLength(1);
+    expect(noteList[0]?.id).toBe(createdNote.id);
+
+    await rm(sdPath, { recursive: true, force: true });
   });
 });

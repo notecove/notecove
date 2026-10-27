@@ -27,7 +27,7 @@ const COLLAPSE_DECORATIONS_KEY = new PluginKey('collapseDecorations');
  *
  * Returns an array of [startPos, endPos] ranges for nodes that should be hidden.
  */
-export function calculateHiddenRanges(doc: ProseMirrorNode): { from: number; to: number }[] {
+function calculateHiddenRanges(doc: ProseMirrorNode): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = [];
 
   // Track collapsed headings we're currently "inside" of

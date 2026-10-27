@@ -224,6 +224,30 @@ export async function bootstrapHeadlessDaemon(
   const bibTeXWatcher = new BibTeXWatcherService(database, crdtManager);
   void bibTeXWatcher.startAll();
 
+  // Registers an SD created at runtime (via `notecove sd create`) with StorageManager/CRDTManager
+  // — the same subset of steps the `loadedSDs` loop above runs at boot for SDs that already
+  // existed. Without this, cli-server's `POST /cli/storage-dirs` only wrote the DB row: the CRDT
+  // layer never learned the SD existed, so any note/task create against it failed looking up its
+  // own just-written data. Deliberately skips the GUI-only parts of index.ts's full
+  // createSDInitHandler (file watchers, profile presence, cloud-sync warnings, progress
+  // broadcasts) — same "fail fast, no GUI fallback" scoping as the rest of this file.
+  const registerNewSdForDaemon = async (sdId: string, sdPath: string): Promise<void> => {
+    const allSds = await database.getAllStorageDirs();
+    const sd = allSds.find((s) => s.id === sdId);
+    const sdStructure = new SyncDirectoryStructure(fsAdapter, {
+      id: sdId,
+      path: sdPath,
+      label: sd?.name ?? '',
+    });
+    await sdStructure.initialize();
+    await fsAdapter.mkdir(join(sdPath, 'folders', 'logs'));
+    storageManager.registerSD(sdId, sdPath);
+    await crdtManager.loadFolderTree(sdId);
+    await crdtManager.loadProjectsDoc(sdId);
+    await crdtManager.loadSmartFolderDoc(sdId);
+    console.error(`[Headless] Registered new SD created at runtime: ${sdId} at ${sdPath}`);
+  };
+
   const handlerContext: HandlerContext = {
     crdtManager,
     database,
@@ -244,6 +268,7 @@ export async function bootstrapHeadlessDaemon(
       );
       return Promise.resolve(null);
     },
+    onStorageDirCreated: registerNewSdForDaemon,
     oembedService,
     eventBus,
     bibTeXWatcher,
