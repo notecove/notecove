@@ -60,6 +60,8 @@ export interface InstallCliOnRemoteOptions {
   localBundleDir: string;
   /** Install a private Node runtime without prompting when none is found. */
   autoAcceptBootstrap?: boolean;
+  /** Force reinstall even if notecove is already present on the remote. */
+  force?: boolean;
 }
 
 // ─── Common locations to probe when notecove isn't on PATH ───────────────────
@@ -511,15 +513,13 @@ export async function ensureRemoteCliReady(
 export async function installCliOnRemote(
   opts: InstallCliOnRemoteOptions
 ): Promise<RemoteInstallCache> {
-  const { sshHost, extraSSHOpts, localBundleDir, autoAcceptBootstrap } = opts;
+  const { sshHost, extraSSHOpts, localBundleDir, autoAcceptBootstrap, force } = opts;
 
   const nodePath = await ensureRemoteNodeAvailable(sshHost, extraSSHOpts, { autoAcceptBootstrap });
 
   const existing = await findRemoteCli(sshHost, extraSSHOpts);
   let cliPath: string;
-  if (existing) {
-    cliPath = existing.path;
-  } else {
+  if (!existing || force) {
     await installRemoteCli({ sshHost, extraSSHOpts, localBundleDir });
     const installed = await findRemoteCli(sshHost, extraSSHOpts);
     if (!installed) {
@@ -528,8 +528,9 @@ export async function installCliOnRemote(
       );
     }
     cliPath = installed.path;
+  } else {
+    cliPath = existing.path;
   }
-
   const cache: RemoteInstallCache = { cliPath, nodePath };
   await writeRemoteInstallCache(sshHost, extraSSHOpts, cache);
   return cache;

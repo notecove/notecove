@@ -19,7 +19,8 @@ export const installCliCommand = new Command('install-cli')
   .requiredOption('--ssh <user@host>', 'Remote host to install notecove on')
   .option('--ssh-opts <opts>', 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")')
   .option('--yes', 'Install a private Node.js runtime on the remote without prompting, if needed')
-  .action(async (options: { ssh: string; sshOpts?: string; yes?: boolean }) => {
+  .option('--force', 'Reinstall notecove on the remote even if already present')
+  .action(async (options: { ssh: string; sshOpts?: string; yes?: boolean; force?: boolean }) => {
     try {
       const extraSSHOpts = parseSSHOpts(options.sshOpts);
       const localBundleDir = path.dirname(findLocalBundlePath());
@@ -30,6 +31,7 @@ export const installCliCommand = new Command('install-cli')
         extraSSHOpts,
         localBundleDir,
         autoAcceptBootstrap: options.yes,
+        force: options.force,
       });
 
       console.log(chalk.green(`✓ notecove ready on ${options.ssh}`));

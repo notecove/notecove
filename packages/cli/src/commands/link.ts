@@ -548,9 +548,21 @@ export async function runConfigSdEntry(
     return null;
   }
 
-  const activityWatcher = watchActivityLog(path.join(entry.root, 'activity'), () => {
-    for (const session of sessions) session.triggerPoll(entry.sdId);
-  });
+  const watchers = [
+    watchActivityLog(path.join(entry.root, 'activity'), () => {
+      for (const session of sessions) session.triggerPoll(entry.sdId);
+    }),
+    ...localTargets.map((target) =>
+      watchActivityLog(path.join(target.localPath, 'activity'), () => {
+        for (const session of sessions) session.triggerPoll(entry.sdId);
+      })
+    ),
+  ];
+  const activityWatcher = {
+    close: () => {
+      for (const watcher of watchers) watcher.close();
+    },
+  };
 
   return { sessions, dbs, activityWatcher };
 }
@@ -944,13 +956,23 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   // poll instead of waiting for its (now backstop-only) pollIntervalMs — one shared
   // watcher on `root`, fanned out to every session, since they all serve the same local
   // sdId.
-  const activityWatcher = watchActivityLog(path.join(root, 'activity'), () => {
-    for (const session of sessions) session.triggerPoll(sdId);
-  });
+  const activityWatchers = [
+    watchActivityLog(path.join(root, 'activity'), () => {
+      for (const session of sessions) session.triggerPoll(sdId);
+    }),
+    ...localTargets.map((target) =>
+      watchActivityLog(path.join(target.localPath, 'activity'), () => {
+        for (const session of sessions) session.triggerPoll(sdId);
+      })
+    ),
+  ];
+  const closeActivityWatchers = (): void => {
+    for (const watcher of activityWatchers) watcher.close();
+  };
 
   await new Promise<void>((resolve) => {
     const shutdown = (): void => {
-      activityWatcher.close();
+      closeActivityWatchers();
       void Promise.all(sessions.map((session) => session.stop())).then(() => resolve());
     };
     process.once('SIGINT', shutdown);
