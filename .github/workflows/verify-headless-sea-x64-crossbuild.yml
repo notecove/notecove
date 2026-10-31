@@ -9,6 +9,11 @@ name: Verify headless SEA x64 cross-build on real Intel hardware
 # that's a Rosetta-only quirk or an actual defect in the cross-compiled artifact.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - headless-notecove
+    paths:
+      - '.github/workflows/verify-headless-sea-x64-crossbuild.yml'
 
 jobs:
   build-cross-arch-x64:
