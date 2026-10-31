@@ -7,7 +7,7 @@
  */
 
 import { createHash } from 'crypto';
-import { net } from 'electron';
+import { request, isOnline } from './http-client';
 import {
   type OEmbedResponse,
   type OEmbedResult,
@@ -102,7 +102,7 @@ export class OEmbedService {
   async unfurl(url: string, options?: UnfurlOptions): Promise<OEmbedResult> {
     try {
       // Check if we're online
-      if (!net.isOnline()) {
+      if (!isOnline()) {
         log.debug('Offline - cannot unfurl:', { url });
         return {
           success: false,
@@ -391,7 +391,7 @@ export class OEmbedService {
     }
 
     // Check if online
-    if (!net.isOnline()) {
+    if (!isOnline()) {
       log.debug('Offline - cannot check for registry updates');
       return { result: OEmbedService.RegistryUpdateResult.OFFLINE };
     }
@@ -450,7 +450,7 @@ export class OEmbedService {
     return new Promise((resolve) => {
       log.debug(`Fetching remote registry from ${OEMBED_REGISTRY_URL}`);
 
-      const request = net.request({
+      const req = request({
         url: OEMBED_REGISTRY_URL,
         method: 'GET',
       });
@@ -461,13 +461,13 @@ export class OEmbedService {
       const timeout = setTimeout(() => {
         if (!resolved) {
           resolved = true;
-          request.abort();
+          req.abort();
           log.error('Registry fetch timeout');
           resolve(null);
         }
       }, FETCH_TIMEOUT_MS);
 
-      request.on('response', (response) => {
+      req.on('response', (response) => {
         if (response.statusCode !== 200) {
           clearTimeout(timeout);
           resolved = true;
@@ -511,7 +511,7 @@ export class OEmbedService {
         });
       });
 
-      request.on('error', (error) => {
+      req.on('error', (error) => {
         if (!resolved) {
           clearTimeout(timeout);
           resolved = true;
@@ -520,7 +520,7 @@ export class OEmbedService {
         }
       });
 
-      request.end();
+      req.end();
     });
   }
 
@@ -595,7 +595,7 @@ export class OEmbedService {
     return new Promise((resolve) => {
       log.debug('Fetching oEmbed:', { oembedUrl });
 
-      const request = net.request({
+      const req = request({
         url: oembedUrl,
         method: 'GET',
       });
@@ -606,7 +606,7 @@ export class OEmbedService {
       const timeout = setTimeout(() => {
         if (!resolved) {
           resolved = true;
-          request.abort();
+          req.abort();
           resolve({
             success: false,
             error: 'Request timeout',
@@ -615,9 +615,10 @@ export class OEmbedService {
         }
       }, FETCH_TIMEOUT_MS);
 
-      request.on('response', (response) => {
+      req.on('response', (response) => {
+        const statusCode = response.statusCode ?? 0;
         // Check for redirect
-        if (response.statusCode >= 300 && response.statusCode < 400) {
+        if (statusCode >= 300 && statusCode < 400) {
           const location = response.headers['location'];
           if (location) {
             clearTimeout(timeout);
@@ -639,12 +640,12 @@ export class OEmbedService {
         }
 
         // Check for success
-        if (response.statusCode !== 200) {
+        if (statusCode !== 200) {
           clearTimeout(timeout);
           resolved = true;
           resolve({
             success: false,
-            error: `HTTP ${response.statusCode}`,
+            error: `HTTP ${statusCode}`,
             errorType: 'PROVIDER_ERROR',
           });
           return;
@@ -707,7 +708,7 @@ export class OEmbedService {
         });
       });
 
-      request.on('error', (error) => {
+      req.on('error', (error) => {
         if (!resolved) {
           clearTimeout(timeout);
           resolved = true;
@@ -719,7 +720,7 @@ export class OEmbedService {
         }
       });
 
-      request.end();
+      req.end();
     });
   }
 }

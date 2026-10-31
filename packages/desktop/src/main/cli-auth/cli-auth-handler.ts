@@ -1,4 +1,7 @@
-import { dialog } from 'electron';
+// Not a top-level value import: see cli-server.ts's import-comment for why a top-level
+// `import ... from 'electron'` crashes the packaged headless daemon at module load. `dialog`
+// is only used by requestInteractiveApproval below, which the headless daemon never calls
+// (it has its own non-dialog approval path).
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import type { DatabaseAdapter } from '@notecove/shared';
@@ -109,6 +112,8 @@ export async function handleCLIAuthRequest(
           })
           .join(', ');
 
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { dialog } = require('electron') as typeof import('electron');
   const result = await dialog.showMessageBox({
     type: 'question',
     buttons: ['Approve', 'Deny'],

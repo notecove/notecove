@@ -6,14 +6,13 @@
  * and returns the selected profile ID.
  */
 
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  safeStorage,
-  type IpcMainInvokeEvent,
-} from 'electron';
+// Type-only: a real top-level `import ... from 'electron'` would be a static require,
+// evaluated eagerly when this module loads — fatal in the packaged headless daemon, which
+// has no node_modules/electron (see cli-server.ts's import-comment for the full explanation).
+// Every value (app/BrowserWindow/dialog/ipcMain/safeStorage) is required lazily below, only
+// inside the GUI-only functions that use them; getProfileStorage (used by the headless daemon)
+// never reaches any of them.
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { join } from 'path';
 import * as os from 'os';
 // Not imported at module scope: @electron-toolkit/utils's `is.dev` reads `electron.app.isPackaged`
@@ -51,6 +50,8 @@ import { getCloudStoragePaths } from './cloud-storage-paths';
  * accessing files inside via asar-path/dist-electron/...
  */
 function isAppPathInDistElectronMain(): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { app } = require('electron') as typeof import('electron');
   const appPath = app.getAppPath();
   return appPath.endsWith('dist-electron/main');
 }
@@ -59,6 +60,8 @@ function isAppPathInDistElectronMain(): boolean {
  * Get the path to the profile picker preload script.
  */
 function getProfilePickerPreloadPath(): string {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { app } = require('electron') as typeof import('electron');
   if (isAppPathInDistElectronMain()) {
     return join(app.getAppPath(), '..', 'preload/profile-picker.js');
   }
@@ -69,6 +72,8 @@ function getProfilePickerPreloadPath(): string {
  * Get the path to the profile picker HTML file.
  */
 function getProfilePickerRendererPath(): string {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { app } = require('electron') as typeof import('electron');
   if (isAppPathInDistElectronMain()) {
     return join(app.getAppPath(), '..', 'renderer/profile-picker/index.html');
   }
@@ -125,6 +130,9 @@ function initProfileStorage(appDataDir: string): ProfileStorage {
  * Register IPC handlers for the profile picker
  */
 function registerIPCHandlers(options: ProfilePickerOptions): void {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const electron = require('electron') as typeof import('electron');
+  const { app, BrowserWindow, dialog, ipcMain, safeStorage } = electron;
   // Remove any existing handlers first (safe for re-entry when switching profiles)
   unregisterIPCHandlers();
 
@@ -334,6 +342,8 @@ function registerIPCHandlers(options: ProfilePickerOptions): void {
  * Unregister IPC handlers
  */
 function unregisterIPCHandlers(): void {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { ipcMain } = require('electron') as typeof import('electron');
   ipcMain.removeHandler('profile-picker:getProfiles');
   ipcMain.removeHandler('profile-picker:selectProfile');
   ipcMain.removeHandler('profile-picker:cancel');
@@ -417,6 +427,8 @@ export async function showProfilePicker(
   return new Promise((resolve) => {
     resolveSelection = resolve;
 
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+    const { BrowserWindow } = require('electron') as typeof import('electron');
     // Create the picker window
     pickerWindow = new BrowserWindow({
       width: 480,

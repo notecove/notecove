@@ -24,7 +24,9 @@ import { ReferenceManager } from './reference-manager';
 import { SnapshotManager } from './snapshot-manager';
 import { appendFileSync } from 'fs';
 import { VIRTUAL_FOLDERS_DIR_NAME } from '@shared/storage/sd-structure';
-import { dialog } from 'electron';
+// Not a top-level value import: see cli-server.ts's import-comment for why a top-level
+// `import ... from 'electron'` crashes the packaged headless daemon at module load. `dialog`
+// is required lazily below, after the isHeadlessDaemon() check that skips it entirely.
 import { mainLogger } from '../logger';
 import { CRDT_DEBUG_LOG } from '../debug-log-paths';
 import { isHeadlessDaemon } from '../headless';
@@ -55,6 +57,8 @@ export function createIntegrityViolationHandler(): (sdId: string, details: strin
       console.error(`[Headless] integrity violation dialog suppressed for SD ${sdId}: ${details}`);
       return;
     }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+    const { dialog } = require('electron') as typeof import('electron');
     dialog
       .showMessageBox({
         type: 'warning',

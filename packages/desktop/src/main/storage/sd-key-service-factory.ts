@@ -4,7 +4,10 @@
  */
 
 import { join } from 'path';
-import { app, safeStorage } from 'electron';
+// Not a top-level value import: see cli-server.ts's import-comment for why a top-level
+// `import ... from 'electron'` crashes the packaged headless daemon at module load.
+// createSdKeyService is only reachable via the GUI profile-creation flow (the headless
+// daemon uses HeadlessSdKeyService instead) — `app`/`safeStorage` are required lazily below.
 import type { FileSystemAdapter } from '@notecove/shared';
 import { NodeCryptoProvider } from '@shared/crypto/node-crypto-provider';
 import { getSdKeyRegistry } from './sd-file-system';
@@ -14,6 +17,8 @@ export function createSdKeyService(opts: {
   profileId: string;
   sdFs: FileSystemAdapter;
 }): SdKeyService {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { app, safeStorage } = require('electron') as typeof import('electron');
   return new SdKeyService({
     crypto: new NodeCryptoProvider(),
     registry: getSdKeyRegistry(),

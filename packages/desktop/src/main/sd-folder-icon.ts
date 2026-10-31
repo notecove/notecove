@@ -11,7 +11,10 @@
  * All failures are non-fatal — missing tools or icons are logged as warnings.
  */
 
-import { app } from 'electron';
+// Not a top-level value import: see cli-server.ts's import-comment for why a top-level
+// `import ... from 'electron'` crashes the packaged headless daemon at module load.
+// setSDFolderIcon is only reachable via the GUI profile-creation flow, which the headless
+// daemon never calls — `app` is required lazily below at its two call sites.
 import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -33,6 +36,8 @@ export async function setSDFolderIcon(sdPath: string): Promise<void> {
 }
 
 async function setFolderIconMacOS(sdPath: string): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { app } = require('electron') as typeof import('electron');
   const appPath = app.getAppPath();
   const candidateBinPaths = [
     // Production (packaged): mac.extraResources lands in Contents/Resources/
@@ -117,6 +122,8 @@ async function findFirstAccessible(paths: string[]): Promise<string | null> {
 }
 
 async function findResourceFile(filename: string): Promise<string | null> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { app } = require('electron') as typeof import('electron');
   const appPath = app.getAppPath();
   return findFirstAccessible([
     path.join(appPath, '..', 'resources', filename),

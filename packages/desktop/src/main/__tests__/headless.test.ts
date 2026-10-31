@@ -42,6 +42,7 @@ describe('isHeadlessDaemon', () => {
 
   afterEach(() => {
     process.env = { ...original };
+    jest.resetModules();
   });
 
   it.each([
@@ -52,6 +53,16 @@ describe('isHeadlessDaemon', () => {
     if (value === undefined) delete process.env['ELECTRON_RUN_AS_NODE'];
     else process.env['ELECTRON_RUN_AS_NODE'] = value;
     expect(isHeadlessDaemon()).toBe(expected);
+  });
+
+  it('is true when running as a Node SEA binary, even without ELECTRON_RUN_AS_NODE', () => {
+    delete process.env['ELECTRON_RUN_AS_NODE'];
+    jest.resetModules();
+    jest.doMock('node:sea', () => ({ isSea: () => true }));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load after doMock
+    const headlessWithSea = require('../headless') as typeof import('../headless');
+    const isHeadlessDaemonWithSea = headlessWithSea.isHeadlessDaemon;
+    expect(isHeadlessDaemonWithSea()).toBe(true);
   });
 });
 

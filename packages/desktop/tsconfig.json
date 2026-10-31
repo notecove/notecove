@@ -38,7 +38,8 @@
   /* Imports the notecove CLI sources, which are checked by the CLI package's own (looser) tsconfig */
   "exclude": [
     "src/main/cli-server/__tests__/cli-sd-encryption-integration.test.ts",
-    "src/main/__integration__/headless-daemon-cli.test.ts"
+    "src/main/__integration__/headless-daemon-cli.test.ts",
+    "src/main/__integration__/headless-sea-build.test.ts"
   ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

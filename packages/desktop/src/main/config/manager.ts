@@ -6,7 +6,10 @@
  * in the database itself.
  */
 
-import { app } from 'electron';
+// Not a top-level value import: see cli-server.ts's import-comment for why a top-level
+// `import ... from 'electron'` crashes the packaged headless daemon at module load. The
+// headless daemon always passes an explicit configPath to the constructor, so `app` is
+// only ever needed by the two fallback call sites below, which it never reaches.
 import { promises as fs } from 'fs';
 import { join, dirname } from 'path';
 import {
@@ -40,7 +43,13 @@ export class ConfigManager {
 
   constructor(configPath?: string) {
     // Use provided path or default to userData/config.json
-    this.configPath = configPath ?? join(app.getPath('userData'), 'config.json');
+    if (configPath) {
+      this.configPath = configPath;
+    } else {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+      const { app } = require('electron') as typeof import('electron');
+      this.configPath = join(app.getPath('userData'), 'config.json');
+    }
   }
 
   /**
@@ -105,6 +114,8 @@ export class ConfigManager {
       return customPath;
     }
     // Default path
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+    const { app } = require('electron') as typeof import('electron');
     return join(app.getPath('userData'), 'notecove.db');
   }
 

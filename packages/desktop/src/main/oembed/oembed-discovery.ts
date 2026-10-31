@@ -7,7 +7,7 @@
  * @see https://oembed.com/#section4
  */
 
-import { net } from 'electron';
+import { request } from './http-client';
 import { mainLogger as log } from '../logger';
 
 /**
@@ -19,11 +19,11 @@ interface DiscoveryResult {
 }
 
 /**
- * Fetch HTML content from a URL using Electron's net module
+ * Fetch HTML content from a URL
  */
 async function fetchHtml(url: string, timeoutMs = 10000): Promise<string> {
   return new Promise((resolve, reject) => {
-    const request = net.request({
+    const req = request({
       url,
       method: 'GET',
     });
@@ -34,14 +34,15 @@ async function fetchHtml(url: string, timeoutMs = 10000): Promise<string> {
     const timeout = setTimeout(() => {
       if (!resolved) {
         resolved = true;
-        request.abort();
+        req.abort();
         reject(new Error(`Timeout fetching ${url}`));
       }
     }, timeoutMs);
 
-    request.on('response', (response) => {
+    req.on('response', (response) => {
+      const statusCode = response.statusCode ?? 0;
       // Check for redirect
-      if (response.statusCode >= 300 && response.statusCode < 400) {
+      if (statusCode >= 300 && statusCode < 400) {
         const location = response.headers['location'];
         if (location) {
           clearTimeout(timeout);
@@ -56,7 +57,7 @@ async function fetchHtml(url: string, timeoutMs = 10000): Promise<string> {
       }
 
       // Check for success
-      if (response.statusCode !== 200) {
+      if (statusCode !== 200) {
         clearTimeout(timeout);
         resolved = true;
         reject(new Error(`HTTP ${response.statusCode} fetching ${url}`));
@@ -80,7 +81,7 @@ async function fetchHtml(url: string, timeoutMs = 10000): Promise<string> {
           clearTimeout(timeout);
           resolved = true;
           resolve(data);
-          request.abort();
+          req.abort();
         }
       });
 
@@ -101,7 +102,7 @@ async function fetchHtml(url: string, timeoutMs = 10000): Promise<string> {
       });
     });
 
-    request.on('error', (error) => {
+    req.on('error', (error) => {
       if (!resolved) {
         clearTimeout(timeout);
         resolved = true;
@@ -109,7 +110,7 @@ async function fetchHtml(url: string, timeoutMs = 10000): Promise<string> {
       }
     });
 
-    request.end();
+    req.end();
   });
 }
 

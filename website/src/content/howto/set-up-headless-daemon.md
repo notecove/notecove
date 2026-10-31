@@ -36,6 +36,19 @@ permanent remote machines.
 - NoteCove desktop app running on your Mac
 - SSH access to the remote machine (key-based auth recommended)
 - The remote is a **Linux** (x64 or arm64) or **macOS** machine (e.g. a Mac mini)
+- **Linux only:** a handful of Chromium/GTK runtime libraries, even though the daemon never opens
+  a window. Electron ships one executable for both GUI and headless (`ELECTRON_RUN_AS_NODE`)
+  modes, so these are direct dependencies of the binary itself, not just the GUI code path — the
+  process won't start at all without them. On Debian/Ubuntu:
+
+  ```bash
+  sudo apt-get install -y libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 \
+    libdbus-1-3 libgtk-3-0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 \
+    libxkbcommon0 libasound2
+  ```
+
+  (Package names for other distros will differ; this is the same dependency set documented for
+  running headless Chromium/Puppeteer/Playwright on Linux.)
 
 ## Step 1 — Install the daemon
 

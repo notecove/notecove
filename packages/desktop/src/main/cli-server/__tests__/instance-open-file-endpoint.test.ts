@@ -28,7 +28,10 @@ jest.mock('electron', () => ({
 // that as headless. Drive the headless decision explicitly; the helper itself is covered in
 // headless.test.ts.
 let mockHeadless = false;
-jest.mock('../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+jest.mock('../../headless', () => ({
+  isHeadlessTestRun: () => mockHeadless,
+  isHeadlessDaemon: () => false,
+}));
 
 import { createCLIServer, setCLIServerContext, setCLIServerOpenFileTarget } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';

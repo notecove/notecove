@@ -12,10 +12,12 @@
   "scripts": {
     "build": "tsc",
     "build:bundle": "node scripts/bundle.mjs",
+    "build:sea": "tsx scripts/build-sea.ts",
     "dev": "tsc --watch",
     "test": "jest --runInBand",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "rebuild:node": "node -e \"const p=require.resolve('better-sqlite3/package.json'),d=require('path').dirname(p);require('child_process').execSync('npm run build-release',{cwd:d,stdio:'inherit'})\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
@@ -37,7 +39,9 @@
     "esbuild": "^0.28.0",
     "eslint": "^10.4.0",
     "jest": "^30.4.2",
+    "postject": "1.0.0-alpha.6",
     "ts-jest": "^29.4.10",
+    "tsx": "^4.20.6",
     "typescript": "^6.0.3"
   }
 }

@@ -5,7 +5,7 @@
  * Uses Google's public favicon API with fallback to direct site favicon.
  */
 
-import { net } from 'electron';
+import { request } from './http-client';
 import type { OEmbedRepository } from '../database/oembed-repository';
 import { mainLogger as log } from '../logger';
 
@@ -84,7 +84,7 @@ export class FaviconService {
    */
   private fetchAsDataUrl(url: string, maxRedirects = 5): Promise<string | null> {
     return new Promise((resolve) => {
-      const request = net.request({
+      const req = request({
         url,
         method: 'GET',
       });
@@ -96,14 +96,15 @@ export class FaviconService {
       const timeout = setTimeout(() => {
         if (!resolved) {
           resolved = true;
-          request.abort();
+          req.abort();
           resolve(null);
         }
       }, FETCH_TIMEOUT_MS);
 
-      request.on('response', (response) => {
+      req.on('response', (response) => {
+        const statusCode = response.statusCode ?? 0;
         // Handle redirect
-        if (response.statusCode >= 300 && response.statusCode < 400) {
+        if (statusCode >= 300 && statusCode < 400) {
           const location = response.headers['location'];
           if (location && maxRedirects > 0) {
             clearTimeout(timeout);
@@ -121,7 +122,7 @@ export class FaviconService {
         }
 
         // Check for success
-        if (response.statusCode !== 200) {
+        if (statusCode !== 200) {
           clearTimeout(timeout);
           resolved = true;
           resolve(null);
@@ -171,7 +172,7 @@ export class FaviconService {
         });
       });
 
-      request.on('error', () => {
+      req.on('error', () => {
         if (!resolved) {
           clearTimeout(timeout);
           resolved = true;
@@ -179,7 +180,7 @@ export class FaviconService {
         }
       });
 
-      request.end();
+      req.end();
     });
   }
 }

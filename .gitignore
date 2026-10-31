@@ -145,3 +145,9 @@ website/.astro/
 # Build/tooling artifacts
 *.tsbuildinfo
 **/*.xcworkspace/xcshareddata/
+
+# Headless SEA packaging output/scratch
+headless-release/
+packages/desktop/.headless-sea-build/
+packages/cli/.cli-sea-build/
+.headless-sea-linux-build.*/

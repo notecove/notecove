@@ -1,0 +1,78 @@
+name: Verify headless SEA x64 cross-build on real Intel hardware
+
+# One-off diagnostic, not part of normal CI: confirms that a macOS x64 headless SEA
+# binary cross-compiled from an arm64 host (see packages/desktop/scripts/build-headless-sea.ts
+# --target-arch) actually runs on genuine x86_64 hardware. This matters because Rosetta
+# (the only x86_64 execution path available on the arm64 dev host) was found to crash on
+# ANY postject-modified SEA binary with a dyld thread-local-variables error, independent
+# of blob size/content/codesigning -- so local verification was inconclusive about whether
+# that's a Rosetta-only quirk or an actual defect in the cross-compiled artifact.
+on:
+  workflow_dispatch:
+
+jobs:
+  build-cross-arch-x64:
+    # arm64 host cross-building for x64, matching the real production build pipeline.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '25.0.0'
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter @notecove/shared build
+
+      - name: Cross-build the headless SEA binary + CLI for x64
+        working-directory: packages/desktop
+        run: pnpm run build:headless-sea -- --out "$GITHUB_WORKSPACE/x64-out" --target-arch x64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: headless-sea-x64
+          path: x64-out/
+          retention-days: 1
+
+  run-on-real-x64:
+    needs: build-cross-arch-x64
+    # Genuine Intel hardware -- NOT Rosetta -- this is the whole point of the job.
+    runs-on: macos-13
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: headless-sea-x64
+          path: x64-out
+
+      - name: Confirm genuine x86_64 hardware and binary architecture
+        run: |
+          set -euo pipefail
+          uname -m
+          chmod +x x64-out/notecove x64-out/notecove-headless
+          file x64-out/notecove x64-out/notecove-headless
+
+      - name: Run the CLI binary directly
+        run: ./x64-out/notecove --version
+
+      - name: Start the headless daemon and confirm it survives startup
+        run: |
+          set -euo pipefail
+          DATA_DIR=$(mktemp -d)
+          HOME_DIR=$(mktemp -d)
+          HOME="$HOME_DIR" ./x64-out/notecove-headless \
+            --data-dir "$DATA_DIR" --instance-id ci-x64-check --profile ci-x64-check &
+          DAEMON_PID=$!
+          sleep 5
+          if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
+            echo "Daemon process died within 5s of startup" >&2
+            exit 1
+          fi
+          echo "Daemon alive after 5s (pid $DAEMON_PID) -- native addons loaded and initialized successfully"
+          kill "$DAEMON_PID"
+          wait "$DAEMON_PID" || true

@@ -7,7 +7,12 @@
 
 import { migrateWithPlaintextConfirmation } from '../../storage/plaintext-move-confirmation';
 import { askPlaintextMoveConfirmation } from '../../storage/plaintext-move-dialog';
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+// Not a top-level value import: see cli-server.ts's import comment for why a top-level
+// `import ... from 'electron'` crashes the packaged headless daemon at module load. This module
+// is reachable from the daemon (cli-server.ts imports a few of its pure helper exports), but
+// `ipcMain` itself is only used inside registerTaskHandlers/unregisterTaskHandlers below, which
+// are GUI-only IPC wiring that headless mode never calls. `ipcMain` is required lazily there.
+import type { IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type {
   EntityId,
@@ -178,6 +183,8 @@ export function computeDuplicateTitle(originalTitle: string): string {
  * Register all task IPC handlers
  */
 export function registerTaskHandlers(ctx: HandlerContext): void {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { ipcMain } = require('electron') as typeof import('electron');
   // Task CRUD
   ipcMain.handle('task:create', handleCreateTask(ctx));
   ipcMain.handle('task:duplicate', handleDuplicateTask(ctx));
@@ -230,6 +237,8 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
  * Unregister all task IPC handlers
  */
 export function unregisterTaskHandlers(): void {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { ipcMain } = require('electron') as typeof import('electron');
   ipcMain.removeHandler('task:create');
   ipcMain.removeHandler('task:duplicate');
   ipcMain.removeHandler('task:get');

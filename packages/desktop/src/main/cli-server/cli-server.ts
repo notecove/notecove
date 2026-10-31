@@ -8,7 +8,13 @@ import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
 import os from 'os';
-import { app, BrowserWindow } from 'electron';
+// Type-only: a real top-level `import ... from 'electron'` would be a static require in the
+// compiled CJS output, evaluated eagerly when this module loads. The packaged headless daemon
+// build has no node_modules/electron (it's a devDependency, absent from that build's files
+// allowlist), so that eager require crashes with MODULE_NOT_FOUND before any isHeadlessDaemon()
+// guard below ever runs. `app` is instead required lazily, only at the two call sites that
+// already skip under isHeadlessDaemon()/isHeadlessTestRun().
+import type { BrowserWindow } from 'electron';
 import { FileAttachmentStorage } from '../services/file-attachment-storage.js';
 import { FILE_SIZE_DEFAULTS } from '../config/manager.js';
 import { setActiveCliServerMaxMB } from './cli-server-state.js';
@@ -613,8 +619,11 @@ function raiseWindow(win?: BrowserWindow | null): void {
     return;
   }
   if (isHeadlessTestRun()) return;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { app } = require('electron') as typeof import('electron');
   app.focus({ steal: true });
   if (win && !win.isDestroyed()) {
+    // focus-ok: already past the isHeadlessDaemon/isHeadlessTestRun guards above
     win.focus();
   }
 }
@@ -8284,9 +8293,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     // Bring the app to the foreground and target only the most recently focused main window.
-    // Skip focus/show in headless test mode to prevent stealing OS focus during e2e runs.
-    const isHeadless = isHeadlessTestRun();
+    // Skip focus/show in headless test mode (OS focus steal during e2e runs) and in the
+    // headless daemon (no window to raise; handlerContext.createWindow() below throws by
+    // design in that mode anyway — see daemon-main.ts).
+    const isHeadless = isHeadlessTestRun() || isHeadlessDaemon();
     if (!isHeadless) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+      const { app } = require('electron') as typeof import('electron');
       app.focus({ steal: true });
     }
     let target = openFileTargetFn ? openFileTargetFn() : null;

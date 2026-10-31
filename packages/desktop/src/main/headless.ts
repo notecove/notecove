@@ -11,14 +11,21 @@ export function isHeadlessTestRun(): boolean {
 }
 
 /**
- * True when running as the headless daemon (GH #33): the Electron binary reused as plain
- * Node via `ELECTRON_RUN_AS_NODE=1`. In that mode `require('electron')` resolves to a path
- * string instead of the real API, so `app`/`dialog`/`BrowserWindow` are all unavailable —
- * any code that would open a window, show a dialog, or steal OS focus must check this and
- * no-op instead of touching those bindings, which would throw.
+ * True when running as the headless daemon (GH #33), via either of its two launch paths:
+ * the Electron binary reused as plain Node (`ELECTRON_RUN_AS_NODE=1` — `require('electron')`
+ * then resolves to a path string instead of the real API), or the standalone Node SEA binary
+ * (`node:sea`'s `isSea()` — no Electron involved at all, so that env var is never set). In
+ * either case `app`/`dialog`/`BrowserWindow` are all unavailable — any code that would open a
+ * window, show a dialog, or steal OS focus must check this and no-op instead of touching those
+ * bindings, which would throw.
  */
 export function isHeadlessDaemon(): boolean {
-  return process.env['ELECTRON_RUN_AS_NODE'] === '1';
+  if (process.env['ELECTRON_RUN_AS_NODE'] === '1') return true;
+  // A lazy require, not a static import: esbuild's SEA bundling externalizes node:sea by
+  // pattern, and a top-level `import ... from 'node:sea'` would get bundled eagerly instead.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sea = require('node:sea') as { isSea(): boolean };
+  return sea.isSea();
 }
 
 interface Showable {
