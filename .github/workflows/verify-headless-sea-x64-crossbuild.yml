@@ -18,7 +18,7 @@ on:
 jobs:
   build-cross-arch-x64:
     # arm64 host cross-building for x64, matching the real production build pipeline.
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
