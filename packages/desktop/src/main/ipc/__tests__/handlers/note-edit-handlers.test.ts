@@ -501,7 +501,109 @@ describe('Note Edit Handlers', () => {
     });
   });
 
+  describe('note:updateListPosition', () => {
+    it('should update CRDT metadata and database cache', async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const position = 'a0';
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId: 'test-sd',
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+        listPosition: null,
+        folderListPosition: null,
+        headingsJson: null,
+      };
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.updateMetadata = jest.fn();
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+
+      await invokeHandler('note:updateListPosition', mockEvent, noteId, position);
+
+      expect(mockNoteDoc.updateMetadata).toHaveBeenCalledWith({ listPosition: position });
+      expect(mocks.database.upsertNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: noteId,
+          listPosition: position,
+        })
+      );
+    });
+
+    it('waits for the CRDT metadata write to reach disk before resolving (regression)', async () => {
+      // Regression test: updateMetadata() only mutates the Y.doc in memory and fires a
+      // fire-and-forget disk write tracked in crdtManager.pendingUpdates. Without awaiting
+      // waitForPendingUpdates(), the IPC handler can resolve (and the app can quit) before
+      // the list-position change is actually persisted, silently losing the reorder.
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId: 'test-sd',
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+        listPosition: null,
+        folderListPosition: null,
+        headingsJson: null,
+      };
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.updateMetadata = jest.fn();
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+
+      await invokeHandler('note:updateListPosition', mockEvent, noteId, 'a0');
+
+      expect(mocks.crdtManager.waitForPendingUpdates).toHaveBeenCalledWith(noteId);
+    });
+  });
+
   describe('note:updateFolderListPosition', () => {
+    it('waits for the CRDT metadata write to reach disk before resolving (regression)', async () => {
+      // Regression test: see the matching note:updateListPosition test above — same
+      // fire-and-forget disk write race on noteDoc.updateMetadata().
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId: 'test-sd',
+        folderId: 'folder-1',
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+        listPosition: null,
+        folderListPosition: null,
+        headingsJson: null,
+      };
+      const mockNoteDoc = createMockNoteDoc();
+      mockNoteDoc.updateMetadata = jest.fn();
+
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.getNoteDoc.mockReturnValue(mockNoteDoc);
+
+      await invokeHandler('note:updateFolderListPosition', mockEvent, noteId, 'a0');
+
+      expect(mocks.crdtManager.waitForPendingUpdates).toHaveBeenCalledWith(noteId);
+    });
+
     it('should update position and broadcast note:metadata-updated', async () => {
       const mockEvent = {} as any;
       const noteId = 'note-123';

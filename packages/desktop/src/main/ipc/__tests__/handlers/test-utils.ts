@@ -60,6 +60,7 @@ export interface MockCRDTManager {
   loadNote: jest.Mock;
   unloadNote: jest.Mock;
   applyUpdate: jest.Mock;
+  waitForPendingUpdates: jest.Mock;
   loadFolderTree: jest.Mock;
   flushFolderTreeWrite: jest.Mock;
   removeFolderTree: jest.Mock;
@@ -312,6 +313,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     loadNote: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
     unloadNote: jest.fn(),
     applyUpdate: jest.fn(),
+    waitForPendingUpdates: jest.fn().mockResolvedValue(undefined),
     loadFolderTree: jest.fn().mockResolvedValue(folderTree),
     flushFolderTreeWrite: jest.fn().mockResolvedValue(undefined),
     removeFolderTree: jest.fn(),

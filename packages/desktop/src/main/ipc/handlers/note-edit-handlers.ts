@@ -719,6 +719,11 @@ function handleUpdateListPosition(ctx: HandlerContext) {
       }
     }
 
+    // updateMetadata() only mutates the Y.doc in memory; the actual disk write happens
+    // fire-and-forget off the doc's 'update' listener. Wait for it so the handler doesn't
+    // resolve before the change is actually persisted.
+    await crdtManager.waitForPendingUpdates(noteId);
+
     // Update database cache
     await database.upsertNote({
       ...note,
@@ -751,6 +756,11 @@ function handleUpdateFolderListPosition(ctx: HandlerContext) {
         loadedNoteDoc.updateMetadata({ folderListPosition: position });
       }
     }
+
+    // updateMetadata() only mutates the Y.doc in memory; the actual disk write happens
+    // fire-and-forget off the doc's 'update' listener. Wait for it so the handler doesn't
+    // resolve (and broadcast) before the change is actually persisted.
+    await crdtManager.waitForPendingUpdates(noteId);
 
     // Update database cache
     const updatedNote = { ...note, folderListPosition: position };
