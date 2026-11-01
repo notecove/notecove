@@ -58,7 +58,7 @@ export interface InstallHeadlessResult {
   remoteDataDir: string;
 }
 
-export function readDesktopPackageVersion(repoRoot: string): string {
+function readDesktopPackageVersion(repoRoot: string): string {
   const pkg = JSON.parse(
     readFileSync(join(repoRoot, 'packages', 'desktop', 'package.json'), 'utf-8')
   ) as { version: string };
