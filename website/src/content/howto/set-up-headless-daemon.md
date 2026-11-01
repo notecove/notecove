@@ -74,9 +74,11 @@ NoteCove will:
 3. Package it as a `.tar.gz` and copy it to the remote over `scp`
 4. Extract it into `~/.notecove/headless/versions/{version}/` and symlink
    `~/.notecove/headless/current` to it
-5. Install and enable a systemd user service (Linux) or launchd agent (macOS) so the daemon starts
+5. Create the `--profile` profile on the remote if it doesn't already exist there (the daemon has
+   no TTY to prompt with, so it needs one waiting for it the first time it starts)
+6. Install and enable a systemd user service (Linux) or launchd agent (macOS) so the daemon starts
    now and on every login/boot
-6. As a best-effort convenience, provision a private Node.js runtime and the `notecove` CLI
+7. As a best-effort convenience, provision a private Node.js runtime and the `notecove` CLI
    binary on the remote too (the same steps `notecove install-cli` performs), so `notecove link`
    has something to talk to afterward. This step's failure is only a warning — it doesn't fail the
    daemon install, since the daemon itself doesn't depend on it.
@@ -117,13 +119,13 @@ runs:
 
 ### Flags
 
-| Flag                           | Purpose                                                                                       |
-| ------------------------------ | --------------------------------------------------------------------------------------------- |
-| `--ssh <user@host>` (required) | The remote to install on                                                                      |
-| `--ssh-opts <opts>`            | Extra SSH options, e.g. `"-i ~/.ssh/mykey -p 2222"`                                           |
-| `--profile <name>`             | Profile id for the daemon to use (default: `default`)                                         |
-| `--yes`                        | Install a private Node.js runtime on the remote without prompting, if one isn't already there |
-| `--binary <dir-or-tarball>`    | Ship a pre-built release dir or `.tar.gz` as-is, skipping build-on-demand resolution          |
+| Flag                           | Purpose                                                                                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `--ssh <user@host>` (required) | The remote to install on                                                                                   |
+| `--ssh-opts <opts>`            | Extra SSH options, e.g. `"-i ~/.ssh/mykey -p 2222"`                                                        |
+| `--profile <name>`             | Profile name for the daemon to use (default: `default`); created on the remote if it doesn't already exist |
+| `--yes`                        | Install a private Node.js runtime on the remote without prompting, if one isn't already there              |
+| `--binary <dir-or-tarball>`    | Ship a pre-built release dir or `.tar.gz` as-is, skipping build-on-demand resolution                       |
 
 ## Step 2 — Start the sync link
 

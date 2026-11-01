@@ -27,6 +27,7 @@ import {
 } from '../lib/remote-cli-provision.js';
 import { buildHeadlessRelease, resolveLocalBuildDir } from './build-release.js';
 import { detectRemotePlatform, type RemotePlatform } from './detect-remote-platform.js';
+import { ensureRemoteProfileExists } from './ensure-profile.js';
 import { generateLaunchdPlist, generateSystemdUnit } from './generate-service-unit.js';
 import { packageHeadlessRelease } from './package-release.js';
 
@@ -122,6 +123,10 @@ export async function installHeadlessOnRemote(
   await sshExec(sshHost, extraSSHOpts, `tar -xzf ${remoteTarballPath} -C ${versionDir}`);
   await sshExec(sshHost, extraSSHOpts, `chmod +x ${versionDir}/notecove-headless`);
 
+  // Without this, a fresh install crash-loops: the daemon has no TTY to fall back to
+  // when the named profile doesn't exist yet (see ensure-profile.ts).
+  await ensureRemoteProfileExists(sshHost, extraSSHOpts, dataDir, profile);
+
   await stopExistingService(sshHost, extraSSHOpts, target.platform);
   await sshExec(sshHost, extraSSHOpts, `ln -sfn ${versionDir} ${currentLink}`);
 
@@ -165,18 +170,6 @@ export async function installHeadlessOnRemote(
   return { platform: target, version, remoteBinaryPath, remoteDataDir: dataDir };
 }
 
-async function stopExistingService(
-  sshHost: string,
-  extraSSHOpts: string[],
-  platform: RemotePlatform['platform']
-): Promise<void> {
-  const cmd =
-    platform === 'linux'
-      ? 'systemctl --user stop notecove-headless 2>/dev/null; true'
-      : 'launchctl bootout gui/$(id -u)/com.notecove.headless 2>/dev/null; true';
-  await sshExec(sshHost, extraSSHOpts, cmd);
-}
-
 /**
  * Writes `content` to `remotePath` via a base64 round trip instead of a heredoc, so the
  * unit/plist content's own quotes, `$`, and newlines never have to survive the remote
@@ -195,4 +188,16 @@ async function remoteWriteFile(
     extraSSHOpts,
     `mkdir -p ${remoteDir} && printf '%s' '${b64}' | base64 -d > ${remotePath}`
   );
+}
+
+async function stopExistingService(
+  sshHost: string,
+  extraSSHOpts: string[],
+  platform: RemotePlatform['platform']
+): Promise<void> {
+  const cmd =
+    platform === 'linux'
+      ? 'systemctl --user stop notecove-headless 2>/dev/null; true'
+      : 'launchctl bootout gui/$(id -u)/com.notecove.headless 2>/dev/null; true';
+  await sshExec(sshHost, extraSSHOpts, cmd);
 }

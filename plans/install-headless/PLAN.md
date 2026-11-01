@@ -196,12 +196,31 @@ host` as its own step), dropped the stale Electron/GTK runtime library prerequis
 
 ### Phase 6: End-to-end verification
 
+- [x] 🟩 Found via investigation before the real E2E run (not something mocked SSH tests could
+      catch): `orchestrate.ts` always wired `--profile default` into the generated systemd
+      unit/launchd plist but never created a profile by that name on the remote.
+      `selectHeadlessProfile` (packages/desktop/src/main/headless-profile-selection.ts:74-79)
+      throws when the named profile doesn't exist and no TTY is attached — exactly the case for a
+      service-managed start — so every fresh install would crash-loop forever
+      (`Restart=on-failure`/`RestartSec=5` on Linux, `KeepAlive=true` on macOS). Fixed with TDD
+      (failing test first, confirmed RED, then implemented, confirmed GREEN):
+  - [x] 🟩 Added `ensureRemoteProfileExists` (`packages/cli/src/headless-install/ensure-profile.ts`)
+        — reads/parses `{dataDir}/profiles.json` on the remote (same path and shape
+        `ProfileStorage` uses, since `appDataDir = dataDir` there), creates the named profile if
+        missing, and never touches profiles already present. 4 unit tests
+        (`__tests__/ensure-profile.test.ts`).
+  - [x] 🟩 Wired into `installHeadlessOnRemote` right after `dataDir` is created and before the
+        service is enabled. 1 new orchestrate.test.ts assertion covering ordering + content.
+  - [x] 🟩 Updated the how-to doc (`website/src/content/howto/set-up-headless-daemon.md`) to
+        mention the auto-created profile step and correct the flags table's "Profile id" → "Profile
+        name" wording.
 - [ ] 🟥 Manual (not mocked-SSH) verification against a real local target before calling this done:
       either a local Linux container reachable over SSH, or (if available) a real remote. Mocked
       SSH tests in Phases 1-4 prove the orchestration logic; this phase is the one point where
       "does `systemctl --user enable --now` actually work end to end, does the daemon actually
       start and respond" gets checked for real. **Ask the user before running this phase** — it may
-      need a real SSH-reachable test box, which the user needs to provide/confirm.
+      need a real SSH-reachable test box, which the user needs to provide/confirm. In progress: a
+      local podman container (systemd as PID 1, sshd, key-based auth) is being built for this.
   - [ ] 🟥 Update PLAN.md
 
 ## Explicitly out of scope (not re-litigating the ADR's deferral)

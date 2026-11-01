@@ -136,6 +136,37 @@ describe('installHeadlessOnRemote', () => {
     });
   });
 
+  it('ensures the configured profile exists on the remote before enabling the service', async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+
+    await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+      profile: 'work',
+    });
+
+    const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
+    const readIdx = sshCmds.findIndex(
+      (c) => c.includes('cat') && c.includes('~/.notecove/headless/data/profiles.json')
+    );
+    const enableIdx = sshCmds.findIndex((c) => c.includes('systemctl --user enable --now'));
+    expect(readIdx).toBeGreaterThanOrEqual(0);
+    expect(enableIdx).toBeGreaterThan(readIdx);
+
+    const writeCmd = sshCmds.find(
+      (c, i) => i > readIdx && c.includes('~/.notecove/headless/data/profiles.json')
+    );
+    expect(writeCmd).toBeDefined();
+    const b64Match = writeCmd!.match(/printf '%s' '([^']+)' \| base64 -d/);
+    const written = JSON.parse(Buffer.from(b64Match![1], 'base64').toString('utf-8')) as {
+      profiles: { name: string }[];
+    };
+    expect(written.profiles.map((p) => p.name)).toEqual(['work']);
+  });
+
   it('installs on a darwin/arm64 remote using a launchd plist instead of systemd', async () => {
     mockDetect.mockResolvedValue({ platform: 'darwin', arch: 'arm64' });
     const repoRoot = buildFixtureRepoRoot('9.9.9', 'darwin', 'arm64');
