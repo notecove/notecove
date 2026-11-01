@@ -22,10 +22,20 @@ describe('resolveLocalBuildDir', () => {
     rmSync(repoRoot, { recursive: true, force: true });
   });
 
-  it('returns the path when the release dir already exists', () => {
-    const dir = join(repoRoot, 'headless-release', '1.3.0', 'linux-x64');
+  it('returns the run/ subdirectory for a linux target (headless-sea-linux-build.sh nests its output there, for its own bare-container smoke-test step)', () => {
+    const runDir = join(repoRoot, 'headless-release', '1.3.0', 'linux-x64', 'run');
+    mkdirSync(runDir, { recursive: true });
+    expect(resolveLocalBuildDir(repoRoot, '1.3.0', { platform: 'linux', arch: 'x64' })).toBe(
+      runDir
+    );
+  });
+
+  it('returns the platform-arch dir directly for a darwin target (build-headless-sea.ts has no run/ nesting)', () => {
+    const dir = join(repoRoot, 'headless-release', '1.3.0', 'darwin-arm64');
     mkdirSync(dir, { recursive: true });
-    expect(resolveLocalBuildDir(repoRoot, '1.3.0', { platform: 'linux', arch: 'x64' })).toBe(dir);
+    expect(resolveLocalBuildDir(repoRoot, '1.3.0', { platform: 'darwin', arch: 'arm64' })).toBe(
+      dir
+    );
   });
 
   it('returns null when the release dir does not exist', () => {
@@ -46,7 +56,8 @@ describe('buildHeadlessRelease', () => {
   });
 
   function fakeBuildOutput(version: string, platform: string, arch: string): string {
-    const dir = join(repoRoot, 'headless-release', version, `${platform}-${arch}`);
+    const base = join(repoRoot, 'headless-release', version, `${platform}-${arch}`);
+    const dir = platform === 'linux' ? join(base, 'run') : base;
     mkdirSync(dir, { recursive: true });
     return dir;
   }

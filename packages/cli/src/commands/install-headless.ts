@@ -39,7 +39,7 @@ export const installHeadlessCommand = new Command('install-headless')
   .description('Install the headless NoteCove daemon as a user-level service on a remote host')
   .requiredOption('--ssh <user@host>', 'Remote host to install the headless daemon on')
   .option('--ssh-opts <opts>', 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")')
-  .option('--profile <name>', 'Profile id for the daemon to use', 'default')
+  .option('--profile <name>', 'Profile name for the daemon to use', 'default')
   .option('--yes', 'Install a private Node.js runtime on the remote without prompting, if needed')
   .option(
     '--binary <dir-or-tarball>',

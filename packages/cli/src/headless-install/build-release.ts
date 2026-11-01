@@ -1,12 +1,17 @@
 /**
- * Resolves (or builds on demand) a local `headless-release/{version}/{platform}-{arch}/`
- * directory for `notecove install-headless` to ship to a remote.
+ * Resolves (or builds on demand) a local release directory for `notecove install-headless`
+ * to ship to a remote.
  *
  * Dispatches to the existing build scripts rather than reimplementing them:
  *   - darwin/arm64 → `pnpm run build:headless-sea` in packages/desktop (native build;
  *     cross-arch from an x64 host works via Xcode's clang, see resolve-node-binary.ts).
+ *     Writes directly to `headless-release/{version}/darwin-{arch}/`.
  *   - linux/x64, linux/arm64 → scripts/headless-sea-linux-build.sh <arch> (per-arch
- *     podman containers; the only cross-arch path for Linux).
+ *     podman containers; the only cross-arch path for Linux). That script nests its
+ *     output one level deeper, at `headless-release/{version}/linux-{arch}/run/` — the
+ *     `run/` subdir is what it bind-mounts into its own bare-container smoke-test step
+ *     — so the release dir we resolve/package from is the `run/` subdirectory, not the
+ *     `linux-{arch}/` dir itself.
  *   - darwin/x64 is rejected by assertCrossArchBuildSupported (upstream Node SEA bug).
  */
 import { execFileSync } from 'child_process';
@@ -21,7 +26,8 @@ export function resolveLocalBuildDir(
   version: string,
   target: RemotePlatform
 ): string | null {
-  const dir = join(repoRoot, 'headless-release', version, `${target.platform}-${target.arch}`);
+  const base = join(repoRoot, 'headless-release', version, `${target.platform}-${target.arch}`);
+  const dir = target.platform === 'linux' ? join(base, 'run') : base;
   return existsSync(dir) ? dir : null;
 }
 

@@ -214,14 +214,46 @@ host` as its own step), dropped the stale Electron/GTK runtime library prerequis
   - [x] 🟩 Updated the how-to doc (`website/src/content/howto/set-up-headless-daemon.md`) to
         mention the auto-created profile step and correct the flags table's "Profile id" → "Profile
         name" wording.
-- [ ] 🟥 Manual (not mocked-SSH) verification against a real local target before calling this done:
-      either a local Linux container reachable over SSH, or (if available) a real remote. Mocked
-      SSH tests in Phases 1-4 prove the orchestration logic; this phase is the one point where
-      "does `systemctl --user enable --now` actually work end to end, does the daemon actually
-      start and respond" gets checked for real. **Ask the user before running this phase** — it may
-      need a real SSH-reachable test box, which the user needs to provide/confirm. In progress: a
-      local podman container (systemd as PID 1, sshd, key-based auth) is being built for this.
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 Manual (not mocked-SSH) verification against a real local target: a podman container
+      (debian:bookworm-slim, systemd as PID 1, sshd, key-based auth, `policykit-1` for
+      `loginctl`), built for `linux/arm64` and run on an unused local port, standing in for a real
+      remote. Running the actual `install-headless` CLI (not the mocked-SSH unit tests) against it
+      found three real bugs the mocked tests structurally could not catch, because they assert on
+      the SSH command strings issued, not on whether the local build/package output or the
+      generated unit/plist content are actually _correct_:
+  - **Bug: `loginctl enable-linger` → "Access denied".** Root cause: the container's base image
+    had no `policykit-1`, so there was no polkit daemon to authorize the self-service loginctl
+    action. Fix: added `policykit-1` to the test container's `Containerfile` (a test-infra fix, not
+    a product fix — a real target host is far more likely to already have polkit, but it documents
+    the dependency).
+  - **Bug: Linux release packaging shipped the binary one directory level too deep.**
+    `scripts/headless-sea-linux-build.sh` intentionally nests its build output under
+    `headless-release/{version}/linux-{arch}/run/` (the `run/` subdir is what it bind-mounts into
+    its own bare-container smoke-test step), but `resolveLocalBuildDir`/`buildHeadlessRelease`
+    (`build-release.ts`) assumed the binary sat directly at `linux-{arch}/`, true only for darwin.
+    Every real Linux install's remote `chmod +x` step failed because the extracted tarball's binary
+    was actually one level deeper. Fixed `resolveLocalBuildDir` to resolve the `run/` subdirectory
+    for `platform === 'linux'` (darwin unchanged, already flat). TDD: updated
+    `build-release.test.ts`'s fixtures to the real nested layout first (confirmed they'd now catch
+    this), then fixed. Also updated `orchestrate.test.ts`'s fixture helper the same way, so its
+    linux-path tests exercise the real local layout through packaging end-to-end.
+  - **Bug: the generated systemd unit / launchd plist used a literal `~`, which is never
+    expanded.** `orchestrate.ts` built `remoteBinaryPath`/`dataDir` as `~/.notecove/headless/...`
+    and passed them straight into `generateSystemdUnit`/`generateLaunchdPlist`. Every other command
+    in this flow goes through `sshExec`'s `ssh host "<cmd>"`, where a real remote shell expands
+    `~` — but systemd's `ExecStart=` and launchd's `ProgramArguments` are parsed directly by the
+    service manager, not through a shell, so the literal `~` was never expanded and the service
+    failed with "bad unit file setting" the moment it tried to start. Fixed by resolving the
+    remote's actual home directory once (`echo $HOME` over `sshExec`, so it _does_ get shell
+    expansion) and substituting it for `~` only in the paths handed to the unit/plist generators;
+    the `~`-based paths are kept everywhere else (`sshExec` commands, the CLI's own
+    human-readable output) since those are fine. TDD: added failing tests to
+    `orchestrate.test.ts` asserting the written unit/plist contain an absolute path and no `~`,
+    confirmed RED against the unfixed code, then fixed.
+  - All three fixes verified against the real container: `install-headless` now completes with
+    exit 0, and `systemctl --user status notecove-headless` shows `active (running)`, `NRestarts=0`,
+    with the daemon's own logs confirming "Daemon ready" on its CLI socket.
+  - [x] 🟩 Update PLAN.md
 
 ## Explicitly out of scope (not re-litigating the ADR's deferral)
 

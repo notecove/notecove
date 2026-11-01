@@ -130,8 +130,20 @@ export async function installHeadlessOnRemote(
   await stopExistingService(sshHost, extraSSHOpts, target.platform);
   await sshExec(sshHost, extraSSHOpts, `ln -sfn ${versionDir} ${currentLink}`);
 
+  // systemd's ExecStart= and launchd's ProgramArguments are parsed directly by the
+  // service manager, never through a shell — unlike every other path here, which goes
+  // through sshExec's `ssh host "<cmd>"` and so gets real shell `~` expansion, a literal
+  // "~" baked into the unit/plist is never expanded and the service fails to start.
+  const remoteHome = (await sshExec(sshHost, extraSSHOpts, 'echo $HOME')).trim();
+  const absoluteBinaryPath = remoteBinaryPath.replace(/^~/, remoteHome);
+  const absoluteDataDir = dataDir.replace(/^~/, remoteHome);
+
   if (target.platform === 'linux') {
-    const unit = generateSystemdUnit({ binaryPath: remoteBinaryPath, dataDir, profile });
+    const unit = generateSystemdUnit({
+      binaryPath: absoluteBinaryPath,
+      dataDir: absoluteDataDir,
+      profile,
+    });
     await remoteWriteFile(
       sshHost,
       extraSSHOpts,
@@ -147,7 +159,11 @@ export async function installHeadlessOnRemote(
     // (design decision 7 — this is required for the daemon to actually stay up).
     await sshExec(sshHost, extraSSHOpts, 'loginctl enable-linger $USER');
   } else {
-    const plist = generateLaunchdPlist({ binaryPath: remoteBinaryPath, dataDir, profile });
+    const plist = generateLaunchdPlist({
+      binaryPath: absoluteBinaryPath,
+      dataDir: absoluteDataDir,
+      profile,
+    });
     const plistPath = '~/Library/LaunchAgents/com.notecove.headless.plist';
     await remoteWriteFile(sshHost, extraSSHOpts, plistPath, plist);
     await sshExec(

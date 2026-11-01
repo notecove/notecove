@@ -42,7 +42,11 @@ function buildFixtureRepoRoot(version: string, platform: string, arch: string): 
   createdDirs.push(repoRoot);
   mkdirSync(join(repoRoot, 'packages', 'desktop'), { recursive: true });
   writeFileSync(join(repoRoot, 'packages', 'desktop', 'package.json'), JSON.stringify({ version }));
-  const releaseDir = join(repoRoot, 'headless-release', version, `${platform}-${arch}`);
+  // Mirrors the real build scripts: headless-sea-linux-build.sh nests its output under
+  // run/ (for its own bare-container smoke-test step), build-headless-sea.ts's darwin
+  // path does not.
+  const base = join(repoRoot, 'headless-release', version, `${platform}-${arch}`);
+  const releaseDir = platform === 'linux' ? join(base, 'run') : base;
   mkdirSync(releaseDir, { recursive: true });
   const binPath = join(releaseDir, 'notecove-headless');
   writeFileSync(binPath, '#!/bin/sh\necho fake\n');
@@ -53,7 +57,10 @@ function buildFixtureRepoRoot(version: string, platform: string, arch: string): 
 describe('installHeadlessOnRemote', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockSshExec.mockResolvedValue('');
+    mockSshExec.mockImplementation((_host: string, _opts: string[], cmd: string) => {
+      if (cmd === 'echo $HOME') return Promise.resolve('/home/testuser');
+      return Promise.resolve('');
+    });
     mockScpCopy.mockResolvedValue(undefined);
     mockInstallCliOnRemote.mockResolvedValue({
       cliPath: '/remote/notecove',
@@ -117,8 +124,8 @@ describe('installHeadlessOnRemote', () => {
     const written = Buffer.from(b64Match![1], 'base64').toString('utf-8');
     expect(written).toBe(
       generateSystemdUnit({
-        binaryPath: '~/.notecove/headless/current/notecove-headless',
-        dataDir: '~/.notecove/headless/data',
+        binaryPath: '/home/testuser/.notecove/headless/current/notecove-headless',
+        dataDir: '/home/testuser/.notecove/headless/data',
         profile: 'default',
       })
     );
@@ -134,6 +141,59 @@ describe('installHeadlessOnRemote', () => {
       localBundleDir: '/local/dist-bundle',
       autoAcceptBootstrap: undefined,
     });
+  });
+
+  it('writes the systemd unit with an absolute binary/data-dir path, not a literal ~ (systemd never shell-expands ExecStart)', async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    mockSshExec.mockImplementation((_host: string, _opts: string[], cmd: string) => {
+      if (cmd === 'echo $HOME') return Promise.resolve('/home/testuser\n');
+      return Promise.resolve('');
+    });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+
+    await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+    });
+
+    const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
+    const writeCmd = sshCmds.find((c) => c.includes('systemd/user/notecove-headless.service'));
+    expect(writeCmd).toBeDefined();
+    const b64Match = writeCmd!.match(/printf '%s' '([^']+)' \| base64 -d/);
+    const written = Buffer.from(b64Match![1], 'base64').toString('utf-8');
+    expect(written).toContain(
+      'ExecStart="/home/testuser/.notecove/headless/current/notecove-headless"'
+    );
+    expect(written).not.toContain('~');
+  });
+
+  it('writes the launchd plist with an absolute binary/data-dir path, not a literal ~ (launchd never shell-expands ProgramArguments)', async () => {
+    mockDetect.mockResolvedValue({ platform: 'darwin', arch: 'arm64' });
+    mockSshExec.mockImplementation((_host: string, _opts: string[], cmd: string) => {
+      if (cmd === 'echo $HOME') return Promise.resolve('/Users/testuser\n');
+      return Promise.resolve('');
+    });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'darwin', 'arm64');
+
+    await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+    });
+
+    const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
+    const writeCmd = sshCmds.find((c) => c.includes('LaunchAgents/com.notecove.headless.plist'));
+    expect(writeCmd).toBeDefined();
+    const b64Match = writeCmd!.match(/printf '%s' '([^']+)' \| base64 -d/);
+    const written = Buffer.from(b64Match![1], 'base64').toString('utf-8');
+    expect(written).toContain(
+      '<string>/Users/testuser/.notecove/headless/current/notecove-headless</string>'
+    );
+    expect(written).toContain('<string>/Users/testuser/.notecove/headless/data</string>');
+    expect(written).not.toContain('~');
   });
 
   it('ensures the configured profile exists on the remote before enabling the service', async () => {
