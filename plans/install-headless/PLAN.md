@@ -1,6 +1,6 @@
 # GH #33 (narrowed): `notecove install-headless` service installer
 
-**Overall Progress:** `~45%` (Phases 1-3 done — packaging, platform detection, build-on-demand, service unit generation)
+**Overall Progress:** `~65%` (Phases 1-4 done — packaging, platform detection, build-on-demand, service unit generation, and the `install-headless` command itself)
 
 **Source ADR:** `ADR/architecture/headless-disconnected-mode.md` — "Deferred Components" section,
 lines 601-608. That ADR deliberately split the old monolithic `notecove serve --install-headless`
@@ -140,30 +140,42 @@ this plan:
         (`&` in a path) to catch a broken plist.
   - [x] 🟩 Update PLAN.md
 
-### Phase 4: `notecove install-headless` command (orchestration, mocked-SSH tests)
+### Phase 4: `notecove install-headless` command (orchestration, mocked-SSH tests) — DONE
 
-- [ ] 🟥 **Step 1: Failing integration-style test (mocked SSH) for the full command**
-  - [ ] 🟥 New command file `packages/cli/src/commands/install-headless.ts`, registered in
-        `packages/cli/src/index.ts`.
-  - [ ] 🟥 Test (mocked SSH, following existing command test patterns): given a linux/x64 remote
-        and a pre-built local `headless-release/` dir (fixture), asserts the command: packages the
-        tarball, scp's it to the expected remote path, extracts it, swaps the `current` symlink,
-        calls the (mocked) `install-cli` provisioning functions, writes the systemd unit content to
-        the expected remote path, runs `systemctl --user enable --now` and `loginctl
-enable-linger`, and prints the "next step: run `notecove link --ssh ...`" message. A
-        separate test covers the darwin/arm64 remote path (launchd plist + `launchctl` instead).
-  - [ ] 🟥 A third test covers re-running against an already-installed remote: asserts upload of
-        the new version, service stop/symlink-swap/restart, and that the old version directory is
-        _not_ deleted.
-  - [ ] 🟥 Update PLAN.md
-- [ ] 🟥 **Step 2: Implement the command**
-  - [ ] 🟥 Reuse `install-cli`'s provisioning functions directly (import from
-        `remote-cli-provision.ts`), not by shelling out to the `install-cli` subcommand.
-  - [ ] 🟥 Update PLAN.md
-- [ ] 🟥 **Step 3: `--binary` escape hatch**
-  - [ ] 🟥 Failing test: `--binary <dir>` skips detection/build and packages/ships that dir as-is.
-  - [ ] 🟥 Implement.
-  - [ ] 🟥 Update PLAN.md
+- [x] 🟩 **Step 1: Failing integration-style test (mocked SSH) for the full command**
+  - [x] 🟩 New lib orchestrator `packages/cli/src/headless-install/orchestrate.ts`
+        (`installHeadlessOnRemote`) plus command file `packages/cli/src/commands/install-headless.ts`
+        (`findRepoRoot` + Commander wiring), registered in `packages/cli/src/index.ts`.
+  - [x] 🟩 `headless-install/__tests__/orchestrate.test.ts` mocks `detectRemotePlatform` and the
+        SSH/scp boundary (`sshExec`/`scpCopy`/`installCliOnRemote` from `remote-cli-provision.ts`)
+        while running the real `resolveLocalBuildDir`/`packageHeadlessRelease`/
+        `generateSystemdUnit`/`generateLaunchdPlist` against a fixture local release dir. Covers:
+        linux/x64 fresh install (packages, scp's, extracts, chmods, stops any existing service,
+        swaps the `current` symlink, writes+enables the systemd unit, runs `loginctl
+enable-linger`, calls the mocked `install-cli` provisioning), darwin/arm64 (launchd plist +
+        `launchctl bootstrap`/`enable` instead, no systemd/loginctl calls), and idempotent re-run
+        (uploads the new version, swaps the symlink, never calls `rm`).
+  - [x] 🟩 `commands/__tests__/install-headless.test.ts` covers `findRepoRoot`'s directory walk,
+        flag wiring (`--ssh` required, `--ssh-opts`/`--profile` default `'default'`/`--yes`), and
+        the action handler's delegation + error/exit-code handling (orchestrator itself mocked).
+  - [x] 🟩 11/11 new tests pass (GREEN); targeted + esm-import-extensions + typecheck + lint +
+        format all clean for the touched files.
+  - [x] 🟩 Update PLAN.md
+- [x] 🟩 **Step 2: Implement the command**
+  - [x] 🟩 Reuses `install-cli`'s provisioning directly (`installCliOnRemote` imported from
+        `remote-cli-provision.ts`), not by shelling out to the `install-cli` subcommand. Its failure
+        is caught and warned about, not fatal (design decision 3).
+  - [x] 🟩 Update PLAN.md
+- [x] 🟩 **Step 3: `--binary` escape hatch** — DONE
+  - [x] 🟩 `installHeadlessOnRemote` takes `binaryPath?: string`; `resolveTarballPath` in
+        `orchestrate.ts` ships a `.tar.gz` path through unchanged, packages a dir path through
+        `packageHeadlessRelease` unchanged, and in both cases never calls
+        `resolveLocalBuildDir`/`buildHeadlessRelease`. The command exposes `--binary <dir-or-tarball>`.
+  - [x] 🟩 Two new orchestrator tests (dir case asserts `resolveLocalBuildDir`/
+        `buildHeadlessRelease` are never called via `jest.spyOn`; tarball case asserts the tarball
+        path is shipped unchanged) plus command-level flag-wiring/passthrough tests. 5/5 new tests
+        pass (GREEN).
+  - [x] 🟩 Update PLAN.md
 
 ### Phase 5: Docs rewrite
 

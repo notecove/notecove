@@ -1,0 +1,160 @@
+/**
+ * Tests for the `notecove install-headless` command: `findRepoRoot`'s directory-walk,
+ * flag wiring, and the action handler's delegation to `installHeadlessOnRemote` (whose
+ * own behavior is covered by `headless-install/__tests__/orchestrate.test.ts`).
+ */
+jest.mock('../../headless-install/orchestrate.js', () => ({
+  installHeadlessOnRemote: jest.fn(),
+}));
+jest.mock('../serve-remote-cli.js', () => ({
+  findLocalBundlePath: jest.fn(() => '/local/dist-bundle/cli.cjs'),
+}));
+
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { installHeadlessCommand, findRepoRoot } from '../install-headless.js';
+import { installHeadlessOnRemote } from '../../headless-install/orchestrate.js';
+
+const mockInstallHeadlessOnRemote = installHeadlessOnRemote as jest.Mock;
+
+describe('findRepoRoot', () => {
+  let repoRoot: string;
+  let searchDir: string;
+
+  beforeEach(() => {
+    repoRoot = mkdtempSync(join(tmpdir(), 'nc-repo-root-'));
+    writeFileSync(join(repoRoot, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+    searchDir = join(repoRoot, 'packages', 'cli', 'dist');
+    mkdirSync(searchDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(repoRoot, { recursive: true, force: true });
+  });
+
+  it('walks up from the given dir to find pnpm-workspace.yaml', () => {
+    expect(findRepoRoot(searchDir)).toBe(repoRoot);
+  });
+
+  it('throws when no pnpm-workspace.yaml is found above the given dir', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'nc-no-repo-root-'));
+    try {
+      expect(() => findRepoRoot(outside)).toThrow(/Cannot locate repo root/i);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('installHeadlessCommand flag wiring', () => {
+  it('requires --ssh', () => {
+    const opt = installHeadlessCommand.options.find((o) => o.long === '--ssh');
+    expect(opt?.required).toBe(true);
+  });
+
+  it('exposes --ssh-opts, --profile (defaulting to "default"), and --yes', () => {
+    const optNames = installHeadlessCommand.options.map((o) => o.long);
+    expect(optNames).toContain('--ssh-opts');
+    expect(optNames).toContain('--profile');
+    expect(optNames).toContain('--yes');
+    expect(optNames).toContain('--binary');
+    const profileOpt = installHeadlessCommand.options.find((o) => o.long === '--profile');
+    expect(profileOpt?.defaultValue).toBe('default');
+  });
+});
+
+describe('installHeadlessCommand action', () => {
+  let logSpy: jest.SpyInstance;
+  let errorSpy: jest.SpyInstance;
+  let exitSpy: jest.SpyInstance;
+  let repoRoot: string;
+  let originalArgv1: string | undefined;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    repoRoot = mkdtempSync(join(tmpdir(), 'nc-install-headless-cmd-'));
+    writeFileSync(join(repoRoot, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+    const entryDir = join(repoRoot, 'packages', 'cli', 'dist');
+    mkdirSync(entryDir, { recursive: true });
+    originalArgv1 = process.argv[1];
+    process.argv[1] = join(entryDir, 'index.js');
+    logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    exitSpy = jest.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+  });
+
+  afterEach(() => {
+    if (originalArgv1 !== undefined) process.argv[1] = originalArgv1;
+    rmSync(repoRoot, { recursive: true, force: true });
+    logSpy.mockRestore();
+    errorSpy.mockRestore();
+    exitSpy.mockRestore();
+  });
+
+  it('calls installHeadlessOnRemote with the resolved repo root/bundle dir and reports success', async () => {
+    mockInstallHeadlessOnRemote.mockResolvedValue({
+      platform: { platform: 'linux', arch: 'x64' },
+      version: '1.3.0',
+      remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
+      remoteDataDir: '~/.notecove/headless/data',
+    });
+
+    await installHeadlessCommand.parseAsync(['--ssh', 'user@host'], { from: 'user' });
+
+    expect(mockInstallHeadlessOnRemote).toHaveBeenCalledWith({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+      profile: 'default',
+      autoAcceptBootstrap: undefined,
+    });
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(logSpy.mock.calls.flat().join('\n')).toContain('notecove link --ssh user@host');
+  });
+
+  it('passes --profile and autoAcceptBootstrap through from --yes', async () => {
+    mockInstallHeadlessOnRemote.mockResolvedValue({
+      platform: { platform: 'darwin', arch: 'arm64' },
+      version: '1.3.0',
+      remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
+      remoteDataDir: '~/.notecove/headless/data',
+    });
+
+    await installHeadlessCommand.parseAsync(['--ssh', 'user@host', '--profile', 'work', '--yes'], {
+      from: 'user',
+    });
+
+    expect(mockInstallHeadlessOnRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ profile: 'work', autoAcceptBootstrap: true })
+    );
+  });
+
+  it('passes --binary through as binaryPath', async () => {
+    mockInstallHeadlessOnRemote.mockResolvedValue({
+      platform: { platform: 'linux', arch: 'x64' },
+      version: '1.3.0',
+      remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
+      remoteDataDir: '~/.notecove/headless/data',
+    });
+
+    await installHeadlessCommand.parseAsync(
+      ['--ssh', 'user@host', '--binary', '/tmp/my-release.tar.gz'],
+      { from: 'user' }
+    );
+
+    expect(mockInstallHeadlessOnRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ binaryPath: '/tmp/my-release.tar.gz' })
+    );
+  });
+
+  it('exits non-zero and prints the error when installHeadlessOnRemote rejects', async () => {
+    mockInstallHeadlessOnRemote.mockRejectedValue(new Error('boom'));
+
+    await installHeadlessCommand.parseAsync(['--ssh', 'user@host'], { from: 'user' });
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('boom');
+  });
+});

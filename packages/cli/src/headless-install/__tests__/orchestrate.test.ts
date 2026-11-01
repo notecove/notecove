@@ -1,0 +1,231 @@
+/**
+ * Mocks the SSH/scp boundary (and the separate `installCliOnRemote` orchestrator) and
+ * exercises the real `resolveLocalBuildDir` / `packageHeadlessRelease` /
+ * `generateSystemdUnit` / `generateLaunchdPlist` against a fixture local release dir, so
+ * the only things not actually run are the remote side and `detectRemotePlatform`
+ * (which needs a real SSH connection).
+ */
+import { mkdirSync, mkdtempSync, writeFileSync, chmodSync, rmSync, existsSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+jest.mock('../detect-remote-platform.js', () => ({
+  detectRemotePlatform: jest.fn(),
+}));
+jest.mock('../../lib/remote-cli-provision.js', () => {
+  const actual = jest.requireActual<typeof import('../../lib/remote-cli-provision.js')>(
+    '../../lib/remote-cli-provision.js'
+  );
+  return {
+    ...actual,
+    sshExec: jest.fn(),
+    scpCopy: jest.fn(),
+    installCliOnRemote: jest.fn(),
+  };
+});
+
+import { installHeadlessOnRemote } from '../orchestrate.js';
+import { detectRemotePlatform } from '../detect-remote-platform.js';
+import { generateSystemdUnit } from '../generate-service-unit.js';
+import { sshExec, scpCopy, installCliOnRemote } from '../../lib/remote-cli-provision.js';
+import * as buildReleaseModule from '../build-release.js';
+
+const mockDetect = detectRemotePlatform as jest.Mock;
+const mockSshExec = sshExec as jest.Mock;
+const mockScpCopy = scpCopy as jest.Mock;
+const mockInstallCliOnRemote = installCliOnRemote as jest.Mock;
+
+const createdDirs: string[] = [];
+
+function buildFixtureRepoRoot(version: string, platform: string, arch: string): string {
+  const repoRoot = mkdtempSync(join(tmpdir(), 'nc-install-headless-'));
+  createdDirs.push(repoRoot);
+  mkdirSync(join(repoRoot, 'packages', 'desktop'), { recursive: true });
+  writeFileSync(join(repoRoot, 'packages', 'desktop', 'package.json'), JSON.stringify({ version }));
+  const releaseDir = join(repoRoot, 'headless-release', version, `${platform}-${arch}`);
+  mkdirSync(releaseDir, { recursive: true });
+  const binPath = join(releaseDir, 'notecove-headless');
+  writeFileSync(binPath, '#!/bin/sh\necho fake\n');
+  chmodSync(binPath, 0o755);
+  return repoRoot;
+}
+
+describe('installHeadlessOnRemote', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSshExec.mockResolvedValue('');
+    mockScpCopy.mockResolvedValue(undefined);
+    mockInstallCliOnRemote.mockResolvedValue({
+      cliPath: '/remote/notecove',
+      nodePath: '/remote/node',
+    });
+  });
+
+  afterEach(() => {
+    while (createdDirs.length) {
+      const dir = createdDirs.pop();
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('installs on a fresh linux/x64 remote: packages, ships, extracts, writes a systemd unit, and enables it', async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+
+    const result = await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+    });
+
+    expect(result).toEqual({
+      platform: { platform: 'linux', arch: 'x64' },
+      version: '9.9.9',
+      remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
+      remoteDataDir: '~/.notecove/headless/data',
+    });
+
+    const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
+    expect(
+      sshCmds.some((c) => c.includes('mkdir -p') && c.includes('~/.notecove/headless/releases'))
+    ).toBe(true);
+    expect(
+      sshCmds.some(
+        (c) => c.startsWith('tar -xzf') && c.includes('~/.notecove/headless/versions/9.9.9')
+      )
+    ).toBe(true);
+    expect(sshCmds).toContain('chmod +x ~/.notecove/headless/versions/9.9.9/notecove-headless');
+    expect(sshCmds.some((c) => c.includes('systemctl --user stop notecove-headless'))).toBe(true);
+    expect(sshCmds).toContain(
+      'ln -sfn ~/.notecove/headless/versions/9.9.9 ~/.notecove/headless/current'
+    );
+    expect(
+      sshCmds.some((c) =>
+        c.includes(
+          'systemctl --user daemon-reload && systemctl --user enable --now notecove-headless'
+        )
+      )
+    ).toBe(true);
+    expect(sshCmds.some((c) => c.includes('loginctl enable-linger $USER'))).toBe(true);
+    expect(sshCmds.some((c) => c.includes('launchctl'))).toBe(false);
+
+    const writeCmd = sshCmds.find((c) => c.includes('systemd/user/notecove-headless.service'));
+    expect(writeCmd).toBeDefined();
+    const b64Match = writeCmd!.match(/printf '%s' '([^']+)' \| base64 -d/);
+    expect(b64Match).not.toBeNull();
+    const written = Buffer.from(b64Match![1], 'base64').toString('utf-8');
+    expect(written).toBe(
+      generateSystemdUnit({
+        binaryPath: '~/.notecove/headless/current/notecove-headless',
+        dataDir: '~/.notecove/headless/data',
+        profile: 'default',
+      })
+    );
+
+    expect(mockScpCopy).toHaveBeenCalledTimes(1);
+    const [localTarball, remoteDest] = mockScpCopy.mock.calls[0] as [string, string, string[]];
+    expect(remoteDest).toBe('user@host:~/.notecove/headless/releases/9.9.9-linux-x64.tar.gz');
+    expect(existsSync(localTarball)).toBe(true);
+
+    expect(mockInstallCliOnRemote).toHaveBeenCalledWith({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      localBundleDir: '/local/dist-bundle',
+      autoAcceptBootstrap: undefined,
+    });
+  });
+
+  it('installs on a darwin/arm64 remote using a launchd plist instead of systemd', async () => {
+    mockDetect.mockResolvedValue({ platform: 'darwin', arch: 'arm64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'darwin', 'arm64');
+
+    await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+    });
+
+    const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
+    expect(sshCmds.some((c) => c.includes('launchctl bootout'))).toBe(true);
+    expect(sshCmds.some((c) => c.includes('LaunchAgents/com.notecove.headless.plist'))).toBe(true);
+    expect(
+      sshCmds.some(
+        (c) =>
+          c.includes('launchctl bootstrap gui/$(id -u)') &&
+          c.includes('launchctl enable gui/$(id -u)/com.notecove.headless')
+      )
+    ).toBe(true);
+    expect(sshCmds.some((c) => c.includes('systemctl'))).toBe(false);
+    expect(sshCmds.some((c) => c.includes('loginctl'))).toBe(false);
+  });
+
+  it('re-running against an already-installed remote uploads the new version and swaps the symlink without deleting old versions', async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('2.0.0', 'linux', 'x64');
+
+    await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+    });
+
+    const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
+    expect(sshCmds.some((c) => c.includes('~/.notecove/headless/versions/2.0.0'))).toBe(true);
+    expect(sshCmds).toContain(
+      'ln -sfn ~/.notecove/headless/versions/2.0.0 ~/.notecove/headless/current'
+    );
+    expect(sshCmds.some((c) => /\brm\b/.test(c))).toBe(false);
+  });
+
+  it('ships a pre-built release dir as-is via --binary, skipping build-on-demand resolution', async () => {
+    const resolveSpy = jest.spyOn(buildReleaseModule, 'resolveLocalBuildDir');
+    const buildSpy = jest.spyOn(buildReleaseModule, 'buildHeadlessRelease');
+
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+    const customDir = mkdtempSync(join(tmpdir(), 'nc-custom-binary-'));
+    createdDirs.push(customDir);
+    const binPath = join(customDir, 'notecove-headless');
+    writeFileSync(binPath, '#!/bin/sh\necho custom\n');
+    chmodSync(binPath, 0o755);
+
+    await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+      binaryPath: customDir,
+    });
+
+    expect(resolveSpy).not.toHaveBeenCalled();
+    expect(buildSpy).not.toHaveBeenCalled();
+    expect(mockScpCopy).toHaveBeenCalledTimes(1);
+    const [localTarball] = mockScpCopy.mock.calls[0] as [string, string, string[]];
+    expect(existsSync(localTarball)).toBe(true);
+
+    resolveSpy.mockRestore();
+    buildSpy.mockRestore();
+  });
+
+  it('ships a pre-built tarball as-is via --binary, skipping local packaging entirely', async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+    const prebuiltTarball = join(repoRoot, 'my-custom-build.tar.gz');
+    writeFileSync(prebuiltTarball, 'not a real tarball, just needs to exist for this test');
+
+    await installHeadlessOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot,
+      localBundleDir: '/local/dist-bundle',
+      binaryPath: prebuiltTarball,
+    });
+
+    expect(mockScpCopy).toHaveBeenCalledTimes(1);
+    const [localTarball] = mockScpCopy.mock.calls[0] as [string, string, string[]];
+    expect(localTarball).toBe(prebuiltTarball);
+  });
+});
