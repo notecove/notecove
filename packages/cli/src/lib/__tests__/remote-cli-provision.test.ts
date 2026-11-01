@@ -398,6 +398,25 @@ describe('writeRemoteInstallCache', () => {
     expect(remoteCmd).toContain('/usr/bin/node');
     expect(remoteCmd).toContain('/home/user/.local/bin/notecove');
   });
+
+  it('escapes an embedded single quote in a resolved path instead of breaking out of the shell literal', async () => {
+    // cliPath/nodePath come from `which`/`find` output on the remote, which can
+    // legitimately contain an apostrophe (e.g. a home directory like `/home/o'brien`).
+    // The previous `printf '%s' '${json}'` embedding broke the shell literal open at
+    // that quote instead of writing it as data.
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
+    await writeRemoteInstallCache('user@host', [], {
+      nodePath: '/usr/bin/node',
+      cliPath: "/home/o'brien/.local/bin/notecove",
+    });
+
+    const call = mockSpawn.mock.calls[0];
+    const remoteCmd = call[1][call[1].length - 1] as string;
+    // The single quote must be escaped (closed, escaped literal, reopened), never left
+    // to terminate the surrounding '...' string unescaped.
+    expect(remoteCmd).not.toMatch(/(?<!\\)'o'brien/);
+    expect(remoteCmd).toContain("o'\\''brien");
+  });
 });
 
 // ─── bootstrapRemoteNode (new) ─────────────────────────────────────────────────
@@ -509,31 +528,59 @@ describe('ensureRemoteNodeAvailable', () => {
 // ─── ensureRemoteCliReady (new — fail-fast check used by notecove link --ssh) ──
 
 describe('ensureRemoteCliReady', () => {
-  it('returns the cached entry directly when the cached path still execs successfully', async () => {
+  it('returns the cached entry directly when the cached paths still exec successfully', async () => {
     mockSpawn.mockReturnValueOnce(
       createMockProc('{"nodePath":"/usr/bin/node","cliPath":"/home/user/.local/bin/notecove"}\n', 0)
     );
-    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0)); // cached-path exec succeeds
+    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0)); // cached cliPath exec succeeds
+    mockSpawn.mockReturnValueOnce(createMockProc('v22.0.0\n', 0)); // cached nodePath exec succeeds
 
     const result = await ensureRemoteCliReady('user@host', []);
     expect(result).toEqual({
       nodePath: '/usr/bin/node',
       cliPath: '/home/user/.local/bin/notecove',
     });
-    expect(mockSpawn).toHaveBeenCalledTimes(2);
+    expect(mockSpawn).toHaveBeenCalledTimes(3);
   });
 
-  it('skips the login-shell wrapper for the fast cached-path exec', async () => {
+  it('skips the login-shell wrapper for the fast cached-path execs', async () => {
     mockSpawn.mockReturnValueOnce(
       createMockProc('{"nodePath":"/usr/bin/node","cliPath":"/home/user/.local/bin/notecove"}\n', 0)
     );
     mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0));
+    mockSpawn.mockReturnValueOnce(createMockProc('v22.0.0\n', 0));
 
     await ensureRemoteCliReady('user@host', []);
 
-    const execCall = mockSpawn.mock.calls[1];
-    const remoteCmd = execCall[1][execCall[1].length - 1] as string;
-    expect(remoteCmd).not.toMatch(/bash\s+-l\s+-c/);
+    for (const execCall of [mockSpawn.mock.calls[1], mockSpawn.mock.calls[2]]) {
+      const remoteCmd = execCall[1][execCall[1].length - 1] as string;
+      expect(remoteCmd).not.toMatch(/bash\s+-l\s+-c/);
+    }
+  });
+
+  it('falls back to a fresh probe when the cached cliPath execs fine but the cached nodePath does not', async () => {
+    // Now that `nodePath` is actually used to invoke `sync-agent` on the remote (not just
+    // informational), a stale cached `nodePath` alongside a still-working `cliPath` (e.g.
+    // the shebang/PATH-resolved exec used only by this validation step) must not be
+    // returned as "ready" — it would make the real sync-agent spawn fail later.
+    mockSpawn.mockReturnValueOnce(
+      createMockProc('{"nodePath":"/stale/node","cliPath":"/home/user/.local/bin/notecove"}\n', 0)
+    );
+    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0)); // cached cliPath exec succeeds
+    mockSpawn.mockReturnValueOnce(createMockProc('', 127)); // cached nodePath exec fails
+    mockSpawn.mockReturnValueOnce(
+      createMockProc('/home/user/.nvm/versions/node/v22/bin/notecove\n', 0)
+    ); // findRemoteCli: which
+    mockSpawn.mockReturnValueOnce(
+      createMockProc('/home/user/.nvm/versions/node/v22/bin/node\n', 0)
+    ); // findRemoteNodePath
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // cache refresh write
+
+    const result = await ensureRemoteCliReady('user@host', []);
+    expect(result).toEqual({
+      nodePath: '/home/user/.nvm/versions/node/v22/bin/node',
+      cliPath: '/home/user/.nvm/versions/node/v22/bin/notecove',
+    });
   });
 
   it('falls back to a fresh probe and refreshes the cache when the cached path is stale', async () => {

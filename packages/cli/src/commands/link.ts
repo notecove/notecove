@@ -360,6 +360,11 @@ export function createLocalLinkSession(
     // fails. Check the peer root's liveness up front instead, so a still-unreachable
     // target keeps this session in `'reconnecting'` (via the caller's backoff) rather
     // than bouncing through a falsely-`'connected'` state.
+    //
+    // This duplicates no one: `LocalFsTransport.send()`'s own liveness check (see its
+    // doc comment's "Layering note") only ever stats the *sender's* root, which for an
+    // A→B send is `deps.root` (A, the reliable side) — it can never see `target.localPath`
+    // (B) going away. This call is what actually covers that direction.
     const alive = await defaultCheckAlive(target.localPath);
     if (!alive) {
       throw new Error(
@@ -388,6 +393,9 @@ export function createLocalLinkSession(
       // would otherwise silently *recreate* `target.localPath` from scratch on the next
       // retried write — resurrecting an empty directory in place of the real
       // unmounted/removed destination and masking the outage instead of surfacing it.
+      // Same reason as `connect()`'s check above: `transportB.send()`'s own liveness
+      // check (reached only when replying, not here) can't substitute for this one —
+      // this path calls `bridgeB.handleFrame` directly, never through `transportB.send()`.
       void defaultCheckAlive(target.localPath)
         .then((alive) => {
           if (!alive) {
@@ -543,10 +551,12 @@ export async function runConfigSdEntry(
   await Promise.all(
     remoteTargets.map(async (target) => {
       let remoteNotecoveCommand = deps.remoteNotecoveCommand;
+      let remoteNodePath: string | undefined;
       if (!remoteNotecoveCommand) {
         try {
           const ready = await ensureRemoteCliReady(target.sshHost, deps.sshArgs);
           remoteNotecoveCommand = ready.cliPath;
+          remoteNodePath = ready.nodePath;
         } catch (err) {
           process.stderr.write(
             `link[${entry.sdId}][${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
@@ -566,6 +576,7 @@ export async function runConfigSdEntry(
               sshArgs: deps.sshArgs,
               sshCommand: deps.sshCommand,
               remoteNotecoveCommand,
+              remoteNodePath,
             }),
           localInstanceId: instanceId,
           localSdId: entry.sdId,
@@ -944,10 +955,12 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   await Promise.all(
     targets.map(async (target) => {
       let remoteNotecoveCommand = options.remoteNotecoveCommand;
+      let remoteNodePath: string | undefined;
       if (!remoteNotecoveCommand) {
         try {
           const ready = await ensureRemoteCliReady(target.sshHost, sshArgs);
           remoteNotecoveCommand = ready.cliPath;
+          remoteNodePath = ready.nodePath;
         } catch (err) {
           process.stderr.write(
             `link[${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
@@ -967,6 +980,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
             sshArgs,
             sshCommand: options.sshCommand,
             remoteNotecoveCommand,
+            remoteNodePath,
           }),
         localInstanceId: instanceId,
         localSdId: sdId,
@@ -1021,7 +1035,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
  * otherwise read it from the `SD_ID` file at the root of the storage directory.
  * Returns the trimmed id, or `undefined` when it cannot be determined.
  */
-export function resolveSdId(
+function resolveSdId(
   rootOrOptions: string | { root: string; sdId?: string },
   sdIdArg?: string
 ): string | undefined {
@@ -1042,9 +1056,3 @@ export function resolveSdId(
     return undefined;
   }
 }
-
-export const readSdId = resolveSdId;
-export const readSdIdFromRoot = resolveSdId;
-export const getSdId = resolveSdId;
-export const getSdIdFromRoot = resolveSdId;
-export const loadSdId = resolveSdId;

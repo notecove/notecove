@@ -60,6 +60,22 @@ describe('buildSshArgs', () => {
       "'notecove' 'sync-agent' '--root' '/data/sd' '--sd-id' 'sd-1' '--db-path' '/data/db.sqlite' '--passphrase-stdin'"
     );
   });
+
+  it('invokes the resolved node binary explicitly when remoteNodePath is given', () => {
+    // `ensureRemoteCliReady` resolves and caches a specific, verified `nodePath` on the
+    // remote (bootstrapping a private Node runtime when none is on PATH). Without this,
+    // the command below relied on the remote shell's own shebang/PATH resolution, which
+    // may silently differ from the Node install that was actually probed and cached.
+    const args = buildSshArgs({
+      host: 'myhost',
+      remoteRoot: '/data/sd',
+      sdId: 'sd-1',
+      remoteNodePath: '/home/user/.notecove/node-runtime/bin/node',
+    });
+    expect(args[1]).toBe(
+      "'/home/user/.notecove/node-runtime/bin/node' 'notecove' 'sync-agent' '--root' '/data/sd' '--sd-id' 'sd-1'"
+    );
+  });
 });
 
 describe('connectSshFrameTransport', () => {

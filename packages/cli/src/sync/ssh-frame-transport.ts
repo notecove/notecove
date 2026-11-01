@@ -34,6 +34,14 @@ export interface SshFrameTransportOptions {
   sshCommand?: string;
   /** Overrides the remote `notecove` binary/command. Defaults to `'notecove'`. */
   remoteNotecoveCommand?: string;
+  /**
+   * Absolute path to a specific, verified Node binary on the remote (from
+   * `ensureRemoteCliReady`'s cached/probed `RemoteInstallCache.nodePath`). When given, the
+   * remote command invokes it explicitly instead of relying on the remote shell's own
+   * shebang/PATH resolution, which may silently differ from the Node install that was
+   * actually probed (and, if none existed, privately bootstrapped) on the remote.
+   */
+  remoteNodePath?: string;
   remoteSecretFlag?: '--passphrase-stdin' | '--recovery-key-stdin';
   /** Written as a single stdin line immediately after spawning; see the module doc comment. */
   remoteSecretStdinLine?: string;
@@ -47,6 +55,7 @@ function shellQuote(arg: string): string {
 
 function buildRemoteCommand(options: SshFrameTransportOptions): string {
   const remoteArgs = [
+    ...(options.remoteNodePath ? [options.remoteNodePath] : []),
     options.remoteNotecoveCommand ?? 'notecove',
     'sync-agent',
     '--root',

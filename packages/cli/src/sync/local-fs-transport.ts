@@ -9,8 +9,19 @@
  * ADR/architecture/headless-disconnected-mode.md ("Link Drops"), a local-fs destination
  * whose path becomes unreadable (e.g. an unmounted external/cloud-synced drive) must
  * surface that failure through the same `send()`-rejection / `onError` channel a
- * dropped `ssh-frame` connection would use, not crash the shared process. `send()`
- * therefore stats this side's own root before handing the frame to its peer.
+ * dropped `ssh-frame` connection would use, not crash the shared process.
+ *
+ * Layering note: `send()` stats *this side's own* root, i.e. the caller's — not its
+ * peer's. That only protects the direction where the unreliable path and the sender
+ * coincide (a B-side reply, where `this.side.root` IS the at-risk path). It does
+ * nothing for an A→B send when B's root is the one that might be gone and A's own root
+ * is fine — `this.side.root` there is A's reliable root, so the check trivially passes
+ * regardless of B's state. `createLocalLinkSession` (in `commands/link.ts`) knows this
+ * and does NOT rely on this method for that direction: it runs its own
+ * `defaultCheckAlive(target.localPath)` (B's root) both before creating a pair in
+ * `connect()` and again inside the `onMessage` handler before handing the frame to
+ * `bridgeB`, specifically because this class's own liveness check can't see it. Those
+ * two call sites are deliberate, not redundant with each other or with this one.
  *
  * `openLocalFsSdPair` is the other D1/D2 piece: resolving the key for an encrypted SD
  * exactly once and reusing it for both local paths, since they are two physical copies

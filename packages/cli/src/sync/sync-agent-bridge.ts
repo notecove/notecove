@@ -43,23 +43,46 @@
  * `ADR/storage/format-design.md`). `assembleOutboundBatch` resolves those pointers and
  * offers the referenced files too, using the same offset-tracking as activity log files.
  *
- * Outbound assembly now scans the entire SD file tree (CRDT logs, snapshots,
+ * Outbound assembly scans the entire SD file tree (CRDT logs, snapshots,
  * activity/deletion logs, profiles, attachments, ...) so `notecove link` replicates
  * the whole storage directory, not just activity-log tails. `deletionSeq` bookkeeping
  * remains passed through unchanged: deletion log entries carry no sequence field the
  * way activity log entries do (`ParsedActivityLine.sequence`), so there is no
  * content-derived number to re-derive here.
+ *
+ * Discovery is a flat, unconditional `collectFiles` walk of every top-level item-type
+ * directory (`notes/`, `tasks/`, `folders/`, `projects/`, `references/`,
+ * `virtual-folders/`), exactly like the pre-existing wholesale scan of `activity/`,
+ * `deleted/`, and `profiles/` — it does NOT infer which item directories exist from
+ * activity-log contents. `keys/` (an encrypted SD's `KEYINFO` + `{slotId}.slot` files,
+ * see `ADR/security/encryption-at-rest.md`'s Key Model) is scanned the same way, for the
+ * same reason: it is plaintext, single-writer, append-only-by-new-file content like
+ * everything else here. This is a pure replication-completeness matter, not a
+ * decrypt-ordering one — `setupSyncAgent` always resolves this side's own content key
+ * out-of-band before a bridge/`sds` entry exists at all, so nothing received over this
+ * wire protocol, in any order, ever feeds this peer's own ability to decrypt. Without
+ * `keys/` in this scan, a newly added/rotated unlock slot on one peer would never reach
+ * another peer that has no other path (e.g. no shared cloud folder) to that SD.
+ * An earlier version derived per-item "itemRoots" to scan from
+ * currently-live activity-log entries, as a scan-cost optimization for large SDs. That
+ * was a real correctness bug: `ActivityLogger`'s compaction
+ * (`compactActivityLogContent`, see `activity-logger.ts`) evicts an item's activity-log
+ * entry once the log exceeds its line threshold and the item hasn't been touched
+ * recently enough to survive the most-recent-N-unique-items cap — at which point the
+ * item's files become permanently invisible to this scan with no entry left to
+ * rediscover them from. The same gap made a cold peer's very first sync unreliable too:
+ * anything whose activity-log entry had already rolled off by the time linking started
+ * would never be offered. Scanning each base directory wholesale costs an extra
+ * `listFiles`/`stat` pass per item directory on every sync-request, but `sentOffsets`
+ * still gates the expensive part (reading file content), so only enumeration cost grows
+ * — a bounded, correctness-motivated tradeoff.
  */
 
 import type { Frame, FileSystemAdapter } from '@notecove/shared';
-import { parseActivityFilename, getShardedPath } from '@notecove/shared';
+import { parseActivityFilename } from '@notecove/shared';
 import type { LinkWatermarkRepository } from './link-watermark-repository';
 import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
-import {
-  listActivityLogFiles,
-  readActivityLogEntries,
-  readPhysicalFile,
-} from './sd-direct-access.js';
+import { readActivityLogEntries, readPhysicalFile } from './sd-direct-access.js';
 import type { SyncLinkEvent } from './sync-link-event';
 import {
   asSyncFrameHeader,
@@ -415,27 +438,6 @@ export class SyncAgentBridge {
     }
   }
 
-  private baseDirForItemType(itemType: string): string | null {
-    switch (itemType) {
-      case 'note':
-      case 'media-note':
-        return 'notes';
-      case 'task':
-      case 'media-task':
-        return 'tasks';
-      case 'reference':
-        return 'references';
-      case 'folder':
-        return 'folders';
-      case 'project':
-        return 'projects';
-      case 'virtual-folder':
-        return 'virtual-folders';
-      default:
-        return null;
-    }
-  }
-
   private async assembleOutboundBatch(
     peerInstanceId: string,
     sdId: string,
@@ -465,13 +467,22 @@ export class SyncAgentBridge {
       newOffsets.set(relativePath, stat.size);
     };
 
-    // Targeted discovery: only the small top-level log/profile directories are
-    // scanned wholesale; everything under notes/tasks/references/... is pulled in
-    // per-item based on what the activity logs advertise, so a large SD does not
-    // require stating every file on every sync pass.
+    // Unconditional wholesale scan of every top-level directory in the SD — see the
+    // class doc comment for why this replaced activity-log-derived targeted discovery.
     const candidatePaths = new Set<string>();
 
-    for (const sub of ['activity', 'deleted', 'profiles']) {
+    for (const sub of [
+      'activity',
+      'deleted',
+      'profiles',
+      'notes',
+      'tasks',
+      'folders',
+      'projects',
+      'references',
+      'virtual-folders',
+      'keys',
+    ]) {
       await this.collectFiles(
         entry.physicalFs,
         entry.physicalFs.joinPath(entry.root, sub),
@@ -479,84 +490,6 @@ export class SyncAgentBridge {
         candidatePaths,
         new Set()
       );
-    }
-
-    const activityDir = entry.logicalFs.joinPath(entry.root, 'activity');
-    const activityFiles = await listActivityLogFiles(entry.logicalFs, activityDir);
-
-    // Item directories implied by activity-log entries. A singleton (folder/
-    // project/virtual-folder) maps to its whole directory; a note/task/reference
-    // maps to its sharded item directory.
-    const itemRoots = new Set<string>();
-    for (const file of activityFiles) {
-      candidatePaths.add(entry.physicalFs.joinPath('activity', file.filename));
-      let parsedEntries: ReturnType<typeof readActivityLogEntries> extends Promise<infer T>
-        ? T
-        : never;
-      try {
-        parsedEntries = await readActivityLogEntries(entry.logicalFs, file.path);
-      } catch {
-        parsedEntries = [];
-      }
-      for (const parsed of parsedEntries) {
-        const baseDir = this.baseDirForItemType(parsed.itemType);
-        if (!baseDir) continue;
-        let itemRoot: string;
-        if (
-          parsed.itemType === 'folder' ||
-          parsed.itemType === 'project' ||
-          parsed.itemType === 'virtual-folder' ||
-          parsed.itemId === '0'
-        ) {
-          itemRoot = baseDir;
-        } else {
-          if (!parsed.itemId || parsed.itemId.length < 2) continue;
-          itemRoot = getShardedPath(baseDir, parsed.itemId).replace(/\/+$/, '');
-        }
-        itemRoots.add(itemRoot);
-      }
-    }
-
-    for (const itemRoot of itemRoots) {
-      await this.collectFiles(
-        entry.physicalFs,
-        entry.physicalFs.joinPath(entry.root, itemRoot),
-        itemRoot,
-        candidatePaths,
-        new Set()
-      );
-    }
-
-    // Fallback for adapters that cannot enumerate nested directories: resolve
-    // attachments referenced by media-* activity entries directly.
-    for (const file of activityFiles) {
-      let parsedEntries: ReturnType<typeof readActivityLogEntries> extends Promise<infer T>
-        ? T
-        : never;
-      try {
-        parsedEntries = await readActivityLogEntries(entry.logicalFs, file.path);
-      } catch {
-        parsedEntries = [];
-      }
-      for (const parsed of parsedEntries) {
-        if (parsed.itemType !== 'media-note' && parsed.itemType !== 'media-task') continue;
-        if (!parsed.itemId || !parsed.attachmentId) continue;
-        const baseDir = parsed.itemType === 'media-note' ? 'notes' : 'tasks';
-        const shardedDir = getShardedPath(baseDir, parsed.itemId);
-        const attachmentsDir = entry.physicalFs.joinPath(shardedDir, 'attachments');
-        const fullAttachmentsDir = entry.physicalFs.joinPath(entry.root, attachmentsDir);
-        let names: string[] = [];
-        try {
-          names = (await entry.physicalFs.listFiles(fullAttachmentsDir))
-            .filter((name) => name.startsWith(`${parsed.attachmentId}.`))
-            .sort();
-        } catch {
-          // keep names as []
-        }
-        for (const name of names) {
-          candidatePaths.add(entry.physicalFs.joinPath(attachmentsDir, name));
-        }
-      }
     }
 
     const sortedPaths = [...candidatePaths].sort();

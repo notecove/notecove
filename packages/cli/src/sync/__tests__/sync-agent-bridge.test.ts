@@ -61,14 +61,20 @@ class MemoryFs implements FileSystemAdapter {
   }
 
   listFiles(path: string): Promise<string[]> {
+    // Models real-filesystem readdir semantics: returns the immediate child segment
+    // under `path` for every file nested beneath it, not just exact direct children, so
+    // `collectFiles`'s recursive directory walk can descend through sharded item paths
+    // (e.g. notes/{first}/{second}/{itemId}/logs/...) the way it does against a real
+    // FileSystemAdapter where every intermediate directory genuinely exists.
     const prefix = path.endsWith('/') ? path : path + '/';
-    const names: string[] = [];
+    const names = new Set<string>();
     for (const p of this.files.keys()) {
-      if (p.startsWith(prefix) && !p.slice(prefix.length).includes('/')) {
-        names.push(p.slice(prefix.length));
-      }
+      if (!p.startsWith(prefix)) continue;
+      const rest = p.slice(prefix.length);
+      const slash = rest.indexOf('/');
+      names.add(slash === -1 ? rest : rest.slice(0, slash));
     }
-    return Promise.resolve(names);
+    return Promise.resolve([...names]);
   }
 
   joinPath(...segments: string[]): string {
@@ -84,8 +90,24 @@ class MemoryFs implements FileSystemAdapter {
 
   stat(path: string): Promise<FileStats> {
     const data = this.files.get(path);
-    if (!data) return Promise.reject(enoent(path));
-    return Promise.resolve({ size: data.length, mtimeMs: this.mtimes.get(path) ?? 0, ctimeMs: 0 });
+    if (data) {
+      return Promise.resolve({
+        size: data.length,
+        mtimeMs: this.mtimes.get(path) ?? 0,
+        ctimeMs: 0,
+        isDirectory: false,
+      });
+    }
+    // No file at this exact path, but if some file is nested under it, treat it as an
+    // (implicit) directory, matching real-filesystem stat semantics for a directory that
+    // was never explicitly mkdir'd here, only implied by a nested writeFile.
+    const prefix = path.endsWith('/') ? path : path + '/';
+    for (const p of this.files.keys()) {
+      if (p.startsWith(prefix)) {
+        return Promise.resolve({ size: 0, mtimeMs: 0, ctimeMs: 0, isDirectory: true });
+      }
+    }
+    return Promise.reject(enoent(path));
   }
 
   rename(oldPath: string, newPath: string): Promise<void> {
@@ -708,6 +730,91 @@ describe('SyncAgentBridge', () => {
       expect(events).toEqual([
         { type: 'sync-batch', direction: 'sent', sdId: 'sd-a', fileCount: 1, totalBytes: 14 },
       ]);
+    });
+  });
+
+  describe('wholesale item-tree discovery (compaction-evicted or never-logged items)', () => {
+    // A note/task/folder/project/virtual-folder's CRDT files are, today, only discovered
+    // via a *currently live* activity-log entry naming that item. Activity-log compaction
+    // (see `activity-logger.ts`'s `compactActivityLogContent`) evicts entries for items not
+    // touched recently once a log exceeds its threshold, keeping only the most-recent
+    // unique items — so an item's sole activity-log trace can be permanently gone while its
+    // actual CRDT files still sit on disk untouched. These tests model exactly that
+    // end state (files present, zero activity-log entries anywhere) to prove such items are
+    // still discoverable and synced, not silently skipped.
+    function setup() {
+      const physicalFs = new MemoryFs();
+      const logicalFs = physicalFs;
+      const sentOffsets = makeSentOffsets();
+      const sds = new Map([['sd-a', { root: '', physicalFs, logicalFs }]]);
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds,
+        watermarks: makeRepo(),
+        sentOffsets,
+      });
+      return { physicalFs, bridge };
+    }
+
+    it('offers a note CRDT log file with no activity-log entry anywhere (sharded item type)', async () => {
+      const { physicalFs, bridge } = setup();
+      const logPath = 'notes/a/b/abcdef0123456789/logs/profile1.instance1.1700000000000.crdtlog';
+      await physicalFs.writeFile(logPath, textEncoder.encode('note crdt bytes'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      const result = await bridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+
+      const batch = result.find((f) => (f.header as SyncBatchHeader).type === 'sync-batch');
+      expect(batch).toBeDefined();
+      const header = batch!.header as SyncBatchHeader;
+      expect(header.files.map((f) => f.path)).toContain(logPath);
+    });
+
+    it('offers a virtual-folder CRDT log file with no activity-log entry anywhere (singleton item type)', async () => {
+      const { physicalFs, bridge } = setup();
+      const logPath = 'virtual-folders/logs/profile1.instance1.1700000000000.crdtlog';
+      await physicalFs.writeFile(logPath, textEncoder.encode('vf crdt bytes'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      const result = await bridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+
+      const batch = result.find((f) => (f.header as SyncBatchHeader).type === 'sync-batch');
+      expect(batch).toBeDefined();
+      const header = batch!.header as SyncBatchHeader;
+      expect(header.files.map((f) => f.path)).toContain(logPath);
+    });
+
+    it('offers key-slot material (keys/KEYINFO + keys/{slotId}.slot) for an encrypted SD', async () => {
+      // Per ADR/security/encryption-at-rest.md's Key Model: `keys/KEYINFO` and
+      // `keys/{slotId}.slot` are plaintext (NCE1-exempt) and are how a peer learns of a
+      // newly added/rotated unlock slot it didn't create itself. They are unrelated to
+      // *this* peer's own ability to decrypt — `setupSyncAgent` always resolves this
+      // side's content key out-of-band before a bridge/`sds` entry exists at all — so
+      // this is a pure replication-completeness gap, not a decrypt-ordering one.
+      const { physicalFs, bridge } = setup();
+      await physicalFs.writeFile('keys/KEYINFO', textEncoder.encode('keyinfo bytes'));
+      await physicalFs.writeFile(
+        'keys/01ARZ3NDEKTSV4RRFFQ69G5FAV.slot',
+        textEncoder.encode('wrapped key bytes')
+      );
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      const result = await bridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+
+      const batch = result.find((f) => (f.header as SyncBatchHeader).type === 'sync-batch');
+      expect(batch).toBeDefined();
+      const header = batch!.header as SyncBatchHeader;
+      expect(header.files.map((f) => f.path)).toContain('keys/KEYINFO');
+      expect(header.files.map((f) => f.path)).toContain('keys/01ARZ3NDEKTSV4RRFFQ69G5FAV.slot');
     });
   });
 

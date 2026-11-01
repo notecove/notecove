@@ -60,14 +60,19 @@ class MemoryFs implements FileSystemAdapter {
     return Promise.resolve();
   }
   listFiles(path: string): Promise<string[]> {
+    // Models real-filesystem readdir semantics: returns the immediate child segment
+    // under `path` for every file nested beneath it (not just exact direct children),
+    // so `SyncAgentBridge`'s recursive `collectFiles` directory walk can descend through
+    // sharded item paths the way it does against a real FileSystemAdapter.
     const prefix = path.endsWith('/') ? path : path + '/';
-    const names: string[] = [];
+    const names = new Set<string>();
     for (const p of this.files.keys()) {
-      if (p.startsWith(prefix) && !p.slice(prefix.length).includes('/')) {
-        names.push(p.slice(prefix.length));
-      }
+      if (!p.startsWith(prefix)) continue;
+      const rest = p.slice(prefix.length);
+      const slash = rest.indexOf('/');
+      names.add(slash === -1 ? rest : rest.slice(0, slash));
     }
-    return Promise.resolve(names);
+    return Promise.resolve([...names]);
   }
   joinPath(...segments: string[]): string {
     return segments
@@ -80,8 +85,17 @@ class MemoryFs implements FileSystemAdapter {
   }
   stat(path: string): Promise<FileStats> {
     const data = this.files.get(path);
-    if (!data) return Promise.reject(new Error(`ENOENT: ${path}`));
-    return Promise.resolve({ size: data.length, mtimeMs: 0, ctimeMs: 0 });
+    if (data)
+      return Promise.resolve({ size: data.length, mtimeMs: 0, ctimeMs: 0, isDirectory: false });
+    // No file at this exact path, but if some file is nested under it, treat it as an
+    // implicit directory, matching real-filesystem stat semantics for a directory that
+    // was never explicitly mkdir'd here, only implied by a nested writeFile.
+    const prefix = path.endsWith('/') ? path : path + '/';
+    for (const p of this.files.keys()) {
+      if (p.startsWith(prefix))
+        return Promise.resolve({ size: 0, mtimeMs: 0, ctimeMs: 0, isDirectory: true });
+    }
+    return Promise.reject(new Error(`ENOENT: ${path}`));
   }
   rename(oldPath: string, newPath: string): Promise<void> {
     const data = this.files.get(oldPath);

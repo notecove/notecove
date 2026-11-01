@@ -452,6 +452,17 @@ export async function readRemoteInstallCache(
   }
 }
 
+/**
+ * Shell-quote a string for safe embedding in a remote command built as a single string
+ * (see `sshExec`'s doc comment on why: the remote shell re-parses one space-joined
+ * string, so an unescaped `'` in resolved data — e.g. a `which`/`find`-resolved path
+ * under a home directory like `/home/o'brien` — would otherwise break out of the
+ * surrounding `'...'` literal instead of being written as data).
+ */
+function shellQuote(arg: string): string {
+  return `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
 /** Write the resolved absolute Node/CLI paths to the remote install cache file. */
 export async function writeRemoteInstallCache(
   sshHost: string,
@@ -463,7 +474,7 @@ export async function writeRemoteInstallCache(
   await sshExec(
     sshHost,
     extraSSHOpts,
-    `mkdir -p ${cacheDir} && printf '%s' '${json}' > ${REMOTE_INSTALL_CACHE_PATH}`
+    `mkdir -p ${cacheDir} && printf '%s' ${shellQuote(json)} > ${REMOTE_INSTALL_CACHE_PATH}`
   );
 }
 
@@ -477,6 +488,11 @@ export async function writeRemoteInstallCache(
  * stale cache after an upgrade moved the active Node version), falls back to a fresh
  * login-shell probe and refreshes the cache. If the probe also comes up empty, throws
  * an explicit "run notecove install-cli first" error rather than a raw exec failure.
+ *
+ * Both cached paths are validated, not just `cliPath`: the caller (`notecove link --ssh`)
+ * invokes the remote `sync-agent` via `nodePath` explicitly rather than relying on
+ * `cliPath`'s own shebang/PATH resolution, so a `nodePath` that no longer resolves must
+ * also trigger the fresh-probe fallback rather than being returned as "ready".
  */
 export async function ensureRemoteCliReady(
   sshHost: string,
@@ -486,6 +502,7 @@ export async function ensureRemoteCliReady(
   if (cached) {
     try {
       await sshExec(sshHost, extraSSHOpts, `${cached.cliPath} --version`);
+      await sshExec(sshHost, extraSSHOpts, `${cached.nodePath} --version`);
       return cached;
     } catch {
       // Stale cache — fall through to a fresh probe below.
