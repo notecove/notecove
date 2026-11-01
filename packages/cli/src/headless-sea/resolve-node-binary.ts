@@ -1,15 +1,24 @@
 /**
  * The SEA binary is produced by copying a real `node` executable and injecting the
  * bundled JS blob into it. Building for the host's own arch just reuses
- * `process.execPath`. Building for a *different* arch (e.g. macOS x64 from an arm64
- * build host) needs an actual `node` binary for that arch, which this host can't run
- * natively — so it's downloaded from nodejs.org and cached.
+ * `process.execPath`. Building for a *different* arch needs an actual `node` binary
+ * for that arch, which this host can't run natively — so it's downloaded from
+ * nodejs.org and cached.
  *
- * Cross-arch builds are only supported on macOS: Xcode's clang toolchain can target
- * both Apple Silicon and Intel from either host (verified by actually cross-compiling
- * better-sqlite3's native addon and running it under Rosetta), whereas Linux has no
- * equivalent single-host cross-arch path and already uses separate per-arch containers
- * (see scripts/headless-sea-linux-build.sh).
+ * Cross-arch builds are only supported on macOS, targeting arm64: Xcode's clang
+ * toolchain can cross-compile native addons for Apple Silicon from an x64 host
+ * (verified by actually cross-compiling better-sqlite3's native addon), whereas Linux
+ * has no equivalent single-host cross-arch path and already uses separate per-arch
+ * containers (see scripts/headless-sea-linux-build.sh).
+ *
+ * macOS x64 is rejected as a target unconditionally, cross-arch or native. Node.js SEA
+ * binaries (node --build-sea + postject's Mach-O blob injection) crash on startup on
+ * macOS x86_64 — confirmed on real Intel hardware with a minimal `node --build-sea`
+ * repro involving no cross-compilation at all (nodejs/node#62893). This is an upstream,
+ * deliberately-unfixed bug: Node core skipped the SEA tests on x64 macOS rather than
+ * chase it, since "x64 macOS is being phased out" (nodejs/node#60250, nodejs/node#59553).
+ * pnpm and Bitwarden both hit the same wall and dropped their macOS x64 SEA/CLI
+ * artifacts for the same reason.
  *
  * Duplicated from packages/desktop/src/main/headless-sea/resolve-node-binary.ts: pure
  * build tooling with no runtime dependents, so a cross-package import would only add
@@ -25,6 +34,16 @@ export function assertCrossArchBuildSupported(
   hostArch: string,
   targetArch: string
 ): void {
+  if (hostPlatform === 'darwin' && targetArch === 'x64') {
+    throw new Error(
+      'macOS x64 SEA builds are not supported: Node.js SEA binaries crash on startup on macOS ' +
+        'x86_64 due to an upstream, deliberately-unfixed Node.js bug. This reproduces even when ' +
+        'building and running natively on real Intel hardware, with no cross-compilation ' +
+        'involved — see https://github.com/nodejs/node/issues/62893 and ' +
+        'https://github.com/nodejs/node/pull/60250. Headless macOS builds only target arm64 ' +
+        '(Apple Silicon).'
+    );
+  }
   if (targetArch === hostArch) return;
   if (hostPlatform !== 'darwin') {
     throw new Error(

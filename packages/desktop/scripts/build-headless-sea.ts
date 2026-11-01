@@ -30,10 +30,11 @@
  * Usage: tsx scripts/build-headless-sea.ts [--out <dir>] [--target-arch <arm64|x64>]
  * Must run on the target platform (Linux has no single-host cross-arch path; see
  * scripts/headless-sea-linux-build.sh for its per-arch-container orchestration). On
- * macOS, --target-arch may differ from the host arch: Xcode's clang can cross-compile
- * native addons for the other Apple arch, and resolve-node-binary.ts downloads a
- * matching `node` binary to inject the SEA blob into (verified by cross-compiling
- * better-sqlite3 and running it under Rosetta).
+ * macOS, --target-arch arm64 may differ from the host arch: Xcode's clang can
+ * cross-compile native addons for Apple Silicon, and resolve-node-binary.ts downloads
+ * a matching `node` binary to inject the SEA blob into. macOS x64 is rejected as a
+ * target (cross-arch or native) by resolve-node-binary.ts — Node.js SEA binaries are
+ * broken on macOS x86_64 by an upstream, deliberately-unfixed Node.js bug.
  */
 import { execFileSync, execSync } from 'child_process';
 import {
@@ -49,7 +50,10 @@ import {
 import { join, dirname } from 'path';
 import { inject } from 'postject';
 import { patchNativeRequires } from '../src/main/headless-sea/patch-native-requires';
-import { resolveNodeBinaryForArch } from '../src/main/headless-sea/resolve-node-binary';
+import {
+  assertCrossArchBuildSupported,
+  resolveNodeBinaryForArch,
+} from '../src/main/headless-sea/resolve-node-binary';
 
 const DESKTOP_ROOT = join(__dirname, '..');
 const CLI_ROOT = join(DESKTOP_ROOT, '..', 'cli');
@@ -72,7 +76,6 @@ function sh(cmd: string, cwd = DESKTOP_ROOT, extraEnv: Record<string, string> = 
 
 function sqliteVecNativePackageName(platform: string, arch: string): string {
   if (platform === 'darwin' && arch === 'arm64') return 'sqlite-vec-darwin-arm64';
-  if (platform === 'darwin' && arch === 'x64') return 'sqlite-vec-darwin-x64';
   if (platform === 'linux' && arch === 'x64') return 'sqlite-vec-linux-x64';
   if (platform === 'linux' && arch === 'arm64') return 'sqlite-vec-linux-arm64';
   throw new Error(`Unsupported platform/arch for headless SEA build: ${platform}/${arch}`);
@@ -100,6 +103,7 @@ function parseOutDir(targetArch: string): string {
 async function main(): Promise<void> {
   const hostArch = process.arch;
   const targetArch = parseTargetArch();
+  assertCrossArchBuildSupported(process.platform, hostArch, targetArch);
   const outDir = parseOutDir(targetArch);
   console.log(`[build-headless-sea] target ${process.platform}/${targetArch} -> ${outDir}`);
 

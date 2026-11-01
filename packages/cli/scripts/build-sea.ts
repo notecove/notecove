@@ -19,9 +19,9 @@
  *      next to the binary so the disk-resolving require can find it.
  *
  * Usage: tsx scripts/build-sea.ts [--out <dir>] [--target-arch <arm64|x64>]
- * Must run on the target platform. On macOS, --target-arch may differ from the host
- * arch — see resolve-node-binary.ts for how cross-arch builds work and why they're
- * macOS-only.
+ * Must run on the target platform. On macOS, --target-arch arm64 may differ from the
+ * host arch — see resolve-node-binary.ts for how cross-arch builds work, and why
+ * macOS x64 is rejected as a target entirely (upstream Node.js SEA bug).
  */
 import { execFileSync, execSync } from 'child_process';
 import {
@@ -39,7 +39,10 @@ import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { inject } from 'postject';
 import { patchNativeRequires } from '../src/headless-sea/patch-native-requires';
-import { resolveNodeBinaryForArch } from '../src/headless-sea/resolve-node-binary';
+import {
+  assertCrossArchBuildSupported,
+  resolveNodeBinaryForArch,
+} from '../src/headless-sea/resolve-node-binary';
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -103,6 +106,7 @@ function parseOutDir(targetArch: string): string {
 async function main(): Promise<void> {
   const hostArch = process.arch;
   const targetArch = parseTargetArch();
+  assertCrossArchBuildSupported(process.platform, hostArch, targetArch);
   const outDir = parseOutDir(targetArch);
   console.log(`[build-cli-sea] target ${process.platform}/${targetArch} -> ${outDir}`);
 

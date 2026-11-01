@@ -35,7 +35,8 @@ permanent remote machines.
 
 - NoteCove desktop app running on your Mac
 - SSH access to the remote machine (key-based auth recommended)
-- The remote is a **Linux** (x64 or arm64) or **macOS** machine (e.g. a Mac mini)
+- The remote is a **Linux** (x64 or arm64) or **macOS** (Apple Silicon only — Intel Macs aren't
+  supported, due to an upstream Node.js bug) machine (e.g. a Mac mini)
 - **Linux only:** a handful of Chromium/GTK runtime libraries, even though the daemon never opens
   a window. Electron ships one executable for both GUI and headless (`ELECTRON_RUN_AS_NODE`)
   modes, so these are direct dependencies of the binary itself, not just the GUI code path — the
