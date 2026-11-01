@@ -17,6 +17,9 @@ export class FolderTreeManager {
   // Operation queues for serializing folder tree reloads per SD
   // Prevents concurrent reloads from interfering with each other
   private folderReloadQueues = new Map<string, Promise<void>>();
+  // Tracks the in-flight fire-and-forget disk write triggered by the doc's
+  // 'update' listener, per SD, so callers can await it via flushPendingWrite().
+  private pendingWrites = new Map<string, Promise<void>>();
   // Pending retry timers (for cleanup on destroy)
   private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
@@ -43,11 +46,15 @@ export class FolderTreeManager {
     // Create new FolderTreeDoc
     const folderTree = new FolderTreeDoc(sdId);
 
-    // Set up update listener to write changes to disk
+    // Set up update listener to write changes to disk. This is fire-and-forget
+    // from Yjs's perspective, but we capture the promise so callers that need the
+    // write to actually land on disk before resolving (e.g. IPC handlers) can
+    // await it via flushPendingWrite().
     folderTree.doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
-      this.handleFolderUpdate(sdId, update, origin).catch((error: Error) => {
+      const writeComplete = this.handleFolderUpdate(sdId, update, origin).catch((error: Error) => {
         console.error(`Failed to handle folder update for ${sdId}:`, error);
       });
+      this.pendingWrites.set(sdId, writeComplete);
     });
 
     this.folderTrees.set(sdId, folderTree);
@@ -257,6 +264,16 @@ export class FolderTreeManager {
   }
 
   /**
+   * Wait for the most recently triggered disk write for this SD to finish.
+   * The doc's 'update' listener persists fire-and-forget; callers that mutate
+   * the folder tree and need the write to survive a crash/restart before
+   * resolving (e.g. IPC handlers) must await this afterward.
+   */
+  async flushPendingWrite(sdId: string): Promise<void> {
+    await this.pendingWrites.get(sdId);
+  }
+
+  /**
    * Remove a specific SD's folder tree from the cache.
    * Called when an SD is deleted so that re-adding the same SD
    * will reload from disk instead of returning a stale cached doc.
@@ -267,6 +284,7 @@ export class FolderTreeManager {
       folderTree.destroy();
       this.folderTrees.delete(sdId);
       this.folderReloadQueues.delete(sdId);
+      this.pendingWrites.delete(sdId);
       const timer = this.retryTimers.get(sdId);
       if (timer) {
         clearTimeout(timer);
@@ -288,5 +306,6 @@ export class FolderTreeManager {
       folderTree.destroy();
     }
     this.folderTrees.clear();
+    this.pendingWrites.clear();
   }
 }

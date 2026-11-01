@@ -303,6 +303,10 @@ function handleUpdatePosition(ctx: HandlerContext) {
     const repo = getSmartFolderRepo(ctx);
     await repo.upsertItemPosition(smartFolderId, itemId, itemType, position);
 
+    // Ensure the position update's CRDT write has actually landed on disk before
+    // resolving (SmartFolderManager's update listener persists fire-and-forget).
+    await ctx.crdtManager.syncSmartFoldersToCache(sdId);
+
     ctx.broadcastToAll('smart_folder.updated', {
       sdId,
       operation: 'update-position',

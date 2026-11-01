@@ -348,6 +348,78 @@ describe('SmartFolderManager', () => {
     });
   });
 
+  describe('flushPendingWrite', () => {
+    it('waits for the disk write triggered by the most recent doc update', async () => {
+      let resolveWrite!: (seq: number) => void;
+      storageManager.writeSmartFolderUpdate.mockImplementation(
+        () =>
+          new Promise<number>((resolve) => {
+            resolveWrite = resolve;
+          })
+      );
+
+      const sfDoc = await manager.loadSmartFolderDoc('sd-1');
+      const doc = sfDoc.doc;
+
+      doc.transact(() => {
+        doc.getMap('test').set('key', 'value');
+      });
+
+      let flushed = false;
+      const flushPromise = manager.flushPendingWrite('sd-1').then(() => {
+        flushed = true;
+      });
+
+      // The write hasn't resolved yet, so the flush must still be pending.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(flushed).toBe(false);
+
+      resolveWrite(1);
+      await flushPromise;
+
+      expect(flushed).toBe(true);
+    });
+
+    it('resolves immediately when there is no pending write', async () => {
+      await manager.loadSmartFolderDoc('sd-1');
+      await expect(manager.flushPendingWrite('sd-1')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('syncSmartFoldersToCache durability', () => {
+    it('waits for the pending disk write before syncing to cache', async () => {
+      let resolveWrite!: (seq: number) => void;
+      storageManager.writeSmartFolderUpdate.mockImplementation(
+        () =>
+          new Promise<number>((resolve) => {
+            resolveWrite = resolve;
+          })
+      );
+
+      const sfDoc = await manager.loadSmartFolderDoc('sd-1');
+      const doc = sfDoc.doc;
+
+      doc.transact(() => {
+        doc.getMap('test').set('key', 'value');
+      });
+
+      let synced = false;
+      const syncPromise = manager.syncSmartFoldersToCache('sd-1').then(() => {
+        synced = true;
+      });
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(synced).toBe(false);
+
+      resolveWrite(1);
+      await syncPromise;
+
+      expect(synced).toBe(true);
+    });
+  });
+
   describe('removeSmartFolderDoc', () => {
     it('should remove a specific SD doc and prevent sync writes', async () => {
       await manager.loadSmartFolderDoc('sd-1');

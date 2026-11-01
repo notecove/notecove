@@ -1567,6 +1567,16 @@ export class CRDTManagerImpl implements CRDTManager {
     return this.folderTreeManager.getFolderTree(sdId);
   }
 
+  /**
+   * Wait for the folder tree's most recently triggered disk write to finish.
+   * Folder mutations have no cache-sync choke point to piggyback the flush
+   * on (unlike projects/smart folders), so IPC handlers call this directly
+   * after mutating the folder tree.
+   */
+  async flushFolderTreeWrite(sdId: string): Promise<void> {
+    return this.folderTreeManager.flushPendingWrite(sdId);
+  }
+
   // MARK: - Project Operations (delegated to ProjectsManager)
 
   /**

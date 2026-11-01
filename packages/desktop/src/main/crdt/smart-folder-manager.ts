@@ -19,6 +19,9 @@ export class SmartFolderManager {
   private smartFolderDocs = new Map<string, SmartFolderDoc>();
   // Operation queues for serializing reloads per SD
   private reloadQueues = new Map<string, Promise<void>>();
+  // Tracks the in-flight fire-and-forget disk write triggered by the doc's
+  // 'update' listener, per SD, so callers can await it via flushPendingWrite().
+  private pendingWrites = new Map<string, Promise<void>>();
 
   constructor(
     private storageManager: AppendLogManager,
@@ -40,11 +43,15 @@ export class SmartFolderManager {
     // Create new SmartFolderDoc
     const sfDoc = new SmartFolderDoc(sdId);
 
-    // Set up update listener to write changes to disk
+    // Set up update listener to write changes to disk. This is fire-and-forget
+    // from Yjs's perspective, but we capture the promise so callers that need the
+    // write to actually land on disk before resolving (e.g. IPC handlers) can
+    // await it via flushPendingWrite().
     sfDoc.doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
-      this.handleUpdate(sdId, update, origin).catch((error: Error) => {
+      const writeComplete = this.handleUpdate(sdId, update, origin).catch((error: Error) => {
         console.error(`Failed to handle smart folder update for ${sdId}:`, error);
       });
+      this.pendingWrites.set(sdId, writeComplete);
     });
 
     this.smartFolderDocs.set(sdId, sfDoc);
@@ -113,9 +120,22 @@ export class SmartFolderManager {
 
   /**
    * Force sync of SmartFolderDoc CRDT to SQLite cache.
+   * Also flushes the pending disk write first, so callers that await this
+   * after a mutation are guaranteed the CRDT log write has landed too.
    */
   async syncSmartFoldersToCache(sdId: string): Promise<void> {
+    await this.flushPendingWrite(sdId);
     return this.syncToCache(sdId);
+  }
+
+  /**
+   * Wait for the most recently triggered disk write for this SD to finish.
+   * The doc's 'update' listener persists fire-and-forget; callers that mutate
+   * smart folders and need the write to survive a crash/restart before
+   * resolving (e.g. IPC handlers) must await this afterward.
+   */
+  async flushPendingWrite(sdId: string): Promise<void> {
+    await this.pendingWrites.get(sdId);
   }
 
   /**
@@ -128,6 +148,7 @@ export class SmartFolderManager {
       sfDoc.destroy();
       this.smartFolderDocs.delete(sdId);
       this.reloadQueues.delete(sdId);
+      this.pendingWrites.delete(sdId);
       console.log(`[SmartFolderManager] Removed smart folder doc for SD: ${sdId}`);
     }
   }
@@ -140,6 +161,7 @@ export class SmartFolderManager {
       sfDoc.destroy();
     }
     this.smartFolderDocs.clear();
+    this.pendingWrites.clear();
   }
 
   // =========================================================================

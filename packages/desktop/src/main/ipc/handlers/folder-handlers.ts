@@ -157,6 +157,10 @@ function handleCreateFolder(ctx: HandlerContext) {
       }
     }
 
+    // Ensure the CRDT write has actually landed on disk before resolving
+    // (FolderTreeManager's update listener persists fire-and-forget).
+    await crdtManager.flushFolderTreeWrite(sdId);
+
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'create', folderId });
     emitLocalEvent(
@@ -214,6 +218,10 @@ function handleRenameFolder(ctx: HandlerContext) {
       ...folder,
       name: trimmedName,
     });
+
+    // Ensure the CRDT write has actually landed on disk before resolving
+    // (FolderTreeManager's update listener persists fire-and-forget).
+    await crdtManager.flushFolderTreeWrite(sdId);
 
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'rename', folderId });
@@ -389,6 +397,10 @@ function handleDeleteFolder(ctx: HandlerContext) {
       });
     }
 
+    // Ensure the CRDT write has actually landed on disk before resolving
+    // (FolderTreeManager's update listener persists fire-and-forget).
+    await crdtManager.flushFolderTreeWrite(sdId);
+
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'delete', folderId });
     emitLocalEvent(
@@ -454,6 +466,10 @@ function handleMoveFolder(ctx: HandlerContext) {
       order: newOrder,
     });
 
+    // Ensure the CRDT write has actually landed on disk before resolving
+    // (FolderTreeManager's update listener persists fire-and-forget).
+    await crdtManager.flushFolderTreeWrite(sdId);
+
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'move', folderId });
     emitLocalEvent(
@@ -511,6 +527,10 @@ function handleReorderFolder(ctx: HandlerContext) {
         await database.upsertFolder(sibling);
       }
     }
+
+    // Ensure the CRDT write has actually landed on disk before resolving
+    // (FolderTreeManager's update listener persists fire-and-forget).
+    await crdtManager.flushFolderTreeWrite(sdId);
 
     // Broadcast folder update to all windows
     broadcastToAll('folder.updated', { sdId, operation: 'reorder', folderId });

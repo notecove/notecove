@@ -62,6 +62,7 @@ function createMockContext(): { ctx: HandlerContext; eventBus: EventBus } {
 
   const crdtManager = {
     loadFolderTree: jest.fn().mockResolvedValue(folderTree),
+    flushFolderTreeWrite: jest.fn().mockResolvedValue(undefined),
   };
 
   const eventBus = new EventBus();

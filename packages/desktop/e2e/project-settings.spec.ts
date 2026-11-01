@@ -208,21 +208,30 @@ test.describe('State Configuration', () => {
       return projects[0]?.id;
     });
 
-    const states = await page.evaluate(async (pid: string) => {
-      const api = window as unknown as {
-        electronAPI: {
-          project: {
-            getStates: (id: string) => Promise<Array<{ name: string; order: number }>>;
-          };
-        };
-      };
-      return api.electronAPI.project.getStates(pid);
-    }, projectId);
-
-    const sorted = [...states].sort((a, b) => a.order - b.order);
-    // After moving "To Do" down, "Doing" should be first
-    expect(sorted[0]?.name).toBe('Doing');
-    expect(sorted[1]?.name).toBe('To Do');
+    // The reorder IPC call isn't awaited by this click, and the cache sync it
+    // triggers now waits for the CRDT write to actually land on disk, so poll
+    // instead of reading the backend state exactly once.
+    await expect
+      .poll(
+        async () => {
+          const states = await page.evaluate(async (pid: string) => {
+            const api = window as unknown as {
+              electronAPI: {
+                project: {
+                  getStates: (id: string) => Promise<Array<{ name: string; order: number }>>;
+                };
+              };
+            };
+            return api.electronAPI.project.getStates(pid);
+          }, projectId);
+          return [...states]
+            .sort((a, b) => a.order - b.order)
+            .slice(0, 2)
+            .map((s) => s.name);
+        },
+        { timeout: 5000 }
+      )
+      .toEqual(['Doing', 'To Do']);
   });
 
   test('deleting a state removes it from the list immediately', async ({ page }) => {
@@ -267,8 +276,21 @@ test.describe('State Configuration', () => {
     await expect(confirmDialog.locator('text=Delete State?')).toBeVisible({ timeout: 5000 });
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
 
-    // Extra State should be gone
-    await expect(page.locator('text=Extra State')).not.toBeVisible({ timeout: 5000 });
+    // Wait for the confirm dialog to close first, identifying it by its own
+    // title text rather than by DOM position: `confirmDialog` is
+    // `[role="dialog"].last()`, which re-resolves on every retry, so once the
+    // small confirm dialog actually closes, `.last()` just matches the
+    // still-open Settings dialog underneath and would never report "not
+    // visible". Its own text ("Are you sure you want to delete "Extra
+    // State"?") also matches a plain text=Extra State locator, so checking
+    // the list before the dialog closes is ambiguous too.
+    const deleteStateDialog = page.locator('[role="dialog"]', { hasText: 'Delete State?' });
+    await expect(deleteStateDialog).not.toBeVisible({ timeout: 5000 });
+
+    // Extra State should be gone from the list
+    await expect(page.locator('li', { hasText: 'Extra State' })).not.toBeVisible({
+      timeout: 5000,
+    });
   });
 });
 
@@ -375,8 +397,19 @@ test.describe('Type Configuration', () => {
     await expect(confirmDialog.locator('text=Delete Type?')).toBeVisible({ timeout: 5000 });
     await confirmDialog.locator('button', { hasText: 'Delete' }).click();
 
-    // Temporary type should be gone
-    await expect(page.locator('text=Temporary')).not.toBeVisible({ timeout: 5000 });
+    // Wait for the confirm dialog to close first, identifying it by its own
+    // title text rather than by DOM position: `confirmDialog` is
+    // `[role="dialog"].last()`, which re-resolves on every retry, so once the
+    // small confirm dialog actually closes, `.last()` just matches the
+    // still-open Settings dialog underneath and would never report "not
+    // visible". Its own text ("Are you sure you want to delete "Temporary"?")
+    // also matches a plain text=Temporary locator, so checking the list
+    // before the dialog closes is ambiguous too.
+    const deleteTypeDialog = page.locator('[role="dialog"]', { hasText: 'Delete Type?' });
+    await expect(deleteTypeDialog).not.toBeVisible({ timeout: 5000 });
+
+    // Temporary type should be gone from the list
+    await expect(page.locator('li', { hasText: 'Temporary' })).not.toBeVisible({ timeout: 5000 });
   });
 });
 

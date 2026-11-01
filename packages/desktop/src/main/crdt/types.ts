@@ -121,6 +121,15 @@ export interface CRDTManager {
   getFolderTree(sdId: string): import('@shared/crdt').FolderTreeDoc | undefined;
 
   /**
+   * Wait for the folder tree's most recently triggered disk write to finish.
+   * The doc's 'update' listener persists fire-and-forget; callers that mutate
+   * the folder tree and need the write to survive a crash/restart before
+   * resolving (e.g. IPC handlers) must await this afterward.
+   * @param sdId Sync Directory ID
+   */
+  flushFolderTreeWrite(sdId: string): Promise<void>;
+
+  /**
    * Reload a folder tree from disk, merging with existing in-memory state
    * Used for cross-instance sync when another instance updates the folder tree
    * @param sdId Sync Directory ID

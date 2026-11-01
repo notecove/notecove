@@ -18,6 +18,9 @@ export class ProjectsManager {
   private projectsDocs = new Map<string, ProjectsDoc>();
   private getDeletionLogger?: (sdId: string) => DeletionLogger | undefined;
   private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
+  // Tracks the in-flight fire-and-forget disk write triggered by the doc's
+  // 'update' listener, per SD, so callers can await it via flushPendingWrite().
+  private pendingWrites = new Map<string, Promise<void>>();
 
   constructor(
     private storageManager: AppendLogManager,
@@ -52,11 +55,17 @@ export class ProjectsManager {
     // Create new ProjectsDoc
     const projectsDoc = new ProjectsDoc(sdId);
 
-    // Set up update listener to write changes to disk
+    // Set up update listener to write changes to disk. This is fire-and-forget
+    // from Yjs's perspective, but we capture the promise so callers that need the
+    // write to actually land on disk before resolving (e.g. IPC handlers) can
+    // await it via flushPendingWrite().
     projectsDoc.doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
-      this.handleProjectsUpdate(sdId, update, origin).catch((error: Error) => {
-        console.error(`Failed to handle projects update for ${sdId}:`, error);
-      });
+      const writeComplete = this.handleProjectsUpdate(sdId, update, origin).catch(
+        (error: Error) => {
+          console.error(`Failed to handle projects update for ${sdId}:`, error);
+        }
+      );
+      this.pendingWrites.set(sdId, writeComplete);
     });
 
     this.projectsDocs.set(sdId, projectsDoc);
@@ -404,10 +413,23 @@ export class ProjectsManager {
 
   /**
    * Force sync of projects CRDT to SQLite cache
-   * Use this when you need to ensure cache is up-to-date before reading
+   * Use this when you need to ensure cache is up-to-date before reading.
+   * Also flushes the pending disk write first, so callers that await this
+   * after a mutation are guaranteed the CRDT log write has landed too.
    */
   async syncProjectsToCache(sdId: string): Promise<void> {
+    await this.flushPendingWrite(sdId);
     return this.syncProjectsToDb(sdId);
+  }
+
+  /**
+   * Wait for the most recently triggered disk write for this SD to finish.
+   * The doc's 'update' listener persists fire-and-forget; callers that mutate
+   * projects and need the write to survive a crash/restart before resolving
+   * (e.g. IPC handlers) must await this afterward.
+   */
+  async flushPendingWrite(sdId: string): Promise<void> {
+    await this.pendingWrites.get(sdId);
   }
 
   /** Flush the incremental update produced since stateVectorBefore to disk. */
@@ -506,6 +528,7 @@ export class ProjectsManager {
     if (projectsDoc) {
       projectsDoc.destroy();
       this.projectsDocs.delete(sdId);
+      this.pendingWrites.delete(sdId);
       console.log(`[ProjectsManager] Removed projects doc for SD: ${sdId}`);
     }
   }
@@ -518,5 +541,6 @@ export class ProjectsManager {
       projectsDoc.destroy();
     }
     this.projectsDocs.clear();
+    this.pendingWrites.clear();
   }
 }
