@@ -1,6 +1,6 @@
 # GH #33 (narrowed): `notecove install-headless` service installer
 
-**Overall Progress:** `~65%` (Phases 1-4 done — packaging, platform detection, build-on-demand, service unit generation, and the `install-headless` command itself)
+**Overall Progress:** `~85%` (Phases 1-5 done — packaging, platform detection, build-on-demand, service unit generation, the `install-headless` command itself, and the docs rewrite. Only Phase 6, real-target E2E verification, remains.)
 
 **Source ADR:** `ADR/architecture/headless-disconnected-mode.md` — "Deferred Components" section,
 lines 601-608. That ADR deliberately split the old monolithic `notecove serve --install-headless`
@@ -177,16 +177,22 @@ enable-linger`, calls the mocked `install-cli` provisioning), darwin/arm64 (laun
         pass (GREEN).
   - [x] 🟩 Update PLAN.md
 
-### Phase 5: Docs rewrite
+### Phase 5: Docs rewrite — DONE
 
-- [ ] 🟥 Rewrite `website/src/content/howto/set-up-headless-daemon.md` to match this design:
+- [x] 🟩 Rewrote `website/src/content/howto/set-up-headless-daemon.md` to match this design:
       `notecove install-headless --ssh host` (not `serve --install-headless`), no release-server
-      download/cache language, no rsync SD bootstrap step (point at `notecove link --ssh host`
-      instead, as its own step — unchanged from the existing Step 2 of the doc), drop the stale
-      Electron/GTK runtime library prerequisite section entirely, correct the remote install path
-      to `~/.notecove/headless/`, add the systemd-lingering and launchd-login-session caveats from
-      design decision 7 above.
-  - [ ] 🟥 Update PLAN.md
+      download/cache language, no rsync SD bootstrap or `--with-auth` config-copy step (the daemon
+      and `notecove link` are documented as two independent pieces, with `notecove link --ssh
+host` as its own step), dropped the stale Electron/GTK runtime library prerequisite section
+      entirely (replaced with the real build-on-demand prerequisites: podman for Linux targets,
+      must run from a Mac for darwin/arm64), corrected the remote install path to
+      `~/.notecove/headless/`, documented what the daemon binary itself actually is (same local
+      CLI-server stack as the desktop app, over a Unix socket, no embeddings/OCR/interactive SD
+      prompts), and added a dedicated section on the systemd-lingering (`loginctl enable-linger`)
+      and launchd-login-session (LaunchAgent-only, no root LaunchDaemon) caveats from design
+      decision 7 above. Verified via `pnpm --filter @notecove/website build` (73 pages, clean) and
+      `prettier --check`.
+  - [x] 🟩 Update PLAN.md
 
 ### Phase 6: End-to-end verification
 

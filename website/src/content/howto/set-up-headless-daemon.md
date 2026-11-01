@@ -1,130 +1,159 @@
 ---
 title: 'Set Up a Headless Remote Daemon'
-description: 'Run NoteCove on a remote machine that works fully offline and syncs automatically when connected.'
+description: 'Run the NoteCove CLI locally on a remote machine, with its own SD copy kept in sync from your Mac.'
 order: 12
 ---
 
-`notecove serve --install-headless` installs a full NoteCove daemon on a remote machine. The
-daemon operates completely independently — creating notes, reading tasks, opening files — even
-when there's no network connection. When your Mac is reachable, a `notecove link` process keeps
-both sides converged, with changes propagating near-instantly in both directions.
+`notecove install-headless` installs the headless NoteCove daemon on a remote machine as a
+user-level service (systemd on Linux, launchd on macOS). The daemon runs the same local
+command-server stack the desktop app uses — just without a window — so `notecove note create`,
+`notecove task create`, and the rest of the CLI work **locally** on the remote, against a local
+copy of your Space, with no network round-trip to your Mac.
 
-The daemon itself is an optional convenience layer: it can start and manage a `notecove link`
-process for you so the remote stays synced without you running `link` by hand. `notecove link`
-works standalone without any daemon at all — see
-[Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) if you'd
-rather skip the daemon and run `link` directly.
+The daemon and data sync are two independent pieces:
+
+- **The daemon** (this page) gives the remote a CLI it can run entirely on its own.
+- **`notecove link --ssh user@host`** (a separate, already-standalone tool — see
+  [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories)) is what
+  actually replicates your Space's notes and tasks to and from that remote.
+
+You need both: install the daemon so the remote has a CLI to run, then run `notecove link` from
+your Mac so the remote's copy has real data in it and stays current.
 
 This is the right setup when you have a remote Linux server or Mac mini running
-[Claude Code](https://claude.ai/claude-code) or other long-lived agent sessions and you need the
-agent to read your latest notes reliably, even after you've edited them on your Mac.
+[Claude Code](https://claude.ai/claude-code) or other long-lived agent sessions and you want the
+agent to run NoteCove's CLI directly on that machine, reading your latest notes reliably even
+after you've edited them on your Mac.
 
 ## How it differs from `notecove serve`
 
-|                         | `notecove serve --ssh`          | Headless daemon                        |
-| ----------------------- | ------------------------------- | -------------------------------------- |
-| Works when disconnected | No — CLI dies when tunnel drops | Yes — full read/write locally          |
-| Sync when connected     | Instant (socket-forwarded)      | Near real-time (< 500 ms Mac → remote) |
-| Remote stores data      | No                              | Yes (local copy of your SD)            |
-| Setup complexity        | Low                             | Moderate (one-time)                    |
+|                         | `notecove serve --ssh`                           | Headless daemon + `notecove link`                                                  |
+| ----------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Works when disconnected | No — CLI dies when the tunnel drops              | Yes — full read/write against the local copy                                       |
+| Sync when connected     | Instant (socket-forwarded, no local copy at all) | Near real-time, file-watch triggered (a background poll every 30s is the backstop) |
+| Remote stores data      | No                                               | Yes (local copy of your SD)                                                        |
+| Setup complexity        | Low                                              | Moderate (one-time)                                                                |
 
-Use `notecove serve` for occasional or short-lived remote access. Use the headless daemon for
-permanent remote machines.
+Use `notecove serve` for occasional or short-lived remote access. Use the headless daemon +
+`notecove link` for permanent remote machines.
 
 ## Prerequisites
 
-- NoteCove desktop app running on your Mac
 - SSH access to the remote machine (key-based auth recommended)
-- The remote is a **Linux** (x64 or arm64) or **macOS** (Apple Silicon only — Intel Macs aren't
-  supported, due to an upstream Node.js bug) machine (e.g. a Mac mini)
-- **Linux only:** a handful of Chromium/GTK runtime libraries, even though the daemon never opens
-  a window. Electron ships one executable for both GUI and headless (`ELECTRON_RUN_AS_NODE`)
-  modes, so these are direct dependencies of the binary itself, not just the GUI code path — the
-  process won't start at all without them. On Debian/Ubuntu:
-
-  ```bash
-  sudo apt-get install -y libnspr4 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 \
-    libdbus-1-3 libgtk-3-0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 \
-    libxkbcommon0 libasound2
-  ```
-
-  (Package names for other distros will differ; this is the same dependency set documented for
-  running headless Chromium/Puppeteer/Playwright on Linux.)
+- The remote is **Linux** (x64 or arm64) or **macOS on Apple Silicon**. Intel Macs aren't
+  supported — Node.js's single-executable-application format crashes on startup on macOS x64 due
+  to an upstream, deliberately-unfixed bug
+  ([nodejs/node#62893](https://github.com/nodejs/node/issues/62893),
+  [#60250](https://github.com/nodejs/node/issues/60250)). Windows isn't supported at all yet.
+- The daemon binary is a self-contained Node.js single-executable-application bundle — it does
+  **not** need Electron, Chromium, or any system libraries on the remote.
+- If NoteCove hasn't already built (or cached) a release for the remote's exact platform/arch,
+  `install-headless` builds one on demand, on **the machine you run the command from** (not the
+  remote):
+  - Building for a **Linux** target requires [podman](https://podman.io/) on that machine
+    (per-architecture cross-build containers).
+  - Building for the **darwin/arm64** target requires running the install command itself from a
+    Mac (cross-compiling a macOS build from Linux isn't supported).
+  - To skip build-on-demand entirely — e.g. you don't have podman, or you want to test a
+    pre-built or beta binary — pass `--binary`; see
+    [Installing a local build](#installing-a-local-build-beta--pre-release-testing) below.
 
 ## Step 1 — Install the daemon
 
-Run this on your **Mac**:
+Run this from your **Mac** (or wherever you keep the NoteCove repo checked out):
 
 ```bash
-notecove serve --install-headless --ssh user@remotehost
+notecove install-headless --ssh user@remotehost
 ```
-
-The remote machine only needs SSH connectivity — it never contacts the internet directly. NoteCove
-downloads the release on your Mac and transfers it to the remote over SSH.
 
 NoteCove will:
 
-1. Detect the remote platform (`uname -s` + `uname -m`)
-2. Download the NoteCove release for that platform (cached in `~/.local/lib/notecove-releases/` for reuse)
-3. Upload the binary to the remote
-4. Copy your auth config to the remote (same as `--with-auth`)
-5. Bootstrap the remote with a full copy of your Space data via rsync
-6. Install and start a systemd service (Linux) or launchd agent (macOS) so the daemon auto-starts on reboot
-7. Print the command to start the sync link
+1. Detect the remote's platform and architecture (`uname -s` / `uname -m` over SSH)
+2. Resolve a local release for that platform/arch — reusing a cached one if it's already been
+   built, or building one on demand otherwise (see Prerequisites)
+3. Package it as a `.tar.gz` and copy it to the remote over `scp`
+4. Extract it into `~/.notecove/headless/versions/{version}/` and symlink
+   `~/.notecove/headless/current` to it
+5. Install and enable a systemd user service (Linux) or launchd agent (macOS) so the daemon starts
+   now and on every login/boot
+6. As a best-effort convenience, provision a private Node.js runtime and the `notecove` CLI
+   binary on the remote too (the same steps `notecove install-cli` performs), so `notecove link`
+   has something to talk to afterward. This step's failure is only a warning — it doesn't fail the
+   daemon install, since the daemon itself doesn't depend on it.
 
 ```
-Detecting remote platform...
-remote is Linux/arm64
-
-Downloading NoteCove 1.2.3 for linux-arm64... (cached)
-Uploading to user@remotehost...
-✓ Binary installed at ~/.notecove.d/notecove-desktop
-
-Copying auth config...
-✓ Auth config installed
-
-Bootstrapping Space data (this may take a moment)...
-✓ Space synced
-
-Installing systemd service...
-✓ Service enabled and started
-
-Ready. Start the sync link on your Mac:
-  notecove link --ssh user@remotehost
-
-Press Ctrl+C to exit.
+Installing headless daemon on user@remotehost…
+✓ headless daemon 1.3.0 running on user@remotehost (linux/arm64)
+  binary:   ~/.notecove/headless/current/notecove-headless
+  data dir: ~/.notecove/headless/data
+Next: run "notecove link --ssh user@remotehost" to connect an SD to it.
 ```
 
-The daemon is now running on the remote. The remote CLI can create, read, and update notes and
-tasks immediately, entirely from its local copy.
+The daemon is now running, but its local data directory starts out **empty** — it has no notes or
+tasks until `notecove link` replicates them in (Step 2).
+
+### A caveat on both services: they run at the _user_ level, not system-wide
+
+Both the systemd unit and the launchd agent are installed at the **user** level
+(`systemctl --user`, `~/Library/LaunchAgents/`), not system-wide (`systemctl` as root,
+`/Library/LaunchDaemons/`) — `install-headless` only has whatever SSH access it logged in with,
+and doesn't assume passwordless sudo. That has real consequences for when the daemon actually
+runs:
+
+- **Linux:** a user-level systemd unit normally stops the moment your last session for that user
+  ends — exactly the SSH session you just used to install it. `install-headless` runs
+  `loginctl enable-linger $USER` to keep it running regardless (this needs the normal
+  polkit permission a non-root login user has by default on most distros; the install fails
+  loudly rather than silently if it doesn't have it). With lingering enabled, the daemon survives
+  logout and reboots normally.
+- **macOS:** a LaunchAgent only runs while that user has an active session — console login, or an
+  SSH session kept open. There's no equivalent workaround here: a system-wide LaunchDaemon that
+  runs before any login would need root (`sudo launchctl bootstrap system/...`), which this
+  command doesn't assume it has. **This is a known limitation for a headless Mac mini**: if the
+  machine reboots and nobody logs in (console or via an SSH session kept alive for this purpose),
+  the daemon won't start. If you need it to survive an unattended reboot, you'll need to either
+  keep a login session open yourself or set up a system-level LaunchDaemon by hand with root
+  access — `install-headless` doesn't do this for you.
+
+### Flags
+
+| Flag                           | Purpose                                                                                       |
+| ------------------------------ | --------------------------------------------------------------------------------------------- |
+| `--ssh <user@host>` (required) | The remote to install on                                                                      |
+| `--ssh-opts <opts>`            | Extra SSH options, e.g. `"-i ~/.ssh/mykey -p 2222"`                                           |
+| `--profile <name>`             | Profile id for the daemon to use (default: `default`)                                         |
+| `--yes`                        | Install a private Node.js runtime on the remote without prompting, if one isn't already there |
+| `--binary <dir-or-tarball>`    | Ship a pre-built release dir or `.tar.gz` as-is, skipping build-on-demand resolution          |
 
 ## Step 2 — Start the sync link
 
-On your **Mac**, start the long-running sync process:
+On your **Mac**, start the long-running sync process that actually replicates your Space's data
+to and from the remote:
 
 ```bash
 notecove link --ssh user@remotehost
 ```
 
-This keeps a bidirectional sync channel open between your Mac and the remote. Run it in a
-`tmux` or `screen` session so it persists when you close your terminal:
+Run it in a `tmux` or `screen` session so it persists when you close your terminal:
 
 ```bash
 tmux new-session -d -s nc-link 'notecove link --ssh user@remotehost'
 ```
 
-`notecove link` reconnects automatically when connections drop — Mac sleep, network blips, SSH
-timeouts. You only need to start it once per Mac session (or after a Mac reboot).
+`notecove link` runs in the foreground until you stop it (Ctrl+C). It watches your local SD for
+changes via `fs.watch` and pushes near-instantly, with a 30-second background poll as a backstop.
+It reconnects automatically on drops — heartbeats every 10s, declared dead after 30s of silence,
+then retries with exponential backoff (5s, 10s, 20s, 40s, up to 60s) until the connection comes
+back. You only need to start it once per Mac session.
 
 ### Linking multiple remotes at once
 
-If you have several remote machines, list them all on the same command:
+`--ssh` is repeatable — list several remotes on the same command and each gets its own
+independent connection, syncing in parallel:
 
 ```bash
 notecove link --ssh user@vm1 --ssh user@vm2 --ssh user@mac-mini
 ```
-
-The link process maintains one independent connection per remote. Each remote syncs in parallel.
 
 ## Step 3 — Use the CLI on the remote
 
@@ -133,34 +162,19 @@ SSH into the remote and use the CLI normally:
 ```bash
 notecove note show "Sprint Plan"
 notecove task create "Investigate the auth bug" --project BACK
-notecove note create --title "Agent session 2026-05-24"
+notecove note create --title "Agent session 2026-10-31"
 ```
 
-The daemon serves all CLI requests from its local copy. No network needed.
+The daemon serves all CLI requests over a local Unix socket from its own local copy of your
+Space — no network needed, but also no access to desktop-app-only features like semantic search,
+OCR, or embeddings indexing, and no interactive prompts for locked/missing SDs (those are skipped
+and logged rather than surfaced interactively).
 
 ### Getting the latest version of a note
 
 If you just edited a note on your Mac, the remote's local copy catches up automatically —
-`notecove link` pushes changes as soon as it sees them, typically well within a second. In
-practice the race almost never matters since switching from the NoteCove app to a terminal takes
-longer than that.
-
-## What happens when the connection drops
-
-The remote daemon keeps working with its local data. Notes and tasks you create on the remote
-accumulate locally. `notecove link` detects the dead connection via heartbeat (ping/pong every
-10 s; declared dead after 30 s) and retries automatically with exponential backoff — 5 s, 10 s,
-20 s, 40 s, up to 60 s between attempts. When the connection comes back, both sides exchange only
-the changes since the last sync — no full resync.
-
-**You don't need to restart `notecove link`.** This includes Mac sleep/wake, network blips, and
-SSH timeouts. Leave it running in tmux and forget it.
-
-## What happens when your Mac sleeps
-
-The SSH connections drop. The remote daemon continues operating locally. When your Mac wakes and
-the network comes back up, `notecove link` reconnects automatically — typically within a few
-seconds. No action needed.
+`notecove link` pushes changes as soon as it notices them, typically well within a second or two
+in practice.
 
 ## Daemon management on the remote
 
@@ -182,54 +196,52 @@ systemctl --user restart notecove-headless
 journalctl --user -u notecove-headless -f
 ```
 
-On macOS remotes, substitute `launchctl` equivalents.
+### macOS
+
+```bash
+launchctl print gui/$(id -u)/com.notecove.headless
+launchctl kickstart -k gui/$(id -u)/com.notecove.headless   # restart
+```
+
+The launchd agent doesn't currently redirect stdout/stderr to a log file, so there's no
+`journalctl`-equivalent log stream on macOS yet.
 
 ## Installing a local build (beta / pre-release testing)
 
-If you want to test a build that hasn't been officially released yet, use `--binary` to point
-`--install-headless` at a local file instead of downloading from the release server:
+If you want to ship a build that hasn't gone through the normal build-on-demand resolution — a
+pre-built release directory, a CI artifact, or a beta `.tar.gz` — point `--binary` at it instead:
 
 ```bash
-# Linux remote — point at an AppImage or unpacked directory
-notecove serve --install-headless --ssh user@remotehost \
-  --binary ./packages/desktop/dist/linux-arm64/notecove-1.2.3-arm64.AppImage
+# Ship a pre-built release directory as-is (it's still packaged into a tarball for transfer)
+notecove install-headless --ssh user@remotehost \
+  --binary ./headless-release/1.3.0/linux-arm64
 
-# macOS remote — point at a .app bundle
-notecove serve --install-headless --ssh user@mac-mini \
-  --binary ./packages/desktop/dist/mac-arm64/NoteCove.app
+# Ship a pre-built tarball exactly as-is, with no local packaging at all
+notecove install-headless --ssh user@remotehost \
+  --binary ./my-custom-build.tar.gz
 ```
 
-Everything else (SD bootstrap, auth config, service install) works identically. The binary is
-uploaded to the remote over SSH — no internet access needed on either machine.
+Either form skips platform-detection-driven build-on-demand entirely (no podman or Mac-only build
+requirement applies). Everything else — upload, service install/restart, the `install-cli`
+convenience step — works identically.
 
 ## Updating the daemon
 
-When you update NoteCove on your Mac, re-run the install command to push the new version to
-the remote:
+When you have a new release available (built fresh, cached from a previous install, or via
+`--binary`), re-run the install command to push it to the remote:
 
 ```bash
-notecove serve --install-headless --ssh user@remotehost
+notecove install-headless --ssh user@remotehost
 ```
 
-The command detects the version difference, downloads the new release on your Mac (or uses the
-cached copy if you've already installed the same version elsewhere), uploads it, and restarts the
-service. The remote never needs to contact the internet.
-
-## Switching from `notecove serve`
-
-If you currently use `notecove serve --ssh` on a remote machine and want to switch to the
-headless daemon:
-
-1. Stop `notecove serve` (Ctrl+C)
-2. Run `notecove serve --install-headless --ssh user@remotehost`
-3. Start `notecove link --ssh user@remotehost`
-
-Do not run both `notecove serve` and the headless daemon for the same profile on the same remote —
-the CLI will connect to whichever it discovers first, producing unpredictable behavior.
+The new version is uploaded into its own `~/.notecove/headless/versions/{version}/` directory
+alongside any previous ones (nothing is deleted), the running service is stopped, the `current`
+symlink is swapped to the new version, and the service is restarted. There's no separate
+"upgrade" step or flag — re-running the install command is the upgrade path.
 
 ## Related documentation
 
-- [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) — run `notecove link` standalone, without the daemon
+- [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) — `notecove link` / `notecove sync-agent` in full, including multi-SD configuration
 - [Remote CLI Access](/docs/features/remote-cli-access) — overview of all the remote access modes
 - [Agent Workflows](/docs/howto/agent-workflows) — using NoteCove with Claude Code and other agents
 - [Access NoteCove Remotely](/docs/howto/access-remotely) — the simpler `notecove serve` approach
