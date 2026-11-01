@@ -111,7 +111,11 @@ export function translateSshOptsForScp(sshArgv: string[]): string[] {
 // ─── SSH helpers ──────────────────────────────────────────────────────────────
 
 /** Run a command over SSH and return its stdout. Rejects on non-zero exit. */
-function sshExec(sshHost: string, extraSSHOpts: string[], remoteCmd: string): Promise<string> {
+export function sshExec(
+  sshHost: string,
+  extraSSHOpts: string[],
+  remoteCmd: string
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const proc = spawn('ssh', [...extraSSHOpts, sshHost, remoteCmd], {
       stdio: 'pipe',
@@ -127,7 +131,7 @@ function sshExec(sshHost: string, extraSSHOpts: string[], remoteCmd: string): Pr
 }
 
 /** Run an scp command to copy a local file to the remote. */
-function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]): Promise<void> {
+export function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = [...scpOpts, localPath, remoteDest];
     const proc = spawn('scp', args, { stdio: 'pipe' });
@@ -158,7 +162,7 @@ function scpCopyRecursive(localPath: string, remoteDest: string, scpOpts: string
  * Guards against profile scripts (e.g. NVM) that echo messages to stdout
  * before the actual command output.
  */
-function lastLine(output: string): string {
+export function lastLine(output: string): string {
   return (
     output
       .split('\n')
@@ -317,7 +321,7 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
 
 // ─── Private Node.js runtime bootstrap (no sudo) ───────────────────────────────
 
-function nodeBootstrapTarget(
+export function nodeBootstrapTarget(
   platform: string,
   archRaw: string
 ): { platform: string; arch: string } {
