@@ -103,6 +103,13 @@ _nc_find_electron() {
 }
 
 _nc_find_node() {
+  # 0. Explicit override: set by \`notecove link --ssh\` after it has already verified a
+  # specific Node install on this remote (ensureRemoteCliReady), so this script doesn't
+  # need to re-probe PATH/nvm/fnm itself — which a non-login SSH session may resolve
+  # differently (or not at all) from what was actually verified.
+  if [ -n "$NOTECOVE_NODE_BIN" ] && [ -x "$NOTECOVE_NODE_BIN" ]; then
+    echo "$NOTECOVE_NODE_BIN"; return
+  fi
   # 1. Already in PATH (terminal usage)
   if command -v node >/dev/null 2>&1; then
     command -v node; return
