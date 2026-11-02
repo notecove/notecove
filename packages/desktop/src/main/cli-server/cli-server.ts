@@ -7343,7 +7343,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     try {
-      const { database, createWindowFn } = handlerContext;
+      const { database, createWindowFn, crdtManager } = handlerContext;
       const db = database as SqliteDatabase;
 
       if (folderId) {
@@ -7378,7 +7378,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           raiseWindow(createWindowFn({ minimal: true, taskId }));
         }
         if (openedEventDebouncer.shouldEmit('task', taskId)) {
-          emitLocalEvent('task.opened', { type: 'task', id: taskId }, { openSource: 'cli' });
+          emitLocalEvent(
+            'task.opened',
+            { type: 'task', id: taskId },
+            {
+              openSource: 'cli',
+              vectorClock: crdtManager.getVectorClock?.(taskId),
+            }
+          );
         }
         return { success: true };
       }
@@ -7411,7 +7418,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           raiseWindow(createWindowFn({ minimal: true, taskId: noteId! }));
         }
         if (openedEventDebouncer.shouldEmit('task', noteId!)) {
-          emitLocalEvent('task.opened', { type: 'task', id: noteId! }, { openSource: 'cli' });
+          emitLocalEvent(
+            'task.opened',
+            { type: 'task', id: noteId! },
+            {
+              openSource: 'cli',
+              vectorClock: crdtManager.getVectorClock?.(noteId!),
+            }
+          );
         }
       } else {
         if (!isNoteAuthorized(request, note)) {
@@ -7429,7 +7443,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           );
         }
         if (openedEventDebouncer.shouldEmit('note', noteId!)) {
-          emitLocalEvent('note.opened', { type: 'note', id: noteId! }, { openSource: 'cli' });
+          emitLocalEvent(
+            'note.opened',
+            { type: 'note', id: noteId! },
+            {
+              openSource: 'cli',
+              vectorClock: crdtManager.getVectorClock?.(noteId!),
+            }
+          );
         }
       }
 

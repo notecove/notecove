@@ -414,9 +414,23 @@ function handleApplyUpdate(ctx: HandlerContext) {
               if (updatedTask) {
                 broadcastToAll('task:updated', { task: updatedTask });
               }
-              emitLocalEvent(ctx.eventBus, 'task.modified', { type: 'task', id: noteId }, {});
+              emitLocalEvent(
+                ctx.eventBus,
+                'task.modified',
+                { type: 'task', id: noteId },
+                {
+                  vectorClock: crdtManager.getVectorClock(noteId),
+                }
+              );
             } else {
-              emitLocalEvent(ctx.eventBus, 'note.modified', { type: 'note', id: noteId }, {});
+              emitLocalEvent(
+                ctx.eventBus,
+                'note.modified',
+                { type: 'note', id: noteId },
+                {
+                  vectorClock: crdtManager.getVectorClock(noteId),
+                }
+              );
             }
           }
         }
@@ -533,7 +547,16 @@ function handleCreateNote(ctx: HandlerContext) {
     });
 
     broadcastToAll('note:created', { sdId, noteId, folderId });
-    emitLocalEvent(ctx.eventBus, 'note.created', { type: 'note', id: noteId }, { sdId, folderId });
+    emitLocalEvent(
+      ctx.eventBus,
+      'note.created',
+      { type: 'note', id: noteId },
+      {
+        sdId,
+        folderId,
+        vectorClock: crdtManager.getVectorClock(noteId),
+      }
+    );
 
     return noteId;
   };

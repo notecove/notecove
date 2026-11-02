@@ -97,18 +97,27 @@ function buildMockContext(
     getFolderRepository: jest.fn().mockReturnValue(folderRepo),
   };
 
+  const crdtManager = {
+    loadNote: jest.fn(),
+    getDocument: jest.fn(),
+    unloadNote: jest.fn(),
+    getVectorClock: jest.fn().mockReturnValue(undefined),
+  };
+
+  const eventBus = { emit: jest.fn(), on: jest.fn() };
+
   const ctx = {
     database,
-    crdtManager: { loadNote: jest.fn(), getDocument: jest.fn(), unloadNote: jest.fn() },
+    crdtManager,
     broadcastToAll: jest.fn(),
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
     createWindowFn,
     openedEventDebouncer: { shouldEmit: jest.fn().mockReturnValue(true), clear: jest.fn() },
-    eventBus: { emit: jest.fn(), on: jest.fn() },
+    eventBus,
   } as unknown as HandlerContext;
 
-  return { ctx, createWindowFn, taskRepo, noteRepo };
+  return { ctx, createWindowFn, taskRepo, noteRepo, crdtManager, eventBus };
 }
 
 describe('POST /cli/open — type checking', () => {
@@ -248,5 +257,113 @@ describe('POST /cli/open — type checking', () => {
     });
 
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('POST /cli/open — vectorClock on opened events', () => {
+  let server: FastifyInstance;
+  const mockVectorClock = { 'instance-1': { sequence: 5, offset: 100, file: 'log-0' } };
+
+  beforeEach(async () => {
+    process.env['NODE_ENV'] = 'test';
+    const socketPath = testSocketPath(`open-endpoint-vc-${Date.now()}`);
+    server = await createCLIServer({ socketPath });
+    await server.ready();
+  });
+
+  afterEach(async () => {
+    await server.close();
+    jest.clearAllMocks();
+  });
+
+  function findEmittedEvent(eventBus: { emit: jest.Mock }, type: string) {
+    const call = eventBus.emit.mock.calls.find((c) => (c[0] as { type: string }).type === type);
+    return call?.[0] as { payload: Record<string, unknown> } | undefined;
+  }
+
+  it('includes vectorClock on task.opened when taskId is given explicitly', async () => {
+    const { ctx, crdtManager, eventBus } = buildMockContext({
+      noteExists: false,
+      taskExists: true,
+    });
+    crdtManager.getVectorClock.mockReturnValue(mockVectorClock);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/open',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ taskId: TASK_ID }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(crdtManager.getVectorClock).toHaveBeenCalledWith(TASK_ID);
+    expect(findEmittedEvent(eventBus, 'task.opened')?.payload).toMatchObject({
+      vectorClock: mockVectorClock,
+    });
+  });
+
+  it('includes vectorClock on task.opened when noteId smart-routes to a task', async () => {
+    const { ctx, crdtManager, eventBus } = buildMockContext({
+      noteExists: false,
+      taskExists: true,
+      taskId: NOTE_ID,
+    });
+    crdtManager.getVectorClock.mockReturnValue(mockVectorClock);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/open',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ noteId: NOTE_ID }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(crdtManager.getVectorClock).toHaveBeenCalledWith(NOTE_ID);
+    expect(findEmittedEvent(eventBus, 'task.opened')?.payload).toMatchObject({
+      vectorClock: mockVectorClock,
+    });
+  });
+
+  it('includes vectorClock on note.opened', async () => {
+    const { ctx, crdtManager, eventBus } = buildMockContext({
+      noteExists: true,
+      taskExists: false,
+    });
+    crdtManager.getVectorClock.mockReturnValue(mockVectorClock);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/open',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ noteId: NOTE_ID }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(crdtManager.getVectorClock).toHaveBeenCalledWith(NOTE_ID);
+    expect(findEmittedEvent(eventBus, 'note.opened')?.payload).toMatchObject({
+      vectorClock: mockVectorClock,
+    });
+  });
+
+  it('omits vectorClock when the doc is not loaded (getVectorClock returns undefined)', async () => {
+    const { ctx, crdtManager, eventBus } = buildMockContext({
+      noteExists: true,
+      taskExists: false,
+    });
+    crdtManager.getVectorClock.mockReturnValue(undefined);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/open',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ noteId: NOTE_ID }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(findEmittedEvent(eventBus, 'note.opened')?.payload['vectorClock']).toBeUndefined();
   });
 });

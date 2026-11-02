@@ -405,7 +405,7 @@ function handleTogglePinNote(ctx: HandlerContext) {
       ctx.eventBus,
       'note.modified',
       { type: 'note', id: noteId },
-      { pinned: newPinned }
+      { pinned: newPinned, vectorClock: crdtManager.getVectorClock(noteId) }
     );
   };
 }
@@ -470,7 +470,7 @@ function handleMoveNote(ctx: HandlerContext) {
       ctx.eventBus,
       'note.modified',
       { type: 'note', id: noteId },
-      { folderId: newFolderId }
+      { folderId: newFolderId, vectorClock: crdtManager.getVectorClock(noteId) }
     );
   };
 }

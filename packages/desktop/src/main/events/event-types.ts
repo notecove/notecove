@@ -5,6 +5,8 @@
  * for all event types in the dot-syntax taxonomy.
  */
 
+import type { StorageVectorClock as VectorClock } from '@shared/storage';
+
 // ---------------------------------------------------------------------------
 // Core envelope
 // ---------------------------------------------------------------------------
@@ -39,6 +41,41 @@ export interface NotecoveEvent<T extends Record<string, unknown> = Record<string
 // ---------------------------------------------------------------------------
 // Attachment event payloads
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Note/task event payloads
+// ---------------------------------------------------------------------------
+
+/**
+ * Vector clock of the note/task's CRDT doc at emit time, when the doc happens
+ * to be loaded. Absent (not `undefined`-filled) when the doc wasn't loaded.
+ */
+export interface NoteOpenedPayload {
+  openSource: 'ui' | 'cli';
+  vectorClock?: VectorClock;
+}
+
+export interface TaskOpenedPayload {
+  openSource: 'ui' | 'cli';
+  vectorClock?: VectorClock;
+}
+
+export interface NoteCreatedPayload {
+  sdId: string;
+  folderId: string | null;
+  vectorClock?: VectorClock;
+}
+
+export interface NoteModifiedPayload {
+  pinned?: boolean;
+  folderId?: string | null;
+  title?: string;
+  vectorClock?: VectorClock;
+}
+
+export interface TaskModifiedPayload {
+  vectorClock?: VectorClock;
+}
 
 export interface AttachmentOcrCompletedPayload {
   noteId: string;
