@@ -24,6 +24,9 @@ const mockSetEventBus = jest.fn();
 const mockRunInitialSync = jest.fn().mockResolvedValue(undefined);
 const mockSetupSDWatchers = jest.fn().mockResolvedValue({ runInitialSync: mockRunInitialSync });
 const mockSDWatcherManagerCtor = jest.fn();
+const mockStartPollingGroup = jest.fn();
+const mockRunFullRepoll = jest.fn().mockResolvedValue(undefined);
+const mockStartFullRepollTimer = jest.fn();
 jest.mock('../sd-watcher-manager', () => ({
   SDWatcherManager: class {
     constructor(...args: unknown[]) {
@@ -31,6 +34,9 @@ jest.mock('../sd-watcher-manager', () => ({
     }
     setEventBus = mockSetEventBus;
     setupSDWatchers = mockSetupSDWatchers;
+    startPollingGroup = mockStartPollingGroup;
+    runFullRepoll = mockRunFullRepoll;
+    startFullRepollTimer = mockStartFullRepollTimer;
   },
 }));
 
@@ -100,6 +106,9 @@ describe('bootstrapHeadlessDaemon', () => {
     mockRunInitialSync.mockClear();
     mockSetupSDWatchers.mockClear();
     mockSDWatcherManagerCtor.mockClear();
+    mockStartPollingGroup.mockClear();
+    mockRunFullRepoll.mockClear();
+    mockStartFullRepollTimer.mockClear();
 
     // Unix socket paths have a short OS limit (~103 bytes on macOS) — keep every segment
     // of this path terse, since the mocked getSocketPath below has none of the real
@@ -208,6 +217,39 @@ describe('bootstrapHeadlessDaemon', () => {
         expect.anything()
       );
       expect(mockRunInitialSync).toHaveBeenCalledTimes(1);
+    } finally {
+      await handle.shutdown();
+      await rm(sdPath, { recursive: true, force: true });
+    }
+  });
+
+  it('starts the polling group and full repoll lifecycle once boot-time initial syncs resolve', async () => {
+    const instanceId = 'dm-test-5';
+
+    const profileStorage = getProfileStorage(dataDir);
+    const profile = await profileStorage.createProfile('Polling Profile', false);
+    const dbPath = profileStorage.getProfileDatabasePath(profile.id);
+    const setupAdapter = new BetterSqliteAdapter(dbPath);
+    const setupDatabase = new SqliteDatabase(setupAdapter);
+    await setupDatabase.initialize();
+    const sdPath = await mkdtemp(join(tmpdir(), 'nc-dm-sd-'));
+    await setupDatabase.createStorageDir('test-sd-2', 'Test SD', sdPath);
+    await setupDatabase.close();
+
+    const handle = await bootstrapHeadlessDaemon({
+      dataDir,
+      version: '9.9.9-test',
+      instanceId,
+      profileName: 'Polling Profile',
+      isTTY: false,
+    });
+
+    try {
+      // Must not start until every boot-time SD's initial sync has resolved.
+      expect(mockRunInitialSync).toHaveBeenCalledTimes(1);
+      expect(mockStartPollingGroup).toHaveBeenCalledTimes(1);
+      expect(mockRunFullRepoll).toHaveBeenCalledTimes(1);
+      expect(mockStartFullRepollTimer).toHaveBeenCalledTimes(1);
     } finally {
       await handle.shutdown();
       await rm(sdPath, { recursive: true, force: true });

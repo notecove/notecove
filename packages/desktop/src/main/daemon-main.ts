@@ -249,6 +249,15 @@ export async function bootstrapHeadlessDaemon(
   }
   await Promise.all(initialSyncFunctions.map((fn) => fn()));
 
+  // Mirrors index.ts's GUI boot path: once every SD's initial sync has resolved, start the
+  // tier-2 persistent polling group, kick off a one-time full repoll to catch anything missed
+  // while the daemon was down, and start the periodic full-repoll timer. These are daemon-lifetime
+  // (not per-SD) — an SD attached later via registerNewSdForDaemon joins the already-running
+  // shared polling group through setupSDWatchers itself, so no extra call is needed there.
+  sdWatcherManager.startPollingGroup();
+  void sdWatcherManager.runFullRepoll();
+  sdWatcherManager.startFullRepollTimer();
+
   // Registers an SD created at runtime (via `notecove sd create`) with StorageManager/CRDTManager
   // — the same subset of steps the `loadedSDs` loop above runs at boot for SDs that already
   // existed. Without this, cli-server's `POST /cli/storage-dirs` only wrote the DB row: the CRDT
