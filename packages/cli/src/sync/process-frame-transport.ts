@@ -38,6 +38,7 @@ export class ProcessFrameTransport implements Transport {
   private readonly errorHandlers: Array<(error: Error) => void> = [];
   private buffer = Buffer.alloc(0);
   private closed = false;
+  private failed = false;
 
   constructor(private readonly proc: ChildProcessLike) {
     this.proc.stdout.on('data', (chunk: Buffer) => this.onData(chunk));
@@ -73,7 +74,7 @@ export class ProcessFrameTransport implements Transport {
   }
 
   send(message: TransportMessage): Promise<void> {
-    if (this.closed) {
+    if (this.closed || this.failed) {
       return Promise.reject(new Error('Cannot send on a closed ProcessFrameTransport'));
     }
     return new Promise((resolve, reject) => {
@@ -93,7 +94,11 @@ export class ProcessFrameTransport implements Transport {
   }
 
   private fail(error: Error): void {
-    if (this.closed) return;
+    // `closed`/`failed` are deliberately separate: a failure (e.g. a stream error on a
+    // still-alive process) must block further `send()`s and never notify twice, but must
+    // NOT short-circuit a later `close()`'s `kill()` the way reusing `closed` here would.
+    if (this.closed || this.failed) return;
+    this.failed = true;
     for (const handler of this.errorHandlers) handler(error);
   }
 

@@ -76,4 +76,36 @@ describe('ProcessFrameTransport', () => {
     await transport.close();
     expect(proc.killed).toBe(true);
   });
+
+  it('marks itself closed on an unexpected exit, so a later send() rejects', async () => {
+    const { proc, transport } = setup();
+    proc.emit('exit', 1, null);
+
+    await expect(
+      transport.send({ header: { type: 'ping' }, payload: new Uint8Array(0) })
+    ).rejects.toThrow(/closed/);
+  });
+
+  it('does not re-notify onError for a second failure signal after the first', () => {
+    const { proc, transport } = setup();
+    const errors: Error[] = [];
+    transport.onError((err) => errors.push(err));
+
+    proc.emit('error', new Error('broken pipe'));
+    proc.emit('exit', 1, null);
+
+    expect(errors).toHaveLength(1);
+  });
+
+  it('still kills the process on an explicit close() after a prior failure', async () => {
+    // A stream error (e.g. a broken stdin pipe) can fail the transport while the
+    // underlying process is still alive; close() must still reap it, not skip the
+    // kill just because fail() already ran.
+    const { proc, transport } = setup();
+    proc.emit('error', new Error('broken pipe'));
+
+    await transport.close();
+
+    expect(proc.killed).toBe(true);
+  });
 });
