@@ -50,6 +50,7 @@ import { promptForProfileOnTTY } from './headless-profile-prompt';
 import { createHeadlessSdKeyService } from './storage/headless-sd-key-service-factory';
 import { getSdFileSystem } from './storage/sd-file-system';
 import { getLoadedSDs } from './sd-loading';
+import { SDWatcherManager } from './sd-watcher-manager';
 import { CRDTManagerImpl } from './crdt';
 import { EventBus } from './events/event-bus';
 import { EventLogSink } from './events/event-log-sink';
@@ -224,6 +225,30 @@ export async function bootstrapHeadlessDaemon(
   const bibTeXWatcher = new BibTeXWatcherService(database, crdtManager);
   void bibTeXWatcher.startAll();
 
+  // Wires file watchers + activity/deletion syncs for every SD loaded at boot, mirroring
+  // index.ts's GUI setup (sdWatcherManager.setupSDWatchers + runInitialSync per SD). Unlike
+  // the GUI, which runs runInitialSync in the background after window creation, the daemon
+  // has no window to show while sync catches up — so this blocks boot on the initial sync of
+  // every SD, ensuring any `notecove` CLI command run right after startup sees synced state
+  // rather than a half-caught-up store.
+  const sdWatcherManager = new SDWatcherManager();
+  sdWatcherManager.setEventBus(eventBus);
+  const initialSyncFunctions: (() => Promise<void>)[] = [];
+  for (const sd of loadedSDs) {
+    const sdResult = await sdWatcherManager.setupSDWatchers(
+      sd.id,
+      sd.path,
+      fsAdapter,
+      profile.profileId,
+      options.instanceId,
+      storageManager,
+      crdtManager,
+      database
+    );
+    initialSyncFunctions.push(sdResult.runInitialSync);
+  }
+  await Promise.all(initialSyncFunctions.map((fn) => fn()));
+
   // Registers an SD created at runtime (via `notecove sd create`) with StorageManager/CRDTManager
   // — the same subset of steps the `loadedSDs` loop above runs at boot for SDs that already
   // existed. Without this, cli-server's `POST /cli/storage-dirs` only wrote the DB row: the CRDT
@@ -245,6 +270,23 @@ export async function bootstrapHeadlessDaemon(
     await crdtManager.loadFolderTree(sdId);
     await crdtManager.loadProjectsDoc(sdId);
     await crdtManager.loadSmartFolderDoc(sdId);
+
+    // Same watcher/sync wiring the boot loop runs for pre-existing SDs (see above) — without
+    // this, an SD attached/created at runtime via `notecove sd attach`/`notecove sd create`
+    // never ingests peer changes (cloud sync or `notecove link`), since nothing ever called
+    // setupSDWatchers for it.
+    const sdResult = await sdWatcherManager.setupSDWatchers(
+      sdId,
+      sdPath,
+      fsAdapter,
+      profile.profileId,
+      options.instanceId,
+      storageManager,
+      crdtManager,
+      database
+    );
+    await sdResult.runInitialSync();
+
     console.error(`[Headless] Registered new SD created at runtime: ${sdId} at ${sdPath}`);
   };
 

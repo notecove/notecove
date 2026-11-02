@@ -5,9 +5,12 @@
  * These are extracted from SDWatcherManager to reduce complexity.
  */
 
-import { BrowserWindow } from 'electron';
+// See safe-broadcast.ts for why a real top-level `import ... from 'electron'` is unsafe once
+// this module enters the headless daemon's import graph (Phase 3+ wiring); BrowserWindow is
+// required lazily below, only after an isHeadlessDaemon() guard.
 import { join } from 'path';
 import { safeBroadcast } from './safe-broadcast';
+import { isHeadlessDaemon } from './headless';
 import { existsSync } from 'fs';
 import { rm } from 'fs/promises';
 import { getSdFileSystem } from './storage/sd-file-system';
@@ -844,9 +847,13 @@ export function createActivitySyncCallbacks(
                 });
               } else if (syncedTask) {
                 // Normal update - send full task object
-                console.log(
-                  `[sd-watcher-callbacks] Broadcasting task.modified for ${syncedTask.id.substring(0, 8)}... to ${BrowserWindow.getAllWindows().length} window(s)`
-                );
+                if (!isHeadlessDaemon()) {
+                  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+                  const { BrowserWindow } = require('electron') as typeof import('electron');
+                  console.log(
+                    `[sd-watcher-callbacks] Broadcasting task.modified for ${syncedTask.id.substring(0, 8)}... to ${BrowserWindow.getAllWindows().length} window(s)`
+                  );
+                }
                 safeBroadcast('task.modified', { task: syncedTask });
                 emitSyncEvent(
                   'task.modified',

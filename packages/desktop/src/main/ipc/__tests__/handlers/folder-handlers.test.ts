@@ -20,7 +20,10 @@ import {
 // NODE_ENV=test (set by Jest) is itself a headless signal, so drive the decision explicitly.
 // The helper's own env logic is covered in headless.test.ts.
 let mockHeadless = false;
-jest.mock('../../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+jest.mock('../../../headless', () => ({
+  isHeadlessTestRun: () => mockHeadless,
+  isHeadlessDaemon: () => false,
+}));
 
 jest.mock('electron', () => ({
   ipcMain: require('./test-utils').createMockIpcMain(),

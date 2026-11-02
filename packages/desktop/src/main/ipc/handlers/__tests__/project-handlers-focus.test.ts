@@ -16,7 +16,10 @@ jest.mock('electron', () => ({
 }));
 
 let mockHeadless = false;
-jest.mock('../../../headless', () => ({ isHeadlessTestRun: () => mockHeadless }));
+jest.mock('../../../headless', () => ({
+  isHeadlessTestRun: () => mockHeadless,
+  isHeadlessDaemon: () => false,
+}));
 
 import { ipcMain } from 'electron';
 import { registerProjectHandlers } from '../project-handlers';
