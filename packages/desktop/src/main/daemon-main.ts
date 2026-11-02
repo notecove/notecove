@@ -359,6 +359,16 @@ export async function bootstrapHeadlessDaemon(
       await crdtManager.flush();
       crdtManager.destroy();
       bibTeXWatcher.stopAll();
+
+      // Tear down SDWatcherManager-owned resources (file watchers, the full-repoll timer, and
+      // the per-SD poll-backup intervals), mirroring app-lifecycle.ts's handleWillQuit ordering
+      // exactly — stop the polling group timer first, wait for any in-flight syncs, then unwatch
+      // everything. Without this the daemon process never exits cleanly (lingering timers/watchers
+      // keep the event loop alive).
+      sdWatcherManager.stopPollingGroup();
+      await sdWatcherManager.waitForPendingSyncs();
+      await sdWatcherManager.cleanupAllWatchers();
+
       await database.close();
       await cliServer.close();
       await instanceRegistry.unregister();

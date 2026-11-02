@@ -27,6 +27,9 @@ const mockSDWatcherManagerCtor = jest.fn();
 const mockStartPollingGroup = jest.fn();
 const mockRunFullRepoll = jest.fn().mockResolvedValue(undefined);
 const mockStartFullRepollTimer = jest.fn();
+const mockStopPollingGroup = jest.fn();
+const mockWaitForPendingSyncs = jest.fn().mockResolvedValue(undefined);
+const mockCleanupAllWatchers = jest.fn().mockResolvedValue(undefined);
 jest.mock('../sd-watcher-manager', () => ({
   SDWatcherManager: class {
     constructor(...args: unknown[]) {
@@ -37,6 +40,9 @@ jest.mock('../sd-watcher-manager', () => ({
     startPollingGroup = mockStartPollingGroup;
     runFullRepoll = mockRunFullRepoll;
     startFullRepollTimer = mockStartFullRepollTimer;
+    stopPollingGroup = mockStopPollingGroup;
+    waitForPendingSyncs = mockWaitForPendingSyncs;
+    cleanupAllWatchers = mockCleanupAllWatchers;
   },
 }));
 
@@ -109,6 +115,9 @@ describe('bootstrapHeadlessDaemon', () => {
     mockStartPollingGroup.mockClear();
     mockRunFullRepoll.mockClear();
     mockStartFullRepollTimer.mockClear();
+    mockStopPollingGroup.mockClear();
+    mockWaitForPendingSyncs.mockClear();
+    mockCleanupAllWatchers.mockClear();
 
     // Unix socket paths have a short OS limit (~103 bytes on macOS) — keep every segment
     // of this path terse, since the mocked getSocketPath below has none of the real
@@ -254,6 +263,28 @@ describe('bootstrapHeadlessDaemon', () => {
       await handle.shutdown();
       await rm(sdPath, { recursive: true, force: true });
     }
+  });
+
+  it('tears down SDWatcherManager watchers and timers during shutdown', async () => {
+    const instanceId = 'dm-test-6';
+
+    const handle = await bootstrapHeadlessDaemon({
+      dataDir,
+      version: '9.9.9-test',
+      instanceId,
+      profileName: 'Test Profile',
+      isTTY: false,
+    });
+
+    expect(mockStopPollingGroup).not.toHaveBeenCalled();
+    expect(mockWaitForPendingSyncs).not.toHaveBeenCalled();
+    expect(mockCleanupAllWatchers).not.toHaveBeenCalled();
+
+    await handle.shutdown();
+
+    expect(mockStopPollingGroup).toHaveBeenCalledTimes(1);
+    expect(mockWaitForPendingSyncs).toHaveBeenCalledTimes(1);
+    expect(mockCleanupAllWatchers).toHaveBeenCalledTimes(1);
   });
 
   it('wires SDWatcherManager for an SD created at runtime via registerNewSdForDaemon', async () => {
