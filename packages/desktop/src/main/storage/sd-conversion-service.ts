@@ -30,7 +30,8 @@ export interface ConversionDb {
 }
 
 export interface ConversionDeps {
-  keyService: SdKeyService;
+  /** Only required by encrypt()/decrypt(); absent in headless mode where encryption isn't wired up. */
+  keyService?: SdKeyService | undefined;
   db: ConversionDb;
   fs: FileSystemAdapter;
   registry: SdKeyRegistry;
@@ -91,6 +92,8 @@ export class SdConversionService {
   }
 
   async encrypt(opts: EncryptOptions): Promise<EncryptResult> {
+    const { keyService } = this.deps;
+    if (!keyService) throw new Error('Encryption is not available');
     const src = await this.requireSd(opts.sdId);
     if (src.encrypted) throw new Error('This storage directory is already encrypted');
     await this.assertNameFree(opts.name);
@@ -101,7 +104,7 @@ export class SdConversionService {
     let keyed = false;
     let copied = false;
     try {
-      const keys = await this.deps.keyService.createSd(targetRef, {
+      const keys = await keyService.createSd(targetRef, {
         passphrase: opts.passphrase,
         ...(opts.mode ? { mode: opts.mode } : {}),
         ...(opts.localPassword ? { localPassword: opts.localPassword } : {}),
@@ -119,13 +122,15 @@ export class SdConversionService {
       };
     } catch (err) {
       if (copied) await this.thaw(src.path);
-      if (keyed) await this.deps.keyService.forget(targetRef).catch(() => undefined);
+      if (keyed) await keyService.forget(targetRef).catch(() => undefined);
       await cleanSdTarget(opts.targetPath, created);
       throw err;
     }
   }
 
   async decrypt(opts: DecryptOptions): Promise<ConversionResult> {
+    const { keyService } = this.deps;
+    if (!keyService) throw new Error('Encryption is not available');
     const src = await this.requireSd(opts.sdId);
     if (!src.encrypted) throw new Error('This storage directory is not encrypted');
     if (this.deps.registry.resolve(src.path)?.state.kind !== 'unlocked') {
@@ -141,7 +146,7 @@ export class SdConversionService {
       copied = true;
       const oldSdRemoved = await this.switchOver(src, newSdId, opts, false, null);
       if (oldSdRemoved) {
-        await this.deps.keyService.forget({ id: src.id, path: src.path }).catch(() => undefined);
+        await keyService.forget({ id: src.id, path: src.path }).catch(() => undefined);
       }
       return { newSdId, filesCopied, oldSdRemoved };
     } catch (err) {

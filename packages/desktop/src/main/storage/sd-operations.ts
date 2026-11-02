@@ -109,6 +109,7 @@ export class SdOperations {
     const sdId = this.newId();
     const ref = { id: sdId, path };
     const { keyService, fs } = this.deps;
+    if (!keyService) throw new Error('Encryption is not available');
 
     let keyed = false;
     let rowCreated = false;
@@ -180,6 +181,7 @@ export class SdOperations {
 
     const ref = { id: sdId, path: opts.path };
     const { keyService } = this.deps;
+    if (!keyService) throw new Error('Encryption is not available');
     const outcome = await keyService.unlock(ref, opts.secret, {
       ...(opts.mode ? { mode: opts.mode } : {}),
       ...(opts.localPassword ? { localPassword: opts.localPassword } : {}),

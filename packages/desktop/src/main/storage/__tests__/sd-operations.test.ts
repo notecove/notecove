@@ -414,3 +414,91 @@ describe('SdOperations attach existing encrypted SD', () => {
     expect(getSdKeyRegistry().resolve(sdPath)?.state.kind).not.toBe('unlocked');
   });
 });
+
+describe('SdOperations without a keyService (headless mode)', () => {
+  let root: string;
+  let rows: Map<string, Row>;
+  let ops: SdOperations;
+
+  beforeEach(async () => {
+    resetSdFileSystemForTests();
+    root = await mkdtemp(join(tmpdir(), 'nc-headless-ops-'));
+    rows = new Map();
+    ops = new SdOperations({
+      // No keyService: this is how the headless daemon constructs SdOperations today
+      // (encryption isn't wired up there). Operations that don't need encryption must
+      // still work; the ones that do must fail clearly instead of crashing on
+      // `undefined.createSd`/`undefined.unlock`.
+      db: {
+        getStorageDir: (id) => Promise.resolve(rows.get(id) ?? null),
+        getAllStorageDirs: () => Promise.resolve([...rows.values()]),
+        createStorageDir: (id, name, path) => {
+          rows.set(id, { id, name, path, encrypted: false, keyId: null });
+          return Promise.resolve();
+        },
+        setStorageDirEncryption: (id, encrypted, keyId) => {
+          Object.assign(rows.get(id) ?? {}, { encrypted, keyId });
+          return Promise.resolve();
+        },
+        getActiveStorageDir: () => Promise.resolve(null),
+        setActiveStorageDir: () => Promise.resolve(),
+      },
+      fs: getSdFileSystem(),
+      registry: getSdKeyRegistry(),
+      addSd: () => Promise.resolve(),
+      removeSd: () => Promise.resolve(),
+      recordPendingDeletion: () => Promise.resolve(),
+    });
+  });
+
+  afterEach(async () => {
+    resetSdFileSystemForTests();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('inspects a plain, unencrypted storage directory with no keyService', async () => {
+    const plain = join(root, 'plain');
+    await mkdir(plain);
+    await writeFile(join(plain, 'SD_ID'), 'plain1');
+    await writeFile(join(plain, 'SD_VERSION'), '1');
+    expect(await ops.inspectPath(plain)).toMatchObject({ isSd: true, encrypted: false });
+  });
+
+  it('unfreezes a thawed SD with no keyService', async () => {
+    const sdPath = join(root, 'old');
+    await mkdir(sdPath);
+    await writeFile(join(sdPath, 'MIGRATED_TO'), '{}');
+    rows.set('o', { id: 'o', name: 'Old', path: sdPath, encrypted: false, keyId: null });
+    getSdKeyRegistry().freeze(sdPath);
+
+    await ops.unfreeze('o');
+
+    expect(existsSync(join(sdPath, 'MIGRATED_TO'))).toBe(false);
+    expect(getSdKeyRegistry().isFrozen(sdPath)).toBe(false);
+  });
+
+  it('rejects createEncrypted with a clear error instead of crashing', async () => {
+    await expect(
+      ops.createEncrypted({ name: 'Secret', parentPath: root, passphrase: 'x' })
+    ).rejects.toThrow('Encryption is not available');
+  });
+
+  it('rejects attachEncrypted with a clear error instead of crashing', async () => {
+    const plain = join(root, 'plain');
+    await mkdir(plain);
+    await writeFile(join(plain, 'SD_ID'), 'plain1');
+    await writeFile(join(plain, 'SD_VERSION'), '2');
+    await expect(
+      ops.attachEncrypted({ name: 'Mine', path: plain, secret: { passphrase: 'x' } })
+    ).rejects.toThrow('Encryption is not available');
+  });
+
+  it('rejects encrypt/decrypt with a clear error instead of crashing', async () => {
+    await expect(
+      ops.encrypt({ sdId: 'x', targetPath: join(root, 'y'), name: 'y', passphrase: 'x' })
+    ).rejects.toThrow('Encryption is not available');
+    await expect(
+      ops.decrypt({ sdId: 'x', targetPath: join(root, 'y'), name: 'y' })
+    ).rejects.toThrow('Encryption is not available');
+  });
+});

@@ -12,8 +12,12 @@ import { getSdFileSystem, getSdKeyRegistry } from '../../storage/sd-file-system'
 import { getSdMigrationMonitor } from '../../sd-migration-monitor';
 import type { SqliteDatabase } from '../../database';
 
+/**
+ * keyService is absent in headless mode (encryption isn't wired up there yet). Operations that
+ * don't touch encryption (inspectPath, unfreeze) must still work; createEncrypted/attachEncrypted/
+ * encrypt/decrypt each check for it themselves and throw "Encryption is not available".
+ */
 export function createSdOperations(ctx: HandlerContext): SdOperations {
-  if (!ctx.sdKeyService) throw new Error('Encryption is not available');
   return new SdOperations({
     keyService: ctx.sdKeyService,
     db: ctx.database,
