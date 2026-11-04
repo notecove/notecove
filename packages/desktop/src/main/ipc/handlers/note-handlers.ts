@@ -30,7 +30,7 @@ import type { SqliteDatabase } from '../../database';
 import { syncNoteIndexes } from '../../sync-note-indexes.js';
 import { getSdFileSystem } from '../../storage/sd-file-system.js';
 import { NoteDeletionService } from '../../services/note-deletion-service.js';
-import { emitLocalEvent } from '../../events/emit-local-event.js';
+import { emitLocalEvent, withVectorClock } from '../../events/emit-local-event.js';
 
 /**
  * Per-note debounce timers for embedding indexing.
@@ -418,18 +418,14 @@ function handleApplyUpdate(ctx: HandlerContext) {
                 ctx.eventBus,
                 'task.modified',
                 { type: 'task', id: noteId },
-                {
-                  vectorClock: crdtManager.getVectorClock(noteId),
-                }
+                withVectorClock(crdtManager, noteId, {})
               );
             } else {
               emitLocalEvent(
                 ctx.eventBus,
                 'note.modified',
                 { type: 'note', id: noteId },
-                {
-                  vectorClock: crdtManager.getVectorClock(noteId),
-                }
+                withVectorClock(crdtManager, noteId, {})
               );
             }
           }
@@ -551,11 +547,7 @@ function handleCreateNote(ctx: HandlerContext) {
       ctx.eventBus,
       'note.created',
       { type: 'note', id: noteId },
-      {
-        sdId,
-        folderId,
-        vectorClock: crdtManager.getVectorClock(noteId),
-      }
+      withVectorClock(crdtManager, noteId, { sdId, folderId })
     );
 
     return noteId;

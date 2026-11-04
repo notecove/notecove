@@ -3,6 +3,7 @@
  */
 import {
   focusWindowUnlessHeadless,
+  getBrowserWindowClass,
   isHeadlessDaemon,
   isHeadlessTestRun,
   showWindowsUnlessHeadless,
@@ -42,6 +43,9 @@ describe('isHeadlessDaemon', () => {
 
   afterEach(() => {
     process.env = { ...original };
+    // Undo the 'node:sea' doMock below — it isn't cleared by resetModules() alone, and
+    // would otherwise leak into later tests/describe blocks that re-require '../headless'.
+    jest.dontMock('node:sea');
     jest.resetModules();
   });
 
@@ -63,6 +67,30 @@ describe('isHeadlessDaemon', () => {
     const headlessWithSea = require('../headless') as typeof import('../headless');
     const isHeadlessDaemonWithSea = headlessWithSea.isHeadlessDaemon;
     expect(isHeadlessDaemonWithSea()).toBe(true);
+  });
+});
+
+describe('getBrowserWindowClass', () => {
+  const original = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...original };
+    jest.resetModules();
+  });
+
+  it('returns null under the headless daemon, without requiring electron', () => {
+    process.env['ELECTRON_RUN_AS_NODE'] = '1';
+    expect(getBrowserWindowClass()).toBeNull();
+  });
+
+  it('returns the real BrowserWindow class in a normal (non-headless) run', () => {
+    delete process.env['ELECTRON_RUN_AS_NODE'];
+    jest.resetModules();
+    class FakeBrowserWindow {}
+    jest.doMock('electron', () => ({ BrowserWindow: FakeBrowserWindow }));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load after doMock
+    const headlessWithElectron = require('../headless') as typeof import('../headless');
+    expect(headlessWithElectron.getBrowserWindowClass()).toBe(FakeBrowserWindow);
   });
 });
 

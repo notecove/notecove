@@ -7,10 +7,11 @@
 
 // See safe-broadcast.ts for why a real top-level `import ... from 'electron'` is unsafe once
 // this module enters the headless daemon's import graph (Phase 3+ wiring); BrowserWindow is
-// required lazily below, only after an isHeadlessDaemon() guard.
+// obtained lazily below via getBrowserWindowClass(), which requires 'electron' only after its
+// internal headless guard.
 import { join } from 'path';
 import { safeBroadcast } from './safe-broadcast';
-import { isHeadlessDaemon } from './headless';
+import { getBrowserWindowClass } from './headless';
 import { existsSync } from 'fs';
 import { rm } from 'fs/promises';
 import { getSdFileSystem } from './storage/sd-file-system';
@@ -847,9 +848,8 @@ export function createActivitySyncCallbacks(
                 });
               } else if (syncedTask) {
                 // Normal update - send full task object
-                if (!isHeadlessDaemon()) {
-                  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
-                  const { BrowserWindow } = require('electron') as typeof import('electron');
+                const BrowserWindow = getBrowserWindowClass();
+                if (BrowserWindow) {
                   console.log(
                     `[sd-watcher-callbacks] Broadcasting task.modified for ${syncedTask.id.substring(0, 8)}... to ${BrowserWindow.getAllWindows().length} window(s)`
                   );

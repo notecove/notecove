@@ -62,7 +62,7 @@ function buildContext(branch: Branch, createWindowFn: jest.Mock): HandlerContext
   };
   return {
     database,
-    crdtManager: {},
+    crdtManager: { getVectorClock: jest.fn().mockReturnValue(undefined) },
     broadcastToAll: jest.fn(),
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',

@@ -23,6 +23,7 @@ let mockHeadless = false;
 jest.mock('../../../headless', () => ({
   isHeadlessTestRun: () => mockHeadless,
   isHeadlessDaemon: () => false,
+  getBrowserWindowClass: () => require('electron').BrowserWindow,
 }));
 
 jest.mock('electron', () => ({

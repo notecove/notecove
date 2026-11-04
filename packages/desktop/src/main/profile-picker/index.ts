@@ -112,18 +112,24 @@ interface ProfilePickerOptions {
 }
 
 let pickerWindow: BrowserWindow | null = null;
-let profileStorage: ProfileStorage | null = null;
+// Keyed by appDataDir rather than a single nullable instance: a real process only ever calls
+// this with one appDataDir for its whole lifetime, but Jest runs many tests with distinct
+// appDataDirs in one process, and a single shared instance would silently serve every test's
+// profiles from whichever dir happened to initialize it first.
+const profileStorageByDataDir = new Map<string, ProfileStorage>();
 let resolveSelection: ((result: ProfilePickerResult) => void) | null = null;
 
 /**
  * Initialize profile storage
  */
 function initProfileStorage(appDataDir: string): ProfileStorage {
-  if (!profileStorage) {
+  let storage = profileStorageByDataDir.get(appDataDir);
+  if (!storage) {
     const fs = getSdFileSystem();
-    profileStorage = new ProfileStorage(fs, appDataDir);
+    storage = new ProfileStorage(fs, appDataDir);
+    profileStorageByDataDir.set(appDataDir, storage);
   }
-  return profileStorage;
+  return storage;
 }
 
 /**

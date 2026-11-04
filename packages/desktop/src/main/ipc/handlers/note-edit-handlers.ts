@@ -27,7 +27,7 @@ import { copySdDir, writeSdTextFile } from '../../storage/sd-copy';
 import { parseMediaRef, createMediaRef } from './media-handlers';
 import { CrdtMigrationService } from '../../services/crdt-migration-service.js';
 import { rewriteWikilinksForMove } from '../../utils/note-move-helpers.js';
-import { emitLocalEvent } from '../../events/emit-local-event.js';
+import { emitLocalEvent, withVectorClock } from '../../events/emit-local-event.js';
 
 /**
  * Register all note edit IPC handlers
@@ -405,7 +405,7 @@ function handleTogglePinNote(ctx: HandlerContext) {
       ctx.eventBus,
       'note.modified',
       { type: 'note', id: noteId },
-      { pinned: newPinned, vectorClock: crdtManager.getVectorClock(noteId) }
+      withVectorClock(crdtManager, noteId, { pinned: newPinned })
     );
   };
 }
@@ -470,7 +470,7 @@ function handleMoveNote(ctx: HandlerContext) {
       ctx.eventBus,
       'note.modified',
       { type: 'note', id: noteId },
-      { folderId: newFolderId, vectorClock: crdtManager.getVectorClock(noteId) }
+      withVectorClock(crdtManager, noteId, { folderId: newFolderId })
     );
   };
 }

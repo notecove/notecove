@@ -99,6 +99,39 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
+/**
+ * The SDWatcherManager.setupSDWatchers() dependencies that are identical across every SD for
+ * a given daemon instance (boot-time and runtime-registered alike) — only sdId/sdPath differ
+ * per call. Bundled so the boot loop and registerNewSdForDaemon can't drift out of sync with
+ * each other as setupSDWatchers' own parameter list evolves.
+ */
+interface SdWatcherDeps {
+  fsAdapter: ReturnType<typeof getSdFileSystem>;
+  profileId: string;
+  instanceId: string;
+  storageManager: AppendLogManager;
+  crdtManager: CRDTManagerImpl;
+  database: SqliteDatabase;
+}
+
+function wireSdWatchers(
+  sdWatcherManager: SDWatcherManager,
+  sdId: string,
+  sdPath: string,
+  deps: SdWatcherDeps
+): Promise<{ runInitialSync: () => Promise<void> }> {
+  return sdWatcherManager.setupSDWatchers(
+    sdId,
+    sdPath,
+    deps.fsAdapter,
+    deps.profileId,
+    deps.instanceId,
+    deps.storageManager,
+    deps.crdtManager,
+    deps.database
+  );
+}
+
 export async function bootstrapHeadlessDaemon(
   options: HeadlessDaemonOptions
 ): Promise<HeadlessDaemonHandle> {
@@ -233,21 +266,44 @@ export async function bootstrapHeadlessDaemon(
   // rather than a half-caught-up store.
   const sdWatcherManager = new SDWatcherManager();
   sdWatcherManager.setEventBus(eventBus);
+  const sdWatcherDeps: SdWatcherDeps = {
+    fsAdapter,
+    profileId: profile.profileId,
+    instanceId: options.instanceId,
+    storageManager,
+    crdtManager,
+    database,
+  };
   const initialSyncFunctions: (() => Promise<void>)[] = [];
   for (const sd of loadedSDs) {
-    const sdResult = await sdWatcherManager.setupSDWatchers(
-      sd.id,
-      sd.path,
-      fsAdapter,
-      profile.profileId,
-      options.instanceId,
-      storageManager,
-      crdtManager,
-      database
-    );
+    const sdResult = await wireSdWatchers(sdWatcherManager, sd.id, sd.path, sdWatcherDeps);
     initialSyncFunctions.push(sdResult.runInitialSync);
   }
-  await Promise.all(initialSyncFunctions.map((fn) => fn()));
+  try {
+    await Promise.all(initialSyncFunctions.map((fn) => fn()));
+  } catch (err) {
+    console.error(
+      '[Headless] Initial sync failed for one or more SDs at boot; tearing down watchers:',
+      err
+    );
+    // bootstrapHeadlessDaemon never returns a handle on this path, so there's no
+    // handle.shutdown() to destroy crdtManager/bibTeXWatcher/database — without this, the
+    // CRDTManagerImpl constructed above (and the SnapshotManager setInterval it starts) leaks
+    // forever, keeping the daemon process alive indefinitely after any boot-time sync failure.
+    await sdWatcherManager.cleanupAllWatchers().catch(() => undefined);
+    try {
+      bibTeXWatcher.stopAll();
+    } catch (stopAllErr) {
+      console.error('[Headless] bibTeXWatcher.stopAll() failed during boot teardown:', stopAllErr);
+    }
+    try {
+      crdtManager.destroy();
+    } catch (destroyErr) {
+      console.error('[Headless] crdtManager.destroy() failed during boot teardown:', destroyErr);
+    }
+    await database.close().catch(() => undefined);
+    throw err;
+  }
 
   // Mirrors index.ts's GUI boot path: once every SD's initial sync has resolved, start the
   // tier-2 persistent polling group, kick off a one-time full repoll to catch anything missed
@@ -255,7 +311,9 @@ export async function bootstrapHeadlessDaemon(
   // (not per-SD) — an SD attached later via registerNewSdForDaemon joins the already-running
   // shared polling group through setupSDWatchers itself, so no extra call is needed there.
   sdWatcherManager.startPollingGroup();
-  void sdWatcherManager.runFullRepoll();
+  void sdWatcherManager.runFullRepoll().catch((err) => {
+    console.error('[Headless] Initial full repoll failed (next timer tick will retry):', err);
+  });
   sdWatcherManager.startFullRepollTimer();
 
   // Registers an SD created at runtime (via `notecove sd create`) with StorageManager/CRDTManager
@@ -265,7 +323,14 @@ export async function bootstrapHeadlessDaemon(
   // own just-written data. Deliberately skips the GUI-only parts of index.ts's full
   // createSDInitHandler (file watchers, profile presence, cloud-sync warnings, progress
   // broadcasts) — same "fail fast, no GUI fallback" scoping as the rest of this file.
-  const registerNewSdForDaemon = async (sdId: string, sdPath: string): Promise<void> => {
+  // Tracks registerNewSdForDaemon() calls that are still in flight, so shutdown() can wait for
+  // them to finish before tearing down the very watchers/CRDT state they're wiring up — without
+  // this, a `notecove sd create` racing a daemon shutdown could have setupSDWatchers() running
+  // against resources cleanupAllWatchers()/database.close() just tore down.
+  let shuttingDown = false;
+  const inFlightRegistrations = new Set<Promise<void>>();
+
+  const doRegisterNewSdForDaemon = async (sdId: string, sdPath: string): Promise<void> => {
     const allSds = await database.getAllStorageDirs();
     const sd = allSds.find((s) => s.id === sdId);
     const sdStructure = new SyncDirectoryStructure(fsAdapter, {
@@ -284,19 +349,28 @@ export async function bootstrapHeadlessDaemon(
     // this, an SD attached/created at runtime via `notecove sd attach`/`notecove sd create`
     // never ingests peer changes (cloud sync or `notecove link`), since nothing ever called
     // setupSDWatchers for it.
-    const sdResult = await sdWatcherManager.setupSDWatchers(
-      sdId,
-      sdPath,
-      fsAdapter,
-      profile.profileId,
-      options.instanceId,
-      storageManager,
-      crdtManager,
-      database
-    );
+    const sdResult = await wireSdWatchers(sdWatcherManager, sdId, sdPath, sdWatcherDeps);
     await sdResult.runInitialSync();
 
     console.error(`[Headless] Registered new SD created at runtime: ${sdId} at ${sdPath}`);
+  };
+
+  const registerNewSdForDaemon = (sdId: string, sdPath: string): Promise<void> => {
+    if (shuttingDown) {
+      return Promise.reject(
+        new Error('[Headless] Cannot register a new SD while the daemon is shutting down')
+      );
+    }
+    const task = doRegisterNewSdForDaemon(sdId, sdPath);
+    inFlightRegistrations.add(task);
+    const untrack = (): void => {
+      inFlightRegistrations.delete(task);
+    };
+    // .then(fn, fn) rather than .finally(fn): .finally() returns a new promise that re-rejects
+    // with the same reason, which would be an unhandled rejection since nothing reads it here —
+    // the original `task` (returned below) is what the caller handles.
+    task.then(untrack, untrack);
+    return task;
   };
 
   const handlerContext: HandlerContext = {
@@ -352,26 +426,49 @@ export async function bootstrapHeadlessDaemon(
     profileName: profile.profileName,
     authToken,
     async shutdown() {
+      // Each step is isolated: a step that throws is logged and skipped rather than aborting
+      // the remaining teardown, so e.g. a crdtManager.flush() failure can't leak the database
+      // handle or leave timers/watchers running forever.
+      const runStep = async (label: string, fn: () => Promise<void> | void): Promise<void> => {
+        try {
+          await fn();
+        } catch (err) {
+          console.error(`[Headless] shutdown step "${label}" failed; continuing teardown:`, err);
+        }
+      };
+
       // Mirrors app-lifecycle.ts's handleWillQuit ordering: flush/stop CRDT state and
       // watchers before closing the database, then stop the socket server and finally
       // unregister so a concurrent `notecove instance list` never sees a half-torn-down
       // daemon as live.
-      await crdtManager.flush();
-      crdtManager.destroy();
-      bibTeXWatcher.stopAll();
+      await runStep('crdtManager.flush', () => crdtManager.flush());
+      await runStep('crdtManager.destroy', () => crdtManager.destroy());
+      await runStep('bibTeXWatcher.stopAll', () => bibTeXWatcher.stopAll());
+
+      // Reject any new registerNewSdForDaemon calls and wait for ones already in flight to
+      // finish before tearing down the watchers/CRDT state they depend on (see
+      // inFlightRegistrations above).
+      shuttingDown = true;
+      await runStep('await in-flight SD registrations', async () => {
+        await Promise.allSettled([...inFlightRegistrations]);
+      });
 
       // Tear down SDWatcherManager-owned resources (file watchers, the full-repoll timer, and
       // the per-SD poll-backup intervals), mirroring app-lifecycle.ts's handleWillQuit ordering
       // exactly — stop the polling group timer first, wait for any in-flight syncs, then unwatch
       // everything. Without this the daemon process never exits cleanly (lingering timers/watchers
       // keep the event loop alive).
-      sdWatcherManager.stopPollingGroup();
-      await sdWatcherManager.waitForPendingSyncs();
-      await sdWatcherManager.cleanupAllWatchers();
+      await runStep('sdWatcherManager.stopPollingGroup', () => sdWatcherManager.stopPollingGroup());
+      await runStep('sdWatcherManager.waitForPendingSyncs', () =>
+        sdWatcherManager.waitForPendingSyncs()
+      );
+      await runStep('sdWatcherManager.cleanupAllWatchers', () =>
+        sdWatcherManager.cleanupAllWatchers()
+      );
 
-      await database.close();
-      await cliServer.close();
-      await instanceRegistry.unregister();
+      await runStep('database.close', () => database.close());
+      await runStep('cliServer.close', () => cliServer.close());
+      await runStep('instanceRegistry.unregister', () => instanceRegistry.unregister());
     },
   };
 }

@@ -55,17 +55,24 @@ export interface NoteOpenedPayload {
   vectorClock?: VectorClock;
 }
 
+/** Payload for `task.opened`. Mirrors {@link NoteOpenedPayload} for the task side of the event taxonomy. */
 export interface TaskOpenedPayload {
   openSource: 'ui' | 'cli';
   vectorClock?: VectorClock;
 }
 
+/** Payload for `note.created`. `sdId`/`folderId` are where the note was created. */
 export interface NoteCreatedPayload {
   sdId: string;
   folderId: string | null;
   vectorClock?: VectorClock;
 }
 
+/**
+ * Payload for `note.modified`. Each call site sets only the field(s) that actually changed
+ * (e.g. a pin toggle sets `pinned`, a move sets `folderId`) — all fields are optional because
+ * no single mutation touches all of them at once.
+ */
 export interface NoteModifiedPayload {
   pinned?: boolean;
   folderId?: string | null;
@@ -73,6 +80,10 @@ export interface NoteModifiedPayload {
   vectorClock?: VectorClock;
 }
 
+/**
+ * Payload for `task.modified`. `vectorClock` is the only field common to every emit site;
+ * some call sites also attach task-specific fields (e.g. `projectId`) not captured here.
+ */
 export interface TaskModifiedPayload {
   vectorClock?: VectorClock;
 }

@@ -55,6 +55,7 @@ import { bootstrapHeadlessDaemon } from '../daemon-main';
 import { getProfileStorage } from '../profile-picker';
 import { BetterSqliteAdapter, SqliteDatabase } from '../database';
 import { EventBus } from '../events/event-bus';
+import { CRDTManagerImpl } from '../crdt';
 
 /** POST a JSON body to the daemon's cli-server over its Unix socket, as the real CLI does. */
 function postJson(
@@ -259,9 +260,155 @@ describe('bootstrapHeadlessDaemon', () => {
       expect(mockStartPollingGroup).toHaveBeenCalledTimes(1);
       expect(mockRunFullRepoll).toHaveBeenCalledTimes(1);
       expect(mockStartFullRepollTimer).toHaveBeenCalledTimes(1);
+      // toHaveBeenCalledTimes(1) above guarantees both invocationCallOrder arrays are non-empty.
+      expect(mockRunInitialSync.mock.invocationCallOrder[0]!).toBeLessThan(
+        mockStartPollingGroup.mock.invocationCallOrder[0]!
+      );
     } finally {
       await handle.shutdown();
       await rm(sdPath, { recursive: true, force: true });
+    }
+  });
+
+  it('logs instead of crashing when the boot-time full repoll rejects', async () => {
+    const instanceId = 'dm-test-11';
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockRunFullRepoll.mockRejectedValueOnce(new Error('repoll boom'));
+
+    const handle = await bootstrapHeadlessDaemon({
+      dataDir,
+      version: '9.9.9-test',
+      instanceId,
+      profileName: 'Test Profile',
+      isTTY: false,
+    });
+
+    try {
+      // Let the fire-and-forget rejection settle before asserting on it.
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('full repoll'),
+        expect.anything()
+      );
+    } finally {
+      consoleErrorSpy.mockRestore();
+      await handle.shutdown();
+    }
+  });
+
+  it('tears down watchers if a boot-time initial sync rejects, instead of leaking them', async () => {
+    const instanceId = 'dm-test-12';
+
+    const profileStorage = getProfileStorage(dataDir);
+    const profile = await profileStorage.createProfile('Reject Profile', false);
+    const dbPath = profileStorage.getProfileDatabasePath(profile.id);
+    const setupAdapter = new BetterSqliteAdapter(dbPath);
+    const setupDatabase = new SqliteDatabase(setupAdapter);
+    await setupDatabase.initialize();
+    const sdPath = await mkdtemp(join(tmpdir(), 'nc-dm-sd-'));
+    await setupDatabase.createStorageDir('test-sd-3', 'Test SD', sdPath);
+    await setupDatabase.close();
+
+    mockRunInitialSync.mockRejectedValueOnce(new Error('initial sync boom'));
+
+    // bootstrapHeadlessDaemon never returns a handle on this path, so there's no
+    // handle.shutdown() to destroy the CRDTManagerImpl it already constructed (and with it,
+    // SnapshotManager's periodic-checker setInterval) — regression coverage for a leaked
+    // 10-minute interval that kept the daemon process alive forever after any boot-time sync
+    // failure, discovered via a Jest process that never exited on its own after this test ran.
+    const destroySpy = jest.spyOn(CRDTManagerImpl.prototype, 'destroy');
+
+    try {
+      await expect(
+        bootstrapHeadlessDaemon({
+          dataDir,
+          version: '9.9.9-test',
+          instanceId,
+          profileName: 'Reject Profile',
+          isTTY: false,
+        })
+      ).rejects.toThrow('initial sync boom');
+
+      expect(mockCleanupAllWatchers).toHaveBeenCalledTimes(1);
+      expect(destroySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      destroySpy.mockRestore();
+      await rm(sdPath, { recursive: true, force: true });
+    }
+  });
+
+  it('isolates shutdown step failures so the rest of teardown still runs', async () => {
+    const instanceId = 'dm-test-13';
+
+    const handle = await bootstrapHeadlessDaemon({
+      dataDir,
+      version: '9.9.9-test',
+      instanceId,
+      profileName: 'Test Profile',
+      isTTY: false,
+    });
+
+    mockWaitForPendingSyncs.mockRejectedValueOnce(new Error('pending sync boom'));
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      await expect(handle.shutdown()).resolves.toBeUndefined();
+
+      expect(mockWaitForPendingSyncs).toHaveBeenCalledTimes(1);
+      expect(mockCleanupAllWatchers).toHaveBeenCalledTimes(1);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('waitForPendingSyncs'),
+        expect.anything()
+      );
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it('waits for an in-flight SD registration to finish before tearing down watchers on shutdown', async () => {
+    const instanceId = 'dm-test-14';
+
+    const handle = await bootstrapHeadlessDaemon({
+      dataDir,
+      version: '9.9.9-test',
+      instanceId,
+      profileName: 'Test Profile',
+      isTTY: false,
+    });
+
+    const newSdPath = await mkdtemp(join(tmpdir(), 'nc-dm-newsd2-'));
+    try {
+      let releaseInitialSync: () => void = () => {};
+      mockRunInitialSync.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            releaseInitialSync = resolve;
+          })
+      );
+
+      const registerPromise = postJson(handle.socketPath, '/cli/storage-dirs', {
+        name: 'Runtime SD 2',
+        path: newSdPath,
+        sdId: 'runtime-sd-2',
+      });
+
+      // Give the registration a tick to reach the blocked runInitialSync call.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const shutdownPromise = handle.shutdown();
+
+      // Shutdown must not tear down watchers while the registration is still in flight.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(mockCleanupAllWatchers).not.toHaveBeenCalled();
+
+      releaseInitialSync();
+
+      await registerPromise;
+      await shutdownPromise;
+
+      expect(mockCleanupAllWatchers).toHaveBeenCalledTimes(1);
+    } finally {
+      await rm(newSdPath, { recursive: true, force: true });
     }
   });
 

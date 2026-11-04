@@ -28,6 +28,19 @@ export function isHeadlessDaemon(): boolean {
   return sea.isSea();
 }
 
+/**
+ * `BrowserWindow`, or `null` under the headless daemon where Electron's window API is
+ * unavailable. Callers that only want to log/iterate windows when a renderer could exist
+ * (desktop app) should use this instead of their own `isHeadlessDaemon()` + lazy
+ * `require('electron')` pair — see safe-broadcast.ts for why that require must stay lazy.
+ */
+export function getBrowserWindowClass(): typeof import('electron').BrowserWindow | null {
+  if (isHeadlessDaemon()) return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see doc comment above
+  const { BrowserWindow } = require('electron') as typeof import('electron');
+  return BrowserWindow;
+}
+
 interface Showable {
   isDestroyed(): boolean;
   show(): void;

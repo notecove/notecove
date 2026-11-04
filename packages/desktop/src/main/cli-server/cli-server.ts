@@ -136,6 +136,7 @@ import { TimelineBuilder as MomentumTimelineBuilder } from '../temporal/timeline
 import { WingDetector } from '../temporal/wing-detector.js';
 import { liveDocMissesDiskState } from './live-doc-freshness.js';
 import { isHeadlessDaemon, isHeadlessTestRun } from '../headless';
+import { withVectorClock } from '../events/emit-local-event.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -7381,10 +7382,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           emitLocalEvent(
             'task.opened',
             { type: 'task', id: taskId },
-            {
-              openSource: 'cli',
-              vectorClock: crdtManager.getVectorClock?.(taskId),
-            }
+            withVectorClock(crdtManager, taskId, { openSource: 'cli' })
           );
         }
         return { success: true };
@@ -7421,10 +7419,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           emitLocalEvent(
             'task.opened',
             { type: 'task', id: noteId! },
-            {
-              openSource: 'cli',
-              vectorClock: crdtManager.getVectorClock?.(noteId!),
-            }
+            withVectorClock(crdtManager, noteId!, { openSource: 'cli' })
           );
         }
       } else {
@@ -7446,10 +7441,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           emitLocalEvent(
             'note.opened',
             { type: 'note', id: noteId! },
-            {
-              openSource: 'cli',
-              vectorClock: crdtManager.getVectorClock?.(noteId!),
-            }
+            withVectorClock(crdtManager, noteId!, { openSource: 'cli' })
           );
         }
       }
