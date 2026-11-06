@@ -51,7 +51,7 @@ export interface NotecoveEvent<T extends Record<string, unknown> = Record<string
  * to be loaded. Absent (not `undefined`-filled) when the doc wasn't loaded.
  */
 export interface NoteOpenedPayload {
-  openSource: 'ui' | 'cli';
+  openSource: 'ui' | 'cli' | 'share';
   vectorClock?: VectorClock;
 }
 
@@ -81,10 +81,13 @@ export interface NoteModifiedPayload {
 }
 
 /**
- * Payload for `task.modified`. `vectorClock` is the only field common to every emit site;
- * some call sites also attach task-specific fields (e.g. `projectId`) not captured here.
+ * Payload for `task.modified`. Each call site sets only the field(s) that actually
+ * changed/are known at emit time — none is common to every site.
  */
 export interface TaskModifiedPayload {
+  title?: string;
+  projectId?: string;
+  folderId?: string | null;
   vectorClock?: VectorClock;
 }
 
