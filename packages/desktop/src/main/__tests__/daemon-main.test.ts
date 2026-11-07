@@ -260,9 +260,15 @@ describe('bootstrapHeadlessDaemon', () => {
       expect(mockStartPollingGroup).toHaveBeenCalledTimes(1);
       expect(mockRunFullRepoll).toHaveBeenCalledTimes(1);
       expect(mockStartFullRepollTimer).toHaveBeenCalledTimes(1);
-      // toHaveBeenCalledTimes(1) above guarantees both invocationCallOrder arrays are non-empty.
+      // toHaveBeenCalledTimes(1) above guarantees every invocationCallOrder array is non-empty.
       expect(mockRunInitialSync.mock.invocationCallOrder[0]!).toBeLessThan(
         mockStartPollingGroup.mock.invocationCallOrder[0]!
+      );
+      expect(mockStartPollingGroup.mock.invocationCallOrder[0]!).toBeLessThan(
+        mockRunFullRepoll.mock.invocationCallOrder[0]!
+      );
+      expect(mockRunFullRepoll.mock.invocationCallOrder[0]!).toBeLessThan(
+        mockStartFullRepollTimer.mock.invocationCallOrder[0]!
       );
     } finally {
       await handle.shutdown();

@@ -192,6 +192,119 @@ describe('SdOperations.createEncrypted', () => {
   });
 });
 
+describe('SdOperations.encrypt/decrypt (pass-through to SdConversionService)', () => {
+  let root: string;
+  let src: string;
+  let rows: Map<string, Row>;
+  let active: string;
+  let added: string[];
+  let removed: string[];
+  let ops: SdOperations;
+
+  const body = 'note body '.repeat(50);
+
+  beforeEach(async () => {
+    resetSdFileSystemForTests();
+    root = await mkdtemp(join(tmpdir(), 'nc-ops-enc-'));
+    src = join(root, 'old');
+    await mkdir(join(src, 'notes', 'n1', 'logs'), { recursive: true });
+    await writeFile(join(src, 'notes', 'n1', 'logs', 'i_1.crdtlog'), body);
+    await writeFile(join(src, 'SD_ID'), 'oldsdid');
+    await writeFile(join(src, 'SD_VERSION'), '1');
+
+    rows = new Map([
+      ['oldsdid', { id: 'oldsdid', name: 'Work', path: src, encrypted: false, keyId: null }],
+    ]);
+    active = 'oldsdid';
+    added = [];
+    removed = [];
+
+    const keyService = new SdKeyService({
+      crypto: new NodeCryptoProvider(),
+      registry: getSdKeyRegistry(),
+      safeStorage,
+      cacheDir: join(root, 'cache'),
+      sdFs: getSdFileSystem(),
+      argon2Params: FAST,
+    });
+    const db: ConversionDb = {
+      getStorageDir: (id) => Promise.resolve(rows.get(id) ?? null),
+      createStorageDir: (id, name, path) => {
+        rows.set(id, { id, name, path, encrypted: false, keyId: null });
+        return Promise.resolve();
+      },
+      setStorageDirEncryption: (id, encrypted, keyId) => {
+        const r = rows.get(id);
+        if (r) Object.assign(r, { encrypted, keyId });
+        return Promise.resolve();
+      },
+      getAllStorageDirs: () => Promise.resolve([...rows.values()]),
+      getActiveStorageDir: () => Promise.resolve(rows.get(active) ?? null),
+      setActiveStorageDir: (id) => {
+        active = id;
+        return Promise.resolve();
+      },
+    };
+    let n = 0;
+    ops = new SdOperations({
+      keyService,
+      db,
+      fs: getSdFileSystem(),
+      registry: getSdKeyRegistry(),
+      addSd: (id) => {
+        added.push(id);
+        return Promise.resolve();
+      },
+      removeSd: (id) => {
+        removed.push(id);
+        if (id !== 'oldsdid') rows.delete(id);
+        return Promise.resolve();
+      },
+      recordPendingDeletion: () => Promise.resolve(),
+      newId: () => `newsdid${++n}`,
+    });
+  });
+
+  afterEach(async () => {
+    resetSdFileSystemForTests();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('encrypt succeeds when keyService is present (the guard does not block the real call)', async () => {
+    const target = join(root, 'new');
+
+    const result = await ops.encrypt({
+      sdId: 'oldsdid',
+      targetPath: target,
+      name: 'Work (encrypted)',
+      passphrase: 'correct horse',
+    });
+
+    expect(result.newSdId).toBeTruthy();
+    expect(rows.get(result.newSdId)).toMatchObject({ encrypted: true });
+    expect(await readFile(join(target, 'SD_VERSION'), 'utf8')).toBe('2');
+  });
+
+  it('decrypt succeeds when keyService is present (the guard does not block the real call)', async () => {
+    const encrypted = await ops.encrypt({
+      sdId: 'oldsdid',
+      targetPath: join(root, 'enc'),
+      name: 'Work (encrypted)',
+      passphrase: 'correct horse',
+    });
+
+    const plainTarget = join(root, 'plain');
+    const result = await ops.decrypt({
+      sdId: encrypted.newSdId,
+      targetPath: plainTarget,
+      name: 'Work (plain)',
+    });
+
+    expect(rows.get(result.newSdId)).toMatchObject({ encrypted: false, keyId: null });
+    expect(await readFile(join(plainTarget, 'notes/n1/logs/i_1.crdtlog'), 'utf8')).toBe(body);
+  });
+});
+
 describe('SdOperations attach existing encrypted SD', () => {
   let root: string;
   let rows: Map<string, Row>;
