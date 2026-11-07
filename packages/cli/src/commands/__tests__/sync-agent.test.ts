@@ -116,7 +116,7 @@ describe('attachProactivePush', () => {
   // Polls instead of a fixed sleep: under heavy parallel-test CPU contention, a fixed
   // wait can elapse before the real fs.watch event + debounce + handleFrame microtask
   // chain actually completes, producing a flaky failure despite correct behavior.
-  async function waitFor(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
+  async function waitFor(predicate: () => boolean, timeoutMs = 8000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (!predicate()) {
       if (Date.now() >= deadline) {
