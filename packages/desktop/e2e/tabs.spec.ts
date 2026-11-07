@@ -7,7 +7,7 @@
 
 import { _electron as electron } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { waitForAppReady, waitForNoteCreated } from './utils/e2e-wait-helpers';
+import { waitForAppReady, waitForNoteCreated, RELOAD_SETTLE_MS } from './utils/e2e-wait-helpers';
 import { MAIN_PATH, clearMacOSSavedState } from './fixtures';
 
 test.describe('Browser tabs (macOS native tabs)', () => {
@@ -232,6 +232,8 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     // has un-seen changelog entries to show, then reload so the same window
     // re-claims the session slot and the dialog actually appears.
     await window.evaluate(() => (window as any).electronAPI.config.markVersionSeen('0.3.7'));
+    // See RELOAD_SETTLE_MS doc comment: reloading too soon after launch can crash the renderer.
+    await window.waitForTimeout(RELOAD_SETTLE_MS);
     await window.reload();
     await waitForAppReady(window);
 

@@ -47,6 +47,16 @@ export const CRDT_SYNC_BARRIER = 3000;
  */
 export const SD_INIT_SETTLE = 1000;
 
+/**
+ * Settle time before reloading a renderer window (ms). Reloading too soon after launch
+ * can crash the renderer inside Electron/V8 (EXC_BREAKPOINT in
+ * v8::internal::ThreadIsolation::LookupJitPageLocked, "page.reload: Page crashed"), seen
+ * with Electron 44.4.3 on macOS 26. No app-level readiness signal (editor ready, notes
+ * list loaded, sync barrier) avoids it; only elapsed time since launch does (500ms: 1 of 7
+ * crashed, 1500ms: none).
+ */
+export const RELOAD_SETTLE_MS = 2000;
+
 interface WaitOptions {
   /** Timeout in ms (default 30000) */
   timeout?: number;

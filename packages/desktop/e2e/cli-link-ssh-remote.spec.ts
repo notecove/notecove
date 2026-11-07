@@ -4,7 +4,7 @@
 
 import { test, expect } from './fixtures';
 import { join, resolve } from 'path';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { execSync, spawn } from 'child_process';
 import { waitForEditorReady } from './utils/e2e-wait-helpers';
@@ -46,10 +46,9 @@ test.describe('cli link over real SSH remote', () => {
     // VM consuming CPU/memory indefinitely and starving subsequent runs. Sweep those up
     // before starting a new one.
     try {
-      const stale = execSync(
-        `${CONTAINER_CLI!} ps -aq --filter "ancestor=notecove-ssh-e2e"`,
-        { encoding: 'utf-8' }
-      )
+      const stale = execSync(`${CONTAINER_CLI!} ps -aq --filter "ancestor=notecove-ssh-e2e"`, {
+        encoding: 'utf-8',
+      })
         .trim()
         .split('\n')
         .filter(Boolean);
@@ -60,8 +59,13 @@ test.describe('cli link over real SSH remote', () => {
       // Best-effort; a failure here shouldn't block the test.
     }
 
-    // Ephemeral SSH key pair.
-    const keyDir = mkdtempSync(join(tmpdir(), 'nc-ssh-key-'));
+    // Ephemeral SSH key pair. Resolved to its real (symlink-free) path: podman's VM only
+    // virtiofs-mounts /Users, /private and /var/folders from the host, not /tmp itself. When
+    // TMPDIR is unset, os.tmpdir() falls back to the literal /tmp, which is just a symlink to
+    // /private/tmp on macOS — podman maps `-v` paths by literal prefix, not through symlinks,
+    // so an unresolved /tmp/... path is invisible to the VM no matter how long you wait for it
+    // (this was previously misdiagnosed as a transient virtiofs sync race).
+    const keyDir = realpathSync(mkdtempSync(join(tmpdir(), 'nc-ssh-key-')));
     const privateKeyPath = join(keyDir, 'id_ed25519');
     execSync(`ssh-keygen -t ed25519 -f "${privateKeyPath}" -N "" -q`);
     const pubKey = readFileSync(`${privateKeyPath}.pub`, 'utf-8');
@@ -73,10 +77,10 @@ test.describe('cli link over real SSH remote', () => {
       { stdio: 'inherit' }
     );
 
-    // podman's virtiofs mount of a just-created macOS temp dir (keyDir, under os.tmpdir())
-    // occasionally isn't visible to the VM yet, failing `-v keyDir:/keys` with a transient
-    // "statfs ...: no such file or directory". Retry a few times with backoff rather than
-    // failing the whole test on what is a container-runtime race, not a real missing path.
+    // keyDir is now resolved to a real, virtiofs-mounted path (see comment above), so this
+    // should succeed on the first try. Kept as a short retry with backoff purely as
+    // defense-in-depth against a genuinely transient podman hiccup, not as the fix for the
+    // "statfs ...: no such file or directory" error — that was the symlink/path issue above.
     let containerId = '';
     for (let attempt = 1; ; attempt++) {
       try {

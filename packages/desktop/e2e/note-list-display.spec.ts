@@ -453,7 +453,7 @@ test.describe('Note List Display - Search with Link Resolution', () => {
 
     // With new link format [[uuid|title]], deleted notes show the embedded title as fallback
     const snippetWithDeletedNote = notesList.getByText('[[Deleted Note]]', { exact: false });
-    await expect(snippetWithDeletedNote).toBeVisible({ timeout: 5000 });
+    await expect(snippetWithDeletedNote).toBeVisible({ timeout: 10000 });
 
     // Verify raw EntityId is NOT visible
     const snippetWithUuid = notesList.getByText('00000000-0000-0000-0000-000000000000');

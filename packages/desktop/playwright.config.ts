@@ -35,9 +35,20 @@ export default defineConfig({
       workers: 1,
     },
     {
+      // nearby-sync tests use the real MultipeerConnectivity/Bonjour addon, a shared
+      // local-network resource. Running them concurrently with the rest of the parallel
+      // "desktop" pool causes peer discovery to intermittently exceed its normal 2-15s
+      // range (see nearby-sync.spec.ts's timing comment), the same class of problem the
+      // "ios" project isolates xcodebuild for.
+      name: 'nearby-sync',
+      testMatch: '**/nearby-sync.spec.ts',
+      fullyParallel: false,
+      workers: 1,
+    },
+    {
       // All other E2E tests run in parallel
       name: 'desktop',
-      testIgnore: ['**/ios-*.spec.ts', '**/capture-screenshots.spec.ts'],
+      testIgnore: ['**/ios-*.spec.ts', '**/capture-screenshots.spec.ts', '**/nearby-sync.spec.ts'],
     },
   ],
 });

@@ -146,12 +146,18 @@ test.describe('Window switcher (GH #41)', () => {
     const listed = await window.evaluate(() => window.electronAPI.windows.list());
     expect(listed).toHaveLength(1);
     const mainId = listed[0]!.id;
+    // Find-and-click the window's checkbox item atomically: the item's label tracks the
+    // window title, which updates asynchronously in the renderer, so reading the label and
+    // clicking it by that label in a separate round-trip (clickMenu) can straddle a title
+    // update and miss.
     const itemLabel = await app.evaluate(({ Menu }) => {
       const windowMenu = Menu.getApplicationMenu()?.items.find((i) => i.label === 'Window');
-      return windowMenu?.submenu?.items.find((i) => i.type === 'checkbox')?.label ?? '';
+      const item = windowMenu?.submenu?.items.find((i) => i.type === 'checkbox');
+      if (!item) return '';
+      item.click();
+      return item.label;
     });
     expect(itemLabel).not.toBe('');
-    await clickMenu(app, ['Window', itemLabel]);
     await expect
       .poll(() =>
         app.evaluate(
