@@ -2,7 +2,7 @@
  * BacklinksPanel Component Tests
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { BacklinksPanel } from '../BacklinksPanel';
 import type { BacklinkListItem } from '../../../types/electron';
@@ -23,11 +23,21 @@ jest.mock('../../../contexts/StorageDirectoryContext', () => ({
 
 const mockGetBacklinksEnriched = jest.fn();
 const mockGetSimilarNotes = jest.fn();
+const mockOnNoteUpdated = jest.fn();
+const mockOnTaskUpdated = jest.fn();
+const mockOnNoteExternalUpdate = jest.fn();
 
 const mockElectronAPI = {
   link: {
     getBacklinksEnriched: mockGetBacklinksEnriched,
     getSimilarNotes: mockGetSimilarNotes,
+  },
+  note: {
+    onUpdated: mockOnNoteUpdated,
+    onExternalUpdate: mockOnNoteExternalUpdate,
+  },
+  task: {
+    onUpdated: mockOnTaskUpdated,
   },
 };
 
@@ -37,6 +47,9 @@ beforeEach(() => {
   mockGetSimilarNotes.mockResolvedValue([]);
   mockGetAllFolders.mockReturnValue([]);
   mockGetSdName.mockReturnValue(undefined);
+  mockOnNoteUpdated.mockReturnValue(() => {});
+  mockOnTaskUpdated.mockReturnValue(() => {});
+  mockOnNoteExternalUpdate.mockReturnValue(() => {});
 });
 
 // ---- Test fixtures ----------------------------------------------------------
@@ -473,6 +486,276 @@ describe('BacklinksPanel', () => {
       fireEvent.contextMenu(screen.getByText('Fix the login bug'));
       fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
       expect(windowApi.openTaskInNewWindow).toHaveBeenCalledWith('task-note-1');
+    });
+  });
+
+  describe('live update on IPC events (GH #71)', () => {
+    let capturedNoteUpdated: (() => void) | null;
+    let capturedTaskUpdated: (() => void) | null;
+    let capturedNoteExternalUpdate: (() => void) | null;
+    let unsubscribeNoteUpdated: jest.Mock;
+    let unsubscribeTaskUpdated: jest.Mock;
+    let unsubscribeNoteExternalUpdate: jest.Mock;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      capturedNoteUpdated = null;
+      capturedTaskUpdated = null;
+      capturedNoteExternalUpdate = null;
+      unsubscribeNoteUpdated = jest.fn();
+      unsubscribeTaskUpdated = jest.fn();
+      unsubscribeNoteExternalUpdate = jest.fn();
+
+      mockOnNoteUpdated.mockImplementation((cb: () => void) => {
+        capturedNoteUpdated = cb;
+        return unsubscribeNoteUpdated;
+      });
+      mockOnTaskUpdated.mockImplementation((cb: () => void) => {
+        capturedTaskUpdated = cb;
+        return unsubscribeTaskUpdated;
+      });
+      mockOnNoteExternalUpdate.mockImplementation((cb: () => void) => {
+        capturedNoteExternalUpdate = cb;
+        return unsubscribeNoteExternalUpdate;
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('refetches backlinks when note.onUpdated fires, after a 500ms debounce', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([]);
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+      });
+
+      mockGetBacklinksEnriched.mockResolvedValue([noteBacklink]);
+
+      act(() => {
+        capturedNoteUpdated!();
+      });
+
+      // Not yet refetched before the debounce elapses
+      expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('refetches backlinks when task.onUpdated fires, after a 500ms debounce', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([]);
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+      });
+
+      act(() => {
+        capturedTaskUpdated!();
+      });
+      expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('refetches backlinks when note.onExternalUpdate fires, after a 500ms debounce', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([]);
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+      });
+
+      act(() => {
+        capturedNoteExternalUpdate!();
+      });
+      expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('collapses multiple rapid update events into a single refetch call', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([]);
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+      });
+
+      act(() => {
+        capturedNoteUpdated!();
+        jest.advanceTimersByTime(100);
+        capturedTaskUpdated!();
+        jest.advanceTimersByTime(100);
+        capturedNoteExternalUpdate!();
+      });
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('unsubscribes all three listeners on unmount', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([]);
+      const { unmount } = render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledTimes(1);
+      });
+
+      unmount();
+
+      expect(unsubscribeNoteUpdated).toHaveBeenCalled();
+      expect(unsubscribeTaskUpdated).toHaveBeenCalled();
+      expect(unsubscribeNoteExternalUpdate).toHaveBeenCalled();
+    });
+
+    it('does not show the loading spinner during a live-update refresh', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([noteBacklink]);
+      render(
+        <BacklinksPanel
+          noteId="target-note"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('My First Note')).toBeInTheDocument();
+      });
+
+      let resolveSecondFetch: ((items: BacklinkListItem[]) => void) | null = null;
+      mockGetBacklinksEnriched.mockImplementation(
+        () =>
+          new Promise<BacklinkListItem[]>((resolve) => {
+            resolveSecondFetch = resolve;
+          })
+      );
+
+      act(() => {
+        capturedNoteUpdated!();
+      });
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      // The refresh is in flight (promise not yet resolved) -- no spinner, old content stays
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      expect(screen.getByText('My First Note')).toBeInTheDocument();
+
+      await act(async () => {
+        resolveSecondFetch!([noteBacklink, taskBacklink]);
+      });
+    });
+
+    it('clears the pending debounce timer when noteId changes before it fires, avoiding a stale refetch', async () => {
+      mockGetBacklinksEnriched.mockResolvedValue([]);
+      const { rerender } = render(
+        <BacklinksPanel
+          noteId="note-a"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledWith('note-a');
+      });
+
+      // Fire an update, then switch notes before the 500ms debounce elapses
+      act(() => {
+        capturedNoteUpdated!();
+        jest.advanceTimersByTime(200);
+      });
+
+      rerender(
+        <BacklinksPanel
+          noteId="note-b"
+          onClose={jest.fn()}
+          onNavigateToNote={jest.fn()}
+          onTaskClick={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mockGetBacklinksEnriched).toHaveBeenCalledWith('note-b');
+      });
+
+      const callsForNoteA = mockGetBacklinksEnriched.mock.calls.filter(
+        ([id]) => id === 'note-a'
+      ).length;
+
+      // Let the original (now-stale) timer's deadline pass
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+      });
+
+      // No extra fetch for the previously-viewed note should have landed after the switch
+      expect(mockGetBacklinksEnriched.mock.calls.filter(([id]) => id === 'note-a').length).toBe(
+        callsForNoteA
+      );
     });
   });
 });

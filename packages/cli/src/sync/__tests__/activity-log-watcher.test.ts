@@ -75,9 +75,11 @@ describe('watchActivityLog', () => {
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
-    await sleep(400);
+    // See the 600ms margin note on the first test above — same FSEvents-under-load lag applies
+    // to each burst here, so 400ms was occasionally too tight under full-CI concurrent load.
+    await sleep(600);
     fsSync.appendFileSync(file, 'line two\n');
-    await sleep(400);
+    await sleep(600);
 
     expect(calls).toHaveLength(2);
     handle.close();

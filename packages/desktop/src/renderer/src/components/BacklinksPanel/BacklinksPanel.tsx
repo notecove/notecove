@@ -67,24 +67,27 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
 
   const { getAllFolders, getSdName } = useStorageDirectories();
 
-  const loadBacklinks = useCallback(async () => {
-    if (!noteId) {
-      setBacklinks([]);
-      setLoading(false);
-      return;
-    }
+  const loadBacklinks = useCallback(
+    async (isInitial?: boolean) => {
+      if (!noteId) {
+        setBacklinks([]);
+        setLoading(false);
+        return;
+      }
 
-    try {
-      setLoading(true);
-      const items = await window.electronAPI.link.getBacklinksEnriched(noteId);
-      setBacklinks(items);
-    } catch (err) {
-      console.error('[BacklinksPanel] Failed to load backlinks:', err);
-      setBacklinks([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [noteId]);
+      try {
+        if (isInitial) setLoading(true);
+        const items = await window.electronAPI.link.getBacklinksEnriched(noteId);
+        setBacklinks(items);
+      } catch (err) {
+        console.error('[BacklinksPanel] Failed to load backlinks:', err);
+        setBacklinks([]);
+      } finally {
+        if (isInitial) setLoading(false);
+      }
+    },
+    [noteId]
+  );
 
   const loadSimilarNotes = useCallback(async () => {
     if (!noteId) {
@@ -106,7 +109,38 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
   }, [noteId]);
 
   useEffect(() => {
-    void loadBacklinks();
+    void loadBacklinks(true);
+  }, [loadBacklinks]);
+
+  // Live update: refresh backlinks when notes/tasks elsewhere change, debounced
+  // to avoid refetching on every keystroke. Cleanup clears any pending timer so a
+  // switch to a different note can't trigger a stale refetch for the old one.
+  useEffect(() => {
+    let debounceTimeout: NodeJS.Timeout | null = null;
+    const debouncedLoadBacklinks = () => {
+      if (debounceTimeout) clearTimeout(debounceTimeout);
+      debounceTimeout = setTimeout(() => {
+        void loadBacklinks();
+        debounceTimeout = null;
+      }, 500);
+    };
+
+    const unsubscribeNote = window.electronAPI.note.onUpdated(() => {
+      debouncedLoadBacklinks();
+    });
+    const unsubscribeTask = window.electronAPI.task.onUpdated(() => {
+      debouncedLoadBacklinks();
+    });
+    const unsubscribeNoteExternal = window.electronAPI.note.onExternalUpdate(() => {
+      debouncedLoadBacklinks();
+    });
+
+    return () => {
+      if (debounceTimeout) clearTimeout(debounceTimeout);
+      unsubscribeNote();
+      unsubscribeTask();
+      unsubscribeNoteExternal();
+    };
   }, [loadBacklinks]);
 
   // Debounce similar-notes query: skip if the note changes again within 300ms.
@@ -173,7 +207,10 @@ export const BacklinksPanel: React.FC<BacklinksPanelProps> = ({
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <Box
+      data-testid="backlinks-panel"
+      sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+    >
       {/* Header */}
       <Box
         sx={{

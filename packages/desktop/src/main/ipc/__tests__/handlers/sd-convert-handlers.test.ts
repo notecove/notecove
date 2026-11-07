@@ -58,6 +58,11 @@ describe('sd convert handlers', () => {
   beforeEach(() => {
     handlers.clear();
     jest.clearAllMocks();
+    // clearAllMocks only clears call history, not implementations set via mockResolvedValue
+    // (as opposed to mockResolvedValueOnce), so encrypt/decrypt must be reset explicitly or a
+    // permanent resolved value configured by one test leaks into every later test.
+    encrypt.mockReset();
+    decrypt.mockReset();
     listProjects.mockResolvedValue([]);
     getSmartFoldersBySd.mockResolvedValue([]);
     getAllNotesCount.mockResolvedValue(0);

@@ -43,6 +43,7 @@ export default tseslint.config(
             'src/main/__integration__/headless-daemon-cli.test.ts',
             'src/main/__integration__/headless-daemon-link-local.test.ts',
             'src/main/__integration__/headless-sea-build.test.ts',
+            'src/main/__integration__/headless-daemon-link-local.test.ts',
           ],
         },
         tsconfigRootDir: import.meta.dirname,

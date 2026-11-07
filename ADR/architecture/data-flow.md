@@ -96,6 +96,7 @@ When you need to show something new in the UI that comes from document content (
 2. Populate it during the sync path (when CRDT state is already loaded)
 3. Populate it during the local edit path (when the document is already open)
 4. Query it from the DB in the UI layer
+5. Subscribe to the relevant IPC update events (`note:updated`, `task:updated`, `note:external-update`, etc. — see rule #2 above) in the UI component so it refetches reactively. Querying once on mount/prop-change is not sufficient: a component that only fetches on mount will silently go stale whenever the underlying data changes somewhere else while it's open. `BacklinksPanel` subscribes to `note.onUpdated`/`task.onUpdated`/`note.onExternalUpdate` and debounces a refetch on each event, mirroring the existing pattern in `TagPanel`.
 
 ### Anti-pattern: Direct CRDT access from UI
 

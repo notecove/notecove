@@ -132,6 +132,41 @@ describe('SdConversionService', () => {
     passphrase: 'correct horse',
   });
 
+  describe('when the key service is unavailable (e.g. headless mode)', () => {
+    function makeServiceWithoutKeyService(): SdConversionService {
+      return new SdConversionService({
+        keyService: undefined,
+        db: {
+          getStorageDir: (id) => Promise.resolve(rows.get(id) ?? null),
+          createStorageDir: () => Promise.resolve(),
+          setStorageDirEncryption: () => Promise.resolve(),
+          getAllStorageDirs: () => Promise.resolve([...rows.values()]),
+          getActiveStorageDir: () => Promise.resolve(rows.get(active) ?? null),
+          setActiveStorageDir: () => Promise.resolve(),
+        },
+        fs: getSdFileSystem(),
+        registry: getSdKeyRegistry(),
+        addSd: () => Promise.resolve(),
+        removeSd: () => Promise.resolve(),
+        recordPendingDeletion: () => Promise.resolve(),
+      });
+    }
+
+    it('encrypt rejects clearly instead of proceeding without a key service', async () => {
+      const noKeyService = makeServiceWithoutKeyService();
+      await expect(noKeyService.encrypt(encryptOpts(join(root, 'enc')))).rejects.toThrow(
+        /not available/i
+      );
+    });
+
+    it('decrypt rejects clearly instead of proceeding without a key service', async () => {
+      const noKeyService = makeServiceWithoutKeyService();
+      await expect(
+        noKeyService.decrypt({ sdId: 'oldsdid', targetPath: join(root, 'plain'), name: 'Plain' })
+      ).rejects.toThrow(/not available/i);
+    });
+  });
+
   describe('encrypt', () => {
     it('creates an encrypted copy with a new SD_ID and switches the profile over', async () => {
       const target = join(root, 'new');
