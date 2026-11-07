@@ -40,6 +40,7 @@ import * as Y from 'yjs';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 // DOMSerializer is used by useEditorContextMenu
 import { EditorToolbar } from './EditorToolbar';
+import { clipboardTextSerializer } from './clipboardTextSerializer';
 import { type MentionNodeAttributes } from './extensions/MentionNode';
 import { type PDFNodeAttrs } from './extensions/PDF';
 import { type VideoNodeAttrs } from './extensions/Video';
@@ -685,113 +686,9 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
       // below. ProseMirror's handleDrop prop doesn't get triggered by synthetic
       // events (from tests), so we use the DOM listener which works for both.
 
-      // Custom clipboard text serializer to fix newline handling when copying
-      // Default TipTap behavior adds too many newlines within lists.
-      // We want:
-      // - Paragraphs separated by blank lines (double newline) to preserve that spacing
-      // - List items separated by single newlines (not double)
-      // - List markers (-, 1., [ ], etc.) preserved
-      clipboardTextSerializer: (slice) => {
-        const results: string[] = [];
-
-        // Helper to get text content from a node
-        const getTextContent = (node: typeof slice.content.firstChild): string => {
-          if (!node) return '';
-          if (node.isText) return node.text ?? '';
-
-          let text = '';
-          node.forEach((child) => {
-            text += getTextContent(child);
-          });
-          return text;
-        };
-
-        // Helper to process list items - returns array of item texts with markers
-        const processListItems = (
-          listNode: typeof slice.content.firstChild,
-          listType: string
-        ): string[] => {
-          const items: string[] = [];
-          let index = 1;
-          listNode?.forEach((item) => {
-            const text = getTextContent(item).trim();
-            if (text) {
-              // Add appropriate marker based on list type and item state
-              if (listType === 'orderedList') {
-                items.push(`${index}. ${text}`);
-                index++;
-              } else if (listType === 'taskList' || item.type.name === 'taskItem') {
-                // Check task item state
-                const checked = item.attrs['checked'] as string | undefined;
-                const marker = checked === 'checked' ? '[x]' : checked === 'nope' ? '[-]' : '[ ]';
-                items.push(`${marker} ${text}`);
-              } else {
-                // bulletList
-                items.push(`- ${text}`);
-              }
-            }
-          });
-          return items;
-        };
-
-        // Collect consecutive list items together so they can be joined with single newlines
-        let pendingListItems: string[] = [];
-
-        const flushListItems = () => {
-          if (pendingListItems.length > 0) {
-            results.push(pendingListItems.join('\n'));
-            pendingListItems = [];
-          }
-        };
-
-        // Process each top-level node
-        slice.content.forEach((node) => {
-          const nodeType = node.type.name;
-
-          // Handle lists specially - join items with single newlines
-          if (nodeType === 'bulletList' || nodeType === 'orderedList' || nodeType === 'taskList') {
-            flushListItems(); // Flush any pending individual items first
-            const items = processListItems(node, nodeType);
-            if (items.length > 0) {
-              results.push(items.join('\n'));
-            }
-          } else if (nodeType === 'listItem') {
-            // Collect individual listItem nodes (when copying just a list without wrapper)
-            const text = getTextContent(node).trim();
-            if (text) {
-              pendingListItems.push(`- ${text}`);
-            }
-          } else if (nodeType === 'taskItem') {
-            // Collect individual taskItem nodes
-            const text = getTextContent(node).trim();
-            if (text) {
-              const checked = node.attrs['checked'] as string | undefined;
-              const marker = checked === 'checked' ? '[x]' : checked === 'nope' ? '[-]' : '[ ]';
-              pendingListItems.push(`${marker} ${text}`);
-            }
-          } else if (nodeType === 'oembedUnfurl') {
-            flushListItems();
-            // For oEmbed unfurl blocks, return the URL (title is in the HTML format)
-            const url = node.attrs['url'] as string | undefined;
-            if (url) {
-              results.push(url);
-            }
-          } else {
-            flushListItems();
-            // For paragraphs, headings, etc - get text content
-            const text = getTextContent(node).trim();
-            if (text) {
-              results.push(text);
-            }
-          }
-        });
-
-        // Flush any remaining list items
-        flushListItems();
-
-        // Join top-level blocks with double newlines to preserve paragraph spacing
-        return results.join('\n\n');
-      },
+      // Custom clipboard text serializer to fix newline handling when copying.
+      // See clipboardTextSerializer.ts for the implementation and rationale.
+      clipboardTextSerializer,
       // Transform pasted content to handle cross-SD image copying
       // When content with images is pasted from another SD, copy the image files
       // and update the sdId attribute to point to the current SD.
