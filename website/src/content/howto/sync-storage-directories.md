@@ -72,9 +72,94 @@ local and remote copies at once.
 
 ## Multiple storage directories at once
 
-For syncing several SDs, each with its own set of destinations, point `--config` at a JSON config
-file instead of passing `--root`/`--sd-id`/`--ssh`/`--local` directly — see `notecove link --help`
-for the config file format.
+For syncing several SDs at once, each with its own independent set of destinations, point
+`--config` at a JSON config file instead of passing `--root`/`--sd-id`/`--ssh`/`--local` directly:
+
+```bash
+notecove link --config link-config.json
+```
+
+`--config` is mutually exclusive with `--root`/`--sd-id`/`--ssh`/`--local` — a config file always
+replaces those flags entirely, never supplements them. `--status`, `--ssh-command`, `--ssh-opts`,
+and `--remote-notecove-command` still apply (they're process-wide, not per-SD).
+
+### Config file format
+
+```json
+{
+  "sds": [
+    {
+      "sdId": "sd-main",
+      "root": "/path/to/local/sd-main",
+      "destinations": [{ "type": "local", "path": "/Volumes/icloud/sd-main-copy" }]
+    },
+    {
+      "sdId": "sd-backup",
+      "root": "/path/to/local/sd-backup",
+      "dbPath": "/custom/path/sd-backup.sqlite",
+      "secretEnvVar": "BACKUP_SD_PASSPHRASE",
+      "destinations": [
+        { "type": "ssh", "host": "backup-host", "remoteRoot": "/remote/backup" },
+        { "type": "local", "path": "/copies/backup-2" }
+      ]
+    }
+  ]
+}
+```
+
+The top-level object has one key, `sds`: a non-empty array, one entry per storage directory. Each
+entry is independent — its own root, its own identity/watermark db, its own secret, and its own
+destination set — so one SD's config, or one of its destinations, can fail or be fixed without
+touching the others.
+
+**SD entry fields:**
+
+| Field          | Required | Description                                                                                                           |
+| -------------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `sdId`         | yes      | This SD's id. Must be unique across the whole config file.                                                            |
+| `root`         | yes      | Path to this SD's local copy.                                                                                         |
+| `dbPath`       | no       | Local sqlite file for this entry's watermark/identity state (default: `~/.notecove/link/<sd-id>.sqlite`).             |
+| `secretEnvVar` | no       | Name of an environment variable holding the SD's passphrase, for an encrypted SD. See below — never a literal secret. |
+| `destinations` | yes      | Non-empty array of destination objects (see below).                                                                   |
+
+**Destination fields** — each entry's `type` is either `"ssh"` or `"local"`:
+
+| Field (`type: "ssh"`) | Required | Description                                                                          |
+| --------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `host`                | yes      | SSH destination, e.g. `user@remotehost` — same as the CLI's `--ssh`.                 |
+| `remoteRoot`          | yes      | Path to the SD on the remote host — same as `--remote-root`.                         |
+| `remoteSdId`          | no       | The SD id on the remote, if different from this entry's `sdId`.                      |
+| `remoteDbPath`        | no       | The remote `sync-agent`'s `--db-path`, if its default location isn't writable there. |
+
+| Field (`type: "local"`) | Required | Description                                                                                                       |
+| ----------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `path`                  | yes      | Path to a second local copy of the same SD — same as the CLI's `--local`.                                         |
+| `dbPath`                | no       | This local target's own identity/watermark sqlite file (default: `~/.notecove/link/<sd-id>-local-<hash>.sqlite`). |
+
+An entry can mix `"ssh"` and `"local"` destinations freely, and have as many of each as needed.
+
+### Secrets: `secretEnvVar`, never an inline value
+
+A config file can never contain a literal passphrase, recovery key, or other secret — `secret`,
+`passphrase`, and `recoveryKey` keys are rejected outright on an SD entry. For an encrypted SD,
+name an environment variable instead via `secretEnvVar`; `notecove link --config` reads the actual
+passphrase from that variable at startup, for that entry only:
+
+```bash
+BACKUP_SD_PASSPHRASE='...' notecove link --config link-config.json
+```
+
+This is what lets one `--config` process unlock several differently-encrypted SDs at once, each
+supplying its own secret through its own named variable.
+
+### Checking status for every SD in a config
+
+```bash
+notecove link --config link-config.json --status
+```
+
+Prints `{ "sds": [...] }` — one status report per entry, in config-file order — and exits
+immediately without starting any session, same as single-SD `--status`.
 
 ## Checking status
 

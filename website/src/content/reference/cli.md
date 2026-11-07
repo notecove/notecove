@@ -250,6 +250,26 @@ notecove serve --ssh user@host --ssh-opts "-i ~/.ssh/key -p 2222"
 notecove serve
 ```
 
+## Link (storage directory sync)
+
+```bash
+# Sync a storage directory with a remote over SSH
+notecove link --root /path/to/sd --sd-id <sd-id> --ssh user@remotehost --remote-root /path/to/remote/sd
+
+# Sync with a second local copy (no network)
+notecove link --root /path/to/sd --sd-id <sd-id> --local /Volumes/Backup/sd-copy
+
+# Multiple SDs/destinations at once, via a JSON config file
+notecove link --config link-config.json
+
+# Status only, never connects
+notecove link --root /path/to/sd --sd-id <sd-id> --status
+notecove link --config link-config.json --status
+```
+
+See [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) for the
+full guide, including the `--config` JSON file format.
+
 ## MCP server
 
 ```bash
