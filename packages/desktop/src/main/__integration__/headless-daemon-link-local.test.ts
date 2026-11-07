@@ -204,22 +204,31 @@ describe('headless daemon + notecove link --local integration', () => {
    * config path must be switched together before every command, depending on which daemon
    * that command is meant to reach.
    */
-  function useDaemon(daemon: Daemon): void {
+  function selectDaemon(daemon: Daemon): void {
     homedirSpy.mockReturnValue(daemon.homeDir);
     setExplicitConfigPath(daemon.configPath);
   }
 
   async function initDaemon(daemon: Daemon): Promise<void> {
-    useDaemon(daemon);
+    selectDaemon(daemon);
     const token = await waitForAuthToken(daemon);
     await createInitCommand().parseAsync(
-      ['node', 'init', '--profile', daemon.profileId, '--all-notes', '--sd-admin', '--token', token],
+      [
+        'node',
+        'init',
+        '--profile',
+        daemon.profileId,
+        '--all-notes',
+        '--sd-admin',
+        '--token',
+        token,
+      ],
       { from: 'node' }
     );
   }
 
   async function listNoteIds(daemon: Daemon): Promise<string[]> {
-    useDaemon(daemon);
+    selectDaemon(daemon);
     consoleLogSpy.mockClear();
     await createNoteListCommand().parseAsync(['node', 'list', '--json'], { from: 'node' });
     const notes = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as Array<{
@@ -273,9 +282,9 @@ describe('headless daemon + notecove link --local integration', () => {
       throw new ExitCalled(`process.exit(${code ?? 0})`);
     }) as never);
 
-    useDaemon(daemonA);
+    selectDaemon(daemonA);
     await waitForInstance(daemonA);
-    useDaemon(daemonB);
+    selectDaemon(daemonB);
     await waitForInstance(daemonB);
 
     linkProc = undefined;
@@ -311,106 +320,102 @@ describe('headless daemon + notecove link --local integration', () => {
     }
   }, 20000);
 
-  it(
-    'replicates notes created on either headless daemon to the other via notecove link --local',
-    async () => {
-      await initDaemon(daemonA);
-      await initDaemon(daemonB);
+  it('replicates notes created on either headless daemon to the other via notecove link --local', async () => {
+    await initDaemon(daemonA);
+    await initDaemon(daemonB);
 
-      // --- create the SD on daemon A ---
-      useDaemon(daemonA);
+    // --- create the SD on daemon A ---
+    selectDaemon(daemonA);
+    consoleLogSpy.mockClear();
+    await createSdCreateCommand().parseAsync(
+      ['node', 'create', 'Link Local Integration SD', '--path', sdPathA, '--json'],
+      { from: 'node' }
+    );
+    const sd = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
+      id: string;
+      path: string;
+    };
+    expect(sd.id).toBeTruthy();
+
+    // `notecove link` only bridges ongoing sync between two roots that already carry the
+    // same sd-id; seed sdPathB with a copy of sdPathA's initial (empty) SD structure, per
+    // the documented prerequisite.
+    await cp(sdPathA, sdPathB, { recursive: true });
+
+    // --- bridge sdPathA <-> sdPathB with a real `notecove link --local` subprocess ---
+    const linkDbDir = await mkdtemp(join(tmpdir(), 'nc-integration-link-db-'));
+    linkProc = spawn(
+      cliBinaryPath,
+      [
+        'link',
+        '--root',
+        sdPathA,
+        '--sd-id',
+        sd.id,
+        '--local',
+        sdPathB,
+        '--db-path',
+        join(linkDbDir, 'root.sqlite'),
+        '--local-db-path',
+        join(linkDbDir, 'local-target.sqlite'),
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    linkProc.stdout.on('data', (chunk: Buffer) => linkOutput.push(chunk.toString()));
+    linkProc.stderr.on('data', (chunk: Buffer) => linkOutput.push(chunk.toString()));
+
+    try {
+      // --- wait for sdPathB to be recognized as a storage directory, then attach daemon B ---
+      const deadline = Date.now() + 30000;
+      let attached = false;
+      let lastError: unknown;
+      while (Date.now() < deadline && !attached) {
+        selectDaemon(daemonB);
+        consoleErrorSpy.mockClear();
+        try {
+          await createAttachCommand().parseAsync(
+            ['node', 'attach', 'Link Local Integration SD', '--path', sdPathB, '--json'],
+            { from: 'node' }
+          );
+          attached = true;
+        } catch (err) {
+          lastError = `${String(err)} | console.error: ${JSON.stringify(consoleErrorSpy.mock.calls)}`;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      if (!attached) {
+        throw new Error(
+          `sd attach on daemon B never succeeded within 30000ms: ${String(lastError)}\n` +
+            `link output:\n${linkOutput.join('')}\n` +
+            `daemon B output:\n${daemonB.childOutput.join('')}`
+        );
+      }
+
+      // --- bidirectional note convergence ---
+      selectDaemon(daemonA);
       consoleLogSpy.mockClear();
-      await createSdCreateCommand().parseAsync(
-        ['node', 'create', 'Link Local Integration SD', '--path', sdPathA, '--json'],
+      await createNoteCreateCommand().parseAsync(
+        ['node', 'create', '--content', 'Note created on daemon A', '--json'],
         { from: 'node' }
       );
-      const sd = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
+      const noteFromA = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
         id: string;
-        path: string;
       };
-      expect(sd.id).toBeTruthy();
+      await waitForNote(daemonB, noteFromA.id);
 
-      // `notecove link` only bridges ongoing sync between two roots that already carry the
-      // same sd-id; seed sdPathB with a copy of sdPathA's initial (empty) SD structure, per
-      // the documented prerequisite.
-      await cp(sdPathA, sdPathB, { recursive: true });
-
-      // --- bridge sdPathA <-> sdPathB with a real `notecove link --local` subprocess ---
-      const linkDbDir = await mkdtemp(join(tmpdir(), 'nc-integration-link-db-'));
-      linkProc = spawn(
-        cliBinaryPath,
-        [
-          'link',
-          '--root',
-          sdPathA,
-          '--sd-id',
-          sd.id,
-          '--local',
-          sdPathB,
-          '--db-path',
-          join(linkDbDir, 'root.sqlite'),
-          '--local-db-path',
-          join(linkDbDir, 'local-target.sqlite'),
-        ],
-        { stdio: ['ignore', 'pipe', 'pipe'] }
+      selectDaemon(daemonB);
+      consoleLogSpy.mockClear();
+      await createNoteCreateCommand().parseAsync(
+        ['node', 'create', '--content', 'Note created on daemon B', '--json'],
+        { from: 'node' }
       );
-      linkProc.stdout.on('data', (chunk: Buffer) => linkOutput.push(chunk.toString()));
-      linkProc.stderr.on('data', (chunk: Buffer) => linkOutput.push(chunk.toString()));
-
-      try {
-        // --- wait for sdPathB to be recognized as a storage directory, then attach daemon B ---
-        const deadline = Date.now() + 30000;
-        let attached = false;
-        let lastError: unknown;
-        while (Date.now() < deadline && !attached) {
-          useDaemon(daemonB);
-          consoleErrorSpy.mockClear();
-          try {
-            await createAttachCommand().parseAsync(
-              ['node', 'attach', 'Link Local Integration SD', '--path', sdPathB, '--json'],
-              { from: 'node' }
-            );
-            attached = true;
-          } catch (err) {
-            lastError = `${String(err)} | console.error: ${JSON.stringify(consoleErrorSpy.mock.calls)}`;
-            await new Promise((r) => setTimeout(r, 500));
-          }
-        }
-        if (!attached) {
-          throw new Error(
-            `sd attach on daemon B never succeeded within 30000ms: ${String(lastError)}\n` +
-              `link output:\n${linkOutput.join('')}\n` +
-              `daemon B output:\n${daemonB.childOutput.join('')}`
-          );
-        }
-
-        // --- bidirectional note convergence ---
-        useDaemon(daemonA);
-        consoleLogSpy.mockClear();
-        await createNoteCreateCommand().parseAsync(
-          ['node', 'create', '--content', 'Note created on daemon A', '--json'],
-          { from: 'node' }
-        );
-        const noteFromA = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
-          id: string;
-        };
-        await waitForNote(daemonB, noteFromA.id);
-
-        useDaemon(daemonB);
-        consoleLogSpy.mockClear();
-        await createNoteCreateCommand().parseAsync(
-          ['node', 'create', '--content', 'Note created on daemon B', '--json'],
-          { from: 'node' }
-        );
-        const noteFromB = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
-          id: string;
-        };
-        await waitForNote(daemonA, noteFromB.id);
-      } finally {
-        if (linkProc) linkProc.kill('SIGTERM');
-        await rm(linkDbDir, { recursive: true, force: true });
-      }
-    },
-    120000
-  );
+      const noteFromB = JSON.parse(consoleLogSpy.mock.calls.at(-1)?.[0] as string) as {
+        id: string;
+      };
+      await waitForNote(daemonA, noteFromB.id);
+    } finally {
+      if (linkProc) linkProc.kill('SIGTERM');
+      await rm(linkDbDir, { recursive: true, force: true });
+    }
+  }, 120000);
 });

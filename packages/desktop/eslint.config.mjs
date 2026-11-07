@@ -41,6 +41,7 @@ export default tseslint.config(
           allowDefaultProject: [
             'src/main/cli-server/__tests__/cli-sd-encryption-integration.test.ts',
             'src/main/__integration__/headless-daemon-cli.test.ts',
+            'src/main/__integration__/headless-daemon-link-local.test.ts',
             'src/main/__integration__/headless-sea-build.test.ts',
           ],
         },
