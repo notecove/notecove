@@ -84,11 +84,13 @@ export class SdOperations {
     this.newId = deps.newId ?? generateCompactId;
   }
 
-  encrypt(opts: EncryptOptions): Promise<EncryptResult> {
+  async encrypt(opts: EncryptOptions): Promise<EncryptResult> {
+    if (!this.deps.keyService) throw new Error('Encryption is not available');
     return this.conversion.encrypt(opts);
   }
 
-  decrypt(opts: DecryptOptions): Promise<ConversionResult> {
+  async decrypt(opts: DecryptOptions): Promise<ConversionResult> {
+    if (!this.deps.keyService) throw new Error('Encryption is not available');
     return this.conversion.decrypt(opts);
   }
 
