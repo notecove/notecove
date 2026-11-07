@@ -7,12 +7,7 @@
  * Electron version (native `crypto.argon2` only exists on recent Node).
  */
 
-import {
-  createCipheriv,
-  createDecipheriv,
-  hkdfSync,
-  randomBytes as nodeRandomBytes,
-} from 'node:crypto';
+import * as nodeCrypto from 'node:crypto';
 import { argon2id } from 'hash-wasm';
 import {
   AES_256_KEY_BYTES,
@@ -32,7 +27,7 @@ function checkKeyAndNonce(key: Uint8Array, nonce: Uint8Array): void {
 
 export class NodeCryptoProvider implements CryptoProvider {
   randomBytes(length: number): Uint8Array {
-    return new Uint8Array(nodeRandomBytes(length));
+    return new Uint8Array(nodeCrypto.randomBytes(length));
   }
 
   aesGcmSeal(
@@ -42,7 +37,9 @@ export class NodeCryptoProvider implements CryptoProvider {
     aad?: Uint8Array
   ): Uint8Array {
     checkKeyAndNonce(key, nonce);
-    const cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: AES_GCM_TAG_BYTES });
+    const cipher = nodeCrypto.createCipheriv('aes-256-gcm', key, nonce, {
+      authTagLength: AES_GCM_TAG_BYTES,
+    });
     if (aad && aad.length > 0) cipher.setAAD(aad);
     const ct = Buffer.concat([cipher.update(plaintext), cipher.final()]);
     return new Uint8Array(Buffer.concat([ct, cipher.getAuthTag()]));
@@ -55,7 +52,7 @@ export class NodeCryptoProvider implements CryptoProvider {
     const ct = sealed.subarray(0, sealed.length - AES_GCM_TAG_BYTES);
     const tag = sealed.subarray(sealed.length - AES_GCM_TAG_BYTES);
     try {
-      const decipher = createDecipheriv('aes-256-gcm', key, nonce, {
+      const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', key, nonce, {
         authTagLength: AES_GCM_TAG_BYTES,
       });
       if (aad && aad.length > 0) decipher.setAAD(aad);
@@ -68,7 +65,7 @@ export class NodeCryptoProvider implements CryptoProvider {
   }
 
   hkdfSha256(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Uint8Array {
-    return new Uint8Array(hkdfSync('sha256', ikm, salt, info, length));
+    return new Uint8Array(nodeCrypto.hkdfSync('sha256', ikm, salt, info, length));
   }
 
   async argon2id(

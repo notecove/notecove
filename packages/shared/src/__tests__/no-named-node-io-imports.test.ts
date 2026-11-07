@@ -67,7 +67,10 @@ describe('shared Node I/O imports', () => {
       const text = fs.readFileSync(file, 'utf8');
       for (const match of text.matchAll(re)) {
         const specifier = match[1] ?? '';
-        if (DANGEROUS_BUILTINS.includes(specifier)) {
+        // Strip an optional 'node:' prefix so 'node:child_process' is caught the same as
+        // 'child_process' -- Node accepts both forms and either can trigger the Vite proxy.
+        const unprefixed = specifier.replace(/^node:/, '');
+        if (DANGEROUS_BUILTINS.includes(unprefixed)) {
           offenders.push(`${path.relative(SRC_ROOT, file)}: import { ... } from '${specifier}'`);
         }
       }
