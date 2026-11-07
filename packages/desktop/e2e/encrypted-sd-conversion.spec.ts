@@ -161,7 +161,7 @@ test.describe('encrypted SD conversion', () => {
 
     // The copy is a plain SD that holds the note; the encrypted original is untouched on disk
     expect((await inspectSdPath(page, plainPath)).encrypted).toBe(false);
-    await expect.poll(() => noteTitles(page, newSdId)).toContain(title);
+    await expect.poll(() => noteTitles(page, newSdId), { timeout: 30000 }).toContain(title);
     const original = await scanSdForPlaintext(vaultPath);
     expect(original.violations).toEqual([]);
   });

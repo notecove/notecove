@@ -40,6 +40,26 @@ test.describe('cli link over real SSH remote', () => {
   }) => {
     test.skip(!CONTAINER_CLI, 'neither docker nor podman available');
     test.setTimeout(590000);
+
+    // Defense in depth: if a previous run of this test crashed or was killed before its
+    // `finally` cleanup ran, it can leak a long-running container that sits on the podman
+    // VM consuming CPU/memory indefinitely and starving subsequent runs. Sweep those up
+    // before starting a new one.
+    try {
+      const stale = execSync(
+        `${CONTAINER_CLI!} ps -aq --filter "ancestor=notecove-ssh-e2e"`,
+        { encoding: 'utf-8' }
+      )
+        .trim()
+        .split('\n')
+        .filter(Boolean);
+      if (stale.length > 0) {
+        execSync(`${CONTAINER_CLI!} rm -f ${stale.join(' ')}`, { stdio: 'ignore' });
+      }
+    } catch {
+      // Best-effort; a failure here shouldn't block the test.
+    }
+
     // Ephemeral SSH key pair.
     const keyDir = mkdtempSync(join(tmpdir(), 'nc-ssh-key-'));
     const privateKeyPath = join(keyDir, 'id_ed25519');
@@ -53,10 +73,23 @@ test.describe('cli link over real SSH remote', () => {
       { stdio: 'inherit' }
     );
 
-    const containerId = execSync(
-      `${CONTAINER_CLI!} run -d -p 22 -v "${keyDir}:/keys" notecove-ssh-e2e`,
-      { encoding: 'utf-8' }
-    ).trim();
+    // podman's virtiofs mount of a just-created macOS temp dir (keyDir, under os.tmpdir())
+    // occasionally isn't visible to the VM yet, failing `-v keyDir:/keys` with a transient
+    // "statfs ...: no such file or directory". Retry a few times with backoff rather than
+    // failing the whole test on what is a container-runtime race, not a real missing path.
+    let containerId = '';
+    for (let attempt = 1; ; attempt++) {
+      try {
+        containerId = execSync(
+          `${CONTAINER_CLI!} run -d -p 22 -v "${keyDir}:/keys" notecove-ssh-e2e`,
+          { encoding: 'utf-8' }
+        ).trim();
+        break;
+      } catch (err) {
+        if (attempt >= 3) throw err;
+        await new Promise((r) => setTimeout(r, 2000 * attempt));
+      }
+    }
     let sshPort = 0;
     const portLine = execSync(`${CONTAINER_CLI!} port ${containerId} 22`, {
       encoding: 'utf-8',
@@ -197,14 +230,49 @@ test.describe('cli link over real SSH remote', () => {
         expect((folders as any[]).some((f: any) => f.id === folder.id)).toBe(true);
       }).toPass({ timeout: 60000 });
     } finally {
-      linkProc1.kill('SIGTERM');
-      linkProc2.kill('SIGTERM');
-      await inst1.app.close();
-      await inst2.app.close();
-      execSync(`${CONTAINER_CLI!} rm -f ${containerId}`, { stdio: 'ignore' });
-      rmSync(storageDir1, { recursive: true, force: true });
-      rmSync(storageDir2, { recursive: true, force: true });
-      rmSync(keyDir, { recursive: true, force: true });
+      // Each step runs independently: a failure here (e.g. an app already crashed) must
+      // not skip the container `rm -f`, or the container leaks indefinitely on the shared
+      // podman VM, starving every subsequent run of this test.
+      try {
+        linkProc1.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+      try {
+        linkProc2.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+      try {
+        await inst1.app.close();
+      } catch {
+        // ignore
+      }
+      try {
+        await inst2.app.close();
+      } catch {
+        // ignore
+      }
+      try {
+        execSync(`${CONTAINER_CLI!} rm -f ${containerId}`, { stdio: 'ignore' });
+      } catch {
+        // ignore
+      }
+      try {
+        rmSync(storageDir1, { recursive: true, force: true });
+      } catch {
+        // ignore
+      }
+      try {
+        rmSync(storageDir2, { recursive: true, force: true });
+      } catch {
+        // ignore
+      }
+      try {
+        rmSync(keyDir, { recursive: true, force: true });
+      } catch {
+        // ignore
+      }
     }
   }, 590000);
 });
