@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { Readable, PassThrough } from 'node:stream';
 import { encodeFrame, tryDecodeFrame, type Frame } from '@notecove/shared';
 import { pumpFrames, attachProactivePush } from '../sync-agent';
+import type { ActivityLogWatcherHandle } from '../../sync/activity-log-watcher';
 
 function collectFrames(output: PassThrough): Frame[] {
   const frames: Frame[] = [];
@@ -101,17 +102,33 @@ describe('pumpFrames', () => {
 // any inbound frame arriving first. Neither it nor its dependency, `watchActivityLog`
 // (see `../../sync/activity-log-watcher.ts`), exists yet — E2 implements both.
 describe('attachProactivePush', () => {
+  let dir: string;
+  let handle: ActivityLogWatcherHandle | null;
+
   function mkTempDir(label: string): string {
     return fsSync.mkdtempSync(path.join(os.tmpdir(), `nc-sync-agent-proactive-push-${label}-`));
   }
 
-  function rmTempDir(dir: string): void {
-    fsSync.rmSync(dir, { recursive: true, force: true });
+  function rmTempDir(targetDir: string): void {
+    fsSync.rmSync(targetDir, { recursive: true, force: true });
   }
 
   function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
+
+  beforeEach(() => {
+    handle = null;
+  });
+
+  afterEach(() => {
+    // Close unconditionally, not just after a trailing `expect`: if an assertion above
+    // throws, a close() call that came after it would never run, leaking the fs.watch()
+    // (opened with `persistent: true` inside watchActivityLog) and hanging the Jest worker
+    // on exit. close() is idempotent, so re-closing an already-closed handle is harmless.
+    handle?.close();
+    if (dir) rmTempDir(dir);
+  });
 
   // Polls instead of a fixed sleep: under heavy parallel-test CPU contention, a fixed
   // wait can elapse before the real fs.watch event + debounce + handleFrame microtask
@@ -127,7 +144,7 @@ describe('attachProactivePush', () => {
   }
 
   it('pushes the bridge-produced frames to output when the watched directory changes, with no inbound frame', async () => {
-    const dir = mkTempDir('push');
+    dir = mkTempDir('push');
     const output = new PassThrough();
     const received = collectFrames(output);
 
@@ -139,7 +156,7 @@ describe('attachProactivePush', () => {
       }),
     };
 
-    const handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
+    handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
 
     fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
     await waitFor(() => (bridge.handleFrame as jest.Mock).mock.calls.length > 0);
@@ -147,13 +164,10 @@ describe('attachProactivePush', () => {
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
     expect(received).toEqual([pong]);
-
-    handle.close();
-    rmTempDir(dir);
   });
 
   it('debounces a burst of rapid local writes into a single proactive sync-request', async () => {
-    const dir = mkTempDir('debounce');
+    dir = mkTempDir('debounce');
     const output = new PassThrough();
 
     const bridge = {
@@ -162,7 +176,7 @@ describe('attachProactivePush', () => {
       ),
     };
 
-    const handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 100 });
+    handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 100 });
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
@@ -175,25 +189,20 @@ describe('attachProactivePush', () => {
     await sleep(150);
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
-
-    handle.close();
-    rmTempDir(dir);
   });
 
   it('does not push anything once closed', async () => {
-    const dir = mkTempDir('closed');
+    dir = mkTempDir('closed');
     const output = new PassThrough();
 
     const bridge = { handleFrame: jest.fn(() => Promise.resolve<Frame[]>([])) };
 
-    const handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
+    handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
     handle.close();
 
     fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
     await sleep(200);
 
     expect(bridge.handleFrame).not.toHaveBeenCalled();
-
-    rmTempDir(dir);
   });
 });

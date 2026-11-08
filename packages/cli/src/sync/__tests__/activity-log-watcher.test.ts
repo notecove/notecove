@@ -14,7 +14,7 @@
 import * as fsSync from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { watchActivityLog } from '../activity-log-watcher';
+import { watchActivityLog, type ActivityLogWatcherHandle } from '../activity-log-watcher';
 
 function mkTempDir(label: string): string {
   return fsSync.mkdtempSync(path.join(os.tmpdir(), `nc-activity-log-watcher-${label}-`));
@@ -30,18 +30,25 @@ function sleep(ms: number): Promise<void> {
 
 describe('watchActivityLog', () => {
   let dir: string;
+  let handle: ActivityLogWatcherHandle | null;
 
   beforeEach(() => {
     dir = mkTempDir('basic');
+    handle = null;
   });
 
   afterEach(() => {
+    // Close unconditionally (not just after a trailing `expect`): if an assertion above
+    // throws, a close() call that came after it would never run, leaking this fs.watch()
+    // (opened with `persistent: true`) and hanging the Jest worker on exit. close() is
+    // idempotent, so re-closing an already-closed handle here is harmless.
+    handle?.close();
     rmTempDir(dir);
   });
 
   it('fires onChange after a debounce window following a single write', async () => {
     const calls: number[] = [];
-    const handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 50 });
+    handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 50 });
 
     fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
     // `pnpm test` runs this package's suite concurrently with the rest of the monorepo
@@ -50,12 +57,11 @@ describe('watchActivityLog', () => {
     await sleep(600);
 
     expect(calls).toHaveLength(1);
-    handle.close();
   });
 
   it('debounces a burst of rapid writes into exactly one onChange call', async () => {
     const calls: number[] = [];
-    const handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 100 });
+    handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 100 });
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
@@ -66,12 +72,11 @@ describe('watchActivityLog', () => {
     await sleep(600);
 
     expect(calls).toHaveLength(1);
-    handle.close();
   });
 
   it('fires onChange again for a second burst once the first debounce window has settled', async () => {
     const calls: number[] = [];
-    const handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 50 });
+    handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 50 });
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
@@ -82,12 +87,11 @@ describe('watchActivityLog', () => {
     await sleep(600);
 
     expect(calls).toHaveLength(2);
-    handle.close();
   });
 
   it('does not call onChange again after close()', async () => {
     const calls: number[] = [];
-    const handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 20 });
+    handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 20 });
     handle.close();
 
     fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');

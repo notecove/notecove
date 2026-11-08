@@ -1,9 +1,3 @@
-1792849614:/Users/drew/devel/notecove-4/packages/cli/src/sync/remote-link-session.ts
-1792849697:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
-1792849712:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
-1792849722:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
-1792849739:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
-1792849763:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-d5-local-target-test2.log
 1792849800:/private/tmp/claude-501/-Users-drew-devel-notecove-4/ba951422-5bee-48b0-912d-05bca4d8adbe/scratchpad/nc-d5-local-target-test3.log
 1792849839:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
 1792849848:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/link-local-target.test.ts
@@ -98,3 +92,9 @@
 1792880797:/Users/drew/devel/notecove-4/packages/cli/src/sync/link-status.ts
 1792880821:/Users/drew/devel/notecove-4/packages/cli/src/sync/sync-agent-setup.ts
 1792887528:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve.ts
+1794148899:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/activity-log-watcher.test.ts
+1794148917:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/fs-watch-latency.test.ts
+1794148941:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/activity-log-watcher.test.ts
+1794148986:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/activity-log-watcher.test.ts
+1794149003:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/sync-agent.test.ts
+1794149011:/Users/drew/devel/notecove-4/packages/cli/src/commands/__tests__/sync-agent.test.ts
