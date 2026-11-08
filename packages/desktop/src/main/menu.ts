@@ -7,7 +7,7 @@
 
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import { is } from '@electron-toolkit/utils';
-import { AppStateKey, type Database } from '@notecove/shared';
+import { AppStateKey, MENU_CHANNELS, type Database } from '@notecove/shared';
 import type { IPCHandlers } from './ipc';
 import type { WindowStateManager } from './window-state-manager';
 import type { ProjectWindowManager } from './project-window-manager';
@@ -595,6 +595,13 @@ export function createMenu(deps: MenuDependencies): void {
       ],
     },
     {
+      // GH #72: the window-scoped items below (View History, View Backlinks,
+      // Item Info, View Item JSON, Create Snapshot) are sent via safeBroadcast
+      // to every open window rather than a single focused one, because
+      // BrowserWindow.getFocusedWindow()/.isFocused() are unreliable for
+      // single-note windows. Each renderer must self-filter on
+      // document.hasFocus() via focusGuardedMenuHandler — see
+      // packages/desktop/src/renderer/src/utils/menu-command-guard.ts.
       label: 'Tools',
       submenu: [
         {
@@ -615,24 +622,14 @@ export function createMenu(deps: MenuDependencies): void {
           label: 'View History',
           accelerator: 'CmdOrCtrl+Alt+H',
           click: () => {
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            if (focusedWindow) {
-              focusedWindow.webContents.send('menu:viewHistory');
-            } else if (mainWindow) {
-              mainWindow.webContents.send('menu:viewHistory');
-            }
+            safeBroadcast(MENU_CHANNELS.viewHistory);
           },
         },
         {
           label: 'View Backlinks',
           accelerator: 'CmdOrCtrl+Shift+B',
           click: () => {
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            if (focusedWindow) {
-              focusedWindow.webContents.send('menu:viewBacklinks');
-            } else if (mainWindow) {
-              mainWindow.webContents.send('menu:viewBacklinks');
-            }
+            safeBroadcast(MENU_CHANNELS.viewBacklinks);
           },
         },
         { type: 'separator' as const },
@@ -643,37 +640,20 @@ export function createMenu(deps: MenuDependencies): void {
               label: 'Item Info',
               // No accelerator - conflicts with Import Markdown (Cmd+Shift+I)
               click: () => {
-                // Send to focused window, not mainWindow, so the correct note/task context is used
-                const focusedWindow = BrowserWindow.getFocusedWindow();
-                if (focusedWindow) {
-                  focusedWindow.webContents.send('menu:itemInfo');
-                } else if (mainWindow) {
-                  // Fallback to mainWindow if no focused window
-                  mainWindow.webContents.send('menu:itemInfo');
-                }
+                safeBroadcast(MENU_CHANNELS.itemInfo);
               },
             },
             {
               label: 'View Item JSON',
               click: () => {
-                const focusedWindow = BrowserWindow.getFocusedWindow();
-                if (focusedWindow) {
-                  focusedWindow.webContents.send('menu:viewItemJSON');
-                } else if (mainWindow) {
-                  mainWindow.webContents.send('menu:viewItemJSON');
-                }
+                safeBroadcast(MENU_CHANNELS.viewItemJSON);
               },
             },
             { type: 'separator' as const },
             {
               label: 'Create Snapshot',
               click: () => {
-                const focusedWindow = BrowserWindow.getFocusedWindow();
-                if (focusedWindow) {
-                  focusedWindow.webContents.send('menu:createSnapshot');
-                } else if (mainWindow) {
-                  mainWindow.webContents.send('menu:createSnapshot');
-                }
+                safeBroadcast(MENU_CHANNELS.createSnapshot);
               },
             },
             { type: 'separator' as const },

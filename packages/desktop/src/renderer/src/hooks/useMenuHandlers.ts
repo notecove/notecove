@@ -7,8 +7,18 @@
  */
 
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import { MENU_CHANNELS } from '@notecove/shared';
+import { focusGuardedMenuHandler } from '../utils/menu-command-guard';
 
 interface MenuHandlerDeps {
+  /**
+   * True while this window is a hidden WindowPool-prewarmed window not yet
+   * claimed/configured for a real note or task (GH #72). document.hasFocus()
+   * reports true for such windows (show: false windows never lose OS focus),
+   * so the focus guard alone can't exclude them — this flag must be checked
+   * too for every window-scoped menu command.
+   */
+  isPooledPendingConfigure: boolean;
   selectedNoteId: string | null;
   selectedNoteSdId: string | null | undefined;
   selectedTaskId: string | null;
@@ -42,6 +52,7 @@ interface MenuHandlerDeps {
 
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
   const {
+    isPooledPendingConfigure,
     selectedNoteId,
     selectedNoteSdId,
     selectedTaskId,
@@ -83,6 +94,10 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
   const canGoForwardRef = useRef(canGoForward);
   const goBackRef = useRef(goBack);
   const goForwardRef = useRef(goForward);
+  const isPooledPendingConfigureRef = useRef(isPooledPendingConfigure);
+  useEffect(() => {
+    isPooledPendingConfigureRef.current = isPooledPendingConfigure;
+  }, [isPooledPendingConfigure]);
   useEffect(() => {
     bibtexEntitledRef.current = bibtexEntitled;
   }, [bibtexEntitled]);
@@ -241,6 +256,17 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     return cleanup;
   }, [setSettingsOpen, setSettingsInitialTab]);
 
+  // Wraps a window-scoped Tools-menu handler with both the OS-focus guard and
+  // the pool-window guard (see MenuHandlerDeps.isPooledPendingConfigure).
+  const guardWindowScoped = <Args extends unknown[]>(
+    handler: (...args: Args) => void,
+    label: string
+  ): ((...args: Args) => void) =>
+    focusGuardedMenuHandler<Args>((...args) => {
+      if (isPooledPendingConfigureRef.current) return;
+      handler(...args);
+    }, label);
+
   // Listen for menu commands
   useEffect(() => {
     // New Note — dispatch event instead of DOM querying for the button
@@ -285,61 +311,69 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     });
 
     // Create Snapshot
-    const cleanupCreateSnapshot = window.electronAPI.menu.onCreateSnapshot(() => {
-      const noteId = selectedNoteIdRef.current;
-      if (noteId) {
-        window.electronAPI.note
-          .createSnapshot(noteId)
-          .then((result) => {
-            if (result.success) {
-              console.log(`[Menu] Snapshot created: ${result.filename}`);
-            } else {
-              console.error(`[Menu] Failed to create snapshot: ${result.error}`);
-            }
-          })
-          .catch((error: unknown) => {
-            console.error(
-              '[Menu] Error creating snapshot:',
-              error instanceof Error ? error.message : String(error)
-            );
-          });
-      } else {
-        console.log('[Menu] No note selected for snapshot creation');
-      }
-    });
+    const cleanupCreateSnapshot = window.electronAPI.menu.onCreateSnapshot(
+      guardWindowScoped(() => {
+        const noteId = selectedNoteIdRef.current;
+        if (noteId) {
+          window.electronAPI.note
+            .createSnapshot(noteId)
+            .then((result) => {
+              if (result.success) {
+                console.log(`[Menu] Snapshot created: ${result.filename}`);
+              } else {
+                console.error(`[Menu] Failed to create snapshot: ${result.error}`);
+              }
+            })
+            .catch((error: unknown) => {
+              console.error(
+                '[Menu] Error creating snapshot:',
+                error instanceof Error ? error.message : String(error)
+              );
+            });
+        } else {
+          console.log('[Menu] No note selected for snapshot creation');
+        }
+      }, MENU_CHANNELS.createSnapshot)
+    );
 
     // Item Info - opens a new window instead of a dialog
-    const cleanupItemInfo = window.electronAPI.menu.onItemInfo(() => {
-      const targetId = selectedNoteIdRef.current ?? selectedTaskIdRef.current;
-      if (targetId) {
-        void window.electronAPI.window.openNoteInfo(targetId).then((result) => {
-          if (!result.success) {
-            console.error('[Menu] Failed to open Item Info window:', result.error);
-          }
-        });
-      } else {
-        console.log('[Menu] No note or task selected for Item Info');
-      }
-    });
+    const cleanupItemInfo = window.electronAPI.menu.onItemInfo(
+      guardWindowScoped(() => {
+        const targetId = selectedNoteIdRef.current ?? selectedTaskIdRef.current;
+        if (targetId) {
+          void window.electronAPI.window.openNoteInfo(targetId).then((result) => {
+            if (!result.success) {
+              console.error('[Menu] Failed to open Item Info window:', result.error);
+            }
+          });
+        } else {
+          console.log('[Menu] No note or task selected for Item Info');
+        }
+      }, MENU_CHANNELS.itemInfo)
+    );
 
     // View History (works for both notes and tasks)
-    const cleanupViewHistory = window.electronAPI.menu.onViewHistory(() => {
-      if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
-        setHistoryPanelOpen(true);
-      } else {
-        console.log('[Menu] No note or task selected for View History');
-      }
-    });
+    const cleanupViewHistory = window.electronAPI.menu.onViewHistory(
+      guardWindowScoped(() => {
+        if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
+          setHistoryPanelOpen(true);
+        } else {
+          console.log('[Menu] No note or task selected for View History');
+        }
+      }, MENU_CHANNELS.viewHistory)
+    );
 
     // View Backlinks (works for both notes and tasks)
-    const cleanupViewBacklinks = window.electronAPI.menu.onViewBacklinks(() => {
-      if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
-        setCommentPanelOpen(false);
-        setBacklinksPanelOpen((prev) => !prev);
-      } else {
-        console.log('[Menu] No note or task selected for View Backlinks');
-      }
-    });
+    const cleanupViewBacklinks = window.electronAPI.menu.onViewBacklinks(
+      guardWindowScoped(() => {
+        if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
+          setCommentPanelOpen(false);
+          setBacklinksPanelOpen((prev) => !prev);
+        } else {
+          console.log('[Menu] No note or task selected for View Backlinks');
+        }
+      }, MENU_CHANNELS.viewBacklinks)
+    );
 
     // Export Selected Notes
     const cleanupExportSelected = window.electronAPI.menu.onExportSelectedNotes(() => {
@@ -459,17 +493,23 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setActivityLogOpen(true);
     });
 
-    // Navigate Back / Forward (menu items)
-    const cleanupNavigateBack = window.electronAPI.menu.onNavigateBack(() => {
-      if (canGoBackRef.current) {
-        goBackRef.current();
-      }
-    });
-    const cleanupNavigateForward = window.electronAPI.menu.onNavigateForward(() => {
-      if (canGoForwardRef.current) {
-        goForwardRef.current();
-      }
-    });
+    // Navigate Back / Forward (menu items). Guarded the same as the other
+    // Tools-menu commands (GH #72): with 2+ windows open, an unguarded
+    // safeBroadcast would navigate every window at once.
+    const cleanupNavigateBack = window.electronAPI.menu.onNavigateBack(
+      guardWindowScoped(() => {
+        if (canGoBackRef.current) {
+          goBackRef.current();
+        }
+      }, 'menu:navigate-back')
+    );
+    const cleanupNavigateForward = window.electronAPI.menu.onNavigateForward(
+      guardWindowScoped(() => {
+        if (canGoForwardRef.current) {
+          goForwardRef.current();
+        }
+      }, 'menu:navigate-forward')
+    );
 
     // CLI Integration
     const cleanupCliInstall = window.electronAPI.menu.onCliInstall(() => {

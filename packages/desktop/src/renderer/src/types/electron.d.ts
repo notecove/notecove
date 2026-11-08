@@ -711,9 +711,25 @@ declare global {
         onToggleTagsPanel: (callback: () => void) => () => void;
         onToggleNotesListPanel: (callback: () => void) => () => void;
         onToggleOutline: (callback: () => void) => () => void;
+        /**
+         * Broadcast to every open window (GH #72), not just the focused one —
+         * the handler MUST self-filter with focusGuardedMenuHandler.
+         */
         onCreateSnapshot: (callback: () => void) => () => void;
+        /**
+         * Broadcast to every open window (GH #72), not just the focused one —
+         * the handler MUST self-filter with focusGuardedMenuHandler.
+         */
         onViewHistory: (callback: () => void) => () => void;
+        /**
+         * Broadcast to every open window (GH #72), not just the focused one —
+         * the handler MUST self-filter with focusGuardedMenuHandler.
+         */
         onViewBacklinks: (callback: () => void) => () => void;
+        /**
+         * Broadcast to every open window (GH #72), not just the focused one —
+         * the handler MUST self-filter with focusGuardedMenuHandler.
+         */
         onItemInfo: (callback: () => void) => () => void;
         onExportSelectedNotes: (callback: () => void) => () => void;
         onExportAllNotes: (callback: () => void) => () => void;
@@ -728,13 +744,25 @@ declare global {
         onSemanticIndexStatus: (callback: () => void) => () => void;
         onPrint: (callback: () => void) => () => void;
         onPresent: (callback: () => void) => () => void;
+        /**
+         * Broadcast to every open window (GH #72), not just the focused one —
+         * the handler MUST self-filter with focusGuardedMenuHandler.
+         */
         onViewItemJSON: (callback: () => void) => () => void;
         onCliInstall: (callback: () => void) => () => void;
         onCliUninstall: (callback: () => void) => () => void;
         onCliStatus: (callback: () => void) => () => void;
         onKeyboardShortcuts: (callback: () => void) => () => void;
         onViewActivityLog: (callback: () => void) => () => void;
+        /**
+         * Broadcast to every open window (GH #72), not just the focused one —
+         * the handler MUST self-filter with focusGuardedMenuHandler.
+         */
         onNavigateBack: (callback: () => void) => () => void;
+        /**
+         * Broadcast to every open window (GH #72), not just the focused one —
+         * the handler MUST self-filter with focusGuardedMenuHandler.
+         */
         onNavigateForward: (callback: () => void) => () => void;
         /** Enable or disable a named menu item by its id in the menu template. */
         setEnabled: (id: string, enabled: boolean) => void;

@@ -88,6 +88,8 @@ import { VideoContextMenu, openVideoContextMenu } from './VideoContextMenu';
 import { TableSizePickerDialog } from './TableSizePickerDialog';
 import { EmojiPicker } from './EmojiPicker';
 import { SearchPanel } from './SearchPanel';
+import { focusGuardedMenuHandler } from '../../utils/menu-command-guard';
+import { MENU_CHANNELS } from '@notecove/shared';
 // LinkPopover, LinkInputPopover, TextAndUrlInputPopover, detectUrlFromSelection are used by useEditorLinkPopovers
 // useWindowState and useNoteScrollPosition are used by useEditorStateRestoration
 // sanitizeClipboardHtml is used by editorProps.handlePaste and useEditorContextMenu
@@ -1437,41 +1439,43 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   useEffect(() => {
     if (!editor || !noteId) return;
 
-    const cleanup = window.electronAPI.menu.onViewItemJSON(() => {
-      // Get the full item data from the database (not just editor content)
-      void (async () => {
-        try {
-          // First try to get as a note
-          let itemData = await window.electronAPI.note.getInfo(noteId);
-          let itemType = 'Note';
+    const cleanup = window.electronAPI.menu.onViewItemJSON(
+      focusGuardedMenuHandler(() => {
+        // Get the full item data from the database (not just editor content)
+        void (async () => {
+          try {
+            // First try to get as a note
+            let itemData = await window.electronAPI.note.getInfo(noteId);
+            let itemType = 'Note';
 
-          // If not found as a note, try as a task
-          if (!itemData) {
-            itemData = await window.electronAPI.task.get(noteId);
-            itemType = 'Task';
+            // If not found as a note, try as a task
+            if (!itemData) {
+              itemData = await window.electronAPI.task.get(noteId);
+              itemType = 'Task';
+            }
+
+            if (itemData && !editor.isDestroyed) {
+              // Include the editor content JSON as well
+              const editorJSON = editor.getJSON();
+              const fullItemData = {
+                ...itemData,
+                editorContent: editorJSON,
+              };
+
+              const itemTitle = itemData.title || noteId;
+              void window.electronAPI.window.openJSONViewer(
+                fullItemData,
+                `${itemType}: ${itemTitle}`
+              );
+            } else {
+              console.error('[ViewItemJSON] Item not found:', noteId);
+            }
+          } catch (error) {
+            console.error('[ViewItemJSON] Error loading item data:', error);
           }
-
-          if (itemData && !editor.isDestroyed) {
-            // Include the editor content JSON as well
-            const editorJSON = editor.getJSON();
-            const fullItemData = {
-              ...itemData,
-              editorContent: editorJSON,
-            };
-
-            const itemTitle = itemData.title || noteId;
-            void window.electronAPI.window.openJSONViewer(
-              fullItemData,
-              `${itemType}: ${itemTitle}`
-            );
-          } else {
-            console.error('[ViewItemJSON] Item not found:', noteId);
-          }
-        } catch (error) {
-          console.error('[ViewItemJSON] Error loading item data:', error);
-        }
-      })();
-    });
+        })();
+      }, MENU_CHANNELS.viewItemJSON)
+    );
 
     return cleanup;
   }, [editor, noteId]);

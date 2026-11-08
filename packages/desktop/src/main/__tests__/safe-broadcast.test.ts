@@ -36,6 +36,21 @@ describe('safeBroadcast', () => {
     expect(dead.webContents.send).not.toHaveBeenCalled();
   });
 
+  it('still delivers to the remaining windows when one window throws', () => {
+    delete process.env['ELECTRON_RUN_AS_NODE'];
+    const throwing = win();
+    throwing.webContents.send = jest.fn(() => {
+      throw new Error('boom');
+    });
+    const healthy = win();
+    mockGetAllWindows.mockReturnValue([throwing, healthy]);
+
+    expect(() => safeBroadcast('channel', 'payload')).not.toThrow();
+
+    expect(throwing.webContents.send).toHaveBeenCalledWith('channel', 'payload');
+    expect(healthy.webContents.send).toHaveBeenCalledWith('channel', 'payload');
+  });
+
   it('no-ops under the headless daemon instead of touching BrowserWindow', () => {
     process.env['ELECTRON_RUN_AS_NODE'] = '1';
     mockGetAllWindows.mockImplementation(() => {

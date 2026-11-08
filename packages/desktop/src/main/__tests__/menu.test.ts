@@ -40,7 +40,19 @@ jest.mock('electron', () => {
 
 // Mock modules that menu.ts imports
 jest.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }));
-jest.mock('@notecove/shared', () => ({ AppStateKey: { ThemePreset: 'themePreset' } }));
+jest.mock('@notecove/shared', () => ({
+  AppStateKey: { ThemePreset: 'themePreset' },
+  // Intentionally duplicated as literals (not imported from the real
+  // MENU_CHANNELS) in the it.each table below, so a renamed/retyped channel
+  // constant that isn't also updated at the call site still fails this test.
+  MENU_CHANNELS: {
+    viewHistory: 'menu:viewHistory',
+    viewBacklinks: 'menu:viewBacklinks',
+    itemInfo: 'menu:itemInfo',
+    viewItemJSON: 'menu:viewItemJSON',
+    createSnapshot: 'menu:createSnapshot',
+  },
+}));
 jest.mock('../profile-picker', () => ({ showProfilePicker: jest.fn() }));
 jest.mock('../profile-launcher', () => ({
   launchProfileAlongside: jest.fn(),
@@ -53,11 +65,12 @@ jest.mock('../tabs/tab-switcher', () => ({ switchToTabPosition: jest.fn() }));
 // NODE_ENV=test (set by Jest) is itself a headless signal; the Window menu tests need real raises.
 jest.mock('../headless', () => ({ isHeadlessTestRun: () => false }));
 
-import { Menu } from 'electron';
+import { BrowserWindow, Menu } from 'electron';
 import { createMenu } from '../menu';
 import type { MenuDependencies } from '../menu';
 import { switchToTabPosition } from '../tabs/tab-switcher';
 import { registerWindow, noteWindowFocused } from '../window-list';
+import { safeBroadcast } from '../safe-broadcast';
 
 const mockSwitchToTabPosition = switchToTabPosition as jest.Mock;
 
@@ -417,4 +430,38 @@ describe('Window menu — window list and switcher (GH #41)', () => {
     createMenu(makeBaseDeps());
     expect(findMenuItemByRole(windowSubmenu(), 'window')).toBeUndefined();
   });
+});
+
+describe('Tools menu — single-note window targeting (GH #72)', () => {
+  const mockSafeBroadcast = safeBroadcast as jest.Mock;
+
+  beforeEach(() => {
+    capturedTemplate = [];
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+  });
+
+  it.each([
+    ['View History', 'menu:viewHistory'],
+    ['View Backlinks', 'menu:viewBacklinks'],
+    ['Item Info', 'menu:itemInfo'],
+    ['View Item JSON', 'menu:viewItemJSON'],
+    ['Create Snapshot', 'menu:createSnapshot'],
+  ])(
+    '"%s" broadcasts %s to all windows instead of targeting getFocusedWindow()',
+    (label, channel) => {
+      createMenu(makeBaseDeps());
+      const item = findMenuItem(capturedTemplate, label);
+      const callsBeforeClick = (BrowserWindow.getFocusedWindow as jest.Mock).mock.calls.length;
+      (item!.click as () => void)();
+
+      expect(mockSafeBroadcast).toHaveBeenCalledWith(channel);
+      expect(BrowserWindow.getFocusedWindow as jest.Mock).toHaveBeenCalledTimes(callsBeforeClick);
+    }
+  );
 });

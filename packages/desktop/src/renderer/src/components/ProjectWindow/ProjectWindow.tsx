@@ -7,8 +7,9 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box } from '@mui/material';
-import type { KanbanColumnFilter } from '@notecove/shared';
+import { MENU_CHANNELS, type KanbanColumnFilter } from '@notecove/shared';
 import { openTaskCard } from '../../utils/open-card';
+import { focusGuardedMenuHandler } from '../../utils/menu-command-guard';
 import { ProjectKanbanView } from '../ProjectKanbanView';
 import { TaskListView } from '../TaskListView';
 import { TaskDetailPanel } from '../TaskDetailPanel';
@@ -283,11 +284,13 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId, initial
 
   // Listen for menu "View Backlinks" command
   useEffect(() => {
-    const cleanup = window.electronAPI.menu.onViewBacklinks(() => {
-      if (selectedTaskId) {
-        setBacklinksOpen((prev) => !prev);
-      }
-    });
+    const cleanup = window.electronAPI.menu.onViewBacklinks(
+      focusGuardedMenuHandler(() => {
+        if (selectedTaskId) {
+          setBacklinksOpen((prev) => !prev);
+        }
+      }, MENU_CHANNELS.viewBacklinks)
+    );
 
     return cleanup;
   }, [selectedTaskId]);
@@ -299,11 +302,13 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId, initial
 
   // Listen for menu "View History" command
   useEffect(() => {
-    const cleanup = window.electronAPI.menu.onViewHistory(() => {
-      if (selectedTaskId) {
-        setHistoryPanelOpen(true);
-      }
-    });
+    const cleanup = window.electronAPI.menu.onViewHistory(
+      focusGuardedMenuHandler(() => {
+        if (selectedTaskId) {
+          setHistoryPanelOpen(true);
+        }
+      }, MENU_CHANNELS.viewHistory)
+    );
 
     return cleanup;
   }, [selectedTaskId]);

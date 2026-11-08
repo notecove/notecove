@@ -11,6 +11,26 @@ try {
   // @testing-library/dom not resolvable for this project; nothing to configure
 }
 
+// jsdom's document.hasFocus() defaults to false. Several menu-command handlers
+// (GH #72) now check it to ignore a safeBroadcast reaching every open window,
+// so without this override every existing test for those handlers would need
+// to mock focus itself just to keep its prior "this window is the active one"
+// assumption. Tests covering the focus guard itself override this per-test.
+// This setup file also runs under the main-process (node) test project, which
+// has no `document` global, so the override only applies when one exists.
+//
+// Registered in a beforeEach (not applied once at load time): a test file
+// elsewhere in the suite may call jest.restoreAllMocks() in its own
+// afterEach/beforeEach, which would silently drop a one-time spy here and
+// flip document.hasFocus() back to jsdom's default of false for every test
+// file that runs after it. Re-applying per-test makes this override immune
+// to another file's restoreAllMocks().
+if (typeof document !== 'undefined') {
+  beforeEach(() => {
+    jest.spyOn(document, 'hasFocus').mockReturnValue(true);
+  });
+}
+
 // Polyfill ResizeObserver for jsdom environment (not natively available)
 global.ResizeObserver = class ResizeObserver {
   observe() {}

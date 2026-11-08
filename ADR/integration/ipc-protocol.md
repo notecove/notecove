@@ -362,6 +362,12 @@ The main process maintains a reference count for each loaded note. Multiple rend
 
 All events are broadcast to all renderer windows. It's the renderer's responsibility to filter events by note/folder ID if needed.
 
+#### Focus-based filtering (GH #72)
+
+A second filtering axis exists for window-scoped Tools-menu commands (`MENU_CHANNELS` in `@notecove/shared`: View History, View Backlinks, Item Info, View Item JSON, Create Snapshot) plus Navigate Back/Forward. These act on "whatever note/task is showing in the currently active window" rather than a specific note/folder ID, so ID-based filtering doesn't apply — instead, `safeBroadcast` sends to every window and each renderer must ignore the event unless its own window currently has OS focus.
+
+This is deliberately decided in the renderer via `document.hasFocus()`, not in the main process via `BrowserWindow.getFocusedWindow()`/`.isFocused()`: those main-process APIs are unreliable for single-note windows and were the root cause of the original bug (Cmd+Shift+B not opening the Backlinks pane). Renderers must wrap these handlers with `focusGuardedMenuHandler()` (`packages/desktop/src/renderer/src/utils/menu-command-guard.ts`) rather than checking `document.hasFocus()` inline. A hidden, not-yet-configured `WindowPool` window also reports `document.hasFocus() === true` (a `show: false` window never loses OS focus), so pooled windows must additionally be excluded by their own pending-configure flag — the focus check alone is not sufficient for them.
+
 ## Type Safety
 
 The IPC contract is defined in `packages/desktop/src/main/ipc/contract.ts` and provides compile-time type safety for channel signatures.

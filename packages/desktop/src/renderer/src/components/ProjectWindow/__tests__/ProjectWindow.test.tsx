@@ -163,6 +163,7 @@ describe('ProjectWindow', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(document, 'hasFocus').mockReturnValue(true);
     capturedTaskDetailPanelProps = {};
     capturedViewBacklinksCallback = null;
     capturedViewHistoryCallback = null;
@@ -433,6 +434,32 @@ describe('ProjectWindow', () => {
         expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
       });
     });
+
+    it('does not open backlinks panel when the window is not focused (GH #72 — safeBroadcast reaches every window)', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      jest.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+      await act(async () => {
+        capturedViewBacklinksCallback?.();
+      });
+
+      expect(capturedTaskDetailPanelProps['showBacklinksPanel']).toBe(false);
+    });
   });
 
   describe('History Panel', () => {
@@ -511,6 +538,32 @@ describe('ProjectWindow', () => {
       await waitFor(() => {
         expect(screen.queryByTestId('task-detail-panel')).not.toBeInTheDocument();
       });
+    });
+
+    it('does not open history panel when the window is not focused (GH #72 — safeBroadcast reaches every window)', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      jest.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+      await act(async () => {
+        capturedViewHistoryCallback?.();
+      });
+
+      expect(capturedTaskDetailPanelProps['showHistoryPanel']).toBe(false);
     });
   });
 

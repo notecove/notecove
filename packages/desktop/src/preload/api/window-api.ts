@@ -3,6 +3,7 @@
  */
 
 import { ipcRenderer } from 'electron';
+import { MENU_CHANNELS } from '@notecove/shared';
 import { createWindowConfigureBuffer } from '../window-configure-buffer';
 
 /** Panel layout state for per-window panel configuration */
@@ -405,36 +406,36 @@ export const menuApi = {
     const listener = (): void => {
       callback();
     };
-    ipcRenderer.on('menu:createSnapshot', listener);
+    ipcRenderer.on(MENU_CHANNELS.createSnapshot, listener);
     return () => {
-      ipcRenderer.removeListener('menu:createSnapshot', listener);
+      ipcRenderer.removeListener(MENU_CHANNELS.createSnapshot, listener);
     };
   },
   onViewHistory: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
     };
-    ipcRenderer.on('menu:viewHistory', listener);
+    ipcRenderer.on(MENU_CHANNELS.viewHistory, listener);
     return () => {
-      ipcRenderer.removeListener('menu:viewHistory', listener);
+      ipcRenderer.removeListener(MENU_CHANNELS.viewHistory, listener);
     };
   },
   onViewBacklinks: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
     };
-    ipcRenderer.on('menu:viewBacklinks', listener);
+    ipcRenderer.on(MENU_CHANNELS.viewBacklinks, listener);
     return () => {
-      ipcRenderer.removeListener('menu:viewBacklinks', listener);
+      ipcRenderer.removeListener(MENU_CHANNELS.viewBacklinks, listener);
     };
   },
   onItemInfo: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
     };
-    ipcRenderer.on('menu:itemInfo', listener);
+    ipcRenderer.on(MENU_CHANNELS.itemInfo, listener);
     return () => {
-      ipcRenderer.removeListener('menu:itemInfo', listener);
+      ipcRenderer.removeListener(MENU_CHANNELS.itemInfo, listener);
     };
   },
   onExportSelectedNotes: (callback: () => void): (() => void) => {
@@ -558,9 +559,9 @@ export const menuApi = {
     const listener = (): void => {
       callback();
     };
-    ipcRenderer.on('menu:viewItemJSON', listener);
+    ipcRenderer.on(MENU_CHANNELS.viewItemJSON, listener);
     return () => {
-      ipcRenderer.removeListener('menu:viewItemJSON', listener);
+      ipcRenderer.removeListener(MENU_CHANNELS.viewItemJSON, listener);
     };
   },
   onCliInstall: (callback: () => void): (() => void) => {
