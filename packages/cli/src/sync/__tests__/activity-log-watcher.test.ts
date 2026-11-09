@@ -28,6 +28,36 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Polls instead of a fixed sleep: under heavy parallel-test CPU contention, the real
+// FSEvents dispatch behind fs.watch can lag well past the debounce window by an amount
+// that varies run to run, so no fixed margin is reliably enough (200ms, then 600ms, then
+// a bare 10s poll all still flaked under full-CI load — see activity-log-watcher.ts's own
+// doc comment: fs.watch is a best-effort primitive that can silently drop an event, not
+// merely deliver it late, which is exactly why production treats it as one input backed by
+// a poll backstop rather than the sole signal). `retrigger`, when given, re-pokes the
+// filesystem every `retriggerEveryMs` while still waiting — harmless for what these tests
+// assert, since any extra write that lands before the debounced callback fires just resets
+// the same debounce window rather than producing an extra call.
+async function waitFor(
+  predicate: () => boolean,
+  options?: { timeoutMs?: number; retrigger?: () => void; retriggerEveryMs?: number }
+): Promise<void> {
+  const timeoutMs = options?.timeoutMs ?? 10000;
+  const retriggerEveryMs = options?.retriggerEveryMs ?? 2000;
+  const deadline = Date.now() + timeoutMs;
+  let nextRetrigger = Date.now() + retriggerEveryMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) {
+      throw new Error(`waitFor: condition not met within ${timeoutMs}ms`);
+    }
+    if (options?.retrigger && Date.now() >= nextRetrigger) {
+      options.retrigger();
+      nextRetrigger = Date.now() + retriggerEveryMs;
+    }
+    await sleep(10);
+  }
+}
+
 describe('watchActivityLog', () => {
   let dir: string;
   let handle: ActivityLogWatcherHandle | null;
@@ -50,14 +80,16 @@ describe('watchActivityLog', () => {
     const calls: number[] = [];
     handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 50 });
 
-    fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
-    // `pnpm test` runs this package's suite concurrently with the rest of the monorepo
-    // (no turbo concurrency cap), so the real FSEvents dispatch behind fs.watch can lag well
-    // past the 50ms debounce under full-CI load; 200ms margin wasn't enough and flaked.
-    await sleep(600);
+    const file = path.join(dir, 'activity-000001.log');
+    fsSync.writeFileSync(file, 'line one\n');
+    await waitFor(() => calls.length > 0, {
+      retrigger: () => fsSync.appendFileSync(file, 'retrigger\n'),
+    });
+    // Give any (incorrect) extra firing a further chance to land before asserting.
+    await sleep(200);
 
     expect(calls).toHaveLength(1);
-  });
+  }, 15000);
 
   it('debounces a burst of rapid writes into exactly one onChange call', async () => {
     const calls: number[] = [];
@@ -69,10 +101,14 @@ describe('watchActivityLog', () => {
     fsSync.appendFileSync(file, 'line two\n');
     await sleep(20);
     fsSync.appendFileSync(file, 'line three\n');
-    await sleep(600);
+    await waitFor(() => calls.length > 0, {
+      retrigger: () => fsSync.appendFileSync(file, 'retrigger\n'),
+    });
+    // Give any (incorrect) extra debounced firing a further chance to land before asserting.
+    await sleep(200);
 
     expect(calls).toHaveLength(1);
-  });
+  }, 15000);
 
   it('fires onChange again for a second burst once the first debounce window has settled', async () => {
     const calls: number[] = [];
@@ -80,14 +116,16 @@ describe('watchActivityLog', () => {
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
-    // See the 600ms margin note on the first test above — same FSEvents-under-load lag applies
-    // to each burst here, so 400ms was occasionally too tight under full-CI concurrent load.
-    await sleep(600);
+    await waitFor(() => calls.length === 1, {
+      retrigger: () => fsSync.appendFileSync(file, 'retrigger\n'),
+    });
     fsSync.appendFileSync(file, 'line two\n');
-    await sleep(600);
+    await waitFor(() => calls.length === 2, {
+      retrigger: () => fsSync.appendFileSync(file, 'retrigger\n'),
+    });
 
     expect(calls).toHaveLength(2);
-  });
+  }, 15000);
 
   it('does not call onChange again after close()', async () => {
     const calls: number[] = [];

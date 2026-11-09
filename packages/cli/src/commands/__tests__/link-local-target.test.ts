@@ -54,7 +54,10 @@ function fileFullyArrived(srcPath: string, destPath: string): boolean {
   return fsSync.statSync(destPath).size === fsSync.statSync(srcPath).size;
 }
 
-async function flushUntil(condition: () => boolean, maxIterations = 200): Promise<void> {
+// 200 was occasionally too tight for a full sync-batch/ack round trip's real-fs-I/O chain
+// under full-CI parallel-test CPU contention (the condition never arrived, so the test's
+// own assertion failed with a deterministic false rather than a timeout).
+async function flushUntil(condition: () => boolean, maxIterations = 500): Promise<void> {
   // Check AFTER advancing, not before: `connect()` resolving synchronously can make
   // `condition` true before the handshake frame's real-fs-I/O delivery chain has even
   // started, so checking first would skip flushing it entirely.
@@ -222,7 +225,7 @@ describe('D5: notecove link --local orchestration', () => {
       dbB.close();
       jest.useRealTimers();
     }
-  });
+  }, 15000);
 
   it('reconnects and still converges after the --local target path is briefly removed and recreated', async () => {
     fsSync.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
@@ -297,7 +300,7 @@ describe('D5: notecove link --local orchestration', () => {
       dbB.close();
       jest.useRealTimers();
     }
-  });
+  }, 15000);
 
   it('does not resurrect the removed --local target directory via a retried sync-batch write (regression)', async () => {
     fsSync.mkdirSync(path.join(rootA, 'activity'), { recursive: true });

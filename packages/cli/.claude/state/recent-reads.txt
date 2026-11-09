@@ -92,6 +92,16 @@
 1792880797:/Users/drew/devel/notecove-4/packages/cli/src/sync/link-status.ts
 1792880821:/Users/drew/devel/notecove-4/packages/cli/src/sync/sync-agent-setup.ts
 1792887528:/Users/drew/devel/notecove-4/packages/cli/src/commands/serve.ts
+1794104033:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/link-local-target.test.ts
+1794104046:/Users/drew/devel/notecove-5/packages/cli/src/sync/__tests__/activity-log-watcher.test.ts
+1794104074:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/sync-agent.test.ts
+1794104083:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/sync-agent.test.ts
+1794104099:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/sync-agent.test.ts
+1794104118:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/sync-agent.test.ts
+1794104251:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/link-local-target.test.ts
+1794104285:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/link-local-target.test.ts
+1794104290:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/link-local-target.test.ts
+1794104296:/Users/drew/devel/notecove-5/packages/cli/src/commands/__tests__/link-local-target.test.ts
 1794148899:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/activity-log-watcher.test.ts
 1794148917:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/fs-watch-latency.test.ts
 1794148941:/Users/drew/devel/notecove-4/packages/cli/src/sync/__tests__/activity-log-watcher.test.ts

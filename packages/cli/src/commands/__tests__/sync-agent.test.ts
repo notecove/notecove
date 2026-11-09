@@ -4,7 +4,6 @@ import * as path from 'node:path';
 import { Readable, PassThrough } from 'node:stream';
 import { encodeFrame, tryDecodeFrame, type Frame } from '@notecove/shared';
 import { pumpFrames, attachProactivePush } from '../sync-agent';
-import type { ActivityLogWatcherHandle } from '../../sync/activity-log-watcher';
 
 function collectFrames(output: PassThrough): Frame[] {
   const frames: Frame[] = [];
@@ -102,9 +101,6 @@ describe('pumpFrames', () => {
 // any inbound frame arriving first. Neither it nor its dependency, `watchActivityLog`
 // (see `../../sync/activity-log-watcher.ts`), exists yet — E2 implements both.
 describe('attachProactivePush', () => {
-  let dir: string;
-  let handle: ActivityLogWatcherHandle | null;
-
   function mkTempDir(label: string): string {
     return fsSync.mkdtempSync(path.join(os.tmpdir(), `nc-sync-agent-proactive-push-${label}-`));
   }
@@ -116,19 +112,6 @@ describe('attachProactivePush', () => {
   function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
-
-  beforeEach(() => {
-    handle = null;
-  });
-
-  afterEach(() => {
-    // Close unconditionally, not just after a trailing `expect`: if an assertion above
-    // throws, a close() call that came after it would never run, leaking the fs.watch()
-    // (opened with `persistent: true` inside watchActivityLog) and hanging the Jest worker
-    // on exit. close() is idempotent, so re-closing an already-closed handle is harmless.
-    handle?.close();
-    if (dir) rmTempDir(dir);
-  });
 
   // Polls instead of a fixed sleep: under heavy parallel-test CPU contention, a fixed
   // wait can elapse before the real fs.watch event + debounce + handleFrame microtask
@@ -143,6 +126,23 @@ describe('attachProactivePush', () => {
     }
   }
 
+  // Tracked here (rather than a local `const` in each test) so afterEach can always close
+  // it, even when an assertion or waitFor throws mid-test — otherwise a failed test under
+  // CPU-contention flakiness leaks its fs.watch handle/debounce timer, which keeps Jest's
+  // worker alive after the run completes ("Jest did not exit one second after the test run
+  // has completed").
+  let dir: string | undefined;
+  let handle: ReturnType<typeof attachProactivePush> | undefined;
+
+  afterEach(() => {
+    handle?.close();
+    if (dir) rmTempDir(dir);
+    dir = undefined;
+    handle = undefined;
+  });
+
+  // waitFor's own budget is 8000ms; Jest's 5000ms default test timeout was killing the
+  // test before waitFor ever got the chance to use that budget under full-CI contention.
   it('pushes the bridge-produced frames to output when the watched directory changes, with no inbound frame', async () => {
     dir = mkTempDir('push');
     const output = new PassThrough();
@@ -164,7 +164,7 @@ describe('attachProactivePush', () => {
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
     expect(received).toEqual([pong]);
-  });
+  }, 15000);
 
   it('debounces a burst of rapid local writes into a single proactive sync-request', async () => {
     dir = mkTempDir('debounce');
@@ -189,7 +189,7 @@ describe('attachProactivePush', () => {
     await sleep(150);
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
-  });
+  }, 15000);
 
   it('does not push anything once closed', async () => {
     dir = mkTempDir('closed');
