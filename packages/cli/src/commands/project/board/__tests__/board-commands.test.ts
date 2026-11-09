@@ -121,7 +121,11 @@ describe('project board commands', () => {
     });
 
     it('creates a custom board from --columns-file', async () => {
-      const file = path.join(os.tmpdir(), `cols-${Date.now()}.json`);
+      // A unique dir (not a `Date.now()`-named file in the shared OS tmpdir) avoids a
+      // cross-process collision: two CI runs for different worktrees can share the same
+      // millisecond timestamp, so one process's cleanup rm() can race the other's read.
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-board-cols-'));
+      const file = path.join(dir, 'cols.json');
       await fs.writeFile(file, JSON.stringify([{ name: 'A', filter: { priorities: [1] } }]));
       await run('create', 'TEST', '--name', 'C', '--type', 'custom', '--columns-file', file);
       expect(client.changeProject).toHaveBeenCalledWith('TEST', {
@@ -132,7 +136,7 @@ describe('project board commands', () => {
           columns: [{ name: 'A', filter: { priorities: [1] } }],
         },
       });
-      await fs.rm(file);
+      await fs.rm(dir, { recursive: true, force: true });
     });
 
     it('requires --name and validates --type', async () => {
@@ -289,7 +293,11 @@ describe('project board commands', () => {
     });
 
     it('replaces columns and type from --columns-file with --type', async () => {
-      const file = path.join(os.tmpdir(), `cols2-${Date.now()}.json`);
+      // A unique dir (not a `Date.now()`-named file in the shared OS tmpdir) avoids a
+      // cross-process collision: two CI runs for different worktrees can share the same
+      // millisecond timestamp, so one process's cleanup rm() can race the other's read.
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-board-cols2-'));
+      const file = path.join(dir, 'cols.json');
       await fs.writeFile(file, JSON.stringify([{ name: 'Only' }]));
       await run('change', 'TEST', 'b1', '--type', 'custom', '--columns-file', file);
       expect(client.changeProject.mock.calls[0][1]).toEqual({
@@ -297,7 +305,7 @@ describe('project board commands', () => {
         boardId: 'b1',
         updates: { boardType: 'custom', columns: [{ name: 'Only' }] },
       });
-      await fs.rm(file);
+      await fs.rm(dir, { recursive: true, force: true });
     });
 
     it.each([
