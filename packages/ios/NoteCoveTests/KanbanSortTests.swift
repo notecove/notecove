@@ -12,6 +12,7 @@ final class KanbanSortTests: XCTestCase {
         let createdAt: Int64
         let modifiedAt: Int64
         let typeIds: [String]
+        let stateId: String?
         let hashtags: [String]
     }
 
@@ -19,6 +20,7 @@ final class KanbanSortTests: XCTestCase {
         let name: String
         let sort: FixtureSort
         let typeOrder: [String]
+        let stateOrder: [String]?
         let tasks: [FixtureTask]
         let expected: [String]
     }
@@ -69,11 +71,13 @@ final class KanbanSortTests: XCTestCase {
                         createdAt: $0.createdAt,
                         modifiedAt: $0.modifiedAt,
                         typeIds: $0.typeIds,
+                        stateId: $0.stateId,
                         hashtags: $0.hashtags
                     )
                 },
                 sort: sort,
-                typeOrder: testCase.typeOrder
+                typeOrder: testCase.typeOrder,
+                stateOrder: testCase.stateOrder ?? []
             )
             XCTAssertEqual(sorted.map(\.id), testCase.expected, testCase.name)
         }
@@ -152,6 +156,7 @@ final class KanbanSortTests: XCTestCase {
         XCTAssertEqual(KanbanSortKey.priority.directionLabels, ["Highest first", "Lowest first"])
         XCTAssertEqual(KanbanSortKey.created.directionLabels, ["Oldest first", "Newest first"])
         XCTAssertEqual(KanbanSortKey.tag.directionLabels, ["Smallest first", "Largest first"])
+        XCTAssertEqual(KanbanSortKey.state.directionLabels, ["State list order", "Reverse state list order"])
     }
 
     // MARK: - Tag lookup (iOS reads tags from note_tags)

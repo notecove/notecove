@@ -25,7 +25,7 @@ interface ColumnSortEditorProps {
   onChange: (sort: string | undefined) => void;
 }
 
-const KEYS: ColumnSortKey[] = ['priority', 'created', 'modified', 'type', 'tag'];
+const KEYS: ColumnSortKey[] = ['priority', 'created', 'modified', 'type', 'state', 'tag'];
 const DIRECTIONS: ColumnSortDirection[] = ['asc', 'desc'];
 const TAG_MODE_LABELS: Record<TagSortMode, string> = {
   numeric: 'Numeric',

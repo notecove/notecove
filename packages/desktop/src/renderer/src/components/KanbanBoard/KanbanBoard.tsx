@@ -295,10 +295,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         createdAt: t?.created ?? 0,
         modifiedAt: t?.modified ?? kt.modified,
         typeIds: t?.typeIds ?? (t?.typeId ? [t.typeId] : []),
+        stateId: t?.stateId ?? kt.stateId,
         hashtags: (tagsMap[kt.taskId] ?? []).map((tag) => tag.name),
       };
     };
     const columnSorts = new Map(board.columns.map((c) => [c.id, parseColumnSort(c.sort)]));
+    const stateOrder = [...states].sort((a, b) => a.order - b.order).map((s) => s.id);
 
     // Sort tasks in each column: pinned first, then explicit position, then modified date
     for (const columnId in result) {
@@ -306,7 +308,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       const columnTasks = result[columnId];
       if (columnSort && columnTasks) {
         const orderBySort = (items: KanbanTask[]) =>
-          sortTasksByColumnSort(items, toSortable, columnSort, typeOrder);
+          sortTasksByColumnSort(items, toSortable, columnSort, typeOrder, stateOrder);
         result[columnId] = [
           ...orderBySort(columnTasks.filter((t) => t.pinned)),
           ...orderBySort(columnTasks.filter((t) => !t.pinned)),

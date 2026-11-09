@@ -135,6 +135,40 @@ async function openBoardSettings(projectWindow: Page): Promise<void> {
   await expect(dialog).toBeVisible({ timeout: 5000 });
 }
 
+async function addCustomBoard(
+  page: Page,
+  projectId: string,
+  board: {
+    id: string;
+    name: string;
+    columns: Array<{ id: string; name: string; order: number; sort?: string }>;
+  }
+): Promise<void> {
+  await page.evaluate(
+    async ({ projectId, board }) => {
+      const api = (
+        window as unknown as {
+          electronAPI: {
+            project: {
+              addBoard: (
+                projectId: string,
+                board: {
+                  id: string;
+                  name: string;
+                  boardType: string;
+                  columns: Array<{ id: string; name: string; order: number; sort?: string }>;
+                }
+              ) => Promise<void>;
+            };
+          };
+        }
+      ).electronAPI;
+      await api.project.addBoard(projectId, { ...board, boardType: 'custom' });
+    },
+    { projectId, board }
+  );
+}
+
 async function setPriority(page: Page, taskId: string, priority: number): Promise<void> {
   await page.evaluate(
     async ({ taskId, priority }) => {
@@ -243,5 +277,54 @@ test.describe('Board column sort', () => {
     await dialog.locator('button:has-text("Save")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
     await expect(column.getByTestId('column-sort-summary')).toHaveCount(0, { timeout: 10000 });
+  });
+
+  test('sorting a custom column by state orders cards by the project state list', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'State Sort', 'STSRT');
+    const states = await getProjectStates(page, projectId);
+    const todo = states.find((s) => s.name === 'To Do');
+    const doing = states.find((s) => s.name === 'Doing');
+    const done = states.find((s) => s.name === 'Done');
+    expect(todo && doing && done).toBeTruthy();
+
+    // Created oldest-first, so the unsorted order is Done, Todo, Doing
+    await createTask(page, projectId, 'Statecard Done', { stateId: done?.id });
+    await createTask(page, projectId, 'Statecard Todo', { stateId: todo?.id });
+    await createTask(page, projectId, 'Statecard Doing', { stateId: doing?.id });
+
+    await addCustomBoard(page, projectId, {
+      id: 'state-sort-board',
+      name: 'State Sort Board',
+      columns: [
+        {
+          id: 'col-all',
+          name: 'All',
+          order: 0,
+          sort: JSON.stringify({ criteria: [{ key: 'state', direction: 'asc' }] }),
+        },
+      ],
+    });
+
+    const projectWindow = await selectProject(page, electronApp, 'State Sort');
+    const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
+    await boardChip.click();
+    const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
+    await menu.locator('text=State Sort Board').click();
+
+    const column = projectWindow.locator('[data-testid="kanban-column-col-all"]');
+    await expect(column.getByTestId('column-sort-summary')).toContainText(/sorted by state/i, {
+      timeout: 10000,
+    });
+    await expect(column.getByText(/^Statecard /)).toHaveText([
+      'Statecard Todo',
+      'Statecard Doing',
+      'Statecard Done',
+    ]);
   });
 });

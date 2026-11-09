@@ -96,4 +96,18 @@ final class KanbanColumnSortUITests: AccessibilityFixtureTestCase {
         XCTAssertTrue(summary.waitForExistence(timeout: 30), "Sort summary not shown")
         XCTAssertTrue(summary.label.contains("Priority") && summary.label.contains("then") && summary.label.contains("Created"), "Unexpected summary: \(summary.label)")
     }
+
+    /// GH #74: state is a sortable key alongside priority/created/modified/type/tag.
+    func testStateSortOptionIsSelectableAndShowsInSummary() throws {
+        openColumnEditor()
+
+        pick(app.buttons["column-sort-key-0"].firstMatch, option: "State")
+        XCTAssertTrue(app.buttons["column-sort-direction-0"].firstMatch.waitForExistence(timeout: 10))
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Save board"].tap()
+        let summary = headerWithSummary()
+        XCTAssertTrue(summary.waitForExistence(timeout: 30), "Sort summary not shown")
+        XCTAssertTrue(summary.label.contains("Sorted by State"), "Unexpected summary: \(summary.label)")
+    }
 }

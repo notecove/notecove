@@ -67,6 +67,22 @@ describe('StateColumnConfig sort', () => {
     choose('Sort by', 'No sort');
     expect('sort' in (onChange.mock.calls[0][0] as Array<object>)[0]!).toBe(false);
   });
+
+  it('lets a state column be sorted by state, and persists it', () => {
+    const onChange = jest.fn();
+    render(<StateColumnConfig columns={columns} states={states} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sort cards in Todo' }));
+    choose('Sort by', 'State');
+    expect(onChange).toHaveBeenCalledWith([
+      {
+        id: 's1',
+        name: 'Todo',
+        stateId: 's1',
+        order: 0,
+        sort: JSON.stringify({ criteria: [{ key: 'state', direction: 'asc' }] }),
+      },
+    ]);
+  });
 });
 
 describe('BoardSettingsDialog sort', () => {

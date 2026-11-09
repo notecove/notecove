@@ -16,6 +16,7 @@ interface SortCase {
   name: string;
   sort: ColumnSort;
   typeOrder: string[];
+  stateOrder?: string[];
   tasks: (SortableTask & { id: string })[];
   expected: string[];
 }
@@ -28,8 +29,8 @@ const cases = (
 ).cases;
 
 describe('sortTasksByColumnSort', () => {
-  it.each(cases)('$name', ({ sort, typeOrder, tasks, expected }) => {
-    const sorted = sortTasksByColumnSort(tasks, (t) => t, sort, typeOrder);
+  it.each(cases)('$name', ({ sort, typeOrder, stateOrder, tasks, expected }) => {
+    const sorted = sortTasksByColumnSort(tasks, (t) => t, sort, typeOrder, stateOrder ?? []);
     expect(sorted.map((t) => t.id)).toEqual(expected);
   });
 
@@ -170,6 +171,8 @@ describe('columnSortDirectionLabel', () => {
     expect(columnSortDirectionLabel('type', 'desc')).toBe('Reverse type list order');
     expect(columnSortDirectionLabel('tag', 'asc')).toBe('Smallest first');
     expect(columnSortDirectionLabel('tag', 'desc')).toBe('Largest first');
+    expect(columnSortDirectionLabel('state', 'asc')).toBe('State list order');
+    expect(columnSortDirectionLabel('state', 'desc')).toBe('Reverse state list order');
   });
 });
 

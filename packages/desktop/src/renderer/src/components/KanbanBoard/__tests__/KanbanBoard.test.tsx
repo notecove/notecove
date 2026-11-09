@@ -1002,6 +1002,31 @@ describe('KanbanBoard', () => {
       expect(orderOf()).toEqual(ids(MOCK_UUIDS.task2, MOCK_UUIDS.task1, MOCK_UUIDS.task3));
     });
 
+    it('orders by the project state list', () => {
+      const tasks = threeTasks([
+        { stateId: MOCK_UUIDS.state3 },
+        { stateId: MOCK_UUIDS.state1 },
+        { stateId: MOCK_UUIDS.state2 },
+      ]);
+      const board = createMockBoard({
+        boardType: 'custom',
+        columns: [
+          {
+            id: MOCK_UUIDS.col1,
+            name: 'All',
+            order: 0,
+            sort: sortOf({ key: 'state', direction: 'asc' }),
+          },
+        ],
+      });
+      render(
+        <DndWrapper>
+          <KanbanBoard {...defaultProps} board={board} tasks={tasks} />
+        </DndWrapper>
+      );
+      expect(orderOf()).toEqual(ids(MOCK_UUIDS.task2, MOCK_UUIDS.task3, MOCK_UUIDS.task1));
+    });
+
     it('orders by the number after a tag prefix', async () => {
       const tasks = threeTasks([{}, {}, {}]);
       mockElectronAPI.tag.getForNotes.mockResolvedValue({

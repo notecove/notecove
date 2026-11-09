@@ -7,11 +7,12 @@ import Foundation
 // - A task with no value for a criterion goes last, whichever the direction.
 // - Ties on every criterion fall back to last modified, newest first.
 // - Type orders by the position of the task's first type in the project's type list.
+// - State orders by the position of the task's state in the project's state list.
 // - Tag orders by the part of the task's matching tags after the prefix; the smallest wins.
 //   The prefix ignores case and a leading `#`.
 
 enum KanbanSortKey: String {
-    case priority, created, modified, type, tag
+    case priority, created, modified, type, state, tag
 
     var label: String {
         switch self {
@@ -19,6 +20,7 @@ enum KanbanSortKey: String {
         case .created: return "Created"
         case .modified: return "Last modified"
         case .type: return "Type"
+        case .state: return "State"
         case .tag: return "Tag"
         }
     }
@@ -32,6 +34,8 @@ enum KanbanSortKey: String {
         case (.created, .desc), (.modified, .desc): return "Newest first"
         case (.type, .asc): return "Type list order"
         case (.type, .desc): return "Reverse type list order"
+        case (.state, .asc): return "State list order"
+        case (.state, .desc): return "Reverse state list order"
         case (.tag, .asc): return "Smallest first"
         case (.tag, .desc): return "Largest first"
         }
@@ -69,6 +73,8 @@ struct KanbanSortable {
     /// Last modification time, ms since epoch
     var modifiedAt: Int64
     var typeIds: [String]
+    /// The task's current state id, or nil if it has none
+    var stateId: String?
     /// Hashtags, with or without the leading `#`
     var hashtags: [String]
 }
@@ -149,20 +155,24 @@ enum KanbanSorter {
     }
 
     /// Return a new array ordered by the column sort. `toSortable` is called once per item.
-    /// `typeOrder` is the project's type IDs in display order.
+    /// `typeOrder` is the project's type IDs in display order; `stateOrder` is the project's
+    /// state IDs in display order (defaults to none, in which case every state sorts last).
     static func sort<T>(
         _ items: [T],
         toSortable: (T) -> KanbanSortable,
         sort: KanbanColumnSort,
-        typeOrder: [String]
+        typeOrder: [String],
+        stateOrder: [String] = []
     ) -> [T] {
         var typeIndex: [String: Int] = [:]
         for (index, id) in typeOrder.enumerated() where typeIndex[id] == nil { typeIndex[id] = index }
+        var stateIndex: [String: Int] = [:]
+        for (index, id) in stateOrder.enumerated() where stateIndex[id] == nil { stateIndex[id] = index }
 
         // Decorate, sort, undecorate: compute every key once instead of once per comparison.
         let decorated = items.enumerated().map { index, item -> (item: T, index: Int, modifiedAt: Int64, values: [Value?]) in
             let task = toSortable(item)
-            return (item, index, task.modifiedAt, sort.criteria.map { value(of: task, for: $0, typeIndex: typeIndex) })
+            return (item, index, task.modifiedAt, sort.criteria.map { value(of: task, for: $0, typeIndex: typeIndex, stateIndex: stateIndex) })
         }
 
         let ordered = decorated.sorted { a, b in
@@ -184,12 +194,13 @@ enum KanbanSorter {
 
     // MARK: - Values
 
-    private static func value(of task: KanbanSortable, for criterion: KanbanSortCriterion, typeIndex: [String: Int]) -> Value? {
+    private static func value(of task: KanbanSortable, for criterion: KanbanSortCriterion, typeIndex: [String: Int], stateIndex: [String: Int]) -> Value? {
         switch criterion.key {
         case .priority: return task.priority.map { .number(Double($0)) }
         case .created: return .number(Double(task.createdAt))
         case .modified: return .number(Double(task.modifiedAt))
         case .type: return task.typeIds.first.flatMap { typeIndex[$0] }.map { .number(Double($0)) }
+        case .state: return task.stateId.flatMap { stateIndex[$0] }.map { .number(Double($0)) }
         case .tag: return tagValue(of: task, criterion: criterion)
         }
     }

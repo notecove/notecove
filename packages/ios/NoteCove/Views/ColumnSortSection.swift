@@ -109,7 +109,7 @@ struct ColumnSortSection: View {
 
     // MARK: - State
 
-    private var allKeys: [KanbanSortKey] { [.priority, .created, .modified, .type, .tag] }
+    private var allKeys: [KanbanSortKey] { [.priority, .created, .modified, .type, .state, .tag] }
 
     private func setKey(_ key: KanbanSortKey?, at index: Int) {
         guard let key else {

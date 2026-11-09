@@ -174,6 +174,23 @@ describe('ColumnSortEditor', () => {
     });
   });
 
+  it('offers state as a sort key and words its direction as list order', () => {
+    const onChange = jest.fn();
+    render(<ColumnSortEditor sort={undefined} onChange={onChange} />);
+    choose('Sort by', 'State');
+    expect(onChange).toHaveBeenCalledWith(sortJson([{ key: 'state', direction: 'asc' }]));
+
+    render(
+      <ColumnSortEditor
+        sort={sortJson([{ key: 'state', direction: 'asc' }])}
+        onChange={jest.fn()}
+      />
+    );
+    expect(screen.getAllByRole('combobox', { name: 'Sort by direction' })[0]).toHaveTextContent(
+      'State list order'
+    );
+  });
+
   it('explains that sorted columns have no manual ordering', () => {
     render(
       <ColumnSortEditor

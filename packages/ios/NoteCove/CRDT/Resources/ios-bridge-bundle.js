@@ -148,7 +148,21 @@ var __iosBridgeModule = (() => {
     default: () => index_default
   });
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/map.js
+  // src/storage/log-file-order.ts
+  function parseLogFileTimestamp(filename) {
+    const match2 = filename.match(/[._](\d+)\.crdtlog(?:\.zst)?$/);
+    const digits = match2?.[1];
+    return digits === void 0 ? null : parseInt(digits, 10);
+  }
+  function isLogFileCoveredByClock(filename, clockFile) {
+    const fileTimestamp = parseLogFileTimestamp(filename);
+    const clockTimestamp = parseLogFileTimestamp(clockFile);
+    if (fileTimestamp === null || clockTimestamp === null) return false;
+    if (fileTimestamp !== clockTimestamp) return fileTimestamp < clockTimestamp;
+    return filename <= clockFile;
+  }
+
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/map.js
   var create = () => /* @__PURE__ */ new Map();
   var copy = (m) => {
     const r = create();
@@ -180,10 +194,10 @@ var __iosBridgeModule = (() => {
     return false;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/set.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/set.js
   var create2 = () => /* @__PURE__ */ new Set();
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/array.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/array.js
   var last = (arr) => arr[arr.length - 1];
   var appendTo = (dest, src) => {
     for (let i = 0; i < src.length; i++) {
@@ -216,7 +230,7 @@ var __iosBridgeModule = (() => {
   };
   var isArray = Array.isArray;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/observable.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/observable.js
   var ObservableV2 = class {
     constructor() {
       this._observers = create();
@@ -287,7 +301,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/math.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/math.js
   var floor = Math.floor;
   var abs = Math.abs;
   var min = (a, b) => a < b ? a : b;
@@ -295,7 +309,7 @@ var __iosBridgeModule = (() => {
   var isNaN2 = Number.isNaN;
   var isNegativeZero = (n) => n !== 0 ? n < 0 : 1 / n < 0;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/binary.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/binary.js
   var BIT1 = 1;
   var BIT2 = 2;
   var BIT3 = 4;
@@ -337,7 +351,7 @@ var __iosBridgeModule = (() => {
   var BITS30 = BIT31 - 1;
   var BITS31 = 2147483647;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/number.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/number.js
   var MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
   var MIN_SAFE_INTEGER = Number.MIN_SAFE_INTEGER;
   var LOWEST_INT32 = 1 << 31;
@@ -345,7 +359,7 @@ var __iosBridgeModule = (() => {
   var isNaN3 = Number.isNaN;
   var parseInt2 = Number.parseInt;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/string.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/string.js
   var fromCharCode = String.fromCharCode;
   var fromCodePoint = String.fromCodePoint;
   var MAX_UTF16_CHARACTER = fromCharCode(65535);
@@ -398,7 +412,7 @@ var __iosBridgeModule = (() => {
   var decodeUtf8 = utf8TextDecoder ? _decodeUtf8Native : _decodeUtf8Polyfill;
   var repeat = (source, n) => unfold(n, () => source).join("");
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/encoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/encoding.js
   var Encoder = class {
     constructor() {
       this.cpos = 0;
@@ -705,7 +719,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/decoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/decoding.js
   var decoding_exports = {};
   __export(decoding_exports, {
     Decoder: () => Decoder,
@@ -748,7 +762,7 @@ var __iosBridgeModule = (() => {
     skip8: () => skip8
   });
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/error.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/error.js
   var create3 = (s) => new Error(s);
   var methodUnimplemented = () => {
     throw create3("Method unimplemented");
@@ -757,7 +771,7 @@ var __iosBridgeModule = (() => {
     throw create3("Unexpected case");
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/decoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/decoding.js
   var errorUnexpectedEndOfArray = create3("Unexpected end of array");
   var errorIntegerOutOfRange = create3("Integer out of Range");
   var Decoder = class {
@@ -777,6 +791,9 @@ var __iosBridgeModule = (() => {
     return _decoder;
   };
   var readUint8Array = (decoder, len) => {
+    if (len < 0 || len > decoder.arr.length - decoder.pos) {
+      throw errorUnexpectedEndOfArray;
+    }
     const view = new Uint8Array(decoder.arr.buffer, decoder.pos + decoder.arr.byteOffset, len);
     decoder.pos += len;
     return view;
@@ -1134,11 +1151,11 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/webcrypto.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/webcrypto.js
   var subtle = crypto.subtle;
   var getRandomValues = crypto.getRandomValues.bind(crypto);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/random.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/random.js
   var uint32 = () => getRandomValues(new Uint32Array(1))[0];
   var uuidv4Template = "10000000-1000-4000-8000" + -1e11;
   var uuidv4 = () => uuidv4Template.replace(
@@ -1147,20 +1164,20 @@ var __iosBridgeModule = (() => {
     (c) => (c ^ uint32() & 15 >> c / 4).toString(16)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/time.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/time.js
   var getUnixTime = Date.now;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/promise.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/promise.js
   var create4 = (f) => (
     /** @type {Promise<T>} */
     new Promise(f)
   );
   var all = Promise.all.bind(Promise);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/conditions.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/conditions.js
   var undefinedToNull = (v) => v === void 0 ? null : v;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/storage.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/storage.js
   var VarStoragePolyfill = class {
     constructor() {
       this.map = /* @__PURE__ */ new Map();
@@ -1190,11 +1207,11 @@ var __iosBridgeModule = (() => {
   }
   var varStorage = _localStorage;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/trait/equality.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/trait/equality.js
   var EqualityTraitSymbol = /* @__PURE__ */ Symbol("Equality");
   var equals = (a, b) => a === b || !!a?.[EqualityTraitSymbol]?.(b) || false;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/object.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/object.js
   var isObject = (o) => typeof o === "object";
   var assign = Object.assign;
   var keys = Object.keys;
@@ -1231,7 +1248,7 @@ var __iosBridgeModule = (() => {
     return freeze(o);
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/function.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/function.js
   var callAll = (fs, args2, i = 0) => {
     try {
       for (; i < fs.length; i++) {
@@ -1320,7 +1337,7 @@ var __iosBridgeModule = (() => {
   };
   var isOneOf = (value, options) => options.includes(value);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/environment.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/environment.js
   var isNode = typeof process !== "undefined" && process.release && /node|io\.js/.test(process.release.name) && Object.prototype.toString.call(typeof process !== "undefined" ? process : 0) === "[object process]";
   var isMac = typeof navigator !== "undefined" ? /Mac/.test(navigator.platform) : false;
   var params;
@@ -1373,7 +1390,7 @@ var __iosBridgeModule = (() => {
   var supportsColor = forceColor || !hasParam("--no-colors") && // @todo deprecate --no-colors
   !hasConf("no-color") && (!isNode || process.stdout.isTTY) && (!isNode || hasParam("--color") || getVariable("COLORTERM") !== null || (getVariable("TERM") || "").includes("color"));
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/buffer.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/buffer.js
   var createUint8ArrayFromLen = (len) => new Uint8Array(len);
   var copyUint8Array = (uint8Array) => {
     const newBuf = createUint8ArrayFromLen(uint8Array.byteLength);
@@ -1381,7 +1398,7 @@ var __iosBridgeModule = (() => {
     return newBuf;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/pair.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/pair.js
   var Pair = class {
     /**
      * @param {L} left
@@ -1394,7 +1411,7 @@ var __iosBridgeModule = (() => {
   };
   var create5 = (left, right) => new Pair(left, right);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/prng.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/prng.js
   var bool = (gen) => gen.next() >= 0.5;
   var int53 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
   var int32 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
@@ -1410,7 +1427,7 @@ var __iosBridgeModule = (() => {
   };
   var oneOf = (gen, array) => array[int31(gen, 0, array.length - 1)];
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/schema.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/schema.js
   var schemaSymbol = /* @__PURE__ */ Symbol("0schema");
   var ValidationError = class {
     constructor() {
@@ -2147,7 +2164,7 @@ ${err2.toString()}`);
     _random($(schema), gen)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/dom.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/dom.js
   var doc = (
     /** @type {Document} */
     typeof document !== "undefined" ? document : {}
@@ -2169,10 +2186,10 @@ ${err2.toString()}`);
   var DOCUMENT_FRAGMENT_NODE = doc.DOCUMENT_FRAGMENT_NODE;
   var $node = $custom((el) => el.nodeType === DOCUMENT_NODE);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/symbol.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/symbol.js
   var create6 = Symbol;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/logging.common.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/logging.common.js
   var BOLD = create6();
   var UNBOLD = create6();
   var BLUE = create6();
@@ -2214,7 +2231,7 @@ ${err2.toString()}`);
   };
   var lastLoggingTime = getUnixTime();
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/logging.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/logging.js
   var _browserStyleMap = {
     [BOLD]: create5("font-weight", "bold"),
     [UNBOLD]: create5("font-weight", "normal"),
@@ -2284,7 +2301,7 @@ ${err2.toString()}`);
   };
   var vconsoles = create2();
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/iterator.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/iterator.js
   var createIterator = (next) => ({
     /**
      * @return {IterableIterator<T>}
@@ -8841,6 +8858,82 @@ ${err2.toString()}`);
     return generateCompactId();
   }
 
+  // src/crdt/text-extractor.ts
+  function extractPlainTextFromXmlText(xmlText) {
+    const delta = xmlText.toDelta();
+    return delta.map((op) => typeof op.insert === "string" ? op.insert : "").join("");
+  }
+  function extractTextFromFragment(fragment) {
+    const lines = [];
+    fragment.forEach((node) => {
+      if (node instanceof YXmlElement) {
+        const text2 = extractTextFromElement(node);
+        lines.push(text2);
+      } else if (node instanceof YXmlText) {
+        const text2 = extractPlainTextFromXmlText(node);
+        lines.push(text2);
+      }
+    });
+    return lines.join("\n");
+  }
+  var ATTACHMENT_PLACEHOLDERS = {
+    notecoveImage: "[image]",
+    notecovePdf: "[pdf]",
+    notecoveVideo: "[video]",
+    oembedUnfurl: "[embed]"
+  };
+  var BLOCK_NODE_NAMES = /* @__PURE__ */ new Set([
+    "paragraph",
+    "heading",
+    "codeBlock",
+    "blockquote",
+    "bulletList",
+    "orderedList",
+    "listItem",
+    "taskList",
+    "taskItem",
+    "horizontalRule"
+  ]);
+  function extractTextFromElement(element2) {
+    const placeholder = ATTACHMENT_PLACEHOLDERS[element2.nodeName];
+    if (placeholder) {
+      return placeholder;
+    }
+    const blocks = [];
+    let inlineAccumulator = "";
+    element2.forEach((child) => {
+      if (child instanceof YXmlText) {
+        inlineAccumulator += extractPlainTextFromXmlText(child);
+      } else if (child instanceof YXmlElement) {
+        const childText = extractTextFromElement(child);
+        if (BLOCK_NODE_NAMES.has(child.nodeName)) {
+          if (inlineAccumulator) {
+            blocks.push(inlineAccumulator);
+            inlineAccumulator = "";
+          }
+          blocks.push(childText);
+        } else {
+          inlineAccumulator += childText;
+        }
+      }
+    });
+    if (inlineAccumulator) {
+      blocks.push(inlineAccumulator);
+    }
+    return blocks.join("\n");
+  }
+  function extractSnippet(text2, maxLength = 200, skipTitle = true) {
+    const lines = text2.split("\n");
+    const contentLines = skipTitle ? lines.slice(1) : lines;
+    const nonEmptyLines = contentLines.filter((line) => line.trim().length > 0);
+    let content = nonEmptyLines.join("\n");
+    content = content.replace(
+      /\[\[[^\]|]*\|([^\]]+(?:\][^\]]+)*)\]\]/gi,
+      (_match, title) => title
+    );
+    return content.substring(0, maxLength);
+  }
+
   // src/utils/heading-extractor.ts
   function generateHeadingId() {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
@@ -8882,7 +8975,7 @@ ${err2.toString()}`);
     let text2 = "";
     element2.forEach((child) => {
       if (child instanceof YXmlText) {
-        text2 += child.toString();
+        text2 += extractPlainTextFromXmlText(child);
       } else if (child instanceof YXmlElement) {
         text2 += extractTextFromXmlElement(child);
       }
@@ -9141,6 +9234,9 @@ ${err2.toString()}`);
         threadMap.set("authorName", thread.authorName);
         threadMap.set("authorHandle", thread.authorHandle);
         threadMap.set("content", thread.content);
+        if (thread.contentJson !== void 0) {
+          threadMap.set("contentJson", thread.contentJson);
+        }
         threadMap.set("created", thread.created);
         threadMap.set("modified", thread.modified);
         threadMap.set("resolved", thread.resolved);
@@ -9167,6 +9263,9 @@ ${err2.toString()}`);
       this.doc.transact(() => {
         if (updates.content !== void 0) {
           threadMap.set("content", updates.content);
+        }
+        if (updates.contentJson !== void 0) {
+          threadMap.set("contentJson", updates.contentJson);
         }
         if (updates.resolved !== void 0) {
           threadMap.set("resolved", updates.resolved);
@@ -9219,6 +9318,9 @@ ${err2.toString()}`);
         replyMap.set("authorName", reply.authorName);
         replyMap.set("authorHandle", reply.authorHandle);
         replyMap.set("content", reply.content);
+        if (reply.contentJson !== void 0) {
+          replyMap.set("contentJson", reply.contentJson);
+        }
         replyMap.set("created", reply.created);
         replyMap.set("modified", reply.modified);
         repliesArray.push([replyMap]);
@@ -9239,6 +9341,9 @@ ${err2.toString()}`);
           if (replyMap.get("id") === replyId) {
             if (updates.content !== void 0) {
               replyMap.set("content", updates.content);
+            }
+            if (updates.contentJson !== void 0) {
+              replyMap.set("contentJson", updates.contentJson);
             }
             replyMap.set("modified", Date.now());
             break;
@@ -9336,6 +9441,10 @@ ${err2.toString()}`);
       };
       const resolvedBy = map2.get("resolvedBy");
       const resolvedAt = map2.get("resolvedAt");
+      const contentJson = map2.get("contentJson");
+      if (contentJson !== void 0) {
+        thread.contentJson = contentJson;
+      }
       if (resolvedBy !== void 0) {
         thread.resolvedBy = resolvedBy;
       }
@@ -9345,7 +9454,7 @@ ${err2.toString()}`);
       return thread;
     }
     mapToReply(map2) {
-      return {
+      const reply = {
         id: map2.get("id"),
         threadId: map2.get("threadId"),
         authorId: map2.get("authorId"),
@@ -9355,6 +9464,11 @@ ${err2.toString()}`);
         created: map2.get("created"),
         modified: map2.get("modified")
       };
+      const contentJson = map2.get("contentJson");
+      if (contentJson !== void 0) {
+        reply.contentJson = contentJson;
+      }
+      return reply;
     }
     mapToReaction(map2) {
       return {
@@ -9388,7 +9502,7 @@ ${err2.toString()}`);
         const threadObserver = (events) => {
           const changedKeys = Array.from(events.keysChanged);
           const isContentChange = changedKeys.some(
-            (key) => key === "content" || key === "resolved" || key === "resolvedBy" || key === "resolvedAt"
+            (key) => key === "content" || key === "contentJson" || key === "resolved" || key === "resolvedBy" || key === "resolvedAt"
           );
           if (isContentChange) {
             const isRemote = isRemoteOrigin(events.transaction.origin);
@@ -10499,6 +10613,9 @@ ${err2.toString()}`);
             if (column.color !== void 0) {
               columnMap.set("color", column.color);
             }
+            if (column.sort !== void 0) {
+              columnMap.set("sort", column.sort);
+            }
             columnMap.set("order", column.order);
             columnsArray.push([columnMap]);
             break;
@@ -10536,6 +10653,13 @@ ${err2.toString()}`);
                 }
                 if (updates.color !== void 0) {
                   columnMap.set("color", updates.color);
+                }
+                if (updates.sort !== void 0) {
+                  if (updates.sort === "") {
+                    columnMap.delete("sort");
+                  } else {
+                    columnMap.set("sort", updates.sort);
+                  }
                 }
                 if (updates.order !== void 0) {
                   columnMap.set("order", updates.order);
@@ -10788,6 +10912,9 @@ ${err2.toString()}`);
         if (column.color !== void 0) {
           columnMap.set("color", column.color);
         }
+        if (column.sort !== void 0) {
+          columnMap.set("sort", column.sort);
+        }
         columnMap.set("order", column.order);
         columnsArray.push([columnMap]);
       }
@@ -10840,6 +10967,7 @@ ${err2.toString()}`);
       const stateId = map2.get("stateId");
       const filter = map2.get("filter");
       const color = map2.get("color");
+      const sort = map2.get("sort");
       if (stateId !== void 0) {
         column.stateId = stateId;
       }
@@ -10848,6 +10976,9 @@ ${err2.toString()}`);
       }
       if (color !== void 0) {
         column.color = color;
+      }
+      if (sort !== void 0 && sort !== "") {
+        column.sort = sort;
       }
       return column;
     }
@@ -11117,12 +11248,12 @@ ${err2.toString()}`);
         continue;
       }
       if (node instanceof YXmlElement) {
-        const text2 = extractTextFromElement(node);
+        const text2 = extractTextFromElement2(node);
         if (text2.trim().length > 0) {
           return text2.trim();
         }
       } else if (node instanceof YXmlText) {
-        const text2 = extractPlainTextFromXmlText(node);
+        const text2 = extractPlainTextFromXmlText2(node);
         if (text2.trim().length > 0) {
           return text2.trim();
         }
@@ -11130,96 +11261,20 @@ ${err2.toString()}`);
     }
     return "Untitled";
   }
-  function extractPlainTextFromXmlText(xmlText) {
-    const delta = xmlText.toDelta();
-    return delta.map((op) => typeof op.insert === "string" ? op.insert : "").join("");
-  }
-  function extractTextFromElement(element2) {
-    let text2 = "";
-    element2.forEach((child) => {
-      if (child instanceof YXmlText) {
-        text2 += extractPlainTextFromXmlText(child);
-      } else if (child instanceof YXmlElement) {
-        text2 += extractTextFromElement(child);
-      }
-    });
-    return text2;
-  }
-
-  // src/crdt/text-extractor.ts
   function extractPlainTextFromXmlText2(xmlText) {
     const delta = xmlText.toDelta();
     return delta.map((op) => typeof op.insert === "string" ? op.insert : "").join("");
   }
-  function extractTextFromFragment(fragment) {
-    const lines = [];
-    fragment.forEach((node) => {
-      if (node instanceof YXmlElement) {
-        const text2 = extractTextFromElement2(node);
-        lines.push(text2);
-      } else if (node instanceof YXmlText) {
-        const text2 = extractPlainTextFromXmlText2(node);
-        lines.push(text2);
-      }
-    });
-    return lines.join("\n");
-  }
-  var ATTACHMENT_PLACEHOLDERS = {
-    notecoveImage: "[image]",
-    notecovePdf: "[pdf]",
-    notecoveVideo: "[video]",
-    oembedUnfurl: "[embed]"
-  };
-  var BLOCK_NODE_NAMES = /* @__PURE__ */ new Set([
-    "paragraph",
-    "heading",
-    "codeBlock",
-    "blockquote",
-    "bulletList",
-    "orderedList",
-    "listItem",
-    "taskList",
-    "taskItem",
-    "horizontalRule"
-  ]);
   function extractTextFromElement2(element2) {
-    const placeholder = ATTACHMENT_PLACEHOLDERS[element2.nodeName];
-    if (placeholder) {
-      return placeholder;
-    }
-    const blocks = [];
-    let inlineAccumulator = "";
+    let text2 = "";
     element2.forEach((child) => {
       if (child instanceof YXmlText) {
-        inlineAccumulator += extractPlainTextFromXmlText2(child);
+        text2 += extractPlainTextFromXmlText2(child);
       } else if (child instanceof YXmlElement) {
-        const childText = extractTextFromElement2(child);
-        if (BLOCK_NODE_NAMES.has(child.nodeName)) {
-          if (inlineAccumulator) {
-            blocks.push(inlineAccumulator);
-            inlineAccumulator = "";
-          }
-          blocks.push(childText);
-        } else {
-          inlineAccumulator += childText;
-        }
+        text2 += extractTextFromElement2(child);
       }
     });
-    if (inlineAccumulator) {
-      blocks.push(inlineAccumulator);
-    }
-    return blocks.join("\n");
-  }
-  function extractSnippet(text2, maxLength = 200, skipTitle = true) {
-    const lines = text2.split("\n");
-    const contentLines = skipTitle ? lines.slice(1) : lines;
-    const nonEmptyLines = contentLines.filter((line) => line.trim().length > 0);
-    let content = nonEmptyLines.join("\n");
-    content = content.replace(
-      /\[\[[^\]|]*\|([^\]]+(?:\][^\]]+)*)\]\]/gi,
-      (_match, title) => title
-    );
-    return content.substring(0, maxLength);
+    return text2;
   }
 
   // src/storage/binary-format.ts
@@ -12305,7 +12360,7 @@ ${err2.toString()}`);
     if (existingEntry && existingEntry.file === filename) {
       startSequence = existingEntry.sequence;
     } else if (existingEntry) {
-      if (filename <= existingEntry.file) {
+      if (isLogFileCoveredByClock(filename, existingEntry.file)) {
         return 0;
       }
       startSequence = 0;
@@ -12816,7 +12871,7 @@ ${err2.toString()}`);
       if (existingEntry.file === filename) {
         return { shouldApply: true, startSequence: existingEntry.sequence };
       }
-      if (filename <= existingEntry.file) {
+      if (isLogFileCoveredByClock(filename, existingEntry.file)) {
         return { shouldApply: false, startSequence: 0 };
       }
       return { shouldApply: true, startSequence: 0 };
@@ -12885,7 +12940,7 @@ ${err2.toString()}`);
     if (existingEntry && existingEntry.file === filename) {
       startSequence = existingEntry.sequence;
     } else if (existingEntry) {
-      if (filename <= existingEntry.file) {
+      if (isLogFileCoveredByClock(filename, existingEntry.file)) {
         return 0;
       }
       startSequence = 0;
@@ -13191,7 +13246,7 @@ ${err2.toString()}`);
         const existingEntry = clock[instanceId];
         if (existingEntry && existingEntry.file === filename) {
           startSequence = existingEntry.sequence;
-        } else if (existingEntry && filename <= existingEntry.file) {
+        } else if (existingEntry && isLogFileCoveredByClock(filename, existingEntry.file)) {
           return 0;
         }
       }
@@ -13355,6 +13410,7 @@ ${err2.toString()}`);
             stateId: c.stateId,
             filter: c.filter,
             color: c.color,
+            sort: c.sort,
             order: c.order
           }))
         }))
@@ -13822,6 +13878,128 @@ ${err2.toString()}`);
     return result;
   }
 
+  // src/utils/table-to-markdown.ts
+  var CONTAINER_TYPES = /* @__PURE__ */ new Set([
+    "bulletList",
+    "orderedList",
+    "taskList",
+    "listItem",
+    "taskItem",
+    "blockquote"
+  ]);
+  var TEXT_BLOCK_TYPES = /* @__PURE__ */ new Set(["paragraph", "heading", "codeBlock"]);
+  function taskPrefix(item) {
+    const checked = item.attrs?.["checked"];
+    if (checked === true || checked === "checked") return "[x] ";
+    if (checked === "nope") return "[-] ";
+    return "[ ] ";
+  }
+  function collectLeafBlocks(node, out, prefix = "") {
+    if (CONTAINER_TYPES.has(node.type)) {
+      let childPrefix = node.type === "taskItem" ? taskPrefix(node) : prefix;
+      for (const child of node.content ?? []) {
+        const before = out.length;
+        collectLeafBlocks(child, out, childPrefix);
+        if (out.length > before) childPrefix = "";
+      }
+    } else {
+      out.push({ node, prefix });
+    }
+  }
+  function splitAtHardBreaks(inline) {
+    const lines = [[]];
+    for (const n of inline) {
+      if (n.type === "hardBreak") {
+        lines.push([]);
+      } else {
+        lines[lines.length - 1]?.push(n);
+      }
+    }
+    return lines;
+  }
+  function escapeCell(text2) {
+    return text2.replace(/\n/g, " ").replace(/(\\*)\|/g, (_m, backslashes) => `${backslashes}${backslashes}\\|`);
+  }
+  function renderCell(cell, renderInline, renderBlock) {
+    const blocks = [];
+    for (const child of cell.content ?? []) collectLeafBlocks(child, blocks);
+    const lines = [];
+    for (const { node, prefix } of blocks) {
+      const rendered = TEXT_BLOCK_TYPES.has(node.type) ? splitAtHardBreaks(node.content ?? []).map((line) => renderInline(line)) : [renderBlock(node) ?? ""];
+      rendered.forEach((text2, i) => {
+        const escaped = escapeCell(text2);
+        if (escaped !== "") lines.push(i === 0 ? prefix + escaped : escaped);
+        else if (i === 0 && prefix !== "") lines.push(prefix.trimEnd());
+      });
+    }
+    return lines.join("<br>");
+  }
+  function alignmentOf(cell) {
+    const align = cell.attrs?.["textAlign"];
+    return align === "center" || align === "right" ? align : "left";
+  }
+  function spanOf(raw) {
+    return typeof raw === "number" && raw > 1 ? raw : 1;
+  }
+  function separatorFor(align) {
+    if (align === "center") return ":---:";
+    if (align === "right") return "---:";
+    return "---";
+  }
+  function convertTableNode(node, renderInline, renderBlock) {
+    const rowNodes = node.content ?? [];
+    if (rowNodes.length === 0) return "";
+    const rows = [];
+    const alignments = [];
+    const covered = [];
+    rowNodes.forEach((rowNode, rowIdx) => {
+      const cells = [];
+      const fillCovered = () => {
+        while ((covered[cells.length] ?? 0) > 0) {
+          covered[cells.length] = (covered[cells.length] ?? 0) - 1;
+          cells.push("");
+        }
+      };
+      for (const cell of rowNode.content ?? []) {
+        fillCovered();
+        const colspan = spanOf(cell.attrs?.["colspan"]);
+        const rowspan = spanOf(cell.attrs?.["rowspan"]);
+        const start = cells.length;
+        cells.push(renderCell(cell, renderInline, renderBlock));
+        for (let i = 1; i < colspan; i++) cells.push("");
+        for (let i = 0; i < colspan; i++) covered[start + i] = rowspan - 1;
+        if (rowIdx === 0) {
+          const align = alignmentOf(cell);
+          for (let i = 0; i < colspan; i++) alignments.push(align);
+        }
+      }
+      while (covered.slice(cells.length).some((n) => n > 0)) {
+        if ((covered[cells.length] ?? 0) > 0)
+          covered[cells.length] = (covered[cells.length] ?? 0) - 1;
+        cells.push("");
+      }
+      rows.push(cells);
+    });
+    const width = Math.max(...rows.map((r) => r.length), 1);
+    const pad = (cells) => [
+      ...cells,
+      ...Array(width - cells.length).fill("")
+    ];
+    const line = (cells) => `| ${pad(cells).join(" | ")} |`;
+    const firstRowCells = rowNodes[0]?.content ?? [];
+    const hasHeader = firstRowCells.length > 0 && firstRowCells.every((c) => c.type === "tableHeader");
+    const separator = pad(alignments.map(separatorFor)).map((s) => s || "---");
+    const lines = [];
+    if (hasHeader) {
+      lines.push(line(rows[0] ?? []));
+    } else {
+      lines.push(line([]));
+    }
+    lines.push(`| ${separator.join(" | ")} |`);
+    for (const r of hasHeader ? rows.slice(1) : rows) lines.push(line(r));
+    return lines.join("\n");
+  }
+
   // src/utils/prosemirror-to-markdown.ts
   function extractAttachmentId(imageId) {
     const parts = imageId.split("_");
@@ -13863,6 +14041,12 @@ ${err2.toString()}`);
         return convertBlockquote(node);
       case "codeBlock":
         return convertCodeBlock(node);
+      case "table":
+        return convertTableNode(
+          node,
+          (inline) => inline.map((n) => convertNode(n, 0)).filter((s) => s !== null).join(""),
+          (block) => convertNode(block, 0)
+        );
       case "horizontalRule":
         return "---";
       case "text":
@@ -13904,9 +14088,9 @@ ${err2.toString()}`);
     return node.content.map((item) => {
       const indent = "  ".repeat(listDepth);
       if (item.type === "taskItem") {
-        const taskPrefix = getTaskPrefix(item);
+        const taskPrefix2 = getTaskPrefix(item);
         const itemContent2 = convertTaskItem(item, listDepth + 1);
-        return `${indent}- ${taskPrefix} ${itemContent2}`;
+        return `${indent}- ${taskPrefix2} ${itemContent2}`;
       }
       const itemContent = convertListItem(item, listDepth + 1);
       return `${indent}- ${itemContent}`;
@@ -13917,9 +14101,9 @@ ${err2.toString()}`);
     return node.content.map((item, index) => {
       const indent = "  ".repeat(listDepth);
       if (item.type === "taskItem") {
-        const taskPrefix = getTaskPrefix(item);
+        const taskPrefix2 = getTaskPrefix(item);
         const itemContent2 = convertTaskItem(item, listDepth + 1);
-        return `${indent}${index + 1}. ${taskPrefix} ${itemContent2}`;
+        return `${indent}${index + 1}. ${taskPrefix2} ${itemContent2}`;
       }
       const itemContent = convertListItem(item, listDepth + 1);
       return `${indent}${index + 1}. ${itemContent}`;
@@ -13929,9 +14113,9 @@ ${err2.toString()}`);
     if (!node.content) return "";
     return node.content.map((item) => {
       const indent = "  ".repeat(listDepth);
-      const taskPrefix = getTaskPrefix(item);
+      const taskPrefix2 = getTaskPrefix(item);
       const itemContent = convertTaskItem(item, listDepth + 1);
-      return `${indent}- ${taskPrefix} ${itemContent}`;
+      return `${indent}- ${taskPrefix2} ${itemContent}`;
     }).join("\n");
   }
   function convertListItem(node, listDepth) {
@@ -14452,6 +14636,7 @@ ${err2.toString()}`);
       authorName: thread.authorName,
       authorHandle: thread.authorHandle,
       content: thread.content,
+      ...thread.contentJson !== void 0 && { contentJson: thread.contentJson },
       created: thread.created,
       modified: thread.modified,
       resolved: thread.resolved,
@@ -14469,6 +14654,7 @@ ${err2.toString()}`);
       authorName: serialized.authorName,
       authorHandle: serialized.authorHandle,
       content: serialized.content,
+      ...serialized.contentJson !== void 0 && { contentJson: serialized.contentJson },
       created: serialized.created,
       modified: serialized.modified,
       resolved: serialized.resolved,
@@ -14484,6 +14670,7 @@ ${err2.toString()}`);
       authorName: reply.authorName,
       authorHandle: reply.authorHandle,
       content: reply.content,
+      ...reply.contentJson !== void 0 && { contentJson: reply.contentJson },
       created: reply.created,
       modified: reply.modified
     };
@@ -14588,13 +14775,16 @@ ${err2.toString()}`);
     const updateBase64 = uint8ArrayToBase64(update);
     return { replyId, updateBase64 };
   }
-  function updateCommentReply(noteId, threadId, replyId, content) {
+  function updateCommentReply(noteId, threadId, replyId, content, contentJson) {
     const noteDoc = openNotes.get(noteId);
     if (!noteDoc) {
       throw new Error(`Note ${noteId} is not open`);
     }
     const sv = encodeStateVector(noteDoc.doc);
-    noteDoc.updateReply(threadId, replyId, { content });
+    noteDoc.updateReply(threadId, replyId, {
+      content,
+      ...contentJson !== void 0 && { contentJson }
+    });
     const update = encodeStateAsUpdate(noteDoc.doc, sv);
     return uint8ArrayToBase64(update);
   }
@@ -16186,7 +16376,7 @@ ${err2.toString()}`);
         const existingEntry = clock[instanceId];
         if (existingEntry && existingEntry.file === filename) {
           startSequence = existingEntry.sequence;
-        } else if (existingEntry && filename <= existingEntry.file) {
+        } else if (existingEntry && isLogFileCoveredByClock(filename, existingEntry.file)) {
           return 0;
         }
       }

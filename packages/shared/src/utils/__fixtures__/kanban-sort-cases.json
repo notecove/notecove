@@ -563,6 +563,205 @@
         }
       ],
       "expected": ["b", "c", "a"]
+    },
+    {
+      "name": "state uses the position of the task's state in the project's state order; no or unknown state last",
+      "sort": { "criteria": [{ "key": "state", "direction": "asc" }] },
+      "typeOrder": [],
+      "stateOrder": ["todo", "doing", "done"],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 5,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "done"
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 4,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "todo"
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 3,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": null
+        },
+        {
+          "id": "d",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 2,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "doing"
+        },
+        {
+          "id": "e",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "gone"
+        }
+      ],
+      "expected": ["b", "d", "a", "c", "e"]
+    },
+    {
+      "name": "state desc reverses state order but keeps missing last",
+      "sort": { "criteria": [{ "key": "state", "direction": "desc" }] },
+      "typeOrder": [],
+      "stateOrder": ["todo", "doing", "done"],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 5,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "done"
+        },
+        {
+          "id": "b",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 4,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "todo"
+        },
+        {
+          "id": "c",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 3,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": null
+        },
+        {
+          "id": "d",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 2,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "doing"
+        }
+      ],
+      "expected": ["a", "d", "b", "c"]
+    },
+    {
+      "name": "state ties break using priority as the second key",
+      "sort": {
+        "criteria": [
+          { "key": "state", "direction": "asc" },
+          { "key": "priority", "direction": "desc" }
+        ]
+      },
+      "typeOrder": [],
+      "stateOrder": ["todo", "doing", "done"],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 2,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "todo"
+        },
+        {
+          "id": "b",
+          "priority": 4,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "todo"
+        },
+        {
+          "id": "c",
+          "priority": 1,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "doing"
+        },
+        {
+          "id": "d",
+          "priority": 3,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "todo"
+        }
+      ],
+      "expected": ["b", "d", "a", "c"]
+    },
+    {
+      "name": "priority ties break using state as the second key",
+      "sort": {
+        "criteria": [
+          { "key": "priority", "direction": "asc" },
+          { "key": "state", "direction": "asc" }
+        ]
+      },
+      "typeOrder": [],
+      "stateOrder": ["todo", "doing", "done"],
+      "tasks": [
+        {
+          "id": "a",
+          "priority": 2,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "done"
+        },
+        {
+          "id": "b",
+          "priority": 2,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "todo"
+        },
+        {
+          "id": "c",
+          "priority": 1,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "doing"
+        },
+        {
+          "id": "d",
+          "priority": 2,
+          "createdAt": 1,
+          "modifiedAt": 1,
+          "typeIds": [],
+          "hashtags": [],
+          "stateId": "doing"
+        }
+      ],
+      "expected": ["c", "b", "d", "a"]
     }
   ]
 }

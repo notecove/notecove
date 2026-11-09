@@ -162,7 +162,7 @@ var __iosBridgeModule = (() => {
     return filename <= clockFile;
   }
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/map.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/map.js
   var create = () => /* @__PURE__ */ new Map();
   var copy = (m) => {
     const r = create();
@@ -194,10 +194,10 @@ var __iosBridgeModule = (() => {
     return false;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/set.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/set.js
   var create2 = () => /* @__PURE__ */ new Set();
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/array.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/array.js
   var last = (arr) => arr[arr.length - 1];
   var appendTo = (dest, src) => {
     for (let i = 0; i < src.length; i++) {
@@ -230,7 +230,7 @@ var __iosBridgeModule = (() => {
   };
   var isArray = Array.isArray;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/observable.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/observable.js
   var ObservableV2 = class {
     constructor() {
       this._observers = create();
@@ -301,7 +301,7 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/math.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/math.js
   var floor = Math.floor;
   var abs = Math.abs;
   var min = (a, b) => a < b ? a : b;
@@ -309,7 +309,7 @@ var __iosBridgeModule = (() => {
   var isNaN2 = Number.isNaN;
   var isNegativeZero = (n) => n !== 0 ? n < 0 : 1 / n < 0;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/binary.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/binary.js
   var BIT1 = 1;
   var BIT2 = 2;
   var BIT3 = 4;
@@ -351,7 +351,7 @@ var __iosBridgeModule = (() => {
   var BITS30 = BIT31 - 1;
   var BITS31 = 2147483647;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/number.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/number.js
   var MAX_SAFE_INTEGER = Number.MAX_SAFE_INTEGER;
   var MIN_SAFE_INTEGER = Number.MIN_SAFE_INTEGER;
   var LOWEST_INT32 = 1 << 31;
@@ -359,7 +359,7 @@ var __iosBridgeModule = (() => {
   var isNaN3 = Number.isNaN;
   var parseInt2 = Number.parseInt;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/string.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/string.js
   var fromCharCode = String.fromCharCode;
   var fromCodePoint = String.fromCodePoint;
   var MAX_UTF16_CHARACTER = fromCharCode(65535);
@@ -384,13 +384,35 @@ var __iosBridgeModule = (() => {
   );
   var _encodeUtf8Native = (str) => utf8TextEncoder.encode(str);
   var encodeUtf8 = utf8TextEncoder ? _encodeUtf8Native : _encodeUtf8Polyfill;
+  var _decodeUtf8Polyfill = (buf) => {
+    let remainingLen = buf.length;
+    let encodedString = "";
+    let bufPos = 0;
+    while (remainingLen > 0) {
+      const nextLen = remainingLen < 1e4 ? remainingLen : 1e4;
+      const bytes = buf.subarray(bufPos, bufPos + nextLen);
+      bufPos += nextLen;
+      encodedString += String.fromCodePoint.apply(
+        null,
+        /** @type {any} */
+        bytes
+      );
+      remainingLen -= nextLen;
+    }
+    return decodeURIComponent(escape(encodedString));
+  };
   var utf8TextDecoder = typeof TextDecoder === "undefined" ? null : new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   if (utf8TextDecoder && utf8TextDecoder.decode(new Uint8Array()).length === 1) {
     utf8TextDecoder = null;
   }
+  var _decodeUtf8Native = (buf) => (
+    /** @type {TextDecoder} */
+    utf8TextDecoder.decode(buf)
+  );
+  var decodeUtf8 = utf8TextDecoder ? _decodeUtf8Native : _decodeUtf8Polyfill;
   var repeat = (source, n) => unfold(n, () => source).join("");
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/encoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/encoding.js
   var Encoder = class {
     constructor() {
       this.cpos = 0;
@@ -697,7 +719,50 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/error.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/decoding.js
+  var decoding_exports = {};
+  __export(decoding_exports, {
+    Decoder: () => Decoder,
+    IncUintOptRleDecoder: () => IncUintOptRleDecoder,
+    IntDiffDecoder: () => IntDiffDecoder,
+    IntDiffOptRleDecoder: () => IntDiffOptRleDecoder,
+    RleDecoder: () => RleDecoder,
+    RleIntDiffDecoder: () => RleIntDiffDecoder,
+    StringDecoder: () => StringDecoder,
+    UintOptRleDecoder: () => UintOptRleDecoder,
+    _readVarStringNative: () => _readVarStringNative,
+    _readVarStringPolyfill: () => _readVarStringPolyfill,
+    clone: () => clone,
+    createDecoder: () => createDecoder,
+    hasContent: () => hasContent,
+    peekUint16: () => peekUint16,
+    peekUint32: () => peekUint32,
+    peekUint8: () => peekUint8,
+    peekVarInt: () => peekVarInt,
+    peekVarString: () => peekVarString,
+    peekVarUint: () => peekVarUint,
+    readAny: () => readAny,
+    readBigInt64: () => readBigInt64,
+    readBigUint64: () => readBigUint64,
+    readFloat32: () => readFloat32,
+    readFloat64: () => readFloat64,
+    readFromDataView: () => readFromDataView,
+    readTailAsUint8Array: () => readTailAsUint8Array,
+    readTerminatedString: () => readTerminatedString,
+    readTerminatedUint8Array: () => readTerminatedUint8Array,
+    readUint16: () => readUint16,
+    readUint32: () => readUint32,
+    readUint32BigEndian: () => readUint32BigEndian,
+    readUint8: () => readUint8,
+    readUint8Array: () => readUint8Array,
+    readVarInt: () => readVarInt,
+    readVarString: () => readVarString,
+    readVarUint: () => readVarUint,
+    readVarUint8Array: () => readVarUint8Array,
+    skip8: () => skip8
+  });
+
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/error.js
   var create3 = (s) => new Error(s);
   var methodUnimplemented = () => {
     throw create3("Method unimplemented");
@@ -706,7 +771,7 @@ var __iosBridgeModule = (() => {
     throw create3("Unexpected case");
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/decoding.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/decoding.js
   var errorUnexpectedEndOfArray = create3("Unexpected end of array");
   var errorIntegerOutOfRange = create3("Integer out of Range");
   var Decoder = class {
@@ -720,13 +785,41 @@ var __iosBridgeModule = (() => {
   };
   var createDecoder = (uint8Array) => new Decoder(uint8Array);
   var hasContent = (decoder) => decoder.pos !== decoder.arr.length;
+  var clone = (decoder, newPos = decoder.pos) => {
+    const _decoder = createDecoder(decoder.arr);
+    _decoder.pos = newPos;
+    return _decoder;
+  };
   var readUint8Array = (decoder, len) => {
+    if (len < 0 || len > decoder.arr.length - decoder.pos) {
+      throw errorUnexpectedEndOfArray;
+    }
     const view = new Uint8Array(decoder.arr.buffer, decoder.pos + decoder.arr.byteOffset, len);
     decoder.pos += len;
     return view;
   };
   var readVarUint8Array = (decoder) => readUint8Array(decoder, readVarUint(decoder));
+  var readTailAsUint8Array = (decoder) => readUint8Array(decoder, decoder.arr.length - decoder.pos);
+  var skip8 = (decoder) => decoder.pos++;
   var readUint8 = (decoder) => decoder.arr[decoder.pos++];
+  var readUint16 = (decoder) => {
+    const uint = decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8);
+    decoder.pos += 2;
+    return uint;
+  };
+  var readUint32 = (decoder) => {
+    const uint = decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8) + (decoder.arr[decoder.pos + 2] << 16) + (decoder.arr[decoder.pos + 3] << 24) >>> 0;
+    decoder.pos += 4;
+    return uint;
+  };
+  var readUint32BigEndian = (decoder) => {
+    const uint = decoder.arr[decoder.pos + 3] + (decoder.arr[decoder.pos + 2] << 8) + (decoder.arr[decoder.pos + 1] << 16) + (decoder.arr[decoder.pos] << 24) >>> 0;
+    decoder.pos += 4;
+    return uint;
+  };
+  var peekUint8 = (decoder) => decoder.arr[decoder.pos];
+  var peekUint16 = (decoder) => decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8);
+  var peekUint32 = (decoder) => decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8) + (decoder.arr[decoder.pos + 2] << 16) + (decoder.arr[decoder.pos + 3] << 24) >>> 0;
   var readVarUint = (decoder) => {
     let num = 0;
     let mult = 1;
@@ -766,6 +859,18 @@ var __iosBridgeModule = (() => {
     }
     throw errorUnexpectedEndOfArray;
   };
+  var peekVarUint = (decoder) => {
+    const pos = decoder.pos;
+    const s = readVarUint(decoder);
+    decoder.pos = pos;
+    return s;
+  };
+  var peekVarInt = (decoder) => {
+    const pos = decoder.pos;
+    const s = readVarInt(decoder);
+    decoder.pos = pos;
+    return s;
+  };
   var _readVarStringPolyfill = (decoder) => {
     let remainingLen = readVarUint(decoder);
     if (remainingLen === 0) {
@@ -797,6 +902,27 @@ var __iosBridgeModule = (() => {
     utf8TextDecoder.decode(readVarUint8Array(decoder))
   );
   var readVarString = utf8TextDecoder ? _readVarStringNative : _readVarStringPolyfill;
+  var readTerminatedUint8Array = (decoder) => {
+    const encoder = createEncoder();
+    let b;
+    while (true) {
+      b = readUint8(decoder);
+      if (b === 0) {
+        return toUint8Array(encoder);
+      }
+      if (b === 1) {
+        b = readUint8(decoder);
+      }
+      write(encoder, b);
+    }
+  };
+  var readTerminatedString = (decoder) => decodeUtf8(readTerminatedUint8Array(decoder));
+  var peekVarString = (decoder) => {
+    const pos = decoder.pos;
+    const s = readVarString(decoder);
+    decoder.pos = pos;
+    return s;
+  };
   var readFromDataView = (decoder, len) => {
     const dv = new DataView(decoder.arr.buffer, decoder.arr.byteOffset + decoder.pos, len);
     decoder.pos += len;
@@ -807,6 +933,10 @@ var __iosBridgeModule = (() => {
   var readBigInt64 = (decoder) => (
     /** @type {any} */
     readFromDataView(decoder, 8).getBigInt64(0, false)
+  );
+  var readBigUint64 = (decoder) => (
+    /** @type {any} */
+    readFromDataView(decoder, 8).getBigUint64(0, false)
   );
   var readAnyLookupTable = [
     (decoder) => void 0,
@@ -875,6 +1005,52 @@ var __iosBridgeModule = (() => {
       );
     }
   };
+  var IntDiffDecoder = class extends Decoder {
+    /**
+     * @param {Uint8Array} uint8Array
+     * @param {number} start
+     */
+    constructor(uint8Array, start) {
+      super(uint8Array);
+      this.s = start;
+    }
+    /**
+     * @return {number}
+     */
+    read() {
+      this.s += readVarInt(this);
+      return this.s;
+    }
+  };
+  var RleIntDiffDecoder = class extends Decoder {
+    /**
+     * @param {Uint8Array} uint8Array
+     * @param {number} start
+     */
+    constructor(uint8Array, start) {
+      super(uint8Array);
+      this.s = start;
+      this.count = 0;
+    }
+    /**
+     * @return {number}
+     */
+    read() {
+      if (this.count === 0) {
+        this.s += readVarInt(this);
+        if (hasContent(this)) {
+          this.count = readVarUint(this) + 1;
+        } else {
+          this.count = -1;
+        }
+      }
+      this.count--;
+      return (
+        /** @type {number} */
+        this.s
+      );
+    }
+  };
   var UintOptRleDecoder = class extends Decoder {
     /**
      * @param {Uint8Array} uint8Array
@@ -898,6 +1074,32 @@ var __iosBridgeModule = (() => {
       return (
         /** @type {number} */
         this.s
+      );
+    }
+  };
+  var IncUintOptRleDecoder = class extends Decoder {
+    /**
+     * @param {Uint8Array} uint8Array
+     */
+    constructor(uint8Array) {
+      super(uint8Array);
+      this.s = 0;
+      this.count = 0;
+    }
+    read() {
+      if (this.count === 0) {
+        this.s = readVarInt(this);
+        const isNegative = isNegativeZero(this.s);
+        this.count = 1;
+        if (isNegative) {
+          this.s = -this.s;
+          this.count = readVarUint(this) + 2;
+        }
+      }
+      this.count--;
+      return (
+        /** @type {number} */
+        this.s++
       );
     }
   };
@@ -949,11 +1151,11 @@ var __iosBridgeModule = (() => {
     }
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/webcrypto.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/webcrypto.js
   var subtle = crypto.subtle;
   var getRandomValues = crypto.getRandomValues.bind(crypto);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/random.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/random.js
   var uint32 = () => getRandomValues(new Uint32Array(1))[0];
   var uuidv4Template = "10000000-1000-4000-8000" + -1e11;
   var uuidv4 = () => uuidv4Template.replace(
@@ -962,20 +1164,20 @@ var __iosBridgeModule = (() => {
     (c) => (c ^ uint32() & 15 >> c / 4).toString(16)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/time.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/time.js
   var getUnixTime = Date.now;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/promise.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/promise.js
   var create4 = (f) => (
     /** @type {Promise<T>} */
     new Promise(f)
   );
   var all = Promise.all.bind(Promise);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/conditions.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/conditions.js
   var undefinedToNull = (v) => v === void 0 ? null : v;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/storage.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/storage.js
   var VarStoragePolyfill = class {
     constructor() {
       this.map = /* @__PURE__ */ new Map();
@@ -1005,11 +1207,11 @@ var __iosBridgeModule = (() => {
   }
   var varStorage = _localStorage;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/trait/equality.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/trait/equality.js
   var EqualityTraitSymbol = /* @__PURE__ */ Symbol("Equality");
   var equals = (a, b) => a === b || !!a?.[EqualityTraitSymbol]?.(b) || false;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/object.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/object.js
   var isObject = (o) => typeof o === "object";
   var assign = Object.assign;
   var keys = Object.keys;
@@ -1046,7 +1248,7 @@ var __iosBridgeModule = (() => {
     return freeze(o);
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/function.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/function.js
   var callAll = (fs, args2, i = 0) => {
     try {
       for (; i < fs.length; i++) {
@@ -1135,7 +1337,7 @@ var __iosBridgeModule = (() => {
   };
   var isOneOf = (value, options) => options.includes(value);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/environment.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/environment.js
   var isNode = typeof process !== "undefined" && process.release && /node|io\.js/.test(process.release.name) && Object.prototype.toString.call(typeof process !== "undefined" ? process : 0) === "[object process]";
   var isMac = typeof navigator !== "undefined" ? /Mac/.test(navigator.platform) : false;
   var params;
@@ -1188,7 +1390,7 @@ var __iosBridgeModule = (() => {
   var supportsColor = forceColor || !hasParam("--no-colors") && // @todo deprecate --no-colors
   !hasConf("no-color") && (!isNode || process.stdout.isTTY) && (!isNode || hasParam("--color") || getVariable("COLORTERM") !== null || (getVariable("TERM") || "").includes("color"));
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/buffer.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/buffer.js
   var createUint8ArrayFromLen = (len) => new Uint8Array(len);
   var copyUint8Array = (uint8Array) => {
     const newBuf = createUint8ArrayFromLen(uint8Array.byteLength);
@@ -1196,7 +1398,7 @@ var __iosBridgeModule = (() => {
     return newBuf;
   };
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/pair.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/pair.js
   var Pair = class {
     /**
      * @param {L} left
@@ -1209,11 +1411,11 @@ var __iosBridgeModule = (() => {
   };
   var create5 = (left, right) => new Pair(left, right);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/prng.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/prng.js
   var bool = (gen) => gen.next() >= 0.5;
-  var int53 = (gen, min3, max3) => floor(gen.next() * (max3 + 1 - min3) + min3);
-  var int32 = (gen, min3, max3) => floor(gen.next() * (max3 + 1 - min3) + min3);
-  var int31 = (gen, min3, max3) => int32(gen, min3, max3);
+  var int53 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
+  var int32 = (gen, min2, max2) => floor(gen.next() * (max2 + 1 - min2) + min2);
+  var int31 = (gen, min2, max2) => int32(gen, min2, max2);
   var letter = (gen) => fromCharCode(int31(gen, 97, 122));
   var word = (gen, minLen = 0, maxLen = 20) => {
     const len = int31(gen, minLen, maxLen);
@@ -1225,7 +1427,7 @@ var __iosBridgeModule = (() => {
   };
   var oneOf = (gen, array) => array[int31(gen, 0, array.length - 1)];
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/schema.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/schema.js
   var schemaSymbol = /* @__PURE__ */ Symbol("0schema");
   var ValidationError = class {
     constructor() {
@@ -1962,7 +2164,7 @@ ${err2.toString()}`);
     _random($(schema), gen)
   );
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/dom.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/dom.js
   var doc = (
     /** @type {Document} */
     typeof document !== "undefined" ? document : {}
@@ -1984,10 +2186,10 @@ ${err2.toString()}`);
   var DOCUMENT_FRAGMENT_NODE = doc.DOCUMENT_FRAGMENT_NODE;
   var $node = $custom((el) => el.nodeType === DOCUMENT_NODE);
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/symbol.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/symbol.js
   var create6 = Symbol;
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/logging.common.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/logging.common.js
   var BOLD = create6();
   var UNBOLD = create6();
   var BLUE = create6();
@@ -2029,7 +2231,7 @@ ${err2.toString()}`);
   };
   var lastLoggingTime = getUnixTime();
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/logging.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/logging.js
   var _browserStyleMap = {
     [BOLD]: create5("font-weight", "bold"),
     [UNBOLD]: create5("font-weight", "normal"),
@@ -2099,7 +2301,7 @@ ${err2.toString()}`);
   };
   var vconsoles = create2();
 
-  // ../../node_modules/.pnpm/lib0@0.2.117/node_modules/lib0/iterator.js
+  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/iterator.js
   var createIterator = (next) => ({
     /**
      * @return {IterableIterator<T>}
@@ -2208,11 +2410,11 @@ ${err2.toString()}`);
     sortAndMergeDeleteSet(merged);
     return merged;
   };
-  var addToDeleteSet = (ds, client, clock, length3) => {
+  var addToDeleteSet = (ds, client, clock, length2) => {
     setIfUndefined(ds.clients, client, () => (
       /** @type {Array<DeleteItem>} */
       []
-    )).push(new DeleteItem(clock, length3));
+    )).push(new DeleteItem(clock, length2));
   };
   var createDeleteSet = () => new DeleteSet();
   var createDeleteSetFromStructStore = (ss) => {
@@ -3751,15 +3953,15 @@ ${err2.toString()}`);
         doc2.emit("afterTransactionCleanup", [transaction, doc2]);
         if (doc2._observers.has("update")) {
           const encoder = new UpdateEncoderV1();
-          const hasContent3 = writeUpdateMessageFromTransaction(encoder, transaction);
-          if (hasContent3) {
+          const hasContent2 = writeUpdateMessageFromTransaction(encoder, transaction);
+          if (hasContent2) {
             doc2.emit("update", [encoder.toUint8Array(), transaction.origin, doc2, transaction]);
           }
         }
         if (doc2._observers.has("updateV2")) {
           const encoder = new UpdateEncoderV2();
-          const hasContent3 = writeUpdateMessageFromTransaction(encoder, transaction);
-          if (hasContent3) {
+          const hasContent2 = writeUpdateMessageFromTransaction(encoder, transaction);
+          if (hasContent2) {
             doc2.emit("updateV2", [encoder.toUint8Array(), transaction.origin, doc2, transaction]);
           }
         }
@@ -4767,12 +4969,12 @@ ${err2.toString()}`);
     }
     return typeListInsertGenericsAfter(transaction, parent, n, content);
   };
-  var typeListDelete = (transaction, parent, index, length3) => {
-    if (length3 === 0) {
+  var typeListDelete = (transaction, parent, index, length2) => {
+    if (length2 === 0) {
       return;
     }
     const startIndex = index;
-    const startLength = length3;
+    const startLength = length2;
     const marker = findMarker(parent, index);
     let n = parent._start;
     if (marker !== null) {
@@ -4787,24 +4989,24 @@ ${err2.toString()}`);
         index -= n.length;
       }
     }
-    while (length3 > 0 && n !== null) {
+    while (length2 > 0 && n !== null) {
       if (!n.deleted) {
-        if (length3 < n.length) {
-          getItemCleanStart(transaction, createID(n.id.client, n.id.clock + length3));
+        if (length2 < n.length) {
+          getItemCleanStart(transaction, createID(n.id.client, n.id.clock + length2));
         }
         n.delete(transaction);
-        length3 -= n.length;
+        length2 -= n.length;
       }
       n = n.right;
     }
-    if (length3 > 0) {
+    if (length2 > 0) {
       throw lengthExceeded();
     }
     if (parent._searchMarker) {
       updateMarkerChanges(
         parent._searchMarker,
         startIndex,
-        -startLength + length3
+        -startLength + length2
         /* in case we remove the above exception */
       );
     }
@@ -5037,13 +5239,13 @@ ${err2.toString()}`);
      * @param {number} index Index at which to start deleting elements
      * @param {number} length The number of elements to remove. Defaults to 1.
      */
-    delete(index, length3 = 1) {
+    delete(index, length2 = 1) {
       if (this.doc !== null) {
         transact(this.doc, (transaction) => {
-          typeListDelete(transaction, this, index, length3);
+          typeListDelete(transaction, this, index, length2);
         });
       } else {
-        this._prelimContent.splice(index, length3);
+        this._prelimContent.splice(index, length2);
       }
     }
     /**
@@ -5534,12 +5736,12 @@ ${err2.toString()}`);
     currPos.forward();
     insertNegatedAttributes(transaction, parent, currPos, negatedAttributes);
   };
-  var formatText = (transaction, parent, currPos, length3, attributes) => {
+  var formatText = (transaction, parent, currPos, length2, attributes) => {
     const doc2 = transaction.doc;
     const ownClientId = doc2.clientID;
     minimizeAttributeChanges(currPos, attributes);
     const negatedAttributes = insertAttributes(transaction, parent, currPos, attributes);
-    iterationLoop: while (currPos.right !== null && (length3 > 0 || negatedAttributes.size > 0 && (currPos.right.deleted || currPos.right.content.constructor === ContentFormat))) {
+    iterationLoop: while (currPos.right !== null && (length2 > 0 || negatedAttributes.size > 0 && (currPos.right.deleted || currPos.right.content.constructor === ContentFormat))) {
       if (!currPos.right.deleted) {
         switch (currPos.right.content.constructor) {
           case ContentFormat: {
@@ -5552,7 +5754,7 @@ ${err2.toString()}`);
               if (equalAttrs(attr, value)) {
                 negatedAttributes.delete(key);
               } else {
-                if (length3 === 0) {
+                if (length2 === 0) {
                   break iterationLoop;
                 }
                 negatedAttributes.set(key, value);
@@ -5564,18 +5766,18 @@ ${err2.toString()}`);
             break;
           }
           default:
-            if (length3 < currPos.right.length) {
-              getItemCleanStart(transaction, createID(currPos.right.id.client, currPos.right.id.clock + length3));
+            if (length2 < currPos.right.length) {
+              getItemCleanStart(transaction, createID(currPos.right.id.client, currPos.right.id.clock + length2));
             }
-            length3 -= currPos.right.length;
+            length2 -= currPos.right.length;
             break;
         }
       }
       currPos.forward();
     }
-    if (length3 > 0) {
+    if (length2 > 0) {
       let newlines = "";
-      for (; length3 > 0; length3--) {
+      for (; length2 > 0; length2--) {
         newlines += "\n";
       }
       currPos.right = new Item(createID(ownClientId, getState(doc2.store, ownClientId)), currPos.left, currPos.left && currPos.left.lastId, currPos.right, currPos.right && currPos.right.id, parent, null, new ContentString(newlines));
@@ -5744,20 +5946,20 @@ ${err2.toString()}`);
       }
     });
   };
-  var deleteText = (transaction, currPos, length3) => {
-    const startLength = length3;
+  var deleteText = (transaction, currPos, length2) => {
+    const startLength = length2;
     const startAttrs = copy(currPos.currentAttributes);
     const start = currPos.right;
-    while (length3 > 0 && currPos.right !== null) {
+    while (length2 > 0 && currPos.right !== null) {
       if (currPos.right.deleted === false) {
         switch (currPos.right.content.constructor) {
           case ContentType:
           case ContentEmbed:
           case ContentString:
-            if (length3 < currPos.right.length) {
-              getItemCleanStart(transaction, createID(currPos.right.id.client, currPos.right.id.clock + length3));
+            if (length2 < currPos.right.length) {
+              getItemCleanStart(transaction, createID(currPos.right.id.client, currPos.right.id.clock + length2));
             }
-            length3 -= currPos.right.length;
+            length2 -= currPos.right.length;
             currPos.right.delete(transaction);
             break;
         }
@@ -5773,7 +5975,7 @@ ${err2.toString()}`);
       (currPos.left || currPos.right).parent
     );
     if (parent._searchMarker) {
-      updateMarkerChanges(parent._searchMarker, currPos.index, -startLength + length3);
+      updateMarkerChanges(parent._searchMarker, currPos.index, -startLength + length2);
     }
     return currPos;
   };
@@ -6294,17 +6496,17 @@ ${err2.toString()}`);
      *
      * @public
      */
-    delete(index, length3) {
-      if (length3 === 0) {
+    delete(index, length2) {
+      if (length2 === 0) {
         return;
       }
       const y = this.doc;
       if (y !== null) {
         transact(y, (transaction) => {
-          deleteText(transaction, findPosition(transaction, this, index, true), length3);
+          deleteText(transaction, findPosition(transaction, this, index, true), length2);
         });
       } else {
-        this._pending.push(() => this.delete(index, length3));
+        this._pending.push(() => this.delete(index, length2));
       }
     }
     /**
@@ -6317,8 +6519,8 @@ ${err2.toString()}`);
      *
      * @public
      */
-    format(index, length3, attributes) {
-      if (length3 === 0) {
+    format(index, length2, attributes) {
+      if (length2 === 0) {
         return;
       }
       const y = this.doc;
@@ -6328,10 +6530,10 @@ ${err2.toString()}`);
           if (pos.right === null) {
             return;
           }
-          formatText(transaction, this, pos, length3, attributes);
+          formatText(transaction, this, pos, length2, attributes);
         });
       } else {
-        this._pending.push(() => this.format(index, length3, attributes));
+        this._pending.push(() => this.format(index, length2, attributes));
       }
     }
     /**
@@ -6682,13 +6884,13 @@ ${err2.toString()}`);
      * @param {number} index Index at which to start deleting elements
      * @param {number} [length=1] The number of elements to remove. Defaults to 1.
      */
-    delete(index, length3 = 1) {
+    delete(index, length2 = 1) {
       if (this.doc !== null) {
         transact(this.doc, (transaction) => {
-          typeListDelete(transaction, this, index, length3);
+          typeListDelete(transaction, this, index, length2);
         });
       } else {
-        this._prelimContent.splice(index, length3);
+        this._prelimContent.splice(index, length2);
       }
     }
     /**
@@ -7182,9 +7384,9 @@ ${err2.toString()}`);
      * @param {ID} id
      * @param {number} length
      */
-    constructor(id2, length3) {
+    constructor(id2, length2) {
       this.id = id2;
-      this.length = length3;
+      this.length = length2;
     }
     /**
      * @type {boolean}
@@ -12956,619 +13158,6 @@ ${err2.toString()}`);
     return generateBase32Id();
   }
 
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/binary.js
-  var BIT72 = 64;
-  var BIT82 = 128;
-  var BIT182 = 1 << 17;
-  var BIT192 = 1 << 18;
-  var BIT202 = 1 << 19;
-  var BIT212 = 1 << 20;
-  var BIT222 = 1 << 21;
-  var BIT232 = 1 << 22;
-  var BIT242 = 1 << 23;
-  var BIT252 = 1 << 24;
-  var BIT262 = 1 << 25;
-  var BIT272 = 1 << 26;
-  var BIT282 = 1 << 27;
-  var BIT292 = 1 << 28;
-  var BIT302 = 1 << 29;
-  var BIT312 = 1 << 30;
-  var BIT322 = 1 << 31;
-  var BITS62 = 63;
-  var BITS72 = 127;
-  var BITS172 = BIT182 - 1;
-  var BITS182 = BIT192 - 1;
-  var BITS192 = BIT202 - 1;
-  var BITS202 = BIT212 - 1;
-  var BITS212 = BIT222 - 1;
-  var BITS222 = BIT232 - 1;
-  var BITS232 = BIT242 - 1;
-  var BITS242 = BIT252 - 1;
-  var BITS252 = BIT262 - 1;
-  var BITS262 = BIT272 - 1;
-  var BITS272 = BIT282 - 1;
-  var BITS282 = BIT292 - 1;
-  var BITS292 = BIT302 - 1;
-  var BITS302 = BIT312 - 1;
-
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/string.js
-  var fromCharCode2 = String.fromCharCode;
-  var fromCodePoint2 = String.fromCodePoint;
-  var MAX_UTF16_CHARACTER2 = fromCharCode2(65535);
-  var _encodeUtf8Polyfill2 = (str) => {
-    const encodedString = unescape(encodeURIComponent(str));
-    const len = encodedString.length;
-    const buf = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      buf[i] = /** @type {number} */
-      encodedString.codePointAt(i);
-    }
-    return buf;
-  };
-  var utf8TextEncoder2 = (
-    /** @type {TextEncoder} */
-    typeof TextEncoder !== "undefined" ? new TextEncoder() : null
-  );
-  var _encodeUtf8Native2 = (str) => utf8TextEncoder2.encode(str);
-  var encodeUtf82 = utf8TextEncoder2 ? _encodeUtf8Native2 : _encodeUtf8Polyfill2;
-  var _decodeUtf8Polyfill = (buf) => {
-    let remainingLen = buf.length;
-    let encodedString = "";
-    let bufPos = 0;
-    while (remainingLen > 0) {
-      const nextLen = remainingLen < 1e4 ? remainingLen : 1e4;
-      const bytes = buf.subarray(bufPos, bufPos + nextLen);
-      bufPos += nextLen;
-      encodedString += String.fromCodePoint.apply(
-        null,
-        /** @type {any} */
-        bytes
-      );
-      remainingLen -= nextLen;
-    }
-    return decodeURIComponent(escape(encodedString));
-  };
-  var utf8TextDecoder2 = typeof TextDecoder === "undefined" ? null : new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  if (utf8TextDecoder2 && utf8TextDecoder2.decode(new Uint8Array()).length === 1) {
-    utf8TextDecoder2 = null;
-  }
-  var _decodeUtf8Native = (buf) => (
-    /** @type {TextDecoder} */
-    utf8TextDecoder2.decode(buf)
-  );
-  var decodeUtf82 = utf8TextDecoder2 ? _decodeUtf8Native : _decodeUtf8Polyfill;
-
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/math.js
-  var floor2 = Math.floor;
-  var min2 = (a, b) => a < b ? a : b;
-  var max2 = (a, b) => a > b ? a : b;
-  var isNaN4 = Number.isNaN;
-  var isNegativeZero2 = (n) => n !== 0 ? n < 0 : 1 / n < 0;
-
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/number.js
-  var MAX_SAFE_INTEGER2 = Number.MAX_SAFE_INTEGER;
-  var MIN_SAFE_INTEGER2 = Number.MIN_SAFE_INTEGER;
-  var LOWEST_INT322 = 1 << 31;
-  var isInteger2 = Number.isInteger || ((num) => typeof num === "number" && isFinite(num) && floor2(num) === num);
-  var isNaN5 = Number.isNaN;
-  var parseInt3 = Number.parseInt;
-
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/encoding.js
-  var Encoder2 = class {
-    constructor() {
-      this.cpos = 0;
-      this.cbuf = new Uint8Array(100);
-      this.bufs = [];
-    }
-  };
-  var createEncoder2 = () => new Encoder2();
-  var length2 = (encoder) => {
-    let len = encoder.cpos;
-    for (let i = 0; i < encoder.bufs.length; i++) {
-      len += encoder.bufs[i].length;
-    }
-    return len;
-  };
-  var toUint8Array2 = (encoder) => {
-    const uint8arr = new Uint8Array(length2(encoder));
-    let curPos = 0;
-    for (let i = 0; i < encoder.bufs.length; i++) {
-      const d = encoder.bufs[i];
-      uint8arr.set(d, curPos);
-      curPos += d.length;
-    }
-    uint8arr.set(new Uint8Array(encoder.cbuf.buffer, 0, encoder.cpos), curPos);
-    return uint8arr;
-  };
-  var write2 = (encoder, num) => {
-    const bufferLen = encoder.cbuf.length;
-    if (encoder.cpos === bufferLen) {
-      encoder.bufs.push(encoder.cbuf);
-      encoder.cbuf = new Uint8Array(bufferLen * 2);
-      encoder.cpos = 0;
-    }
-    encoder.cbuf[encoder.cpos++] = num;
-  };
-  var writeVarUint2 = (encoder, num) => {
-    while (num > BITS72) {
-      write2(encoder, BIT82 | BITS72 & num);
-      num = floor2(num / 128);
-    }
-    write2(encoder, BITS72 & num);
-  };
-  var _strBuffer2 = new Uint8Array(3e4);
-  var _maxStrBSize2 = _strBuffer2.length / 3;
-  var _writeVarStringNative2 = (encoder, str) => {
-    if (str.length < _maxStrBSize2) {
-      const written = utf8TextEncoder2.encodeInto(str, _strBuffer2).written || 0;
-      writeVarUint2(encoder, written);
-      for (let i = 0; i < written; i++) {
-        write2(encoder, _strBuffer2[i]);
-      }
-    } else {
-      writeVarUint8Array2(encoder, encodeUtf82(str));
-    }
-  };
-  var _writeVarStringPolyfill2 = (encoder, str) => {
-    const encodedString = unescape(encodeURIComponent(str));
-    const len = encodedString.length;
-    writeVarUint2(encoder, len);
-    for (let i = 0; i < len; i++) {
-      write2(
-        encoder,
-        /** @type {number} */
-        encodedString.codePointAt(i)
-      );
-    }
-  };
-  var writeVarString2 = utf8TextEncoder2 && /** @type {any} */
-  utf8TextEncoder2.encodeInto ? _writeVarStringNative2 : _writeVarStringPolyfill2;
-  var writeUint8Array2 = (encoder, uint8Array) => {
-    const bufferLen = encoder.cbuf.length;
-    const cpos = encoder.cpos;
-    const leftCopyLen = min2(bufferLen - cpos, uint8Array.length);
-    const rightCopyLen = uint8Array.length - leftCopyLen;
-    encoder.cbuf.set(uint8Array.subarray(0, leftCopyLen), cpos);
-    encoder.cpos += leftCopyLen;
-    if (rightCopyLen > 0) {
-      encoder.bufs.push(encoder.cbuf);
-      encoder.cbuf = new Uint8Array(max2(bufferLen * 2, rightCopyLen));
-      encoder.cbuf.set(uint8Array.subarray(leftCopyLen));
-      encoder.cpos = rightCopyLen;
-    }
-  };
-  var writeVarUint8Array2 = (encoder, uint8Array) => {
-    writeVarUint2(encoder, uint8Array.byteLength);
-    writeUint8Array2(encoder, uint8Array);
-  };
-  var floatTestBed2 = new DataView(new ArrayBuffer(4));
-
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/decoding.js
-  var decoding_exports2 = {};
-  __export(decoding_exports2, {
-    Decoder: () => Decoder2,
-    IncUintOptRleDecoder: () => IncUintOptRleDecoder,
-    IntDiffDecoder: () => IntDiffDecoder,
-    IntDiffOptRleDecoder: () => IntDiffOptRleDecoder2,
-    RleDecoder: () => RleDecoder2,
-    RleIntDiffDecoder: () => RleIntDiffDecoder,
-    StringDecoder: () => StringDecoder2,
-    UintOptRleDecoder: () => UintOptRleDecoder2,
-    _readVarStringNative: () => _readVarStringNative2,
-    _readVarStringPolyfill: () => _readVarStringPolyfill2,
-    clone: () => clone,
-    createDecoder: () => createDecoder2,
-    hasContent: () => hasContent2,
-    peekUint16: () => peekUint16,
-    peekUint32: () => peekUint32,
-    peekUint8: () => peekUint8,
-    peekVarInt: () => peekVarInt,
-    peekVarString: () => peekVarString,
-    peekVarUint: () => peekVarUint,
-    readAny: () => readAny2,
-    readBigInt64: () => readBigInt642,
-    readBigUint64: () => readBigUint64,
-    readFloat32: () => readFloat322,
-    readFloat64: () => readFloat642,
-    readFromDataView: () => readFromDataView2,
-    readTailAsUint8Array: () => readTailAsUint8Array,
-    readTerminatedString: () => readTerminatedString,
-    readTerminatedUint8Array: () => readTerminatedUint8Array,
-    readUint16: () => readUint16,
-    readUint32: () => readUint32,
-    readUint32BigEndian: () => readUint32BigEndian,
-    readUint8: () => readUint82,
-    readUint8Array: () => readUint8Array2,
-    readVarInt: () => readVarInt2,
-    readVarString: () => readVarString2,
-    readVarUint: () => readVarUint2,
-    readVarUint8Array: () => readVarUint8Array2,
-    skip8: () => skip8
-  });
-
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/error.js
-  var create7 = (s) => new Error(s);
-
-  // ../../node_modules/.pnpm/lib0@0.2.118/node_modules/lib0/decoding.js
-  var errorUnexpectedEndOfArray2 = create7("Unexpected end of array");
-  var errorIntegerOutOfRange2 = create7("Integer out of Range");
-  var Decoder2 = class {
-    /**
-     * @param {Uint8Array<Buf>} uint8Array Binary data to decode
-     */
-    constructor(uint8Array) {
-      this.arr = uint8Array;
-      this.pos = 0;
-    }
-  };
-  var createDecoder2 = (uint8Array) => new Decoder2(uint8Array);
-  var hasContent2 = (decoder) => decoder.pos !== decoder.arr.length;
-  var clone = (decoder, newPos = decoder.pos) => {
-    const _decoder = createDecoder2(decoder.arr);
-    _decoder.pos = newPos;
-    return _decoder;
-  };
-  var readUint8Array2 = (decoder, len) => {
-    if (len < 0 || len > decoder.arr.length - decoder.pos) {
-      throw errorUnexpectedEndOfArray2;
-    }
-    const view = new Uint8Array(decoder.arr.buffer, decoder.pos + decoder.arr.byteOffset, len);
-    decoder.pos += len;
-    return view;
-  };
-  var readVarUint8Array2 = (decoder) => readUint8Array2(decoder, readVarUint2(decoder));
-  var readTailAsUint8Array = (decoder) => readUint8Array2(decoder, decoder.arr.length - decoder.pos);
-  var skip8 = (decoder) => decoder.pos++;
-  var readUint82 = (decoder) => decoder.arr[decoder.pos++];
-  var readUint16 = (decoder) => {
-    const uint = decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8);
-    decoder.pos += 2;
-    return uint;
-  };
-  var readUint32 = (decoder) => {
-    const uint = decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8) + (decoder.arr[decoder.pos + 2] << 16) + (decoder.arr[decoder.pos + 3] << 24) >>> 0;
-    decoder.pos += 4;
-    return uint;
-  };
-  var readUint32BigEndian = (decoder) => {
-    const uint = decoder.arr[decoder.pos + 3] + (decoder.arr[decoder.pos + 2] << 8) + (decoder.arr[decoder.pos + 1] << 16) + (decoder.arr[decoder.pos] << 24) >>> 0;
-    decoder.pos += 4;
-    return uint;
-  };
-  var peekUint8 = (decoder) => decoder.arr[decoder.pos];
-  var peekUint16 = (decoder) => decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8);
-  var peekUint32 = (decoder) => decoder.arr[decoder.pos] + (decoder.arr[decoder.pos + 1] << 8) + (decoder.arr[decoder.pos + 2] << 16) + (decoder.arr[decoder.pos + 3] << 24) >>> 0;
-  var readVarUint2 = (decoder) => {
-    let num = 0;
-    let mult = 1;
-    const len = decoder.arr.length;
-    while (decoder.pos < len) {
-      const r = decoder.arr[decoder.pos++];
-      num = num + (r & BITS72) * mult;
-      mult *= 128;
-      if (r < BIT82) {
-        return num;
-      }
-      if (num > MAX_SAFE_INTEGER2) {
-        throw errorIntegerOutOfRange2;
-      }
-    }
-    throw errorUnexpectedEndOfArray2;
-  };
-  var readVarInt2 = (decoder) => {
-    let r = decoder.arr[decoder.pos++];
-    let num = r & BITS62;
-    let mult = 64;
-    const sign = (r & BIT72) > 0 ? -1 : 1;
-    if ((r & BIT82) === 0) {
-      return sign * num;
-    }
-    const len = decoder.arr.length;
-    while (decoder.pos < len) {
-      r = decoder.arr[decoder.pos++];
-      num = num + (r & BITS72) * mult;
-      mult *= 128;
-      if (r < BIT82) {
-        return sign * num;
-      }
-      if (num > MAX_SAFE_INTEGER2) {
-        throw errorIntegerOutOfRange2;
-      }
-    }
-    throw errorUnexpectedEndOfArray2;
-  };
-  var peekVarUint = (decoder) => {
-    const pos = decoder.pos;
-    const s = readVarUint2(decoder);
-    decoder.pos = pos;
-    return s;
-  };
-  var peekVarInt = (decoder) => {
-    const pos = decoder.pos;
-    const s = readVarInt2(decoder);
-    decoder.pos = pos;
-    return s;
-  };
-  var _readVarStringPolyfill2 = (decoder) => {
-    let remainingLen = readVarUint2(decoder);
-    if (remainingLen === 0) {
-      return "";
-    } else {
-      let encodedString = String.fromCodePoint(readUint82(decoder));
-      if (--remainingLen < 100) {
-        while (remainingLen--) {
-          encodedString += String.fromCodePoint(readUint82(decoder));
-        }
-      } else {
-        while (remainingLen > 0) {
-          const nextLen = remainingLen < 1e4 ? remainingLen : 1e4;
-          const bytes = decoder.arr.subarray(decoder.pos, decoder.pos + nextLen);
-          decoder.pos += nextLen;
-          encodedString += String.fromCodePoint.apply(
-            null,
-            /** @type {any} */
-            bytes
-          );
-          remainingLen -= nextLen;
-        }
-      }
-      return decodeURIComponent(escape(encodedString));
-    }
-  };
-  var _readVarStringNative2 = (decoder) => (
-    /** @type any */
-    utf8TextDecoder2.decode(readVarUint8Array2(decoder))
-  );
-  var readVarString2 = utf8TextDecoder2 ? _readVarStringNative2 : _readVarStringPolyfill2;
-  var readTerminatedUint8Array = (decoder) => {
-    const encoder = createEncoder2();
-    let b;
-    while (true) {
-      b = readUint82(decoder);
-      if (b === 0) {
-        return toUint8Array2(encoder);
-      }
-      if (b === 1) {
-        b = readUint82(decoder);
-      }
-      write2(encoder, b);
-    }
-  };
-  var readTerminatedString = (decoder) => decodeUtf82(readTerminatedUint8Array(decoder));
-  var peekVarString = (decoder) => {
-    const pos = decoder.pos;
-    const s = readVarString2(decoder);
-    decoder.pos = pos;
-    return s;
-  };
-  var readFromDataView2 = (decoder, len) => {
-    const dv = new DataView(decoder.arr.buffer, decoder.arr.byteOffset + decoder.pos, len);
-    decoder.pos += len;
-    return dv;
-  };
-  var readFloat322 = (decoder) => readFromDataView2(decoder, 4).getFloat32(0, false);
-  var readFloat642 = (decoder) => readFromDataView2(decoder, 8).getFloat64(0, false);
-  var readBigInt642 = (decoder) => (
-    /** @type {any} */
-    readFromDataView2(decoder, 8).getBigInt64(0, false)
-  );
-  var readBigUint64 = (decoder) => (
-    /** @type {any} */
-    readFromDataView2(decoder, 8).getBigUint64(0, false)
-  );
-  var readAnyLookupTable2 = [
-    (decoder) => void 0,
-    // CASE 127: undefined
-    (decoder) => null,
-    // CASE 126: null
-    readVarInt2,
-    // CASE 125: integer
-    readFloat322,
-    // CASE 124: float32
-    readFloat642,
-    // CASE 123: float64
-    readBigInt642,
-    // CASE 122: bigint
-    (decoder) => false,
-    // CASE 121: boolean (false)
-    (decoder) => true,
-    // CASE 120: boolean (true)
-    readVarString2,
-    // CASE 119: string
-    (decoder) => {
-      const len = readVarUint2(decoder);
-      const obj = {};
-      for (let i = 0; i < len; i++) {
-        const key = readVarString2(decoder);
-        obj[key] = readAny2(decoder);
-      }
-      return obj;
-    },
-    (decoder) => {
-      const len = readVarUint2(decoder);
-      const arr = [];
-      for (let i = 0; i < len; i++) {
-        arr.push(readAny2(decoder));
-      }
-      return arr;
-    },
-    readVarUint8Array2
-    // CASE 116: Uint8Array
-  ];
-  var readAny2 = (decoder) => readAnyLookupTable2[127 - readUint82(decoder)](decoder);
-  var RleDecoder2 = class extends Decoder2 {
-    /**
-     * @param {Uint8Array} uint8Array
-     * @param {function(Decoder):T} reader
-     */
-    constructor(uint8Array, reader) {
-      super(uint8Array);
-      this.reader = reader;
-      this.s = null;
-      this.count = 0;
-    }
-    read() {
-      if (this.count === 0) {
-        this.s = this.reader(this);
-        if (hasContent2(this)) {
-          this.count = readVarUint2(this) + 1;
-        } else {
-          this.count = -1;
-        }
-      }
-      this.count--;
-      return (
-        /** @type {T} */
-        this.s
-      );
-    }
-  };
-  var IntDiffDecoder = class extends Decoder2 {
-    /**
-     * @param {Uint8Array} uint8Array
-     * @param {number} start
-     */
-    constructor(uint8Array, start) {
-      super(uint8Array);
-      this.s = start;
-    }
-    /**
-     * @return {number}
-     */
-    read() {
-      this.s += readVarInt2(this);
-      return this.s;
-    }
-  };
-  var RleIntDiffDecoder = class extends Decoder2 {
-    /**
-     * @param {Uint8Array} uint8Array
-     * @param {number} start
-     */
-    constructor(uint8Array, start) {
-      super(uint8Array);
-      this.s = start;
-      this.count = 0;
-    }
-    /**
-     * @return {number}
-     */
-    read() {
-      if (this.count === 0) {
-        this.s += readVarInt2(this);
-        if (hasContent2(this)) {
-          this.count = readVarUint2(this) + 1;
-        } else {
-          this.count = -1;
-        }
-      }
-      this.count--;
-      return (
-        /** @type {number} */
-        this.s
-      );
-    }
-  };
-  var UintOptRleDecoder2 = class extends Decoder2 {
-    /**
-     * @param {Uint8Array} uint8Array
-     */
-    constructor(uint8Array) {
-      super(uint8Array);
-      this.s = 0;
-      this.count = 0;
-    }
-    read() {
-      if (this.count === 0) {
-        this.s = readVarInt2(this);
-        const isNegative = isNegativeZero2(this.s);
-        this.count = 1;
-        if (isNegative) {
-          this.s = -this.s;
-          this.count = readVarUint2(this) + 2;
-        }
-      }
-      this.count--;
-      return (
-        /** @type {number} */
-        this.s
-      );
-    }
-  };
-  var IncUintOptRleDecoder = class extends Decoder2 {
-    /**
-     * @param {Uint8Array} uint8Array
-     */
-    constructor(uint8Array) {
-      super(uint8Array);
-      this.s = 0;
-      this.count = 0;
-    }
-    read() {
-      if (this.count === 0) {
-        this.s = readVarInt2(this);
-        const isNegative = isNegativeZero2(this.s);
-        this.count = 1;
-        if (isNegative) {
-          this.s = -this.s;
-          this.count = readVarUint2(this) + 2;
-        }
-      }
-      this.count--;
-      return (
-        /** @type {number} */
-        this.s++
-      );
-    }
-  };
-  var IntDiffOptRleDecoder2 = class extends Decoder2 {
-    /**
-     * @param {Uint8Array} uint8Array
-     */
-    constructor(uint8Array) {
-      super(uint8Array);
-      this.s = 0;
-      this.count = 0;
-      this.diff = 0;
-    }
-    /**
-     * @return {number}
-     */
-    read() {
-      if (this.count === 0) {
-        const diff = readVarInt2(this);
-        const hasCount = diff & 1;
-        this.diff = floor2(diff / 2);
-        this.count = 1;
-        if (hasCount) {
-          this.count = readVarUint2(this) + 2;
-        }
-      }
-      this.s += this.diff;
-      this.count--;
-      return this.s;
-    }
-  };
-  var StringDecoder2 = class {
-    /**
-     * @param {Uint8Array} uint8Array
-     */
-    constructor(uint8Array) {
-      this.decoder = new UintOptRleDecoder2(uint8Array);
-      this.str = readVarString2(this.decoder);
-      this.spos = 0;
-    }
-    /**
-     * @return {string}
-     */
-    read() {
-      const end = this.spos + this.decoder.read();
-      const res = this.str.slice(this.spos, end);
-      this.spos = end;
-      return res;
-    }
-  };
-
   // src/ios-bridge/project-operations.ts
   function assertNoEntryCountViolation(projectsDoc, operation) {
     if (projectsDoc.hasEntryCountViolation()) {
@@ -13727,11 +13316,11 @@ ${err2.toString()}`);
     const updateBytes = base64ToUint8Array(updateBase64);
     console.log(`[ios-bridge] Applying update with ${updateBytes.length} bytes`);
     try {
-      const decoder = new decoding_exports2.Decoder(updateBytes);
-      const messageType = decoding_exports2.readVarUint(decoder);
+      const decoder = new decoding_exports.Decoder(updateBytes);
+      const messageType = decoding_exports.readVarUint(decoder);
       console.log(`[ios-bridge] Update message type: ${messageType}`);
       if (messageType === 0) {
-        const syncMessageType = decoding_exports2.readVarUint(decoder);
+        const syncMessageType = decoding_exports.readVarUint(decoder);
         console.log(`[ios-bridge] Sync message type: ${syncMessageType}`);
       }
     } catch (e) {

@@ -11,11 +11,12 @@
  *   whichever the direction.
  * - Ties on every criterion fall back to last modified, newest first.
  * - Type orders by the position of the task's first type in the project's type list.
+ * - State orders by the position of the task's state in the project's state list.
  * - Tag orders by the part of the task's matching tags after the prefix; with several matching
  *   tags the smallest decides. The prefix ignores case and a leading `#`.
  */
 
-export type ColumnSortKey = 'priority' | 'created' | 'modified' | 'type' | 'tag';
+export type ColumnSortKey = 'priority' | 'created' | 'modified' | 'type' | 'state' | 'tag';
 export type ColumnSortDirection = 'asc' | 'desc';
 /** How a tag suffix is compared: as a number, with digit runs numeric inside text, or as text */
 export type TagSortMode = 'numeric' | 'natural' | 'lexical';
@@ -41,13 +42,22 @@ export interface SortableTask {
   /** Last modification time, ms since epoch */
   modifiedAt: number;
   typeIds: string[];
+  /** The task's current state, or null/absent if it has none */
+  stateId?: string | null;
   /** Hashtags with the leading `#`, e.g. `#pr-83095` */
   hashtags: string[];
 }
 
 export const MAX_COLUMN_SORT_CRITERIA = 2;
 
-const SORT_KEYS: readonly ColumnSortKey[] = ['priority', 'created', 'modified', 'type', 'tag'];
+const SORT_KEYS: readonly ColumnSortKey[] = [
+  'priority',
+  'created',
+  'modified',
+  'type',
+  'state',
+  'tag',
+];
 const TAG_MODES: readonly TagSortMode[] = ['numeric', 'natural', 'lexical'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -99,6 +109,7 @@ export const COLUMN_SORT_KEY_LABELS: Record<ColumnSortKey, string> = {
   created: 'Created',
   modified: 'Last modified',
   type: 'Type',
+  state: 'State',
   tag: 'Tag',
 };
 
@@ -107,6 +118,7 @@ const DIRECTION_LABELS: Record<ColumnSortKey, Record<ColumnSortDirection, string
   created: { asc: 'Oldest first', desc: 'Newest first' },
   modified: { asc: 'Oldest first', desc: 'Newest first' },
   type: { asc: 'Type list order', desc: 'Reverse type list order' },
+  state: { asc: 'State list order', desc: 'Reverse state list order' },
   tag: { asc: 'Smallest first', desc: 'Largest first' },
 };
 
@@ -205,7 +217,8 @@ function tagValue(task: SortableTask, criterion: ColumnSortCriterion): SortValue
 function sortValue(
   task: SortableTask,
   criterion: ColumnSortCriterion,
-  typeIndex: ReadonlyMap<string, number>
+  typeIndex: ReadonlyMap<string, number>,
+  stateIndex: ReadonlyMap<string, number>
 ): SortValue {
   switch (criterion.key) {
     case 'priority':
@@ -217,6 +230,10 @@ function sortValue(
     case 'type': {
       const first = task.typeIds[0];
       return first === undefined ? null : (typeIndex.get(first) ?? null);
+    }
+    case 'state': {
+      const stateId = task.stateId;
+      return stateId === undefined || stateId === null ? null : (stateIndex.get(stateId) ?? null);
     }
     case 'tag':
       return tagValue(task, criterion);
@@ -230,15 +247,18 @@ function comparatorFor(criterion: ColumnSortCriterion): Compare {
 
 /**
  * Return a new array ordered by the column sort. `toSortable` is called once per item.
- * `typeOrder` is the project's type IDs in display order.
+ * `typeOrder` is the project's type IDs in display order; `stateOrder` is the project's state
+ * IDs in display order (defaults to none, in which case every state sorts last).
  */
 export function sortTasksByColumnSort<T>(
   items: readonly T[],
   toSortable: (item: T) => SortableTask,
   sort: ColumnSort,
-  typeOrder: readonly string[]
+  typeOrder: readonly string[],
+  stateOrder: readonly string[] = []
 ): T[] {
   const typeIndex = new Map(typeOrder.map((id, index) => [id, index]));
+  const stateIndex = new Map(stateOrder.map((id, index) => [id, index]));
   const comparators = sort.criteria.map(comparatorFor);
 
   // Decorate, sort, undecorate: compute every key once instead of once per comparison.
@@ -248,7 +268,7 @@ export function sortTasksByColumnSort<T>(
       item,
       index,
       modifiedAt: task.modifiedAt,
-      values: sort.criteria.map((criterion) => sortValue(task, criterion, typeIndex)),
+      values: sort.criteria.map((criterion) => sortValue(task, criterion, typeIndex, stateIndex)),
     };
   });
 

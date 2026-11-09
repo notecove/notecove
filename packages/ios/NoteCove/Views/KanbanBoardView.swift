@@ -100,11 +100,13 @@ struct KanbanBoardView: View {
                     createdAt: Int64(task.createdAt.timeIntervalSince1970 * 1000),
                     modifiedAt: Int64(task.modifiedAt.timeIntervalSince1970 * 1000),
                     typeIds: task.typeIds,
+                    stateId: task.stateId,
                     hashtags: tagsByTask[task.id] ?? []
                 )
             },
             sort: sort,
-            typeOrder: project.types.sorted { $0.sortOrder < $1.sortOrder }.map(\.id)
+            typeOrder: project.types.sorted { $0.sortOrder < $1.sortOrder }.map(\.id),
+            stateOrder: project.states.sorted { $0.sortOrder < $1.sortOrder }.map(\.id)
         )
     }
 
