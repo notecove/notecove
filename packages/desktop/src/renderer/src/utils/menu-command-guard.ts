@@ -10,7 +10,7 @@
  * Any window-scoped menu.onX(...) listener MUST wrap its handler with
  * focusGuardedMenuHandler, or it will fire in every open window at once.
  */
-export function isMenuCommandForThisWindow(): boolean {
+function isMenuCommandForThisWindow(): boolean {
   return document.hasFocus();
 }
 
