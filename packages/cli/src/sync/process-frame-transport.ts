@@ -39,6 +39,11 @@ export class ProcessFrameTransport implements Transport {
   private buffer = Buffer.alloc(0);
   private closed = false;
   private failed = false;
+  private stderrTail = '';
+
+  /** Bounds the captured stderr tail so a chatty/misbehaving remote command can't grow
+   *  an unbounded string in memory; only the most recent output is kept. */
+  private static readonly STDERR_TAIL_MAX = 4096;
 
   constructor(private readonly proc: ChildProcessLike) {
     this.proc.stdout.on('data', (chunk: Buffer) => this.onData(chunk));
@@ -47,14 +52,22 @@ export class ProcessFrameTransport implements Transport {
     this.proc.on('error', (err) => this.fail(err));
     this.proc.on('exit', (code, signal) => {
       if (this.closed) return;
+      const stderr = this.stderrTail.trim();
+      const stderrSuffix = stderr ? `: ${stderr}` : '';
       this.fail(
-        new Error(`process exited unexpectedly (code=${String(code)}, signal=${String(signal)})`)
+        new Error(
+          `process exited unexpectedly (code=${String(code)}, signal=${String(signal)})${stderrSuffix}`
+        )
       );
     });
-    // Drain stderr so a chatty remote command can never back-pressure/block on it;
-    // its content isn't surfaced here (the exit code/signal above is the failure
-    // signal) but a caller wanting diagnostics should capture it separately.
-    this.proc.stderr?.on('data', () => undefined);
+    // Captured (bounded) rather than silently drained: a remote command that dies fast
+    // (e.g. a stale CLI build missing a subcommand) previously left no trace beyond a
+    // generic "exited unexpectedly", indistinguishable from a resource/timing failure.
+    this.proc.stderr?.on('data', (chunk: Buffer) => {
+      this.stderrTail = (this.stderrTail + chunk.toString('utf-8')).slice(
+        -ProcessFrameTransport.STDERR_TAIL_MAX
+      );
+    });
   }
 
   private onData(chunk: Buffer): void {
