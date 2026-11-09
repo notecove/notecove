@@ -245,6 +245,45 @@ describe('RemoteLinkSession', () => {
     await session.stop();
   });
 
+  it('does not reset the backoff counter on a connect whose handshake send never succeeds (regression: a remote command dying right after spawn must not look like a healthy connect)', async () => {
+    // Mirrors `ssh-frame`'s real failure mode: `connect()` resolves as soon as the local
+    // `ssh` process spawns, which says nothing about whether the remote command actually
+    // started — if it dies immediately, every send (starting with the handshake) rejects.
+    let connectCount = 0;
+    const session = new RemoteLinkSession({
+      connect: () => {
+        connectCount++;
+        const transport: Transport = {
+          send: () => Promise.reject(new Error('EPIPE: remote closed')),
+          onMessage: () => undefined,
+          onError: () => undefined,
+          close: () => Promise.resolve(),
+        };
+        return Promise.resolve(transport);
+      },
+      localHandshake: localHandshake(),
+      sdIds: ['sd-1'],
+    });
+
+    session.start();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(connectCount).toBe(1);
+    expect(session.getReconnectAttempt()).toBe(1);
+
+    // Without the fix, each "successful" (but doomed) connect wipes reconnectAttempt
+    // back to 0 before the handshake send's rejection is even observed, so backoff never
+    // escalates past the schedule's first rung.
+    await jest.advanceTimersByTimeAsync(DEFAULT_BACKOFF_SCHEDULE_MS[0]);
+    expect(connectCount).toBe(2);
+    expect(session.getReconnectAttempt()).toBe(2);
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_BACKOFF_SCHEDULE_MS[1]);
+    expect(connectCount).toBe(3);
+    expect(session.getReconnectAttempt()).toBe(3);
+
+    await session.stop();
+  });
+
   it('caps backoff delay at the schedule maximum across repeated failures', async () => {
     let connectCount = 0;
 

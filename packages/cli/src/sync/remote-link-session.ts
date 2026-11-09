@@ -177,7 +177,6 @@ export class RemoteLinkSession {
 
   private onConnected(transport: Transport): void {
     this.transport = transport;
-    this.reconnectAttempt = 0;
     this.setState('connected');
 
     transport.onMessage((message) => {
@@ -188,9 +187,20 @@ export class RemoteLinkSession {
       this.handleDisconnect();
     });
 
-    void transport.send(this.opts.localHandshake).catch(() => {
-      this.handleDisconnect();
-    });
+    // Only reset the backoff counter once the handshake send actually succeeds, not on
+    // raw connect() resolution: for `ssh-frame`, connect() resolves as soon as the local
+    // `ssh` process spawns, which says nothing about whether the remote command actually
+    // started. Resetting here unconditionally meant a remote that dies right after spawn
+    // looked "healthy" every cycle, so reconnectAttempt kept getting wiped back to 0
+    // before backoff ever had a chance to escalate past its first rung.
+    void transport
+      .send(this.opts.localHandshake)
+      .then(() => {
+        if (this.transport === transport) this.reconnectAttempt = 0;
+      })
+      .catch(() => {
+        this.handleDisconnect();
+      });
 
     this.resetDeadMan();
     this.heartbeatTimer = setInterval(() => {
