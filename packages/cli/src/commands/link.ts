@@ -191,6 +191,41 @@ export function buildRemoteTargets(options: {
 }
 
 /**
+ * Wraps a `logEvent(host, event)` callback so the first `ack`/`received` event seen for a
+ * given host — confirming that target has fully processed everything we've offered it so
+ * far, i.e. it's caught up — also announces "initial sync complete" for that host: once
+ * as a new `SyncLinkEvent` (through `logEvent` itself, so it reaches the structured
+ * logger too) and once as a plain, obvious line via `writeLine` (default
+ * `process.stderr.write`), consistent with this file's existing free-text
+ * `link[${host}]: ...` convention.
+ *
+ * Tracked once per (sdId, host) pair for the process's lifetime, not per connection/
+ * reconnect — a transient disconnect/reconnect isn't a new initial sync and shouldn't
+ * re-announce it. Keyed by the ack event's own `sdId` rather than just `host`, so this
+ * stays correct even under `--config`, where a single process can run several SD entries
+ * (each with its own `logEvent`, but a host string could in principle repeat across them).
+ */
+export function announceInitialSyncOnFirstAck(
+  logEvent: (host: string, event: SyncLinkEvent) => void,
+  writeLine: (line: string) => void = (line) => process.stderr.write(line)
+): (host: string, event: SyncLinkEvent) => void {
+  const announced = new Set<string>();
+  return (host, event) => {
+    logEvent(host, event);
+    if (event.type !== 'ack' || event.direction !== 'received') {
+      return;
+    }
+    const key = `${event.sdId}:${host}`;
+    if (announced.has(key)) {
+      return;
+    }
+    announced.add(key);
+    logEvent(host, { type: 'initial-sync-complete', sdId: event.sdId });
+    writeLine(`link[${host}]: initial sync complete — ${event.sdId} is ready to attach to\n`);
+  };
+}
+
+/**
  * Builds a `RemoteLinkSession` for one remote target, wiring its inbound frames to the
  * given bridge and the bridge's reply frames back out through the session.
  */
@@ -497,8 +532,9 @@ export async function runConfigSdEntry(
     return null;
   }
   const { instanceId, db, createBridge, secret } = setup;
-  const logEvent = (host: string, event: SyncLinkEvent): void =>
-    deps.onEvent(entry.sdId, host, event);
+  const logEvent = announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
+    deps.onEvent(entry.sdId, host, event)
+  );
 
   const sessions: RemoteLinkSession[] = [];
   const dbs: InstanceType<typeof Database>[] = [db];
@@ -912,7 +948,9 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   }
   const { instanceId, db, createBridge, secret } = setup;
   const logger = createSyncLinkLogger();
-  const logEvent = (host: string, event: SyncLinkEvent): void => logger.log({ host, ...event });
+  const logEvent = announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
+    logger.log({ host, ...event })
+  );
 
   const sshArgs = parseSSHOpts(options.sshOpts);
 

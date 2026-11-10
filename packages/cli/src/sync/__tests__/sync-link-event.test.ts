@@ -37,6 +37,20 @@ describe('createSyncLinkLogger', () => {
     expect(JSON.parse(stream.lines()[0])).toMatchObject({ host: 'remote1', type: 'heartbeat' });
   });
 
+  it('logs an initial-sync-complete event with its sdId', () => {
+    const stream = fakeStream();
+    const logger = createSyncLinkLogger(stream as unknown as NodeJS.WritableStream, () => 'T0');
+
+    logger.log({ type: 'initial-sync-complete', sdId: 'sd1', host: 'remote1' });
+
+    expect(JSON.parse(stream.lines()[0])).toEqual({
+      ts: 'T0',
+      type: 'initial-sync-complete',
+      sdId: 'sd1',
+      host: 'remote1',
+    });
+  });
+
   it('never emits a line containing a secret-shaped field name', () => {
     const stream = fakeStream();
     const logger = createSyncLinkLogger(stream as unknown as NodeJS.WritableStream, () => 'T0');

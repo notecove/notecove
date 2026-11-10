@@ -1,6 +1,12 @@
 import { InMemoryTransport } from '../../sync/in-memory-transport';
-import { buildRemoteTargets, buildLocalTargets, createRemoteLinkSession } from '../link';
+import {
+  buildRemoteTargets,
+  buildLocalTargets,
+  createRemoteLinkSession,
+  announceInitialSyncOnFirstAck,
+} from '../link';
 import type { Frame } from '@notecove/shared';
+import type { SyncLinkEvent } from '../../sync/sync-link-event';
 
 function fakeBridge(handleFrame: (frame: Frame) => Promise<Frame[]>): {
   handleFrame(frame: Frame): Promise<Frame[]>;
@@ -296,5 +302,132 @@ describe('createRemoteLinkSession', () => {
       process.off('unhandledRejection', onUnhandledRejection);
       await session.stop();
     }
+  });
+});
+
+describe('announceInitialSyncOnFirstAck', () => {
+  function setup(): {
+    logged: Array<{ host: string; event: SyncLinkEvent }>;
+    lines: string[];
+    logEvent: (host: string, event: SyncLinkEvent) => void;
+  } {
+    const logged: Array<{ host: string; event: SyncLinkEvent }> = [];
+    const lines: string[] = [];
+    const logEvent = announceInitialSyncOnFirstAck(
+      (host, event) => logged.push({ host, event }),
+      (line) => lines.push(line)
+    );
+    return { logged, lines, logEvent };
+  }
+
+  it('passes every event through unchanged', () => {
+    const { logged, logEvent } = setup();
+
+    const event: SyncLinkEvent = { type: 'heartbeat', direction: 'ping-sent' };
+    logEvent('host1', event);
+
+    expect(logged).toEqual([{ host: 'host1', event }]);
+  });
+
+  it('announces initial-sync-complete the first time an ack is received for a host', () => {
+    const { logged, lines, logEvent } = setup();
+
+    logEvent('host1', {
+      type: 'ack',
+      direction: 'received',
+      sdId: 'sd1',
+      activitySeq: 3,
+      deletionSeq: 0,
+    });
+
+    expect(logged).toEqual([
+      {
+        host: 'host1',
+        event: { type: 'ack', direction: 'received', sdId: 'sd1', activitySeq: 3, deletionSeq: 0 },
+      },
+      { host: 'host1', event: { type: 'initial-sync-complete', sdId: 'sd1' } },
+    ]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('host1');
+    expect(lines[0]).toContain('sd1');
+    expect(lines[0]).toMatch(/initial sync complete/i);
+  });
+
+  it('does not announce again on a later ack received for the same host', () => {
+    const { logged, lines, logEvent } = setup();
+
+    logEvent('host1', {
+      type: 'ack',
+      direction: 'received',
+      sdId: 'sd1',
+      activitySeq: 1,
+      deletionSeq: 0,
+    });
+    logEvent('host1', {
+      type: 'ack',
+      direction: 'received',
+      sdId: 'sd1',
+      activitySeq: 2,
+      deletionSeq: 0,
+    });
+
+    const announcements = logged.filter((entry) => entry.event.type === 'initial-sync-complete');
+    expect(announcements).toHaveLength(1);
+    expect(lines).toHaveLength(1);
+  });
+
+  it('tracks each host independently', () => {
+    const { logged, logEvent } = setup();
+
+    logEvent('host1', {
+      type: 'ack',
+      direction: 'received',
+      sdId: 'sd1',
+      activitySeq: 1,
+      deletionSeq: 0,
+    });
+    logEvent('host2', {
+      type: 'ack',
+      direction: 'received',
+      sdId: 'sd1',
+      activitySeq: 1,
+      deletionSeq: 0,
+    });
+
+    const announcements = logged.filter((entry) => entry.event.type === 'initial-sync-complete');
+    expect(announcements).toEqual([
+      { host: 'host1', event: { type: 'initial-sync-complete', sdId: 'sd1' } },
+      { host: 'host2', event: { type: 'initial-sync-complete', sdId: 'sd1' } },
+    ]);
+  });
+
+  it('does not announce on an ack we sent (confirming we processed the peer, not vice versa)', () => {
+    const { logged, lines, logEvent } = setup();
+
+    logEvent('host1', {
+      type: 'ack',
+      direction: 'sent',
+      sdId: 'sd1',
+      activitySeq: 1,
+      deletionSeq: 0,
+    });
+
+    expect(logged.filter((entry) => entry.event.type === 'initial-sync-complete')).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('does not announce on non-ack events', () => {
+    const { logged, lines, logEvent } = setup();
+
+    logEvent('host1', {
+      type: 'sync-batch',
+      direction: 'received',
+      sdId: 'sd1',
+      fileCount: 3,
+      totalBytes: 100,
+    });
+
+    expect(logged.filter((entry) => entry.event.type === 'initial-sync-complete')).toEqual([]);
+    expect(lines).toEqual([]);
   });
 });
