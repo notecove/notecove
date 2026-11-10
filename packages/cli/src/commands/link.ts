@@ -337,6 +337,22 @@ export async function setupLocalLinkTarget(
 }> {
   const dbPath = target.localDbPath ?? defaultLocalDbPath(deps.sdId, target.localPath);
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+  // A dbB left over from an earlier successful sync carries this path's persisted
+  // identity plus (in bridgeA's sentOffsets, keyed by that identity) a record of every
+  // byte already confirmed delivered to it. If `target.localPath` was deleted and
+  // recreated since then — e.g. a scratch/test target directory, or a real remote
+  // whose storage was wiped and rebuilt from empty — that ledger survives even though
+  // the content it describes does not: `assembleOutboundBatch` sees `stat.size <=
+  // alreadySent` for every real file and silently offers nothing, leaving the target
+  // looking "caught up" while actually missing everything. `SD_ID` is one of the first
+  // things a real sync writes and is never deleted on its own, so its absence on an
+  // already-used dbB is a reliable "wiped since last sync" signal — discard the stale
+  // identity/ledger and let this path start fresh rather than trust it.
+  if (fs.existsSync(dbPath) && !fs.existsSync(path.join(target.localPath, 'SD_ID'))) {
+    fs.rmSync(dbPath);
+  }
+
   const dbB = new Database(dbPath);
   const instanceIdB = getOrCreateInstanceId(dbB);
 

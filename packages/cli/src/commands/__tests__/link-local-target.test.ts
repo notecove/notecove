@@ -178,14 +178,11 @@ describe('D5: notecove link --local orchestration', () => {
       );
 
       session.start();
-      // `session.getState()` flips to 'connected' synchronously as soon as `connect()`
-      // resolves — well before the handshake frame's real-fs-I/O delivery chain
-      // (LocalFsTransport.send()'s checkAlive) actually completes — so it's not a
-      // usable condition to flush against here; just give it a fixed, unconditional
-      // flush to settle before the first poll tick fires below.
-      for (let i = 0; i < 10; i++) {
-        await jest.advanceTimersByTimeAsync(0);
-      }
+      // A fixed iteration count here was flaky under full-suite parallel-test CPU
+      // contention (real `checkAlive` I/O can take more than 10 microtask-flush turns
+      // to resolve), the same class of flake `flushUntil`'s own maxIterations comment
+      // above already describes — wait on the actual state instead of guessing a count.
+      await flushUntil(() => session.getState() === 'connected');
       expect(session.getState()).toBe('connected');
 
       await advanceAndSettle(DEFAULT_POLL_INTERVAL_MS);
@@ -362,4 +359,93 @@ describe('D5: notecove link --local orchestration', () => {
       jest.useRealTimers();
     }
   });
+
+  it('fully re-syncs content after the --local target directory is wiped and recreated across a restart (regression)', async () => {
+    fsSync.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
+    const pathOnA = 'activity/icloud_1700000000000.log';
+    fsSync.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
+    fsSync.writeFileSync(path.join(rootA, 'SD_ID'), textEncoder.encode(SD_ID));
+    fsSync.mkdirSync(rootB, { recursive: true });
+
+    // Fixed, reused paths (not auto-generated per call) so both "runs" below share the
+    // same persisted bookkeeping — exactly mirroring two separate `notecove link`
+    // process invocations against the same on-disk db files, which is what the real bug
+    // report's log turned out to be.
+    const mainDbPath = mkTempLocalDbPath();
+    const localDbPath = mkTempLocalDbPath();
+    const target: LocalLinkTarget = { localPath: rootB, localDbPath };
+
+    async function runOnePass(): Promise<void> {
+      const mainDb = new Database(mainDbPath);
+      // `fileFullyArrived` alone only proves the receiving side (bridgeB) wrote the
+      // bytes — it races the `ack` frame's own trip back to bridgeA, which is what
+      // actually commits `sentOffsets` (see `handleAck`). Waiting on this instead
+      // ensures sentOffsets is durably committed before this pass ends, which is
+      // exactly the pre-condition the real bug report's stale-ledger scenario needs:
+      // a prior pass that genuinely finished committing, not one still in flight.
+      let ackReceivedForPathOnA = false;
+      const { bridgeA, bridgeB, dbB } = await setupLocalLinkTarget(target, {
+        disk: new NodeFileSystemAdapter(),
+        root: rootA,
+        sdId: SD_ID,
+        secret: null,
+        localInstanceId: 'icloud-path',
+        localDb: mainDb,
+        onEvent: (_host, event) => {
+          if (event.type === 'ack' && event.direction === 'received') {
+            ackReceivedForPathOnA = true;
+          }
+        },
+      });
+      const session = createLocalLinkSession(target, {
+        bridgeA,
+        bridgeB,
+        root: rootA,
+        localInstanceId: 'icloud-path',
+        localSdId: SD_ID,
+      });
+
+      jest.useFakeTimers();
+      try {
+        session.start();
+        for (let i = 0; i < 10; i++) {
+          await jest.advanceTimersByTimeAsync(0);
+        }
+        await advanceAndSettle(DEFAULT_POLL_INTERVAL_MS);
+        await flushUntil(
+          () =>
+            fileFullyArrived(path.join(rootA, pathOnA), path.join(rootB, pathOnA)) &&
+            ackReceivedForPathOnA
+        );
+      } finally {
+        await session.stop();
+        for (let i = 0; i < 10; i++) {
+          await jest.advanceTimersByTimeAsync(0);
+        }
+        dbB.close();
+        jest.useRealTimers();
+      }
+      mainDb.close();
+    }
+
+    // First run: a real, complete sync lands the content (and SD_ID) in rootB.
+    await runOnePass();
+    expect(fsSync.existsSync(path.join(rootB, pathOnA))).toBe(true);
+    expect(fsSync.existsSync(path.join(rootB, 'SD_ID'))).toBe(true);
+
+    // The target directory is wiped and recreated empty — e.g. the user deleted and
+    // recreated a scratch/test target directory — but neither db file is deleted,
+    // exactly mirroring what was found on disk in the real bug report.
+    rmTempSdRoot(rootB);
+    fsSync.mkdirSync(rootB, { recursive: true });
+
+    // Second run, simulating a fresh `notecove link` process restart against the same
+    // persisted db files.
+    await runOnePass();
+
+    expect(fsSync.existsSync(path.join(rootB, pathOnA))).toBe(true);
+    expect(new Uint8Array(fsSync.readFileSync(path.join(rootB, pathOnA)))).toEqual(
+      new Uint8Array(fsSync.readFileSync(path.join(rootA, pathOnA)))
+    );
+  }, 30000);
 });
