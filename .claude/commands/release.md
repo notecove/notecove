@@ -226,10 +226,10 @@ After the build succeeds, locate the built `.app` and verify that fuses were app
 **Step 1: Find the built app**
 
 ```bash
-nc_canary=1 find "$REPO_ROOT/desktop-release/{NEW_VERSION}" -name "NoteCove.app" -maxdepth 2 | head -1
+nc_canary=1 find "$REPO_ROOT/desktop-release/{NEW_VERSION}/mac-arm64" -name "NoteCove.app" -maxdepth 1 | head -1
 ```
 
-Where `$REPO_ROOT` is the repository root and `{NEW_VERSION}` is the version just built (from step 1.7).
+Where `$REPO_ROOT` is the repository root and `{NEW_VERSION}` is the version just built (from step 1.7). Always use `mac-arm64` (Apple Silicon), never the plain `mac` directory (x64/Intel) — the dev machine is Apple Silicon, and the x64 build would run under Rosetta instead of testing natively.
 
 **Step 2: Read the fuse state**
 
