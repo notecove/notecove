@@ -7,7 +7,16 @@
  */
 
 const mockWatcher = {
-  on: jest.fn().mockReturnThis(),
+  // Real chokidar emits 'ready' once its initial scan completes. NodeFileWatcher.watch()
+  // awaits that event before resolving, so callers that await setupSDWatchers() in tests
+  // would hang forever without this — fire it (async, so `.on()` chaining still happens
+  // in the caller's intended order) for any listener registered on 'ready'.
+  on: jest.fn().mockImplementation((event: string, callback: () => void) => {
+    if (event === 'ready') {
+      queueMicrotask(callback);
+    }
+    return mockWatcher;
+  }),
   close: jest.fn().mockResolvedValue(undefined),
 };
 

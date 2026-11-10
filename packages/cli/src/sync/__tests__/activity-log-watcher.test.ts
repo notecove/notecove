@@ -93,7 +93,11 @@ describe('watchActivityLog', () => {
 
   it('debounces a burst of rapid writes into exactly one onChange call', async () => {
     const calls: number[] = [];
-    handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 100 });
+    // debounceMs is well above the inter-write sleeps so that, even if full-monorepo CPU
+    // contention stretches those sleeps well past their nominal 20ms, each write still
+    // lands inside the same debounce window instead of letting an earlier window expire
+    // and fire before the next write arrives (observed under load: two calls 113ms apart).
+    handle = watchActivityLog(dir, () => calls.push(Date.now()), { debounceMs: 500 });
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
@@ -105,7 +109,8 @@ describe('watchActivityLog', () => {
       retrigger: () => fsSync.appendFileSync(file, 'retrigger\n'),
     });
     // Give any (incorrect) extra debounced firing a further chance to land before asserting.
-    await sleep(200);
+    // Kept above debounceMs so a spurious extra window has time to fire before we check.
+    await sleep(600);
 
     expect(calls).toHaveLength(1);
   }, 15000);

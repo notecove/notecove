@@ -116,11 +116,29 @@ describe('attachProactivePush', () => {
   // Polls instead of a fixed sleep: under heavy parallel-test CPU contention, a fixed
   // wait can elapse before the real fs.watch event + debounce + handleFrame microtask
   // chain actually completes, producing a flaky failure despite correct behavior.
-  async function waitFor(predicate: () => boolean, timeoutMs = 8000): Promise<void> {
+  // `retrigger`, when given, re-pokes the filesystem every `retriggerEveryMs` while still
+  // waiting: fs.watch is a best-effort primitive that can silently drop an event outright
+  // (not merely deliver it late — see activity-log-watcher.test.ts's analogous helper,
+  // which this mirrors), and under heavy load even a 20000ms timeout was observed to
+  // expire with zero fs.watch delivery. Safe to use for a calledTimes(1)-style assertion
+  // because any extra write that lands before the debounced callback fires just resets
+  // the same debounce window rather than producing an extra call; retriggering stops the
+  // moment the predicate goes true.
+  async function waitFor(
+    predicate: () => boolean,
+    options?: { timeoutMs?: number; retrigger?: () => void; retriggerEveryMs?: number }
+  ): Promise<void> {
+    const timeoutMs = options?.timeoutMs ?? 20000;
+    const retriggerEveryMs = options?.retriggerEveryMs ?? 2000;
     const deadline = Date.now() + timeoutMs;
+    let nextRetrigger = Date.now() + retriggerEveryMs;
     while (!predicate()) {
       if (Date.now() >= deadline) {
         throw new Error(`waitFor: condition not met within ${timeoutMs}ms`);
+      }
+      if (options?.retrigger && Date.now() >= nextRetrigger) {
+        options.retrigger();
+        nextRetrigger = Date.now() + retriggerEveryMs;
       }
       await sleep(10);
     }
@@ -141,8 +159,9 @@ describe('attachProactivePush', () => {
     handle = undefined;
   });
 
-  // waitFor's own budget is 8000ms; Jest's 5000ms default test timeout was killing the
-  // test before waitFor ever got the chance to use that budget under full-CI contention.
+  // waitFor's own budget is 20000ms; Jest's 5000ms default test timeout was killing the
+  // test before waitFor ever got the chance to use that budget under full-CI contention
+  // (8000ms was still observed to time out under heavy full-monorepo `pnpm test` load).
   it('pushes the bridge-produced frames to output when the watched directory changes, with no inbound frame', async () => {
     dir = mkTempDir('push');
     const output = new PassThrough();
@@ -158,13 +177,16 @@ describe('attachProactivePush', () => {
 
     handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 20 });
 
-    fsSync.writeFileSync(path.join(dir, 'activity-000001.log'), 'line one\n');
-    await waitFor(() => (bridge.handleFrame as jest.Mock).mock.calls.length > 0);
+    const file = path.join(dir, 'activity-000001.log');
+    fsSync.writeFileSync(file, 'line one\n');
+    await waitFor(() => (bridge.handleFrame as jest.Mock).mock.calls.length > 0, {
+      retrigger: () => fsSync.appendFileSync(file, 'retrigger\n'),
+    });
     await waitFor(() => received.length > 0);
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
     expect(received).toEqual([pong]);
-  }, 15000);
+  }, 30000);
 
   it('debounces a burst of rapid local writes into a single proactive sync-request', async () => {
     dir = mkTempDir('debounce');
@@ -176,7 +198,11 @@ describe('attachProactivePush', () => {
       ),
     };
 
-    handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 100 });
+    // debounceMs is well above the inter-write sleeps so that, even if full-monorepo CPU
+    // contention stretches those sleeps well past their nominal 20ms, each write still
+    // lands inside the same debounce window (see activity-log-watcher.test.ts's analogous
+    // burst test for the same fix and rationale).
+    handle = attachProactivePush(bridge, 'sd-1', dir, output, { debounceMs: 500 });
 
     const file = path.join(dir, 'activity-000001.log');
     fsSync.writeFileSync(file, 'line one\n');
@@ -184,12 +210,14 @@ describe('attachProactivePush', () => {
     fsSync.appendFileSync(file, 'line two\n');
     await sleep(20);
     fsSync.appendFileSync(file, 'line three\n');
-    await waitFor(() => (bridge.handleFrame as jest.Mock).mock.calls.length > 0);
+    await waitFor(() => (bridge.handleFrame as jest.Mock).mock.calls.length > 0, {
+      retrigger: () => fsSync.appendFileSync(file, 'retrigger\n'),
+    });
     // Give any (incorrect) extra debounced firing a further chance to land before asserting.
-    await sleep(150);
+    await sleep(600);
 
     expect(bridge.handleFrame).toHaveBeenCalledTimes(1);
-  }, 15000);
+  }, 30000);
 
   it('does not push anything once closed', async () => {
     dir = mkTempDir('closed');

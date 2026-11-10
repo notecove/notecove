@@ -1374,10 +1374,54 @@ export class SDWatcherManager {
                     sdId,
                     item.expectedSequences
                   );
+                } else if (item.itemType === 'folder') {
+                  // Folders are a singleton — reload immediately rather than waiting on a
+                  // poll that never actually gets scheduled for this item type.
+                  console.log(`[Init] Stale folder tree detected for SD: ${sdId}, reloading`);
+                  try {
+                    await crdtManager.reloadFolderTree(sdId);
+                    const folderTree = crdtManager.getFolderTree(sdId);
+                    if (folderTree) {
+                      for (const folder of folderTree.getAllFolders()) {
+                        await db.upsertFolder({ ...folder, sdId });
+                      }
+                    }
+                    safeBroadcast('folder.updated', { sdId, operation: 'sync', folderId: '0' });
+                  } catch (error) {
+                    console.error(
+                      `[Init] Failed to reload stale folder tree for SD: ${sdId}:`,
+                      error
+                    );
+                  }
+                } else if (item.itemType === 'project') {
+                  // Projects are a singleton — reload immediately (reloadProjects also
+                  // syncs the SQLite cache) rather than waiting on a poll that never
+                  // actually gets scheduled for this item type.
+                  console.log(`[Init] Stale project detected for SD: ${sdId}, reloading`);
+                  try {
+                    await crdtManager.reloadProjects(sdId);
+                    safeBroadcast('project.modified', { sdId });
+                  } catch (error) {
+                    console.error(`[Init] Failed to reload stale projects for SD: ${sdId}:`, error);
+                  }
+                } else if (item.itemType === 'virtual-folder') {
+                  console.log(`[Init] Stale smart folders detected for SD: ${sdId}, reloading`);
+                  try {
+                    await crdtManager.reloadSmartFolders(sdId);
+                    safeBroadcast('smart_folder.updated', {
+                      sdId,
+                      operation: 'sync',
+                      smartFolderId: '0',
+                    });
+                  } catch (error) {
+                    console.error(
+                      `[Init] Failed to reload stale smart folders for SD: ${sdId}:`,
+                      error
+                    );
+                  }
                 } else {
-                  // Folders/projects are singletons — just trigger a reload
-                  console.log(
-                    `[Init] Stale ${item.itemType} detected, will sync via next activity poll`
+                  console.warn(
+                    `[Init] Stale ${item.itemType} detected for SD: ${sdId} with no reload path`
                   );
                 }
               }

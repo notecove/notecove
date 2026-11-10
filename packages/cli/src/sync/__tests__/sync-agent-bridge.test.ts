@@ -816,6 +816,34 @@ describe('SyncAgentBridge', () => {
       expect(header.files.map((f) => f.path)).toContain('keys/KEYINFO');
       expect(header.files.map((f) => f.path)).toContain('keys/01ARZ3NDEKTSV4RRFFQ69G5FAV.slot');
     });
+
+    it('offers the SD root marker files (SD_ID, SD-TYPE, SD_VERSION)', async () => {
+      // These live directly at the SD root, not under any of the scanned subdirectories
+      // (notes/, tasks/, activity/, keys/, ...) — a fresh `--local` sync target that
+      // never had them written locally needs them replicated too, or it is left without
+      // a usable SD root (e.g. `link.ts`'s own `--root`-less `--sd-id` resolution reads
+      // SD_ID from disk).
+      const { physicalFs, bridge } = setup();
+      await physicalFs.writeFile(
+        'SD_ID',
+        textEncoder.encode('11111111-1111-1111-1111-111111111111')
+      );
+      await physicalFs.writeFile('SD-TYPE', textEncoder.encode('dev'));
+      await physicalFs.writeFile('SD_VERSION', textEncoder.encode('1'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      const result = await bridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+
+      const batch = result.find((f) => (f.header as SyncBatchHeader).type === 'sync-batch');
+      expect(batch).toBeDefined();
+      const header = batch!.header as SyncBatchHeader;
+      expect(header.files.map((f) => f.path)).toContain('SD_ID');
+      expect(header.files.map((f) => f.path)).toContain('SD-TYPE');
+      expect(header.files.map((f) => f.path)).toContain('SD_VERSION');
+    });
   });
 
   describe('malformed input', () => {

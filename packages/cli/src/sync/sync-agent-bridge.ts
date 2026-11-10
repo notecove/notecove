@@ -63,6 +63,12 @@
  * wire protocol, in any order, ever feeds this peer's own ability to decrypt. Without
  * `keys/` in this scan, a newly added/rotated unlock slot on one peer would never reach
  * another peer that has no other path (e.g. no shared cloud folder) to that SD.
+ *
+ * `SD_ID`/`SD-TYPE`/`SD_VERSION` live directly at the SD root, not under any of the
+ * directories above, so the subdirectory walk never finds them on its own — they are
+ * offered as three individual root-relative paths instead. A fresh `--local` sync
+ * target with nothing on disk yet needs these to end up with a usable SD root, not just
+ * its item content.
  * An earlier version derived per-item "itemRoots" to scan from
  * currently-live activity-log entries, as a scan-cost optimization for large SDs. That
  * was a real correctness bug: `ActivityLogger`'s compaction
@@ -470,6 +476,12 @@ export class SyncAgentBridge {
     // Unconditional wholesale scan of every top-level directory in the SD — see the
     // class doc comment for why this replaced activity-log-derived targeted discovery.
     const candidatePaths = new Set<string>();
+
+    // Root marker files — see class doc comment. Not under any subdirectory, so the
+    // walk below never reaches them; offerFile's own stat catch skips any absent.
+    for (const rootFile of ['SD_ID', 'SD-TYPE', 'SD_VERSION']) {
+      candidatePaths.add(rootFile);
+    }
 
     for (const sub of [
       'activity',

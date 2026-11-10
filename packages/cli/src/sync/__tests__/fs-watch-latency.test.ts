@@ -39,9 +39,12 @@ import {
 const SD_ID = 'sd-shared';
 const textEncoder = new TextEncoder();
 
-// Well under the old 5s poll default, with headroom for the watcher's own debounce
-// (300ms default) plus real disk I/O and a real sync-batch/ack round trip.
-const LATENCY_BOUND_MS = 2_000;
+// Well under the production default poll interval (30s, DEFAULT_POLL_INTERVAL_MS) —
+// a pass can only mean the fs-watch trigger path delivered the change, not a lucky
+// backstop poll tick — with headroom for the watcher's own debounce (300ms default),
+// real disk I/O, a real sync-batch/ack round trip, and full-monorepo CI CPU contention
+// (2s flaked intermittently under a full `pnpm test` run; this file is clean in isolation).
+const LATENCY_BOUND_MS = 8_000;
 
 function mkTempRoot(label: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `nc-e3-${label}-`));
