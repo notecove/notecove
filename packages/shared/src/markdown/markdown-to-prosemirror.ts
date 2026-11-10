@@ -442,7 +442,12 @@ function convertList(
 const TASK_CHECKBOX_PATTERN = /^\[([ xX-])\]\s*/;
 
 /**
- * Convert list item tokens to a listItem or taskItem node
+ * Convert list item tokens to a listItem or taskItem node.
+ *
+ * Content is delegated to the generic `convertTokens`, so a list item can
+ * hold any block type `convertTokens` supports (paragraph, nested list,
+ * fenced code, blockquote, heading, hr, table, ...) — not just the few
+ * types a dedicated list-item converter would special-case. See GH #75.
  */
 function convertListItem(tokens: Token[]): ProseMirrorNode {
   // Check if this is a task item (checkbox at the start)
@@ -478,52 +483,15 @@ function convertListItem(tokens: Token[]): ProseMirrorNode {
       return {
         type: 'taskItem',
         attrs: { checked },
-        content: convertListItemContent(modifiedTokens),
+        content: convertTokens(modifiedTokens),
       };
     }
   }
 
   return {
     type: 'listItem',
-    content: convertListItemContent(tokens),
+    content: convertTokens(tokens),
   };
-}
-
-/**
- * Convert list item content tokens to ProseMirror nodes
- */
-function convertListItemContent(tokens: Token[]): ProseMirrorNode[] {
-  const result: ProseMirrorNode[] = [];
-
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-
-    if (token.type === 'paragraph_open') {
-      // Find the inline content and paragraph_close
-      const content: ProseMirrorNode[] = [];
-      for (let j = i + 1; j < tokens.length; j++) {
-        if (tokens[j].type === 'paragraph_close') {
-          i = j;
-          break;
-        }
-        const children = tokens[j].children;
-        if (tokens[j].type === 'inline' && children) {
-          content.push(...convertInlineTokens(children));
-        }
-      }
-      result.push({ type: 'paragraph', content: content.length > 0 ? content : undefined });
-    } else if (token.type === 'bullet_list_open') {
-      const { node, skip } = convertList(tokens, i, 'bulletList');
-      result.push(node);
-      i += skip - 1;
-    } else if (token.type === 'ordered_list_open') {
-      const { node, skip } = convertList(tokens, i, 'orderedList');
-      result.push(node);
-      i += skip - 1;
-    }
-  }
-
-  return result;
 }
 
 /**

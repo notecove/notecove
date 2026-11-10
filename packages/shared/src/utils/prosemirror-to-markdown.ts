@@ -118,7 +118,7 @@ export function prosemirrorToMarkdown(content: JSONContent): string {
   const lines: string[] = [];
 
   for (const node of content.content) {
-    const line = convertNode(node, 0);
+    const line = convertNode(node, '');
     if (line !== null) {
       lines.push(line);
     }
@@ -128,9 +128,15 @@ export function prosemirrorToMarkdown(content: JSONContent): string {
 }
 
 /**
- * Convert a single node to markdown
+ * Convert a single node to markdown.
+ *
+ * `parentIndent` is the exact whitespace prefix that a list item's
+ * continuation content must start at. It's a string rather than a depth
+ * count because list markers have varying width ("- " is 2 chars, "10. " is
+ * 4), so nested content must be indented to match the actual marker that
+ * precedes it, not a fixed 2-spaces-per-level guess. See GH #75 / #77.
  */
-function convertNode(node: JSONContent, listDepth: number): string | null {
+function convertNode(node: JSONContent, parentIndent: string): string | null {
   switch (node.type) {
     case 'paragraph':
       return convertParagraph(node);
@@ -139,19 +145,19 @@ function convertNode(node: JSONContent, listDepth: number): string | null {
       return convertHeading(node);
 
     case 'bulletList':
-      return convertBulletList(node, listDepth);
+      return convertBulletList(node, parentIndent);
 
     case 'orderedList':
-      return convertOrderedList(node, listDepth);
+      return convertOrderedList(node, parentIndent);
 
     case 'listItem':
-      return convertListItem(node, listDepth);
+      return convertListItem(node, parentIndent);
 
     case 'taskItem':
-      return convertTaskItem(node, listDepth);
+      return convertTaskItem(node, parentIndent);
 
     case 'taskList':
-      return convertTaskList(node, listDepth);
+      return convertTaskList(node, parentIndent);
 
     case 'blockquote':
       return convertBlockquote(node);
@@ -164,10 +170,10 @@ function convertNode(node: JSONContent, listDepth: number): string | null {
         node,
         (inline) =>
           inline
-            .map((n) => convertNode(n, 0))
+            .map((n) => convertNode(n, ''))
             .filter((s) => s !== null)
             .join(''),
-        (block) => convertNode(block, 0)
+        (block) => convertNode(block, '')
       );
 
     case 'horizontalRule':
@@ -195,7 +201,7 @@ function convertNode(node: JSONContent, listDepth: number): string | null {
       // For unknown nodes, try to extract text content
       if (node.content) {
         return node.content
-          .map((n) => convertNode(n, listDepth))
+          .map((n) => convertNode(n, parentIndent))
           .filter((s) => s !== null)
           .join('');
       }
@@ -209,7 +215,7 @@ function convertParagraph(node: JSONContent): string {
   }
 
   return node.content
-    .map((n) => convertNode(n, 0))
+    .map((n) => convertNode(n, ''))
     .filter((s) => s !== null)
     .join('');
 }
@@ -223,87 +229,147 @@ function convertHeading(node: JSONContent): string {
   }
 
   const text = node.content
-    .map((n) => convertNode(n, 0))
+    .map((n) => convertNode(n, ''))
     .filter((s) => s !== null)
     .join('');
 
   return prefix + text;
 }
 
-function convertBulletList(node: JSONContent, listDepth: number): string {
+const LIST_ITEM_NESTED_LIST_TYPES: ReadonlySet<string> = new Set(['bulletList', 'orderedList']);
+const TASK_ITEM_NESTED_LIST_TYPES: ReadonlySet<string> = new Set([
+  'bulletList',
+  'orderedList',
+  'taskList',
+]);
+
+function convertBulletList(node: JSONContent, parentIndent: string): string {
+  if (!node.content) return '';
+
+  return node.content.map((item) => renderListLine(parentIndent, '- ', item)).join('\n');
+}
+
+function convertOrderedList(node: JSONContent, parentIndent: string): string {
   if (!node.content) return '';
 
   return node.content
-    .map((item) => {
-      const indent = '  '.repeat(listDepth);
-
-      if (item.type === 'taskItem') {
-        const taskPrefix = getTaskPrefix(item);
-        const itemContent = convertTaskItem(item, listDepth + 1);
-        return `${indent}- ${taskPrefix} ${itemContent}`;
-      }
-
-      const itemContent = convertListItem(item, listDepth + 1);
-      return `${indent}- ${itemContent}`;
-    })
+    .map((item, index) => renderListLine(parentIndent, `${index + 1}. `, item))
     .join('\n');
 }
 
-function convertOrderedList(node: JSONContent, listDepth: number): string {
+function convertTaskList(node: JSONContent, parentIndent: string): string {
   if (!node.content) return '';
 
-  return node.content
-    .map((item, index) => {
-      const indent = '  '.repeat(listDepth);
-
-      if (item.type === 'taskItem') {
-        const taskPrefix = getTaskPrefix(item);
-        const itemContent = convertTaskItem(item, listDepth + 1);
-        return `${indent}${index + 1}. ${taskPrefix} ${itemContent}`;
-      }
-
-      const itemContent = convertListItem(item, listDepth + 1);
-      return `${indent}${index + 1}. ${itemContent}`;
-    })
-    .join('\n');
-}
-
-function convertTaskList(node: JSONContent, listDepth: number): string {
-  if (!node.content) return '';
+  const marker = '- ';
+  const itemIndent = indentFor(parentIndent, marker.length);
 
   return node.content
     .map((item) => {
-      const indent = '  '.repeat(listDepth);
       const taskPrefix = getTaskPrefix(item);
-      const itemContent = convertTaskItem(item, listDepth + 1);
-      return `${indent}- ${taskPrefix} ${itemContent}`;
+      const itemContent = convertTaskItem(item, itemIndent);
+      return `${parentIndent}${marker}${taskPrefix} ${itemContent}`;
     })
     .join('\n');
 }
 
-function convertListItem(node: JSONContent, listDepth: number): string {
+/**
+ * Render one `- `/`N. ` list line. A bulletList/orderedList may contain
+ * either a plain listItem or a checkbox taskItem, so this routes to
+ * whichever applies.
+ *
+ * The checkbox (`[ ] `/`[x] `) is inline content of the item's own first
+ * paragraph, not part of the CommonMark list marker, so it does NOT widen
+ * the indent required for the item's *later* children — that indent is
+ * still just the marker width, same as a plain listItem. Indenting further
+ * would push those children 4+ spaces past the item's required column,
+ * which CommonMark reinterprets as an indented code block (swallowing e.g.
+ * a nested fence as literal text instead of parsing it).
+ */
+function renderListLine(parentIndent: string, marker: string, item: JSONContent): string {
+  const itemIndent = indentFor(parentIndent, marker.length);
+
+  if (item.type === 'taskItem') {
+    const taskPrefix = getTaskPrefix(item);
+    const itemContent = convertTaskItem(item, itemIndent);
+    return `${parentIndent}${marker}${taskPrefix} ${itemContent}`;
+  }
+
+  const itemContent = convertListItem(item, itemIndent);
+  return `${parentIndent}${marker}${itemContent}`;
+}
+
+/** Child indent one marker further in than `base`. */
+function indentFor(base: string, width: number): string {
+  return base + ' '.repeat(width);
+}
+
+function convertListItem(node: JSONContent, contentIndent: string): string {
+  return convertListItemChildren(node, contentIndent, LIST_ITEM_NESTED_LIST_TYPES);
+}
+
+function convertTaskItem(node: JSONContent, contentIndent: string): string {
+  return convertListItemChildren(node, contentIndent, TASK_ITEM_NESTED_LIST_TYPES);
+}
+
+/**
+ * Convert a listItem/taskItem's children to markdown. `nestedListTypes`
+ * distinguishes the two: a taskItem may nest a taskList as well as a plain
+ * bulletList/orderedList; a plain listItem may not.
+ *
+ * The first child renders directly after the list marker on the same
+ * output line, so it's never blank-line-separated or indented on its own
+ * first line — only its own continuation lines (if it's a multi-line block)
+ * and any later sibling need that treatment.
+ */
+function convertListItemChildren(
+  node: JSONContent,
+  contentIndent: string,
+  nestedListTypes: ReadonlySet<string>
+): string {
   if (!node.content) return '';
 
   const parts: string[] = [];
 
   for (const child of node.content) {
+    const isFirst = parts.length === 0;
+
     if (child.type === 'paragraph') {
       const text = convertParagraph(child);
-      parts.push(text);
-    } else if (child.type === 'bulletList' || child.type === 'orderedList') {
-      const nestedList = convertNode(child, listDepth);
+      parts.push(isFirst ? text : '\n\n' + indentForListContent(text, contentIndent));
+    } else if (nestedListTypes.has(child.type)) {
+      const nestedList = convertNode(child, contentIndent);
       if (nestedList) {
         parts.push('\n' + nestedList);
       }
     } else {
-      const text = convertNode(child, listDepth);
+      const text = convertNode(child, contentIndent);
       if (text !== null) {
-        parts.push(text);
+        parts.push(
+          isFirst
+            ? indentForListContent(text, contentIndent, false)
+            : '\n\n' + indentForListContent(text, contentIndent)
+        );
       }
     }
   }
 
   return parts.join('');
+}
+
+/**
+ * Indent a block's rendered markdown so it stays nested inside a list item's
+ * continuation content (fence/blockquote/heading/hr/table children, which —
+ * unlike nested lists — don't indent themselves). See GH #75.
+ *
+ * `indentFirstLine: false` is for a block that is the first child of its
+ * list item: its first line already follows the marker on the same output
+ * line, so only its own later lines need the indent.
+ */
+function indentForListContent(text: string, indent: string, indentFirstLine = true): string {
+  return text
+    .split('\n')
+    .map((line, i) => (line.length > 0 && (indentFirstLine || i > 0) ? indent + line : line))
+    .join('\n');
 }
 
 function getTaskPrefix(node: JSONContent): string {
@@ -317,42 +383,13 @@ function getTaskPrefix(node: JSONContent): string {
   return '[ ]';
 }
 
-function convertTaskItem(node: JSONContent, listDepth: number): string {
-  if (!node.content) return '';
-
-  const parts: string[] = [];
-
-  for (const child of node.content) {
-    if (child.type === 'paragraph') {
-      const text = convertParagraph(child);
-      parts.push(text);
-    } else if (
-      child.type === 'bulletList' ||
-      child.type === 'orderedList' ||
-      child.type === 'taskList'
-    ) {
-      const nestedList = convertNode(child, listDepth);
-      if (nestedList) {
-        parts.push('\n' + nestedList);
-      }
-    } else {
-      const text = convertNode(child, listDepth);
-      if (text !== null) {
-        parts.push(text);
-      }
-    }
-  }
-
-  return parts.join('');
-}
-
 function convertBlockquote(node: JSONContent): string {
   if (!node.content) return '>';
 
   const content = node.content
-    .map((n) => convertNode(n, 0))
+    .map((n) => convertNode(n, ''))
     .filter((s) => s !== null)
-    .join('\n');
+    .join('\n\n');
 
   return content
     .split('\n')

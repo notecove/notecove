@@ -284,6 +284,133 @@ describe('markdownToProsemirror', () => {
     });
   });
 
+  describe('block content nested in list items (GH #75)', () => {
+    it('should preserve a fenced code block as a lazy-continuation child of a bullet list item', () => {
+      const markdown = '- Item 1\n  ```bash\n  echo hi\n  ```';
+      const result = markdownToProsemirror(markdown);
+
+      const list = result.content![0];
+      expect(list.type).toBe('bulletList');
+      const item = list.content![0];
+      expect(item.type).toBe('listItem');
+      const codeBlock = item.content!.find((n: ProseMirrorNode) => n.type === 'codeBlock');
+      expect(codeBlock).toEqual({
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'echo hi' }],
+      });
+    });
+
+    it('should preserve a fenced code block separated by a blank line as a child of an ordered list item', () => {
+      const markdown = '1. Item 1\n\n   ```bash\n   echo hi\n   ```';
+      const result = markdownToProsemirror(markdown);
+
+      const list = result.content![0];
+      expect(list.type).toBe('orderedList');
+      const item = list.content![0];
+      expect(item.type).toBe('listItem');
+      const codeBlock = item.content!.find((n: ProseMirrorNode) => n.type === 'codeBlock');
+      expect(codeBlock).toEqual({
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'echo hi' }],
+      });
+    });
+
+    it('should preserve a fenced code block as a lazy-continuation child of a task item', () => {
+      const markdown = '- [ ] Item 1\n  ```bash\n  echo hi\n  ```';
+      const result = markdownToProsemirror(markdown);
+
+      const list = result.content![0];
+      const item = list.content![0];
+      expect(item.type).toBe('taskItem');
+      expect(item.attrs!['checked']).toBe('unchecked');
+      const codeBlock = item.content!.find((n: ProseMirrorNode) => n.type === 'codeBlock');
+      expect(codeBlock).toEqual({
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'echo hi' }],
+      });
+    });
+
+    it('should preserve a blockquote nested in a list item', () => {
+      const markdown = '- Item 1\n\n  > Quoted text';
+      const result = markdownToProsemirror(markdown);
+
+      const item = result.content![0].content![0];
+      const blockquote = item.content!.find((n: ProseMirrorNode) => n.type === 'blockquote');
+      expect(blockquote).toBeDefined();
+      expect(blockquote!.content![0]).toEqual({
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'Quoted text' }],
+      });
+    });
+
+    it('should preserve a heading nested in a list item', () => {
+      const markdown = '- Item 1\n\n  # Nested Heading';
+      const result = markdownToProsemirror(markdown);
+
+      const item = result.content![0].content![0];
+      const heading = item.content!.find((n: ProseMirrorNode) => n.type === 'heading');
+      expect(heading).toEqual({
+        type: 'heading',
+        attrs: { level: 1 },
+        content: [{ type: 'text', text: 'Nested Heading' }],
+      });
+    });
+
+    it('should preserve a horizontal rule nested in a list item', () => {
+      const markdown = '- Item 1\n\n  ---\n\n  More text';
+      const result = markdownToProsemirror(markdown);
+
+      const item = result.content![0].content![0];
+      expect(item.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Item 1' }] },
+        { type: 'horizontalRule' },
+        { type: 'paragraph', content: [{ type: 'text', text: 'More text' }] },
+      ]);
+    });
+
+    it('should preserve a table nested in a list item', () => {
+      const markdown = '- Item 1\n\n  | A | B |\n  |---|---|\n  | 1 | 2 |';
+      const result = markdownToProsemirror(markdown);
+
+      const item = result.content![0].content![0];
+      const table = item.content!.find((n: ProseMirrorNode) => n.type === 'table');
+      expect(table).toEqual({
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableHeader',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A' }] }],
+              },
+              {
+                type: 'tableHeader',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'B' }] }],
+              },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: '1' }] }],
+              },
+              {
+                type: 'tableCell',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: '2' }] }],
+              },
+            ],
+          },
+        ],
+      });
+    });
+  });
+
   describe('blockquotes', () => {
     it('should convert blockquotes', () => {
       const markdown = '> This is a quote.';

@@ -884,4 +884,288 @@ Content`;
       expect(item.attrs!['checked']).toBe('nope');
     });
   });
+
+  describe('List item nested block round-trip (GH #75)', () => {
+    const reimport = (md: string): ProseMirrorNode =>
+      markdownToProsemirror(
+        prosemirrorToMarkdown(
+          markdownToProsemirror(md) as Parameters<typeof prosemirrorToMarkdown>[0]
+        )
+      );
+
+    it('preserves a fenced code block nested in a bullet list item through an export/reimport round trip', () => {
+      const md = '- Item 1\n  ```bash\n  echo hi\n  ```';
+      const item = reimport(md).content![0].content![0];
+      const codeBlock = item.content!.find((n: ProseMirrorNode) => n.type === 'codeBlock');
+      expect(codeBlock).toEqual({
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'echo hi' }],
+      });
+    });
+
+    it('preserves an ordered list item with a nested fenced code block through an export/reimport round trip', () => {
+      const md = '1. First step\n\n   ```bash\n   echo one\n   ```\n2. Second step';
+      const list = reimport(md).content![0];
+      expect(list.type).toBe('orderedList');
+      const firstItem = list.content![0];
+      const codeBlock = firstItem.content!.find((n: ProseMirrorNode) => n.type === 'codeBlock');
+      expect(codeBlock).toEqual({
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'echo one' }],
+      });
+    });
+
+    it('preserves a blockquote nested in a list item through an export/reimport round trip', () => {
+      const md = '- Item 1\n\n  > Quoted text';
+      const item = reimport(md).content![0].content![0];
+      expect(item.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Item 1' }] },
+        {
+          type: 'blockquote',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Quoted text' }] }],
+        },
+      ]);
+    });
+
+    it('preserves a multi-paragraph blockquote nested in a list item through an export/reimport round trip', () => {
+      const md = '- Item 1\n\n  > Para A\n  >\n  > Para B';
+      const item = reimport(md).content![0].content![0];
+      const blockquote = item.content!.find((n: ProseMirrorNode) => n.type === 'blockquote');
+      expect(blockquote!.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Para A' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Para B' }] },
+      ]);
+    });
+
+    it('preserves a second paragraph in a list item through an export/reimport round trip', () => {
+      const md = '- Para 1\n\n  Para 2';
+      const item = reimport(md).content![0].content![0];
+      expect(item.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Para 1' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Para 2' }] },
+      ]);
+    });
+
+    it('preserves a trailing paragraph after a nested fenced code block in an ordered list item (GH #75 repro)', () => {
+      const md =
+        '1. First step:\n\n   ```bash\n   echo one\n   ```\n2. Second step:\n\n   ```bash\n   echo two\n   ```\n\n   trailing prose after the fence, still part of item 2.';
+      const list = reimport(md).content![0];
+      expect(list.type).toBe('orderedList');
+      const secondItem = list.content![1];
+      expect(secondItem.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Second step:' }] },
+        {
+          type: 'codeBlock',
+          attrs: { language: 'bash' },
+          content: [{ type: 'text', text: 'echo two' }],
+        },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'trailing prose after the fence, still part of item 2.' },
+          ],
+        },
+      ]);
+    });
+
+    it('preserves a heading nested in a list item through an export/reimport round trip', () => {
+      const md = '- Item 1\n\n  # Nested Heading';
+      const item = reimport(md).content![0].content![0];
+      expect(item.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Item 1' }] },
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Nested Heading' }],
+        },
+      ]);
+    });
+
+    it('preserves a horizontal rule and following paragraph nested in a list item through an export/reimport round trip', () => {
+      const md = '- Item 1\n\n  ---\n\n  More text';
+      const item = reimport(md).content![0].content![0];
+      expect(item.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Item 1' }] },
+        { type: 'horizontalRule' },
+        { type: 'paragraph', content: [{ type: 'text', text: 'More text' }] },
+      ]);
+    });
+
+    it('preserves a table nested in a list item through an export/reimport round trip', () => {
+      const md = '- Item 1\n\n  | A | B |\n  |---|---|\n  | 1 | 2 |';
+      const item = reimport(md).content![0].content![0];
+      const table = item.content!.find((n: ProseMirrorNode) => n.type === 'table');
+      expect(table).toEqual({
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableHeader',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A' }] }],
+              },
+              {
+                type: 'tableHeader',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'B' }] }],
+              },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: '1' }] }],
+              },
+              {
+                type: 'tableCell',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: '2' }] }],
+              },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('preserves a fenced code block nested in a checkbox task item through an export/reimport round trip', () => {
+      const md = '- [ ] Item 1\n  ```bash\n  echo hi\n  ```';
+      const item = reimport(md).content![0].content![0];
+      expect(item.type).toBe('taskItem');
+      const codeBlock = item.content!.find((n: ProseMirrorNode) => n.type === 'codeBlock');
+      expect(codeBlock).toEqual({
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'echo hi' }],
+      });
+    });
+
+    it('preserves a blockquote nested in a checkbox task item through an export/reimport round trip', () => {
+      const md = '- [ ] Item 1\n\n  > Quoted text';
+      const item = reimport(md).content![0].content![0];
+      expect(item.type).toBe('taskItem');
+      const blockquote = item.content!.find((n: ProseMirrorNode) => n.type === 'blockquote');
+      expect(blockquote).toEqual({
+        type: 'blockquote',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Quoted text' }] }],
+      });
+    });
+
+    it('exports and reimports a true taskList node with a nested blockquote', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'taskList',
+            content: [
+              {
+                type: 'taskItem',
+                attrs: { checked: 'unchecked' },
+                content: [
+                  { type: 'paragraph', content: [{ type: 'text', text: 'Item 1' }] },
+                  {
+                    type: 'blockquote',
+                    content: [
+                      { type: 'paragraph', content: [{ type: 'text', text: 'Quoted text' }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const md = prosemirrorToMarkdown(doc as Parameters<typeof prosemirrorToMarkdown>[0]);
+      const reimported = markdownToProsemirror(md);
+      const item = reimported.content![0].content![0];
+      expect(item.type).toBe('taskItem');
+      const blockquote = item.content!.find((n: ProseMirrorNode) => n.type === 'blockquote');
+      expect(blockquote).toEqual({
+        type: 'blockquote',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Quoted text' }] }],
+      });
+    });
+
+    it('correctly indents nested content under item 11 of an ordered list (4-char marker width)', () => {
+      const items = Array.from({ length: 10 }, (_, i) => ({
+        type: 'listItem',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: `Step ${i + 1}` }] }],
+      }));
+      items.push({
+        type: 'listItem',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Step 11' }] },
+          {
+            type: 'codeBlock',
+            attrs: { language: 'bash' },
+            content: [{ type: 'text', text: 'echo hi' }],
+          },
+        ],
+      });
+      const doc = { type: 'doc', content: [{ type: 'orderedList', content: items }] };
+
+      const md = prosemirrorToMarkdown(doc as Parameters<typeof prosemirrorToMarkdown>[0]);
+      const reimported = markdownToProsemirror(md);
+      const list = reimported.content![0];
+      expect(list.type).toBe('orderedList');
+      expect(list.content).toHaveLength(11);
+      const lastItem = list.content![10];
+      expect(lastItem.content).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'Step 11' }] },
+        {
+          type: 'codeBlock',
+          attrs: { language: 'bash' },
+          content: [{ type: 'text', text: 'echo hi' }],
+        },
+      ]);
+    });
+
+    it('preserves a nested code block two levels deep in nested lists', () => {
+      const md = '- Outer\n  - Inner\n    ```bash\n    echo hi\n    ```';
+      const outer = reimport(md).content![0].content![0];
+      const nestedList = outer.content!.find((n: ProseMirrorNode) => n.type === 'bulletList');
+      const innerItem = nestedList!.content![0];
+      const codeBlock = innerItem.content!.find((n: ProseMirrorNode) => n.type === 'codeBlock');
+      expect(codeBlock).toEqual({
+        type: 'codeBlock',
+        attrs: { language: 'bash' },
+        content: [{ type: 'text', text: 'echo hi' }],
+      });
+    });
+
+    it('preserves a fenced code block that is the only (first) child of a list item, with no leading paragraph', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'bulletList',
+            content: [
+              {
+                type: 'listItem',
+                content: [
+                  {
+                    type: 'codeBlock',
+                    attrs: { language: 'bash' },
+                    content: [{ type: 'text', text: 'echo hi' }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const md = prosemirrorToMarkdown(doc as Parameters<typeof prosemirrorToMarkdown>[0]);
+      const reimported = markdownToProsemirror(md);
+      const item = reimported.content![0].content![0];
+      expect(item.content).toEqual([
+        {
+          type: 'codeBlock',
+          attrs: { language: 'bash' },
+          content: [{ type: 'text', text: 'echo hi' }],
+        },
+      ]);
+    });
+  });
 });
