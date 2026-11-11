@@ -11,7 +11,7 @@
 #
 # This script uploads:
 #   - macOS: .dmg files, .zip files, latest-mac.yml
-#   - Linux: .AppImage file + latest-linux.yml
+#   - Linux: .AppImage/.deb/.rpm files + latest-linux.yml (x64) + latest-linux-arm64.yml (arm64)
 #   - Windows: .exe installer, latest-win.yml
 #   - downloads.json manifest for the website download page
 #
@@ -84,9 +84,14 @@ for f in "$RELEASE_DIR"/*.AppImage "$RELEASE_DIR"/*.rpm "$RELEASE_DIR"/*.deb; do
   [[ -f "$f" ]] && FILES_TO_UPLOAD+=("$f")
 done
 
-# Linux YAML manifest
+# Linux YAML manifests (electron-builder emits one per arch: latest-linux.yml for
+# x64, latest-linux-arm64.yml for arm64 — electron-updater picks the one matching
+# the installed client's own arch)
 if [[ -f "$RELEASE_DIR/latest-linux.yml" ]]; then
   FILES_TO_UPLOAD+=("$RELEASE_DIR/latest-linux.yml")
+fi
+if [[ -f "$RELEASE_DIR/latest-linux-arm64.yml" ]]; then
+  FILES_TO_UPLOAD+=("$RELEASE_DIR/latest-linux-arm64.yml")
 fi
 
 # Windows EXE installer (electron-builder names it "NoteCove Setup VERSION.exe")
@@ -196,6 +201,14 @@ if [[ -f "$APPIMAGE" ]]; then
   FIRST_ENTRY=false
 fi
 
+# Linux arm64 AppImage
+APPIMAGE_ARM64="$RELEASE_DIR/NoteCove-${VERSION}-arm64.AppImage"
+if [[ -f "$APPIMAGE_ARM64" ]]; then
+  $FIRST_ENTRY || DOWNLOADS_JSON+=","
+  DOWNLOADS_JSON+="\"linux-arm64\":{\"url\":\"$(basename "$APPIMAGE_ARM64")\",\"size\":$(file_size "$APPIMAGE_ARM64")}"
+  FIRST_ENTRY=false
+fi
+
 # Windows x64 EXE (electron-builder names it "NoteCove Setup VERSION.exe")
 WIN_EXE="$RELEASE_DIR/NoteCove Setup ${VERSION}.exe"
 if [[ -f "$WIN_EXE" ]]; then
@@ -227,7 +240,7 @@ done
 echo ""
 
 # --- Backup existing manifests from server before overwriting ---
-MANIFEST_FILES=(downloads.json latest-mac.yml latest-linux.yml latest-win.yml)
+MANIFEST_FILES=(downloads.json latest-mac.yml latest-linux.yml latest-linux-arm64.yml latest-win.yml)
 BACKUP_TIMESTAMP="$(date -u +"%Y%m%d-%H%M%S")"
 BACKUP_DIR="$RELEASE_DIR/pre-upload-backup/$BACKUP_TIMESTAMP"
 
@@ -313,6 +326,7 @@ echo ""
 echo "Verify the update server:"
 echo "  curl -s ${DEST}latest-mac.yml | head -5"
 echo "  curl -s ${DEST}latest-linux.yml | head -5"
+echo "  curl -s ${DEST}latest-linux-arm64.yml | head -5"
 echo "  curl -s ${DEST}latest-win.yml | head -5"
 echo "  curl -s ${DEST}downloads.json | python3 -m json.tool"
 echo ""
