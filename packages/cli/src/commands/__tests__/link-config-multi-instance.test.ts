@@ -44,6 +44,7 @@ jest.mock('../../sync/ssh-frame-transport', () => ({
 
 import { connectSshFrameTransport } from '../../sync/ssh-frame-transport';
 import { runConfigSdEntry, type ConfigSdEntryRunResult } from '../link';
+import { flushUntilWithRealDelay as flushUntil } from '../../__tests__/test-utils';
 
 const textEncoder = new TextEncoder();
 
@@ -137,12 +138,8 @@ function wireRemotePump(bridge: SyncAgentBridge, transport: InMemoryTransport): 
   });
 }
 
-async function flushUntil(condition: () => boolean, maxIterations = 200): Promise<void> {
-  for (let i = 0; i < maxIterations; i++) {
-    await jest.advanceTimersByTimeAsync(0);
-    if (condition()) return;
-  }
-}
+// `flushUntil` here is `flushUntilWithRealDelay` (imported above) — its own doc comment
+// explains why a real (not fake-timer) delay is needed each poll iteration.
 
 async function advanceAndSettle(totalMs: number, stepMs = 500): Promise<void> {
   let remaining = totalMs;
@@ -362,5 +359,5 @@ describe('I3: notecove link --config multi-instance (two SDs, mixed local+ssh, p
         fsSync.rmSync(dir, { recursive: true, force: true });
       }
     }
-  });
+  }, 20_000); // two flushUntil waits for real fs I/O, each with a real-time retry budget
 });

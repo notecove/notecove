@@ -55,7 +55,19 @@ export const installHeadlessCommand = new Command('install-headless')
     }) => {
       try {
         const extraSSHOpts = parseSSHOpts(options.sshOpts);
-        const repoRoot = findRepoRoot();
+        // No monorepo checkout above us (e.g. an installed end-user CLI) is not fatal —
+        // installHeadlessOnRemote falls back to downloading a published release. Only
+        // swallow findRepoRoot's own "not found" error, not an unrelated failure.
+        let repoRoot: string | null;
+        try {
+          repoRoot = findRepoRoot();
+        } catch (err) {
+          if (err instanceof Error && err.message.startsWith('Cannot locate repo root')) {
+            repoRoot = null;
+          } else {
+            throw err;
+          }
+        }
         const localBundleDir = path.dirname(findLocalBundlePath());
 
         console.log(chalk.dim(`Installing headless daemon on ${options.ssh}…`));

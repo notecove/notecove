@@ -157,4 +157,26 @@ describe('installHeadlessCommand action', () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(errorSpy.mock.calls.flat().join('\n')).toContain('boom');
   });
+
+  it('passes repoRoot: null (instead of failing) when run outside any monorepo checkout, so an installed CLI can still resolve a release via download', async () => {
+    const outsideDir = mkdtempSync(join(tmpdir(), 'nc-no-repo-root-cmd-'));
+    process.argv[1] = join(outsideDir, 'notecove');
+    mockInstallHeadlessOnRemote.mockResolvedValue({
+      platform: { platform: 'linux', arch: 'x64' },
+      version: '1.4.0',
+      remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
+      remoteDataDir: '~/.notecove/headless/data',
+    });
+
+    try {
+      await installHeadlessCommand.parseAsync(['--ssh', 'user@host'], { from: 'user' });
+
+      expect(mockInstallHeadlessOnRemote).toHaveBeenCalledWith(
+        expect.objectContaining({ repoRoot: null })
+      );
+      expect(exitSpy).not.toHaveBeenCalled();
+    } finally {
+      rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
 });

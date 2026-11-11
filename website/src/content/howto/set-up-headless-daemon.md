@@ -47,20 +47,24 @@ Use `notecove serve` for occasional or short-lived remote access. Use the headle
   [#60250](https://github.com/nodejs/node/issues/60250)). Windows isn't supported at all yet.
 - The daemon binary is a self-contained Node.js single-executable-application bundle — it does
   **not** need Electron, Chromium, or any system libraries on the remote.
-- If NoteCove hasn't already built (or cached) a release for the remote's exact platform/arch,
-  `install-headless` builds one on demand, on **the machine you run the command from** (not the
-  remote):
-  - Building for a **Linux** target requires [podman](https://podman.io/) on that machine
-    (per-architecture cross-build containers).
-  - Building for the **darwin/arm64** target requires running the install command itself from a
-    Mac (cross-compiling a macOS build from Linux isn't supported).
-  - To skip build-on-demand entirely — e.g. you don't have podman, or you want to test a
-    pre-built or beta binary — pass `--binary`; see
-    [Installing a local build](#installing-a-local-build-beta--pre-release-testing) below.
+- Nothing else. `install-headless` downloads a pre-built release matching the remote's
+  platform/arch from notecove.io the first time it needs one, and caches it locally — no repo
+  checkout, podman, or Xcode required, whether you installed NoteCove from the desktop app or
+  just the CLI.
+  - If you're running from a NoteCove repo checkout and have already built a release locally
+    (`headless-release/`), that cached build is reused ahead of downloading.
+  - If no download is available for the exact version/platform combination (e.g. you're on a dev
+    build between releases) and you're running from a repo checkout, `install-headless` falls
+    back to building one on demand, on **the machine you run the command from** (not the remote):
+    building a **Linux** target requires [podman](https://podman.io/) on that machine
+    (per-architecture cross-build containers); building the **darwin/arm64** target requires
+    running the command itself from a Mac.
+  - To skip both of those and use a specific pre-built or beta binary instead, pass `--binary`;
+    see [Installing a local build](#installing-a-local-build-beta--pre-release-testing) below.
 
 ## Step 1 — Install the daemon
 
-Run this from your **Mac** (or wherever you keep the NoteCove repo checked out):
+Run this from anywhere you have the `notecove` CLI installed (no repo checkout needed):
 
 ```bash
 notecove install-headless --ssh user@remotehost
@@ -69,8 +73,12 @@ notecove install-headless --ssh user@remotehost
 NoteCove will:
 
 1. Detect the remote's platform and architecture (`uname -s` / `uname -m` over SSH)
-2. Resolve a local release for that platform/arch — reusing a cached one if it's already been
-   built, or building one on demand otherwise (see Prerequisites)
+2. Resolve a release for that platform/arch — a local cached build if you have one, otherwise
+   downloading a published release from notecove.io (or building one on demand if you're in a
+   repo checkout with no download available; see Prerequisites). The authoritative resolution
+   order lives in `installHeadlessOnRemote`'s doc comment in
+   `packages/cli/src/headless-install/orchestrate.ts` — this is a summary of it, not a second
+   source of truth.
 3. Package it as a `.tar.gz` and copy it to the remote over `scp`
 4. Extract it into `~/.notecove/headless/versions/{version}/` and symlink
    `~/.notecove/headless/current` to it
@@ -210,8 +218,9 @@ The launchd agent doesn't currently redirect stdout/stderr to a log file, so the
 
 ## Installing a local build (beta / pre-release testing)
 
-If you want to ship a build that hasn't gone through the normal build-on-demand resolution — a
-pre-built release directory, a CI artifact, or a beta `.tar.gz` — point `--binary` at it instead:
+If you want to ship a build that hasn't gone through the normal cache/download/build-on-demand
+resolution — a pre-built release directory, a CI artifact, or a beta `.tar.gz` — point `--binary`
+at it instead:
 
 ```bash
 # Ship a pre-built release directory as-is (it's still packaged into a tarball for transfer)
@@ -223,7 +232,7 @@ notecove install-headless --ssh user@remotehost \
   --binary ./my-custom-build.tar.gz
 ```
 
-Either form skips platform-detection-driven build-on-demand entirely (no podman or Mac-only build
+Either form skips the normal resolution chain entirely (no download, podman, or Mac-only build
 requirement applies). Everything else — upload, service install/restart, the `install-cli`
 convenience step — works identically.
 

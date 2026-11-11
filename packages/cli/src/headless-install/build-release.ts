@@ -20,13 +20,14 @@ import { join } from 'path';
 
 import { assertCrossArchBuildSupported } from '../headless-sea/resolve-node-binary.js';
 import type { RemotePlatform } from './detect-remote-platform.js';
+import { platformArchKey } from './platform-arch.js';
 
 export function resolveLocalBuildDir(
   repoRoot: string,
   version: string,
   target: RemotePlatform
 ): string | null {
-  const base = join(repoRoot, 'headless-release', version, `${target.platform}-${target.arch}`);
+  const base = join(repoRoot, 'headless-release', version, platformArchKey(target));
   const dir = target.platform === 'linux' ? join(base, 'run') : base;
   return existsSync(dir) ? dir : null;
 }
@@ -77,7 +78,7 @@ export async function buildHeadlessRelease(
   if (!builtDir) {
     throw new Error(
       `Build appeared to succeed but no release directory was found at ` +
-        `headless-release/${version}/${target.platform}-${target.arch}`
+        `headless-release/${version}/${platformArchKey(target)}`
     );
   }
   return builtDir;

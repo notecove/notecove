@@ -46,6 +46,12 @@ const textEncoder = new TextEncoder();
 // (2s flaked intermittently under a full `pnpm test` run; this file is clean in isolation).
 const LATENCY_BOUND_MS = 8_000;
 
+// Each test can legitimately chain up to 3 (ssh) or 2 (local-fs) waitForMs calls back to
+// back, each individually bounded by LATENCY_BOUND_MS -- so the test body itself can take
+// substantially longer than Jest's 5s default test timeout under full-suite CPU
+// contention, well before LATENCY_BOUND_MS itself is at risk of being exceeded.
+const TEST_TIMEOUT_MS = 4 * LATENCY_BOUND_MS;
+
 function mkTempRoot(label: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `nc-e3-${label}-`));
 }
@@ -101,116 +107,124 @@ async function waitForMs(condition: () => boolean, timeoutMs: number): Promise<n
 }
 
 describe('E3: fs-watch-triggered proactive push latency', () => {
-  it('propagates a local activity-log write to the remote side within a tight bound, over --ssh (InMemoryTransport stand-in)', async () => {
-    const rootA = mkTempRoot('ssh-a');
-    const rootB = mkTempRoot('ssh-b');
-    fs.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
-    fs.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
+  it(
+    'propagates a local activity-log write to the remote side within a tight bound, over --ssh (InMemoryTransport stand-in)',
+    async () => {
+      const rootA = mkTempRoot('ssh-a');
+      const rootB = mkTempRoot('ssh-b');
+      fs.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
+      fs.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
 
-    const bridgeA = makeBridge('local', rootA);
-    const bridgeB = makeBridge('remote', rootB);
+      const bridgeA = makeBridge('local', rootA);
+      const bridgeB = makeBridge('remote', rootB);
 
-    const target: RemoteLinkTarget = {
-      sshHost: 'r1',
-      remoteRoot: rootB,
-      remoteSdId: SD_ID,
-      remoteDbPath: undefined,
-    };
+      const target: RemoteLinkTarget = {
+        sshHost: 'r1',
+        remoteRoot: rootB,
+        remoteSdId: SD_ID,
+        remoteDbPath: undefined,
+      };
 
-    const remoteWatcherRef: { current: { close(): void } | null } = { current: null };
-    const connect = (): Promise<Transport> => {
-      const pair = InMemoryTransport.createPair();
-      remoteWatcherRef.current?.close();
-      remoteWatcherRef.current = wireProactiveRemotePump(
+      const remoteWatcherRef: { current: { close(): void } | null } = { current: null };
+      const connect = (): Promise<Transport> => {
+        const pair = InMemoryTransport.createPair();
+        remoteWatcherRef.current?.close();
+        remoteWatcherRef.current = wireProactiveRemotePump(
+          bridgeB,
+          pair.b,
+          path.join(rootB, 'activity')
+        );
+        return Promise.resolve(pair.a);
+      };
+
+      const session = createRemoteLinkSession(target, {
+        bridge: bridgeA,
+        connect,
+        localInstanceId: 'local',
+        localSdId: SD_ID,
+      });
+
+      const localWatcher = watchActivityLog(path.join(rootA, 'activity'), () => {
+        session.triggerPoll(SD_ID);
+      });
+
+      try {
+        session.start();
+        await waitForMs(() => session.getState() === 'connected', LATENCY_BOUND_MS);
+
+        // A's own new data should reach B promptly, triggered by A's own fs-watch.
+        const pathOnA = 'activity/icloud_1700000000000.log';
+        fs.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
+        const elapsedAtoB = await waitForMs(
+          () => fs.existsSync(path.join(rootB, pathOnA)),
+          LATENCY_BOUND_MS
+        );
+        expect(elapsedAtoB).toBeLessThan(LATENCY_BOUND_MS);
+
+        // B's own new data should reach A promptly too, triggered by B's own fs-watch
+        // (the remote sync-agent stand-in's `attachProactivePush` equivalent above) —
+        // not by waiting for A's next poll tick.
+        const pathOnB = 'activity/gdrive_1700000000001.log';
+        fs.writeFileSync(path.join(rootB, pathOnB), textEncoder.encode('note|note-b1|7\n'));
+        const elapsedBtoA = await waitForMs(
+          () => fs.existsSync(path.join(rootA, pathOnB)),
+          LATENCY_BOUND_MS
+        );
+        expect(elapsedBtoA).toBeLessThan(LATENCY_BOUND_MS);
+      } finally {
+        localWatcher.close();
+        remoteWatcherRef.current?.close();
+        await session.stop();
+        fs.rmSync(rootA, { recursive: true, force: true });
+        fs.rmSync(rootB, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    'propagates a local activity-log write to the --local target within a tight bound, over the local-fs transport',
+    async () => {
+      const rootA = mkTempRoot('local-a');
+      const rootB = mkTempRoot('local-b');
+      fs.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
+      fs.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
+
+      const bridgeA = makeBridge('local', rootA);
+      const bridgeB = makeBridge('remote', rootB);
+
+      const target: LocalLinkTarget = { localPath: rootB, localDbPath: undefined };
+
+      const session = createLocalLinkSession(target, {
+        bridgeA,
         bridgeB,
-        pair.b,
-        path.join(rootB, 'activity')
-      );
-      return Promise.resolve(pair.a);
-    };
+        root: rootA,
+        localInstanceId: 'local',
+        localSdId: SD_ID,
+      });
 
-    const session = createRemoteLinkSession(target, {
-      bridge: bridgeA,
-      connect,
-      localInstanceId: 'local',
-      localSdId: SD_ID,
-    });
+      const localWatcher = watchActivityLog(path.join(rootA, 'activity'), () => {
+        session.triggerPoll(SD_ID);
+      });
 
-    const localWatcher = watchActivityLog(path.join(rootA, 'activity'), () => {
-      session.triggerPoll(SD_ID);
-    });
+      try {
+        session.start();
+        await waitForMs(() => session.getState() === 'connected', LATENCY_BOUND_MS);
 
-    try {
-      session.start();
-      await waitForMs(() => session.getState() === 'connected', LATENCY_BOUND_MS);
-
-      // A's own new data should reach B promptly, triggered by A's own fs-watch.
-      const pathOnA = 'activity/icloud_1700000000000.log';
-      fs.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
-      const elapsedAtoB = await waitForMs(
-        () => fs.existsSync(path.join(rootB, pathOnA)),
-        LATENCY_BOUND_MS
-      );
-      expect(elapsedAtoB).toBeLessThan(LATENCY_BOUND_MS);
-
-      // B's own new data should reach A promptly too, triggered by B's own fs-watch
-      // (the remote sync-agent stand-in's `attachProactivePush` equivalent above) —
-      // not by waiting for A's next poll tick.
-      const pathOnB = 'activity/gdrive_1700000000001.log';
-      fs.writeFileSync(path.join(rootB, pathOnB), textEncoder.encode('note|note-b1|7\n'));
-      const elapsedBtoA = await waitForMs(
-        () => fs.existsSync(path.join(rootA, pathOnB)),
-        LATENCY_BOUND_MS
-      );
-      expect(elapsedBtoA).toBeLessThan(LATENCY_BOUND_MS);
-    } finally {
-      localWatcher.close();
-      remoteWatcherRef.current?.close();
-      await session.stop();
-      fs.rmSync(rootA, { recursive: true, force: true });
-      fs.rmSync(rootB, { recursive: true, force: true });
-    }
-  });
-
-  it('propagates a local activity-log write to the --local target within a tight bound, over the local-fs transport', async () => {
-    const rootA = mkTempRoot('local-a');
-    const rootB = mkTempRoot('local-b');
-    fs.mkdirSync(path.join(rootA, 'activity'), { recursive: true });
-    fs.mkdirSync(path.join(rootB, 'activity'), { recursive: true });
-
-    const bridgeA = makeBridge('local', rootA);
-    const bridgeB = makeBridge('remote', rootB);
-
-    const target: LocalLinkTarget = { localPath: rootB, localDbPath: undefined };
-
-    const session = createLocalLinkSession(target, {
-      bridgeA,
-      bridgeB,
-      root: rootA,
-      localInstanceId: 'local',
-      localSdId: SD_ID,
-    });
-
-    const localWatcher = watchActivityLog(path.join(rootA, 'activity'), () => {
-      session.triggerPoll(SD_ID);
-    });
-
-    try {
-      session.start();
-      await waitForMs(() => session.getState() === 'connected', LATENCY_BOUND_MS);
-
-      const pathOnA = 'activity/icloud_1700000000000.log';
-      fs.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
-      const elapsed = await waitForMs(
-        () => fs.existsSync(path.join(rootB, pathOnA)),
-        LATENCY_BOUND_MS
-      );
-      expect(elapsed).toBeLessThan(LATENCY_BOUND_MS);
-    } finally {
-      localWatcher.close();
-      await session.stop();
-      fs.rmSync(rootA, { recursive: true, force: true });
-      fs.rmSync(rootB, { recursive: true, force: true });
-    }
-  });
+        const pathOnA = 'activity/icloud_1700000000000.log';
+        fs.writeFileSync(path.join(rootA, pathOnA), textEncoder.encode('note|note-a1|3\n'));
+        const elapsed = await waitForMs(
+          () => fs.existsSync(path.join(rootB, pathOnA)),
+          LATENCY_BOUND_MS
+        );
+        expect(elapsed).toBeLessThan(LATENCY_BOUND_MS);
+      } finally {
+        localWatcher.close();
+        await session.stop();
+        fs.rmSync(rootA, { recursive: true, force: true });
+        fs.rmSync(rootB, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS
+  );
 });

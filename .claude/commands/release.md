@@ -290,6 +290,22 @@ If **yes**: continue.
 
 ---
 
+### 1.7.7 Build headless daemon release artifacts
+
+The headless daemon (`notecove-headless`) ships as a separate set of SEA tarballs, downloaded on demand by `notecove install-headless` (see `packages/cli/src/headless-install/download-release.ts`). Build them now so Mode 2 can upload them alongside the desktop artifacts.
+
+```bash
+nc_canary=1 ./scripts/build-release-headless.sh > /tmp/release-build-headless.log 2>&1
+```
+
+This builds `darwin-arm64` natively and cross-builds `linux-x64`/`linux-arm64` via podman containers (see `scripts/headless-sea-linux-build.sh`) — it takes several minutes and requires podman to be running. If it fails, read the log, report the failure, and abort.
+
+After success, confirm the tarballs exist:
+
+```bash
+nc_canary=1 ls -lh headless-release/{NEW_VERSION}/tarballs/
+```
+
 ### 1.8 Commit version bump and changelog
 
 `release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now (this includes both the version bump and the changelog written in step 1.6):
@@ -352,6 +368,14 @@ Optional (warn if missing but don't block):
 - Linux: `*.deb`, `*.rpm`
 - Windows: `*.exe.blockmap`
 
+Also check the headless daemon tarballs built in step 1.7.7:
+
+```bash
+nc_canary=1 ls -lh headless-release/{VERSION}/tarballs/
+```
+
+Required: `notecove-headless-{VERSION}-darwin-arm64.tar.gz`, `notecove-headless-{VERSION}-linux-x64.tar.gz`, `notecove-headless-{VERSION}-linux-arm64.tar.gz`. If any are missing, go back and run `./scripts/build-release-headless.sh` before continuing.
+
 ### 2.3 Confirm deploy
 
 Show the user:
@@ -364,15 +388,19 @@ Show the user:
 
 ### 2.4 Upload
 
-Do **not** run the upload yourself. Print the command for the user to run:
+Do **not** run the upload yourself. Print the commands for the user to run:
 
 ```
-Run this to upload the release artifacts:
+Run this to upload the desktop release artifacts:
 
   ! ./scripts/upload-release.sh {VERSION} andycsillag@thecsillags.com:notecove.io/updates
+
+Run this to upload the headless daemon artifacts:
+
+  ! ./scripts/upload-headless-release.sh {VERSION} andycsillag@thecsillags.com:notecove.io/updates/headless/
 ```
 
-Tell the user to paste that into the prompt (the `!` prefix runs it in the terminal session). Wait for them to confirm it succeeded before proceeding.
+Tell the user to paste those into the prompt (the `!` prefix runs it in the terminal session). Wait for them to confirm both succeeded before proceeding.
 
 ### 2.5 Deploy website
 
@@ -395,6 +423,7 @@ nc_canary=1 curl -sf https://notecove.io/updates/latest-mac.yml | head -5
 nc_canary=1 curl -sf https://notecove.io/updates/latest-linux.yml | head -5
 nc_canary=1 curl -sf https://notecove.io/updates/latest-win.yml | head -5
 nc_canary=1 curl -sf https://notecove.io/updates/downloads.json | python3 -m json.tool
+nc_canary=1 curl -sf https://notecove.io/updates/headless/headless-latest.json | python3 -m json.tool
 ```
 
 If any `curl` fails (exit code non-zero), warn the user — the file may not have propagated yet.

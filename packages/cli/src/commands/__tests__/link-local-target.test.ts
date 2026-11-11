@@ -20,6 +20,7 @@ import Database from 'better-sqlite3';
 import { NodeFileSystemAdapter } from '../../sync/node-fs-adapter';
 import { setupLocalLinkTarget, createLocalLinkSession, type LocalLinkTarget } from '../link';
 import { DEFAULT_POLL_INTERVAL_MS } from '../../sync/remote-link-session';
+import { flushUntilWithRealDelay } from '../../__tests__/test-utils';
 
 const SD_ID = 'shared-sd';
 const textEncoder = new TextEncoder();
@@ -40,12 +41,6 @@ function rmTempSdRoot(root: string): void {
   fsSync.rmSync(root, { recursive: true, force: true });
 }
 
-/**
- * A sync-batch/ack round trip over `LocalFsTransport` chains several real-fs-I/O hops
- * (each `send()`'s `checkAlive`, the batch write itself) on top of the fake timers, so a
- * fixed number of `advanceTimersByTimeAsync(0)` flushes is inherently guesswork. Loop
- * against the actual condition instead, bounded so a genuine stall still fails fast.
- */
 /** True once `destPath` exists and is fully written (same size as `srcPath`) — a file
  * can exist but still be mid-write (e.g. truncated-then-appended) partway through a
  * sync-batch's application, so existence alone is not a safe wait condition. */
@@ -54,17 +49,12 @@ function fileFullyArrived(srcPath: string, destPath: string): boolean {
   return fsSync.statSync(destPath).size === fsSync.statSync(srcPath).size;
 }
 
-// 200 was occasionally too tight for a full sync-batch/ack round trip's real-fs-I/O chain
-// under full-CI parallel-test CPU contention (the condition never arrived, so the test's
-// own assertion failed with a deterministic false rather than a timeout).
-async function flushUntil(condition: () => boolean, maxIterations = 500): Promise<void> {
-  // Check AFTER advancing, not before: `connect()` resolving synchronously can make
-  // `condition` true before the handshake frame's real-fs-I/O delivery chain has even
-  // started, so checking first would skip flushing it entirely.
-  for (let i = 0; i < maxIterations; i++) {
-    await jest.advanceTimersByTimeAsync(0);
-    if (condition()) return;
-  }
+// 200 (flushUntilWithRealDelay's own default) was occasionally too tight for a full
+// sync-batch/ack round trip's real-fs-I/O chain under full-CI parallel-test CPU
+// contention (the condition never arrived, so the test's own assertion failed with a
+// deterministic false rather than a timeout) — 500 is this file's working number.
+function flushUntil(condition: () => boolean): Promise<void> {
+  return flushUntilWithRealDelay(condition, 500);
 }
 
 /**

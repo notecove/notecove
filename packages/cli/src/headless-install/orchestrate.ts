@@ -9,13 +9,21 @@
  * directories (see plans/install-headless/PLAN.md design decision 8), so there is no
  * separate "fresh install" vs. "upgrade" code path.
  *
+ * The version to install is always `CLI_VERSION` (baked into every build, including an
+ * installed end-user CLI with no monorepo checkout at all) — never read from a
+ * checkout's `package.json`, so this works identically with or without `repoRoot`.
+ * Release resolution, in order: `--binary` override → local `headless-release/` cache
+ * (only possible with a `repoRoot`) → download a published release from notecove.io
+ * (works with or without a `repoRoot` — this is what makes the command usable from an
+ * installed CLI) → build on demand (only possible with a `repoRoot`, and only as a last
+ * resort, since it needs podman/Xcode).
+ *
  * Also runs `install-cli`'s provisioning (reusing its functions directly, not shelling
  * out to the `install-cli` subcommand) as a convenience so `notecove link --ssh host`
  * works afterward. That step is best-effort: its failure is warned about but does not
  * fail the headless-daemon install, since it isn't a hard dependency of the daemon
  * itself (design decision 3).
  */
-import { readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -25,28 +33,34 @@ import {
   sshExec,
   translateSshOptsForScp,
 } from '../lib/remote-cli-provision.js';
+import { CLI_VERSION } from '../version.js';
 import { buildHeadlessRelease, resolveLocalBuildDir } from './build-release.js';
 import { detectRemotePlatform, type RemotePlatform } from './detect-remote-platform.js';
+import { defaultHeadlessCacheDir, downloadHeadlessRelease } from './download-release.js';
 import { ensureRemoteProfileExists } from './ensure-profile.js';
 import { generateLaunchdPlist, generateSystemdUnit } from './generate-service-unit.js';
 import { packageHeadlessRelease } from './package-release.js';
+import { platformArchKey } from './platform-arch.js';
 
 const REMOTE_BASE = '~/.notecove/headless';
 
 export interface InstallHeadlessOptions {
   sshHost: string;
   extraSSHOpts: string[];
-  /** Monorepo root, used to resolve the version and the local release build dir. */
-  repoRoot: string;
+  /**
+   * Monorepo root, if running from a checkout. Enables the local-build-dir cache and
+   * build-on-demand fallback. `null` for an installed CLI with no checkout — resolution
+   * then relies entirely on downloading a published release (or `--binary`).
+   */
+  repoRoot: string | null;
   /** Passed through to `installCliOnRemote`'s convenience provisioning step. */
   localBundleDir: string;
   /** Profile id for the daemon's `--profile`. Defaults to 'default'. */
   profile?: string;
   autoAcceptBootstrap?: boolean;
   /**
-   * Skip build-on-demand resolution and ship this pre-built release dir or `.tar.gz`
-   * as-is (dev/beta-build escape hatch; see plans/install-headless/PLAN.md design
-   * decision 5).
+   * Skip all other resolution and ship this pre-built release dir or `.tar.gz` as-is
+   * (dev/beta-build escape hatch; see plans/install-headless/PLAN.md design decision 5).
    */
   binaryPath?: string;
 }
@@ -58,64 +72,109 @@ export interface InstallHeadlessResult {
   remoteDataDir: string;
 }
 
-function readDesktopPackageVersion(repoRoot: string): string {
-  const pkg = JSON.parse(
-    readFileSync(join(repoRoot, 'packages', 'desktop', 'package.json'), 'utf-8')
-  ) as { version: string };
-  return pkg.version;
-}
-
 function isTarballPath(path: string): boolean {
   return path.endsWith('.tar.gz') || path.endsWith('.tgz');
 }
 
+interface ResolveTarballPathOptions {
+  binaryPath: string | undefined;
+  repoRoot: string | null;
+  version: string;
+  target: RemotePlatform;
+}
+
+/** One entry in the release-dir resolution order `resolveTarballPath` walks below. */
+type ReleaseDirResolver = () => Promise<string | null>;
+
 /**
- * Resolves the local `.tar.gz` to ship. Without `binaryPath`, resolves (or builds on
- * demand) the release dir and packages it. With `binaryPath`, ships a pre-built
- * tarball as-is, or packages a pre-built release dir as-is — either way skipping
- * `resolveLocalBuildDir`/`buildHeadlessRelease` entirely.
+ * Resolves the local `.tar.gz` to ship.
+ *
+ * With `binaryPath`, ships a pre-built tarball as-is, or packages a pre-built release
+ * dir as-is — either way skipping every other resolution step. Otherwise, walks
+ * `releaseDirResolvers` in order — local `headless-release/` cache (if `repoRoot`) →
+ * download from notecove.io → build on demand (if `repoRoot`) — and packages whichever
+ * release dir the first non-null resolver returns.
  */
-async function resolveTarballPath(
-  binaryPath: string | undefined,
-  repoRoot: string,
-  version: string,
-  target: RemotePlatform
-): Promise<string> {
+async function resolveTarballPath(options: ResolveTarballPathOptions): Promise<string> {
+  const { binaryPath, repoRoot, version, target } = options;
+
   if (binaryPath && isTarballPath(binaryPath)) {
     return binaryPath;
   }
 
   const defaultTarballPath = join(
     tmpdir(),
-    `notecove-headless-${version}-${target.platform}-${target.arch}.tar.gz`
+    `notecove-headless-${version}-${platformArchKey(target)}.tar.gz`
   );
 
-  const releaseDir = binaryPath
-    ? binaryPath
-    : (resolveLocalBuildDir(repoRoot, version, target) ??
-      (await buildHeadlessRelease(repoRoot, version, target)));
+  if (binaryPath) {
+    await packageHeadlessRelease(binaryPath, defaultTarballPath);
+    return defaultTarballPath;
+  }
+
+  const releaseDirResolvers: ReleaseDirResolver[] = [
+    () => Promise.resolve(repoRoot ? resolveLocalBuildDir(repoRoot, version, target) : null),
+    () => downloadHeadlessRelease(defaultHeadlessCacheDir(), version, target),
+    () => (repoRoot ? buildHeadlessRelease(repoRoot, version, target) : Promise.resolve(null)),
+  ];
+
+  let releaseDir: string | null = null;
+  for (const resolve of releaseDirResolvers) {
+    releaseDir = await resolve();
+    if (releaseDir) break;
+  }
+
+  if (!releaseDir) {
+    // Only reachable with no repoRoot: resolveLocalBuildDir/buildHeadlessRelease are
+    // skipped entirely, and buildHeadlessRelease itself always throws rather than
+    // returning null on failure, so a repoRoot-present call never falls through here.
+    throw new Error(
+      `No headless release for ${target.platform}/${target.arch} at version ${version} is ` +
+        `available for download, and no repo checkout was found to build one on demand. ` +
+        `Pass --binary with a pre-built release directory or .tar.gz.`
+    );
+  }
+
   await packageHeadlessRelease(releaseDir, defaultTarballPath);
   return defaultTarballPath;
 }
 
-export async function installHeadlessOnRemote(
-  opts: InstallHeadlessOptions
-): Promise<InstallHeadlessResult> {
-  const { sshHost, extraSSHOpts, repoRoot, localBundleDir, autoAcceptBootstrap } = opts;
-  const profile = opts.profile ?? 'default';
+interface RemotePaths {
+  releasesDir: string;
+  versionDir: string;
+  currentLink: string;
+  dataDir: string;
+  remoteBinaryPath: string;
+}
 
-  const target = await detectRemotePlatform(sshHost, extraSSHOpts);
-  const version = readDesktopPackageVersion(repoRoot);
-
-  const tarballPath = await resolveTarballPath(opts.binaryPath, repoRoot, version, target);
-
-  const releasesDir = `${REMOTE_BASE}/releases`;
-  const versionDir = `${REMOTE_BASE}/versions/${version}`;
+function remotePaths(version: string): RemotePaths {
   const currentLink = `${REMOTE_BASE}/current`;
-  const dataDir = `${REMOTE_BASE}/data`;
-  const remoteBinaryPath = `${currentLink}/notecove-headless`;
-  const remoteTarballPath = `${releasesDir}/${version}-${target.platform}-${target.arch}.tar.gz`;
+  return {
+    releasesDir: `${REMOTE_BASE}/releases`,
+    versionDir: `${REMOTE_BASE}/versions/${version}`,
+    currentLink,
+    dataDir: `${REMOTE_BASE}/data`,
+    remoteBinaryPath: `${currentLink}/notecove-headless`,
+  };
+}
 
+/**
+ * Ships `tarballPath`, extracts it into its own `versions/{version}/` directory, and
+ * swaps the `current` symlink to point at it — stopping the previously-running service
+ * first (same code path for a fresh install and an upgrade; see module doc comment).
+ * Does not touch the service unit/plist itself — see `installService`.
+ */
+async function deployRelease(
+  sshHost: string,
+  extraSSHOpts: string[],
+  tarballPath: string,
+  version: string,
+  target: RemotePlatform,
+  profile: string,
+  paths: RemotePaths
+): Promise<void> {
+  const { releasesDir, versionDir, currentLink, dataDir } = paths;
+  const remoteTarballPath = `${releasesDir}/${version}-${platformArchKey(target)}.tar.gz`;
   const scpOpts = translateSshOptsForScp(extraSSHOpts);
 
   await sshExec(sshHost, extraSSHOpts, `mkdir -p ${releasesDir} ${versionDir} ${dataDir}`);
@@ -129,14 +188,26 @@ export async function installHeadlessOnRemote(
 
   await stopExistingService(sshHost, extraSSHOpts, target.platform);
   await sshExec(sshHost, extraSSHOpts, `ln -sfn ${versionDir} ${currentLink}`);
+}
 
+/**
+ * Writes and enables the user-level service unit (systemd on Linux, launchd on macOS)
+ * pointing at the just-deployed `current` symlink.
+ */
+async function installService(
+  sshHost: string,
+  extraSSHOpts: string[],
+  target: RemotePlatform,
+  profile: string,
+  paths: RemotePaths
+): Promise<void> {
   // systemd's ExecStart= and launchd's ProgramArguments are parsed directly by the
   // service manager, never through a shell — unlike every other path here, which goes
   // through sshExec's `ssh host "<cmd>"` and so gets real shell `~` expansion, a literal
   // "~" baked into the unit/plist is never expanded and the service fails to start.
   const remoteHome = (await sshExec(sshHost, extraSSHOpts, 'echo $HOME')).trim();
-  const absoluteBinaryPath = remoteBinaryPath.replace(/^~/, remoteHome);
-  const absoluteDataDir = dataDir.replace(/^~/, remoteHome);
+  const absoluteBinaryPath = paths.remoteBinaryPath.replace(/^~/, remoteHome);
+  const absoluteDataDir = paths.dataDir.replace(/^~/, remoteHome);
 
   if (target.platform === 'linux') {
     const unit = generateSystemdUnit({
@@ -172,6 +243,27 @@ export async function installHeadlessOnRemote(
       `launchctl bootstrap gui/$(id -u) ${plistPath} && launchctl enable gui/$(id -u)/com.notecove.headless`
     );
   }
+}
+
+export async function installHeadlessOnRemote(
+  opts: InstallHeadlessOptions
+): Promise<InstallHeadlessResult> {
+  const { sshHost, extraSSHOpts, repoRoot, localBundleDir, autoAcceptBootstrap } = opts;
+  const profile = opts.profile ?? 'default';
+
+  const target = await detectRemotePlatform(sshHost, extraSSHOpts);
+  const version = CLI_VERSION;
+
+  const tarballPath = await resolveTarballPath({
+    binaryPath: opts.binaryPath,
+    repoRoot,
+    version,
+    target,
+  });
+
+  const paths = remotePaths(version);
+  await deployRelease(sshHost, extraSSHOpts, tarballPath, version, target, profile, paths);
+  await installService(sshHost, extraSSHOpts, target, profile, paths);
 
   try {
     await installCliOnRemote({ sshHost, extraSSHOpts, localBundleDir, autoAcceptBootstrap });
@@ -183,7 +275,12 @@ export async function installHeadlessOnRemote(
     );
   }
 
-  return { platform: target, version, remoteBinaryPath, remoteDataDir: dataDir };
+  return {
+    platform: target,
+    version,
+    remoteBinaryPath: paths.remoteBinaryPath,
+    remoteDataDir: paths.dataDir,
+  };
 }
 
 /**

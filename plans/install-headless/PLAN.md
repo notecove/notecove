@@ -255,11 +255,32 @@ host` as its own step), dropped the stale Electron/GTK runtime library prerequis
     with the daemon's own logs confirming "Daemon ready" on its CLI socket.
   - [x] 🟩 Update PLAN.md
 
+## Post-v1 addition: release hosting/download (v1.4.0)
+
+Reversing the "out of scope" call below: without a repo checkout, `install-headless` was
+completely unusable for an installed end-user CLI — `findRepoRoot()` threw fatally, and even
+past that, version resolution (`readDesktopPackageVersion`) itself required reading
+`packages/desktop/package.json` from inside a checkout. Both are now fixed, shipped as part of
+the 1.4.0 release:
+
+- `findRepoRoot()` failure in `install-headless.ts` is no longer fatal — falls back to
+  `repoRoot: null`.
+- Version source switched from reading `package.json` to the baked-in `CLI_VERSION` constant
+  (`packages/cli/src/version.ts`), which works identically with or without a checkout.
+- New `packages/cli/src/headless-install/download-release.ts`: downloads a published release
+  tarball from `https://notecove.io/updates/headless/headless-latest.json`, verifies its sha256,
+  and caches it under `~/.notecove/headless-cache/{version}/{platform}-{arch}/`.
+- Resolution order in `orchestrate.ts`'s `resolveTarballPath`: `--binary` override → local
+  `headless-release/` build-dir cache (requires a checkout) → download from notecove.io (works
+  without one) → build-on-demand (requires a checkout + podman/Xcode) → clear `--binary` error.
+  A checksum mismatch on a release the manifest claims to have throws rather than silently
+  falling back — only "no matching release" cases return `null`.
+- New `scripts/build-release-headless.sh` (builds all 3 targets into
+  `headless-release/{version}/tarballs/`) and `scripts/upload-headless-release.sh` (uploads them
+  - generates `headless-latest.json`), wired into the `/release` skill's Mode 1/2.
+
 ## Explicitly out of scope (not re-litigating the ADR's deferral)
 
-- Headless release hosting/download server (`~/.local/lib/notecove-releases/`-style cache) — no
-  such infra exists for `headless-release/` and this plan doesn't build it. `--binary`/local-build
-  covers the need for now.
 - SD bootstrap/rsync — `notecove link --ssh host`'s job, already shipped.
 - Auth config copy (`--with-auth`) — not needed; the headless daemon reads auth the same way any
   other NoteCove instance does (existing profile/auth mechanism), nothing new to copy.
