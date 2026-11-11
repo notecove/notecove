@@ -14,13 +14,21 @@
 #   1. Reads the current version from package.json (no bump)
 #   2. Downloads the embedding model if not already present
 #   3. Builds the shared package
-#   4. Builds the desktop app for Linux (AppImage + deb)
+#   4. Builds the desktop app for Linux (AppImage + deb), for one arch (see LINUX_ARCH below)
 #   5. Outputs the release artifacts directory
 #
 # Prerequisites:
 #   - pnpm installed
 #   - Electron build dependencies installed (libgtk, libnss, etc.)
 #   - Run `pnpm install` first if node_modules are missing
+#
+# LINUX_ARCH (env var, optional): "x64" or "arm64" — which single arch to package.
+# Defaults to the arch this script is actually running on (`uname -m`), since the
+# native deps (better-sqlite3, sharp, @napi-rs/canvas) installed into node_modules only
+# ever match the host's own arch — there is no cross-arch packaging from one install.
+# electron-builder.json5's linux target now lists both x64 and arm64; this filters a
+# single run down to one of them. release-linux-container.sh sets this per per-arch
+# container (mirroring headless-sea-linux-build.sh's per-arch container pattern).
 
 set -euo pipefail
 
@@ -42,6 +50,17 @@ else
   NEW_VERSION=$(node -p "require('./package.json').version")
   echo "Version: $NEW_VERSION"
 fi
+echo ""
+
+case "${LINUX_ARCH:-$(uname -m)}" in
+  x64 | x86_64) ARCH=x64 ;;
+  arm64 | aarch64) ARCH=arm64 ;;
+  *)
+    echo "Unknown LINUX_ARCH/uname -m '${LINUX_ARCH:-$(uname -m)}' (expected x64/x86_64 or arm64/aarch64)" >&2
+    exit 1
+    ;;
+esac
+echo "Packaging arch: $ARCH"
 echo ""
 
 # Step 1: Download embedding model (if not already present)
@@ -87,11 +106,12 @@ trap 'mv "${MPC_GYP}.bak" "$MPC_GYP" 2>/dev/null || true' EXIT
 
 # Step 4: Package for Linux
 echo "Packaging for Linux..."
+ARCH_FLAG="--$ARCH"
 if [[ "$NIGHTLY" == true ]]; then
-  pnpm exec electron-builder --linux --publish never \
+  pnpm exec electron-builder --linux "$ARCH_FLAG" --publish never \
     --config.extraMetadata.version="$NEW_VERSION"
 else
-  pnpm exec electron-builder --linux --publish never
+  pnpm exec electron-builder --linux "$ARCH_FLAG" --publish never
 fi
 echo ""
 
