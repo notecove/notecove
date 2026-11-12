@@ -2,6 +2,10 @@ import { spawn } from 'child_process';
 
 jest.mock('child_process', () => ({
   spawn: jest.fn(),
+  // detect-remote-platform.ts -> remote-cli-provision.ts -> resolve-release-tarball.ts ->
+  // package-release.ts promisifies execFile at module load time, so it must exist even
+  // though this suite never calls it.
+  execFile: jest.fn(),
 }));
 
 import { detectRemotePlatform } from '../detect-remote-platform';

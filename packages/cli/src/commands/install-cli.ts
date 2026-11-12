@@ -8,10 +8,9 @@
  * the remote is ready to run notecove and reports what it found/did.
  */
 import { Command } from 'commander';
-import path from 'path';
 import chalk from 'chalk';
+import { findRepoRoot } from './install-headless.js';
 import { parseSSHOpts } from './serve.js';
-import { findLocalBundlePath } from './serve-remote-cli.js';
 import { installCliOnRemote } from '../lib/remote-cli-provision.js';
 
 export const installCliCommand = new Command('install-cli')
@@ -23,13 +22,25 @@ export const installCliCommand = new Command('install-cli')
   .action(async (options: { ssh: string; sshOpts?: string; yes?: boolean; force?: boolean }) => {
     try {
       const extraSSHOpts = parseSSHOpts(options.sshOpts);
-      const localBundleDir = path.dirname(findLocalBundlePath());
+      // No monorepo checkout above us (e.g. an installed end-user CLI) is not fatal —
+      // installCliOnRemote falls back to downloading a published release. Only swallow
+      // findRepoRoot's own "not found" error, not an unrelated failure.
+      let repoRoot: string | null;
+      try {
+        repoRoot = findRepoRoot();
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith('Cannot locate repo root')) {
+          repoRoot = null;
+        } else {
+          throw err;
+        }
+      }
 
       console.log(chalk.dim(`Checking notecove on ${options.ssh}…`));
       const result = await installCliOnRemote({
         sshHost: options.ssh,
         extraSSHOpts,
-        localBundleDir,
+        repoRoot,
         autoAcceptBootstrap: options.yes,
         force: options.force,
       });

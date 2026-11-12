@@ -42,9 +42,12 @@ const textEncoder = new TextEncoder();
 // Well under the production default poll interval (30s, DEFAULT_POLL_INTERVAL_MS) —
 // a pass can only mean the fs-watch trigger path delivered the change, not a lucky
 // backstop poll tick — with headroom for the watcher's own debounce (300ms default),
-// real disk I/O, a real sync-batch/ack round trip, and full-monorepo CI CPU contention
-// (2s flaked intermittently under a full `pnpm test` run; this file is clean in isolation).
-const LATENCY_BOUND_MS = 8_000;
+// real disk I/O, a real sync-batch/ack round trip, and full-monorepo CI CPU contention.
+// This file is clean in isolation; under a full `pnpm test` run (every package's jest
+// workers competing for CPU at once) 2s flaked intermittently, then 8s flaked too —
+// 20s keeps a hard 10s margin below the poll interval (still proves the fs-watch path,
+// not a backstop poll tick) while giving real headroom against contention.
+const LATENCY_BOUND_MS = 20_000;
 
 // Each test can legitimately chain up to 3 (ssh) or 2 (local-fs) waitForMs calls back to
 // back, each individually bounded by LATENCY_BOUND_MS -- so the test body itself can take

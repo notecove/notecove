@@ -24,6 +24,12 @@ jest.mock('readline', () => ({
 }));
 import readline from 'readline';
 
+const mockResolveTarballPath = jest.fn();
+jest.mock('../../headless-install/resolve-release-tarball.js', () => ({
+  resolveTarballPath: mockResolveTarballPath,
+}));
+
+import { CLI_VERSION } from '../../version';
 import {
   findRemoteCli,
   checkRemoteNodeVersion,
@@ -228,87 +234,98 @@ describe('checkRemoteNodeVersion', () => {
 });
 
 // ─── installRemoteCli ────────────────────────────────────────────────────────
+//
+// Ships the prebuilt SEA `notecove` binary (resolved via resolve-release-tarball.ts's
+// `resolveTarballPath`, mocked here) instead of the old cli.cjs+Node-wrapper bundle —
+// there is no remote Node.js dependency anymore.
 
 describe('installRemoteCli', () => {
-  it('creates remote lib directory via SSH before copying', async () => {
-    // mkdir ssh call
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
-    // scp cli.cjs
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
-    // scp notecove wrapper
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
-    // ssh chmod + symlink
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0));
-    // ssh verify
-    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0));
-
-    await installRemoteCli({
-      sshHost: 'user@host',
-      extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
-    });
-
-    const firstCall = mockSpawn.mock.calls[0];
-    expect(firstCall[0]).toBe('ssh');
-    expect(firstCall[1]).toContain('user@host');
-    const sshCmd = firstCall[1][firstCall[1].length - 1] as string;
-    expect(sshCmd).toContain('mkdir -p');
-    expect(sshCmd).toContain('.local/lib/notecove');
+  beforeEach(() => {
+    mockResolveTarballPath.mockResolvedValue('/local/tmp/notecove-release.tar.gz');
   });
 
-  it('copies cli.cjs and notecove wrapper via scp', async () => {
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // mkdir
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp cli.cjs
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp notecove
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // chmod + symlink
-    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0)); // verify
+  function mockHappyPath(verifyOutput = `${CLI_VERSION}\n`): void {
+    mockSpawn.mockReturnValueOnce(createMockProc('Linux\n', 0)); // uname -s
+    mockSpawn.mockReturnValueOnce(createMockProc('x86_64\n', 0)); // uname -m
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // mkdir -p releases/versions dirs
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp tarball
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // tar -xzf
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // chmod + symlinks
+    mockSpawn.mockReturnValueOnce(createMockProc(verifyOutput, 0)); // verify --version
+  }
 
-    await installRemoteCli({
-      sshHost: 'user@host',
-      extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
+  it('probes the remote platform via uname and resolves the release tarball for it', async () => {
+    mockHappyPath();
+
+    await installRemoteCli({ sshHost: 'user@host', extraSSHOpts: [], repoRoot: '/repo' });
+
+    expect(mockResolveTarballPath).toHaveBeenCalledWith({
+      binaryPath: undefined,
+      repoRoot: '/repo',
+      version: CLI_VERSION,
+      target: { platform: 'linux', arch: 'x64' },
     });
+  });
+
+  it('creates the remote releases/versions directories via SSH before copying', async () => {
+    mockHappyPath();
+
+    await installRemoteCli({ sshHost: 'user@host', extraSSHOpts: [], repoRoot: '/repo' });
+
+    const mkdirCall = mockSpawn.mock.calls[2];
+    expect(mkdirCall[0]).toBe('ssh');
+    expect(mkdirCall[1]).toContain('user@host');
+    const sshCmd = mkdirCall[1][mkdirCall[1].length - 1] as string;
+    expect(sshCmd).toContain('mkdir -p');
+    expect(sshCmd).toContain('.notecove/cli/releases');
+    expect(sshCmd).toContain(`.notecove/cli/versions/${CLI_VERSION}`);
+  });
+
+  it('ships the resolved tarball via scp into the releases dir', async () => {
+    mockHappyPath();
+
+    await installRemoteCli({ sshHost: 'user@host', extraSSHOpts: [], repoRoot: '/repo' });
 
     const scpCalls = mockSpawn.mock.calls.filter((c: unknown[]) => c[0] === 'scp');
-    expect(scpCalls).toHaveLength(2);
-    // cli.cjs copy
-    expect(scpCalls[0][1]).toContain(nativePath('/local/dist-bundle/cli.cjs'));
-    // notecove wrapper copy
-    expect(scpCalls[1][1]).toContain(nativePath('/local/dist-bundle/notecove'));
+    expect(scpCalls).toHaveLength(1);
+    expect(scpCalls[0][1]).toContain(nativePath('/local/tmp/notecove-release.tar.gz'));
+    expect((scpCalls[0][1] as string[]).join(' ')).toContain('.notecove/cli/releases');
   });
 
-  it('sets executable bit and creates symlink at ~/.local/bin/notecove', async () => {
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // mkdir
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp cli.cjs
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp notecove
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // chmod + symlink
-    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0)); // verify
+  it('extracts into the per-version directory and tars with -C', async () => {
+    mockHappyPath();
 
-    await installRemoteCli({
-      sshHost: 'user@host',
-      extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
-    });
+    await installRemoteCli({ sshHost: 'user@host', extraSSHOpts: [], repoRoot: '/repo' });
 
-    const chmodCall = mockSpawn.mock.calls[3]; // 4th call: chmod + symlink
-    expect(chmodCall[0]).toBe('ssh');
-    const cmd = chmodCall[1][chmodCall[1].length - 1] as string;
+    const tarCall = mockSpawn.mock.calls[4];
+    expect(tarCall[0]).toBe('ssh');
+    const cmd = tarCall[1][tarCall[1].length - 1] as string;
+    expect(cmd).toContain('tar -xzf');
+    expect(cmd).toContain(`.notecove/cli/versions/${CLI_VERSION}`);
+  });
+
+  it('sets executable bit and symlinks current + ~/.local/bin/notecove', async () => {
+    mockHappyPath();
+
+    await installRemoteCli({ sshHost: 'user@host', extraSSHOpts: [], repoRoot: '/repo' });
+
+    const symlinkCall = mockSpawn.mock.calls[5];
+    expect(symlinkCall[0]).toBe('ssh');
+    const cmd = symlinkCall[1][symlinkCall[1].length - 1] as string;
     expect(cmd).toContain('chmod +x');
+    expect(cmd).toContain('ln -sfn');
+    expect(cmd).toContain('.notecove/cli/current');
     expect(cmd).toContain('ln -sf');
     expect(cmd).toContain('.local/bin/notecove');
   });
 
   it('translates -p to -P for scp when extra SSH opts include a port', async () => {
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // mkdir
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp cli.cjs
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp notecove
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // chmod + symlink
-    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0)); // verify
+    mockHappyPath();
 
     await installRemoteCli({
       sshHost: 'user@host',
       extraSSHOpts: ['-p', '2222'],
-      localBundleDir: '/local/dist-bundle',
+      repoRoot: '/repo',
     });
 
     const scpCalls = mockSpawn.mock.calls.filter((c: unknown[]) => c[0] === 'scp');
@@ -318,19 +335,30 @@ describe('installRemoteCli', () => {
   });
 
   it('throws if the verify step fails', async () => {
+    mockHappyPath();
+    // Override the verify call (last of the 7 happy-path mocks) to fail instead.
+    mockSpawn.mockReset();
+    mockSpawn.mockReturnValueOnce(createMockProc('Linux\n', 0)); // uname -s
+    mockSpawn.mockReturnValueOnce(createMockProc('x86_64\n', 0)); // uname -m
     mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // mkdir
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp cli.cjs
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp notecove
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // chmod + symlink
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp tarball
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // tar -xzf
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // chmod + symlinks
     mockSpawn.mockReturnValueOnce(createMockProc('', 1)); // verify FAILS
 
     await expect(
-      installRemoteCli({
-        sshHost: 'user@host',
-        extraSSHOpts: [],
-        localBundleDir: '/local/dist-bundle',
-      })
+      installRemoteCli({ sshHost: 'user@host', extraSSHOpts: [], repoRoot: '/repo' })
     ).rejects.toThrow(/install.*failed/i);
+  });
+
+  it('passes repoRoot through to resolveTarballPath, including null for no checkout', async () => {
+    mockHappyPath();
+
+    await installRemoteCli({ sshHost: 'user@host', extraSSHOpts: [], repoRoot: null });
+
+    expect(mockResolveTarballPath).toHaveBeenCalledWith(
+      expect.objectContaining({ repoRoot: null })
+    );
   });
 });
 
@@ -628,6 +656,10 @@ describe('ensureRemoteCliReady', () => {
 // ─── installCliOnRemote (new — notecove install-cli command's orchestrator) ───
 
 describe('installCliOnRemote', () => {
+  beforeEach(() => {
+    mockResolveTarballPath.mockResolvedValue('/local/tmp/notecove-release.tar.gz');
+  });
+
   it('uses the already-installed CLI and node, writing the cache without reinstalling', async () => {
     mockSpawn.mockReturnValueOnce(createMockProc('/usr/bin/node\n', 0)); // ensureRemoteNodeAvailable
     mockSpawn.mockReturnValueOnce(createMockProc('/usr/local/bin/notecove\n', 0)); // findRemoteCli
@@ -636,7 +668,7 @@ describe('installCliOnRemote', () => {
     const result = await installCliOnRemote({
       sshHost: 'user@host',
       extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
+      repoRoot: '/repo',
     });
 
     expect(result).toEqual({ nodePath: '/usr/bin/node', cliPath: '/usr/local/bin/notecove' });
@@ -648,18 +680,20 @@ describe('installCliOnRemote', () => {
     mockSpawn.mockReturnValueOnce(createMockProc('/usr/bin/node\n', 0)); // ensureRemoteNodeAvailable
     mockSpawn.mockReturnValueOnce(createMockProc('MISSING\n', 0)); // findRemoteCli: not found (which)
     mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // findRemoteCli: probe, not found
+    mockSpawn.mockReturnValueOnce(createMockProc('Linux\n', 0)); // installRemoteCli: uname -s
+    mockSpawn.mockReturnValueOnce(createMockProc('x86_64\n', 0)); // installRemoteCli: uname -m
     mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: mkdir
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp cli.cjs
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // scp notecove
-    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // chmod + symlink
-    mockSpawn.mockReturnValueOnce(createMockProc('0.3.0\n', 0)); // verify
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: scp tarball
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: tar -xzf
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: chmod + symlinks
+    mockSpawn.mockReturnValueOnce(createMockProc(`${CLI_VERSION}\n`, 0)); // installRemoteCli: verify
     mockSpawn.mockReturnValueOnce(createMockProc('/home/user/.local/bin/notecove\n', 0)); // findRemoteCli again
     mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // cache write
 
     const result = await installCliOnRemote({
       sshHost: 'user@host',
       extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
+      repoRoot: '/repo',
     });
 
     expect(result).toEqual({
@@ -681,7 +715,7 @@ describe('installCliOnRemote', () => {
     const result = await installCliOnRemote({
       sshHost: 'user@host',
       extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
+      repoRoot: '/repo',
       autoAcceptBootstrap: true,
     });
 

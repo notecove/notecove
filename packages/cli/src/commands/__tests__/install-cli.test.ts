@@ -6,16 +6,16 @@
 jest.mock('../../lib/remote-cli-provision.js', () => ({
   installCliOnRemote: jest.fn(),
 }));
-jest.mock('../serve-remote-cli.js', () => ({
-  findLocalBundlePath: jest.fn(() => '/local/dist-bundle/cli.cjs'),
+jest.mock('../install-headless.js', () => ({
+  findRepoRoot: jest.fn(),
 }));
 
 import { installCliCommand } from '../install-cli';
 import { installCliOnRemote } from '../../lib/remote-cli-provision';
-import { findLocalBundlePath } from '../serve-remote-cli';
+import { findRepoRoot } from '../install-headless.js';
 
 const mockInstallCliOnRemote = installCliOnRemote as jest.Mock;
-const mockFindLocalBundlePath = findLocalBundlePath as jest.Mock;
+const mockFindRepoRoot = findRepoRoot as jest.Mock;
 
 describe('installCliCommand flag wiring', () => {
   it('requires --ssh', () => {
@@ -37,7 +37,7 @@ describe('installCliCommand action', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockFindLocalBundlePath.mockReturnValue('/local/dist-bundle/cli.cjs');
+    mockFindRepoRoot.mockReturnValue('/repo');
     logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     exitSpy = jest.spyOn(process, 'exit').mockImplementation(() => undefined as never);
@@ -60,11 +60,29 @@ describe('installCliCommand action', () => {
     expect(mockInstallCliOnRemote).toHaveBeenCalledWith({
       sshHost: 'user@host',
       extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
+      repoRoot: '/repo',
       autoAcceptBootstrap: undefined,
+      force: undefined,
     });
     expect(exitSpy).not.toHaveBeenCalled();
     expect(logSpy.mock.calls.flat().join('\n')).toContain('/usr/bin/node');
+  });
+
+  it('passes repoRoot: null (instead of failing) when run outside any monorepo checkout, so an installed CLI can still resolve a release via download', async () => {
+    mockFindRepoRoot.mockImplementation(() => {
+      throw new Error('Cannot locate repo root (pnpm-workspace.yaml) above /outside');
+    });
+    mockInstallCliOnRemote.mockResolvedValue({
+      nodePath: '/usr/bin/node',
+      cliPath: '/home/user/.local/bin/notecove',
+    });
+
+    await installCliCommand.parseAsync(['--ssh', 'user@host'], { from: 'user' });
+
+    expect(mockInstallCliOnRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ repoRoot: null })
+    );
+    expect(exitSpy).not.toHaveBeenCalled();
   });
 
   it('passes autoAcceptBootstrap through from --yes', async () => {

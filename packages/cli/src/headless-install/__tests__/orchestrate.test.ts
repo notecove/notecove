@@ -91,7 +91,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
     });
 
     expect(result).toEqual({
@@ -146,7 +145,7 @@ describe('installHeadlessOnRemote', () => {
     expect(mockInstallCliOnRemote).toHaveBeenCalledWith({
       sshHost: 'user@host',
       extraSSHOpts: [],
-      localBundleDir: '/local/dist-bundle',
+      repoRoot,
       autoAcceptBootstrap: undefined,
     });
   });
@@ -163,7 +162,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
     });
 
     const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
@@ -189,7 +187,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
     });
 
     const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
@@ -212,7 +209,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
       profile: 'work',
     });
 
@@ -243,7 +239,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
     });
 
     const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
@@ -268,7 +263,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
     });
 
     const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
@@ -295,7 +289,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
       binaryPath: customDir,
     });
 
@@ -319,7 +312,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
       binaryPath: prebuiltTarball,
     });
 
@@ -344,7 +336,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot: null,
-      localBundleDir: '/local/dist-bundle',
     });
 
     expect(result.version).toBe('9.9.9');
@@ -368,7 +359,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
     });
 
     expect(mockDownloadHeadlessRelease).not.toHaveBeenCalled();
@@ -392,7 +382,6 @@ describe('installHeadlessOnRemote', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
     });
 
     expect(result.version).toBe('9.9.9');
@@ -415,7 +404,6 @@ describe('installHeadlessOnRemote', () => {
         sshHost: 'user@host',
         extraSSHOpts: [],
         repoRoot: null,
-        localBundleDir: '/local/dist-bundle',
       })
     ).rejects.toThrow(/--binary/);
     expect(mockScpCopy).not.toHaveBeenCalled();

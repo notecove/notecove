@@ -24,9 +24,6 @@
  * fail the headless-daemon install, since it isn't a hard dependency of the daemon
  * itself (design decision 3).
  */
-import { tmpdir } from 'os';
-import { join } from 'path';
-
 import {
   installCliOnRemote,
   scpCopy,
@@ -34,13 +31,11 @@ import {
   translateSshOptsForScp,
 } from '../lib/remote-cli-provision.js';
 import { CLI_VERSION } from '../version.js';
-import { buildHeadlessRelease, resolveLocalBuildDir } from './build-release.js';
 import { detectRemotePlatform, type RemotePlatform } from './detect-remote-platform.js';
-import { defaultHeadlessCacheDir, downloadHeadlessRelease } from './download-release.js';
 import { ensureRemoteProfileExists } from './ensure-profile.js';
 import { generateLaunchdPlist, generateSystemdUnit } from './generate-service-unit.js';
-import { packageHeadlessRelease } from './package-release.js';
 import { platformArchKey } from './platform-arch.js';
+import { resolveTarballPath } from './resolve-release-tarball.js';
 
 const REMOTE_BASE = '~/.notecove/headless';
 
@@ -53,8 +48,6 @@ export interface InstallHeadlessOptions {
    * then relies entirely on downloading a published release (or `--binary`).
    */
   repoRoot: string | null;
-  /** Passed through to `installCliOnRemote`'s convenience provisioning step. */
-  localBundleDir: string;
   /** Profile id for the daemon's `--profile`. Defaults to 'default'. */
   profile?: string;
   autoAcceptBootstrap?: boolean;
@@ -70,73 +63,6 @@ export interface InstallHeadlessResult {
   version: string;
   remoteBinaryPath: string;
   remoteDataDir: string;
-}
-
-function isTarballPath(path: string): boolean {
-  return path.endsWith('.tar.gz') || path.endsWith('.tgz');
-}
-
-interface ResolveTarballPathOptions {
-  binaryPath: string | undefined;
-  repoRoot: string | null;
-  version: string;
-  target: RemotePlatform;
-}
-
-/** One entry in the release-dir resolution order `resolveTarballPath` walks below. */
-type ReleaseDirResolver = () => Promise<string | null>;
-
-/**
- * Resolves the local `.tar.gz` to ship.
- *
- * With `binaryPath`, ships a pre-built tarball as-is, or packages a pre-built release
- * dir as-is — either way skipping every other resolution step. Otherwise, walks
- * `releaseDirResolvers` in order — local `headless-release/` cache (if `repoRoot`) →
- * download from notecove.io → build on demand (if `repoRoot`) — and packages whichever
- * release dir the first non-null resolver returns.
- */
-async function resolveTarballPath(options: ResolveTarballPathOptions): Promise<string> {
-  const { binaryPath, repoRoot, version, target } = options;
-
-  if (binaryPath && isTarballPath(binaryPath)) {
-    return binaryPath;
-  }
-
-  const defaultTarballPath = join(
-    tmpdir(),
-    `notecove-headless-${version}-${platformArchKey(target)}.tar.gz`
-  );
-
-  if (binaryPath) {
-    await packageHeadlessRelease(binaryPath, defaultTarballPath);
-    return defaultTarballPath;
-  }
-
-  const releaseDirResolvers: ReleaseDirResolver[] = [
-    () => Promise.resolve(repoRoot ? resolveLocalBuildDir(repoRoot, version, target) : null),
-    () => downloadHeadlessRelease(defaultHeadlessCacheDir(), version, target),
-    () => (repoRoot ? buildHeadlessRelease(repoRoot, version, target) : Promise.resolve(null)),
-  ];
-
-  let releaseDir: string | null = null;
-  for (const resolve of releaseDirResolvers) {
-    releaseDir = await resolve();
-    if (releaseDir) break;
-  }
-
-  if (!releaseDir) {
-    // Only reachable with no repoRoot: resolveLocalBuildDir/buildHeadlessRelease are
-    // skipped entirely, and buildHeadlessRelease itself always throws rather than
-    // returning null on failure, so a repoRoot-present call never falls through here.
-    throw new Error(
-      `No headless release for ${target.platform}/${target.arch} at version ${version} is ` +
-        `available for download, and no repo checkout was found to build one on demand. ` +
-        `Pass --binary with a pre-built release directory or .tar.gz.`
-    );
-  }
-
-  await packageHeadlessRelease(releaseDir, defaultTarballPath);
-  return defaultTarballPath;
 }
 
 interface RemotePaths {
@@ -248,7 +174,7 @@ async function installService(
 export async function installHeadlessOnRemote(
   opts: InstallHeadlessOptions
 ): Promise<InstallHeadlessResult> {
-  const { sshHost, extraSSHOpts, repoRoot, localBundleDir, autoAcceptBootstrap } = opts;
+  const { sshHost, extraSSHOpts, repoRoot, autoAcceptBootstrap } = opts;
   const profile = opts.profile ?? 'default';
 
   const target = await detectRemotePlatform(sshHost, extraSSHOpts);
@@ -266,7 +192,7 @@ export async function installHeadlessOnRemote(
   await installService(sshHost, extraSSHOpts, target, profile, paths);
 
   try {
-    await installCliOnRemote({ sshHost, extraSSHOpts, localBundleDir, autoAcceptBootstrap });
+    await installCliOnRemote({ sshHost, extraSSHOpts, repoRoot, autoAcceptBootstrap });
   } catch (err) {
     console.warn(
       `Warning: notecove install-cli step failed (headless daemon is installed regardless): ${

@@ -6,9 +6,6 @@
 jest.mock('../../headless-install/orchestrate.js', () => ({
   installHeadlessOnRemote: jest.fn(),
 }));
-jest.mock('../serve-remote-cli.js', () => ({
-  findLocalBundlePath: jest.fn(() => '/local/dist-bundle/cli.cjs'),
-}));
 
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
@@ -106,7 +103,6 @@ describe('installHeadlessCommand action', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      localBundleDir: '/local/dist-bundle',
       profile: 'default',
       autoAcceptBootstrap: undefined,
     });

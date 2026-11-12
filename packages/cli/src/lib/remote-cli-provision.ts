@@ -22,9 +22,11 @@
  *   command — find-or-install Node, find-or-install the CLI, then write the cache.
  */
 import { spawn } from 'child_process';
-import path from 'path';
-import * as fs from 'node:fs';
 import readline from 'readline';
+import type { RemotePlatform } from '../headless-install/detect-remote-platform.js';
+import { platformArchKey } from '../headless-install/platform-arch.js';
+import { resolveTarballPath } from '../headless-install/resolve-release-tarball.js';
+import { CLI_VERSION } from '../version.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,8 +40,8 @@ export interface RemoteCliInfo {
 export interface InstallRemoteCliOptions {
   sshHost: string;
   extraSSHOpts: string[];
-  /** Directory containing cli.cjs and notecove wrapper (local dist-bundle/) */
-  localBundleDir: string;
+  /** Monorepo root, if running from a checkout; null for an installed CLI with none. */
+  repoRoot: string | null;
 }
 
 export interface RemoteInstallCache {
@@ -57,7 +59,8 @@ export interface EnsureRemoteNodeOptions {
 export interface InstallCliOnRemoteOptions {
   sshHost: string;
   extraSSHOpts: string[];
-  localBundleDir: string;
+  /** Monorepo root, if running from a checkout; null for an installed CLI with none. */
+  repoRoot: string | null;
   /** Install a private Node runtime without prompting when none is found. */
   autoAcceptBootstrap?: boolean;
   /** Force reinstall even if notecove is already present on the remote. */
@@ -144,19 +147,6 @@ export function scpCopy(localPath: string, remoteDest: string, scpOpts: string[]
   });
 }
 
-/** Run an scp -r command to copy a local directory to the remote. */
-function scpCopyRecursive(localPath: string, remoteDest: string, scpOpts: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const args = ['-r', ...scpOpts, localPath, remoteDest];
-    const proc = spawn('scp', args, { stdio: 'pipe' });
-    proc.stdout.on('data', () => {});
-    proc.on('close', (code) => {
-      if (code !== 0) reject(new Error(`scp failed (exit ${code}): ${localPath} → ${remoteDest}`));
-      else resolve();
-    });
-    proc.on('error', reject);
-  });
-}
 /**
  * Return the last non-empty line of output.
  * Guards against profile scripts (e.g. NVM) that echo messages to stdout
@@ -271,51 +261,75 @@ export async function findRemoteNodePath(
 // ─── Remote CLI installation ──────────────────────────────────────────────────
 
 /** Remote install path constants */
-const REMOTE_LIB_DIR = '~/.local/lib/notecove';
+const REMOTE_CLI_BASE = '~/.notecove/cli';
 const REMOTE_BIN_DIR = '~/.local/bin';
-const REMOTE_WRAPPER = `${REMOTE_LIB_DIR}/notecove`;
-const REMOTE_BUNDLE = `${REMOTE_LIB_DIR}/cli.cjs`;
+
+function remoteCliReleasePaths(version: string): {
+  releasesDir: string;
+  versionDir: string;
+  currentLink: string;
+  remoteBinaryPath: string;
+} {
+  const releasesDir = `${REMOTE_CLI_BASE}/releases`;
+  const versionDir = `${REMOTE_CLI_BASE}/versions/${version}`;
+  const currentLink = `${REMOTE_CLI_BASE}/current`;
+  return { releasesDir, versionDir, currentLink, remoteBinaryPath: `${currentLink}/notecove` };
+}
 
 /**
- * Install or upgrade the notecove CLI on the remote host.
+ * Install or upgrade the notecove CLI on the remote host by shipping the prebuilt SEA
+ * `notecove` binary (resolved via `resolveTarballPath`, the same headless-release
+ * tarball `install-headless` deploys) — no remote Node.js dependency.
  *
- * Install layout:
- *   ~/.local/lib/notecove/cli.cjs   (main bundle)
- *   ~/.local/lib/notecove/notecove  (Node.js wrapper script)
- *   ~/.local/bin/notecove           (symlink → wrapper)
+ * Install layout, mirroring `orchestrate.ts`'s headless-daemon deploy:
+ *   ~/.notecove/cli/versions/{version}/  (extracted release — binary + node_modules)
+ *   ~/.notecove/cli/current              (symlink → the active version dir)
+ *   ~/.local/bin/notecove                (symlink → current/notecove)
  */
 export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<void> {
-  const { sshHost, extraSSHOpts, localBundleDir } = opts;
+  const { sshHost, extraSSHOpts, repoRoot } = opts;
   const scpOpts = translateSshOptsForScp(extraSSHOpts);
 
-  // 1. Create remote lib directory
-  // IMPORTANT: do NOT double-quote ~ in SSH remote commands — bash does not expand ~ inside "..."
-  await sshExec(sshHost, extraSSHOpts, `mkdir -p ${REMOTE_LIB_DIR}`);
-
-  // 2. Copy cli.cjs
-  await scpCopy(path.join(localBundleDir, 'cli.cjs'), `${sshHost}:${REMOTE_BUNDLE}`, scpOpts);
-
-  // 2b. Copy native module (node_modules) if present, so better-sqlite3 resolves on the remote.
-  const nativeModuleDir = path.join(localBundleDir, 'node_modules');
-  if (fs.existsSync(nativeModuleDir)) {
-    await scpCopyRecursive(nativeModuleDir, `${sshHost}:${REMOTE_LIB_DIR}/node_modules`, scpOpts);
+  // Probed inline (not via headless-install/detect-remote-platform.ts's
+  // detectRemotePlatform) to avoid a circular import: that module already imports
+  // sshExec/lastLine/nodeBootstrapTarget from this one.
+  const unameS = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -s')).toLowerCase();
+  const unameM = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -m'));
+  const { platform, arch } = nodeBootstrapTarget(unameS, unameM) as RemotePlatform;
+  if (arch !== 'x64' && arch !== 'arm64') {
+    // Unreachable given nodeBootstrapTarget's return type; cast to satisfy TypeScript.
+    throw new Error(`Unsupported remote architecture: ${arch as string}`);
   }
+  const target: RemotePlatform = { platform, arch };
 
-  // 3. Copy notecove wrapper
-  await scpCopy(path.join(localBundleDir, 'notecove'), `${sshHost}:${REMOTE_WRAPPER}`, scpOpts);
+  const tarballPath = await resolveTarballPath({
+    binaryPath: undefined,
+    repoRoot,
+    version: CLI_VERSION,
+    target,
+  });
 
-  // 4. Set executable bit + create ~/.local/bin symlink
+  const { releasesDir, versionDir, currentLink, remoteBinaryPath } =
+    remoteCliReleasePaths(CLI_VERSION);
+  const remoteTarballPath = `${releasesDir}/${CLI_VERSION}-${platformArchKey(target)}.tar.gz`;
+
+  // IMPORTANT: do NOT double-quote ~ in SSH remote commands — bash does not expand ~ inside "..."
+  await sshExec(sshHost, extraSSHOpts, `mkdir -p ${releasesDir} ${versionDir}`);
+  await scpCopy(tarballPath, `${sshHost}:${remoteTarballPath}`, scpOpts);
+  await sshExec(sshHost, extraSSHOpts, `tar -xzf ${remoteTarballPath} -C ${versionDir}`);
   await sshExec(
     sshHost,
     extraSSHOpts,
-    `chmod +x ${REMOTE_WRAPPER} && mkdir -p ${REMOTE_BIN_DIR} && ln -sf ${REMOTE_WRAPPER} ${REMOTE_BIN_DIR}/notecove`
+    `chmod +x ${versionDir}/notecove && ln -sfn ${versionDir} ${currentLink} && ` +
+      `mkdir -p ${REMOTE_BIN_DIR} && ln -sf ${remoteBinaryPath} ${REMOTE_BIN_DIR}/notecove`
   );
 
-  // 5. Verify installation
   try {
-    await sshExec(sshHost, extraSSHOpts, `${REMOTE_WRAPPER} --version`);
+    await sshExec(sshHost, extraSSHOpts, `${remoteBinaryPath} --version`);
   } catch {
-    throw new Error(`notecove install failed: could not run ${REMOTE_WRAPPER} --version on remote`);
+    throw new Error(
+      `notecove install failed: could not run ${remoteBinaryPath} --version on remote`
+    );
   }
 }
 
@@ -534,14 +548,14 @@ export async function ensureRemoteCliReady(
 export async function installCliOnRemote(
   opts: InstallCliOnRemoteOptions
 ): Promise<RemoteInstallCache> {
-  const { sshHost, extraSSHOpts, localBundleDir, autoAcceptBootstrap, force } = opts;
+  const { sshHost, extraSSHOpts, repoRoot, autoAcceptBootstrap, force } = opts;
 
   const nodePath = await ensureRemoteNodeAvailable(sshHost, extraSSHOpts, { autoAcceptBootstrap });
 
   const existing = await findRemoteCli(sshHost, extraSSHOpts);
   let cliPath: string;
   if (!existing || force) {
-    await installRemoteCli({ sshHost, extraSSHOpts, localBundleDir });
+    await installRemoteCli({ sshHost, extraSSHOpts, repoRoot });
     const installed = await findRemoteCli(sshHost, extraSSHOpts);
     if (!installed) {
       throw new Error(

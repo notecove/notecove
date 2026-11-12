@@ -13,7 +13,6 @@ import { existsSync } from 'fs';
 import path from 'path';
 import chalk from 'chalk';
 import { parseSSHOpts } from './serve.js';
-import { findLocalBundlePath } from './serve-remote-cli.js';
 import { installHeadlessOnRemote } from '../headless-install/orchestrate.js';
 
 /**
@@ -68,14 +67,11 @@ export const installHeadlessCommand = new Command('install-headless')
             throw err;
           }
         }
-        const localBundleDir = path.dirname(findLocalBundlePath());
-
         console.log(chalk.dim(`Installing headless daemon on ${options.ssh}…`));
         const result = await installHeadlessOnRemote({
           sshHost: options.ssh,
           extraSSHOpts,
           repoRoot,
-          localBundleDir,
           profile: options.profile,
           autoAcceptBootstrap: options.yes,
           binaryPath: options.binary,
