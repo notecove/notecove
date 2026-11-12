@@ -1,8 +1,8 @@
-version: 1.4.0
+version: 1.4.1
 files:
-  - url: NoteCove Setup 1.4.0.exe
-    sha512: henOYNacShdfrJlZFn134XdHMHLX5OTL3LQPNmOysilJpo+uCwTopZPXBCH4J9Abfn/37zlj5ORvvu900nGwWA==
-    size: 558319736
-path: NoteCove Setup 1.4.0.exe
-sha512: henOYNacShdfrJlZFn134XdHMHLX5OTL3LQPNmOysilJpo+uCwTopZPXBCH4J9Abfn/37zlj5ORvvu900nGwWA==
-releaseDate: '2026-11-11T21:52:32.901Z'
+  - url: NoteCove Setup 1.4.1.exe
+    sha512: DbvYXkWLEJGIUhGh5mYUaJugTbSU7KjumIlrvhZQ39ET6eKnovbhbOmDrH3Oi6giNgZGeMlb6eHvZJ8OdUDkZw==
+    size: 558318980
+path: NoteCove Setup 1.4.1.exe
+sha512: DbvYXkWLEJGIUhGh5mYUaJugTbSU7KjumIlrvhZQ39ET6eKnovbhbOmDrH3Oi6giNgZGeMlb6eHvZJ8OdUDkZw==
+releaseDate: '2026-11-12T13:02:04.335Z'
