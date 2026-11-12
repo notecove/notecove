@@ -3,23 +3,29 @@ allowed-tools:
   - Bash(nc_canary=1 git *)
   - Bash(nc_canary=1 pnpm *)
   - Bash(nc_canary=1 ./scripts/release.sh *)
+  - Bash(nc_canary=1 ./scripts/release-linux-container.sh *)
+  - Bash(nc_canary=1 ./scripts/build-release-headless.sh *)
   - Bash(nc_canary=1 ./scripts/upload-release.sh *)
+  - Bash(nc_canary=1 ./scripts/upload-headless-release.sh *)
   - Bash(nc_canary=1 cd website && ./deploy.sh *)
   - Bash(nc_canary=1 notecove task *)
   - Bash(nc_canary=1 curl *)
   - Bash(nc_canary=1 ls *)
+  - Bash(nc_canary=1 cp *)
   - Bash(nc_canary=1 node -p *)
   - Bash(nc_canary=1 node -e *)
   - Bash(nc_canary=1 open *)
+  - Bash(nc_canary=1 npx @electron/fuses *)
 ---
 
 # NoteCove Release Skill
 
 Automates the NoteCove release process. Detects the current release state and offers the appropriate next action.
 
-**Usage:** `/release [patch|minor|major|x.y.z]`
+**Usage:** `/release [patch|minor|major|x.y.z] [rc]`
 
-- If an argument is given, it is treated as the version bump type for a new release.
+- If a bump-type argument is given, it is treated as the version bump type for a new release.
+- If `rc` is also given (e.g. `/release patch rc`), run Mode 1 in **RC mode** — see the "RC mode" note under 1.1 and step 1.7.8a. Use RC mode to get a headless build published for a version that hasn't shipped on desktop yet, so it can be tested with `notecove headless-install` on another machine before committing to a full release.
 - If no argument is given, the skill checks for an in-progress release first.
 
 ---
@@ -72,6 +78,8 @@ _Used when: no release in progress, or user wants to start fresh._
 If `$ARGUMENTS` contains `patch`, `minor`, `major`, or a semver like `1.2.3`, use it directly.
 
 Otherwise, ask: **"What type of release? (patch / minor / major / x.y.z)"** and wait for the answer.
+
+**RC mode:** If `$ARGUMENTS` contains `rc`, set `RC_MODE=true` for this run. RC mode exists for testing a headless build against a desktop build that hasn't shipped yet — e.g. installing the freshly-built (but not-yet-deployed) macOS `.dmg` on a second Mac and running `notecove headless-install` there, which only works if a matching headless release has been published to `notecove.io/updates/headless/` for that exact version. Mode 1 runs the same way in RC mode through step 1.7.7; step 1.7.8a (RC-only) then publishes just the headless artifacts and pauses for a manual cross-machine test before continuing to 1.9/1.10. The desktop artifacts themselves are still only installed manually (by copying the `.dmg`) — they are not deployed or auto-update-visible until Mode 2.
 
 ### 1.2 Verify starting point
 
@@ -284,11 +292,29 @@ Ask the user to verify each item:
 
 **Ask: "Does the app pass the smoke test? (yes/no)"**
 
-If **no**: abort the release. Do not proceed to step 1.8. Ask the user to investigate and re-run the build.
+If **no**: abort the release. Do not proceed further. Ask the user to investigate and re-run the build.
 
 If **yes**: continue.
 
 ---
+
+### 1.7.65 Build Linux desktop release artifacts
+
+Builds from `git archive HEAD` inside a podman/docker container — **not** the working tree — so this step only produces the right version if the version-bump + changelog has already been committed on the release branch. If you haven't committed yet (e.g. you're running this before step 1.7.8), either commit first or expect this to build the wrong (pre-bump) version and fail or produce mismatched output.
+
+```bash
+nc_canary=1 ./scripts/release-linux-container.sh > /tmp/release-build-linux.log 2>&1
+```
+
+Requires podman (or docker) with the machine running. Takes several minutes — it builds a container image, installs deps, and runs `release-linux.sh` inside, cross-building x64 and arm64. Output lands directly in `desktop-release/{NEW_VERSION}/` alongside the macOS artifacts.
+
+If it fails, read `/tmp/release-build-linux.log`, report the failure, and abort. A common failure mode if run before committing: the script reports the working-tree version (e.g. "Version: 1.4.1 (from committed HEAD)" even though HEAD doesn't actually have that version yet) and warns `uncommitted changes are NOT included in the container build`, then the final `cp` from the container's actual (older-versioned) output directory into `desktop-release/{NEW_VERSION}/` fails or silently does nothing because the paths don't match. If you see that warning, stop, commit (step 1.7.8), and re-run this step.
+
+After success:
+
+```bash
+nc_canary=1 ls -lh desktop-release/{NEW_VERSION}/ | grep -iE "linux|AppImage|\.deb|\.rpm"
+```
 
 ### 1.7.7 Build headless daemon release artifacts
 
@@ -306,14 +332,45 @@ After success, confirm the tarballs exist:
 nc_canary=1 ls -lh headless-release/{NEW_VERSION}/tarballs/
 ```
 
-### 1.8 Commit version bump and changelog
+### 1.7.8 Commit and push the version bump and changelog
 
-`release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now (this includes both the version bump and the changelog written in step 1.6):
+`release.sh` modifies `package.json` files and other version references but does NOT commit them. Commit now, right after the builds succeed and **before** any RC test or any wait on an external build (e.g. the Windows build, built separately — see Mode 2 — which needs to check out this branch to get the right version/changelog):
 
 ```bash
 nc_canary=1 git add -A
 nc_canary=1 nc_ci_passed=1 git commit -m "release: v{NEW_VERSION}"
+nc_canary=1 nc_user_said_push=1 git push -u origin release/v{NEW_VERSION}
 ```
+
+Pushing requires the same confirmation as any other push (`nc_user_said_push=1`) — ask first if it hasn't already been given for this release. Pushing early means `release/v{VERSION}` is now resumable/checkoutable from anywhere (the Windows VM, another worktree) with the correct version baked in.
+
+### 1.7.8a RC mode only: publish headless and run the cross-machine test
+
+Skip this step entirely unless `RC_MODE=true` (see step 1.1).
+
+**Step 1: Publish just the headless artifacts**
+
+Do **not** run this yourself — print the command for the user to run (same reasoning as Mode 2's uploads: it touches production):
+
+```
+Run this to publish the headless release for v{NEW_VERSION} (desktop is NOT deployed yet — this only affects `notecove install-headless` run from a CLI already on v{NEW_VERSION}):
+
+  ! ./scripts/upload-headless-release.sh {NEW_VERSION} andycsillag@thecsillags.com:notecove.io/updates/headless/
+```
+
+Wait for the user to confirm it succeeded.
+
+**Step 2: Hand off the desktop build for manual install**
+
+Tell the user the arm64 `.dmg` is at `desktop-release/{NEW_VERSION}/NoteCove-{NEW_VERSION}-arm64.dmg` and that they'll copy it to the test machine manually (no auto-update path exists for it yet, since Mode 2 hasn't run).
+
+**Step 3: Wait for the test result**
+
+Ask: **"Did the headless install/test on the other machine succeed? (yes/no)"**
+
+If **no**: stop here. Ask the user what needs to change. If they fix something and rebuild, step 1.7.7 and this step's publish will need to be re-run before trying again (re-running `upload-headless-release.sh` for the same version is safe — it just overwrites the published manifest/tarballs).
+
+If **yes**: continue to step 1.9. The release branch is already committed and pushed (step 1.7.8); nothing else needs to change before resuming the normal flow.
 
 ### 1.9 Delete released Done tasks
 
@@ -330,8 +387,9 @@ If there are no done tickets to include, skip this step.
 Show:
 
 1. Changelog file created: `website/src/content/changelog/v{NEW_VERSION}.md`
-2. Artifact list: `ls -lh desktop-release/{NEW_VERSION}/`
-3. Next step: run `/release` (no args) to deploy
+2. Artifact list: `ls -lh desktop-release/{NEW_VERSION}/` (macOS + Linux; Windows is still missing at this point — see Mode 2 step 2.1.5)
+3. Reminder: if the Windows build hasn't been started yet, now is the time — it needs to check out the already-pushed `release/v{NEW_VERSION}` branch (step 1.7.8) to get the right version/changelog, and drops its output in `~/Documents/NoteCove-release/` for Mode 2 to pick up
+4. Next step: run `/release` (no args) to deploy
 
 **Wait for user to review before finishing Mode 1.**
 
@@ -348,6 +406,33 @@ nc_canary=1 git branch --list 'release/*' --sort=-creatordate | head -1
 ```
 
 Extract version from branch name (e.g. `release/v0.4.0` → `0.4.0`).
+
+### 2.1.5 Pick up the Windows build
+
+Windows artifacts are built separately (on a Windows VM, via Parallels) from `scripts/release-windows.sh`, which must be run against the already-committed `release/v{VERSION}` branch (step 1.7.8). They land in a shared drop folder, `~/Documents/NoteCove-release/`, which **accumulates across releases** — e.g. an old `NoteCove Setup 1.3.0.exe` can still be sitting next to the new `NoteCove Setup 1.4.0.exe`. Never assume "the newest file" or "the only `.exe`" is the right one — match by exact version and validate before copying.
+
+**Step 1: Check the drop folder**
+
+```bash
+nc_canary=1 ls -la ~/Documents/NoteCove-release/
+nc_canary=1 cat ~/Documents/NoteCove-release/latest.yml
+```
+
+**Step 2: Validate**
+
+- Confirm `latest.yml`'s `version:` field equals `{VERSION}` exactly. If it doesn't match, **stop** — the Windows build for this release hasn't been dropped in yet (or the folder has a stale `latest.yml` from a previous release). Ask the user to run the Windows build and drop its output there before continuing.
+- Confirm a file named exactly `NoteCove Setup {VERSION}.exe` exists in that folder.
+
+**Step 3: Copy into desktop-release**
+
+```bash
+nc_canary=1 mkdir -p desktop-release/{VERSION}
+nc_canary=1 cp "$HOME/Documents/NoteCove-release/NoteCove Setup {VERSION}.exe" desktop-release/{VERSION}/
+nc_canary=1 cp "$HOME/Documents/NoteCove-release/NoteCove Setup {VERSION}.exe.blockmap" desktop-release/{VERSION}/ 2>/dev/null || true
+nc_canary=1 cp ~/Documents/NoteCove-release/latest.yml desktop-release/{VERSION}/latest-win.yml
+```
+
+The `.blockmap` is optional (electron-builder may or may not produce one depending on config) — don't fail the release if it's missing, just note it.
 
 ### 2.2 Verify artifacts
 
@@ -399,6 +484,8 @@ Run this to upload the headless daemon artifacts:
 
   ! ./scripts/upload-headless-release.sh {VERSION} andycsillag@thecsillags.com:notecove.io/updates/headless/
 ```
+
+If this release went through RC mode (step 1.7.8a), the headless artifacts may already be published for this exact version. Re-running `upload-headless-release.sh` is safe either way (it just overwrites with the same or updated tarballs/manifest) — ask the user if they want to skip it only if they're confident nothing changed since the RC publish.
 
 Tell the user to paste those into the prompt (the `!` prefix runs it in the terminal session). Wait for them to confirm both succeeded before proceeding.
 
@@ -518,6 +605,8 @@ Report:
 ## Notes
 
 - `release.sh` requires `APPLE_ID` and `APPLE_APP_SPECIFIC_PASSWORD` env vars for macOS notarization
+- `release.sh` (step 1.7) only builds macOS. Linux is built locally via `release-linux-container.sh` (step 1.7.65, needs podman/docker). Windows is built separately on a Windows VM and dropped in `~/Documents/NoteCove-release/` (picked up in step 2.1.5)
 - The full build (Mode 1) takes 10–20 minutes
 - Deploy (Mode 2) requires SSH access to `andycsillag@thecsillags.com`
 - All destructive steps (tag, push, deploy) require explicit confirmation
+- RC mode (`/release patch rc`) publishes a headless build for a version ahead of its desktop release, to test `notecove headless-install` on another machine by manually installing the not-yet-deployed `.dmg` there first — see step 1.1 and 1.7.8a
