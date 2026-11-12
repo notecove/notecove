@@ -1,0 +1,12 @@
+version: 1.4.0
+files:
+  - url: NoteCove-1.4.0-arm64.AppImage
+    sha512: y06V8gsj/8m9xbx1pKWSxr86jglKJFdk4nHTby9Z1Z0WKeSzYFApdtSEa0gNR6U5JxQJ2NNZn3PF2YEbRhHGKg==
+    size: 519118155
+    blockMapSize: 538775
+  - url: NoteCove-1.4.0-arm64.deb
+    sha512: OiuAay8xTqTfAFrt9DQDpA5RxDMZG0u7v1DneIZCfNbcKlpciyukvKEcvBaA+CsKKm+8NPx7M2iObEqNilLTig==
+    size: 404436092
+path: NoteCove-1.4.0-arm64.AppImage
+sha512: y06V8gsj/8m9xbx1pKWSxr86jglKJFdk4nHTby9Z1Z0WKeSzYFApdtSEa0gNR6U5JxQJ2NNZn3PF2YEbRhHGKg==
+releaseDate: '2026-11-11T20:43:50.152Z'

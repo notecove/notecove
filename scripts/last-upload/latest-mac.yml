@@ -1,17 +1,17 @@
-version: 1.3.0
+version: 1.4.0
 files:
-  - url: NoteCove-1.3.0-mac.zip
-    sha512: QJ1iWnq8Y+VRrkGY+AKNgu0z3JPAGMO5LWH/b12z+5LfvTW/BaukLsKdupJYPQTKRuV2kkDQ0YL1d1AfDSUnLQ==
-    size: 587964528
-  - url: NoteCove-1.3.0-arm64-mac.zip
-    sha512: PYRQQ5glxyK4jPT3uY7i3QTyMkuw/G3+HLQoRR4QrNNaLiqUYcp/RTuofTq0zPklg4bjcmF68+8VX99V7Rjwtg==
-    size: 580929330
-  - url: NoteCove-1.3.0.dmg
-    sha512: NuDlsm/nUxj2NDWqcjFHrao1SRLXI3jQc+v8fPNfPbbdPBeLkrjbIDj4cl2wIxxUJI0RjExHneji8LdaHvZOAg==
-    size: 611348514
-  - url: NoteCove-1.3.0-arm64.dmg
-    sha512: 2uHIAULHLlIsRQfZEaMz2cPvySEcm2aQRF7Pxhzz3Vxbbgq6S2fqy/6sWVfBT5U8rwShxu+i5PBeQK0u5Wu5ig==
-    size: 604272591
-path: NoteCove-1.3.0-mac.zip
-sha512: QJ1iWnq8Y+VRrkGY+AKNgu0z3JPAGMO5LWH/b12z+5LfvTW/BaukLsKdupJYPQTKRuV2kkDQ0YL1d1AfDSUnLQ==
-releaseDate: '2026-10-19T03:09:15.244Z'
+  - url: NoteCove-1.4.0-mac.zip
+    sha512: ADZRGr2+YK2P0Cmb/hMmJttujMM0fBQ9Ab8NNKweWUG9B4ZqLnttlq2JY14Z4pj5BA047rfYcX0xjPeJxCc84Q==
+    size: 604527589
+  - url: NoteCove-1.4.0-arm64-mac.zip
+    sha512: rZZExGUIGRIoKKezSIvyplyfxfc2q2qQldZyRyR9Vi0T7kvmC2ihXWNDYXzug4KWVVcWunUWrCIv9lW0zuAlWg==
+    size: 597509453
+  - url: NoteCove-1.4.0.dmg
+    sha512: D2N1UJYMzDjSE88QRrTrpo38b2WQumI87aNEtgDSf7cFpbUPzyq6QCi8tsnexhi32TJykPRJMhrSrTixsxbbwA==
+    size: 628653565
+  - url: NoteCove-1.4.0-arm64.dmg
+    sha512: DqiOKnwSsxBv7p5PPI4bIItb7N0OX2PcAwT8Wl3jcKUX59I2a3yHbxu6q0pyXeKOEaNswCXDtRmJ+uDtuAEnNQ==
+    size: 621636923
+path: NoteCove-1.4.0-mac.zip
+sha512: ADZRGr2+YK2P0Cmb/hMmJttujMM0fBQ9Ab8NNKweWUG9B4ZqLnttlq2JY14Z4pj5BA047rfYcX0xjPeJxCc84Q==
+releaseDate: '2026-11-11T17:51:52.396Z'
