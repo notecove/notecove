@@ -71,7 +71,6 @@ describe('installHeadlessOnRemote', () => {
     mockScpCopy.mockResolvedValue(undefined);
     mockInstallCliOnRemote.mockResolvedValue({
       cliPath: '/remote/notecove',
-      nodePath: '/remote/node',
     });
     mockDownloadHeadlessRelease.mockResolvedValue(null);
   });

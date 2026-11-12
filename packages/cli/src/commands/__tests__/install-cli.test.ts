@@ -23,10 +23,10 @@ describe('installCliCommand flag wiring', () => {
     expect(opt?.required).toBe(true);
   });
 
-  it('exposes --ssh-opts and --yes', () => {
+  it('exposes --ssh-opts and --force', () => {
     const optNames = installCliCommand.options.map((o) => o.long);
     expect(optNames).toContain('--ssh-opts');
-    expect(optNames).toContain('--yes');
+    expect(optNames).toContain('--force');
   });
 });
 
@@ -51,7 +51,6 @@ describe('installCliCommand action', () => {
 
   it('calls installCliOnRemote with the resolved bundle dir and reports success', async () => {
     mockInstallCliOnRemote.mockResolvedValue({
-      nodePath: '/usr/bin/node',
       cliPath: '/home/user/.local/bin/notecove',
     });
 
@@ -61,11 +60,10 @@ describe('installCliCommand action', () => {
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot: '/repo',
-      autoAcceptBootstrap: undefined,
       force: undefined,
     });
     expect(exitSpy).not.toHaveBeenCalled();
-    expect(logSpy.mock.calls.flat().join('\n')).toContain('/usr/bin/node');
+    expect(logSpy.mock.calls.flat().join('\n')).toContain('/home/user/.local/bin/notecove');
   });
 
   it('passes repoRoot: null (instead of failing) when run outside any monorepo checkout, so an installed CLI can still resolve a release via download', async () => {
@@ -73,7 +71,6 @@ describe('installCliCommand action', () => {
       throw new Error('Cannot locate repo root (pnpm-workspace.yaml) above /outside');
     });
     mockInstallCliOnRemote.mockResolvedValue({
-      nodePath: '/usr/bin/node',
       cliPath: '/home/user/.local/bin/notecove',
     });
 
@@ -85,17 +82,14 @@ describe('installCliCommand action', () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
-  it('passes autoAcceptBootstrap through from --yes', async () => {
+  it('passes force through from --force', async () => {
     mockInstallCliOnRemote.mockResolvedValue({
-      nodePath: '/usr/bin/node',
       cliPath: '/home/user/.local/bin/notecove',
     });
 
-    await installCliCommand.parseAsync(['--ssh', 'user@host', '--yes'], { from: 'user' });
+    await installCliCommand.parseAsync(['--ssh', 'user@host', '--force'], { from: 'user' });
 
-    expect(mockInstallCliOnRemote).toHaveBeenCalledWith(
-      expect.objectContaining({ autoAcceptBootstrap: true })
-    );
+    expect(mockInstallCliOnRemote).toHaveBeenCalledWith(expect.objectContaining({ force: true }));
   });
 
   it('exits non-zero and prints the error when installCliOnRemote rejects', async () => {

@@ -603,12 +603,10 @@ export async function runConfigSdEntry(
   await Promise.all(
     remoteTargets.map(async (target) => {
       let remoteNotecoveCommand = deps.remoteNotecoveCommand;
-      let remoteNodePath: string | undefined;
       if (!remoteNotecoveCommand) {
         try {
           const ready = await ensureRemoteCliReady(target.sshHost, deps.sshArgs);
           remoteNotecoveCommand = ready.cliPath;
-          remoteNodePath = ready.nodePath;
         } catch (err) {
           process.stderr.write(
             `link[${entry.sdId}][${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
@@ -628,7 +626,6 @@ export async function runConfigSdEntry(
               sshArgs: deps.sshArgs,
               sshCommand: deps.sshCommand,
               remoteNotecoveCommand,
-              remoteNodePath,
             }),
           localInstanceId: instanceId,
           localSdId: entry.sdId,
@@ -1009,12 +1006,10 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   await Promise.all(
     targets.map(async (target) => {
       let remoteNotecoveCommand = options.remoteNotecoveCommand;
-      let remoteNodePath: string | undefined;
       if (!remoteNotecoveCommand) {
         try {
           const ready = await ensureRemoteCliReady(target.sshHost, sshArgs);
           remoteNotecoveCommand = ready.cliPath;
-          remoteNodePath = ready.nodePath;
         } catch (err) {
           process.stderr.write(
             `link[${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
@@ -1034,7 +1029,6 @@ async function runLink(options: LinkCliOptions): Promise<void> {
             sshArgs,
             sshCommand: options.sshCommand,
             remoteNotecoveCommand,
-            remoteNodePath,
           }),
         localInstanceId: instanceId,
         localSdId: sdId,

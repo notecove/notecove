@@ -703,10 +703,9 @@ describe('maybeInstallRemoteCli', () => {
     expect(mockInstallCliOnRemote).not.toHaveBeenCalled();
   });
 
-  it('calls installCliOnRemote with the resolved repoRoot, the given extraSSHOpts (e.g. the ControlMaster socket opts), autoAcceptBootstrap, and force passed through', async () => {
+  it('calls installCliOnRemote with the resolved repoRoot, the given extraSSHOpts (e.g. the ControlMaster socket opts), and force passed through', async () => {
     mockFindRepoRoot.mockReturnValue('/repo');
     mockInstallCliOnRemote.mockResolvedValue({
-      nodePath: '/usr/bin/node',
       cliPath: '/home/user/.local/bin/notecove',
     });
 
@@ -720,11 +719,9 @@ describe('maybeInstallRemoteCli', () => {
       sshHost: 'user@host',
       extraSSHOpts: ['-o', 'ControlMaster=auto', '-o', 'ControlPath=/tmp/cm.sock'],
       repoRoot: '/repo',
-      autoAcceptBootstrap: true,
       force: true,
     });
     expect(result).toEqual({
-      nodePath: '/usr/bin/node',
       cliPath: '/home/user/.local/bin/notecove',
     });
   });
@@ -734,7 +731,6 @@ describe('maybeInstallRemoteCli', () => {
       throw new Error('Cannot locate repo root (pnpm-workspace.yaml) above /outside');
     });
     mockInstallCliOnRemote.mockResolvedValue({
-      nodePath: '/usr/bin/node',
       cliPath: '/home/user/.local/bin/notecove',
     });
 

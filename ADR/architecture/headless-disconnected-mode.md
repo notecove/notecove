@@ -365,70 +365,46 @@ already-open link channel, not through any registry or socket discovery mechanis
 
 ---
 
-## Component: `notecove install-cli` — Remote CLI/Node Provisioning (added 2026-10-23, user feedback)
+## Component: `notecove install-cli` — Remote CLI Provisioning (added 2026-10-23, user feedback; revised 2026-11-11 — SEA binary, no Node dependency)
 
 `notecove link --ssh user@host` works by having `notecove link` spawn `ssh user@host notecove
 sync-agent` as a child process (see "Wire Protocol" below). That spawn silently assumes the
-`notecove` CLI — and a Node runtime capable of running it — are already reachable on the remote.
-Nothing earlier in this design says how that gets there. `notecove install-cli --ssh host` is a
-new, standalone command that closes that gap.
+`notecove` CLI is already reachable on the remote. Nothing earlier in this design says how that
+gets there. `notecove install-cli --ssh host` is a standalone command that closes that gap.
 
-**Scope — provisioning only, not a service installer.** `install-cli` gets the `notecove` CLI
-binary and a usable Node runtime onto the remote. It does **not** install or start any persistent
-service (systemd unit, launchd plist, headless Electron daemon) — that remains GH issue #33's
-scope, deferred, if/when built. This is a deliberate split from the old `notecove serve
+**Scope — provisioning only, not a service installer.** `install-cli` gets the `notecove` CLI onto
+the remote as a single self-contained SEA (Single Executable Application) binary — no Node runtime
+needed on the remote at all, since the binary embeds its own. It does **not** install or start any
+persistent service (systemd unit, launchd plist, headless Electron daemon) — that remains GH issue
+#33's scope, deferred, if/when built. This is a deliberate split from the old `notecove serve
 --install-headless` flow (Phase H2, deferred), which conflated "get the CLI onto the remote" with
-"stand up and start a headless daemon" in one step — making a Node-detection failure during install
-hard to diagnose independently of agent-startup failures. `install-cli` is mode-agnostic: both
-`notecove link --ssh` (this ticket) and the existing `notecove serve --ssh --install-cli` tunnel
-mode depend on it as a shared prerequisite step, run once per remote.
+"stand up and start a headless daemon" in one step. `install-cli` is mode-agnostic: both `notecove
+link --ssh` and `notecove serve --ssh --install-cli` depend on it as a shared prerequisite step, run
+once per remote; `notecove install-headless`'s convenience symlink step depends on it too.
 
-**Correction (2026-10-23, engineering-completeness check): this must not be built from scratch —
-it already exists for `serve`.** `notecove serve --ssh --install-cli` has shipped, tested detection
-and install logic in `packages/cli/src/commands/serve-remote-cli.ts`: `findRemoteCli()` (checks
-`which notecove` then `COMMON_CLI_LOCATIONS`, both via a login shell), `checkRemoteNodeVersion()`
-(`bash -l -c 'node --version'`, rejects <18), and `installRemoteCli()` (scp's `cli.cjs` + a wrapper
-script to `~/.local/lib/notecove`, symlinks into `~/.local/bin`). `install-cli`'s job is to
-**extract this into a shared module** (e.g. `packages/cli/src/lib/remote-cli-provision.ts`) that
-both `serve.ts`'s existing `--install-cli` flag and the new standalone `notecove install-cli --ssh
-host` command call, rather than re-probing/re-implementing Node/CLI detection a second, divergent
-way. The original draft of this section proposed a from-scratch "two-pass plain-then-login-shell"
-Node probe without checking for prior art — that was redundant: the existing single login-shell
-probe (`bash -l -c '...'`) already handles the nvm/fnm/asdf/volta PATH case correctly, and is fine
-as the one-time, interactive-setup-time check both commands need. Keep it; do not reinvent it.
+The detection/install logic lives in the shared module `packages/cli/src/lib/remote-cli-provision.ts`,
+called by `install-cli`'s own command, by `serve.ts`'s `--install-cli` flag, and by
+`install-headless`'s post-deploy symlink step — rather than each probing/installing the binary a
+second, divergent way.
 
-**What's actually new — path caching for `link`'s repeated non-interactive invocations.** The gap
-the existing code doesn't cover: `serve --install-cli` runs its login-shell probe once, at tunnel
-setup. `notecove link --ssh` is different — it needs to exec `sync-agent` on the remote on every
-sync pass (backstop poll tick, plus every fs-watch-triggered pass), for the life of a long-running
-process, and paying a login-shell startup cost on every single one of those execs is real,
-avoidable overhead.
-So `install-cli` additionally resolves Node's absolute path (`bash -l -c 'which node'`, once) and
-the CLI's absolute path (already returned by `findRemoteCli()`), and persists both in a small
-remote-side marker file (e.g. `~/.notecove/remote-install.json`). `notecove link`'s long-running,
-per-sync-pass SSH invocations of `sync-agent` then exec via that cached absolute path over a
-**plain, non-login** SSH command — avoiding login-shell startup overhead on every single invocation
-while still working correctly for a version-manager-only setup. If a cached path later fails
-(`ENOENT` — e.g. a version manager moved the active version after a Node upgrade), `link` falls
-back to a login-shell-wrapped invocation for that attempt (reusing the extracted probe) and
-re-resolves/refreshes the cached entry, rather than failing outright.
-
-**Node bootstrap — nice-to-have fallback, genuinely new (not in `serve-remote-cli.ts` today).** If
-`checkRemoteNodeVersion()`'s login-shell probe finds no usable Node, `install-cli` offers to
-bootstrap a private, self-contained Node runtime into a NoteCove-managed directory on the remote
-(direct binary download, no `sudo`/system-package-manager dependency, so it can't conflict with
-whatever version-manager setup is or isn't already there). Offered interactively by default
-(prompt, since this writes to the remote filesystem); a non-interactive/scripted flag accepts the
-offer automatically for automated provisioning. `serve --install-cli` keeps its current behavior
-(error out telling the user to install Node 18+ themselves) unless/until it's also wired to this
-fallback — that's an optional follow-on, not required for this ticket.
+**Path caching for `link`'s repeated non-interactive invocations.** `serve --install-cli` runs its
+remote probe once, at tunnel setup. `notecove link --ssh` is different — it needs to exec
+`sync-agent` on the remote on every sync pass (backstop poll tick, plus every fs-watch-triggered
+pass), for the life of a long-running process, and re-probing on every single one of those execs is
+real, avoidable overhead.
+So `install-cli` resolves the CLI's absolute path once and persists it in a small remote-side marker
+file (`~/.notecove/remote-install.json`, `{ "cliPath": "..." }`). `notecove link`'s long-running,
+per-sync-pass SSH invocations of `sync-agent` then exec via that cached absolute path directly —
+avoiding repeated probing on every single invocation. If the cached path later fails (`ENOENT` —
+e.g. the binary was moved or removed), `link` re-resolves and refreshes the cached entry rather than
+failing outright.
 
 **Fail-fast dependency.** `notecove link --ssh` assumes `install-cli` has already been run for a
-given remote. If the cached-path lookup fails and the extracted login-shell probe (reused from
-`findRemoteCli()`/`checkRemoteNodeVersion()`) also fails at connect time, `link` fails fast with an
-explicit "run `notecove install-cli --ssh host` first" error rather than a confusing raw exec
-failure. (`serve --ssh` already has its own equivalent prompt/warn behavior via
-`checkOrInstallRemoteCli()` — unchanged by this ticket.)
+given remote. If the cached-path lookup fails and the remote probe also fails at connect time,
+`link` fails fast with an explicit "run `notecove install-cli --ssh host` first" error rather than a
+confusing raw exec failure. (`serve --ssh` has its own equivalent prompt/warn behavior via
+`maybeInstallRemoteCli()`/`installCliOnRemote()` in `remote-cli-provision.ts` — unchanged by this
+ticket.)
 
 ---
 
@@ -674,13 +650,13 @@ space is available (watermark-based resume, no data loss for already-ACKed data)
 See `ADR/testing/README.md` for strategy patterns. Phase labels below refer to the Plan note's
 task breakdown (Phase B–E, I, J).
 
-| Strategy            | What to Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Phase         |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| **Unit tests**      | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the _physical_ access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); fs.watch-triggered immediate sync (debouncing, no-desktop-app case, backstop poll catching a missed event); `install-cli`'s extraction from `serve-remote-cli.ts` (behavior-preserving), absolute-path cache write/read + staleness fallback+refresh, and Node-bootstrap offer/consent flow (mocked SSH) | B, C, E, I, J |
-| **Multi-instance**  | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | C, D, I       |
-| **Sloppy-sync**     | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | D             |
-| **Latency**         | fs-watch-triggered propagation delivers well under the old poll interval, over both SSH and local-fs transports, with no desktop app or event-streaming dependency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | E             |
-| **CRDT inspection** | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | —             |
+| Strategy            | What to Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Phase         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **Unit tests**      | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the _physical_ access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); fs.watch-triggered immediate sync (debouncing, no-desktop-app case, backstop poll catching a missed event); `install-cli`'s SEA-binary provisioning (mocked SSH), absolute-path cache write/read + staleness fallback+refresh | B, C, E, I, J |
+| **Multi-instance**  | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | C, D, I       |
+| **Sloppy-sync**     | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | D             |
+| **Latency**         | fs-watch-triggered propagation delivers well under the old poll interval, over both SSH and local-fs transports, with no desktop app or event-streaming dependency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | E             |
+| **CRDT inspection** | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —             |
 
 ---
 
@@ -695,12 +671,11 @@ been scrapped entirely in favor of Phase E's always-on propagation; it no longer
 1. **Transport abstraction, binary frame protocol, watermarks table** — `Transport` interface +
    stub implementations incl. failure-signaling contract; frame parser/serializer;
    `link_watermarks` migration + repository.
-2. **`notecove install-cli`** — remote CLI/Node provisioning: extract the existing detection/install
-   logic out of `serve-remote-cli.ts` into a shared module, add absolute-path caching and the
-   Node-bootstrap fallback. Sequenced here, ahead of step 3, because `notecove link --ssh`'s
-   implementation (not its tests, which use a mocked SSH transport) calls this component's
-   fail-fast cached-path-lookup function before spawning `sync-agent` — step 3 cannot be correctly
-   implemented until this exists.
+2. **`notecove install-cli`** — remote CLI provisioning: ships the self-contained SEA binary to the
+   remote via a shared module, with absolute-path caching. Sequenced here, ahead of step 3, because
+   `notecove link --ssh`'s implementation (not its tests, which use a mocked SSH transport) calls
+   this component's fail-fast cached-path-lookup function before spawning `sync-agent` — step 3
+   cannot be correctly implemented until this exists.
 3. **`notecove sync-agent` (direct SD access) + `notecove link --ssh`** — direct SD read/write
    functions; `sync-agent` stdio bridge; `ssh-frame` Transport with multi-remote failure isolation
    and crash containment; sync-link observability.

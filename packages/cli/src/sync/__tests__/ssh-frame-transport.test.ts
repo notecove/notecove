@@ -60,37 +60,6 @@ describe('buildSshArgs', () => {
       "'notecove' 'sync-agent' '--root' '/data/sd' '--sd-id' 'sd-1' '--db-path' '/data/db.sqlite' '--passphrase-stdin'"
     );
   });
-
-  it('pins the resolved node binary via NOTECOVE_NODE_BIN when remoteNodePath is given', () => {
-    // `ensureRemoteCliReady` resolves and caches a specific, verified `nodePath` on the
-    // remote (bootstrapping a private Node runtime when none is on PATH). The remote
-    // `notecove` command is a bash wrapper (see bundle.mjs), not a Node-loadable script,
-    // so it can't be invoked as `<nodePath> notecove ...` — that fails instantly with a
-    // shell-syntax error since `node` tries to parse bash as JS. Instead, the verified
-    // path is exported as NOTECOVE_NODE_BIN, which the wrapper's own _nc_find_node()
-    // checks before falling back to a PATH/nvm/fnm probe that a non-login SSH session
-    // might resolve differently (or not at all) from what was actually verified.
-    const args = buildSshArgs({
-      host: 'myhost',
-      remoteRoot: '/data/sd',
-      sdId: 'sd-1',
-      remoteNodePath: '/home/user/.notecove/node-runtime/bin/node',
-    });
-    expect(args[1]).toBe(
-      "env 'NOTECOVE_NODE_BIN=/home/user/.notecove/node-runtime/bin/node' " +
-        "'notecove' 'sync-agent' '--root' '/data/sd' '--sd-id' 'sd-1'"
-    );
-  });
-
-  it('shell-quotes an embedded single quote in remoteNodePath', () => {
-    const args = buildSshArgs({
-      host: 'myhost',
-      remoteRoot: '/data/sd',
-      sdId: 'sd-1',
-      remoteNodePath: "/home/o'brien/bin/node",
-    });
-    expect(args[1]).toContain("NOTECOVE_NODE_BIN=/home/o'\\''brien/bin/node");
-  });
 });
 
 describe('connectSshFrameTransport', () => {

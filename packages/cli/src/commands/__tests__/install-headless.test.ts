@@ -50,11 +50,11 @@ describe('installHeadlessCommand flag wiring', () => {
     expect(opt?.required).toBe(true);
   });
 
-  it('exposes --ssh-opts, --profile (defaulting to "default"), and --yes', () => {
+  it('exposes --ssh-opts, --profile (defaulting to "default"), and --binary', () => {
     const optNames = installHeadlessCommand.options.map((o) => o.long);
     expect(optNames).toContain('--ssh-opts');
     expect(optNames).toContain('--profile');
-    expect(optNames).toContain('--yes');
+    expect(optNames).not.toContain('--yes');
     expect(optNames).toContain('--binary');
     const profileOpt = installHeadlessCommand.options.find((o) => o.long === '--profile');
     expect(profileOpt?.defaultValue).toBe('default');
@@ -110,7 +110,7 @@ describe('installHeadlessCommand action', () => {
     expect(logSpy.mock.calls.flat().join('\n')).toContain('notecove link --ssh user@host');
   });
 
-  it('passes --profile through regardless of --yes (--yes no longer means anything now that the convenience step is a symlink, not a Node-bootstrap-accepting install; removed in Phase 4)', async () => {
+  it('passes --profile through', async () => {
     mockInstallHeadlessOnRemote.mockResolvedValue({
       platform: { platform: 'darwin', arch: 'arm64' },
       version: '1.3.0',
@@ -118,7 +118,7 @@ describe('installHeadlessCommand action', () => {
       remoteDataDir: '~/.notecove/headless/data',
     });
 
-    await installHeadlessCommand.parseAsync(['--ssh', 'user@host', '--profile', 'work', '--yes'], {
+    await installHeadlessCommand.parseAsync(['--ssh', 'user@host', '--profile', 'work'], {
       from: 'user',
     });
 

@@ -1,32 +1,30 @@
 /**
- * Remote CLI/Node.js provisioning for notecove over SSH.
+ * Remote CLI provisioning for notecove over SSH.
  *
  * Used by `notecove install-cli` and by `notecove serve --install-cli`
  * (`commands/serve.ts`'s `maybeInstallRemoteCli`) — both resolve/ship the same
  * SEA-binary release via `installCliOnRemote`.
  *
- * - `findRemoteCli` / `checkRemoteNodeVersion` / `installRemoteCli`: detect and install
- *   notecove on a remote host via SSH (PATH + common locations; scp-based install).
- * - `findRemoteNodePath` / `bootstrapRemoteNode` / `ensureRemoteNodeAvailable`: resolve a
- *   usable Node.js on the remote, offering to install a private (no-sudo) runtime when
- *   none is found.
+ * - `findRemoteCli` / `installRemoteCli`: detect and install notecove on a remote host
+ *   via SSH (PATH + common locations; scp-based install of the self-contained SEA
+ *   binary — no remote Node.js dependency).
  * - `readRemoteInstallCache` / `writeRemoteInstallCache`: cache the resolved absolute
- *   paths (`~/.notecove/remote-install.json` on the remote) so repeat connections skip
- *   the login-shell probe.
+ *   `cliPath` (`~/.notecove/remote-install.json` on the remote) so repeat connections
+ *   skip the login-shell probe.
  * - `ensureRemoteCliReady`: the fail-fast check `notecove link --ssh` calls before
  *   spawning `sync-agent` on the remote — tries the cache first, falls back to a fresh
  *   probe (refreshing the cache) if it's stale, and throws an explicit
  *   "run notecove install-cli first" error if nothing is found at all. It never
  *   installs anything itself.
  * - `installCliOnRemote`: the orchestrator behind the standalone `notecove install-cli`
- *   command — find-or-install Node, find-or-install the CLI, then write the cache.
+ *   command — find-or-install the CLI, then write the cache.
  */
 import { spawn } from 'child_process';
-import readline from 'readline';
 import type { RemotePlatform } from '../headless-install/detect-remote-platform.js';
 import { platformArchKey } from '../headless-install/platform-arch.js';
 import { resolveTarballPath } from '../headless-install/resolve-release-tarball.js';
 import { CLI_VERSION } from '../version.js';
+import { parseRemotePlatformArch } from './parse-remote-platform-arch.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -45,15 +43,8 @@ export interface InstallRemoteCliOptions {
 }
 
 export interface RemoteInstallCache {
-  /** Absolute path to a usable `node` binary on the remote */
-  nodePath: string;
   /** Absolute path to the notecove binary on the remote */
   cliPath: string;
-}
-
-export interface EnsureRemoteNodeOptions {
-  /** Install a private Node runtime without prompting when none is found. */
-  autoAcceptBootstrap?: boolean;
 }
 
 export interface InstallCliOnRemoteOptions {
@@ -61,8 +52,6 @@ export interface InstallCliOnRemoteOptions {
   extraSSHOpts: string[];
   /** Monorepo root, if running from a checkout; null for an installed CLI with none. */
   repoRoot: string | null;
-  /** Install a private Node runtime without prompting when none is found. */
-  autoAcceptBootstrap?: boolean;
   /** Force reinstall even if notecove is already present on the remote. */
   force?: boolean;
 }
@@ -77,18 +66,6 @@ const COMMON_CLI_LOCATIONS = [
 ];
 
 const REMOTE_INSTALL_CACHE_PATH = '~/.notecove/remote-install.json';
-const NODE_BOOTSTRAP_VERSION = '20.18.1';
-
-// ─── Version parsing ───────────────────────────────────────────────────────────
-
-/**
- * Strip a leading 'v' and split into [major, minor, patch] integers.
- */
-function parseSemver(v: string): [number, number, number] {
-  const clean = v.replace(/^v/, '');
-  const parts = clean.split('.').map(Number);
-  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
-}
 
 // ─── SSH option translation ───────────────────────────────────────────────────
 
@@ -202,62 +179,6 @@ export async function findRemoteCli(
   return null;
 }
 
-// ─── Node.js detection ──────────────────────────────────────────────────────────
-
-/**
- * Check that Node.js 18+ is installed on the remote.
- * Returns the version string (e.g. "v20.11.0") on success.
- * Throws a descriptive error if missing or too old.
- */
-export async function checkRemoteNodeVersion(
-  sshHost: string,
-  extraSSHOpts: string[]
-): Promise<string> {
-  let output: string;
-  try {
-    output = await sshExec(
-      sshHost,
-      extraSSHOpts,
-      "bash -l -c 'node --version 2>/dev/null || echo MISSING'"
-    );
-  } catch {
-    throw new Error(
-      'Node.js is not installed on the remote host. Install Node.js 18+ to use notecove.'
-    );
-  }
-
-  const version = output.trim();
-  if (!version || version === 'MISSING') {
-    throw new Error(
-      'Node.js is not installed on the remote host. Install Node.js 18+ to use notecove.'
-    );
-  }
-
-  const [major] = parseSemver(version);
-  if (major < 18) {
-    throw new Error(`Remote Node.js ${version} is too old. notecove requires Node.js 18+.`);
-  }
-
-  return version;
-}
-
-/**
- * Resolve the absolute path to `node` on the remote via a login shell (so NVM/nodenv
- * managed installs are found), or null if none is on PATH.
- */
-export async function findRemoteNodePath(
-  sshHost: string,
-  extraSSHOpts: string[]
-): Promise<string | null> {
-  const output = await sshExec(
-    sshHost,
-    extraSSHOpts,
-    "bash -l -c 'which node 2>/dev/null || echo MISSING'"
-  );
-  const result = lastLine(output);
-  return result && result !== 'MISSING' ? result : null;
-}
-
 // ─── Remote CLI installation ──────────────────────────────────────────────────
 
 /** Remote install path constants */
@@ -292,12 +213,12 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
 
   // Probed inline (not via headless-install/detect-remote-platform.ts's
   // detectRemotePlatform) to avoid a circular import: that module already imports
-  // sshExec/lastLine/nodeBootstrapTarget from this one.
+  // sshExec/lastLine from this one.
   const unameS = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -s')).toLowerCase();
   const unameM = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -m'));
-  const { platform, arch } = nodeBootstrapTarget(unameS, unameM) as RemotePlatform;
+  const { platform, arch } = parseRemotePlatformArch(unameS, unameM) as RemotePlatform;
   if (arch !== 'x64' && arch !== 'arm64') {
-    // Unreachable given nodeBootstrapTarget's return type; cast to satisfy TypeScript.
+    // Unreachable given parseRemotePlatformArch's return type; cast to satisfy TypeScript.
     throw new Error(`Unsupported remote architecture: ${arch as string}`);
   }
   const target: RemotePlatform = { platform, arch };
@@ -333,109 +254,12 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
   }
 }
 
-// ─── Private Node.js runtime bootstrap (no sudo) ───────────────────────────────
-
-export function nodeBootstrapTarget(
-  platform: string,
-  archRaw: string
-): { platform: string; arch: string } {
-  if (platform !== 'linux' && platform !== 'darwin') {
-    throw new Error(`Unsupported remote platform for Node bootstrap: ${platform}`);
-  }
-  const arch = archRaw === 'x86_64' ? 'x64' : archRaw === 'aarch64' ? 'arm64' : archRaw;
-  return { platform, arch };
-}
-
-/**
- * Download and install a private Node.js runtime into `~/.notecove/node-runtime` on
- * the remote, with no sudo required. Returns the absolute path to the installed
- * `node` binary.
- */
-export async function bootstrapRemoteNode(
-  sshHost: string,
-  extraSSHOpts: string[]
-): Promise<string> {
-  const unameS = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -s')).toLowerCase();
-  const unameM = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -m'));
-  const { platform, arch } = nodeBootstrapTarget(unameS, unameM);
-
-  const home = lastLine(await sshExec(sshHost, extraSSHOpts, 'echo $HOME'));
-  const installDir = `${home}/.notecove/node-runtime`;
-  const tarball = `node-v${NODE_BOOTSTRAP_VERSION}-${platform}-${arch}`;
-  const url = `https://nodejs.org/dist/v${NODE_BOOTSTRAP_VERSION}/${tarball}.tar.xz`;
-
-  await sshExec(
-    sshHost,
-    extraSSHOpts,
-    `mkdir -p ${installDir} && curl -fsSL ${url} | tar -xJ -C ${installDir} --strip-components=1`
-  );
-
-  const nodePath = `${installDir}/bin/node`;
-  try {
-    await sshExec(sshHost, extraSSHOpts, `${nodePath} --version`);
-  } catch {
-    throw new Error(`Node bootstrap failed: could not run ${nodePath} --version on remote`);
-  }
-  return nodePath;
-}
-
-/**
- * Resolve a usable Node.js path on the remote, offering to install a private runtime
- * (via {@link bootstrapRemoteNode}) when none is found on PATH.
- *
- * With `autoAcceptBootstrap`, installs without prompting. Otherwise prompts
- * interactively when stdin is a TTY, and throws (rather than silently guessing)
- * when it isn't.
- */
-export async function ensureRemoteNodeAvailable(
-  sshHost: string,
-  extraSSHOpts: string[],
-  opts: EnsureRemoteNodeOptions = {}
-): Promise<string> {
-  const existing = await findRemoteNodePath(sshHost, extraSSHOpts);
-  if (existing) return existing;
-
-  if (opts.autoAcceptBootstrap) {
-    return bootstrapRemoteNode(sshHost, extraSSHOpts);
-  }
-
-  if (!process.stdin.isTTY) {
-    throw new Error(
-      'No usable Node.js found on remote and stdin is not a TTY. Re-run with --yes to auto-install a private Node runtime, or install Node.js 18+ on the remote yourself.'
-    );
-  }
-
-  const answer = await askQuestion(
-    'No usable Node.js found on remote. Install a private Node.js runtime for notecove? [y/N] '
-  );
-  if (answer.toLowerCase() === 'y' || answer.toLowerCase() === 'yes') {
-    return bootstrapRemoteNode(sshHost, extraSSHOpts);
-  }
-
-  throw new Error(
-    'Node.js is required on the remote host. Install Node.js 18+ or re-run with --yes.'
-  );
-}
-
-function askQuestion(prompt: string): Promise<string> {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({
-      input: process.stdin,
-      output: process.stdout,
-    });
-    rl.question(prompt, (answer) => {
-      rl.close();
-      resolve(answer);
-    });
-  });
-}
-
 // ─── Remote install cache ──────────────────────────────────────────────────────
 
 /**
- * Read the cached absolute Node/CLI paths from `~/.notecove/remote-install.json` on
- * the remote. Returns null on a cache miss or unparseable content — a miss, not an
- * error, since callers always have a full-probe fallback.
+ * Read the cached absolute `cliPath` from `~/.notecove/remote-install.json` on the
+ * remote. Returns null on a cache miss or unparseable content — a miss, not an error,
+ * since callers always have a full-probe fallback.
  */
 export async function readRemoteInstallCache(
   sshHost: string,
@@ -454,11 +278,10 @@ export async function readRemoteInstallCache(
     if (
       typeof parsed === 'object' &&
       parsed !== null &&
-      typeof (parsed as Record<string, unknown>).nodePath === 'string' &&
       typeof (parsed as Record<string, unknown>).cliPath === 'string'
     ) {
-      const { nodePath, cliPath } = parsed as RemoteInstallCache;
-      return { nodePath, cliPath };
+      const { cliPath } = parsed as RemoteInstallCache;
+      return { cliPath };
     }
     return null;
   } catch {
@@ -477,7 +300,7 @@ function shellQuote(arg: string): string {
   return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-/** Write the resolved absolute Node/CLI paths to the remote install cache file. */
+/** Write the resolved absolute `cliPath` to the remote install cache file. */
 export async function writeRemoteInstallCache(
   sshHost: string,
   extraSSHOpts: string[],
@@ -498,15 +321,11 @@ export async function writeRemoteInstallCache(
  * Fail-fast check that notecove is ready to run on the remote, for `notecove link
  * --ssh` to call before spawning `sync-agent`. Never installs anything itself.
  *
- * Tries the cached paths directly first (fast — no login shell). If that fails (e.g.
- * stale cache after an upgrade moved the active Node version), falls back to a fresh
- * login-shell probe and refreshes the cache. If the probe also comes up empty, throws
- * an explicit "run notecove install-cli first" error rather than a raw exec failure.
- *
- * Both cached paths are validated, not just `cliPath`: the caller (`notecove link --ssh`)
- * invokes the remote `sync-agent` via `nodePath` explicitly rather than relying on
- * `cliPath`'s own shebang/PATH resolution, so a `nodePath` that no longer resolves must
- * also trigger the fresh-probe fallback rather than being returned as "ready".
+ * Tries the cached `cliPath` directly first (fast — no login shell). If that fails
+ * (e.g. stale cache after an upgrade moved the install location), falls back to a
+ * fresh login-shell probe and refreshes the cache. If the probe also comes up empty,
+ * throws an explicit "run notecove install-cli first" error rather than a raw exec
+ * failure.
  */
 export async function ensureRemoteCliReady(
   sshHost: string,
@@ -516,7 +335,6 @@ export async function ensureRemoteCliReady(
   if (cached) {
     try {
       await sshExec(sshHost, extraSSHOpts, `${cached.cliPath} --version`);
-      await sshExec(sshHost, extraSSHOpts, `${cached.nodePath} --version`);
       return cached;
     } catch {
       // Stale cache — fall through to a fresh probe below.
@@ -524,15 +342,13 @@ export async function ensureRemoteCliReady(
   }
 
   const cliInfo = await findRemoteCli(sshHost, extraSSHOpts);
-  const nodePath = await findRemoteNodePath(sshHost, extraSSHOpts);
-
-  if (!cliInfo || !nodePath) {
+  if (!cliInfo) {
     throw new Error(
       `notecove not found on remote host ${sshHost}. Run "notecove install-cli --ssh ${sshHost}" first.`
     );
   }
 
-  const refreshed: RemoteInstallCache = { cliPath: cliInfo.path, nodePath };
+  const refreshed: RemoteInstallCache = { cliPath: cliInfo.path };
   await writeRemoteInstallCache(sshHost, extraSSHOpts, refreshed);
   return refreshed;
 }
@@ -540,17 +356,15 @@ export async function ensureRemoteCliReady(
 // ─── `notecove install-cli` orchestrator ───────────────────────────────────────
 
 /**
- * Find-or-install notecove and a usable Node.js on the remote, then write the
- * install cache. Backs the standalone `notecove install-cli --ssh host` command —
- * unlike `serve --install-cli`, this has no version-comparison UX; it only ensures
- * the remote is ready and caches the result.
+ * Find-or-install notecove on the remote, then write the install cache. Backs the
+ * standalone `notecove install-cli --ssh host` command — unlike `serve
+ * --install-cli`, this has no version-comparison UX; it only ensures the remote is
+ * ready and caches the result.
  */
 export async function installCliOnRemote(
   opts: InstallCliOnRemoteOptions
 ): Promise<RemoteInstallCache> {
-  const { sshHost, extraSSHOpts, repoRoot, autoAcceptBootstrap, force } = opts;
-
-  const nodePath = await ensureRemoteNodeAvailable(sshHost, extraSSHOpts, { autoAcceptBootstrap });
+  const { sshHost, extraSSHOpts, repoRoot, force } = opts;
 
   const existing = await findRemoteCli(sshHost, extraSSHOpts);
   let cliPath: string;
@@ -566,7 +380,7 @@ export async function installCliOnRemote(
   } else {
     cliPath = existing.path;
   }
-  const cache: RemoteInstallCache = { cliPath, nodePath };
+  const cache: RemoteInstallCache = { cliPath };
   await writeRemoteInstallCache(sshHost, extraSSHOpts, cache);
   return cache;
 }

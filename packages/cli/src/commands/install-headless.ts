@@ -21,57 +21,48 @@ export const installHeadlessCommand = new Command('install-headless')
   .requiredOption('--ssh <user@host>', 'Remote host to install the headless daemon on')
   .option('--ssh-opts <opts>', 'Extra SSH options (e.g. "-i ~/.ssh/mykey -p 2222")')
   .option('--profile <name>', 'Profile name for the daemon to use', 'default')
-  .option('--yes', 'Install a private Node.js runtime on the remote without prompting, if needed')
   .option(
     '--binary <dir-or-tarball>',
     'Ship this pre-built release dir or .tar.gz as-is, skipping build-on-demand resolution'
   )
-  .action(
-    async (options: {
-      ssh: string;
-      sshOpts?: string;
-      profile: string;
-      yes?: boolean;
-      binary?: string;
-    }) => {
+  .action(async (options: { ssh: string; sshOpts?: string; profile: string; binary?: string }) => {
+    try {
+      const extraSSHOpts = parseSSHOpts(options.sshOpts);
+      // No monorepo checkout above us (e.g. an installed end-user CLI) is not fatal —
+      // installHeadlessOnRemote falls back to downloading a published release. Only
+      // swallow findRepoRoot's own "not found" error, not an unrelated failure.
+      let repoRoot: string | null;
       try {
-        const extraSSHOpts = parseSSHOpts(options.sshOpts);
-        // No monorepo checkout above us (e.g. an installed end-user CLI) is not fatal —
-        // installHeadlessOnRemote falls back to downloading a published release. Only
-        // swallow findRepoRoot's own "not found" error, not an unrelated failure.
-        let repoRoot: string | null;
-        try {
-          repoRoot = findRepoRoot();
-        } catch (err) {
-          if (err instanceof Error && err.message.startsWith('Cannot locate repo root')) {
-            repoRoot = null;
-          } else {
-            throw err;
-          }
-        }
-        console.log(chalk.dim(`Installing headless daemon on ${options.ssh}…`));
-        const result = await installHeadlessOnRemote({
-          sshHost: options.ssh,
-          extraSSHOpts,
-          repoRoot,
-          profile: options.profile,
-          binaryPath: options.binary,
-        });
-
-        console.log(
-          chalk.green(
-            `✓ headless daemon ${result.version} running on ${options.ssh} ` +
-              `(${result.platform.platform}/${result.platform.arch})`
-          )
-        );
-        console.log(chalk.dim(`  binary:   ${result.remoteBinaryPath}`));
-        console.log(chalk.dim(`  data dir: ${result.remoteDataDir}`));
-        console.log(
-          chalk.dim(`Next: run "notecove link --ssh ${options.ssh}" to connect an SD to it.`)
-        );
+        repoRoot = findRepoRoot();
       } catch (err) {
-        console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
-        process.exit(1);
+        if (err instanceof Error && err.message.startsWith('Cannot locate repo root')) {
+          repoRoot = null;
+        } else {
+          throw err;
+        }
       }
+      console.log(chalk.dim(`Installing headless daemon on ${options.ssh}…`));
+      const result = await installHeadlessOnRemote({
+        sshHost: options.ssh,
+        extraSSHOpts,
+        repoRoot,
+        profile: options.profile,
+        binaryPath: options.binary,
+      });
+
+      console.log(
+        chalk.green(
+          `✓ headless daemon ${result.version} running on ${options.ssh} ` +
+            `(${result.platform.platform}/${result.platform.arch})`
+        )
+      );
+      console.log(chalk.dim(`  binary:   ${result.remoteBinaryPath}`));
+      console.log(chalk.dim(`  data dir: ${result.remoteDataDir}`));
+      console.log(
+        chalk.dim(`Next: run "notecove link --ssh ${options.ssh}" to connect an SD to it.`)
+      );
+    } catch (err) {
+      console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
+      process.exit(1);
     }
-  );
+  });

@@ -501,7 +501,7 @@ export async function maybeInstallRemoteCli(
   sshHost: string,
   extraSSHOpts: string[],
   options: { installCli?: boolean; force?: boolean }
-): Promise<{ nodePath: string; cliPath: string } | undefined> {
+): Promise<{ cliPath: string } | undefined> {
   if (!options.installCli) return undefined;
 
   // No monorepo checkout above us (e.g. an installed end-user CLI) is not fatal —
@@ -522,7 +522,6 @@ export async function maybeInstallRemoteCli(
     sshHost,
     extraSSHOpts,
     repoRoot,
-    autoAcceptBootstrap: true,
     force: options.force,
   });
 }

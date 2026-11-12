@@ -17,6 +17,10 @@
  * written to the child's stdin immediately, before any frame traffic, satisfying
  * `sync-agent`'s stdin-ordering contract (one line consumed before frame decoding
  * begins).
+ *
+ * `notecove` on the remote is a self-contained SEA binary (see
+ * `lib/remote-cli-provision.ts`), so there's no Node runtime to pin — `ssh <host>
+ * notecove sync-agent ...` runs it directly.
  */
 
 import { spawn } from 'node:child_process';
@@ -34,16 +38,6 @@ export interface SshFrameTransportOptions {
   sshCommand?: string;
   /** Overrides the remote `notecove` binary/command. Defaults to `'notecove'`. */
   remoteNotecoveCommand?: string;
-  /**
-   * Absolute path to a specific, verified Node binary on the remote (from
-   * `ensureRemoteCliReady`'s cached/probed `RemoteInstallCache.nodePath`). When given, it's
-   * exported as NOTECOVE_NODE_BIN so the remote wrapper's own _nc_find_node() picks it up
-   * instead of re-probing PATH/nvm/fnm, which may silently differ from the Node install that
-   * was actually probed (and, if none existed, privately bootstrapped) on the remote. It is
-   * NOT invoked directly (`<remoteNodePath> notecove ...`) — the wrapper is a bash script,
-   * not something `node` can load as JS.
-   */
-  remoteNodePath?: string;
   remoteSecretFlag?: '--passphrase-stdin' | '--recovery-key-stdin';
   /** Written as a single stdin line immediately after spawning; see the module doc comment. */
   remoteSecretStdinLine?: string;
@@ -66,17 +60,7 @@ function buildRemoteCommand(options: SshFrameTransportOptions): string {
   ];
   if (options.remoteDbPath) remoteArgs.push('--db-path', options.remoteDbPath);
   if (options.remoteSecretFlag) remoteArgs.push(options.remoteSecretFlag);
-  const quoted = remoteArgs.map(shellQuote).join(' ');
-
-  if (!options.remoteNodePath) return quoted;
-
-  // The remote `notecove` command is a bash wrapper (see scripts/bundle.mjs), not a
-  // Node-loadable script, so it can't be invoked as `<remoteNodePath> notecove ...` —
-  // that fails instantly with a shell-syntax error since `node` tries to parse bash as
-  // JS. Pin the wrapper's own _nc_find_node() resolution via NOTECOVE_NODE_BIN instead,
-  // which it checks before falling back to a PATH/nvm/fnm probe that a non-login SSH
-  // session might resolve differently (or not at all) from what was actually verified.
-  return `env ${shellQuote(`NOTECOVE_NODE_BIN=${options.remoteNodePath}`)} ${quoted}`;
+  return remoteArgs.map(shellQuote).join(' ');
 }
 
 export function buildSshArgs(options: SshFrameTransportOptions): string[] {
