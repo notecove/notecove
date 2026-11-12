@@ -1,14 +1,7 @@
 /**
- * Tests for remote-cli-provision.ts.
- *
- * `findRemoteCli`, `checkRemoteNodeVersion`, `installRemoteCli`, and
- * `translateSshOptsForScp` originated in `packages/cli/src/commands/serve-remote-cli.ts`
- * and were extracted here with no behavior change; their full coverage moved here with
- * them (that file now only has `findLocalBundlePath`, tested in its own
- * `serve-remote-cli.test.ts`).
- *
- * Everything else here (install cache, Node bootstrap, `ensureRemoteCliReady`) is new
- * behavior for Phase J (`notecove install-cli`).
+ * Tests for remote-cli-provision.ts: SEA-binary resolution/shipping, the install cache,
+ * Node bootstrap, and `installCliOnRemote` — shared by `notecove install-cli` and
+ * `notecove serve --install-cli`.
  */
 import { spawn } from 'child_process';
 import * as nodePath from 'path';

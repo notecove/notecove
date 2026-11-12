@@ -1,14 +1,14 @@
 import { Command } from 'commander';
 import { spawn, spawnSync } from 'child_process';
-import { mkdtempSync, rmSync, readFileSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import { getConfigOrFail } from '../utils/index.js';
 import type { NotecoveConfig } from '../config/types.js';
-import { findLocalBundlePath } from './serve-remote-cli.js';
-import { CLI_VERSION } from '../version.js';
+import { findRepoRoot } from '../lib/find-repo-root.js';
+import { installCliOnRemote } from '../lib/remote-cli-provision.js';
 import chalk from 'chalk';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -258,16 +258,6 @@ export function buildConfigCleanupCommand(remotePath: string): string {
 
 interface SetupScriptOptions {
   instanceId: string;
-  /** If true, unconditionally install the CLI (check node version unless force=true). */
-  installCli?: boolean;
-  /** base64-encoded cli.cjs content (required when installCli=true). */
-  cliB64?: string;
-  /** base64-encoded notecove wrapper content (required when installCli=true). */
-  wrapperB64?: string;
-  /** Local CLI version string — used in install log messages. */
-  localVersion?: string;
-  /** Skip node version check (--force). */
-  force?: boolean;
   /** .notecove JSON to write on the remote (omit mcpSecret/instanceId before passing). */
   authConfigJson?: string;
 }
@@ -304,67 +294,29 @@ export function buildSetupScript(opts: SetupScriptOptions): string {
     '',
   ];
 
-  if (opts.installCli) {
-    if (!opts.force) {
-      parts.push(
-        '# ─── Node.js version check ───────────────────────────────────────────────────',
-        'NC_NODE="$(bash -l -c \'node --version 2>/dev/null\' 2>/dev/null || echo MISSING)"',
-        'if [ "$NC_NODE" = "MISSING" ]; then',
-        '  echo "ERROR: Node.js is not installed on the remote. Install Node.js 18+ to use notecove." >&2',
-        '  exit 1',
-        'fi',
-        'NC_NODE_MAJOR="$(printf \'%s\' "$NC_NODE" | sed \'s/v//\' | cut -d. -f1)"',
-        'if [ "$NC_NODE_MAJOR" -lt 18 ] 2>/dev/null; then',
-        `  echo "ERROR: Remote Node.js $NC_NODE is too old. notecove requires Node.js 18+." >&2`,
-        '  exit 1',
-        'fi',
-        ''
-      );
-    }
+  // Probe for an existing CLI and warn if outdated or missing. When --install-cli was
+  // requested, the install already happened as a separate step (maybeInstallRemoteCli,
+  // via the shared SEA-binary provisioning path) before this script ran, so by now the
+  // probe below should find it cleanly.
+  const commonLocations = [
+    '~/.local/bin/notecove',
+    '~/bin/notecove',
+    '/usr/local/bin/notecove',
+    '~/.notecove/bin/notecove',
+  ].join(' ');
 
-    parts.push(
-      '# ─── CLI install ─────────────────────────────────────────────────────────────',
-      'NC_LIB="$NC_HOME/.local/lib/notecove"',
-      'NC_BIN="$NC_HOME/.local/bin"',
-      'mkdir -p "$NC_LIB" "$NC_BIN"',
-      '',
-      "{ base64 -d << 'NC_CLI_B64'",
-      opts.cliB64 ?? '',
-      'NC_CLI_B64',
-      '} > "$NC_LIB/cli.cjs"',
-      '',
-      "{ base64 -d << 'NC_WRAPPER_B64'",
-      opts.wrapperB64 ?? '',
-      'NC_WRAPPER_B64',
-      '} > "$NC_LIB/notecove"',
-      '',
-      'chmod +x "$NC_LIB/notecove"',
-      'ln -sf "$NC_LIB/notecove" "$NC_BIN/notecove"',
-      `printf '✓ notecove ${opts.localVersion ?? ''} installed\\n' >&2`,
-      ''
-    );
-  } else {
-    // No install — probe for existing CLI and warn if outdated or missing
-    const commonLocations = [
-      '~/.local/bin/notecove',
-      '~/bin/notecove',
-      '/usr/local/bin/notecove',
-      '~/.notecove/bin/notecove',
-    ].join(' ');
-
-    parts.push(
-      '# ─── CLI version check ───────────────────────────────────────────────────────',
-      `NC_CLI_PATH="$(bash -l -c 'which notecove 2>/dev/null || for p in ${commonLocations}; do [ -x "$p" ] && echo "$p" && break; done' 2>/dev/null || true)"`,
-      'if [ -z "$NC_CLI_PATH" ]; then',
-      '  echo "⚠ notecove not found on remote. Run with --install-cli to auto-install." >&2',
-      'else',
-      '  if ! "$NC_CLI_PATH" --version > /dev/null 2>&1; then',
-      '    echo "⚠ Could not determine remote notecove version." >&2',
-      '  fi',
-      'fi',
-      ''
-    );
-  }
+  parts.push(
+    '# ─── CLI version check ───────────────────────────────────────────────────────',
+    `NC_CLI_PATH="$(bash -l -c 'which notecove 2>/dev/null || for p in ${commonLocations}; do [ -x "$p" ] && echo "$p" && break; done' 2>/dev/null || true)"`,
+    'if [ -z "$NC_CLI_PATH" ]; then',
+    '  echo "⚠ notecove not found on remote. Run with --install-cli to auto-install." >&2',
+    'else',
+    '  if ! "$NC_CLI_PATH" --version > /dev/null 2>&1; then',
+    '    echo "⚠ Could not determine remote notecove version." >&2',
+    '  fi',
+    'fi',
+    ''
+  );
 
   if (opts.authConfigJson) {
     const b64 = Buffer.from(opts.authConfigJson).toString('base64');
@@ -540,6 +492,41 @@ async function runPrintOnly(auth?: AuthOptions): Promise<void> {
 
 // ─── SSH-automated mode ────────────────────────────────────────────────────
 
+/**
+ * When --install-cli is requested, install/upgrade the CLI on the remote via the same
+ * SEA-binary provisioning path `install-cli` uses, over the ControlMaster connection
+ * the rest of the session's SSH calls reuse. No-op (returns undefined) otherwise.
+ */
+export async function maybeInstallRemoteCli(
+  sshHost: string,
+  extraSSHOpts: string[],
+  options: { installCli?: boolean; force?: boolean }
+): Promise<{ nodePath: string; cliPath: string } | undefined> {
+  if (!options.installCli) return undefined;
+
+  // No monorepo checkout above us (e.g. an installed end-user CLI) is not fatal —
+  // installCliOnRemote falls back to downloading a published release. Only swallow
+  // findRepoRoot's own "not found" error, not an unrelated failure.
+  let repoRoot: string | null;
+  try {
+    repoRoot = findRepoRoot();
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Cannot locate repo root')) {
+      repoRoot = null;
+    } else {
+      throw err;
+    }
+  }
+
+  return installCliOnRemote({
+    sshHost,
+    extraSSHOpts,
+    repoRoot,
+    autoAcceptBootstrap: true,
+    force: options.force,
+  });
+}
+
 async function runSSHMode(
   sshHost: string,
   options: {
@@ -568,31 +555,18 @@ async function runSSHMode(
   const cmSocket = path.join(cmDir, 'cm.sock');
   const extraSSHOpts = [...buildControlMasterOpts(cmSocket), ...userSSHOpts];
 
-  // Read local CLI bundle files for inline install (if requested)
-  let cliB64: string | undefined;
-  let wrapperB64: string | undefined;
+  // Install/upgrade the CLI first (if requested), over the same ControlMaster socket.
   if (options.installCli) {
-    try {
-      const cliPath = findLocalBundlePath();
-      cliB64 = readFileSync(cliPath).toString('base64');
-      wrapperB64 = readFileSync(path.join(path.dirname(cliPath), 'notecove')).toString('base64');
-    } catch (err) {
-      console.warn(
-        chalk.yellow(
-          `⚠ Cannot locate local CLI bundle for remote installation: ${err instanceof Error ? err.message : String(err)}`
-        )
-      );
-    }
+    console.log(chalk.dim(`Installing/updating notecove on ${sshHost}…`));
+  }
+  const installResult = await maybeInstallRemoteCli(sshHost, extraSSHOpts, options);
+  if (installResult) {
+    console.log(chalk.green(`✓ notecove ready on ${sshHost} (${installResult.cliPath})`));
   }
 
-  // Build and run the single setup script (platform detect + dirs + optional install + optional auth)
+  // Build and run the single setup script (platform detect + dirs + CLI check + optional auth)
   const setupScript = buildSetupScript({
     instanceId: instance.instanceId,
-    installCli: options.installCli,
-    cliB64,
-    wrapperB64,
-    localVersion: CLI_VERSION,
-    force: options.force,
     authConfigJson: options.auth
       ? buildRemoteConfigJson(config, options.auth.scopeOverrides)
       : undefined,

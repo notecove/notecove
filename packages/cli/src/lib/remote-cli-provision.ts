@@ -1,9 +1,9 @@
 /**
  * Remote CLI/Node.js provisioning for notecove over SSH.
  *
- * Extracted from `commands/serve-remote-cli.ts` (which re-exports the pieces it still
- * uses, unchanged, so `serve --install-cli`'s behavior and tests are untouched) and
- * extended for Phase J (`notecove install-cli`):
+ * Used by `notecove install-cli` and by `notecove serve --install-cli`
+ * (`commands/serve.ts`'s `maybeInstallRemoteCli`) — both resolve/ship the same
+ * SEA-binary release via `installCliOnRemote`.
  *
  * - `findRemoteCli` / `checkRemoteNodeVersion` / `installRemoteCli`: detect and install
  *   notecove on a remote host via SSH (PATH + common locations; scp-based install).

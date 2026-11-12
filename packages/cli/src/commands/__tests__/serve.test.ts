@@ -21,13 +21,27 @@ import {
   buildControlMasterOpts,
   buildSetupScript,
   parseSetupOutput,
+  maybeInstallRemoteCli,
   serveCommand,
 } from '../serve';
+import { installCliOnRemote } from '../../lib/remote-cli-provision';
+import { findRepoRoot } from '../../lib/find-repo-root';
 
 jest.mock('child_process', () => ({
   ...jest.requireActual<typeof childProcess>('child_process'),
   spawnSync: jest.fn(),
 }));
+
+jest.mock('../../lib/remote-cli-provision', () => ({
+  installCliOnRemote: jest.fn(),
+}));
+
+jest.mock('../../lib/find-repo-root', () => ({
+  findRepoRoot: jest.fn(),
+}));
+
+const mockInstallCliOnRemote = installCliOnRemote as jest.Mock;
+const mockFindRepoRoot = findRepoRoot as jest.Mock;
 
 jest.mock('@notecove/shared/constants/instance-registry', () => ({
   listInstances: jest.fn(),
@@ -634,45 +648,13 @@ describe('buildSetupScript', () => {
     expect(script).toContain('.config/notecove');
   });
 
-  it('includes CLI install section when installCli=true', () => {
-    const script = buildSetupScript({
-      instanceId: 'abc123',
-      installCli: true,
-      cliB64: 'FAKECLIB64',
-      wrapperB64: 'FAKEWRAPPER64',
-      localVersion: '0.3.9',
-    });
-    expect(script).toContain('NC_LIB=');
-    expect(script).toContain('cli.cjs');
-    expect(script).toContain('FAKECLIB64');
-    expect(script).toContain('FAKEWRAPPER64');
-    expect(script).toContain('ln -sf');
-    expect(script).toContain('0.3.9');
-  });
-
-  it('includes node version check with installCli=true and force=false', () => {
-    const script = buildSetupScript({
-      instanceId: 'abc123',
-      installCli: true,
-      force: false,
-    });
-    expect(script).toContain('node --version');
-    expect(script).toContain('Node.js');
-  });
-
-  it('skips node version check when force=true', () => {
-    const script = buildSetupScript({
-      instanceId: 'abc123',
-      installCli: true,
-      force: true,
-    });
+  it('always includes the CLI version-check/probe section — CLI install now happens as a separate step (maybeInstallRemoteCli), not embedded in this script', () => {
+    const script = buildSetupScript({ instanceId: 'abc123' });
+    expect(script).toContain('NC_CLI_PATH=');
+    expect(script).toContain('which notecove');
     expect(script).not.toContain('node --version');
-  });
-
-  it('does not include install section when installCli=false', () => {
-    const script = buildSetupScript({ instanceId: 'abc123', installCli: false });
-    expect(script).not.toContain('cli.cjs');
     expect(script).not.toContain('NC_LIB=');
+    expect(script).not.toContain('cli.cjs');
   });
 
   it('includes .notecove write section when authConfigJson is provided', () => {
@@ -705,6 +687,73 @@ describe('buildSetupScript', () => {
   it('removes stale socket file so SSH -R bind does not fail on reconnect', () => {
     const script = buildSetupScript({ instanceId: 'abc123' });
     expect(script).toContain('rm -f "$NC_SOCKET_DIR/abc123.sock"');
+  });
+});
+
+// ─── maybeInstallRemoteCli ─────────────────────────────────────────────────
+
+describe('maybeInstallRemoteCli', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('is a no-op when installCli is not set', async () => {
+    const result = await maybeInstallRemoteCli('user@host', [], {});
+    expect(result).toBeUndefined();
+    expect(mockInstallCliOnRemote).not.toHaveBeenCalled();
+  });
+
+  it('calls installCliOnRemote with the resolved repoRoot, the given extraSSHOpts (e.g. the ControlMaster socket opts), autoAcceptBootstrap, and force passed through', async () => {
+    mockFindRepoRoot.mockReturnValue('/repo');
+    mockInstallCliOnRemote.mockResolvedValue({
+      nodePath: '/usr/bin/node',
+      cliPath: '/home/user/.local/bin/notecove',
+    });
+
+    const result = await maybeInstallRemoteCli(
+      'user@host',
+      ['-o', 'ControlMaster=auto', '-o', 'ControlPath=/tmp/cm.sock'],
+      { installCli: true, force: true }
+    );
+
+    expect(mockInstallCliOnRemote).toHaveBeenCalledWith({
+      sshHost: 'user@host',
+      extraSSHOpts: ['-o', 'ControlMaster=auto', '-o', 'ControlPath=/tmp/cm.sock'],
+      repoRoot: '/repo',
+      autoAcceptBootstrap: true,
+      force: true,
+    });
+    expect(result).toEqual({
+      nodePath: '/usr/bin/node',
+      cliPath: '/home/user/.local/bin/notecove',
+    });
+  });
+
+  it('passes repoRoot: null (instead of failing) when run outside any monorepo checkout', async () => {
+    mockFindRepoRoot.mockImplementation(() => {
+      throw new Error('Cannot locate repo root (pnpm-workspace.yaml) above /outside');
+    });
+    mockInstallCliOnRemote.mockResolvedValue({
+      nodePath: '/usr/bin/node',
+      cliPath: '/home/user/.local/bin/notecove',
+    });
+
+    await maybeInstallRemoteCli('user@host', [], { installCli: true });
+
+    expect(mockInstallCliOnRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ repoRoot: null })
+    );
+  });
+
+  it('re-throws an error from findRepoRoot that is not the "not found" case', async () => {
+    mockFindRepoRoot.mockImplementation(() => {
+      throw new Error('EACCES: permission denied');
+    });
+
+    await expect(maybeInstallRemoteCli('user@host', [], { installCli: true })).rejects.toThrow(
+      'EACCES'
+    );
+    expect(mockInstallCliOnRemote).not.toHaveBeenCalled();
   });
 });
 
