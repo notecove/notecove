@@ -4,9 +4,9 @@
  * user-level service (systemd on Linux, launchd on macOS) on a remote host.
  *
  * Resolves/builds the release locally, ships it, and manages the remote service
- * lifecycle via `installHeadlessOnRemote`. Also runs `install-cli`'s provisioning as a
- * convenience step so `notecove link --ssh host` works afterward without a separate
- * manual step.
+ * lifecycle via `installHeadlessOnRemote`, which also symlinks the already-deployed
+ * `notecove` CLI binary into `~/.local/bin` as a convenience, so `notecove link --ssh
+ * host` works afterward without a separate manual step.
  */
 import { Command } from 'commander';
 import chalk from 'chalk';
@@ -55,7 +55,6 @@ export const installHeadlessCommand = new Command('install-headless')
           extraSSHOpts,
           repoRoot,
           profile: options.profile,
-          autoAcceptBootstrap: options.yes,
           binaryPath: options.binary,
         });
 

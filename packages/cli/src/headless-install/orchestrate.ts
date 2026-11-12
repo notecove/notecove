@@ -18,18 +18,15 @@
  * installed CLI) → build on demand (only possible with a `repoRoot`, and only as a last
  * resort, since it needs podman/Xcode).
  *
- * Also runs `install-cli`'s provisioning (reusing its functions directly, not shelling
- * out to the `install-cli` subcommand) as a convenience so `notecove link --ssh host`
- * works afterward. That step is best-effort: its failure is warned about but does not
- * fail the headless-daemon install, since it isn't a hard dependency of the daemon
- * itself (design decision 3).
+ * Also symlinks the `notecove` CLI binary that `deployRelease` already extracted
+ * alongside `notecove-headless` into `~/.local/bin/notecove`, as a convenience so
+ * `notecove link --ssh host` works afterward with no separate install step. This reuses
+ * the release already shipped above rather than resolving/transferring a second tarball
+ * via `installCliOnRemote`. That step is best-effort: its failure is warned about but
+ * does not fail the headless-daemon install, since it isn't a hard dependency of the
+ * daemon itself (design decision 3).
  */
-import {
-  installCliOnRemote,
-  scpCopy,
-  sshExec,
-  translateSshOptsForScp,
-} from '../lib/remote-cli-provision.js';
+import { scpCopy, sshExec, translateSshOptsForScp } from '../lib/remote-cli-provision.js';
 import { CLI_VERSION } from '../version.js';
 import { detectRemotePlatform, type RemotePlatform } from './detect-remote-platform.js';
 import { ensureRemoteProfileExists } from './ensure-profile.js';
@@ -50,7 +47,6 @@ export interface InstallHeadlessOptions {
   repoRoot: string | null;
   /** Profile id for the daemon's `--profile`. Defaults to 'default'. */
   profile?: string;
-  autoAcceptBootstrap?: boolean;
   /**
    * Skip all other resolution and ship this pre-built release dir or `.tar.gz` as-is
    * (dev/beta-build escape hatch; see plans/install-headless/PLAN.md design decision 5).
@@ -174,7 +170,7 @@ async function installService(
 export async function installHeadlessOnRemote(
   opts: InstallHeadlessOptions
 ): Promise<InstallHeadlessResult> {
-  const { sshHost, extraSSHOpts, repoRoot, autoAcceptBootstrap } = opts;
+  const { sshHost, extraSSHOpts, repoRoot } = opts;
   const profile = opts.profile ?? 'default';
 
   const target = await detectRemotePlatform(sshHost, extraSSHOpts);
@@ -192,10 +188,14 @@ export async function installHeadlessOnRemote(
   await installService(sshHost, extraSSHOpts, target, profile, paths);
 
   try {
-    await installCliOnRemote({ sshHost, extraSSHOpts, repoRoot, autoAcceptBootstrap });
+    await sshExec(
+      sshHost,
+      extraSSHOpts,
+      `mkdir -p ~/.local/bin && ln -sfn ${paths.currentLink}/notecove ~/.local/bin/notecove`
+    );
   } catch (err) {
     console.warn(
-      `Warning: notecove install-cli step failed (headless daemon is installed regardless): ${
+      `Warning: linking notecove into ~/.local/bin failed (headless daemon is installed regardless): ${
         err instanceof Error ? err.message : String(err)
       }`
     );

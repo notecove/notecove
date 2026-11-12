@@ -142,12 +142,27 @@ describe('installHeadlessOnRemote', () => {
     expect(remoteDest).toBe('user@host:~/.notecove/headless/releases/9.9.9-linux-x64.tar.gz');
     expect(existsSync(localTarball)).toBe(true);
 
-    expect(mockInstallCliOnRemote).toHaveBeenCalledWith({
+    expect(sshCmds).toContain(
+      'mkdir -p ~/.local/bin && ln -sfn ~/.notecove/headless/current/notecove ~/.local/bin/notecove'
+    );
+    expect(mockInstallCliOnRemote).not.toHaveBeenCalled();
+  });
+
+  it("symlinks the deployed release's notecove binary into ~/.local/bin instead of calling installCliOnRemote (no second tarball resolution/transfer)", async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+
+    await installHeadlessOnRemote({
       sshHost: 'user@host',
       extraSSHOpts: [],
       repoRoot,
-      autoAcceptBootstrap: undefined,
     });
+
+    const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);
+    expect(sshCmds).toContain(
+      'mkdir -p ~/.local/bin && ln -sfn ~/.notecove/headless/current/notecove ~/.local/bin/notecove'
+    );
+    expect(mockInstallCliOnRemote).not.toHaveBeenCalled();
   });
 
   it('writes the systemd unit with an absolute binary/data-dir path, not a literal ~ (systemd never shell-expands ExecStart)', async () => {

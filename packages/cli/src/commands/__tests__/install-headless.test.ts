@@ -104,13 +104,13 @@ describe('installHeadlessCommand action', () => {
       extraSSHOpts: [],
       repoRoot,
       profile: 'default',
-      autoAcceptBootstrap: undefined,
+      binaryPath: undefined,
     });
     expect(exitSpy).not.toHaveBeenCalled();
     expect(logSpy.mock.calls.flat().join('\n')).toContain('notecove link --ssh user@host');
   });
 
-  it('passes --profile and autoAcceptBootstrap through from --yes', async () => {
+  it('passes --profile through regardless of --yes (--yes no longer means anything now that the convenience step is a symlink, not a Node-bootstrap-accepting install; removed in Phase 4)', async () => {
     mockInstallHeadlessOnRemote.mockResolvedValue({
       platform: { platform: 'darwin', arch: 'arm64' },
       version: '1.3.0',
@@ -122,9 +122,9 @@ describe('installHeadlessCommand action', () => {
       from: 'user',
     });
 
-    expect(mockInstallHeadlessOnRemote).toHaveBeenCalledWith(
-      expect.objectContaining({ profile: 'work', autoAcceptBootstrap: true })
-    );
+    const call = mockInstallHeadlessOnRemote.mock.calls[0]?.[0];
+    expect(call).toEqual(expect.objectContaining({ profile: 'work' }));
+    expect(call).not.toHaveProperty('autoAcceptBootstrap');
   });
 
   it('passes --binary through as binaryPath', async () => {
