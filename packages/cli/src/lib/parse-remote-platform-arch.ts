@@ -13,10 +13,13 @@
 export function parseRemotePlatformArch(
   platformRaw: string,
   archRaw: string
-): { platform: string; arch: string } {
+): { platform: 'linux' | 'darwin'; arch: 'x64' | 'arm64' } {
   if (platformRaw !== 'linux' && platformRaw !== 'darwin') {
     throw new Error(`Unsupported remote platform: ${platformRaw}`);
   }
   const arch = archRaw === 'x86_64' ? 'x64' : archRaw === 'aarch64' ? 'arm64' : archRaw;
+  if (arch !== 'x64' && arch !== 'arm64') {
+    throw new Error(`Unsupported remote architecture: ${arch}`);
+  }
   return { platform: platformRaw, arch };
 }

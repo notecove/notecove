@@ -16,13 +16,7 @@ export async function detectRemotePlatform(
 ): Promise<RemotePlatform> {
   const unameS = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -s')).toLowerCase();
   const unameM = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -m'));
-  // parseRemotePlatformArch already restricts `platform` to 'linux' | 'darwin', throwing
-  // "Unsupported ..." otherwise.
-  const { platform, arch } = parseRemotePlatformArch(unameS, unameM) as RemotePlatform;
-
-  if (arch !== 'x64' && arch !== 'arm64') {
-    // Unreachable given parseRemotePlatformArch's return type; cast to satisfy TypeScript.
-    throw new Error(`Unsupported remote architecture: ${arch as string}`);
-  }
-  return { platform, arch };
+  // parseRemotePlatformArch already restricts platform to 'linux' | 'darwin' and arch to
+  // 'x64' | 'arm64', throwing "Unsupported ..." otherwise.
+  return parseRemotePlatformArch(unameS, unameM);
 }

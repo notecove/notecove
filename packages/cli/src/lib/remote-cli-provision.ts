@@ -216,12 +216,7 @@ export async function installRemoteCli(opts: InstallRemoteCliOptions): Promise<v
   // sshExec/lastLine from this one.
   const unameS = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -s')).toLowerCase();
   const unameM = lastLine(await sshExec(sshHost, extraSSHOpts, 'uname -m'));
-  const { platform, arch } = parseRemotePlatformArch(unameS, unameM) as RemotePlatform;
-  if (arch !== 'x64' && arch !== 'arm64') {
-    // Unreachable given parseRemotePlatformArch's return type; cast to satisfy TypeScript.
-    throw new Error(`Unsupported remote architecture: ${arch as string}`);
-  }
-  const target: RemotePlatform = { platform, arch };
+  const target: RemotePlatform = parseRemotePlatformArch(unameS, unameM);
 
   const tarballPath = await resolveTarballPath({
     binaryPath: undefined,
