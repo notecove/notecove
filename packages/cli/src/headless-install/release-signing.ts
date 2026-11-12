@@ -19,7 +19,7 @@ import { createPublicKey, verify, type KeyObject } from 'crypto';
  * This repo's release-signing public key, as raw 32 bytes hex-encoded. Safe to publish —
  * only the matching private key (held outside the repo) can produce a valid signature.
  */
-export const RELEASE_SIGNING_PUBLIC_KEY_HEX =
+const RELEASE_SIGNING_PUBLIC_KEY_HEX =
   '4903981f3771dc1e07de29e2701b165bd6d0217d0f8339e8800c6436ddb563be';
 
 // SPKI DER wrapper for a raw 32-byte Ed25519 public key (RFC 8410): the fixed 12-byte

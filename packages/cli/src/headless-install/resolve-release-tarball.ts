@@ -18,7 +18,7 @@ import { defaultHeadlessCacheDir, downloadHeadlessRelease } from './download-rel
 import { packageHeadlessRelease } from './package-release.js';
 import { platformArchKey } from './platform-arch.js';
 
-export function isTarballPath(path: string): boolean {
+function isTarballPath(path: string): boolean {
   return path.endsWith('.tar.gz') || path.endsWith('.tgz');
 }
 

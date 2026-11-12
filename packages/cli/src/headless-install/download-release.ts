@@ -43,12 +43,12 @@ import type { RemotePlatform } from './detect-remote-platform.js';
 import { platformArchKey } from './platform-arch.js';
 import { verifyManifestSignature } from './release-signing.js';
 
-export const DEFAULT_HEADLESS_RELEASE_BASE_URL = 'https://notecove.io/updates/headless';
+const DEFAULT_HEADLESS_RELEASE_BASE_URL = 'https://notecove.io/updates/headless';
 
 const DOWNLOAD_COMPLETE_SENTINEL = '.download-complete';
 const NETWORK_TIMEOUT_MS = 30_000;
 
-export interface HeadlessReleaseManifestEntry {
+interface HeadlessReleaseManifestEntry {
   file: string;
   /** Informational only (shown in logs/tooling) — the download is validated by `sha256`, not this. */
   size: number;
