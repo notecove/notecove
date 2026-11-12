@@ -1,6 +1,6 @@
 {
   "name": "@notecove/shared",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "type": "module",
   "description": "Shared TypeScript code for NoteCove (CRDT logic, types)",
