@@ -103,24 +103,29 @@ export class TimelineBuilder {
    * measured from the first update in that batch.
    */
   static groupIntoBatches(session: ActivitySession): SubBatch[] {
-    if (session.updates.length === 0) return [];
+    const firstUpdate = session.updates[0];
+    if (!firstUpdate) return [];
 
     const batches: SubBatch[] = [];
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-    let batchStart = session.updates[0]!.timestamp;
+    let batchStart = firstUpdate.timestamp;
     let currentBatch: HistoryUpdate[] = [];
+
+    const pushBatch = (batch: HistoryUpdate[]): void => {
+      const first = batch[0];
+      const last = batch[batch.length - 1];
+      if (!first || !last) return;
+      batches.push({
+        index: batches.length,
+        startTime: first.timestamp,
+        endTime: last.timestamp,
+        updates: batch,
+      });
+    };
 
     for (const update of session.updates) {
       if (update.timestamp - batchStart >= SUB_BATCH_WINDOW_MS && currentBatch.length > 0) {
         // Close current batch and start a new one
-        batches.push({
-          index: batches.length,
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-          startTime: currentBatch[0]!.timestamp,
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-          endTime: currentBatch[currentBatch.length - 1]!.timestamp,
-          updates: currentBatch,
-        });
+        pushBatch(currentBatch);
         currentBatch = [update];
         batchStart = update.timestamp;
       } else {
@@ -130,14 +135,7 @@ export class TimelineBuilder {
 
     // Push the final batch
     if (currentBatch.length > 0) {
-      batches.push({
-        index: batches.length,
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-        startTime: currentBatch[0]!.timestamp,
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-        endTime: currentBatch[currentBatch.length - 1]!.timestamp,
-        updates: currentBatch,
-      });
+      pushBatch(currentBatch);
     }
 
     return batches;
@@ -384,10 +382,9 @@ export class TimelineBuilder {
           (u) => u.timestamp >= win.start && u.timestamp <= win.end
         );
         if (instUpdates.length === 0) continue;
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-        const first = instUpdates[0]!;
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-        const last = instUpdates[instUpdates.length - 1]!;
+        const first = instUpdates[0];
+        const last = instUpdates[instUpdates.length - 1];
+        if (!first || !last) continue;
         branches.push({
           instanceId,
           startTime: first.timestamp,

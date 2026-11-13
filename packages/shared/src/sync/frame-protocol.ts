@@ -1,5 +1,5 @@
-/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
-// Non-null assertions required for desktop's noUncheckedIndexedAccess but flagged as unnecessary by shared's looser settings
+/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion, @typescript-eslint/no-non-null-assertion */
+// Non-null assertions required for desktop's noUncheckedIndexedAccess but flagged as unnecessary/forbidden by shared's looser settings
 
 /**
  * Frame Protocol

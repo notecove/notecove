@@ -340,7 +340,10 @@ export class MediaStorage {
     const actualAttachmentId = attachmentId ?? generateBase32Id();
 
     // Get paths
-    const extension = getExtensionFromMimeType(mimeType)!;
+    const extension = getExtensionFromMimeType(mimeType);
+    if (!extension) {
+      throw new Error(`Unsupported media MIME type: ${mimeType}`);
+    }
     const filename = `${actualAttachmentId}.${extension}`;
     const metadataFilename = `${actualAttachmentId}.meta.json`;
     const filePath = this.getMediaFilePath(itemType, itemId, actualAttachmentId, mimeType);
@@ -558,20 +561,21 @@ export class MediaStorage {
         const exists = await this.fs.exists(filePath);
         if (exists) {
           const stats = await this.fs.stat(filePath);
-          const mimeType = getMimeTypeFromExtension(ext)!;
+          const mimeType = getMimeTypeFromExtension(ext);
+          if (mimeType) {
+            // Compute legacy ordinal for backward compatibility
+            const ordinal = isOrdinalAttachmentId(attachmentIdStr)
+              ? parseInt(attachmentIdStr, 10)
+              : -1;
 
-          // Compute legacy ordinal for backward compatibility
-          const ordinal = isOrdinalAttachmentId(attachmentIdStr)
-            ? parseInt(attachmentIdStr, 10)
-            : -1;
-
-          return {
-            attachmentId: attachmentIdStr,
-            ordinal,
-            filename,
-            mimeType,
-            size: stats.size,
-          };
+            return {
+              attachmentId: attachmentIdStr,
+              ordinal,
+              filename,
+              mimeType,
+              size: stats.size,
+            };
+          }
         }
       } catch {
         continue;

@@ -6,8 +6,10 @@
  * @see STORAGE-FORMAT-DESIGN.md for specification
  */
 
-/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
-// Non-null assertions required for desktop's noUncheckedIndexedAccess but flagged as unnecessary by shared's looser settings
+/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion, @typescript-eslint/no-non-null-assertion */
+// Non-null assertions required for desktop's noUncheckedIndexedAccess (desktop's Jest type-checks
+// this source directly against desktop's tsconfig) but flagged as unnecessary/forbidden by shared's
+// own looser settings. Every assertion below follows an explicit buffer.length check.
 
 // Log file magic number: "NCLG" in ASCII (big-endian)
 export const LOG_MAGIC = 0x4e434c47;

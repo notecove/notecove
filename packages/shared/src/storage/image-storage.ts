@@ -288,7 +288,10 @@ export class ImageStorage {
 
     // Use provided ID or compute content hash for deduplication
     const id = imageId || (await hashImageContent(data));
-    const extension = ImageStorage.getExtensionFromMimeType(mimeType)!;
+    const extension = ImageStorage.getExtensionFromMimeType(mimeType);
+    if (!extension) {
+      throw new Error(`Unsupported image MIME type: ${mimeType}`);
+    }
     const filename = `${id}.${extension}`;
     const filePath = this.getImagePath(id, mimeType);
 
@@ -383,7 +386,10 @@ export class ImageStorage {
 
     const filePath = this.getImagePath(imageId, mimeType);
     const stats = await this.fs.stat(filePath);
-    const extension = ImageStorage.getExtensionFromMimeType(mimeType)!;
+    const extension = ImageStorage.getExtensionFromMimeType(mimeType);
+    if (!extension) {
+      throw new Error(`Unsupported image MIME type: ${mimeType}`);
+    }
 
     return {
       filename: `${imageId}.${extension}`,
@@ -427,13 +433,14 @@ export class ImageStorage {
         const exists = await this.fs.exists(filePath);
         if (exists) {
           const stats = await this.fs.stat(filePath);
-          const mimeType = ImageStorage.getMimeTypeFromExtension(ext)!;
-
-          return {
-            filename,
-            mimeType,
-            size: stats.size,
-          };
+          const mimeType = ImageStorage.getMimeTypeFromExtension(ext);
+          if (mimeType) {
+            return {
+              filename,
+              mimeType,
+              size: stats.size,
+            };
+          }
         }
       } catch {
         // Continue trying other extensions
@@ -528,7 +535,10 @@ export class ImageStorage {
       throw new Error('Cannot save empty attachment data');
     }
 
-    const extension = ImageStorage.getExtensionFromMimeType(metadata.mimeType)!;
+    const extension = ImageStorage.getExtensionFromMimeType(metadata.mimeType);
+    if (!extension) {
+      throw new Error(`Unsupported MIME type: ${metadata.mimeType}`);
+    }
 
     // Ensure attachments directory exists
     await this.initializeAttachmentsDir(itemType, itemId);
@@ -667,7 +677,7 @@ export class ImageStorage {
         continue;
       }
 
-      const extension = entry.file.split('.').pop()!;
+      const extension = entry.file.split('.').pop() ?? '';
       attachments.push({
         ordinal,
         extension,

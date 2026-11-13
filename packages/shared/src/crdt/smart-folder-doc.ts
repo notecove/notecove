@@ -85,7 +85,11 @@ export class SmartFolderDoc {
       this.smartFolders.set(folderId, folderMap);
     }, 'user');
 
-    return this.getFolder(folderId)!;
+    const created = this.getFolder(folderId);
+    if (!created) {
+      throw new Error(`Failed to get smart folder ${folderId} immediately after creating it`);
+    }
+    return created;
   }
 
   updateFolder(folderId: EntityId, updates: UpdateSmartFolderInput): void {

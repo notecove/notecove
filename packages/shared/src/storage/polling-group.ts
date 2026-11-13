@@ -652,10 +652,12 @@ export class PollingGroup {
    * Set open items for an SD and item type (union of all windows)
    */
   setOpenItems(sdId: string, itemType: PollingItemType, itemIds: Set<string>): void {
-    if (!this.openItems.has(sdId)) {
-      this.openItems.set(sdId, new Map());
+    let sdMap = this.openItems.get(sdId);
+    if (!sdMap) {
+      sdMap = new Map();
+      this.openItems.set(sdId, sdMap);
     }
-    this.openItems.get(sdId)!.set(itemType, itemIds);
+    sdMap.set(itemType, itemIds);
     this.updatePriorities(sdId, itemType);
   }
 
@@ -663,10 +665,12 @@ export class PollingGroup {
    * Set items in lists for an SD and item type (union of all windows)
    */
   setItemsInLists(sdId: string, itemType: PollingItemType, itemIds: Set<string>): void {
-    if (!this.itemsInLists.has(sdId)) {
-      this.itemsInLists.set(sdId, new Map());
+    let sdMap = this.itemsInLists.get(sdId);
+    if (!sdMap) {
+      sdMap = new Map();
+      this.itemsInLists.set(sdId, sdMap);
     }
-    this.itemsInLists.get(sdId)!.set(itemType, itemIds);
+    sdMap.set(itemType, itemIds);
     this.updatePriorities(sdId, itemType);
   }
 
@@ -679,14 +683,17 @@ export class PollingGroup {
     itemType: PollingItemType,
     itemIds: Set<string>
   ): void {
-    if (!this.openItemsPerWindow.has(windowId)) {
-      this.openItemsPerWindow.set(windowId, new Map());
+    let windowMap = this.openItemsPerWindow.get(windowId);
+    if (!windowMap) {
+      windowMap = new Map();
+      this.openItemsPerWindow.set(windowId, windowMap);
     }
-    const windowMap = this.openItemsPerWindow.get(windowId)!;
-    if (!windowMap.has(sdId)) {
-      windowMap.set(sdId, new Map());
+    let sdMap = windowMap.get(sdId);
+    if (!sdMap) {
+      sdMap = new Map();
+      windowMap.set(sdId, sdMap);
     }
-    windowMap.get(sdId)!.set(itemType, itemIds);
+    sdMap.set(itemType, itemIds);
     this.rebuildOpenItemsUnion(sdId, itemType);
   }
 
@@ -699,14 +706,17 @@ export class PollingGroup {
     itemType: PollingItemType,
     itemIds: Set<string>
   ): void {
-    if (!this.itemsInListsPerWindow.has(windowId)) {
-      this.itemsInListsPerWindow.set(windowId, new Map());
+    let windowMap = this.itemsInListsPerWindow.get(windowId);
+    if (!windowMap) {
+      windowMap = new Map();
+      this.itemsInListsPerWindow.set(windowId, windowMap);
     }
-    const windowMap = this.itemsInListsPerWindow.get(windowId)!;
-    if (!windowMap.has(sdId)) {
-      windowMap.set(sdId, new Map());
+    let sdMap = windowMap.get(sdId);
+    if (!sdMap) {
+      sdMap = new Map();
+      windowMap.set(sdId, sdMap);
     }
-    windowMap.get(sdId)!.set(itemType, itemIds);
+    sdMap.set(itemType, itemIds);
     this.rebuildItemsInListsUnion(sdId, itemType);
   }
 
@@ -722,22 +732,26 @@ export class PollingGroup {
 
     if (openItemsForWindow) {
       for (const [sdId, typeMap] of openItemsForWindow.entries()) {
-        if (!affectedCombinations.has(sdId)) {
-          affectedCombinations.set(sdId, new Set());
+        let affectedTypes = affectedCombinations.get(sdId);
+        if (!affectedTypes) {
+          affectedTypes = new Set();
+          affectedCombinations.set(sdId, affectedTypes);
         }
         for (const itemType of typeMap.keys()) {
-          affectedCombinations.get(sdId)!.add(itemType);
+          affectedTypes.add(itemType);
         }
       }
     }
 
     if (itemsInListsForWindow) {
       for (const [sdId, typeMap] of itemsInListsForWindow.entries()) {
-        if (!affectedCombinations.has(sdId)) {
-          affectedCombinations.set(sdId, new Set());
+        let affectedTypes = affectedCombinations.get(sdId);
+        if (!affectedTypes) {
+          affectedTypes = new Set();
+          affectedCombinations.set(sdId, affectedTypes);
         }
         for (const itemType of typeMap.keys()) {
-          affectedCombinations.get(sdId)!.add(itemType);
+          affectedTypes.add(itemType);
         }
       }
     }
@@ -770,10 +784,12 @@ export class PollingGroup {
       }
     }
 
-    if (!this.openItems.has(sdId)) {
-      this.openItems.set(sdId, new Map());
+    let sdMap = this.openItems.get(sdId);
+    if (!sdMap) {
+      sdMap = new Map();
+      this.openItems.set(sdId, sdMap);
     }
-    this.openItems.get(sdId)!.set(itemType, union);
+    sdMap.set(itemType, union);
     this.updatePriorities(sdId, itemType);
   }
 
@@ -792,10 +808,12 @@ export class PollingGroup {
       }
     }
 
-    if (!this.itemsInLists.has(sdId)) {
-      this.itemsInLists.set(sdId, new Map());
+    let sdMap = this.itemsInLists.get(sdId);
+    if (!sdMap) {
+      sdMap = new Map();
+      this.itemsInLists.set(sdId, sdMap);
     }
-    this.itemsInLists.get(sdId)!.set(itemType, union);
+    sdMap.set(itemType, union);
     this.updatePriorities(sdId, itemType);
   }
 

@@ -185,10 +185,12 @@ export function aggregateReactions(
   const byEmoji = new Map<string, Map<string, string>>();
 
   for (const reaction of reactions) {
-    if (!byEmoji.has(reaction.emoji)) {
-      byEmoji.set(reaction.emoji, new Map());
+    let emojiMap = byEmoji.get(reaction.emoji);
+    if (!emojiMap) {
+      emojiMap = new Map();
+      byEmoji.set(reaction.emoji, emojiMap);
     }
-    byEmoji.get(reaction.emoji)!.set(reaction.authorId, reaction.authorName);
+    emojiMap.set(reaction.authorId, reaction.authorName);
   }
 
   return Array.from(byEmoji.entries())

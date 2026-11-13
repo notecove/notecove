@@ -155,7 +155,11 @@ export class ProjectsDoc {
       this.projects.set(projectId, projectMap);
     }, 'user');
 
-    return this.extractProject(projectId)!;
+    const created = this.extractProject(projectId);
+    if (!created) {
+      throw new Error(`Failed to extract project ${projectId} immediately after creating it`);
+    }
+    return created;
   }
 
   /**

@@ -21,7 +21,10 @@ export function getDescendantIds(
   const result = new Set<string>();
   const queue: string[] = [focusId];
   while (queue.length > 0) {
-    const id = queue.shift()!;
+    const id = queue.shift();
+    if (id === undefined) {
+      break;
+    }
     result.add(id);
     const kids = childrenByParent.get(id);
     if (kids) {

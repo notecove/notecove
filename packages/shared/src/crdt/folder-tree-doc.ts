@@ -147,7 +147,10 @@ export class FolderTreeDoc {
     const queue: EntityId[] = [folderId];
 
     while (queue.length > 0) {
-      const currentId = queue.shift()!;
+      const currentId = queue.shift();
+      if (currentId === undefined) {
+        break;
+      }
       // Find all direct children of the current folder
       const children = allFolders.filter(
         (f) => f.parentId === currentId && !f.deleted && f.id !== folderId

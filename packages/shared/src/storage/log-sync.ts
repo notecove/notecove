@@ -7,7 +7,7 @@
  * @see STORAGE-FORMAT-DESIGN.md for specification
  */
 
-/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
+/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion, @typescript-eslint/no-non-null-assertion */
 // Non-null assertions required for desktop's noUncheckedIndexedAccess
 
 import { LogReader } from './log-reader.js';

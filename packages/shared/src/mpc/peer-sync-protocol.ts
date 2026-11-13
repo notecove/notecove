@@ -34,7 +34,10 @@ class MessageQueue {
   close(): void {
     this.closeError = new SessionClosedError();
     while (this.waiters.length > 0) {
-      this.waiters.shift()!(null);
+      const waiter = this.waiters.shift();
+      if (waiter) {
+        waiter(null);
+      }
     }
   }
 

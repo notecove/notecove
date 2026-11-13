@@ -177,14 +177,15 @@ export function matchesFilter(
   // Check typeIds (OR logic) - supports __no_type__ sentinel for tasks with null typeId
   // Uses task.typeIds array when present (multi-type), falls back to task.typeId
   if (parsedFilter.typeIds && parsedFilter.typeIds.length > 0) {
+    const filterTypeIds = parsedFilter.typeIds;
     const taskTypeIds =
       task.typeIds && task.typeIds.length > 0 ? task.typeIds : task.typeId ? [task.typeId] : [];
     if (taskTypeIds.length > 0) {
-      if (!taskTypeIds.some((id) => parsedFilter.typeIds!.includes(id))) {
+      if (!taskTypeIds.some((id) => filterTypeIds.includes(id))) {
         return false;
       }
     } else {
-      if (!parsedFilter.typeIds.includes(KANBAN_NO_TYPE_SENTINEL)) {
+      if (!filterTypeIds.includes(KANBAN_NO_TYPE_SENTINEL)) {
         return false;
       }
     }

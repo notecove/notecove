@@ -6,7 +6,7 @@
  * @see STORAGE-FORMAT-DESIGN.md for specification
  */
 
-/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
+/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion, @typescript-eslint/no-non-null-assertion */
 // Non-null assertions required for desktop's noUncheckedIndexedAccess
 
 import {
@@ -95,16 +95,19 @@ export class LogWriter {
     if (!this.currentFile) {
       await this.createNewFile();
     }
+    if (!this.currentFile) {
+      throw new Error('LogWriter: currentFile still unset after createNewFile()');
+    }
 
     // Record the offset before appending
     const recordOffset = this.currentOffset;
 
     // Append the record
-    await this.fs.appendFile(this.currentFile!, record);
+    await this.fs.appendFile(this.currentFile, record);
     this.currentOffset += record.length;
 
     return {
-      file: this.fs.basename(this.currentFile!),
+      file: this.fs.basename(this.currentFile),
       offset: recordOffset,
     };
   }
