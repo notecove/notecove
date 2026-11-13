@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import readline from 'readline';
+import chalk from 'chalk';
 import { readContentFromPath } from './content-source.js';
 
 export interface ResolveSecretOptions {
@@ -29,11 +30,13 @@ export async function resolveSecret(opts: ResolveSecretOptions): Promise<string>
   let value: string | undefined;
 
   if (opts.file) {
-    value =
-      opts.file === '-'
-        ? await readContentFromPath('-', (opts.stdin ?? process.stdin) as never)
-        : await fs.readFile(opts.file, 'utf-8');
-    value = value.replace(/\r?\n$/, '');
+    if (opts.file === '-') {
+      value = await readContentFromPath('-', (opts.stdin ?? process.stdin) as never);
+    } else {
+      await warnIfSecretFilePermissionsTooOpen(opts.file, opts.label);
+      value = await fs.readFile(opts.file, 'utf-8');
+    }
+    value = value.trim();
   } else if (opts.envVar && env[opts.envVar]) {
     value = env[opts.envVar];
   } else if (opts.interactive) {
@@ -51,6 +54,28 @@ export async function resolveSecret(opts: ResolveSecretOptions): Promise<string>
     throw new Error(`No ${opts.label} provided. Use ${sources.join(' or ')}.`);
   }
   return value;
+}
+
+/**
+ * Warns on stderr if a secret file grants read/write/execute to the group or others. The
+ * daemon writes its own token file at mode 0600; a looser mode here means something along the
+ * way (a `cp`, an `scp`, an umask) widened it, which this can't fix but should at least flag.
+ */
+async function warnIfSecretFilePermissionsTooOpen(filePath: string, label: string): Promise<void> {
+  try {
+    const stat = await fs.stat(filePath);
+    const mode = stat.mode & 0o777;
+    if (mode & 0o077) {
+      process.stderr.write(
+        chalk.yellow(
+          `Warning: ${filePath} (${label} file) has permissions ${mode.toString(8)}, ` +
+            `readable/writable beyond its owner. Consider: chmod 600 ${filePath}\n`
+        )
+      );
+    }
+  } catch {
+    // Not our concern here — the fs.readFile() that follows will raise the real error.
+  }
 }
 
 /** Prompt on the terminal without echoing what is typed. */

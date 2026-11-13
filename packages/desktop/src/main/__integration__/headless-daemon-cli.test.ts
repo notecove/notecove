@@ -16,6 +16,7 @@ import os, { tmpdir } from 'os';
 import { join } from 'path';
 import { randomBytes } from 'crypto';
 import { ProfileStorage } from '@notecove/shared';
+import { getHeadlessCliAuthTokenPath } from '@notecove/shared/constants/paths';
 import { getSdFileSystem } from '../storage/sd-file-system';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
@@ -90,7 +91,7 @@ describe('headless daemon + real CLI integration', () => {
   }
 
   async function waitForAuthToken(timeoutMs = 10000): Promise<string> {
-    const tokenPath = join(dataDir, 'cli-auth-token');
+    const tokenPath = getHeadlessCliAuthTokenPath(dataDir);
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       try {
@@ -225,6 +226,36 @@ describe('headless daemon + real CLI integration', () => {
 
     const jsonCall = consoleLogSpy.mock.calls.at(-1)?.[0];
     expect(() => JSON.parse(jsonCall as string)).not.toThrow();
+    expect(JSON.parse(jsonCall as string)).toEqual([]);
+  });
+
+  it('completes init with --token-file pointing at the real cli-auth-token file', async () => {
+    await waitForAuthToken();
+    const configPath = join(configDir, '.notecove');
+    setExplicitConfigPath(configPath);
+    const tokenFilePath = getHeadlessCliAuthTokenPath(dataDir);
+
+    await createInitCommand().parseAsync(
+      [
+        'node',
+        'init',
+        '--profile',
+        profileId,
+        '--tasks-project',
+        'TEST',
+        '--token-file',
+        tokenFilePath,
+      ],
+      { from: 'node' }
+    );
+
+    const written = JSON.parse(await readFile(configPath, 'utf-8')) as { sharedSecret: string };
+    expect(written.sharedSecret).toBeTruthy();
+
+    consoleLogSpy.mockClear();
+    await projectListCommand.parseAsync(['node', 'list', '--json'], { from: 'node' });
+
+    const jsonCall = consoleLogSpy.mock.calls.at(-1)?.[0];
     expect(JSON.parse(jsonCall as string)).toEqual([]);
   });
 

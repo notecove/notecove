@@ -122,7 +122,7 @@ For full details, see [Sync Storage Directories via SSH or Locally](/docs/howto/
 
 ## Headless daemon — persistent, autonomous remote
 
-`notecove serve --install-headless` installs a full NoteCove daemon on the remote that runs
+`notecove install-headless` installs a full NoteCove daemon on the remote that runs
 independently, with its own local copy of your Space data, and can manage a `notecove link`
 process for you so the remote stays in sync without you starting `link` by hand. This is purely a
 convenience layer — everything it does, `notecove link` already does standalone (see above);

@@ -7,11 +7,11 @@ import { resolveSecret } from '../secret-input';
 describe('resolveSecret', () => {
   const base = { label: 'passphrase', env: {} as Record<string, string | undefined> };
 
-  it('reads from a file and strips one trailing newline', async () => {
+  it('reads from a file and trims surrounding whitespace', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'nc-secret-'));
     const f = join(dir, 'p.txt');
-    await writeFile(f, 'hunter22 \n');
-    expect(await resolveSecret({ ...base, file: f })).toBe('hunter22 ');
+    await writeFile(f, '  hunter22 \n');
+    expect(await resolveSecret({ ...base, file: f })).toBe('hunter22');
   });
 
   it('reads from stdin when the file is "-"', async () => {
@@ -63,5 +63,33 @@ describe('resolveSecret', () => {
     await expect(
       resolveSecret({ ...base, envVar: 'NC_PASS', env: { NC_PASS: '' } })
     ).rejects.toThrow(/no passphrase/i);
+  });
+
+  it('warns on stderr when the secret file is readable by the group or others', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'nc-secret-'));
+    const f = join(dir, 'p.txt');
+    await writeFile(f, 'hunter22\n', { mode: 0o644 });
+    const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    try {
+      expect(await resolveSecret({ ...base, file: f })).toBe('hunter22');
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining(f));
+    } finally {
+      stderrSpy.mockRestore();
+    }
+  });
+
+  it('does not warn when the secret file is only readable by its owner', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'nc-secret-'));
+    const f = join(dir, 'p.txt');
+    await writeFile(f, 'hunter22\n', { mode: 0o600 });
+    const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    try {
+      expect(await resolveSecret({ ...base, file: f })).toBe('hunter22');
+      expect(stderrSpy).not.toHaveBeenCalled();
+    } finally {
+      stderrSpy.mockRestore();
+    }
   });
 });

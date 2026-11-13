@@ -11,6 +11,7 @@ import { listInstances, isInstanceAlive } from '@notecove/shared/constants/insta
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import { APIClient } from '../client/api-client.js';
 import type { CLIAccessScope } from '../config/types.js';
+import { resolveSecret } from '../utils/secret-input.js';
 import chalk from 'chalk';
 
 export function createInitCommand(): Command {
@@ -30,6 +31,11 @@ export function createInitCommand(): Command {
     .option(
       '--token <token>',
       'Pre-shared auth token for a headless daemon (bypasses dialog approval)'
+    )
+    .option(
+      '--token-file <path>',
+      'Read the pre-shared auth token from a file (use "-" for stdin) instead of passing it on ' +
+        'argv, where it would be visible to other processes via ps'
     )
     .option(
       '--sd <id...>',
@@ -53,6 +59,7 @@ export function createInitCommand(): Command {
         sd?: string[];
         folder?: string[];
         token?: string;
+        tokenFile?: string;
       }) => {
         const { profile: profileId } = options;
         const explicitConfigPath = getExplicitConfigPath();
@@ -62,49 +69,8 @@ export function createInitCommand(): Command {
           process.exit(1);
         }
 
-        if (options.tasksProject && options.allTasks) {
-          console.error(chalk.red('Error: cannot use --tasks-project and --all-tasks together'));
-          process.exit(1);
-        }
-
-        // Must request access to something
-        if (
-          !options.tasksProject &&
-          !options.allTasks &&
-          !options.notes &&
-          !options.allNotes &&
-          !options.sdAdmin &&
-          !options.events
-        ) {
-          console.error(
-            chalk.red(
-              'Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, --sd-admin, or --events'
-            )
-          );
-          process.exit(1);
-        }
-
-        // Validate: --folder and --sd require --notes
-        if (options.folder && !options.notes) {
-          console.error(chalk.red('Error: --folder requires --notes'));
-          process.exit(1);
-        }
-
-        if (options.sd && !options.notes) {
-          console.error(chalk.red('Error: --sd requires --notes'));
-          process.exit(1);
-        }
-
-        if (options.sd && options.folder) {
-          console.error(chalk.red('Error: cannot use --sd and --folder together'));
-          process.exit(1);
-        }
-
-        // Validate: --all-notes and --notes are mutually exclusive
-        if (options.allNotes && options.notes) {
-          console.error(chalk.red('Error: cannot use --notes and --all-notes together'));
-          process.exit(1);
-        }
+        const token = await resolveInitToken(options);
+        validateInitOptions(options);
 
         // Build scope
         const scope: CLIAccessScope = {
@@ -167,7 +133,7 @@ export function createInitCommand(): Command {
             projectSlugPrefix: options.allTasks ? '__ALL__' : (options.tasksProject?.[0] ?? ''),
             cwd: process.cwd(),
             scope,
-            token: options.token,
+            token,
           });
         } catch (error: unknown) {
           const errMsg = error instanceof Error ? error.message : String(error);
@@ -251,6 +217,92 @@ export function createInitCommand(): Command {
 }
 
 export const initCommand = createInitCommand();
+
+/** Mutual-exclusion and precondition checks on init's CLI flags; exits the process on failure. */
+function validateInitOptions(options: {
+  tasksProject?: string[];
+  allTasks?: boolean;
+  notes?: boolean;
+  allNotes?: boolean;
+  sdAdmin?: boolean;
+  events?: boolean;
+  sd?: string[];
+  folder?: string[];
+}): void {
+  if (options.tasksProject && options.allTasks) {
+    console.error(chalk.red('Error: cannot use --tasks-project and --all-tasks together'));
+    process.exit(1);
+  }
+
+  // Must request access to something
+  if (
+    !options.tasksProject &&
+    !options.allTasks &&
+    !options.notes &&
+    !options.allNotes &&
+    !options.sdAdmin &&
+    !options.events
+  ) {
+    console.error(
+      chalk.red(
+        'Error: must specify at least one of --tasks-project, --all-tasks, --notes, --all-notes, --sd-admin, or --events'
+      )
+    );
+    process.exit(1);
+  }
+
+  // --folder and --sd require --notes
+  if (options.folder && !options.notes) {
+    console.error(chalk.red('Error: --folder requires --notes'));
+    process.exit(1);
+  }
+
+  if (options.sd && !options.notes) {
+    console.error(chalk.red('Error: --sd requires --notes'));
+    process.exit(1);
+  }
+
+  if (options.sd && options.folder) {
+    console.error(chalk.red('Error: cannot use --sd and --folder together'));
+    process.exit(1);
+  }
+
+  // --all-notes and --notes are mutually exclusive
+  if (options.allNotes && options.notes) {
+    console.error(chalk.red('Error: cannot use --notes and --all-notes together'));
+    process.exit(1);
+  }
+}
+
+/**
+ * Resolves the pre-shared auth token from `--token` or `--token-file` (mutually exclusive);
+ * exits the process on failure. Returns undefined when neither flag was passed (the normal
+ * dialog-approval flow).
+ */
+async function resolveInitToken(options: {
+  token?: string;
+  tokenFile?: string;
+}): Promise<string | undefined> {
+  if (options.token && options.tokenFile) {
+    console.error(chalk.red('Error: cannot use --token and --token-file together'));
+    process.exit(1);
+  }
+
+  if (!options.tokenFile) {
+    return options.token;
+  }
+
+  try {
+    return await resolveSecret({
+      label: 'token',
+      file: options.tokenFile,
+      fileOption: '--token-file',
+    });
+  } catch (error: unknown) {
+    console.error(chalk.red(`Error: ${error instanceof Error ? error.message : String(error)}`));
+    process.exit(1);
+  }
+}
 
 function buildStorageAccess(options: {
   notes?: boolean;

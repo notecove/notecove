@@ -10,7 +10,12 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { parseDaemonArgs, loadVersion } from '../daemon-entry';
+import {
+  parseDaemonArgs,
+  loadVersion,
+  formatReadyMessage,
+  type ReadyMessageInfo,
+} from '../daemon-entry';
 
 describe('loadVersion', () => {
   let root: string;
@@ -68,6 +73,45 @@ describe('loadVersion', () => {
     await mkdir(deepDir, { recursive: true });
 
     await expect(loadVersion(deepDir)).rejects.toThrow(/@notecove\/desktop/);
+  });
+});
+
+describe('formatReadyMessage', () => {
+  const info: ReadyMessageInfo = {
+    socketPath: '/tmp/nc-daemon/inst-1.sock',
+    profileId: 'profile-abc123',
+    profileName: 'Work Laptop',
+    authTokenPath: '/home/user/.notecove/headless/data/cli-auth-token',
+  };
+  // Never passed to formatReadyMessage — ReadyMessageInfo deliberately has no field for it.
+  const rawToken = 'super-secret-token-value';
+
+  it('includes the socket, profile, and token file path', () => {
+    const message = formatReadyMessage(info);
+
+    expect(message).toContain(info.socketPath);
+    expect(message).toContain(info.profileName);
+    expect(message).toContain(info.authTokenPath);
+  });
+
+  it('includes a notecove init --token-file example pointing at the token file', () => {
+    const message = formatReadyMessage(info);
+
+    expect(message).toMatch(/notecove init .*--token-file/);
+    expect(message).toContain(info.authTokenPath);
+    expect(message).toContain(`--profile ${info.profileId}`);
+  });
+
+  it('mentions authorizing the CLI on the remote', () => {
+    const message = formatReadyMessage(info);
+
+    expect(message).toMatch(/on the remote/);
+  });
+
+  it('never includes the raw token value', () => {
+    const message = formatReadyMessage(info);
+
+    expect(message).not.toContain(rawToken);
   });
 });
 

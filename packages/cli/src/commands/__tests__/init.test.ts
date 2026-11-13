@@ -4,6 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { Readable } from 'stream';
 import { createInitCommand } from '../init';
 import type { Command } from 'commander';
 import { setExplicitConfigPath, resetExplicitConfigPath } from '../../config/notecove-file';
@@ -146,6 +147,77 @@ describe('init command --config option', () => {
 
     const call = requestCLIAccessMock.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(call.token).toBeUndefined();
+  });
+
+  it('should forward the contents of --token-file to requestCLIAccess', async () => {
+    const tokenFilePath = path.join(tempDir, 'cli-auth-token');
+    fs.writeFileSync(tokenFilePath, 'preshared-from-file\n');
+
+    await initCommand.parseAsync(
+      ['--profile', 'test-profile', '--tasks-project', 'TEST', '--token-file', tokenFilePath],
+      { from: 'user' }
+    );
+
+    expect(requestCLIAccessMock).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'preshared-from-file' })
+    );
+  });
+
+  it('should error when both --token and --token-file are passed', async () => {
+    const tokenFilePath = path.join(tempDir, 'cli-auth-token');
+    fs.writeFileSync(tokenFilePath, 'preshared-from-file');
+
+    await expect(
+      initCommand.parseAsync(
+        [
+          '--profile',
+          'test-profile',
+          '--tasks-project',
+          'TEST',
+          '--token',
+          'preshared-abc',
+          '--token-file',
+          tokenFilePath,
+        ],
+        { from: 'user' }
+      )
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('--token and --token-file')
+    );
+  });
+
+  it('should error with a helpful message when --token-file does not exist', async () => {
+    const missingPath = path.join(tempDir, 'does-not-exist');
+
+    await expect(
+      initCommand.parseAsync(
+        ['--profile', 'test-profile', '--tasks-project', 'TEST', '--token-file', missingPath],
+        { from: 'user' }
+      )
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining(missingPath));
+  });
+
+  it('should forward the contents of --token-file - (stdin) to requestCLIAccess', async () => {
+    const originalStdin = process.stdin;
+    const fakeStdin = Readable.from(['preshared-from-stdin\n']);
+    Object.defineProperty(process, 'stdin', { value: fakeStdin, configurable: true });
+
+    try {
+      await initCommand.parseAsync(
+        ['--profile', 'test-profile', '--tasks-project', 'TEST', '--token-file', '-'],
+        { from: 'user' }
+      );
+
+      expect(requestCLIAccessMock).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'preshared-from-stdin' })
+      );
+    } finally {
+      Object.defineProperty(process, 'stdin', { value: originalStdin, configurable: true });
+    }
   });
 
   it('should write to CWD when no --config or --global', async () => {

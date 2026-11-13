@@ -10,6 +10,7 @@
 import { readFile, writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { randomBytes } from 'crypto';
+import { formatHeadlessCliAuthInstructions } from '@notecove/shared/constants/paths';
 import { bootstrapHeadlessDaemon } from './daemon-main';
 
 export interface DaemonArgs {
@@ -86,6 +87,34 @@ export async function loadVersion(startDir: string = __dirname): Promise<string>
   );
 }
 
+/**
+ * The subset of `HeadlessDaemonHandle` this banner displays. Deliberately narrower than the
+ * full handle — which also carries the live `authToken` secret — so this function's reachable
+ * surface can never include it, even accidentally.
+ */
+export interface ReadyMessageInfo {
+  profileId: string;
+  profileName: string;
+  socketPath: string;
+  /** Must match wherever the daemon actually wrote the token file (see `authTokenPath`
+   *  on `HeadlessDaemonHandle`) — never recompute this independently. */
+  authTokenPath: string;
+}
+
+/**
+ * Builds the daemon's ready banner. Never includes the raw auth token itself — only the path
+ * to the token file on disk, so the CLI operator authorizes by pointing `--token-file` at it
+ * rather than copy-pasting a secret out of a log line.
+ */
+export function formatReadyMessage(info: ReadyMessageInfo): string {
+  return [
+    `[Headless] Daemon ready: profile=${info.profileName} socket=${info.socketPath}`,
+    ...formatHeadlessCliAuthInstructions(info.profileId, info.authTokenPath).map(
+      (line) => `[Headless] ${line}`
+    ),
+  ].join('\n');
+}
+
 export async function main(): Promise<void> {
   const args = parseDaemonArgs(process.argv.slice(2));
   const instanceId = args.instanceId ?? (await loadOrCreateInstanceId(args.dataDir));
@@ -100,7 +129,12 @@ export async function main(): Promise<void> {
   });
 
   console.error(
-    `[Headless] Daemon ready: profile=${handle.profileName} socket=${handle.socketPath}`
+    formatReadyMessage({
+      profileId: handle.profileId,
+      profileName: handle.profileName,
+      socketPath: handle.socketPath,
+      authTokenPath: handle.authTokenPath,
+    })
   );
 
   let shuttingDown = false;

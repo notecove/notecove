@@ -10,26 +10,47 @@ The NoteCove CLI ships inside the desktop app. Install it from **Tools → CLI �
 
 ```bash
 # Initialize access for the current directory
-notecove init --profile <profile-id> --project <slug>
+notecove init --profile <profile-id> --tasks-project <slug>
 
 # Multiple projects
-notecove init --profile <id> --project PROJ1 --project PROJ2
+notecove init --profile <id> --tasks-project PROJ1 --tasks-project PROJ2
 
 # All projects
-notecove init --profile <id> --all-projects
+notecove init --profile <id> --all-tasks
 
 # With notes access
-notecove init --profile <id> --project <slug> --notes
+notecove init --profile <id> --tasks-project <slug> --notes
 
 # Folder-scoped notes
-notecove init --profile <id> --project <slug> --notes --folder "Documents"
+notecove init --profile <id> --tasks-project <slug> --notes --folder "Documents"
 
 # All notes across all SDs
-notecove init --profile <id> --all-projects --all-notes
+notecove init --profile <id> --all-tasks --all-notes
 
 # Global config (for Claude Desktop, etc.)
-notecove init --global --profile <id> --project <slug> --notes
+notecove init --global --profile <id> --tasks-project <slug> --notes
 ```
+
+### Headless daemon auth (`--token` / `--token-file`)
+
+Against a [headless daemon](/docs/howto/set-up-headless-daemon) there's no window to show the
+usual approval dialog, so `init` accepts a pre-shared token instead, read from the daemon's
+`cli-auth-token` file:
+
+```bash
+# Pass the token directly (avoid on a shared machine — visible to other processes via ps)
+notecove init --profile <id> --tasks-project <slug> --token <token>
+
+# Read it from the token file instead (recommended) — the daemon prints this exact command,
+# pointed at the right path, on startup
+notecove init --profile <id> --tasks-project <slug> --token-file ~/.notecove/headless/data/cli-auth-token
+
+# Or from stdin
+cat ~/.notecove/headless/data/cli-auth-token | notecove init --profile <id> --tasks-project <slug> --token-file -
+```
+
+`--token` and `--token-file` are mutually exclusive. Neither is needed against the desktop app or
+`notecove serve` — those authorize via the normal dialog-approval flow.
 
 ## Notes
 

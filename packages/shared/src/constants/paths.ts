@@ -84,3 +84,31 @@ export function getSocketPath(instanceId: string): string {
   const fallbackDir = path.join('/tmp', fallbackDirName);
   return path.join(fallbackDir, `${shortId}.sock`);
 }
+
+/**
+ * Filename of the headless daemon's pre-shared CLI-auth token (GH #33), written under the
+ * daemon's `dataDir`. Shared by desktop (writes/reads it) and the CLI's `install-headless`
+ * (prints the path for the operator to pass to `--token-file`) so the two sides can't drift.
+ */
+export const HEADLESS_CLI_AUTH_TOKEN_FILENAME = 'cli-auth-token';
+
+/** Default location of the headless daemon's pre-shared CLI-auth token under `dataDir`. */
+export function getHeadlessCliAuthTokenPath(dataDir: string): string {
+  return path.join(dataDir, HEADLESS_CLI_AUTH_TOKEN_FILENAME);
+}
+
+/**
+ * Lines telling the operator how to authorize the CLI against a headless daemon via
+ * `--token-file`, pointed at `authTokenPath`. Shared by the daemon's own startup banner
+ * (`daemon-entry.ts`) and `notecove install-headless`'s post-install summary so the wording
+ * and path construction can't drift between the two independently.
+ */
+export function formatHeadlessCliAuthInstructions(
+  profileId: string,
+  authTokenPath: string
+): string[] {
+  return [
+    'To authorize the CLI on the remote, run on the remote:',
+    `  notecove init --profile ${profileId} --token-file ${authTokenPath} <scope flags>`,
+  ];
+}

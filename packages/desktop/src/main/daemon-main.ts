@@ -34,7 +34,7 @@
 
 import { join } from 'path';
 import { access } from 'fs/promises';
-import { getSocketPath } from '@notecove/shared/constants/paths';
+import { getSocketPath, getHeadlessCliAuthTokenPath } from '@notecove/shared/constants/paths';
 import { AppendLogManager, SyncDirectoryStructure } from '@notecove/shared';
 import { BetterSqliteAdapter, SqliteDatabase } from './database';
 import { PeerPendingUpdatesRepository } from './database/peer-pending-updates-repository';
@@ -87,6 +87,8 @@ export interface HeadlessDaemonHandle {
   profileId: string;
   profileName: string;
   authToken: string;
+  /** Resolved path of the pre-shared CLI-auth token file (see `authTokenPath` option). */
+  authTokenPath: string;
   shutdown(): Promise<void>;
 }
 
@@ -408,7 +410,7 @@ export async function bootstrapHeadlessDaemon(
   );
   setCLIServerContext(handlerContext);
 
-  const authTokenPath = options.authTokenPath ?? join(options.dataDir, 'cli-auth-token');
+  const authTokenPath = options.authTokenPath ?? getHeadlessCliAuthTokenPath(options.dataDir);
   const authToken = await ensureHeadlessAuthToken(authTokenPath);
   setCLIServerHeadlessAuthToken(authToken);
 
@@ -425,6 +427,7 @@ export async function bootstrapHeadlessDaemon(
     profileId: profile.profileId,
     profileName: profile.profileName,
     authToken,
+    authTokenPath,
     async shutdown() {
       // Each step is isolated: a step that throws is logged and skipped rather than aborting
       // the remaining teardown, so e.g. a crdtManager.flush() failure can't leak the database

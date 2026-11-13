@@ -110,6 +110,23 @@ describe('installHeadlessCommand action', () => {
     expect(logSpy.mock.calls.flat().join('\n')).toContain('notecove link --ssh user@host');
   });
 
+  it('prints a line telling the user how to authorize the CLI on the remote', async () => {
+    mockInstallHeadlessOnRemote.mockResolvedValue({
+      platform: { platform: 'linux', arch: 'x64' },
+      version: '1.3.0',
+      remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
+      remoteDataDir: '~/.notecove/headless/data',
+    });
+
+    await installHeadlessCommand.parseAsync(['--ssh', 'user@host'], { from: 'user' });
+
+    const output = logSpy.mock.calls.flat().join('\n');
+    expect(output).toMatch(/on the remote/);
+    expect(output).toMatch(/notecove init .*--token-file/);
+    expect(output).toContain('--profile default');
+    expect(output).toContain('~/.notecove/headless/data/cli-auth-token');
+  });
+
   it('passes --profile through', async () => {
     mockInstallHeadlessOnRemote.mockResolvedValue({
       platform: { platform: 'darwin', arch: 'arm64' },
@@ -125,6 +142,7 @@ describe('installHeadlessCommand action', () => {
     const call = mockInstallHeadlessOnRemote.mock.calls[0]?.[0];
     expect(call).toEqual(expect.objectContaining({ profile: 'work' }));
     expect(call).not.toHaveProperty('autoAcceptBootstrap');
+    expect(logSpy.mock.calls.flat().join('\n')).toContain('--profile work');
   });
 
   it('passes --binary through as binaryPath', async () => {

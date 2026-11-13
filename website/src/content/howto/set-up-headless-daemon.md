@@ -100,7 +100,7 @@ Next: run "notecove link --ssh user@remotehost" to connect an SD to it.
 ```
 
 The daemon is now running, but its local data directory starts out **empty** — it has no notes or
-tasks until `notecove link` replicates them in (Step 2).
+tasks until `notecove link` replicates them in (Step 3).
 
 ### A caveat on both services: they run at the _user_ level, not system-wide
 
@@ -135,7 +135,33 @@ runs:
 | `--yes`                        | Install a private Node.js runtime on the remote without prompting, if one isn't already there              |
 | `--binary <dir-or-tarball>`    | Ship a pre-built release dir or `.tar.gz` as-is, skipping build-on-demand resolution                       |
 
-## Step 2 — Start the sync link
+## Step 2 — Authorize the CLI on the remote
+
+The daemon serves CLI requests over its local Unix socket, but nothing can talk to it yet — every
+`notecove` command needs to prove it's authorized first, the same as it would against the desktop
+app. There's no window on a headless machine to show the usual approval dialog, so
+`install-headless` generated a pre-shared token instead and wrote it to
+`~/.notecove/headless/data/cli-auth-token` on the remote (0600 permissions, readable only by the
+user the daemon runs as). `install-headless`'s own output in Step 1 already printed the exact
+command for this — SSH into the remote and run it there:
+
+```bash
+notecove init --profile default --token-file ~/.notecove/headless/data/cli-auth-token \
+  --all-tasks --all-notes
+```
+
+Pick whatever `--tasks-project`/`--notes`/`--sd-admin`/`--events` combination you actually need —
+see [`notecove init`](/docs/reference/cli#init) for the full flag reference. `--token-file` reads
+the token from disk rather than taking it on the command line, so it's never visible to other
+processes on the machine via `ps`; this is a one-time step per profile — the resulting
+`.notecove` config persists in the directory you ran it from (or pass `--global`).
+
+This is a separate concern from Step 1's own authorization (`install-headless`'s SSH session is
+how the installer got onto the remote at all) and from Step 3's sync link below (which replicates
+your Space's data, not CLI access) — all three can be done in any order relative to each other
+after Step 1, but the CLI itself won't respond to anything until this step is done.
+
+## Step 3 — Start the sync link
 
 On your **Mac**, start the long-running sync process that actually replicates your Space's data
 to and from the remote:
@@ -165,7 +191,7 @@ independent connection, syncing in parallel:
 notecove link --ssh user@vm1 --ssh user@vm2 --ssh user@mac-mini
 ```
 
-## Step 3 — Use the CLI on the remote
+## Step 4 — Use the CLI on the remote
 
 SSH into the remote and use the CLI normally:
 
@@ -235,6 +261,25 @@ notecove install-headless --ssh user@remotehost \
 Either form skips the normal resolution chain entirely (no download, podman, or Mac-only build
 requirement applies). Everything else — upload, service install/restart, the `install-cli`
 convenience step — works identically.
+
+## Installing manually (without `install-headless`)
+
+`install-headless` automates the whole install, but it's an ordinary self-contained binary
+underneath — nothing stops you from placing it yourself if you want to manage the remote's
+lifecycle with your own tooling instead of a systemd/launchd unit. Download the release tarball
+for the remote's platform/arch from `https://notecove.io/updates/headless` (the same source
+`install-headless` resolves against internally), extract it, and run the binary directly:
+
+```bash
+./notecove-headless --data-dir ~/.notecove/headless/data --profile default
+```
+
+`--instance-id` is optional (a random one persists under `<data-dir>/instance-id` on first run if
+you don't pass one). Keeping it running across reboots/logouts is then on you — a systemd user
+service with `loginctl enable-linger`, a launchd agent, a container restart policy, whatever fits
+your setup; see the caveats under [Step 1](#a-caveat-on-both-services-they-run-at-the-user-level-not-system-wide)
+above for what `install-headless` itself does. The daemon prints its own CLI-auth instructions
+(Step 2 above) to stderr on startup regardless of how it was launched.
 
 ## Updating the daemon
 

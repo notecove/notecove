@@ -10,6 +10,11 @@
  */
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { posix } from 'path';
+import {
+  HEADLESS_CLI_AUTH_TOKEN_FILENAME,
+  formatHeadlessCliAuthInstructions,
+} from '@notecove/shared/constants/paths';
 import { parseSSHOpts } from './serve.js';
 import { installHeadlessOnRemote } from '../headless-install/orchestrate.js';
 
@@ -61,6 +66,13 @@ export const installHeadlessCommand = new Command('install-headless')
       console.log(
         chalk.dim(`Next: run "notecove link --ssh ${options.ssh}" to connect an SD to it.`)
       );
+      const remoteAuthTokenPath = posix.join(
+        result.remoteDataDir,
+        HEADLESS_CLI_AUTH_TOKEN_FILENAME
+      );
+      for (const line of formatHeadlessCliAuthInstructions(options.profile, remoteAuthTokenPath)) {
+        console.log(chalk.dim(line));
+      }
     } catch (err) {
       console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
       process.exit(1);

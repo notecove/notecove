@@ -140,6 +140,49 @@ CLI                          Desktop App
 
 The `sharedSecret` grants ongoing access. Losing the `.notecove` file requires re-running `notecove init`.
 
+### Headless daemon variant: pre-shared token
+
+The headless daemon (GH #33, see `ADR/architecture/headless-disconnected-mode.md`) runs with no
+window, so the dialog-approval step above has nothing to show. It substitutes a pre-shared token
+for the approval dialog; everything downstream of that — the `sharedSecret`, the `.notecove` file,
+the Bearer-token-authenticated HTTP-over-Unix-socket requests — is unchanged and identical to the
+dialog flow.
+
+```
+Daemon startup                              CLI (notecove init)
+ │                                                │
+ │  ensureHeadlessAuthToken(tokenPath)            │
+ │  generates (or reads) a random token,          │
+ │  writes it to <dataDir>/cli-auth-token          │
+ │  (mode 0600)                                   │
+ │                                                 │
+ │                                 ── POST /cli/auth ──>│  (--token or --token-file,
+ │                                                       │   resolved via resolveSecret())
+ │  handleHeadlessCLIAuthRequest(presented)              │
+ │  crypto.timingSafeEqual(presented, token)              │
+ │                                                        │
+ │                                 <── { sharedSecret } ──│  (on match; else 401, no dialog)
+```
+
+- `ensureHeadlessAuthToken(tokenPath, io?)` and `handleHeadlessCLIAuthRequest` live in
+  `packages/desktop/src/main/cli-auth/cli-auth-handler.ts`. The token defaults to
+  `getHeadlessCliAuthTokenPath(dataDir)` (`@notecove/shared/constants/paths`, filename
+  `HEADLESS_CLI_AUTH_TOKEN_FILENAME` — single source of truth, since both the desktop daemon and
+  the CLI's `install-headless` need the convention) and is generated once on first daemon startup,
+  then reused across restarts. The resolved path is returned on `HeadlessDaemonHandle.authTokenPath`
+  rather than recomputed by callers, so a non-default `authTokenPath` override can never desync
+  between what the daemon wrote and what a banner/log displays.
+- The comparison uses `crypto.timingSafeEqual`, not `===`, so token verification isn't vulnerable
+  to a timing side-channel.
+- The raw token is never written to a log or startup banner — only the token file's **path** is
+  (`daemon-entry.ts`'s `formatReadyMessage`, and `install-headless`'s post-install summary, both
+  built from the shared `formatHeadlessCliAuthInstructions()` helper so the wording and path
+  construction can't drift between the two independently). An operator authorizes the CLI by
+  pointing `--token-file` at that path rather than copying a secret out of a log line.
+- This keeps Tenet 4 above intact: the resulting `sharedSecret` is still profile-scoped, not
+  tied to how it was obtained — a headless-issued token and a dialog-approved one are
+  indistinguishable to every endpoint downstream of `/cli/auth`.
+
 ## Interfacing with External Tools
 
 ### Tenets
@@ -147,7 +190,7 @@ The `sharedSecret` grants ongoing access. Losing the `.notecove` file requires r
 1. **The CLI must remain unaware of the connection mechanism.** `getClient()` returns an `APIClient` — callers don't know whether the underlying socket is local or forwarded.
 2. **The instance registry is the source of truth for discovery.** Any tool that wants to expose a Notecove-compatible endpoint should register an entry there.
 3. **`pid` must be a process that is alive for the duration of the session.** The liveness check is `process.kill(pid, 0)` on the machine where the registry lives.
-4. **The `sharedSecret` is profile-scoped, not instance-scoped.** A token authorized on one instance can be used with any socket that forwards to the same desktop app.
+4. **The `sharedSecret` is profile-scoped, not tied to the instance or issuance mechanism that produced it.** A token authorized on one instance can be used with any socket that forwards to the same desktop app, and (see the headless daemon variant below) a headless-issued token is indistinguishable downstream from a dialog-approved one.
 
 ### `notecove serve` Pattern
 

@@ -51,6 +51,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import net from 'net';
 import http from 'http';
+import { getHeadlessCliAuthTokenPath } from '@notecove/shared/constants/paths';
 import { bootstrapHeadlessDaemon } from '../daemon-main';
 import { getProfileStorage } from '../profile-picker';
 import { BetterSqliteAdapter, SqliteDatabase } from '../database';
@@ -97,7 +98,12 @@ let testRegistryDir: string;
 let testSocketDir: string;
 jest.mock('@notecove/shared/constants/paths', () => {
   const { join: joinPath } = jest.requireActual<typeof import('path')>('path');
+  const actual = jest.requireActual<typeof import('@notecove/shared/constants/paths')>(
+    '@notecove/shared/constants/paths'
+  );
   return {
+    getHeadlessCliAuthTokenPath: actual.getHeadlessCliAuthTokenPath,
+    formatHeadlessCliAuthInstructions: actual.formatHeadlessCliAuthInstructions,
     getInstanceRegistryDir: () => testRegistryDir,
     getInstanceFilePath: (instanceId: string) => joinPath(testRegistryDir, `${instanceId}.json`),
     getSocketDir: () => testSocketDir,
@@ -186,9 +192,34 @@ describe('bootstrapHeadlessDaemon', () => {
 
     try {
       expect(handle.authToken).toMatch(/^[0-9a-f]{64}$/);
-      await expect(access(join(dataDir, 'cli-auth-token'))).resolves.toBeUndefined();
+      expect(handle.authTokenPath).toBe(getHeadlessCliAuthTokenPath(dataDir));
+      await expect(access(handle.authTokenPath)).resolves.toBeUndefined();
     } finally {
       await handle.shutdown();
+    }
+  });
+
+  it('honors an authTokenPath override, reflecting it on the returned handle instead of the default location', async () => {
+    const instanceId = 'dm-test-auth-override';
+    const overrideDir = await mkdtemp(join(tmpdir(), 'nc-dm-auth-override-'));
+    const overrideTokenPath = join(overrideDir, 'custom-token-name');
+
+    const handle = await bootstrapHeadlessDaemon({
+      dataDir,
+      version: '9.9.9-test',
+      instanceId,
+      profileName: 'Test Profile',
+      isTTY: false,
+      authTokenPath: overrideTokenPath,
+    });
+
+    try {
+      expect(handle.authTokenPath).toBe(overrideTokenPath);
+      await expect(access(overrideTokenPath)).resolves.toBeUndefined();
+      await expect(access(join(dataDir, 'cli-auth-token'))).rejects.toThrow();
+    } finally {
+      await handle.shutdown();
+      await rm(overrideDir, { recursive: true, force: true });
     }
   });
 
