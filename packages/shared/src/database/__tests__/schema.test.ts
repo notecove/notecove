@@ -570,5 +570,35 @@ describe('Database Schema', () => {
 
       expect(deserialized).toEqual(original);
     });
+
+    it('should round-trip tab-group fields (tabGroupId, tabIndex, isSelectedTab)', () => {
+      const original: WindowState[] = [
+        {
+          id: 'win-1',
+          type: 'main',
+          bounds: { x: 0, y: 0, width: 1200, height: 800 },
+          isMaximized: false,
+          isFullScreen: false,
+          tabGroupId: 'group-1',
+          tabIndex: 0,
+          isSelectedTab: false,
+        },
+        {
+          id: 'win-2',
+          type: 'main',
+          bounds: { x: 0, y: 0, width: 1200, height: 800 },
+          isMaximized: false,
+          isFullScreen: false,
+          tabGroupId: 'group-1',
+          tabIndex: 1,
+          isSelectedTab: true,
+        },
+      ];
+
+      const serialized = serializeWindowStates(original);
+      const deserialized = deserializeWindowStates(serialized);
+
+      expect(deserialized).toEqual(original);
+    });
   });
 });

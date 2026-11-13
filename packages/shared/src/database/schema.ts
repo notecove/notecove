@@ -302,6 +302,8 @@ export interface WindowState {
   tabGroupId?: string | undefined;
   /** Position within the tab group (0 = leftmost tab, ascending). */
   tabIndex?: number | undefined;
+  /** Whether this window was the selected (frontmost) tab in its group at quit time. */
+  isSelectedTab?: boolean | undefined;
 }
 
 /**

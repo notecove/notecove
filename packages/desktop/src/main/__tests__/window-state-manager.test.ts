@@ -4,6 +4,19 @@
  * Tests window state tracking, debouncing, and persistence.
  */
 
+import type { MacTabsAddon } from '@notecove/mac-tabs';
+
+const mockMacTabsAddon: jest.Mocked<MacTabsAddon> = {
+  getTabCount: jest.fn(),
+  selectTabAtIndex: jest.fn(),
+  getSelectedTabIndex: jest.fn(),
+  setTabHints: jest.fn(),
+  getTabHint: jest.fn(),
+  getTabbedWindowHandles: jest.fn(),
+};
+
+jest.mock('@notecove/mac-tabs', () => mockMacTabsAddon, { virtual: true });
+
 import { WindowStateManager } from '../window-state-manager';
 import type { WindowState } from '@notecove/shared';
 import type { BrowserWindow, Rectangle } from 'electron';
@@ -17,6 +30,7 @@ function createMockWindow(overrides: {
   isFullScreen?: boolean;
   isDestroyed?: boolean;
   url?: string;
+  handle?: Buffer;
 }): jest.Mocked<BrowserWindow> {
   const {
     id = 1,
@@ -25,6 +39,7 @@ function createMockWindow(overrides: {
     isFullScreen = false,
     isDestroyed = false,
     url = 'file:///index.html',
+    handle = Buffer.from([id, 0, 0, 0, 0, 0, 0, 0]),
   } = overrides;
 
   return {
@@ -33,12 +48,23 @@ function createMockWindow(overrides: {
     isMaximized: jest.fn(() => isMaximized),
     isFullScreen: jest.fn(() => isFullScreen),
     isDestroyed: jest.fn(() => isDestroyed),
+    getNativeWindowHandle: jest.fn(() => handle),
     webContents: {
       getURL: jest.fn(() => url),
     },
     on: jest.fn(),
     removeListener: jest.fn(),
   } as unknown as jest.Mocked<BrowserWindow>;
+}
+
+function withDarwin<T>(fn: () => T): T {
+  const originalPlatform = process.platform;
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  try {
+    return fn();
+  } finally {
+    Object.defineProperty(process, 'platform', { value: originalPlatform });
+  }
 }
 
 // Mock database with stateful storage
@@ -62,6 +88,11 @@ describe('WindowStateManager', () => {
     jest.useFakeTimers();
     mockDatabase = createStatefulMockDatabase();
     manager = new WindowStateManager(mockDatabase.db);
+    // Default: every window reports as untabbed (matches getTabbedWindowHandles'
+    // real "[handle] if untabbed" contract), so tests unrelated to tab-grouping
+    // don't need to know about the addon at all.
+    mockMacTabsAddon.getTabbedWindowHandles.mockImplementation((handle: Buffer) => [handle]);
+    mockMacTabsAddon.getSelectedTabIndex.mockReturnValue(-1);
   });
 
   afterEach(() => {
@@ -162,6 +193,209 @@ describe('WindowStateManager', () => {
 
       const states = manager.getCurrentState();
       expect(states).toHaveLength(0);
+    });
+  });
+
+  describe('getCurrentState tab-grouping (macOS)', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([]);
+      mockMacTabsAddon.getSelectedTabIndex.mockReturnValue(-1);
+    });
+
+    it('assigns a shared tabGroupId and ascending tabIndex to windows in the same native tab group', () => {
+      const handleA = Buffer.from([0xaa]);
+      const handleB = Buffer.from([0xbb]);
+      const winA = createMockWindow({ id: 1, handle: handleA });
+      const winB = createMockWindow({ id: 2, handle: handleB });
+      const idA = manager.registerWindow(winA, 'main');
+      const idB = manager.registerWindow(winB, 'main');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handleA, handleB]);
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const stateA = states.find((s) => s.id === idA);
+      const stateB = states.find((s) => s.id === idB);
+
+      expect(stateA?.tabGroupId).toBeDefined();
+      expect(stateA?.tabGroupId).toBe(stateB?.tabGroupId);
+      expect(stateA?.tabIndex).toBe(0);
+      expect(stateB?.tabIndex).toBe(1);
+    });
+
+    it('assigns distinct tabGroupIds to separate tab groups', () => {
+      const handleA = Buffer.from([0xaa]);
+      const handleB = Buffer.from([0xbb]);
+      const handleC = Buffer.from([0xcc]);
+      const handleD = Buffer.from([0xdd]);
+      const winA = createMockWindow({ id: 1, handle: handleA });
+      const winB = createMockWindow({ id: 2, handle: handleB });
+      const winC = createMockWindow({ id: 3, handle: handleC });
+      const winD = createMockWindow({ id: 4, handle: handleD });
+      const idA = manager.registerWindow(winA, 'main');
+      manager.registerWindow(winB, 'main');
+      const idC = manager.registerWindow(winC, 'main');
+      manager.registerWindow(winD, 'main');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockImplementation((handle: Buffer) =>
+        handle.equals(handleA) || handle.equals(handleB) ? [handleA, handleB] : [handleC, handleD]
+      );
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const groupIdAB = states.find((s) => s.id === idA)?.tabGroupId;
+      const groupIdCD = states.find((s) => s.id === idC)?.tabGroupId;
+
+      expect(groupIdAB).toBeDefined();
+      expect(groupIdCD).toBeDefined();
+      expect(groupIdAB).not.toBe(groupIdCD);
+    });
+
+    it('leaves tabGroupId and tabIndex undefined for a standalone (untabbed) window', () => {
+      const handle = Buffer.from([0xaa]);
+      const win = createMockWindow({ id: 1, handle });
+      const id = manager.registerWindow(win, 'main');
+
+      // Untabbed windows report only themselves (matches getTabHint's convention).
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handle]);
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const state = states.find((s) => s.id === id);
+
+      expect(state?.tabGroupId).toBeUndefined();
+      expect(state?.tabIndex).toBeUndefined();
+    });
+
+    it('marks isSelectedTab true for exactly the window at the selected index', () => {
+      const handleA = Buffer.from([0xaa]);
+      const handleB = Buffer.from([0xbb]);
+      const winA = createMockWindow({ id: 1, handle: handleA });
+      const winB = createMockWindow({ id: 2, handle: handleB });
+      const idA = manager.registerWindow(winA, 'main');
+      const idB = manager.registerWindow(winB, 'main');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handleA, handleB]);
+      mockMacTabsAddon.getSelectedTabIndex.mockReturnValue(1);
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const stateA = states.find((s) => s.id === idA);
+      const stateB = states.find((s) => s.id === idB);
+
+      expect(stateA?.isSelectedTab).toBe(false);
+      expect(stateB?.isSelectedTab).toBe(true);
+    });
+
+    it('marks no window isSelectedTab when getSelectedTabIndex returns -1 (e.g. torn out mid-capture)', () => {
+      const handleA = Buffer.from([0xaa]);
+      const handleB = Buffer.from([0xbb]);
+      const winA = createMockWindow({ id: 1, handle: handleA });
+      const winB = createMockWindow({ id: 2, handle: handleB });
+      const idA = manager.registerWindow(winA, 'main');
+      const idB = manager.registerWindow(winB, 'main');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handleA, handleB]);
+      mockMacTabsAddon.getSelectedTabIndex.mockReturnValue(-1);
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const stateA = states.find((s) => s.id === idA);
+      const stateB = states.find((s) => s.id === idB);
+
+      expect(stateA?.isSelectedTab).not.toBe(true);
+      expect(stateB?.isSelectedTab).not.toBe(true);
+    });
+
+    it('excludes a destroyed window from the group without crashing', () => {
+      const handleA = Buffer.from([0xaa]);
+      const handleB = Buffer.from([0xbb]);
+      const winA = createMockWindow({ id: 1, handle: handleA });
+      const winB = createMockWindow({ id: 2, handle: handleB, isDestroyed: true });
+      const idA = manager.registerWindow(winA, 'main');
+      manager.registerWindow(winB, 'main');
+
+      // The addon still reports both windows as tabbed (native tab group hasn't
+      // been updated yet), but winB is destroyed and must not appear in output.
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handleA, handleB]);
+
+      const states = withDarwin(() => manager.getCurrentState());
+
+      expect(states).toHaveLength(1);
+      expect(states[0]?.id).toBe(idA);
+    });
+
+    it('does not form a tab group when a project window is natively tabbed with its opener main window', () => {
+      // project-handlers.ts intentionally calls addTabbedWindow() to attach a
+      // newly-opened project window to its opener, for unrelated reasons (not
+      // the multi-tab-main-window feature this grouping exists for). Capturing
+      // that pairing as a restorable tabGroupId would force the project window
+      // to literally share the main window's frame on restore, corrupting its
+      // independently-saved bounds.
+      const handleMain = Buffer.from([0xaa]);
+      const handleProject = Buffer.from([0xbb]);
+      const winMain = createMockWindow({ id: 1, handle: handleMain });
+      const winProject = createMockWindow({ id: 2, handle: handleProject });
+      const idMain = manager.registerWindow(winMain, 'main');
+      const idProject = manager.registerWindow(winProject, 'projectWindow');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handleMain, handleProject]);
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const stateMain = states.find((s) => s.id === idMain);
+      const stateProject = states.find((s) => s.id === idProject);
+
+      expect(stateMain?.tabGroupId).toBeUndefined();
+      expect(stateProject?.tabGroupId).toBeUndefined();
+    });
+
+    it('forms a tab group from only the main-type windows when a project window is also in the native tab group', () => {
+      const handleMainA = Buffer.from([0xaa]);
+      const handleMainB = Buffer.from([0xbb]);
+      const handleProject = Buffer.from([0xcc]);
+      const winMainA = createMockWindow({ id: 1, handle: handleMainA });
+      const winMainB = createMockWindow({ id: 2, handle: handleMainB });
+      const winProject = createMockWindow({ id: 3, handle: handleProject });
+      const idMainA = manager.registerWindow(winMainA, 'main');
+      const idMainB = manager.registerWindow(winMainB, 'main');
+      const idProject = manager.registerWindow(winProject, 'projectWindow');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([
+        handleMainA,
+        handleProject,
+        handleMainB,
+      ]);
+      mockMacTabsAddon.getSelectedTabIndex.mockReturnValue(2); // handleMainB
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const stateMainA = states.find((s) => s.id === idMainA);
+      const stateMainB = states.find((s) => s.id === idMainB);
+      const stateProject = states.find((s) => s.id === idProject);
+
+      expect(stateMainA?.tabGroupId).toBeDefined();
+      expect(stateMainA?.tabGroupId).toBe(stateMainB?.tabGroupId);
+      expect(stateMainA?.tabIndex).toBe(0);
+      expect(stateMainB?.tabIndex).toBe(1);
+      expect(stateMainA?.isSelectedTab).not.toBe(true);
+      expect(stateMainB?.isSelectedTab).toBe(true);
+      expect(stateProject?.tabGroupId).toBeUndefined();
+    });
+
+    it('does not query the native addon on non-macOS platforms', () => {
+      const handleA = Buffer.from([0xaa]);
+      const handleB = Buffer.from([0xbb]);
+      const winA = createMockWindow({ id: 1, handle: handleA });
+      const winB = createMockWindow({ id: 2, handle: handleB });
+      manager.registerWindow(winA, 'main');
+      manager.registerWindow(winB, 'main');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handleA, handleB]);
+
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      try {
+        manager.getCurrentState();
+      } finally {
+        Object.defineProperty(process, 'platform', { value: originalPlatform });
+      }
+
+      expect(mockMacTabsAddon.getTabbedWindowHandles).not.toHaveBeenCalled();
     });
   });
 

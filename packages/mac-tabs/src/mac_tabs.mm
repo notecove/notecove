@@ -14,6 +14,9 @@
  *       untabbed window it clears the window's own label and returns false.
  *   getTabHint(handle: Buffer, index: number): string
  *     → reads back the label of the tab at the 0-based index ("" if none).
+ *   getTabbedWindowHandles(handle: Buffer): Buffer[]
+ *     → native handles (same encoding as getNativeWindowHandle()) of every
+ *       window in the tab group, in tabbedWindows order; [handle] if untabbed.
  *
  * `handle` is the Buffer from Electron's BrowserWindow.getNativeWindowHandle();
  * on macOS it wraps the content NSView*. We resolve `view.window` and read its
@@ -212,6 +215,32 @@ static napi_value NGetTabHint(napi_env env, napi_callback_info info) {
     return out;
 }
 
+static napi_value NGetTabbedWindowHandles(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+
+    napi_value result;
+    napi_create_array(env, &result);
+
+    if (argc >= 1) {
+        NSWindow *win = WindowFromHandle(env, args[0]);
+        if (win != nil) {
+            // An untabbed window is its own single "tab" (matches getTabHint's
+            // convention), so callers don't need a separate "not tabbed" case.
+            NSArray<NSWindow *> *tabs = win.tabbedWindows ?: @[win];
+            for (NSUInteger i = 0; i < tabs.count; i++) {
+                void *ptr = (__bridge void *)tabs[i].contentView;
+                napi_value buf;
+                napi_create_buffer_copy(env, sizeof(void *), &ptr, nullptr, &buf);
+                napi_set_element(env, result, (uint32_t)i, buf);
+            }
+        }
+    }
+
+    return result;
+}
+
 static napi_value Init(napi_env env, napi_value exports) {
     auto reg = [&](const char *name, napi_callback cb) {
         napi_value fn;
@@ -224,6 +253,7 @@ static napi_value Init(napi_env env, napi_value exports) {
     reg("getSelectedTabIndex", NGetSelectedTabIndex);
     reg("setTabHints", NSetTabHints);
     reg("getTabHint", NGetTabHint);
+    reg("getTabbedWindowHandles", NGetTabbedWindowHandles);
     return exports;
 }
 

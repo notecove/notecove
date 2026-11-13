@@ -130,7 +130,10 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     expect(app.windows().length).toBe(initialWindowCount + 1);
   });
 
-  test('tabs are restored after app restart', async ({ launchInstance, storageDir }) => {
+  test('tabs are restored after app restart, regrouped as real native tabs with the previously-selected tab re-selected', async ({
+    launchInstance,
+    storageDir,
+  }) => {
     const { app, window, userDataDir } = await launchInstance({
       storageDir,
       name: 'tabs-persistence',
@@ -147,6 +150,24 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     const tabCountBeforeRestart = app.windows().length;
     expect(tabCountBeforeRestart).toBeGreaterThanOrEqual(3);
 
+    // Explicitly select the *middle* tab via the native addon seam (see
+    // tab-switch-shortcut.spec.ts) — not whichever tab macOS selects by
+    // default when tabs are created — so that restoring the wrong tab (or no
+    // tab at all) is distinguishable from restoring the right one.
+    const selectedIndexBeforeRestart = await app.evaluate(({ BrowserWindow }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const addon = (globalThis as any).__notecoveMacTabs;
+      if (!addon) return -1;
+      const anchor = BrowserWindow.getAllWindows().find(
+        (w) => addon.getTabCount(w.getNativeWindowHandle()) > 1
+      );
+      if (!anchor) return -1;
+      const handle = anchor.getNativeWindowHandle();
+      addon.selectTabAtIndex(handle, 1);
+      return addon.getSelectedTabIndex(handle);
+    });
+    expect(selectedIndexBeforeRestart).toBe(1);
+
     // Quit and relaunch with the same userDataDir
     try {
       await Promise.race([
@@ -159,7 +180,7 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     clearMacOSSavedState();
 
-    // Relaunch — fails (RED) until tab persistence is implemented
+    // Relaunch with the same saved state.
     const restarted = await electron.launch({
       args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
       env: { ...process.env, NODE_ENV: 'test', E2E_HEADLESS: '1', INSTANCE_ID: 'tabs-persistence' },
@@ -170,8 +191,32 @@ test.describe('Browser tabs (macOS native tabs)', () => {
       const restoredWindow = await restarted.firstWindow({ timeout: 60000 });
       await waitForAppReady(restoredWindow);
 
-      // All tabs should be restored
+      // All tabs should be restored as separate windows...
       expect(restarted.windows().length).toBe(tabCountBeforeRestart);
+
+      // ...and, more importantly, actually regrouped into one real macOS tab
+      // group (not just separate ungrouped windows that happen to add up to
+      // the same count), with the previously-selected tab re-selected.
+      await expect
+        .poll(
+          () =>
+            restarted.evaluate(({ BrowserWindow }) => {
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const addon = (globalThis as any).__notecoveMacTabs;
+              if (!addon) return { count: 0, selected: -1, noAddon: true };
+              const anchor = BrowserWindow.getAllWindows().find(
+                (w) => addon.getTabCount(w.getNativeWindowHandle()) > 1
+              );
+              if (!anchor) return { count: 0, selected: -1 };
+              const handle = anchor.getNativeWindowHandle();
+              return {
+                count: addon.getTabCount(handle),
+                selected: addon.getSelectedTabIndex(handle),
+              };
+            }),
+          { timeout: 10000 }
+        )
+        .toMatchObject({ count: tabCountBeforeRestart, selected: 1 });
     } finally {
       await restarted.close().catch(() => {});
     }

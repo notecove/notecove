@@ -17,7 +17,26 @@ import {
   deserializeWindowStates,
 } from '@notecove/shared';
 import type { Database } from '@notecove/shared';
+import type { MacTabsAddon } from '@notecove/mac-tabs';
 import { randomUUID } from 'crypto';
+
+let cachedMacTabsAddon: MacTabsAddon | null | undefined;
+
+/**
+ * Loads the native mac-tabs addon lazily (and only on macOS). Cached after the
+ * first call; returns null if unavailable so tab-group capture degrades to
+ * "no groups" rather than throwing.
+ */
+function loadMacTabsAddon(): MacTabsAddon | null {
+  if (cachedMacTabsAddon !== undefined) return cachedMacTabsAddon;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedMacTabsAddon = require('@notecove/mac-tabs') as MacTabsAddon;
+  } catch {
+    cachedMacTabsAddon = null;
+  }
+  return cachedMacTabsAddon;
+}
 
 /** Debounce delay for window position/size changes (milliseconds) */
 const BOUNDS_DEBOUNCE_MS = 500;
@@ -374,61 +393,73 @@ export class WindowStateManager {
 
   /**
    * Get current state of all tracked windows.
-   * On macOS, queries native tab groupings via getTabbedWindows() so that tab
-   * arrangements survive app restart regardless of how the user rearranged tabs
-   * (including native drag-tear-off and drag-merge operations).
+   * On macOS, queries native tab groupings via the @notecove/mac-tabs addon so
+   * that tab arrangements (and the selected tab) survive app restart regardless
+   * of how the user rearranged tabs (including native drag-tear-off and
+   * drag-merge operations). Electron's BrowserWindow has no public API for
+   * this — see mac-tabs/src/mac_tabs.mm for why a native addon is needed.
    */
   getCurrentState(): WindowState[] {
-    // Build a map from BrowserWindow → windowId for reverse lookup
-    const windowToId = new Map<BrowserWindow, string>();
+    // Build a map from native window handle bytes → windowId for reverse lookup
+    // of the addon's handle-based results.
+    const handleToId = new Map<string, string>();
     for (const [id, tracked] of this.windows.entries()) {
       if (!tracked.window.isDestroyed()) {
-        windowToId.set(tracked.window, id);
+        handleToId.set(tracked.window.getNativeWindowHandle().toString('hex'), id);
       }
     }
 
-    // On macOS, compute tab group assignments by querying each window's tab group.
-    // getTabbedWindows() returns all OTHER windows in the same tab group.
-    // We assign a shared UUID (tabGroupId) to each group and track tab order.
+    // On macOS, compute tab group assignments by querying each window's tab
+    // group via the native addon. We assign a shared UUID (tabGroupId) to each
+    // group, track tab order, and record which window is the selected tab.
     const tabGroupIds = new Map<string, string>(); // windowId → tabGroupId
     const tabIndexes = new Map<string, number>(); // windowId → tabIndex
+    const selectedTabIds = new Map<string, boolean>(); // windowId → isSelectedTab
 
     if (process.platform === 'darwin') {
-      const seen = new Set<string>();
-      for (const [id, tracked] of this.windows.entries()) {
-        if (tracked.window.isDestroyed() || seen.has(id)) continue;
+      const addon = loadMacTabsAddon();
+      if (addon !== null) {
+        const seen = new Set<string>();
+        for (const [id, tracked] of this.windows.entries()) {
+          if (tracked.window.isDestroyed() || seen.has(id) || tracked.type !== 'main') continue;
 
-        // getTabbedWindows() is available since Electron 14 but may not be in
-        // the type definitions for this version — cast to access it.
-        const win = tracked.window as BrowserWindow & {
-          getTabbedWindows?: () => BrowserWindow[];
-        };
-        const siblings = win.getTabbedWindows?.() ?? [];
+          const handle = tracked.window.getNativeWindowHandle();
+          const groupHandles = addon.getTabbedWindowHandles(handle);
 
-        if (siblings.length === 0) {
-          // No siblings — standalone window, no tab group
-          seen.add(id);
-          continue;
+          // Other window types (e.g. project windows) can be natively tabbed
+          // with a main window for unrelated reasons — project-handlers.ts
+          // calls addTabbedWindow() to attach an opened project window to its
+          // opener. That pairing is out of scope for this feature (restoring
+          // user-arranged main-window tab groups) and must not be captured as
+          // a restorable group, or restore would force the project window to
+          // share the main window's frame and lose its own saved bounds.
+          const mainGroupHandles = groupHandles.filter((gh) => {
+            const gid = handleToId.get(gh.toString('hex'));
+            return gid !== undefined && this.windows.get(gid)?.type === 'main';
+          });
+
+          if (mainGroupHandles.length < 2) {
+            // Untabbed, or tabbed only with non-main windows — no tab group.
+            seen.add(id);
+            continue;
+          }
+
+          const selectedNativeIndex = addon.getSelectedTabIndex(handle);
+          const selectedHandle: Buffer | undefined = groupHandles[selectedNativeIndex];
+          const groupId = randomUUID();
+
+          mainGroupHandles.forEach((groupHandle, idx) => {
+            const wid = handleToId.get(groupHandle.toString('hex'));
+            if (!wid) return; // Not a window we're tracking (or destroyed).
+            tabGroupIds.set(wid, groupId);
+            tabIndexes.set(wid, idx);
+            selectedTabIds.set(
+              wid,
+              selectedHandle !== undefined && groupHandle.equals(selectedHandle)
+            );
+            seen.add(wid);
+          });
         }
-
-        // All windows in this group: this window + its siblings
-        const groupWins = [tracked.window, ...siblings];
-        const groupIds = groupWins
-          .map((w) => windowToId.get(w))
-          .filter((wid): wid is string => !!wid);
-
-        // Check if any window in the group already has a tabGroupId assigned
-        let groupId = groupIds.map((wid) => tabGroupIds.get(wid)).find(Boolean);
-        if (!groupId) {
-          groupId = randomUUID();
-        }
-
-        const resolvedGroupId = groupId;
-        groupIds.forEach((wid, idx) => {
-          tabGroupIds.set(wid, resolvedGroupId);
-          tabIndexes.set(wid, idx);
-          seen.add(wid);
-        });
       }
     }
 
@@ -465,6 +496,7 @@ export class WindowStateManager {
         panelLayout: tracked.panelLayout,
         tabGroupId: tabGroupIds.get(tracked.windowId),
         tabIndex: tabIndexes.get(tracked.windowId),
+        isSelectedTab: selectedTabIds.get(tracked.windowId),
       };
 
       states.push(state);

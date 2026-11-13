@@ -47,4 +47,14 @@ export interface MacTabsAddon {
    * of range. Primarily for inspection/testing.
    */
   getTabHint(handle: Buffer, index: number): string;
+
+  /**
+   * Native window handles of every window in the given window's macOS tab
+   * group, in `tabbedWindows` order — each a Buffer in the same encoding as
+   * `BrowserWindow.getNativeWindowHandle()`, directly usable as a `handle`
+   * argument to the other functions here. If the window is not in a tab
+   * group, returns an array containing only its own handle (matching the
+   * "untabbed window is its own single tab" convention used by `getTabHint`).
+   */
+  getTabbedWindowHandles(handle: Buffer): Buffer[];
 }
