@@ -29,6 +29,8 @@ export interface AppConfig {
   cloudSyncWarnings?: Record<string, number>;
   /** Known remote CLI/headless installs, managed via remote-install-registry.ts's pure helpers. */
   remoteInstalls?: RemoteInstallRecord[];
+  /** Per-registry-entry "Remind Me Later" snooze timestamps (entry id -> ms epoch). Used to suppress re-nagging for 24 hours. */
+  remoteInstallUpgradeSnoozes?: Record<string, number>;
   /** File size threshold (MB) above which a warning is shown when inserting attachments. Default: 50 */
   fileSizeWarnMB?: number;
   /** Hard file size limit (MB); attachments larger than this are rejected. Default: 500 */

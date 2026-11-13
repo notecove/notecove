@@ -85,6 +85,14 @@ export const appApi = {
     ipcRenderer.invoke('app:claimStartupWhatsNew') as Promise<boolean>,
 
   /**
+   * Claim the remote-install upgrade-nag prompt slot for this session. Returns
+   * true only for the first window opened after app launch; subsequent windows
+   * (e.g. new tabs) get false and must skip showing the prompt on mount.
+   */
+  claimStartupRemoteInstallNag: (): Promise<boolean> =>
+    ipcRenderer.invoke('app:claimStartupRemoteInstallNag') as Promise<boolean>,
+
+  /**
    * Listen for the main process requesting the Did You Know? dialog to be shown
    * (triggered by Help > Show Tip menu item). Returns a cleanup function.
    */

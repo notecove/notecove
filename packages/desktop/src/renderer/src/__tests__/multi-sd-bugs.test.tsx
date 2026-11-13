@@ -286,6 +286,11 @@ const mockElectronAPI = {
     onShowTip: jest.fn().mockReturnValue(() => {}),
     claimStartupTip: jest.fn().mockResolvedValue(true),
     claimStartupWhatsNew: jest.fn().mockResolvedValue(true),
+    claimStartupRemoteInstallNag: jest.fn().mockResolvedValue(true),
+  },
+  remoteInstallManagement: {
+    getStale: jest.fn().mockResolvedValue({ installs: [] }),
+    snooze: jest.fn().mockResolvedValue({ success: true }),
   },
   windowState: {
     getSavedState: jest.fn().mockResolvedValue(null),

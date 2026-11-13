@@ -9,7 +9,9 @@
  * A11Y_REPORT_FILE=/path.jsonl to dump every violation as JSON for triage instead of failing.
  */
 
-import { appendFileSync } from 'fs';
+import { appendFileSync, mkdtempSync, writeFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { test, expect, type Page, type ElectronApplication } from './fixtures';
 import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 import { scanPage, formatViolations, type AxeViolation } from './utils/axe-scan';
@@ -160,6 +162,61 @@ test.describe('Accessibility audit (axe, WCAG 2.2 AA)', () => {
         );
       } else {
         expect(failures, failures.join('\n\n')).toEqual([]);
+      }
+    });
+  }
+});
+
+// The remote-install upgrade-nag prompt (gh#84/gh#85, Phase 8) auto-opens at startup via
+// a session claim rather than a menu click, so it doesn't fit openSurface()'s clickMenu
+// flow. Each run gets its own launched instance, seeded via TEST_CONFIG_PATH with a
+// stale remote install so the prompt is already open when the window appears.
+test.describe('Accessibility audit: remote install upgrade-nag prompt (axe, WCAG 2.2 AA)', () => {
+  for (const theme of THEMES) {
+    test(`remote-install-upgrade-nag prompt in the ${theme} theme`, async ({
+      launchInstance,
+      storageDir,
+    }) => {
+      const configDir = mkdtempSync(join(tmpdir(), 'notecove-a11y-nag-config-'));
+      try {
+        const configPath = join(configDir, 'config.json');
+        writeFileSync(
+          configPath,
+          JSON.stringify({
+            remoteInstalls: [
+              {
+                id: 'a11y-stale-cli',
+                sshHost: 'a11y-stale-host.example.com',
+                kind: 'cli',
+                lastDeployedVersion: '0.0.1',
+                lastDeployedAt: 1,
+              },
+            ],
+          })
+        );
+
+        const { window } = await launchInstance({
+          storageDir,
+          name: `a11y-remote-install-nag-${theme}`,
+          env: { TEST_CONFIG_PATH: configPath },
+        });
+        await waitForAppReady(window);
+        await window.evaluate((t: Theme) => window.electronAPI.theme.set(t), theme);
+        await expect
+          .poll(() => window.evaluate(() => window.electronAPI.appState.get('themePreset')))
+          .toBe(theme);
+
+        const dialog = window.getByRole('dialog', { name: /remote install upgrade available/i });
+        await expect(dialog).toBeVisible({ timeout: 10000 });
+
+        const label = `remote-install-upgrade-nag [${theme}]`;
+        const violations = await scanPage(window, { include: '[role="dialog"]' });
+        record(label, violations);
+        if (!process.env.A11Y_REPORT_FILE) {
+          expect(violations, formatViolations(violations)).toEqual([]);
+        }
+      } finally {
+        rmSync(configDir, { recursive: true, force: true });
       }
     });
   }

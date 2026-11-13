@@ -207,4 +207,23 @@ describe('registerBasicIPCHandlers', () => {
       expect(handler({ sender: { id: 2 } })).toBe(false);
     });
   });
+
+  describe('app:claimStartupRemoteInstallNag', () => {
+    function getClaimHandler() {
+      const handlers = (ipcMain.handle as jest.Mock).mock.calls;
+      const entry = handlers.find(
+        (call: unknown[]) => call[0] === 'app:claimStartupRemoteInstallNag'
+      );
+      return entry![1] as (event: { sender: { id: number } }) => boolean;
+    }
+
+    it('grants the claim to the first window, lets it re-claim, and denies other windows', () => {
+      registerBasicIPCHandlers(mockDeps);
+      const handler = getClaimHandler();
+
+      expect(handler({ sender: { id: 11 } })).toBe(true);
+      expect(handler({ sender: { id: 11 } })).toBe(true);
+      expect(handler({ sender: { id: 12 } })).toBe(false);
+    });
+  });
 });

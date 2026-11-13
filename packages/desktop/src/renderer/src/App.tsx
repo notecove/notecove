@@ -72,6 +72,7 @@ import { CLIAuthDialog } from './components/CLIAuthDialog';
 import { ProjectWindow } from './components/ProjectWindow';
 import { UpdateNotification } from './components/UpdateNotification';
 import { WhatsNewDialog } from './components/WhatsNewDialog';
+import { UpgradeRemoteInstallsPrompt } from './components/UpgradeRemoteInstallsPrompt/UpgradeRemoteInstallsPrompt';
 import { getChangelogsSince, type ChangelogEntry } from './utils/version';
 import allChangelogs from '../../changelogs.json';
 import { DidYouKnowDialog } from './components/DidYouKnow/DidYouKnowDialog';
@@ -501,6 +502,58 @@ function App(): React.ReactElement | null {
       // Non-critical
     }
   }, []);
+
+  // Remote install upgrade-nag prompt — shown once per session (skipped when
+  // WhatsNew is showing, to avoid dialog stacking). The prompt itself fetches
+  // the stale/non-snoozed entries and closes itself if there are none.
+  const [upgradeRemoteInstallsPromptOpen, setUpgradeRemoteInstallsPromptOpen] = useState(false);
+
+  useEffect(() => {
+    if (
+      syncStatusMode ||
+      nearbySyncMode ||
+      attachmentsBrowserMode ||
+      noteInfoMode ||
+      storageInspectorMode ||
+      sdPickerMode ||
+      aboutMode ||
+      printPreviewMode ||
+      projectWindowMode
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const checkRemoteInstallNag = async (): Promise<void> => {
+      try {
+        const claimed = await window.electronAPI.app.claimStartupRemoteInstallNag();
+        if (cancelled) return;
+        if (!claimed) return;
+        if (whatsNewOpen) return;
+
+        setUpgradeRemoteInstallsPromptOpen(true);
+      } catch {
+        // Non-critical — silently skip if config is unavailable
+      }
+    };
+
+    void checkRemoteInstallNag();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    syncStatusMode,
+    nearbySyncMode,
+    attachmentsBrowserMode,
+    noteInfoMode,
+    storageInspectorMode,
+    sdPickerMode,
+    aboutMode,
+    printPreviewMode,
+    projectWindowMode,
+    whatsNewOpen,
+  ]);
 
   // Did You Know? dialog — shown once per startup (skipped when WhatsNew is showing)
   const [didjaKnowOpen, setDidjaKnowOpen] = useState(false);
@@ -1274,6 +1327,10 @@ function App(): React.ReactElement | null {
                                     onClose={() => {
                                       void handleWhatsNewClose();
                                     }}
+                                  />
+                                  <UpgradeRemoteInstallsPrompt
+                                    open={upgradeRemoteInstallsPromptOpen}
+                                    onClose={() => setUpgradeRemoteInstallsPromptOpen(false)}
                                   />
                                   {(() => {
                                     const currentTip = TIPS[didjaKnowTipIndex];

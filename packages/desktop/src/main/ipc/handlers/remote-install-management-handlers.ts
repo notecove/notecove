@@ -9,7 +9,7 @@
  * touches the remote host itself).
  */
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, app, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import {
   performRemoteCliInstall,
@@ -24,6 +24,8 @@ import {
   removeRemoteInstall,
   type RemoteInstallRecord,
 } from '../../remote-install-registry';
+import { getStaleRemoteInstalls } from '../../remote-install-staleness';
+import { recordRemoteInstallUpgradeSnoozed } from '../../remote-install-upgrade-snooze';
 
 export interface RemoteInstallListResult {
   installs: RemoteInstallRecord[];
@@ -38,6 +40,14 @@ export interface RemoteInstallRemoveRequest {
 }
 
 export interface RemoteInstallRemoveResult {
+  success: boolean;
+}
+
+export interface RemoteInstallSnoozeRequest {
+  id: string;
+}
+
+export interface RemoteInstallSnoozeResult {
   success: boolean;
 }
 
@@ -97,14 +107,40 @@ function handleRemove(ctx: HandlerContext) {
   };
 }
 
+function handleGetStale(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent): Promise<RemoteInstallListResult> => {
+    const records = await ctx.configManager.get('remoteInstalls');
+    const snoozes = await ctx.configManager.get('remoteInstallUpgradeSnoozes');
+    return { installs: getStaleRemoteInstalls(records, app.getVersion(), snoozes) };
+  };
+}
+
+function handleSnooze(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    request: RemoteInstallSnoozeRequest
+  ): Promise<RemoteInstallSnoozeResult> => {
+    const current = await ctx.configManager.get('remoteInstallUpgradeSnoozes');
+    await ctx.configManager.set(
+      'remoteInstallUpgradeSnoozes',
+      recordRemoteInstallUpgradeSnoozed(request.id, current)
+    );
+    return { success: true };
+  };
+}
+
 export function registerRemoteInstallManagementHandlers(ctx: HandlerContext): void {
   ipcMain.handle('remoteInstalls:list', handleList(ctx));
   ipcMain.handle('remoteInstalls:upgrade', handleUpgrade(ctx));
   ipcMain.handle('remoteInstalls:remove', handleRemove(ctx));
+  ipcMain.handle('remoteInstalls:getStale', handleGetStale(ctx));
+  ipcMain.handle('remoteInstalls:snooze', handleSnooze(ctx));
 }
 
 export function unregisterRemoteInstallManagementHandlers(): void {
   ipcMain.removeHandler('remoteInstalls:list');
   ipcMain.removeHandler('remoteInstalls:upgrade');
   ipcMain.removeHandler('remoteInstalls:remove');
+  ipcMain.removeHandler('remoteInstalls:getStale');
+  ipcMain.removeHandler('remoteInstalls:snooze');
 }

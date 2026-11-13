@@ -155,6 +155,7 @@
     "@types/mime-types": "^3.0.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/semver": "^7.7.1",
     "@vitejs/plugin-react": "^5.2.0",
     "axe-core": "^4.14.0",
     "electron": "44.4.3",

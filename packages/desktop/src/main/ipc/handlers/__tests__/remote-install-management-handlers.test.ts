@@ -9,10 +9,14 @@
  */
 import type { HandlerContext } from '../types';
 
+const mockGetVersion = jest.fn();
 jest.mock('electron', () => ({
   ipcMain: {
     handle: jest.fn(),
     removeHandler: jest.fn(),
+  },
+  app: {
+    getVersion: () => mockGetVersion(),
   },
 }));
 
@@ -59,11 +63,16 @@ describe('Remote Install Management Handlers', () => {
     return call[1];
   }
 
-  it('registers the list, upgrade, and remove channels', () => {
+  it('registers the list, upgrade, remove, getStale, and snooze channels', () => {
     registerRemoteInstallManagementHandlers(mockContext);
     expect(mockIpcMain.handle).toHaveBeenCalledWith('remoteInstalls:list', expect.any(Function));
     expect(mockIpcMain.handle).toHaveBeenCalledWith('remoteInstalls:upgrade', expect.any(Function));
     expect(mockIpcMain.handle).toHaveBeenCalledWith('remoteInstalls:remove', expect.any(Function));
+    expect(mockIpcMain.handle).toHaveBeenCalledWith(
+      'remoteInstalls:getStale',
+      expect.any(Function)
+    );
+    expect(mockIpcMain.handle).toHaveBeenCalledWith('remoteInstalls:snooze', expect.any(Function));
   });
 
   describe('remoteInstalls:list', () => {
@@ -218,6 +227,77 @@ describe('Remote Install Management Handlers', () => {
       ]);
       expect(mockPerformRemoteCliInstall).not.toHaveBeenCalled();
       expect(mockPerformRemoteHeadlessInstall).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('remoteInstalls:getStale', () => {
+    it('returns entries older than the current app version, excluding snoozed ones', async () => {
+      mockGetVersion.mockReturnValue('1.1.0');
+      mockConfigManager.get.mockImplementation((key: string) => {
+        if (key === 'remoteInstalls') {
+          return Promise.resolve([
+            {
+              id: 'a',
+              sshHost: 'host-a',
+              kind: 'cli',
+              lastDeployedVersion: '1.0.0',
+              lastDeployedAt: 1,
+            },
+            {
+              id: 'b',
+              sshHost: 'host-b',
+              kind: 'cli',
+              lastDeployedVersion: '1.1.0',
+              lastDeployedAt: 1,
+            },
+          ]);
+        }
+        if (key === 'remoteInstallUpgradeSnoozes') {
+          return Promise.resolve({ a: Date.now() });
+        }
+        return Promise.resolve(undefined);
+      });
+
+      const handler = getHandler('remoteInstalls:getStale');
+      const result = await handler(null);
+
+      expect(result).toEqual({ installs: [] });
+    });
+
+    it('includes a stale, non-snoozed entry', async () => {
+      mockGetVersion.mockReturnValue('1.1.0');
+      const record = {
+        id: 'a',
+        sshHost: 'host-a',
+        kind: 'cli',
+        lastDeployedVersion: '1.0.0',
+        lastDeployedAt: 1,
+      };
+      mockConfigManager.get.mockImplementation((key: string) => {
+        if (key === 'remoteInstalls') return Promise.resolve([record]);
+        if (key === 'remoteInstallUpgradeSnoozes') return Promise.resolve(undefined);
+        return Promise.resolve(undefined);
+      });
+
+      const handler = getHandler('remoteInstalls:getStale');
+      const result = await handler(null);
+
+      expect(result).toEqual({ installs: [record] });
+    });
+  });
+
+  describe('remoteInstalls:snooze', () => {
+    it('records a snooze timestamp for the given entry id and preserves existing snoozes', async () => {
+      mockConfigManager.get.mockResolvedValue({ existing: 123 });
+
+      const handler = getHandler('remoteInstalls:snooze');
+      const result = await handler(null, { id: 'entry-1' });
+
+      expect(result).toEqual({ success: true });
+      expect(mockConfigManager.set).toHaveBeenCalledWith(
+        'remoteInstallUpgradeSnoozes',
+        expect.objectContaining({ existing: 123, 'entry-1': expect.any(Number) })
+      );
     });
   });
 });

@@ -63,4 +63,18 @@ export const remoteInstallManagementApi = {
    */
   remove: (id: string): Promise<RemoteInstallActionResult> =>
     ipcRenderer.invoke('remoteInstalls:remove', { id }) as Promise<RemoteInstallActionResult>,
+
+  /**
+   * List the known remote installs that are running an older version than this app and
+   * are not currently snoozed via "Remind Me Later". Drives the upgrade-nag prompt.
+   */
+  getStale: (): Promise<RemoteInstallListResult> =>
+    ipcRenderer.invoke('remoteInstalls:getStale') as Promise<RemoteInstallListResult>,
+
+  /**
+   * Record a "Remind Me Later" snooze for the given entry, suppressing the upgrade-nag
+   * prompt for it for 24 hours.
+   */
+  snooze: (id: string): Promise<RemoteInstallActionResult> =>
+    ipcRenderer.invoke('remoteInstalls:snooze', { id }) as Promise<RemoteInstallActionResult>,
 };

@@ -840,6 +840,8 @@ declare global {
         list: () => Promise<{ installs: RemoteInstallRecord[] }>;
         upgrade: (id: string) => Promise<{ success: boolean; error?: string }>;
         remove: (id: string) => Promise<{ success: boolean; error?: string }>;
+        getStale: () => Promise<{ installs: RemoteInstallRecord[] }>;
+        snooze: (id: string) => Promise<{ success: boolean; error?: string }>;
       };
 
       smartFolder: {
@@ -1025,6 +1027,8 @@ declare global {
         claimStartupTip: () => Promise<boolean>;
         /** Claim the What's New slot — only the first window per session gets true. */
         claimStartupWhatsNew: () => Promise<boolean>;
+        /** Claim the remote-install upgrade-nag slot — only the first window per session gets true. */
+        claimStartupRemoteInstallNag: () => Promise<boolean>;
         /** Listen for Help > Show Tip menu item. Returns cleanup function. */
         onShowTip: (callback: () => void) => () => void;
       };

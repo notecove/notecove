@@ -23,6 +23,11 @@ let startupTipWindowId: number | null = null;
 // first window per session gets the claim; new tabs are denied.
 let startupWhatsNewWindowId: number | null = null;
 
+// Session-level: same idea for the remote-install upgrade-nag prompt. Only the
+// first window per session gets the claim, so opening a new tab never re-shows
+// the prompt for installs that are already known to be stale.
+let startupRemoteInstallNagWindowId: number | null = null;
+
 export type BuildInfo = { isNightly: false } | { isNightly: true; commit: string; date: string };
 
 interface IPCSetupDependencies {
@@ -127,6 +132,17 @@ export function registerBasicIPCHandlers(deps: IPCSetupDependencies): void {
       return true;
     }
     return startupWhatsNewWindowId === senderId;
+  });
+
+  // Claim the remote-install upgrade-nag prompt slot — only the first window
+  // per session gets it, mirroring app:claimStartupWhatsNew above.
+  ipcMain.handle('app:claimStartupRemoteInstallNag', (event) => {
+    const senderId = event.sender.id;
+    if (startupRemoteInstallNagWindowId === null) {
+      startupRemoteInstallNagWindowId = senderId;
+      return true;
+    }
+    return startupRemoteInstallNagWindowId === senderId;
   });
 
   // Register clipboard IPC handlers (for copy functionality and testing)
