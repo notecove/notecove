@@ -97,6 +97,7 @@ describe('installHeadlessOnRemote', () => {
       version: '9.9.9',
       remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
       remoteDataDir: '~/.notecove/headless/data',
+      profile: 'default',
     });
 
     const sshCmds = mockSshExec.mock.calls.map((c) => c[2] as string);

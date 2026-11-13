@@ -99,6 +99,7 @@ describe('installHeadlessCommand action', () => {
       version: '1.3.0',
       remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
       remoteDataDir: '~/.notecove/headless/data',
+      profile: 'default',
     });
 
     await installHeadlessCommand.parseAsync(['--ssh', 'user@host'], { from: 'user' });
@@ -120,6 +121,7 @@ describe('installHeadlessCommand action', () => {
       version: '1.3.0',
       remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
       remoteDataDir: '~/.notecove/headless/data',
+      profile: 'default',
     });
 
     await installHeadlessCommand.parseAsync(['--ssh', 'user@host'], { from: 'user' });
@@ -137,6 +139,7 @@ describe('installHeadlessCommand action', () => {
       version: '1.3.0',
       remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
       remoteDataDir: '~/.notecove/headless/data',
+      profile: 'work',
     });
 
     await installHeadlessCommand.parseAsync(['--ssh', 'user@host', '--profile', 'work'], {
@@ -155,6 +158,7 @@ describe('installHeadlessCommand action', () => {
       version: '1.3.0',
       remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
       remoteDataDir: '~/.notecove/headless/data',
+      profile: 'resolved-profile',
     });
 
     await installHeadlessCommand.parseAsync(['--ssh', 'user@host', '--profile-id', 'abc123'], {
@@ -182,6 +186,7 @@ describe('installHeadlessCommand action', () => {
       version: '1.3.0',
       remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
       remoteDataDir: '~/.notecove/headless/data',
+      profile: 'default',
     });
 
     await installHeadlessCommand.parseAsync(
@@ -211,6 +216,7 @@ describe('installHeadlessCommand action', () => {
       version: '1.4.0',
       remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
       remoteDataDir: '~/.notecove/headless/data',
+      profile: 'default',
     });
 
     try {
