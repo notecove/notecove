@@ -422,4 +422,80 @@ describe('installHeadlessOnRemote', () => {
     ).rejects.toThrow(/--binary/);
     expect(mockScpCopy).not.toHaveBeenCalled();
   });
+
+  it('forwards progress milestones to onProgress when provided, without logging to console', async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+    const onProgress = jest.fn();
+    const logSpy = jest.spyOn(console, 'log').mockImplementation();
+
+    try {
+      await installHeadlessOnRemote({
+        sshHost: 'user@host',
+        extraSSHOpts: [],
+        repoRoot,
+        onProgress,
+      });
+
+      expect(onProgress.mock.calls.flat()).toEqual([
+        'Detecting remote platform for user@host…',
+        'Detected linux/x64',
+        'Resolving headless release 9.9.9…',
+        'Deploying release to user@host…',
+        'Installing systemd service…',
+        'notecove-headless 9.9.9 running on user@host',
+      ]);
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it('also forwards the best-effort symlink-failure warning to onProgress, alongside the existing console.warn', async () => {
+    mockDetect.mockResolvedValue({ platform: 'darwin', arch: 'arm64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'darwin', 'arm64');
+    mockSshExec.mockImplementation((_host: string, _opts: string[], cmd: string) => {
+      if (cmd === 'echo $HOME') return Promise.resolve('/home/testuser');
+      if (cmd.includes('~/.local/bin/notecove')) return Promise.reject(new Error('no such dir'));
+      return Promise.resolve('');
+    });
+    const onProgress = jest.fn();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+
+    try {
+      await installHeadlessOnRemote({
+        sshHost: 'user@host',
+        extraSSHOpts: [],
+        repoRoot,
+        onProgress,
+      });
+
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const warnedMessage = warnSpy.mock.calls[0]?.[0] as string;
+      expect(onProgress).toHaveBeenCalledWith(warnedMessage);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("produces no console output at all when onProgress is omitted (today's behavior preserved exactly)", async () => {
+    mockDetect.mockResolvedValue({ platform: 'linux', arch: 'x64' });
+    const repoRoot = buildFixtureRepoRoot('9.9.9', 'linux', 'x64');
+    const logSpy = jest.spyOn(console, 'log').mockImplementation();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+
+    try {
+      await installHeadlessOnRemote({
+        sshHost: 'user@host',
+        extraSSHOpts: [],
+        repoRoot,
+      });
+
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });

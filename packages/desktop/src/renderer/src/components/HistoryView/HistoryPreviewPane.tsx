@@ -314,7 +314,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
     };
 
     void loadPreview();
-  }, [session.id, noteId, selectedUpdateIndex, session.updates]);
+  }, [session.id, noteId, selectedUpdateIndex, session.updates, isTask]);
 
   // Resolve parentTaskId → title (cached across scrubber moves)
   useEffect(() => {

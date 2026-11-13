@@ -70,6 +70,15 @@ export const cliIntegrationApi = {
     ipcRenderer.invoke('cli:uninstall', shells) as Promise<CliActionResult>,
 
   /**
+   * Reinstall the CLI (macOS/Linux only).
+   * Re-applies the wrapper script even when already installed — installWrapper() is
+   * idempotent/self-healing, so this is the same operation as install() but callable
+   * regardless of current install state.
+   */
+  reinstall: (): Promise<CliActionResult> =>
+    ipcRenderer.invoke('cli:reinstall') as Promise<CliActionResult>,
+
+  /**
    * Get available shells (Windows only).
    */
   getShells: (): Promise<ShellInfo[]> =>

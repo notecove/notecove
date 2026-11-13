@@ -853,6 +853,18 @@ export function createMenu(deps: MenuDependencies): void {
             },
             { type: 'separator' as const },
             {
+              label: 'Reinstall CLI...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:cliReinstall');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:cliReinstall');
+                }
+              },
+            },
+            { type: 'separator' as const },
+            {
               label: 'CLI Status...',
               click: () => {
                 const focusedWindow = BrowserWindow.getFocusedWindow();
@@ -860,6 +872,46 @@ export function createMenu(deps: MenuDependencies): void {
                   focusedWindow.webContents.send('menu:cliStatus');
                 } else if (mainWindow) {
                   mainWindow.webContents.send('menu:cliStatus');
+                }
+              },
+            },
+          ],
+        },
+        { type: 'separator' as const },
+        {
+          label: 'Headless',
+          submenu: [
+            {
+              label: 'Install CLI on Remote Host...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:installCliOnRemoteHost');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:installCliOnRemoteHost');
+                }
+              },
+            },
+            {
+              label: 'Install Headless on Remote Host...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:installHeadlessOnRemoteHost');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:installHeadlessOnRemoteHost');
+                }
+              },
+            },
+            { type: 'separator' as const },
+            {
+              label: 'Manage Remote Installs...',
+              click: () => {
+                const focusedWindow = BrowserWindow.getFocusedWindow();
+                if (focusedWindow) {
+                  focusedWindow.webContents.send('menu:manageRemoteInstalls');
+                } else if (mainWindow) {
+                  mainWindow.webContents.send('menu:manageRemoteInstalls');
                 }
               },
             },

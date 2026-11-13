@@ -72,11 +72,12 @@ jest.mock('../../EditorPanel/TipTapEditor', () => ({
     props: Record<string, unknown> & { onEditorReady?: (editor: Editor | null) => void }
   ) => {
     lastTipTapEditorProps = props;
+    const { onEditorReady } = props;
     React.useEffect(() => {
-      if (props.onEditorReady) {
-        props.onEditorReady(mockEditor);
+      if (onEditorReady) {
+        onEditorReady(mockEditor);
       }
-    }, [props.onEditorReady]);
+    }, [onEditorReady]);
     return <div data-testid="tiptap-editor" />;
   },
 }));

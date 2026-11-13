@@ -49,9 +49,10 @@ only the transport implementation differs (`ssh-frame` vs. `local-fs`).
 **Standalone requirement:** `notecove link` and `notecove sync-agent` require **no notecove app
 process, headed or headless**, running on either side. `notecove sync-agent` reads and writes the
 remote SD's file tree directly (see "notecove sync-agent" below) — it is not a thin proxy to a
-running daemon's HTTP API. A user or agent may optionally wire a headless daemon (tracked
-separately as GH issue #33) to also run on a remote machine for interactive CLI access, but that is
-an independent concern, not a dependency of replication.
+running daemon's HTTP API. A user or agent may optionally install a headless daemon (via
+`notecove install-headless --ssh host`, shipped — formerly tracked as GH issue #33) to also run on
+a remote machine for interactive CLI access, but that is an independent concern, not a dependency
+of replication.
 
 **Scope:**
 
@@ -295,9 +296,10 @@ restart) requires the secret to be resupplied _only when no native keystore hold
 persisted unlock across process restarts for the stdin/env path. When a native keystore is
 available and holds the SD's secret (pre-existing, or stored via the opt-in offer above), restart
 resolves it automatically from the keystore with no user interaction, closing most of this gap
-without a new persistence mechanism. A future persistent headless daemon (GH #33, deferred) would
-still be the natural place for a fuller `KeySource` implementation (e.g. covering remotes with
-neither a keystore nor an interactive TTY available at restart time).
+without a new persistence mechanism. The persistent headless daemon (`notecove install-headless`,
+shipped — formerly GH #33) would still be the natural place for a fuller `KeySource`
+implementation (e.g. covering remotes with neither a keystore nor an interactive TTY available at
+restart time).
 
 ---
 
@@ -375,10 +377,11 @@ gets there. `notecove install-cli --ssh host` is a standalone command that close
 **Scope — provisioning only, not a service installer.** `install-cli` gets the `notecove` CLI onto
 the remote as a single self-contained SEA (Single Executable Application) binary — no Node runtime
 needed on the remote at all, since the binary embeds its own. It does **not** install or start any
-persistent service (systemd unit, launchd plist, headless Electron daemon) — that remains GH issue
-#33's scope, deferred, if/when built. This is a deliberate split from the old `notecove serve
---install-headless` flow (Phase H2, deferred), which conflated "get the CLI onto the remote" with
-"stand up and start a headless daemon" in one step. `install-cli` is mode-agnostic: both `notecove
+persistent service (systemd unit, launchd plist, headless Electron daemon) — that was GH issue
+#33's scope, now shipped as `notecove install-headless` (see plans/install-headless/PLAN.md). This
+was a deliberate split from the old `notecove serve --install-headless` flow (Phase H2), which
+conflated "get the CLI onto the remote" with "stand up and start a headless daemon" in one step.
+`install-cli` is mode-agnostic: both `notecove
 link --ssh` and `notecove serve --ssh --install-cli` depend on it as a shared prerequisite step, run
 once per remote; `notecove install-headless`'s convenience symlink step depends on it too.
 
@@ -574,14 +577,15 @@ The following were part of the pre-2026-10-23 design and remain useful ideas, bu
 out of scope for this ticket. They are listed here only so a future implementer has a pointer to
 where the prior thinking lives (`git log -p` on this file for the full pre-rewrite sections).
 
-- **Headless Electron daemon** (`NOTECOVE_HEADLESS=1`, systemd/launchd install) — tracked
-  separately as **GH issue #33**. `notecove sync-agent`/`notecove link` have no dependency on it.
+- **Headless Electron daemon** (`NOTECOVE_HEADLESS=1`, systemd/launchd install) — formerly tracked
+  separately as **GH issue #33**, now shipped as `notecove install-headless`. `notecove
+sync-agent`/`notecove link` have no dependency on it.
   Note (2026-10-23): the _provisioning_ half of the old `--install-headless` flow (getting the CLI
   - Node runtime onto the remote) has been extracted into this ticket's own `notecove install-cli`
     (see "Component: `notecove install-cli`" above) since Phase C's `--ssh` mode needs it regardless
-    of headless-daemon status. GH #33's remaining scope, if/when built, is narrower than before: only
-    the service-installer half (systemd/launchd unit, headless Electron startup) — it would call
-    `install-cli` as its own first step rather than reimplementing provisioning.
+    of headless-daemon status. The service-installer half (systemd/launchd unit, headless Electron
+    startup) now ships as `notecove install-headless` (see plans/install-headless/PLAN.md), which
+    calls `install-cli` as its own first step rather than reimplementing provisioning.
 - **Event streaming via SSE subscription** (`notecove link` subscribing to a local desktop app's
   `/events` stream to trigger push) — superseded by "Component: File-Watch-Triggered Proactive
   Push" above, which achieves the same low-latency propagation without depending on a desktop app

@@ -34,6 +34,9 @@ import { TaskDetailPanel } from './components/TaskDetailPanel';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
 import { CliDialog } from './components/Settings/CliDialog';
+import { RemoteCliInstallDialog } from './components/RemoteCliInstallDialog/RemoteCliInstallDialog';
+import { RemoteHeadlessInstallDialog } from './components/RemoteHeadlessInstallDialog/RemoteHeadlessInstallDialog';
+import { ManageRemoteInstallsDialog } from './components/ManageRemoteInstallsDialog/ManageRemoteInstallsDialog';
 import { FeatureFlagsProvider } from './contexts/FeatureFlagsContext';
 import {
   LinkDisplayPreferenceProvider,
@@ -223,6 +226,12 @@ function App(): React.ReactElement | null {
     setCliDialogOpen,
     cliDialogMode,
     setCliDialogMode,
+    remoteCliInstallDialogOpen,
+    setRemoteCliInstallDialogOpen,
+    remoteHeadlessInstallDialogOpen,
+    setRemoteHeadlessInstallDialogOpen,
+    manageRemoteInstallsDialogOpen,
+    setManageRemoteInstallsDialogOpen,
     cliAuthRequest,
     handleCLIAuthApprove,
     handleCLIAuthDeny,
@@ -317,6 +326,9 @@ function App(): React.ReactElement | null {
     setFeatureFlagsOpen,
     setCliDialogOpen,
     setCliDialogMode,
+    setRemoteCliInstallDialogOpen,
+    setRemoteHeadlessInstallDialogOpen,
+    setManageRemoteInstallsDialogOpen,
     setHistoryPanelOpen,
     searchPanelOpen,
     setSearchPanelOpen,
@@ -986,6 +998,30 @@ function App(): React.ReactElement | null {
                               }}
                             />
                           )}
+                          {remoteCliInstallDialogOpen && (
+                            <RemoteCliInstallDialog
+                              open={remoteCliInstallDialogOpen}
+                              onClose={() => {
+                                setRemoteCliInstallDialogOpen(false);
+                              }}
+                            />
+                          )}
+                          {remoteHeadlessInstallDialogOpen && (
+                            <RemoteHeadlessInstallDialog
+                              open={remoteHeadlessInstallDialogOpen}
+                              onClose={() => {
+                                setRemoteHeadlessInstallDialogOpen(false);
+                              }}
+                            />
+                          )}
+                          {manageRemoteInstallsDialogOpen && (
+                            <ManageRemoteInstallsDialog
+                              open={manageRemoteInstallsDialogOpen}
+                              onClose={() => {
+                                setManageRemoteInstallsDialogOpen(false);
+                              }}
+                            />
+                          )}
                         </DndProvider>
                       </CheckboxSettingsProvider>
                     </SemanticSearchSettingsProvider>
@@ -1291,6 +1327,30 @@ function App(): React.ReactElement | null {
                                     mode={cliDialogMode}
                                     onClose={() => {
                                       setCliDialogOpen(false);
+                                    }}
+                                  />
+                                )}
+                                {remoteCliInstallDialogOpen && (
+                                  <RemoteCliInstallDialog
+                                    open={remoteCliInstallDialogOpen}
+                                    onClose={() => {
+                                      setRemoteCliInstallDialogOpen(false);
+                                    }}
+                                  />
+                                )}
+                                {remoteHeadlessInstallDialogOpen && (
+                                  <RemoteHeadlessInstallDialog
+                                    open={remoteHeadlessInstallDialogOpen}
+                                    onClose={() => {
+                                      setRemoteHeadlessInstallDialogOpen(false);
+                                    }}
+                                  />
+                                )}
+                                {manageRemoteInstallsDialogOpen && (
+                                  <ManageRemoteInstallsDialog
+                                    open={manageRemoteInstallsDialogOpen}
+                                    onClose={() => {
+                                      setManageRemoteInstallsDialogOpen(false);
                                     }}
                                   />
                                 )}

@@ -436,6 +436,9 @@ importers:
       '@mui/x-tree-view':
         specifier: ^9.14.0
         version: 9.14.0(cffd8ff5d76ade8a29b2625f850988f7)
+      '@notecove/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@notecove/mac-tabs':
         specifier: workspace:*
         version: link:../mac-tabs

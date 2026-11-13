@@ -243,7 +243,7 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         component: <KeyboardShortcutsSettings />,
       },
     ],
-    [themePreset, attachSuggestion]
+    [themePreset, attachSuggestion, onOpenReferenceLibrary]
   );
 
   // Filter tabs based on platform, feature flags, and profile mode

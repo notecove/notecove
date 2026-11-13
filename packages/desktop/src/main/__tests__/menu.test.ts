@@ -228,6 +228,164 @@ describe('menu click handlers — destroyed mainWindow', () => {
       expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
     });
   });
+
+  describe('Tools > CLI > Reinstall CLI...', () => {
+    it('exists in the CLI submenu', () => {
+      createMenu(makeBaseDeps());
+      const item = findMenuItem(capturedTemplate, 'Reinstall CLI...');
+      expect(item).toBeDefined();
+    });
+
+    it('sends menu:cliReinstall to the focused window when one exists', () => {
+      const focusedWindow = makeAliveWindow();
+      mockFocusedWindow = focusedWindow;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Reinstall CLI...');
+      (item!.click as () => void)();
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith('menu:cliReinstall');
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('sends to mainWindow when no focused window and mainWindow is alive', () => {
+      mockFocusedWindow = null;
+      const aliveMain = makeAliveWindow();
+      createMenu(makeBaseDeps({ mainWindow: aliveMain as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Reinstall CLI...');
+      (item!.click as () => void)();
+      expect(aliveMain.webContents.send).toHaveBeenCalledWith('menu:cliReinstall');
+    });
+
+    it('does not throw when mainWindow is destroyed and no focused window', () => {
+      mockFocusedWindow = null;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Reinstall CLI...');
+      expect(() => (item!.click as () => void)()).not.toThrow();
+    });
+  });
+
+  describe('Tools > Headless > Install CLI on Remote Host...', () => {
+    it('exists in a Headless submenu, distinct from the CLI submenu', () => {
+      createMenu(makeBaseDeps());
+      const item = findMenuItem(capturedTemplate, 'Install CLI on Remote Host...');
+      expect(item).toBeDefined();
+    });
+
+    it('sends menu:installCliOnRemoteHost to the focused window when one exists', () => {
+      const focusedWindow = makeAliveWindow();
+      mockFocusedWindow = focusedWindow;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Install CLI on Remote Host...');
+      (item!.click as () => void)();
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith('menu:installCliOnRemoteHost');
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('sends to mainWindow when no focused window and mainWindow is alive', () => {
+      mockFocusedWindow = null;
+      const aliveMain = makeAliveWindow();
+      createMenu(makeBaseDeps({ mainWindow: aliveMain as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Install CLI on Remote Host...');
+      (item!.click as () => void)();
+      expect(aliveMain.webContents.send).toHaveBeenCalledWith('menu:installCliOnRemoteHost');
+    });
+
+    it('does not throw when mainWindow is destroyed and no focused window', () => {
+      mockFocusedWindow = null;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Install CLI on Remote Host...');
+      expect(() => (item!.click as () => void)()).not.toThrow();
+    });
+  });
+
+  describe('Tools > Headless > Install Headless on Remote Host...', () => {
+    it('exists in the Headless submenu, distinct from Install CLI on Remote Host...', () => {
+      createMenu(makeBaseDeps());
+      const item = findMenuItem(capturedTemplate, 'Install Headless on Remote Host...');
+      expect(item).toBeDefined();
+    });
+
+    it('sends menu:installHeadlessOnRemoteHost to the focused window when one exists', () => {
+      const focusedWindow = makeAliveWindow();
+      mockFocusedWindow = focusedWindow;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Install Headless on Remote Host...');
+      (item!.click as () => void)();
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith(
+        'menu:installHeadlessOnRemoteHost'
+      );
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('sends to mainWindow when no focused window and mainWindow is alive', () => {
+      mockFocusedWindow = null;
+      const aliveMain = makeAliveWindow();
+      createMenu(makeBaseDeps({ mainWindow: aliveMain as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Install Headless on Remote Host...');
+      (item!.click as () => void)();
+      expect(aliveMain.webContents.send).toHaveBeenCalledWith('menu:installHeadlessOnRemoteHost');
+    });
+
+    it('does not throw when mainWindow is destroyed and no focused window', () => {
+      mockFocusedWindow = null;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Install Headless on Remote Host...');
+      expect(() => (item!.click as () => void)()).not.toThrow();
+    });
+  });
+
+  describe('Tools > Headless > Manage Remote Installs...', () => {
+    it('exists in the Headless submenu, distinct from the install items', () => {
+      createMenu(makeBaseDeps());
+      const item = findMenuItem(capturedTemplate, 'Manage Remote Installs...');
+      expect(item).toBeDefined();
+    });
+
+    it('sends menu:manageRemoteInstalls to the focused window when one exists', () => {
+      const focusedWindow = makeAliveWindow();
+      mockFocusedWindow = focusedWindow;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Manage Remote Installs...');
+      (item!.click as () => void)();
+      expect(focusedWindow.webContents.send).toHaveBeenCalledWith('menu:manageRemoteInstalls');
+      expect(destroyedWindow.webContents.send).not.toHaveBeenCalled();
+    });
+
+    it('sends to mainWindow when no focused window and mainWindow is alive', () => {
+      mockFocusedWindow = null;
+      const aliveMain = makeAliveWindow();
+      createMenu(makeBaseDeps({ mainWindow: aliveMain as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Manage Remote Installs...');
+      (item!.click as () => void)();
+      expect(aliveMain.webContents.send).toHaveBeenCalledWith('menu:manageRemoteInstalls');
+    });
+
+    it('does not throw when mainWindow is destroyed and no focused window', () => {
+      mockFocusedWindow = null;
+      const destroyedWindow = makeDestroyedWindow();
+      createMenu(makeBaseDeps({ mainWindow: destroyedWindow as never }));
+
+      const item = findMenuItem(capturedTemplate, 'Manage Remote Installs...');
+      expect(() => (item!.click as () => void)()).not.toThrow();
+    });
+  });
 });
 
 describe('View menu — reload shortcut roles', () => {

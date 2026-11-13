@@ -134,6 +134,10 @@ const mockElectronAPI = {
     onCliInstall: jest.fn().mockReturnValue(noop),
     onCliUninstall: jest.fn().mockReturnValue(noop),
     onCliStatus: jest.fn().mockReturnValue(noop),
+    onCliReinstall: jest.fn().mockReturnValue(noop),
+    onInstallCliOnRemoteHost: jest.fn().mockReturnValue(noop),
+    onInstallHeadlessOnRemoteHost: jest.fn().mockReturnValue(noop),
+    onManageRemoteInstalls: jest.fn().mockReturnValue(noop),
   },
   sync: {
     onProgress: jest.fn().mockReturnValue(noop),

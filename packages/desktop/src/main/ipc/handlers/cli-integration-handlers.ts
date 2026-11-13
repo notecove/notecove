@@ -160,6 +160,7 @@ export function registerCliIntegrationHandlers(_ctx: HandlerContext): void {
 export function unregisterCliIntegrationHandlers(): void {
   ipcMain.removeHandler('cli:getStatus');
   ipcMain.removeHandler('cli:install');
+  ipcMain.removeHandler('cli:reinstall');
   ipcMain.removeHandler('cli:uninstall');
   // Windows-only
   ipcMain.removeHandler('cli:getShells');
@@ -173,6 +174,7 @@ export function unregisterCliIntegrationHandlers(): void {
 function registerUnixHandlers(): void {
   ipcMain.handle('cli:getStatus', handleGetStatusUnix());
   ipcMain.handle('cli:install', handleInstallUnix());
+  ipcMain.handle('cli:reinstall', handleInstallUnix());
   ipcMain.handle('cli:uninstall', handleUninstallUnix());
 }
 

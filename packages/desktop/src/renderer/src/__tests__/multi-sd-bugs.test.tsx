@@ -172,6 +172,10 @@ const mockElectronAPI = {
     onCliInstall: jest.fn(() => () => {}),
     onCliUninstall: jest.fn(() => () => {}),
     onCliStatus: jest.fn(() => () => {}),
+    onCliReinstall: jest.fn(() => () => {}),
+    onInstallCliOnRemoteHost: jest.fn(() => () => {}),
+    onInstallHeadlessOnRemoteHost: jest.fn(() => () => {}),
+    onManageRemoteInstalls: jest.fn(() => () => {}),
     onRepairFolderTree: jest.fn(() => () => {}),
     onKeyboardShortcuts: jest.fn(() => () => {}),
     onAdvancedSearch: jest.fn(() => () => {}),
@@ -224,6 +228,7 @@ const mockElectronAPI = {
     getShells: jest.fn().mockResolvedValue([]),
     install: jest.fn().mockResolvedValue({ success: true }),
     uninstall: jest.fn().mockResolvedValue({ success: true }),
+    reinstall: jest.fn().mockResolvedValue({ success: true }),
     getConfig: jest.fn().mockResolvedValue({ config: '', cliPath: '' }),
   },
   comment: {

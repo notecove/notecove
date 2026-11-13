@@ -50,7 +50,7 @@ interface CliStatus {
   shells?: ShellInfo[];
 }
 
-type DialogMode = 'install' | 'uninstall' | 'status';
+type DialogMode = 'install' | 'uninstall' | 'status' | 'reinstall';
 
 interface CliDialogProps {
   open: boolean;
@@ -169,6 +169,28 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
     }
   };
 
+  const handleReinstallUnix = async () => {
+    setOperating(true);
+    setError(null);
+    setActionResult(null);
+    try {
+      const result = await window.electronAPI.cliIntegration.reinstall();
+      if (result.success) {
+        setActionResult({ success: true, message: 'CLI reinstalled successfully.' });
+        void loadStatus();
+      } else {
+        setActionResult({ success: false, message: result.error ?? 'Reinstall failed.' });
+      }
+    } catch (err) {
+      setActionResult({
+        success: false,
+        message: err instanceof Error ? err.message : 'Reinstall failed.',
+      });
+    } finally {
+      setOperating(false);
+    }
+  };
+
   // -------------------------------------------------------------------------
   // Windows actions (unchanged)
   // -------------------------------------------------------------------------
@@ -234,6 +256,8 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
         return 'Uninstall CLI';
       case 'status':
         return 'CLI Status';
+      case 'reinstall':
+        return 'Reinstall CLI';
     }
   };
 
@@ -362,14 +386,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
       );
     }
 
-    // Install / Uninstall mode
+    // Install / Uninstall / Reinstall mode
     const isInstallMode = mode === 'install';
 
     if (isInstallMode && status.installed && !actionResult) {
       return <Alert severity="info">CLI is already installed at {status.installPath}.</Alert>;
     }
 
-    if (!isInstallMode && !status.installed && !actionResult) {
+    if (mode === 'uninstall' && !status.installed && !actionResult) {
       return <Alert severity="info">CLI is not currently installed.</Alert>;
     }
 
@@ -413,6 +437,21 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
               </Box>
             </Alert>
           </Box>
+        ) : mode === 'reinstall' ? (
+          <Typography
+            variant="body2"
+            component="p"
+            sx={{
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
+            Re-applies the wrapper script at{' '}
+            <Box component="code" sx={{ fontFamily: 'monospace' }}>
+              {status.installPath}
+            </Box>
+            , even if already installed.
+          </Typography>
         ) : (
           <Typography
             variant="body2"
@@ -781,6 +820,14 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
 
     // macOS/Linux
     const isDone = actionResult?.success === true;
+    const actionLabel =
+      mode === 'install' ? 'Install' : mode === 'reinstall' ? 'Reinstall' : 'Uninstall';
+    const actionHandler =
+      mode === 'install'
+        ? handleInstallUnix
+        : mode === 'reinstall'
+          ? handleReinstallUnix
+          : handleUninstallUnix;
     return (
       <>
         <Button onClick={onClose} disabled={operating}>
@@ -789,8 +836,8 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
         {!isDone && (
           <Button
             variant="contained"
-            color={mode === 'install' ? 'primary' : 'error'}
-            onClick={() => void (mode === 'install' ? handleInstallUnix() : handleUninstallUnix())}
+            color={mode === 'uninstall' ? 'error' : 'primary'}
+            onClick={() => void actionHandler()}
             disabled={
               operating ||
               loading ||
@@ -799,13 +846,7 @@ export const CliDialog: React.FC<CliDialogProps> = ({ open, mode, onClose }) => 
               (mode === 'uninstall' && !status?.installed)
             }
           >
-            {operating ? (
-              <CircularProgress size={20} />
-            ) : mode === 'install' ? (
-              'Install'
-            ) : (
-              'Uninstall'
-            )}
+            {operating ? <CircularProgress size={20} /> : actionLabel}
           </Button>
         )}
       </>

@@ -160,6 +160,10 @@ export const NearbySyncSettings: React.FC = () => {
         countdownRef.current = null;
       }
     };
+    // approval intentionally narrowed to approval?.peerId: the interval ticks update
+    // approval.countdown every second via the functional setApproval form above, so
+    // depending on the full approval object would restart the interval every tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [approval?.peerId]);
 
   const handleStartSync = async () => {

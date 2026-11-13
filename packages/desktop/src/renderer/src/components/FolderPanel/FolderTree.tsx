@@ -96,6 +96,8 @@ export const FolderTree: FC<FolderTreeProps> = ({
   // Refs for event listeners that need current values without stale closures
   const allFlatFoldersRef = useRef<FolderData[]>([]);
   const expandedFolderIdsRef = useRef<string[]>(expandedFolderIds);
+  const isMultiSDModeRef = useRef(isMultiSDMode);
+  const onExpandedChangeRef = useRef(onExpandedChange);
 
   // Keep refs in sync with latest state for use in event listeners
   useEffect(() => {
@@ -105,6 +107,14 @@ export const FolderTree: FC<FolderTreeProps> = ({
   useEffect(() => {
     expandedFolderIdsRef.current = expandedFolderIds;
   }, [expandedFolderIds]);
+
+  useEffect(() => {
+    isMultiSDModeRef.current = isMultiSDMode;
+  }, [isMultiSDMode]);
+
+  useEffect(() => {
+    onExpandedChangeRef.current = onExpandedChange;
+  }, [onExpandedChange]);
 
   // Derive treeData from rawTreeData + activeSdId (decoration only, no IPC reload)
   const treeData = useMemo(() => {
@@ -156,7 +166,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
       let current = folderMap.get(folderId);
 
       // In multi-SD mode, include the SD node so it expands too
-      if (isMultiSDMode && current?.sdId) {
+      if (isMultiSDModeRef.current && current?.sdId) {
         ancestorIds.push(`sd:${current.sdId}`);
       }
 
@@ -172,7 +182,7 @@ export const FolderTree: FC<FolderTreeProps> = ({
           const newExpanded = [...currentExpanded, ...missing];
           // Exit "collapsed all" mode so the tree renders with the new expanded state
           isCollapsedAllRef.current = false;
-          onExpandedChange?.(newExpanded);
+          onExpandedChangeRef.current?.(newExpanded);
           // Force remount so the Tree re-initializes with the updated initialOpen list
           setRemountCounter((prev) => prev + 1);
         }
@@ -458,8 +468,10 @@ export const FolderTree: FC<FolderTreeProps> = ({
 
     void loadData();
 
-    // are intentionally excluded: they're only used for initial expansion (when length === 0),
-    // and including them causes full IPC reloads on every folder expand/collapse, resetting scroll.
+    // expandedFolderIds.length and onExpandedChange are intentionally excluded: they're only
+    // used for initial expansion (when length === 0), and including them causes full IPC
+    // reloads on every folder expand/collapse, resetting scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sdId, refreshTrigger, isMultiSDMode]);
 
   // Auto-refresh note counts when notes change

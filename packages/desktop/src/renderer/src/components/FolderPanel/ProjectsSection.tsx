@@ -10,7 +10,7 @@
  * - Clicking a project opens a dedicated project window
  */
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -169,11 +169,12 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const localOrderRef = useRef<string[] | null>(null);
 
   // Filter projects for display
-  const activeProjects = projects.filter((p) => p && !p.deleted);
-  const deletedProjects = projects.filter((p) => p && p.deleted);
-  const baseDisplayProjects = showDeleted
-    ? [...activeProjects, ...deletedProjects]
-    : activeProjects;
+  const activeProjects = useMemo(() => projects.filter((p) => p && !p.deleted), [projects]);
+  const baseDisplayProjects = useMemo(() => {
+    if (!showDeleted) return activeProjects;
+    const deletedProjects = projects.filter((p) => p && p.deleted);
+    return [...activeProjects, ...deletedProjects];
+  }, [activeProjects, projects, showDeleted]);
 
   // Apply local reorder if active
   const displayProjects =

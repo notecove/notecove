@@ -41,6 +41,21 @@ const SURFACES: Surface[] = [
   },
   { name: 'feature-flags', menu: ['Tools', 'Advanced', 'Feature Flags...'], kind: 'dialog' },
   { name: 'switch-window', menu: ['Window', 'Switch Window...'], kind: 'dialog' },
+  {
+    name: 'remote-cli-install',
+    menu: ['Tools', 'Headless', 'Install CLI on Remote Host...'],
+    kind: 'dialog',
+  },
+  {
+    name: 'remote-headless-install',
+    menu: ['Tools', 'Headless', 'Install Headless on Remote Host...'],
+    kind: 'dialog',
+  },
+  {
+    name: 'manage-remote-installs',
+    menu: ['Tools', 'Headless', 'Manage Remote Installs...'],
+    kind: 'dialog',
+  },
 ];
 
 const record = (label: string, violations: AxeViolation[]): void => {

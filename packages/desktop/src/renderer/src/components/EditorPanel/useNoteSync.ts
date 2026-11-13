@@ -108,6 +108,7 @@ export function useNoteSync(
     updateHandlerRef,
     pendingUpdatesRef,
     syncIndicatorTimerRef,
+    isApplyingRemoteUpdateRef,
   } = refs;
   const { setIsLoading } = state;
 
@@ -180,9 +181,7 @@ export function useNoteSync(
       yDoc.off('update', updateHandler);
       updateHandlerRef.current = null;
     };
-
-    // isLoadingRef intentionally omitted: it's a ref (stable object), .current is always fresh
-  }, [editor, yDoc, noteId, pendingUpdatesRef, updateHandlerRef]);
+  }, [editor, yDoc, noteId, pendingUpdatesRef, updateHandlerRef, isLoadingRef]);
 
   // Handle note loading/unloading with IPC
   useEffect(() => {
@@ -356,11 +355,11 @@ export function useNoteSync(
       // This will automatically update the editor via the Collaboration extension.
       // Guard isApplyingRemoteUpdateRef so TipTap's onUpdate skips title extraction
       // while the Y.Doc state is being patched (editor.state may be transiently empty).
-      refs.isApplyingRemoteUpdateRef.current = true;
+      isApplyingRemoteUpdateRef.current = true;
       try {
         Y.applyUpdate(yDoc, update, 'remote');
       } finally {
-        refs.isApplyingRemoteUpdateRef.current = false;
+        isApplyingRemoteUpdateRef.current = false;
       }
       // onUpdate was skipped while applying, so let the parent refresh derived state
       // (e.g. outline headings) now that the editor reflects the final content.
@@ -425,6 +424,7 @@ export function useNoteSync(
     loadedNoteIdRef,
     pendingUpdatesRef,
     syncIndicatorTimerRef,
+    isApplyingRemoteUpdateRef,
     setIsLoading,
   ]);
 

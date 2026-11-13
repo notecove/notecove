@@ -27,6 +27,10 @@ module.exports = {
     '^@notecove/shared/history$': '<rootDir>/../shared/src/history/index.ts',
     '^@notecove/shared/src/(.*)$': '<rootDir>/../shared/src/$1',
     '^@notecove/shared$': '<rootDir>/../shared/dist/cjs/index.js',
+    // @notecove/cli's ./lib subpath ships ESM-only compiled JS (no dual cjs/esm build like
+    // @notecove/shared), which Jest's CJS module loader can't parse. Resolve straight to the
+    // TypeScript source instead — ts-jest already transforms it like any other project file.
+    '^@notecove/cli/lib$': '<rootDir>/../cli/src/lib-api.ts',
     '^@huggingface/transformers$': '<rootDir>/src/__mocks__/@huggingface/transformers.ts',
     '^@minoru/react-dnd-treeview$': '<rootDir>/src/__mocks__/@minoru/react-dnd-treeview.tsx',
     '^react-dnd$': '<rootDir>/src/__mocks__/react-dnd.tsx',

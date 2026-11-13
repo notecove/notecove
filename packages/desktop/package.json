@@ -59,6 +59,7 @@
     "@mui/material": "^9.4.0",
     "@mui/x-date-pickers": "^9.14.0",
     "@mui/x-tree-view": "^9.14.0",
+    "@notecove/cli": "workspace:*",
     "@notecove/mac-tabs": "workspace:*",
     "@notecove/mpc-native": "workspace:*",
     "@notecove/shared": "workspace:*",

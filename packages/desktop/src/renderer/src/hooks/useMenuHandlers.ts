@@ -26,7 +26,10 @@ interface MenuHandlerDeps {
   setSettingsInitialTab: Dispatch<SetStateAction<string | undefined>>;
   setFeatureFlagsOpen: Dispatch<SetStateAction<boolean>>;
   setCliDialogOpen: Dispatch<SetStateAction<boolean>>;
-  setCliDialogMode: Dispatch<SetStateAction<'install' | 'uninstall' | 'status'>>;
+  setCliDialogMode: Dispatch<SetStateAction<'install' | 'uninstall' | 'status' | 'reinstall'>>;
+  setRemoteCliInstallDialogOpen: Dispatch<SetStateAction<boolean>>;
+  setRemoteHeadlessInstallDialogOpen: Dispatch<SetStateAction<boolean>>;
+  setManageRemoteInstallsDialogOpen: Dispatch<SetStateAction<boolean>>;
   setHistoryPanelOpen: Dispatch<SetStateAction<boolean>>;
   searchPanelOpen: boolean;
   setSearchPanelOpen: Dispatch<SetStateAction<boolean>>;
@@ -61,6 +64,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setFeatureFlagsOpen,
     setCliDialogOpen,
     setCliDialogMode,
+    setRemoteCliInstallDialogOpen,
+    setRemoteHeadlessInstallDialogOpen,
+    setManageRemoteInstallsDialogOpen,
     setHistoryPanelOpen,
     searchPanelOpen,
     setSearchPanelOpen,
@@ -234,6 +240,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     searchPanelOpen,
     setSearchPanelOpen,
     setQuickSearchOpen,
+    setAdvancedSearchEditId,
+    setAdvancedSearchOpen,
+    setReferenceLibraryOpen,
   ]);
 
   // Listen for menu command to open Settings
@@ -524,6 +533,20 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setCliDialogMode('status');
       setCliDialogOpen(true);
     });
+    const cleanupCliReinstall = window.electronAPI.menu.onCliReinstall(() => {
+      setCliDialogMode('reinstall');
+      setCliDialogOpen(true);
+    });
+    const cleanupInstallCliOnRemoteHost = window.electronAPI.menu.onInstallCliOnRemoteHost(() => {
+      setRemoteCliInstallDialogOpen(true);
+    });
+    const cleanupInstallHeadlessOnRemoteHost =
+      window.electronAPI.menu.onInstallHeadlessOnRemoteHost(() => {
+        setRemoteHeadlessInstallDialogOpen(true);
+      });
+    const cleanupManageRemoteInstalls = window.electronAPI.menu.onManageRemoteInstalls(() => {
+      setManageRemoteInstallsDialogOpen(true);
+    });
 
     // Print
     const cleanupPrint = window.electronAPI.menu.onPrint(() => {
@@ -577,6 +600,10 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       cleanupCliInstall();
       cleanupCliUninstall();
       cleanupCliStatus();
+      cleanupCliReinstall();
+      cleanupInstallCliOnRemoteHost();
+      cleanupInstallHeadlessOnRemoteHost();
+      cleanupManageRemoteInstalls();
       cleanupPrint();
       cleanupPresent();
       cleanupAdvancedSearch();
@@ -596,11 +623,15 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setFeatureFlagsOpen,
     setCliDialogOpen,
     setCliDialogMode,
+    setRemoteCliInstallDialogOpen,
+    setRemoteHeadlessInstallDialogOpen,
+    setManageRemoteInstallsDialogOpen,
     setBacklinksPanelOpen,
     setCommentPanelOpen,
     setAdvancedSearchOpen,
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,
     setActivityLogOpen,
+    setQuickSearchOpen,
   ]);
 }

@@ -56,6 +56,14 @@ nc_canary=1 pnpm --filter @notecove/shared build && nc_canary=1 pnpm --filter @n
 
 **When to rebuild shared:** Any time you edit files under `packages/shared/src/` — types, filters, CRDT logic, etc. Always rebuild shared first, then desktop.
 
+**The same danger applies to `@notecove/cli`.** Its `./lib` subpath export (`package.json`'s `exports["./lib"]`) resolves to compiled `dist/lib-api.js`, not source — desktop consumes it the same way it consumes `@notecove/shared`. When you modify any file under `packages/cli/src/` that's reachable from `lib-api.ts` (e.g. `headless-install/`, `lib/remote-cli-provision.ts`), rebuild cli before rebuilding desktop:
+
+```bash
+nc_canary=1 pnpm --filter @notecove/cli build && nc_canary=1 pnpm --filter @notecove/desktop build
+```
+
+Desktop's Jest tests have an even bigger blind spot here than with `@notecove/shared`: `packages/desktop/jest.config.js`'s `moduleNameMapper` resolves `@notecove/cli/lib` straight to TypeScript source (`../cli/src/lib-api.ts`), completely bypassing `dist/`. So a stale cli `dist/` is invisible to every Jest suite, including desktop's main-process IPC handler tests — only the real Electron app (and e2e tests run against it) will ever see it, and only after it's built with `electron-vite build`. This bit an e2e test for real during the headless-install-management feature (gh#84/gh#85): a bug fix landed in `ensure-profile.ts`/`orchestrate.ts` source, every Jest suite stayed green, and the fix was silently absent from the running app until `@notecove/cli` was rebuilt.
+
 ## Code Style
 
 Primary language is TypeScript. All new files should be .ts/.tsx unless there's a specific reason otherwise.

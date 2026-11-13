@@ -73,6 +73,18 @@ import {
   unregisterCliIntegrationHandlers,
 } from './cli-integration-handlers';
 import {
+  registerRemoteCliInstallHandlers,
+  unregisterRemoteCliInstallHandlers,
+} from './remote-cli-install-handlers';
+import {
+  registerRemoteHeadlessInstallHandlers,
+  unregisterRemoteHeadlessInstallHandlers,
+} from './remote-headless-install-handlers';
+import {
+  registerRemoteInstallManagementHandlers,
+  unregisterRemoteInstallManagementHandlers,
+} from './remote-install-management-handlers';
+import {
   registerSmartFolderHandlers,
   unregisterSmartFolderHandlers,
 } from './smart-folder-handlers';
@@ -326,6 +338,9 @@ export class IPCHandlers {
     registerAttachmentBrowserHandlers(this.ctx);
     registerMiscHandlers(this.ctx);
     registerCliIntegrationHandlers(this.ctx);
+    registerRemoteCliInstallHandlers(this.ctx);
+    registerRemoteHeadlessInstallHandlers(this.ctx);
+    registerRemoteInstallManagementHandlers(this.ctx);
     registerSmartFolderHandlers(this.ctx);
     registerReferenceHandlers(this.ctx);
     registerBibtexHandlers(this.ctx);
@@ -362,6 +377,9 @@ export class IPCHandlers {
     unregisterAttachmentBrowserHandlers();
     unregisterMiscHandlers();
     unregisterCliIntegrationHandlers();
+    unregisterRemoteCliInstallHandlers();
+    unregisterRemoteHeadlessInstallHandlers();
+    unregisterRemoteInstallManagementHandlers();
     unregisterSmartFolderHandlers();
     unregisterReferenceHandlers();
     unregisterBibtexHandlers();

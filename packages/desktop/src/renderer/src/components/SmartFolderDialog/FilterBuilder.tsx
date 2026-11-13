@@ -381,7 +381,7 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
 
       onChange({ ...value, tagFilter });
     },
-    [value, onChange, tagFiltersRecord]
+    [value, onChange, tagFiltersRecord, tags]
   );
 
   return (

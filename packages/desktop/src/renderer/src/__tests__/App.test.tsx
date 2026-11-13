@@ -247,6 +247,18 @@ const mockElectronAPI = {
     onCliStatus: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onCliReinstall: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onInstallCliOnRemoteHost: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onInstallHeadlessOnRemoteHost: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onManageRemoteInstalls: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
     onRepairFolderTree: jest.fn(() => () => {
       /* unsubscribe */
     }),
@@ -321,6 +333,7 @@ const mockElectronAPI = {
     getShells: jest.fn().mockResolvedValue([]),
     install: jest.fn().mockResolvedValue({ success: true }),
     uninstall: jest.fn().mockResolvedValue({ success: true }),
+    reinstall: jest.fn().mockResolvedValue({ success: true }),
     getConfig: jest.fn().mockResolvedValue({ config: '', cliPath: '' }),
   },
   comment: {

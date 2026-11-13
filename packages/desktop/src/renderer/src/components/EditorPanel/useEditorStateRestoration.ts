@@ -107,6 +107,7 @@ export function useEditorStateRestoration(
     void loadSavedState();
 
     // pendingHeadingId intentionally omitted: re-running on heading nav would reset restoration
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteId, isLoading, getSavedState, getSavedNoteEditorState]);
 
   // Restore scroll and cursor position after note content is ready

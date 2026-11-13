@@ -39,6 +39,9 @@ import { taskApi } from './api/task-api';
 import { projectApi } from './api/project-api';
 import { cliAuthApi } from './api/cli-auth-api';
 import { cliIntegrationApi } from './api/cli-integration-api';
+import { remoteCliInstallApi } from './api/remote-cli-install-api';
+import { remoteHeadlessInstallApi } from './api/remote-headless-install-api';
+import { remoteInstallManagementApi } from './api/remote-install-management-api';
 import { smartFolderApi } from './api/smart-folder-api';
 import { referenceApi } from './api/reference-api';
 import { bibtexApi } from './api/bibtex-api';
@@ -181,6 +184,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // CLI shell integration operations
   cliIntegration: cliIntegrationApi,
+
+  // Remote CLI install operations
+  remoteCliInstall: remoteCliInstallApi,
+
+  // Remote headless install operations
+  remoteHeadlessInstall: remoteHeadlessInstallApi,
+
+  // Remote install management operations (list/upgrade/remove)
+  remoteInstallManagement: remoteInstallManagementApi,
 
   // Smart folder operations
   smartFolder: smartFolderApi,

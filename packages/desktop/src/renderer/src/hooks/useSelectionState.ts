@@ -328,7 +328,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     return () => {
       cancelled = true;
     };
-  }, [projectWindowMode, initialNoteId, initialTaskId]);
+  }, [projectWindowMode, initialNoteId, initialTaskId, minimalMode]);
 
   // Refs to track current values for event handlers (avoids stale closure issues)
   const selectedNoteIdRef = useRef(selectedNoteId);

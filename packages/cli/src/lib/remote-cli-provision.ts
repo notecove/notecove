@@ -54,6 +54,13 @@ export interface InstallCliOnRemoteOptions {
   repoRoot: string | null;
   /** Force reinstall even if notecove is already present on the remote. */
   force?: boolean;
+  /**
+   * Optional progress callback. When provided, each step line is forwarded to it; when
+   * omitted, nothing is logged by this function (today's behavior — this function has
+   * no console output of its own; `notecove install-cli` does its own console
+   * reporting at the command layer).
+   */
+  onProgress?: (line: string) => void;
 }
 
 // ─── Common locations to probe when notecove isn't on PATH ───────────────────
@@ -359,11 +366,13 @@ export async function ensureRemoteCliReady(
 export async function installCliOnRemote(
   opts: InstallCliOnRemoteOptions
 ): Promise<RemoteInstallCache> {
-  const { sshHost, extraSSHOpts, repoRoot, force } = opts;
+  const { sshHost, extraSSHOpts, repoRoot, force, onProgress } = opts;
 
+  onProgress?.(`Checking for existing notecove on ${sshHost}…`);
   const existing = await findRemoteCli(sshHost, extraSSHOpts);
   let cliPath: string;
   if (!existing || force) {
+    onProgress?.(`Installing notecove on ${sshHost}…`);
     await installRemoteCli({ sshHost, extraSSHOpts, repoRoot });
     const installed = await findRemoteCli(sshHost, extraSSHOpts);
     if (!installed) {
@@ -375,6 +384,7 @@ export async function installCliOnRemote(
   } else {
     cliPath = existing.path;
   }
+  onProgress?.(`notecove ready on ${sshHost}: ${cliPath}`);
   const cache: RemoteInstallCache = { cliPath };
   await writeRemoteInstallCache(sshHost, extraSSHOpts, cache);
   return cache;

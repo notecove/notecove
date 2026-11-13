@@ -18,6 +18,7 @@ import {
   DEFAULT_FEATURE_FLAGS,
   isValidFeatureFlag,
 } from '@notecove/shared';
+import type { RemoteInstallRecord } from '../remote-install-registry';
 
 export interface AppConfig {
   databasePath?: string;
@@ -26,6 +27,8 @@ export interface AppConfig {
   lastSeenVersion?: string; // Last app version the user has seen the What's New dialog for
   /** Per-SD cloud sync warning dismissal timestamps (sdId -> ms epoch). Used to suppress re-showing for 7 days. */
   cloudSyncWarnings?: Record<string, number>;
+  /** Known remote CLI/headless installs, managed via remote-install-registry.ts's pure helpers. */
+  remoteInstalls?: RemoteInstallRecord[];
   /** File size threshold (MB) above which a warning is shown when inserting attachments. Default: 50 */
   fileSizeWarnMB?: number;
   /** Hard file size limit (MB); attachments larger than this are rejected. Default: 500 */

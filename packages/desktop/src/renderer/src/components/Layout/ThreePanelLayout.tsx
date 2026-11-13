@@ -78,7 +78,7 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
     } else {
       panel.expand();
     }
-  }, [leftPaneCollapsed]);
+  }, [leftPaneCollapsed, leftPanelRef]);
 
   // Handle middle pane collapse/expand
   useEffect(() => {
@@ -90,7 +90,7 @@ export const ThreePanelLayout: React.FC<ThreePanelLayoutProps> = ({
     } else {
       panel.expand();
     }
-  }, [middlePaneCollapsed]);
+  }, [middlePaneCollapsed, middlePanelRef]);
 
   if (narrow) {
     const paneSx = (pane: NarrowPane, background: string) => ({

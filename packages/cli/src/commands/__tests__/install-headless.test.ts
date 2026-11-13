@@ -50,14 +50,18 @@ describe('installHeadlessCommand flag wiring', () => {
     expect(opt?.required).toBe(true);
   });
 
-  it('exposes --ssh-opts, --profile (defaulting to "default"), and --binary', () => {
+  it('exposes --ssh-opts, --profile, --profile-id, and --binary', () => {
     const optNames = installHeadlessCommand.options.map((o) => o.long);
     expect(optNames).toContain('--ssh-opts');
     expect(optNames).toContain('--profile');
+    expect(optNames).toContain('--profile-id');
     expect(optNames).not.toContain('--yes');
     expect(optNames).toContain('--binary');
+  });
+
+  it('leaves --profile with no baked-in Commander default, so the handler can tell "not passed" apart from "--profile default"', () => {
     const profileOpt = installHeadlessCommand.options.find((o) => o.long === '--profile');
-    expect(profileOpt?.defaultValue).toBe('default');
+    expect(profileOpt?.defaultValue).toBeUndefined();
   });
 });
 
@@ -143,6 +147,33 @@ describe('installHeadlessCommand action', () => {
     expect(call).toEqual(expect.objectContaining({ profile: 'work' }));
     expect(call).not.toHaveProperty('autoAcceptBootstrap');
     expect(logSpy.mock.calls.flat().join('\n')).toContain('--profile work');
+  });
+
+  it('passes --profile-id through, without also sending a default profile name', async () => {
+    mockInstallHeadlessOnRemote.mockResolvedValue({
+      platform: { platform: 'darwin', arch: 'arm64' },
+      version: '1.3.0',
+      remoteBinaryPath: '~/.notecove/headless/current/notecove-headless',
+      remoteDataDir: '~/.notecove/headless/data',
+    });
+
+    await installHeadlessCommand.parseAsync(['--ssh', 'user@host', '--profile-id', 'abc123'], {
+      from: 'user',
+    });
+
+    const call = mockInstallHeadlessOnRemote.mock.calls[0]?.[0];
+    expect(call).toEqual(expect.objectContaining({ profileId: 'abc123', profile: undefined }));
+  });
+
+  it('errors and exits non-zero when --profile and --profile-id are both given, without calling installHeadlessOnRemote', async () => {
+    await installHeadlessCommand.parseAsync(
+      ['--ssh', 'user@host', '--profile', 'work', '--profile-id', 'abc123'],
+      { from: 'user' }
+    );
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('--profile and --profile-id');
+    expect(mockInstallHeadlessOnRemote).not.toHaveBeenCalled();
   });
 
   it('passes --binary through as binaryPath', async () => {

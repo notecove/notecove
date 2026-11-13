@@ -29,7 +29,7 @@
 import { scpCopy, sshExec, translateSshOptsForScp } from '../lib/remote-cli-provision.js';
 import { CLI_VERSION } from '../version.js';
 import { detectRemotePlatform, type RemotePlatform } from './detect-remote-platform.js';
-import { ensureRemoteProfileExists } from './ensure-profile.js';
+import { ensureRemoteProfileExists, type ProfileTarget } from './ensure-profile.js';
 import { generateLaunchdPlist, generateSystemdUnit } from './generate-service-unit.js';
 import { platformArchKey } from './platform-arch.js';
 import { resolveTarballPath } from './resolve-release-tarball.js';
@@ -45,13 +45,22 @@ export interface InstallHeadlessOptions {
    * then relies entirely on downloading a published release (or `--binary`).
    */
   repoRoot: string | null;
-  /** Profile id for the daemon's `--profile`. Defaults to 'default'. */
+  /** Profile name for the daemon's `--profile`. Defaults to 'default'. Mutually exclusive with `profileId`. */
   profile?: string;
+  /** Target an existing profile by id instead of by name (hard error if not found). Mutually exclusive with `profile`. */
+  profileId?: string;
   /**
    * Skip all other resolution and ship this pre-built release dir or `.tar.gz` as-is
    * (dev/beta-build escape hatch; see plans/install-headless/PLAN.md design decision 5).
    */
   binaryPath?: string;
+  /**
+   * Optional progress callback. When provided, each step line is forwarded to it in
+   * addition to (never instead of) this function's existing `console.warn` calls, so CLI
+   * command-line behavior is unaffected; when omitted, nothing new is logged (today's
+   * behavior preserved exactly).
+   */
+  onProgress?: (line: string) => void;
 }
 
 export interface InstallHeadlessResult {
@@ -59,6 +68,8 @@ export interface InstallHeadlessResult {
   version: string;
   remoteBinaryPath: string;
   remoteDataDir: string;
+  /** Resolved profile name the daemon is running under — not the raw `--profile-id` input. */
+  profile: string;
 }
 
 interface RemotePaths {
@@ -92,9 +103,10 @@ async function deployRelease(
   tarballPath: string,
   version: string,
   target: RemotePlatform,
-  profile: string,
-  paths: RemotePaths
-): Promise<void> {
+  profileTarget: ProfileTarget,
+  paths: RemotePaths,
+  onProgress?: (line: string) => void
+): Promise<string> {
   const { releasesDir, versionDir, currentLink, dataDir } = paths;
   const remoteTarballPath = `${releasesDir}/${version}-${platformArchKey(target)}.tar.gz`;
   const scpOpts = translateSshOptsForScp(extraSSHOpts);
@@ -105,11 +117,21 @@ async function deployRelease(
   await sshExec(sshHost, extraSSHOpts, `chmod +x ${versionDir}/notecove-headless`);
 
   // Without this, a fresh install crash-loops: the daemon has no TTY to fall back to
-  // when the named profile doesn't exist yet (see ensure-profile.ts).
-  await ensureRemoteProfileExists(sshHost, extraSSHOpts, dataDir, profile);
+  // when the named profile doesn't exist yet (see ensure-profile.ts). The resolved name
+  // (not necessarily the raw --profile-id input) is what the service unit needs, since
+  // the daemon's own --profile flag only understands names.
+  const resolvedProfile = await ensureRemoteProfileExists(
+    sshHost,
+    extraSSHOpts,
+    dataDir,
+    profileTarget,
+    onProgress
+  );
 
   await stopExistingService(sshHost, extraSSHOpts, target.platform);
   await sshExec(sshHost, extraSSHOpts, `ln -sfn ${versionDir} ${currentLink}`);
+
+  return resolvedProfile;
 }
 
 /**
@@ -170,12 +192,19 @@ async function installService(
 export async function installHeadlessOnRemote(
   opts: InstallHeadlessOptions
 ): Promise<InstallHeadlessResult> {
-  const { sshHost, extraSSHOpts, repoRoot } = opts;
-  const profile = opts.profile ?? 'default';
+  const { sshHost, extraSSHOpts, repoRoot, onProgress } = opts;
+  if (opts.profile !== undefined && opts.profileId !== undefined) {
+    throw new Error('profile and profileId are mutually exclusive');
+  }
+  const profileTarget: ProfileTarget =
+    opts.profileId !== undefined ? { id: opts.profileId } : { name: opts.profile ?? 'default' };
 
+  onProgress?.(`Detecting remote platform for ${sshHost}…`);
   const target = await detectRemotePlatform(sshHost, extraSSHOpts);
+  onProgress?.(`Detected ${target.platform}/${target.arch}`);
   const version = CLI_VERSION;
 
+  onProgress?.(`Resolving headless release ${version}…`);
   const tarballPath = await resolveTarballPath({
     binaryPath: opts.binaryPath,
     repoRoot,
@@ -184,7 +213,20 @@ export async function installHeadlessOnRemote(
   });
 
   const paths = remotePaths(version);
-  await deployRelease(sshHost, extraSSHOpts, tarballPath, version, target, profile, paths);
+  onProgress?.(`Deploying release to ${sshHost}…`);
+  const profile = await deployRelease(
+    sshHost,
+    extraSSHOpts,
+    tarballPath,
+    version,
+    target,
+    profileTarget,
+    paths,
+    onProgress
+  );
+  onProgress?.(
+    `Installing ${target.platform === 'linux' ? 'systemd service' : 'launchd service'}…`
+  );
   await installService(sshHost, extraSSHOpts, target, profile, paths);
 
   try {
@@ -194,18 +236,21 @@ export async function installHeadlessOnRemote(
       `mkdir -p ~/.local/bin && ln -sfn ${paths.currentLink}/notecove ~/.local/bin/notecove`
     );
   } catch (err) {
-    console.warn(
-      `Warning: linking notecove into ~/.local/bin failed (headless daemon is installed regardless): ${
-        err instanceof Error ? err.message : String(err)
-      }`
-    );
+    const warning = `Warning: linking notecove into ~/.local/bin failed (headless daemon is installed regardless): ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    console.warn(warning);
+    onProgress?.(warning);
   }
+
+  onProgress?.(`notecove-headless ${version} running on ${sshHost}`);
 
   return {
     platform: target,
     version,
     remoteBinaryPath: paths.remoteBinaryPath,
     remoteDataDir: paths.dataDir,
+    profile,
   };
 }
 

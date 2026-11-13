@@ -274,7 +274,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     } else {
       panel.collapse();
     }
-  }, [sidePanelOpen, savedPanelSize]);
+  }, [sidePanelOpen, savedPanelSize, sidePanelRef]);
 
   // Check if the selected note is deleted
   useEffect(() => {

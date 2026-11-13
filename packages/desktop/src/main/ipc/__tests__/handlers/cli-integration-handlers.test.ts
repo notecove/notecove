@@ -198,6 +198,30 @@ describe('CLI Integration Handlers (macOS/Linux — wrapper script path)', () =>
     });
   });
 
+  describe('cli:reinstall', () => {
+    it('calls installWrapper with the wrapper path and bundled script path', async () => {
+      await invokeHandler<any>('cli:reinstall', mockEvent);
+      expect(mockInstallWrapper).toHaveBeenCalledWith(
+        nativePath('/home/testuser/.local/bin/notecove'),
+        expect.stringContaining('notecove') // bundled script path contains 'notecove'
+      );
+    });
+
+    it('returns success=true on success, even when already installed', async () => {
+      mockIsWrapperInstalled.mockResolvedValue(true);
+      mockInstallWrapper.mockResolvedValue({ success: true });
+      const result = await invokeHandler<any>('cli:reinstall', mockEvent);
+      expect(result.success).toBe(true);
+    });
+
+    it('returns success=false and error on failure', async () => {
+      mockInstallWrapper.mockResolvedValue({ success: false, error: 'Permission denied' });
+      const result = await invokeHandler<any>('cli:reinstall', mockEvent);
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Permission denied');
+    });
+  });
+
   describe('cli:uninstall', () => {
     it('calls uninstallWrapper with the wrapper path', async () => {
       await invokeHandler<any>('cli:uninstall', mockEvent);

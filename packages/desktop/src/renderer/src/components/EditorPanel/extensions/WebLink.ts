@@ -42,7 +42,7 @@ const DEBUG: boolean =
  * Note: TipTap InputRules need a trigger character (space) to fire, so
  * the regex matches [text](url) followed by a space.
  */
-// eslint-disable-next-line no-useless-escape
+
 const _appAlts = APP_LINK_SCHEMES.map((s) => `${s}://`).join('|');
 const MARKDOWN_LINK_REGEX = new RegExp(
   `\\[([^\\[\\]]+)\\]\\(((?:https?://|${_appAlts})[^\\s<>]*) $`

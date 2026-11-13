@@ -1,4 +1,3 @@
-/* eslint-disable jsx-a11y/no-autofocus -- tests exercise the autoFocus prop of the component under test */
 /**
  * CommentPanel Component Tests
  */

@@ -455,4 +455,77 @@ describe('installCliOnRemote', () => {
       cliPath: '/home/user/.local/bin/notecove',
     });
   });
+
+  it('forwards progress lines to onProgress when already installed, without logging to console', async () => {
+    mockSpawn.mockReturnValueOnce(createMockProc('/usr/local/bin/notecove\n', 0)); // findRemoteCli
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // cache write
+    const onProgress = jest.fn();
+    const logSpy = jest.spyOn(console, 'log').mockImplementation();
+
+    try {
+      await installCliOnRemote({
+        sshHost: 'user@host',
+        extraSSHOpts: [],
+        repoRoot: '/repo',
+        onProgress,
+      });
+
+      expect(onProgress.mock.calls.flat()).toEqual([
+        'Checking for existing notecove on user@host…',
+        'notecove ready on user@host: /usr/local/bin/notecove',
+      ]);
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it('forwards an "installing" progress line when not already present, and omitting onProgress changes no console output', async () => {
+    mockSpawn.mockReturnValueOnce(createMockProc('MISSING\n', 0)); // findRemoteCli: not found (which)
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // findRemoteCli: probe, not found
+    mockSpawn.mockReturnValueOnce(createMockProc('Linux\n', 0)); // installRemoteCli: uname -s
+    mockSpawn.mockReturnValueOnce(createMockProc('x86_64\n', 0)); // installRemoteCli: uname -m
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: mkdir
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: scp tarball
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: tar -xzf
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // installRemoteCli: chmod + symlinks
+    mockSpawn.mockReturnValueOnce(createMockProc(`${CLI_VERSION}\n`, 0)); // installRemoteCli: verify
+    mockSpawn.mockReturnValueOnce(createMockProc('/home/user/.local/bin/notecove\n', 0)); // findRemoteCli again
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // cache write
+    const onProgress = jest.fn();
+
+    await installCliOnRemote({
+      sshHost: 'user@host',
+      extraSSHOpts: [],
+      repoRoot: '/repo',
+      onProgress,
+    });
+
+    expect(onProgress.mock.calls.flat()).toEqual([
+      'Checking for existing notecove on user@host…',
+      'Installing notecove on user@host…',
+      'notecove ready on user@host: /home/user/.local/bin/notecove',
+    ]);
+  });
+
+  it("produces no console output at all when onProgress is omitted (today's behavior preserved exactly)", async () => {
+    mockSpawn.mockReturnValueOnce(createMockProc('/usr/local/bin/notecove\n', 0)); // findRemoteCli
+    mockSpawn.mockReturnValueOnce(createMockProc('', 0)); // cache write
+    const logSpy = jest.spyOn(console, 'log').mockImplementation();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+
+    try {
+      await installCliOnRemote({
+        sshHost: 'user@host',
+        extraSSHOpts: [],
+        repoRoot: '/repo',
+      });
+
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });

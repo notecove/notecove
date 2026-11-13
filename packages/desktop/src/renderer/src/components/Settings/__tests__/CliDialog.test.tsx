@@ -17,6 +17,7 @@ import { CliDialog } from '../CliDialog';
 const mockGetStatus = jest.fn();
 const mockInstall = jest.fn();
 const mockUninstall = jest.fn();
+const mockReinstall = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -26,6 +27,7 @@ beforeEach(() => {
         getStatus: mockGetStatus,
         install: mockInstall,
         uninstall: mockUninstall,
+        reinstall: mockReinstall,
       },
     },
     writable: true,
@@ -165,5 +167,62 @@ describe('Bug 3: uninstall success message', () => {
       );
       expect(hasNotInstalled).toBe(false);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reinstall mode
+// ---------------------------------------------------------------------------
+
+describe('Reinstall mode', () => {
+  it('shows a Reinstall button even when already installed, and calls reinstall()', async () => {
+    mockGetStatus.mockResolvedValue(unixStatusInstalled);
+    mockReinstall.mockResolvedValue({ success: true });
+
+    render(<CliDialog open mode="reinstall" onClose={jest.fn()} />);
+
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
+
+    // Should NOT show the install-mode "already installed" gate — reinstall works regardless of state
+    expect(screen.queryByText(/^CLI is already installed/i)).not.toBeInTheDocument();
+
+    const button = screen.getByRole('button', { name: /reinstall/i });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(mockReinstall).toHaveBeenCalledTimes(1);
+    });
+
+    await waitFor(() => {
+      const alerts = screen.getAllByRole('alert');
+      const hasSuccess = alerts.some((el) =>
+        /reinstalled successfully/i.test(el.textContent ?? '')
+      );
+      expect(hasSuccess).toBe(true);
+    });
+  });
+
+  it('works even when the CLI is not currently installed', async () => {
+    mockGetStatus.mockResolvedValue(unixStatusNotInstalled);
+    mockReinstall.mockResolvedValue({ success: true });
+
+    render(<CliDialog open mode="reinstall" onClose={jest.fn()} />);
+
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
+
+    expect(screen.queryByText(/not currently installed/i)).not.toBeInTheDocument();
+
+    const button = screen.getByRole('button', { name: /reinstall/i });
+    expect(button).toBeEnabled();
   });
 });

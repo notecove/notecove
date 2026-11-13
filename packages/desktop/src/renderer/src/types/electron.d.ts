@@ -19,6 +19,7 @@ import type {
 import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 import type { UnifiedSearchResult } from '@notecove/shared';
 import type { CrossRefResult } from '../../../preload/types/bibtex-types';
+import type { RemoteInstallRecord } from '../../../main/remote-install-registry';
 
 // Re-export from refactored type files
 export type {
@@ -752,6 +753,10 @@ declare global {
         onCliInstall: (callback: () => void) => () => void;
         onCliUninstall: (callback: () => void) => () => void;
         onCliStatus: (callback: () => void) => () => void;
+        onCliReinstall: (callback: () => void) => () => void;
+        onInstallCliOnRemoteHost: (callback: () => void) => () => void;
+        onInstallHeadlessOnRemoteHost: (callback: () => void) => () => void;
+        onManageRemoteInstalls: (callback: () => void) => () => void;
         onKeyboardShortcuts: (callback: () => void) => () => void;
         onViewActivityLog: (callback: () => void) => () => void;
         /**
@@ -802,10 +807,39 @@ declare global {
         install: (shells?: ShellType[]) => Promise<CLIInstallResult>;
         /** macOS/Linux: no args; Windows: pass shell types */
         uninstall: (shells?: ShellType[]) => Promise<CLIUninstallResult>;
+        /** macOS/Linux only: re-apply the wrapper script even when already installed */
+        reinstall: () => Promise<CLIInstallResult>;
         /** Windows only */
         getShells: () => Promise<ShellInfo[]>;
         /** Windows only */
         getConfig: (shell: ShellType) => Promise<CLIConfig>;
+      };
+
+      remoteCliInstall: {
+        install: (request: {
+          sshHost: string;
+          sshOpts?: string[];
+          repoRoot?: string | null;
+          force?: boolean;
+        }) => Promise<{ success: boolean; error?: string }>;
+        onProgress: (callback: (progress: { line: string; error?: boolean }) => void) => () => void;
+      };
+
+      remoteHeadlessInstall: {
+        install: (request: {
+          sshHost: string;
+          sshOpts?: string[];
+          repoRoot?: string | null;
+          profile?: string;
+          profileId?: string;
+        }) => Promise<{ success: boolean; error?: string }>;
+        onProgress: (callback: (progress: { line: string; error?: boolean }) => void) => () => void;
+      };
+
+      remoteInstallManagement: {
+        list: () => Promise<{ installs: RemoteInstallRecord[] }>;
+        upgrade: (id: string) => Promise<{ success: boolean; error?: string }>;
+        remove: (id: string) => Promise<{ success: boolean; error?: string }>;
       };
 
       smartFolder: {

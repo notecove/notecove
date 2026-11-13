@@ -119,7 +119,7 @@ export function TaskDetailPanel({
     } else {
       panel.collapse();
     }
-  }, [showBacklinksPanel, savedPanelSize, loading]);
+  }, [showBacklinksPanel, savedPanelSize, loading, sidePanelRef]);
 
   if (loading) {
     return (

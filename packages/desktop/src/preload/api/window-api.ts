@@ -591,6 +591,42 @@ export const menuApi = {
       ipcRenderer.removeListener('menu:cliStatus', listener);
     };
   },
+  onCliReinstall: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:cliReinstall', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:cliReinstall', listener);
+    };
+  },
+  onInstallCliOnRemoteHost: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:installCliOnRemoteHost', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:installCliOnRemoteHost', listener);
+    };
+  },
+  onInstallHeadlessOnRemoteHost: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:installHeadlessOnRemoteHost', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:installHeadlessOnRemoteHost', listener);
+    };
+  },
+  onManageRemoteInstalls: (callback: () => void): (() => void) => {
+    const listener = (): void => {
+      callback();
+    };
+    ipcRenderer.on('menu:manageRemoteInstalls', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:manageRemoteInstalls', listener);
+    };
+  },
   onKeyboardShortcuts: (callback: () => void): (() => void) => {
     const listener = (): void => {
       callback();
