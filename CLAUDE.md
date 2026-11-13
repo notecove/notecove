@@ -100,7 +100,7 @@ If you see `NODE_MODULE_VERSION` mismatch errors, rebuild for the appropriate en
 ## Documentation Website
 
 - Location: `website/` folder at repo root
-- Built with VitePress (Vue-based static site generator)
+- Built with Astro, using content collections under `website/src/content/` (e.g. `website/src/content/features/*.md`, schema in `website/src/content.config.ts`)
 - After each feature: Update docs, landing page, add screenshots
 - Build with: `pnpm --filter @notecove/website build`
 - Dev server: `pnpm --filter @notecove/website dev`
