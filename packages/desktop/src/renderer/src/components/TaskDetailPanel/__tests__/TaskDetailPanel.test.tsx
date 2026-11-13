@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailPanel } from '../TaskDetailPanel';
 import type { TaskCache, ProjectCache, StateConfig, TypeConfig } from '../../../types/electron';
@@ -101,17 +101,50 @@ jest.mock('../TaskDetailHeader', () => ({
   TaskDetailHeader: () => <div data-testid="task-detail-header" />,
 }));
 
+// The mock calls onUpdate with the exact payload shapes TaskDetailMetadata's
+// real handlers produce (see TaskDetailMetadata.tsx), so TaskDetailPanel's
+// interception logic is exercised without re-driving the real MUI Select —
+// that wiring is already covered by TaskDetailMetadata.test.tsx.
 jest.mock('../TaskDetailMetadata', () => ({
-  TaskDetailMetadata: () => <div data-testid="task-detail-metadata" />,
+  TaskDetailMetadata: ({ onUpdate }: { onUpdate: (updates: Record<string, unknown>) => void }) => (
+    <div data-testid="task-detail-metadata">
+      <button onClick={() => onUpdate({ stateId: 'state-2' })}>Change State</button>
+      <button onClick={() => onUpdate({ title: 'Renamed' })}>Change Title</button>
+    </div>
+  ),
 }));
 
 jest.mock('../../TaskRelationshipsSection', () => ({
   TaskRelationshipsSection: () => <div data-testid="task-relationships" />,
 }));
 
-jest.mock('../../TaskCommentsSection', () => ({
-  TaskCommentsSection: () => <div data-testid="task-comments" />,
-}));
+// forwardRef mock so tests can drive hasUnsavedDraft() the same way the real
+// TaskCommentsSection does (via a ref), by typing into a real input whose
+// value is exposed through the imperative handle.
+jest.mock('../../TaskCommentsSection', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ReactModule = require('react') as typeof import('react');
+  return {
+    TaskCommentsSection: ReactModule.forwardRef(function MockTaskCommentsSection(
+      _props: unknown,
+      ref: React.Ref<{ hasUnsavedDraft: () => boolean }>
+    ) {
+      const [draft, setDraft] = ReactModule.useState('');
+      ReactModule.useImperativeHandle(ref, () => ({
+        hasUnsavedDraft: () => draft.trim().length > 0,
+      }));
+      return (
+        <div data-testid="task-comments">
+          <input
+            aria-label="new comment"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+        </div>
+      );
+    }),
+  };
+});
 
 // ── Hook mocks ────────────────────────────────────────────────────────────────
 
@@ -198,6 +231,8 @@ jest.mock('../../../hooks/useTasks', () => ({
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
+let mockTaskUpdate: jest.Mock;
+
 beforeEach(() => {
   jest.clearAllMocks();
   lastTipTapEditorProps = {};
@@ -210,9 +245,15 @@ beforeEach(() => {
     loading: false,
     setField: jest.fn(),
   });
+  mockTaskUpdate = jest.fn().mockResolvedValue(undefined);
   setWindowElectronAPI({
     task: {
-      update: jest.fn().mockResolvedValue(undefined),
+      update: mockTaskUpdate,
+    },
+    // Default to the "warn" (unset) state; individual tests override this to
+    // exercise the preference-off bypass.
+    appState: {
+      get: jest.fn().mockResolvedValue(undefined),
     },
   });
 });
@@ -399,6 +440,90 @@ describe('TaskDetailPanel', () => {
     it('does not render history overlay when showHistoryPanel=false', () => {
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
       expect(screen.queryByTestId('history-overlay')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('unsaved comment warning on state change (GH #79)', () => {
+    function typeIntoNewCommentBox(text: string) {
+      fireEvent.change(screen.getByLabelText('new comment'), { target: { value: text } });
+    }
+
+    it('shows the warning dialog instead of applying the change when there is an unsaved draft', async () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      typeIntoNewCommentBox('a draft comment');
+
+      fireEvent.click(screen.getByText('Change State'));
+
+      expect(await screen.findByRole('dialog', { name: 'Unsaved Comment' })).toBeInTheDocument();
+      expect(mockTaskUpdate).not.toHaveBeenCalled();
+    });
+
+    it('Cancel closes the dialog and leaves stateId unchanged', async () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      typeIntoNewCommentBox('a draft comment');
+      fireEvent.click(screen.getByText('Change State'));
+
+      const dialog = await screen.findByRole('dialog', { name: 'Unsaved Comment' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(mockTaskUpdate).not.toHaveBeenCalled();
+    });
+
+    it('Change State Anyway applies the stateId update and leaves the draft text in the box', async () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      typeIntoNewCommentBox('a draft comment');
+      fireEvent.click(screen.getByText('Change State'));
+
+      const dialog = await screen.findByRole('dialog', { name: 'Unsaved Comment' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Change State Anyway' }));
+
+      await waitFor(() => {
+        expect(mockTaskUpdate).toHaveBeenCalledWith(MOCK_TASK_ID, { stateId: 'state-2' });
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('new comment')).toHaveValue('a draft comment');
+    });
+
+    it('applies the state change immediately with no dialog when there is no unsaved draft', async () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      fireEvent.click(screen.getByText('Change State'));
+
+      await waitFor(() => {
+        expect(mockTaskUpdate).toHaveBeenCalledWith(MOCK_TASK_ID, { stateId: 'state-2' });
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('applies the state change immediately with no dialog when the preference is off', async () => {
+      setWindowElectronAPI({
+        task: { update: mockTaskUpdate },
+        appState: { get: jest.fn().mockResolvedValue('false') },
+      });
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      typeIntoNewCommentBox('a draft comment');
+
+      fireEvent.click(screen.getByText('Change State'));
+
+      await waitFor(() => {
+        expect(mockTaskUpdate).toHaveBeenCalledWith(MOCK_TASK_ID, { stateId: 'state-2' });
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('does not show the dialog for a non-stateId update, even with an unsaved draft', async () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      typeIntoNewCommentBox('a draft comment');
+
+      fireEvent.click(screen.getByText('Change Title'));
+
+      await waitFor(() => {
+        expect(mockTaskUpdate).toHaveBeenCalledWith(MOCK_TASK_ID, { title: 'Renamed' });
+      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 });

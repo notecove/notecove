@@ -264,6 +264,51 @@ describe('AppearanceSettings', () => {
     });
   });
 
+  describe('Task state-change warning toggle', () => {
+    it('should render the toggle, checked by default', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        const toggle = screen.getByLabelText(
+          "Warn before changing a task's state with an unsaved comment"
+        );
+        expect(toggle).toBeInTheDocument();
+        expect(toggle).toBeChecked();
+      });
+    });
+
+    it('should render unchecked when the preference is explicitly off', async () => {
+      mockElectronAPI.appState.get.mockImplementation((key: string) => {
+        if (key === 'warnOnTaskStateChangeWithUnsavedComment') return Promise.resolve('false');
+        return Promise.resolve(null);
+      });
+
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(
+          screen.getByLabelText("Warn before changing a task's state with an unsaved comment")
+        ).not.toBeChecked();
+      });
+    });
+
+    it('should save the preference when toggled off', async () => {
+      renderWithProvider();
+
+      const toggle = await screen.findByLabelText(
+        "Warn before changing a task's state with an unsaved comment"
+      );
+      fireEvent.click(toggle);
+
+      await waitFor(() => {
+        expect(mockElectronAPI.appState.set).toHaveBeenCalledWith(
+          'warnOnTaskStateChangeWithUnsavedComment',
+          'false'
+        );
+      });
+    });
+  });
+
   describe('Spellcheck toggle', () => {
     it('should render spellcheck toggle', async () => {
       renderWithProvider();
