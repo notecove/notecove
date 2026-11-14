@@ -55,6 +55,9 @@ export interface MacTabsAddon {
    * argument to the other functions here. If the window is not in a tab
    * group, returns an array containing only its own handle (matching the
    * "untabbed window is its own single tab" convention used by `getTabHint`).
+   * Returns an empty array if the handle is invalid (window not found), or if
+   * a tab in the group has no content view (e.g. mid-teardown) — such a tab
+   * is omitted rather than represented as a bogus handle.
    */
   getTabbedWindowHandles(handle: Buffer): Buffer[];
 }

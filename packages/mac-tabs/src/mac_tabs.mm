@@ -229,11 +229,19 @@ static napi_value NGetTabbedWindowHandles(napi_env env, napi_callback_info info)
             // An untabbed window is its own single "tab" (matches getTabHint's
             // convention), so callers don't need a separate "not tabbed" case.
             NSArray<NSWindow *> *tabs = win.tabbedWindows ?: @[win];
+            uint32_t outIndex = 0;
             for (NSUInteger i = 0; i < tabs.count; i++) {
-                void *ptr = (__bridge void *)tabs[i].contentView;
+                NSView *contentView = tabs[i].contentView;
+                if (contentView == nil) {
+                    // A tabbed window without a content view (e.g. mid-teardown) has
+                    // no handle JS can match back to a tracked window — skip it
+                    // rather than emit a bogus null-pointer "handle".
+                    continue;
+                }
+                void *ptr = (__bridge void *)contentView;
                 napi_value buf;
                 napi_create_buffer_copy(env, sizeof(void *), &ptr, nullptr, &buf);
-                napi_set_element(env, result, (uint32_t)i, buf);
+                napi_set_element(env, result, outIndex++, buf);
             }
         }
     }

@@ -224,7 +224,7 @@ function handleBeforeQuit(event: Electron.Event, managers: AppManagers): void {
       if (managers.windowStateManager) {
         const states = managers.windowStateManager.getCurrentState();
         console.log(`[App] Captured ${states.length} window state(s)`);
-        await managers.windowStateManager.saveState();
+        await managers.windowStateManager.saveState(states);
         console.log('[App] Window state saved to database');
       }
     } catch (error) {

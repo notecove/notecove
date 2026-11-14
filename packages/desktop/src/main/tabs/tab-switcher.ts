@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from 'electron';
-import type { MacTabsAddon } from '@notecove/mac-tabs';
 import { computeTabHints } from './tab-hints.js';
+import { getMacTabsAddon } from '../mac-tabs-loader';
 
 /**
  * Switches macOS native window tabs by absolute position (Cmd+1…Cmd+9).
@@ -12,23 +12,7 @@ import { computeTabHints } from './tab-hints.js';
  * in JS so they are unit-testable; the addon stays a thin AppKit shim.
  */
 
-/**
- * Loads the native mac-tabs addon lazily. Returns null when not on macOS or when
- * the native module failed to build (degrades gracefully — shortcuts no-op).
- */
-function loadNativeAddon(): MacTabsAddon | null {
-  if (process.platform !== 'darwin') return null;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const addon = require('@notecove/mac-tabs') as MacTabsAddon;
-    return addon;
-  } catch {
-    console.warn('[TabSwitcher] Native mac-tabs addon not available. Tab shortcuts disabled.');
-    return null;
-  }
-}
-
-const nativeAddon = loadNativeAddon();
+const nativeAddon = getMacTabsAddon();
 
 // Test-only seam. The tab-switching e2e runs in a non-frontmost Electron app
 // where BrowserWindow.getFocusedWindow() is null and `require` is unavailable in

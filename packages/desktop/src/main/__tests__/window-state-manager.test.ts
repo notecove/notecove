@@ -397,6 +397,81 @@ describe('WindowStateManager', () => {
 
       expect(mockMacTabsAddon.getTabbedWindowHandles).not.toHaveBeenCalled();
     });
+
+    it('does not throw, and excludes the window from any group, when the native addon throws', () => {
+      const handleA = Buffer.from([0xaa]);
+      const handleB = Buffer.from([0xbb]);
+      const winA = createMockWindow({ id: 1, handle: handleA });
+      const winB = createMockWindow({ id: 2, handle: handleB });
+      manager.registerWindow(winA, 'main');
+      manager.registerWindow(winB, 'main');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockImplementation(() => {
+        throw new Error('native failure');
+      });
+
+      withDarwin(() => {
+        expect(() => manager.getCurrentState()).not.toThrow();
+        const states = manager.getCurrentState();
+        expect(states.every((s) => s.tabGroupId === undefined)).toBe(true);
+      });
+    });
+  });
+
+  describe('selectTabForWindow', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      mockMacTabsAddon.getTabbedWindowHandles.mockImplementation((handle: Buffer) => [handle]);
+      mockMacTabsAddon.getSelectedTabIndex.mockReturnValue(-1);
+    });
+
+    it('calls the native addon with the window handle and given index', () => {
+      const handle = Buffer.from([0xcc]);
+      const win = createMockWindow({ id: 1, handle });
+      const windowId = manager.registerWindow(win, 'main');
+
+      withDarwin(() => {
+        manager.selectTabForWindow(windowId, 2);
+      });
+
+      expect(mockMacTabsAddon.selectTabAtIndex).toHaveBeenCalledWith(handle, 2);
+    });
+
+    it('does not throw, and does not call the addon, for an unknown window id', () => {
+      withDarwin(() => {
+        expect(() => manager.selectTabForWindow('no-such-window', 0)).not.toThrow();
+      });
+      expect(mockMacTabsAddon.selectTabAtIndex).not.toHaveBeenCalled();
+    });
+
+    it('does not throw when the native addon call itself throws', () => {
+      const handle = Buffer.from([0xdd]);
+      const win = createMockWindow({ id: 1, handle });
+      const windowId = manager.registerWindow(win, 'main');
+      mockMacTabsAddon.selectTabAtIndex.mockImplementation(() => {
+        throw new Error('native failure');
+      });
+
+      withDarwin(() => {
+        expect(() => manager.selectTabForWindow(windowId, 0)).not.toThrow();
+      });
+    });
+
+    it('does not call the addon on non-macOS platforms', () => {
+      const handle = Buffer.from([0xee]);
+      const win = createMockWindow({ id: 1, handle });
+      const windowId = manager.registerWindow(win, 'main');
+
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      try {
+        manager.selectTabForWindow(windowId, 0);
+      } finally {
+        Object.defineProperty(process, 'platform', { value: originalPlatform });
+      }
+
+      expect(mockMacTabsAddon.selectTabAtIndex).not.toHaveBeenCalled();
+    });
   });
 
   describe('debounced state updates', () => {
@@ -526,6 +601,44 @@ describe('WindowStateManager', () => {
       const savedStates = JSON.parse(savedJson) as WindowState[];
       expect(savedStates).toHaveLength(1);
       expect(savedStates[0]!.noteId).toBe('note-1');
+    });
+
+    it('should use precomputed states instead of recapturing when provided', async () => {
+      const win = createMockWindow({ id: 1 });
+      manager.registerWindow(win, 'main', 'note-1', 'sd-1');
+      const getCurrentStateSpy = jest.spyOn(manager, 'getCurrentState');
+
+      const precomputed: WindowState[] = [
+        {
+          id: 'precomputed-win',
+          type: 'main',
+          noteId: 'note-precomputed',
+          bounds: { x: 0, y: 0, width: 100, height: 100 },
+          isMaximized: false,
+          isFullScreen: false,
+        },
+      ];
+      await manager.saveState(precomputed);
+
+      expect(getCurrentStateSpy).not.toHaveBeenCalled();
+      const calls = mockDatabase.setState.mock.calls;
+      const savedJson = (calls[0] as unknown as [string, string])[1];
+      const savedStates = JSON.parse(savedJson) as WindowState[];
+      expect(savedStates).toEqual(precomputed);
+    });
+
+    it('should coalesce overlapping saves into a single database write', async () => {
+      const win = createMockWindow({ id: 1 });
+      manager.registerWindow(win, 'main', 'note-1', 'sd-1');
+
+      const [first, second] = await Promise.all([manager.saveState(), manager.saveState()]);
+      expect(first).toBeUndefined();
+      expect(second).toBeUndefined();
+      expect(mockDatabase.setState).toHaveBeenCalledTimes(1);
+
+      // A later, non-overlapping save still goes through.
+      await manager.saveState();
+      expect(mockDatabase.setState).toHaveBeenCalledTimes(2);
     });
   });
 

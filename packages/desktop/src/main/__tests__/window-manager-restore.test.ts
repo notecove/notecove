@@ -3,23 +3,13 @@
  *
  * Tests that project windows are skipped during session restoration when
  * the project no longer exists (e.g., its SD was removed between sessions),
- * and that native macOS tab groups + the previously-selected tab are
- * restored from saved tabGroupId/tabIndex/isSelectedTab state.
+ * and that native macOS tab groups are restored (via addTabbedWindow and
+ * WindowStateManager.selectTabForWindow) from saved
+ * tabGroupId/tabIndex/isSelectedTab state. The native addon call underlying
+ * selectTabForWindow is itself covered in window-state-manager.test.ts.
  */
 
 import type { WindowState } from '@notecove/shared';
-import type { MacTabsAddon } from '@notecove/mac-tabs';
-
-const mockMacTabsAddon: jest.Mocked<MacTabsAddon> = {
-  getTabCount: jest.fn(),
-  selectTabAtIndex: jest.fn(),
-  getSelectedTabIndex: jest.fn(),
-  setTabHints: jest.fn(),
-  getTabHint: jest.fn(),
-  getTabbedWindowHandles: jest.fn(),
-};
-
-jest.mock('@notecove/mac-tabs', () => mockMacTabsAddon, { virtual: true });
 
 // Must mock electron before importing window-manager
 jest.mock('electron', () => ({
@@ -83,6 +73,7 @@ function makeWindowStateManager(
     validateNoteForRestore: jest.fn().mockResolvedValue({ noteId: undefined, sdId: undefined }),
     validateWindowState: jest.fn().mockImplementation((state: WindowState) => state),
     getWindowById: jest.fn((id: string) => windowsById[id]),
+    selectTabForWindow: jest.fn(),
   } as any;
 }
 
@@ -221,7 +212,7 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
 
     await restoreWindows(mgr, db, jest.fn());
 
-    expect(mockMacTabsAddon.selectTabAtIndex).toHaveBeenCalledWith(H1, 1);
+    expect(mgr.selectTabForWindow).toHaveBeenCalledWith('win-a', 1);
   });
 
   it('selects the middle tab in a 3-window group when it was the previously-selected one', async () => {
@@ -255,10 +246,10 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
 
     await restoreWindows(mgr, db, jest.fn());
 
-    expect(mockMacTabsAddon.selectTabAtIndex).toHaveBeenCalledWith(H1, 1);
+    expect(mgr.selectTabForWindow).toHaveBeenCalledWith('win-a', 1);
   });
 
-  it('does not call selectTabAtIndex when no window in the group was marked selected', async () => {
+  it('does not call selectTabForWindow when no window in the group was marked selected', async () => {
     // e.g. the previously-selected tab/window was closed before quit and is absent from
     // the saved state entirely, or getSelectedTabIndex() was -1 at capture time.
     const stateA = makeWindowState({ id: 'win-a', tabGroupId: 'group-1', tabIndex: 0 });
@@ -270,10 +261,10 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
 
     await restoreWindows(mgr, db, jest.fn());
 
-    expect(mockMacTabsAddon.selectTabAtIndex).not.toHaveBeenCalled();
+    expect(mgr.selectTabForWindow).not.toHaveBeenCalled();
   });
 
-  it('does not call addTabbedWindow or selectTabAtIndex for a standalone (untabbed) window', async () => {
+  it('does not call addTabbedWindow or selectTabForWindow for a standalone (untabbed) window', async () => {
     const state = makeWindowState({ id: 'win-a', isSelectedTab: true });
     const winA = makeMockBrowserWindow(H1);
     const mgr = makeWindowStateManager([state], { 'win-a': winA });
@@ -282,7 +273,7 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
     await restoreWindows(mgr, db, jest.fn());
 
     expect(winA.addTabbedWindow).not.toHaveBeenCalled();
-    expect(mockMacTabsAddon.selectTabAtIndex).not.toHaveBeenCalled();
+    expect(mgr.selectTabForWindow).not.toHaveBeenCalled();
   });
 
   it('does not query the native addon on non-macOS platforms', async () => {
@@ -307,6 +298,6 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
     await restoreWindows(mgr, db, jest.fn());
 
     expect(winA.addTabbedWindow).not.toHaveBeenCalled();
-    expect(mockMacTabsAddon.selectTabAtIndex).not.toHaveBeenCalled();
+    expect(mgr.selectTabForWindow).not.toHaveBeenCalled();
   });
 });

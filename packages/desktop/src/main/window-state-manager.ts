@@ -17,26 +17,8 @@ import {
   deserializeWindowStates,
 } from '@notecove/shared';
 import type { Database } from '@notecove/shared';
-import type { MacTabsAddon } from '@notecove/mac-tabs';
 import { randomUUID } from 'crypto';
-
-let cachedMacTabsAddon: MacTabsAddon | null | undefined;
-
-/**
- * Loads the native mac-tabs addon lazily (and only on macOS). Cached after the
- * first call; returns null if unavailable so tab-group capture degrades to
- * "no groups" rather than throwing.
- */
-function loadMacTabsAddon(): MacTabsAddon | null {
-  if (cachedMacTabsAddon !== undefined) return cachedMacTabsAddon;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    cachedMacTabsAddon = require('@notecove/mac-tabs') as MacTabsAddon;
-  } catch {
-    cachedMacTabsAddon = null;
-  }
-  return cachedMacTabsAddon;
-}
+import { getMacTabsAddon } from './mac-tabs-loader';
 
 /** Debounce delay for window position/size changes (milliseconds) */
 const BOUNDS_DEBOUNCE_MS = 500;
@@ -85,6 +67,83 @@ interface TrackedWindow {
   closedHandler: () => void;
 }
 
+/** A window's native macOS tab-group membership, as queried from the addon. */
+interface TabMembership {
+  tabGroupId: string;
+  tabIndex: number;
+  isSelectedTab: boolean;
+}
+
+/**
+ * Queries native macOS tab groupings via the @notecove/mac-tabs addon and
+ * returns each tabbed main window's group membership. Only called on darwin.
+ * Windows whose native query fails, or that aren't part of a qualifying
+ * main-window tab group, are simply absent from the result.
+ */
+function computeMacTabGroups(
+  windows: Map<string, TrackedWindow>,
+  handleToId: Map<string, string>
+): Map<string, TabMembership> {
+  const memberships = new Map<string, TabMembership>();
+  const addon = getMacTabsAddon();
+  if (addon === null) return memberships;
+
+  const seen = new Set<string>();
+  for (const [id, tracked] of windows.entries()) {
+    if (tracked.window.isDestroyed() || seen.has(id) || tracked.type !== 'main') continue;
+
+    const handle = tracked.window.getNativeWindowHandle();
+    let groupHandles: Buffer[];
+    try {
+      groupHandles = addon.getTabbedWindowHandles(handle);
+    } catch (error) {
+      console.warn(`[WindowState] Failed to query tab group for window ${id}:`, error);
+      seen.add(id);
+      continue;
+    }
+
+    // Other window types (e.g. project windows) can be natively tabbed
+    // with a main window for unrelated reasons — project-handlers.ts
+    // calls addTabbedWindow() to attach an opened project window to its
+    // opener. That pairing is out of scope for this feature (restoring
+    // user-arranged main-window tab groups) and must not be captured as
+    // a restorable group, or restore would force the project window to
+    // share the main window's frame and lose its own saved bounds.
+    const mainGroupHandles = groupHandles.filter((gh) => {
+      const gid = handleToId.get(gh.toString('hex'));
+      return gid !== undefined && windows.get(gid)?.type === 'main';
+    });
+
+    if (mainGroupHandles.length < 2) {
+      // Untabbed, or tabbed only with non-main windows — no tab group.
+      seen.add(id);
+      continue;
+    }
+
+    let selectedNativeIndex = -1;
+    try {
+      selectedNativeIndex = addon.getSelectedTabIndex(handle);
+    } catch (error) {
+      console.warn(`[WindowState] Failed to query selected tab for window ${id}:`, error);
+    }
+    const selectedHandle: Buffer | undefined = groupHandles[selectedNativeIndex];
+    const tabGroupId = randomUUID();
+
+    mainGroupHandles.forEach((groupHandle, idx) => {
+      const wid = handleToId.get(groupHandle.toString('hex'));
+      if (!wid) return; // Not a window we're tracking (or destroyed).
+      memberships.set(wid, {
+        tabGroupId,
+        tabIndex: idx,
+        isSelectedTab: selectedHandle !== undefined && groupHandle.equals(selectedHandle),
+      });
+      seen.add(wid);
+    });
+  }
+
+  return memberships;
+}
+
 /**
  * Manages window state tracking and persistence.
  *
@@ -99,6 +158,7 @@ export class WindowStateManager {
   private database: Database;
   private windows = new Map<string, TrackedWindow>();
   private disposed = false;
+  private savingState: Promise<void> | null = null;
 
   constructor(database: Database) {
     this.database = database;
@@ -410,58 +470,12 @@ export class WindowStateManager {
     }
 
     // On macOS, compute tab group assignments by querying each window's tab
-    // group via the native addon. We assign a shared UUID (tabGroupId) to each
-    // group, track tab order, and record which window is the selected tab.
-    const tabGroupIds = new Map<string, string>(); // windowId → tabGroupId
-    const tabIndexes = new Map<string, number>(); // windowId → tabIndex
-    const selectedTabIds = new Map<string, boolean>(); // windowId → isSelectedTab
-
-    if (process.platform === 'darwin') {
-      const addon = loadMacTabsAddon();
-      if (addon !== null) {
-        const seen = new Set<string>();
-        for (const [id, tracked] of this.windows.entries()) {
-          if (tracked.window.isDestroyed() || seen.has(id) || tracked.type !== 'main') continue;
-
-          const handle = tracked.window.getNativeWindowHandle();
-          const groupHandles = addon.getTabbedWindowHandles(handle);
-
-          // Other window types (e.g. project windows) can be natively tabbed
-          // with a main window for unrelated reasons — project-handlers.ts
-          // calls addTabbedWindow() to attach an opened project window to its
-          // opener. That pairing is out of scope for this feature (restoring
-          // user-arranged main-window tab groups) and must not be captured as
-          // a restorable group, or restore would force the project window to
-          // share the main window's frame and lose its own saved bounds.
-          const mainGroupHandles = groupHandles.filter((gh) => {
-            const gid = handleToId.get(gh.toString('hex'));
-            return gid !== undefined && this.windows.get(gid)?.type === 'main';
-          });
-
-          if (mainGroupHandles.length < 2) {
-            // Untabbed, or tabbed only with non-main windows — no tab group.
-            seen.add(id);
-            continue;
-          }
-
-          const selectedNativeIndex = addon.getSelectedTabIndex(handle);
-          const selectedHandle: Buffer | undefined = groupHandles[selectedNativeIndex];
-          const groupId = randomUUID();
-
-          mainGroupHandles.forEach((groupHandle, idx) => {
-            const wid = handleToId.get(groupHandle.toString('hex'));
-            if (!wid) return; // Not a window we're tracking (or destroyed).
-            tabGroupIds.set(wid, groupId);
-            tabIndexes.set(wid, idx);
-            selectedTabIds.set(
-              wid,
-              selectedHandle !== undefined && groupHandle.equals(selectedHandle)
-            );
-            seen.add(wid);
-          });
-        }
-      }
-    }
+    // group via the native addon. Each group gets a shared UUID (tabGroupId),
+    // tab order (tabIndex), and a record of which window is the selected tab.
+    const tabMemberships: Map<string, TabMembership> =
+      process.platform === 'darwin'
+        ? computeMacTabGroups(this.windows, handleToId)
+        : new Map<string, TabMembership>();
 
     const states: WindowState[] = [];
 
@@ -477,6 +491,7 @@ export class WindowStateManager {
       }
 
       const bounds = tracked.window.getBounds();
+      const membership = tabMemberships.get(tracked.windowId);
       const state: WindowState = {
         id: tracked.windowId,
         type: tracked.type,
@@ -494,9 +509,9 @@ export class WindowStateManager {
         isFullScreen: tracked.window.isFullScreen(),
         editorState: tracked.editorState,
         panelLayout: tracked.panelLayout,
-        tabGroupId: tabGroupIds.get(tracked.windowId),
-        tabIndex: tabIndexes.get(tracked.windowId),
-        isSelectedTab: selectedTabIds.get(tracked.windowId),
+        tabGroupId: membership?.tabGroupId,
+        tabIndex: membership?.tabIndex,
+        isSelectedTab: membership?.isSelectedTab,
       };
 
       states.push(state);
@@ -506,10 +521,49 @@ export class WindowStateManager {
   }
 
   /**
-   * Save current window state to database
+   * Select the native tab at the given index within the macOS tab group that
+   * the given window anchors. No-op (with a warning) if the window is gone,
+   * the addon is unavailable, or the native call fails — restoration should
+   * degrade to "first tab selected" rather than throwing.
    */
-  async saveState(): Promise<void> {
-    const states = this.getCurrentState();
+  selectTabForWindow(windowId: string, index: number): void {
+    const win = this.getWindowById(windowId);
+    if (!win) return;
+    const addon = getMacTabsAddon();
+    if (!addon) return;
+    try {
+      addon.selectTabAtIndex(win.getNativeWindowHandle(), index);
+    } catch (selectError) {
+      console.warn(`[WindowState] Failed to restore selected tab:`, selectError);
+    }
+  }
+
+  /**
+   * Save window state to database.
+   *
+   * If `precomputedStates` is omitted, captures the current state first. Pass
+   * it explicitly when the caller already captured state for another reason
+   * (e.g. logging) and shouldn't re-query native window state a second time.
+   *
+   * Concurrent calls (e.g. a debounced save racing with a quit-time save)
+   * await the same in-flight write rather than issuing two overlapping
+   * database writes.
+   */
+  async saveState(precomputedStates?: WindowState[]): Promise<void> {
+    if (this.savingState) {
+      await this.savingState;
+      return;
+    }
+    this.savingState = this.writeState(precomputedStates);
+    try {
+      await this.savingState;
+    } finally {
+      this.savingState = null;
+    }
+  }
+
+  private async writeState(precomputedStates?: WindowState[]): Promise<void> {
+    const states = precomputedStates ?? this.getCurrentState();
     const json = serializeWindowStates(states);
     await this.database.setState(AppStateKey.WindowStates, json);
     console.log(`[WindowState] Saved ${states.length} window state(s) to database`);

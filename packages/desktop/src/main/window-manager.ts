@@ -8,25 +8,6 @@ import { join } from 'path';
 import { is } from '@electron-toolkit/utils';
 import { loopRecorder } from './loop-recorder';
 import { attachZoomPersistence } from './zoom-persistence';
-import type { MacTabsAddon } from '@notecove/mac-tabs';
-
-let cachedMacTabsAddon: MacTabsAddon | null | undefined;
-
-/**
- * Loads the native mac-tabs addon lazily (and only on macOS). Cached after the
- * first call; returns null if unavailable so tab-selection restoration degrades
- * to a no-op rather than throwing.
- */
-function loadMacTabsAddon(): MacTabsAddon | null {
-  if (cachedMacTabsAddon !== undefined) return cachedMacTabsAddon;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    cachedMacTabsAddon = require('@notecove/mac-tabs') as MacTabsAddon;
-  } catch {
-    cachedMacTabsAddon = null;
-  }
-  return cachedMacTabsAddon;
-}
 
 /**
  * Check if app.getAppPath() returns dist-electron/main (vs package root or asar).
@@ -73,7 +54,7 @@ function getRendererPath(): string {
   }
   return join(app.getAppPath(), 'dist-electron/renderer/index.html');
 }
-import type { Database } from '@notecove/shared';
+import type { Database, WindowState } from '@notecove/shared';
 import type { SqliteDatabase } from './database';
 import { WindowStateManager } from './window-state-manager';
 import * as fs from 'fs/promises';
@@ -658,68 +639,73 @@ export async function restoreWindows(
   }
 
   // On macOS, restore tab groupings using addTabbedWindow().
-  // Group saved states by tabGroupId, sort each group by tabIndex, then
-  // call addTabbedWindow() on the first window for each subsequent window.
   if (process.platform === 'darwin' && windowStateManager) {
-    const groups = new Map<string, { id: string; tabIndex: number; isSelectedTab: boolean }[]>();
-    for (const state of savedStates) {
-      if (state.tabGroupId) {
-        const group = groups.get(state.tabGroupId) ?? [];
-        group.push({
-          id: state.id,
-          tabIndex: state.tabIndex ?? 0,
-          isSelectedTab: state.isSelectedTab ?? false,
-        });
-        groups.set(state.tabGroupId, group);
-      }
-    }
-
-    for (const group of groups.values()) {
-      if (group.length < 2) continue;
-      group.sort((a, b) => a.tabIndex - b.tabIndex);
-
-      const anchorEntry = group[0];
-      if (!anchorEntry) continue;
-      const anchorWin = windowStateManager.getWindowById(anchorEntry.id);
-      if (!anchorWin) continue;
-
-      // addTabbedWindow() inserts the new tab immediately after the anchor's own tab,
-      // not after whichever tab was added most recently. Adding back-to-front (last
-      // tabIndex first) makes each successive insertion push the previous one further
-      // right, so the final native tab order matches the saved ascending tabIndex order.
-      for (let i = group.length - 1; i >= 1; i--) {
-        const entry = group[i];
-        if (!entry) continue;
-        const win = windowStateManager.getWindowById(entry.id);
-        if (win) {
-          try {
-            anchorWin.addTabbedWindow(win);
-          } catch (tabError) {
-            console.warn(`[WindowState] Failed to group tab for window ${entry.id}:`, tabError);
-          }
-        }
-      }
-
-      // Restore the previously-selected (frontmost) tab, if any. If the selected
-      // window/tab was closed before quit (or none was selected), there's nothing
-      // valid to select, so leave the native default (first tab) in place.
-      const selectedIndex = group.findIndex((entry) => entry.isSelectedTab);
-      if (selectedIndex !== -1) {
-        const addon = loadMacTabsAddon();
-        if (addon) {
-          try {
-            addon.selectTabAtIndex(anchorWin.getNativeWindowHandle(), selectedIndex);
-          } catch (selectError) {
-            console.warn(`[WindowState] Failed to restore selected tab:`, selectError);
-          }
-        }
-      }
-    }
-    console.log(`[WindowState] Restored ${groups.size} tab group(s)`);
+    restoreMacTabGroups(savedStates, windowStateManager);
   }
 
   console.log(
     `[WindowState] Window restoration complete: ${restoredCount}/${savedStates.length} windows restored`
   );
   return restoredCount > 0;
+}
+
+/**
+ * Restore native macOS tab groupings from saved state via addTabbedWindow(),
+ * then restore the previously-selected (frontmost) tab in each group.
+ *
+ * Groups saved states by tabGroupId, sorts each group by tabIndex, then calls
+ * addTabbedWindow() on the first (anchor) window for each subsequent window.
+ */
+function restoreMacTabGroups(
+  savedStates: WindowState[],
+  windowStateManager: WindowStateManager
+): void {
+  const groups = new Map<string, { id: string; tabIndex: number; isSelectedTab: boolean }[]>();
+  for (const state of savedStates) {
+    if (state.tabGroupId) {
+      const group = groups.get(state.tabGroupId) ?? [];
+      group.push({
+        id: state.id,
+        tabIndex: state.tabIndex ?? 0,
+        isSelectedTab: state.isSelectedTab ?? false,
+      });
+      groups.set(state.tabGroupId, group);
+    }
+  }
+
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.tabIndex - b.tabIndex);
+
+    const anchorEntry = group[0];
+    if (!anchorEntry) continue;
+    const anchorWin = windowStateManager.getWindowById(anchorEntry.id);
+    if (!anchorWin) continue;
+
+    // addTabbedWindow() inserts the new tab immediately after the anchor's own tab,
+    // not after whichever tab was added most recently. Adding back-to-front (last
+    // tabIndex first) makes each successive insertion push the previous one further
+    // right, so the final native tab order matches the saved ascending tabIndex order.
+    for (let i = group.length - 1; i >= 1; i--) {
+      const entry = group[i];
+      if (!entry) continue;
+      const win = windowStateManager.getWindowById(entry.id);
+      if (win) {
+        try {
+          anchorWin.addTabbedWindow(win);
+        } catch (tabError) {
+          console.warn(`[WindowState] Failed to group tab for window ${entry.id}:`, tabError);
+        }
+      }
+    }
+
+    // Restore the previously-selected (frontmost) tab, if any. If the selected
+    // window/tab was closed before quit (or none was selected), there's nothing
+    // valid to select, so leave the native default (first tab) in place.
+    const selectedIndex = group.findIndex((entry) => entry.isSelectedTab);
+    if (selectedIndex !== -1) {
+      windowStateManager.selectTabForWindow(anchorEntry.id, selectedIndex);
+    }
+  }
+  console.log(`[WindowState] Restored ${groups.size} tab group(s)`);
 }
