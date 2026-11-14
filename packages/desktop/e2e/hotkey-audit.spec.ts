@@ -331,17 +331,21 @@ test.describe('Hotkey Audit: Editor Shortcuts (TipTap)', () => {
     await page.keyboard.type('FIRST_PARA');
     await page.keyboard.press('Enter');
     await page.keyboard.type('SECOND_PARA');
+    await page.waitForTimeout(KEYBOARD_SETTLE);
 
     // Cursor is on SECOND_PARA — move it up
     await page.keyboard.press('Alt+ArrowUp');
-    await page.waitForTimeout(KEYBOARD_SETTLE);
 
-    // Get text content and verify order changed
-    const text = await editor.textContent();
-    const firstIdx = text?.indexOf('FIRST_PARA') ?? -1;
-    const secondIdx = text?.indexOf('SECOND_PARA') ?? -1;
-    // SECOND_PARA should now appear before FIRST_PARA
-    expect(secondIdx).toBeLessThan(firstIdx);
+    // Get text content and verify order changed. The reorder is applied via
+    // a ProseMirror transaction, so under load the DOM may not have settled
+    // by the time a single fixed-delay read would check it — poll instead.
+    await expect(async () => {
+      const text = await editor.textContent();
+      const firstIdx = text?.indexOf('FIRST_PARA') ?? -1;
+      const secondIdx = text?.indexOf('SECOND_PARA') ?? -1;
+      // SECOND_PARA should now appear before FIRST_PARA
+      expect(secondIdx).toBeLessThan(firstIdx);
+    }).toPass({ timeout: 10000 });
   });
 
   test('Cmd+K (Link) should open link editor', async ({ page }) => {

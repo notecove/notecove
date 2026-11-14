@@ -14,7 +14,10 @@ import { join } from 'path';
 import { waitForEditorReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
 import { getFirstSdId } from './utils/typed-api-helpers';
 
-const FAST_SYNC_TIMEOUT = 15000;
+// 20s rather than 15s: deletion-log sync polling occasionally runs slow under
+// the load of the full e2e suite running in parallel, causing flaky failures
+// at 15s even though sync itself isn't broken (confirmed passing on retry).
+const FAST_SYNC_TIMEOUT = 20000;
 
 async function listNotes(
   page: Page,
