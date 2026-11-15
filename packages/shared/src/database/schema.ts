@@ -204,6 +204,9 @@ export enum AppStateKey {
   CheckboxAutoReorder = 'checkboxAutoReorder', // Move completed items to bottom of list (default: true)
   CheckboxNopeEnabled = 'checkboxNopeEnabled', // Enable 3-state checkbox with nope state (default: true)
 
+  // Task state-change warning (GH #79)
+  WarnOnTaskStateChangeWithUnsavedComment = 'warnOnTaskStateChangeWithUnsavedComment', // Warn before changing a task's state while a comment draft is unsaved (default: true)
+
   // Polling group settings (Tier 2 sync polling)
   PollingRatePerMinute = 'pollingRatePerMinute', // Base polling rate (default 120)
   PollingHitMultiplier = 'pollingHitMultiplier', // Hit acceleration (default 0.25)

@@ -5,7 +5,7 @@
  * Displays task metadata, editor, relationships, and comments.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
 import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
@@ -20,12 +20,26 @@ import { TaskBreadcrumb } from './TaskBreadcrumb';
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailMetadata } from './TaskDetailMetadata';
 import { MoveToProjectDialog } from './MoveToProjectDialog';
-import { TaskCommentsSection } from '../TaskCommentsSection';
+import { TaskCommentsSection, type TaskCommentsSectionHandle } from '../TaskCommentsSection';
 import { TaskRelationshipsSection } from '../TaskRelationshipsSection';
+import { UnsavedCommentStateChangeDialog } from '../UnsavedCommentStateChangeDialog';
 import { TipTapEditor } from '../EditorPanel/TipTapEditor';
 import { SearchPanel } from '../EditorPanel/SearchPanel';
 import { HistoryView } from '../HistoryView/HistoryView';
 import { BacklinksPanel } from '../BacklinksPanel';
+import { shouldWarnOnStateChangeWithUnsavedComment } from '../../utils/warn-on-state-change';
+
+interface TaskUpdatePayload {
+  title?: string;
+  folderId?: string | null;
+  stateId?: string;
+  priority?: 1 | 2 | 3 | 4 | 5;
+  typeId?: string | null;
+  typeIds?: string[];
+  color?: string | null;
+  projectId?: string;
+  parentTaskId?: string | null;
+}
 
 interface TaskDetailPanelProps {
   /** ID of the task to display */
@@ -79,6 +93,10 @@ export function TaskDetailPanel({
   const [searchTerm, setSearchTerm] = useState('');
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
+  // Imperative handle onto the comments section, used to check for an
+  // unsaved draft before letting a stateId-only update through (GH #79).
+  const commentsSectionRef = useRef<TaskCommentsSectionHandle>(null);
+  const [pendingStateId, setPendingStateId] = useState<string | null>(null);
   // Side panel (backlinks) ref and saved size
   const sidePanelRef = usePanelRef();
   const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
@@ -153,22 +171,25 @@ export function TaskDetailPanel({
     );
   }
 
-  const handleUpdate = async (updates: {
-    title?: string;
-    folderId?: string | null;
-    stateId?: string;
-    priority?: 1 | 2 | 3 | 4 | 5;
-    typeId?: string | null;
-    typeIds?: string[];
-    color?: string | null;
-    projectId?: string;
-    parentTaskId?: string | null;
-  }) => {
+  const applyUpdate = async (updates: TaskUpdatePayload) => {
     try {
       await window.electronAPI.task.update(taskId, updates);
     } catch (err) {
       console.error('[TaskDetailPanel] Failed to update task:', err);
     }
+  };
+
+  const handleUpdate = async (updates: TaskUpdatePayload) => {
+    const stateId = updates.stateId;
+    const isStateIdOnlyUpdate = stateId !== undefined && Object.keys(updates).length === 1;
+    if (isStateIdOnlyUpdate) {
+      const hasUnsavedDraft = commentsSectionRef.current?.hasUnsavedDraft() ?? false;
+      if (hasUnsavedDraft && (await shouldWarnOnStateChangeWithUnsavedComment())) {
+        setPendingStateId(stateId);
+        return;
+      }
+    }
+    await applyUpdate(updates);
   };
 
   const handleTitleUpdate = (title: string) => {
@@ -217,6 +238,20 @@ export function TaskDetailPanel({
           onMoved={() => {
             // Task was moved to a different project, close the detail panel
             onClose?.();
+          }}
+        />
+      )}
+
+      {pendingStateId !== null && (
+        <UnsavedCommentStateChangeDialog
+          open
+          onCancel={() => {
+            setPendingStateId(null);
+          }}
+          onChangeAnyway={() => {
+            const stateId = pendingStateId;
+            setPendingStateId(null);
+            void applyUpdate({ stateId });
           }}
         />
       )}
@@ -297,6 +332,7 @@ export function TaskDetailPanel({
             {/* Comments section */}
             {fieldVisibility.discussion && (
               <TaskCommentsSection
+                ref={commentsSectionRef}
                 taskId={taskId}
                 onCommentCountChange={setCommentCount}
                 {...(onNavigateToNote && { onOpenNote: onNavigateToNote })}

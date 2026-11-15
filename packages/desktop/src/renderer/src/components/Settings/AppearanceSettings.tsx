@@ -97,6 +97,27 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
     await window.electronAPI.appState.set(AppStateKey.OpenIn, useTab ? 'tab' : 'window');
   }, []);
 
+  // Warn before changing a task's state while a comment draft is unsaved (GH #79)
+  const [warnOnStateChange, setWarnOnStateChange] = useState(true);
+  useEffect(() => {
+    void window.electronAPI.appState
+      .get(AppStateKey.WarnOnTaskStateChangeWithUnsavedComment)
+      .then((val) => {
+        setWarnOnStateChange(val !== 'false');
+      });
+  }, []);
+  const handleWarnOnStateChangeToggle = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const warn = event.target.checked;
+      setWarnOnStateChange(warn);
+      await window.electronAPI.appState.set(
+        AppStateKey.WarnOnTaskStateChangeWithUnsavedComment,
+        warn ? 'true' : 'false'
+      );
+    },
+    []
+  );
+
   const handleOutlineTocToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     void setShowOutlineToc(event.target.checked);
   };
@@ -460,6 +481,42 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
           }}
         >
           Allow checkboxes to cycle through three states: unchecked, checked, and cancelled (nope)
+        </Typography>
+      </Box>
+
+      <Divider sx={{ my: 3 }} />
+
+      <Typography
+        variant="subtitle1"
+        sx={{
+          mb: 2,
+        }}
+      >
+        Tasks
+      </Typography>
+
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={warnOnStateChange}
+              onChange={(e) => void handleWarnOnStateChangeToggle(e)}
+            />
+          }
+          label="Warn before changing a task's state with an unsaved comment"
+        />
+
+        <Typography
+          variant="caption"
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            ml: 6,
+            mt: -1,
+          }}
+        >
+          Show a confirmation when you change a task&apos;s state while a comment, reply, or edit is
+          still in progress
         </Typography>
       </Box>
 

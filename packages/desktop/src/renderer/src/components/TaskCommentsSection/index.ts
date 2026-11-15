@@ -1,1 +1,1 @@
-export { TaskCommentsSection } from './TaskCommentsSection';
+export { TaskCommentsSection, type TaskCommentsSectionHandle } from './TaskCommentsSection';

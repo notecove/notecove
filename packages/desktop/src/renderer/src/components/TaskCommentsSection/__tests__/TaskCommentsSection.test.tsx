@@ -2,9 +2,10 @@
  * TaskCommentsSection Tests
  */
 
+import { createRef } from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { TaskCommentsSection } from '../TaskCommentsSection';
+import { TaskCommentsSection, type TaskCommentsSectionHandle } from '../TaskCommentsSection';
 import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 
 // Mock the comment-related components
@@ -102,7 +103,7 @@ describe('TaskCommentsSection', () => {
     expect(screen.getByText(/No comments yet/)).toBeInTheDocument();
   });
 
-  it('shows loading state initially', () => {
+  it('shows loading state initially', async () => {
     // Make getThreads never resolve to keep loading
     mockGetThreads.mockImplementation(() => new Promise((_resolve) => {}));
 
@@ -110,6 +111,12 @@ describe('TaskCommentsSection', () => {
 
     // Should show loading indicator (CircularProgress)
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+    // Let the (always-resolving) profile fetch settle before the test ends, so its
+    // state update doesn't land after RTL's cleanup and warn on a later test.
+    await waitFor(() => {
+      expect(mockGetCurrentProfile).toHaveBeenCalled();
+    });
   });
 
   it('renders comment threads', async () => {
@@ -555,6 +562,108 @@ describe('TaskCommentsSection', () => {
         expect(screen.getByText('Remote reply')).toBeVisible();
       });
       expect(screen.getByDisplayValue('half-written')).toBeInTheDocument();
+    });
+  });
+
+  describe('hasUnsavedDraft ref handle', () => {
+    it('is false when nothing has been typed', async () => {
+      const ref = createRef<TaskCommentsSectionHandle>();
+      render(<TaskCommentsSection ref={ref} taskId="task-1" />);
+
+      await screen.findByPlaceholderText(/Add a comment/);
+      await waitFor(() => {
+        expect(mockGetCurrentProfile).toHaveBeenCalled();
+      });
+      expect(ref.current?.hasUnsavedDraft()).toBe(false);
+    });
+
+    it('is true while a new comment draft is in progress', async () => {
+      const ref = createRef<TaskCommentsSectionHandle>();
+      render(<TaskCommentsSection ref={ref} taskId="task-1" />);
+
+      fireEvent.change(await screen.findByPlaceholderText(/Add a comment/), {
+        target: { value: 'half-written' },
+      });
+
+      await waitFor(() => {
+        expect(ref.current?.hasUnsavedDraft()).toBe(true);
+      });
+    });
+
+    it('is true while a reply draft is in progress', async () => {
+      mockGetThreads.mockResolvedValue([
+        {
+          id: 'thread-1',
+          noteId: 'task-1',
+          anchorStart: new Uint8Array(0),
+          anchorEnd: new Uint8Array(0),
+          originalText: '',
+          authorId: 'user-2',
+          authorName: 'Other User',
+          authorHandle: '@otheruser',
+          content: 'A comment',
+          created: Date.now(),
+          modified: Date.now(),
+          resolved: false,
+        },
+      ]);
+      const ref = createRef<TaskCommentsSectionHandle>();
+      render(<TaskCommentsSection ref={ref} taskId="task-1" />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /^Reply$/ }));
+      fireEvent.change(await screen.findByPlaceholderText(/Write a reply/), {
+        target: { value: 'half-written reply' },
+      });
+
+      await waitFor(() => {
+        expect(ref.current?.hasUnsavedDraft()).toBe(true);
+      });
+    });
+
+    it('is true while editing an existing comment', async () => {
+      mockGetThreads.mockResolvedValue([
+        {
+          id: 'thread-1',
+          noteId: 'task-1',
+          anchorStart: new Uint8Array(0),
+          anchorEnd: new Uint8Array(0),
+          originalText: '',
+          authorId: 'user-1',
+          authorName: 'Test User',
+          authorHandle: '@testuser',
+          content: 'My comment',
+          created: Date.now(),
+          modified: Date.now(),
+          resolved: false,
+        },
+      ]);
+      const ref = createRef<TaskCommentsSectionHandle>();
+      render(<TaskCommentsSection ref={ref} taskId="task-1" />);
+
+      fireEvent.click(await screen.findByTitle('Edit'));
+      fireEvent.change(await screen.findByPlaceholderText(/Edit comment/), {
+        target: { value: 'My comment, edited' },
+      });
+
+      await waitFor(() => {
+        expect(ref.current?.hasUnsavedDraft()).toBe(true);
+      });
+    });
+
+    it('is false again after the new comment is cleared', async () => {
+      const ref = createRef<TaskCommentsSectionHandle>();
+      render(<TaskCommentsSection ref={ref} taskId="task-1" />);
+
+      const input = await screen.findByPlaceholderText(/Add a comment/);
+      fireEvent.change(input, { target: { value: 'half-written' } });
+      await waitFor(() => {
+        expect(ref.current?.hasUnsavedDraft()).toBe(true);
+      });
+
+      fireEvent.change(input, { target: { value: '' } });
+      await waitFor(() => {
+        expect(ref.current?.hasUnsavedDraft()).toBe(false);
+      });
     });
   });
 });
