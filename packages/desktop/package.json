@@ -18,7 +18,7 @@
     "a11y:voiceover": "tsx scripts/a11y-voiceover.ts",
     "build:mac-shortcuts": "bash scripts/build-mac-shortcuts.sh",
     "build:mac-share-extension": "bash scripts/build-mac-share-extension.sh",
-    "build:cli": "pnpm --filter @notecove/cli build:bundle",
+    "build:cli": "pnpm --filter @notecove/cli build && pnpm --filter @notecove/cli build:bundle",
     "build:admin-cli": "pnpm --filter @notecove/admin-cli build:bundle",
     "build:all": "pnpm build && pnpm build:cli && pnpm build:admin-cli && electron-builder --mac --win --linux",
     "build:mac": "pnpm build && pnpm build:cli && pnpm build:admin-cli && electron-builder --mac",

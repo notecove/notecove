@@ -30,6 +30,13 @@ fi
 
 mkdir -p "$TARBALL_DIR"
 
+# @notecove/cli's dist/ (tsc output) backs its package.json "./lib" export, which
+# desktop's headless-install IPC handlers (remote-cli-install-handlers.ts,
+# remote-headless-install-handlers.ts) consume. The headless SEA bundles below pull
+# the daemon straight from source via esbuild and don't touch dist/, but keep it
+# built here too so a stale/missing dist never silently diverges from this release.
+pnpm --filter @notecove/cli build
+
 package_target() {
   local platform="$1"
   local arch="$2"
