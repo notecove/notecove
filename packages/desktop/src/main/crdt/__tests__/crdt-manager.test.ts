@@ -483,6 +483,83 @@ describe('CRDTManagerImpl', () => {
     it('should not throw for non-loaded notes', async () => {
       await expect(manager.reloadNote('non-existent')).resolves.toBeUndefined();
     });
+
+    // gh#95: a corrupted (non-truncated) log record used to be silently swallowed
+    // by applyLogRecords, which let loadNote() return a partial/regressed
+    // reconstruction that reloadNote() would then blindly adopt via replaceWith(),
+    // reverting the live document and corrupting its vector clock. Now that
+    // applyLogRecords hard-fails on genuine corruption, loadNote() rejects, and
+    // reloadNote() must propagate that rejection WITHOUT touching the live snapshot.
+    it('should preserve the live document and vector clock when loadNote fails', async () => {
+      const noteId = 'test-note-corrupt-reload';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      const state = (manager as any).documents.get(noteId);
+      const liveState = state.snapshot.getVectorClock();
+      const replaceWithSpy = state.snapshot.replaceWith as jest.Mock;
+      replaceWithSpy.mockClear();
+
+      mockStorageManager.loadNote = jest
+        .fn()
+        .mockRejectedValue(new Error('Undecodable log file: TypeError: invalid utf-8'));
+
+      await expect(manager.reloadNote(noteId)).rejects.toThrow('Undecodable log file');
+
+      // The live in-memory snapshot must be untouched by the failed reload.
+      expect(replaceWithSpy).not.toHaveBeenCalled();
+      expect(state.snapshot.getVectorClock()).toEqual(liveState);
+      expect((manager as any).documents.get(noteId)).toBe(state);
+    });
+
+    // 1.4 (gh#95 residual TOCTOU): loadNote() reconstructs from the on-disk snapshot +
+    // log files, entirely independent of the live in-memory snapshot. If a log file is
+    // genuinely truncated (not corrupt — still swallowed-and-continue by applyLogRecords,
+    // per Storage Tenets) at the exact moment a concurrent writer (sync-agent-bridge's
+    // applyFileChunk) is mid-append, loadNote() can legitimately return a vectorClock
+    // whose sequence for some instance is LOWER than what the live snapshot already has
+    // (e.g. a local edit recorded via recordExternalUpdate that hasn't been snapshotted to
+    // disk yet, or a remote update whose tail hasn't landed). reloadNote() currently adopts
+    // this via a destructive replaceWith(), regressing the live doc and vector clock.
+    it('should not regress the live vector clock when a reload result is behind it for some instance (gh#95 TOCTOU)', async () => {
+      const noteId = 'test-note-regression-reload';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      const state = (manager as any).documents.get(noteId);
+      const liveDoc = state.snapshot.getDoc() as Y.Doc;
+      const liveText = liveDoc.getXmlFragment('content');
+      const liveEl = new Y.XmlElement('paragraph');
+      liveText.insert(0, [liveEl]);
+
+      // Live snapshot is ahead: instance-1 at sequence 5 (e.g. a local edit already
+      // recorded via recordExternalUpdate, not yet reflected in any on-disk snapshot).
+      state.snapshot.replaceWith(Y.encodeStateAsUpdate(liveDoc), {
+        'instance-1': { sequence: 5, offset: 1000, file: 'current.crdtlog' },
+      });
+      const liveVectorClockBefore = state.snapshot.getVectorClock();
+
+      // Simulate loadNote() racing a truncated write: it reconstructs from disk and only
+      // sees instance-1 up through sequence 3 (swallowed-and-continue truncation, per
+      // applyLogRecords' truncation branch), with no knowledge of the live doc's content.
+      mockStorageManager.loadNote = jest.fn().mockResolvedValue({
+        doc: new Y.Doc(),
+        vectorClock: {
+          'instance-1': { sequence: 3, offset: 400, file: 'current.crdtlog' },
+        },
+      });
+
+      await manager.reloadNote(noteId);
+
+      const vectorClockAfter = state.snapshot.getVectorClock();
+      expect(vectorClockAfter['instance-1'].sequence).toBeGreaterThanOrEqual(
+        liveVectorClockBefore['instance-1'].sequence
+      );
+
+      // The live doc's content (inserted before the regressed reload) must not be lost.
+      const afterDoc = state.snapshot.getDoc();
+      expect(afterDoc.getXmlFragment('content').length).toBeGreaterThanOrEqual(1);
+    });
   });
 
   describe('syncFromOtherInstances', () => {

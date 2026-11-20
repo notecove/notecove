@@ -543,7 +543,12 @@ describe('ProjectsStorage', () => {
         documentState: Y.encodeStateAsUpdate(snapshotDoc),
       });
 
-      const readRecordsSpy = jest.spyOn(LogReader, 'readRecords');
+      // Mock so the (vector-clock-covered, no-new-records) read of the newer file
+      // doesn't fall through to the real LogReader against this test's bare mock fs
+      // (which has no file content registered for that path).
+      const readRecordsSpy = jest
+        .spyOn(LogReader, 'readRecords')
+        .mockImplementation(async function* () {});
       fs.stat = jest.fn().mockResolvedValue({ size: 100 });
 
       await storage.loadProjects(sdId, paths);
@@ -641,7 +646,7 @@ describe('ProjectsStorage', () => {
       expect(result.doc).toBeInstanceOf(Y.Doc);
     });
 
-    it('should handle non-truncated errors gracefully', async () => {
+    it('should hard-fail (not swallow) non-truncated errors (gh#95)', async () => {
       const LogReader = require('../log-reader').LogReader;
       const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
 
@@ -663,12 +668,12 @@ describe('ProjectsStorage', () => {
       fs.stat = jest.fn().mockResolvedValue({ size: 100 });
       fs.listFiles.mockResolvedValue(['test.crdtlog']);
 
-      // Should not throw for non-truncated errors
-      const result = await storage.loadProjects(sdId, paths);
-
-      expect(result.doc).toBeInstanceOf(Y.Doc);
+      // A genuinely undecodable (non-truncated) record must propagate, not be
+      // silently swallowed — swallowing it is exactly what let gh#95's corruption
+      // masquerade as a clean read and silently revert the document.
+      await expect(storage.loadProjects(sdId, paths)).rejects.toThrow('Some other error');
       expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[ProjectsStorage] Error reading log file'),
+        expect.stringContaining('[ProjectsStorage] Undecodable log file'),
         expect.objectContaining({ error: expect.stringContaining('Some other error') })
       );
 

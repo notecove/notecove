@@ -199,7 +199,7 @@ export class DocumentSnapshot {
     file: string
   ): Promise<void> {
     // Chain this operation onto the lock and await it
-    this.operationLock = this.operationLock.then(() => {
+    const result = this.operationLock.then(() => {
       // Validate sequence is next in order for this instance
       const current = this.vectorClock[instanceId];
       const expectedSequence = current ? current.sequence + 1 : 1;
@@ -222,8 +222,13 @@ export class DocumentSnapshot {
       this.vectorClock[instanceId] = { sequence, offset, file };
     });
 
-    // Return the lock so caller can await it
-    return this.operationLock;
+    // Keep the lock itself always resolving, even when this operation rejects, so a
+    // single violation (gh#95) can't permanently wedge every future call onto an
+    // already-rejected promise (where .then(cb) skips cb and just re-throws the same
+    // stale error forever). The rejection is still delivered to THIS call's caller below.
+    this.operationLock = result.catch(() => undefined);
+
+    return result;
   }
 
   /**

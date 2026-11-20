@@ -1187,11 +1187,36 @@ export class CRDTManagerImpl implements CRDTManager {
       // Cache + vector clock system ensures convergence - cached state + new log records
       const loadResult = await this.storageManager.loadNote(state.sdId, noteId);
 
+      // loadNote() reconstructs independently from disk (best snapshot + log files) and
+      // can legitimately be BEHIND the live in-memory snapshot for some instance — e.g. a
+      // local edit recorded via recordExternalUpdate that hasn't been snapshotted to disk
+      // yet, or a log file that's genuinely truncated mid-sync (swallowed-and-continue per
+      // Storage Tenets, not an error). Adopting loadResult wholesale would silently revert
+      // the live doc and regress its vector clock (gh#95 TOCTOU). Instead, merge: Y.applyUpdate
+      // is commutative/idempotent, so unioning the live doc's state with the loaded state is
+      // lossless regardless of which side is ahead, and taking the per-instance max of the
+      // two vector clocks keeps it monotonic.
+      const liveEncodedState = Y.encodeStateAsUpdate(state.snapshot.getDoc());
+      const loadedEncodedState = Y.encodeStateAsUpdate(loadResult.doc);
+      const mergedDoc = new Y.Doc();
+      Y.applyUpdate(mergedDoc, liveEncodedState);
+      Y.applyUpdate(mergedDoc, loadedEncodedState);
+      const encodedState = Y.encodeStateAsUpdate(mergedDoc);
+      mergedDoc.destroy();
+      loadResult.doc.destroy();
+
+      const liveVectorClock = state.snapshot.getVectorClock();
+      const mergedVectorClock: VectorClock = { ...liveVectorClock };
+      for (const [instanceId, entry] of Object.entries(loadResult.vectorClock)) {
+        const existing = mergedVectorClock[instanceId];
+        if (!existing || entry.sequence > existing.sequence) {
+          mergedVectorClock[instanceId] = entry;
+        }
+      }
+
       // Replace the entire snapshot atomically (doc + vector clock together)
       // This ensures they stay perfectly in sync
-      const encodedState = Y.encodeStateAsUpdate(loadResult.doc);
-      state.snapshot.replaceWith(encodedState, loadResult.vectorClock);
-      loadResult.doc.destroy();
+      state.snapshot.replaceWith(encodedState, mergedVectorClock);
 
       // CRITICAL: Recreate the NoteDoc wrapper to point to the new Y.Doc
       // replaceWith() destroys the old Y.Doc and creates a new one, so the
@@ -1247,16 +1272,21 @@ export class CRDTManagerImpl implements CRDTManager {
       // Broadcast the new state to renderer windows
       this.broadcastUpdate(noteId, encodedState);
 
-      // Record sync events for each remote instance that had updates
+      // Record sync events for each remote instance that had updates. Use the merged
+      // (post-max) sequence, not loadResult's raw value, in case the live snapshot was
+      // already ahead for that instance.
       const myInstanceId = this.storageManager.getInstanceId();
-      for (const [instanceId, entry] of Object.entries(loadResult.vectorClock)) {
+      for (const [instanceId, loadedEntry] of Object.entries(loadResult.vectorClock)) {
         if (instanceId !== myInstanceId) {
+          // mergedVectorClock always has an entry for every instanceId present in
+          // loadResult.vectorClock (see the merge loop above); loadedEntry is a safe fallback.
+          const sequence = mergedVectorClock[instanceId]?.sequence ?? loadedEntry.sequence;
           this.recordSyncEvent(
             noteId,
             'incoming',
             instanceId,
-            `Remote sync (seq ${entry.sequence})`,
-            entry.sequence,
+            `Remote sync (seq ${sequence})`,
+            sequence,
             encodedState.length
           );
         }
@@ -1265,10 +1295,11 @@ export class CRDTManagerImpl implements CRDTManager {
       // Clean up peer_pending_updates rows now covered by the delivered SD file
       if (this.peerPendingUpdatesRepo) {
         const itemType = state.isTask ? 'task' : 'note';
-        for (const [instanceId, entry] of Object.entries(loadResult.vectorClock)) {
+        for (const [instanceId, loadedEntry] of Object.entries(loadResult.vectorClock)) {
           if (instanceId !== myInstanceId) {
+            const sequence = mergedVectorClock[instanceId]?.sequence ?? loadedEntry.sequence;
             await this.peerPendingUpdatesRepo
-              .deleteUpToSequence(noteId, itemType, instanceId, entry.sequence)
+              .deleteUpToSequence(noteId, itemType, instanceId, sequence)
               .catch((err: Error) => {
                 mainLogger.warn(
                   `[CRDT Manager] Failed to clean peer_pending_updates for ${noteId}/${instanceId}:`,

@@ -421,6 +421,35 @@ describe('DocumentSnapshot', () => {
       );
     });
 
+    // gh#95: one rejected operation used to permanently wedge the operationLock chain
+    // (`this.operationLock = this.operationLock.then(cb)` leaves operationLock REJECTED
+    // forever, so every subsequent `.then(newCb)` skips newCb and re-throws the SAME
+    // stale rejection) — meaning a single transient sequence mismatch made every future
+    // edit to that note fail permanently, with no recovery short of unloading/reloading
+    // the note. The lock must self-heal: a later call with the CORRECT next sequence
+    // must still succeed.
+    it('should not permanently wedge the lock after a sequence violation', async () => {
+      const snapshot = DocumentSnapshot.createEmpty();
+
+      await snapshot.recordExternalUpdate('inst-1', 1, 100, 'test.log');
+
+      // This call is out of order and must reject.
+      await expect(snapshot.recordExternalUpdate('inst-1', 3, 200, 'test.log')).rejects.toThrow(
+        'Sequence violation'
+      );
+
+      // A later call with the correct next sequence (2) must still succeed — the
+      // earlier rejection must not have permanently poisoned the lock chain.
+      await expect(
+        snapshot.recordExternalUpdate('inst-1', 2, 150, 'test.log')
+      ).resolves.toBeUndefined();
+      expect(snapshot.getVectorClock()['inst-1']!.sequence).toBe(2);
+
+      // And normal forward progress continues to work after recovery.
+      await snapshot.recordExternalUpdate('inst-1', 3, 200, 'test.log');
+      expect(snapshot.getVectorClock()['inst-1']!.sequence).toBe(3);
+    });
+
     it('should silently accept a duplicate sequence (race condition with syncFromOtherInstances)', async () => {
       // Simulates the race where syncFromOtherInstances reads the just-written CRDT log
       // and calls updateVectorClock(seq=1) before handleUpdate calls recordExternalUpdate(seq=1).

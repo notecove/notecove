@@ -660,6 +660,63 @@ describe('CRDT Storage Engine', () => {
     });
   });
 
+  describe('applyLogRecords corruption handling (gh#95)', () => {
+    it('should hard-fail (not silently swallow) a record whose length framing is intact but whose payload is undecodable', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      const writer = new LogWriter(logsDir, profileId, instanceId, fs);
+      const sequences = new Map<string, number>();
+
+      const doc = new Y.Doc();
+      // A long insert so the payload dominates the record and corrupting a chunk
+      // of it can't be mistaken for corrupting the fixed-size timestamp/sequence header.
+      doc.getText('content').insert(0, 'x'.repeat(500));
+      const update = Y.encodeStateAsUpdate(doc);
+      await saveUpdateDirect({ seqKey: 'sd1', writer, update, sequences });
+      await writer.finalize();
+
+      const logFiles = await fs.listFiles(logsDir);
+      expect(logFiles.length).toBe(1);
+      const logPath = fs.joinPath(logsDir, logFiles[0]!);
+      const fullData = await fs.readFile(logPath);
+
+      // Corrupt a chunk well inside the payload (past the fixed-size length/timestamp/
+      // sequence prefix) WITHOUT changing the file's total length, so the record's
+      // length-framing still looks complete — this must not be confused with truncation.
+      const corrupted = new Uint8Array(fullData);
+      const corruptStart = Math.floor(corrupted.length * 0.3);
+      const corruptEnd = Math.floor(corrupted.length * 0.7);
+      for (let i = corruptStart; i < corruptEnd; i++) {
+        corrupted[i] = 0xff;
+      }
+      await fs.writeFile(logPath, corrupted);
+
+      const newDoc = new Y.Doc();
+      const vectorClock: VectorClock = {};
+
+      // Per ADR/storage/format-design.md and the gh#95 incident, a genuinely corrupt
+      // (non-truncated) record must surface as a failure, not be silently swallowed
+      // and treated as if the file ended early. Swallowing it lets a caller like
+      // reloadNote() believe a partial/regressed reconstruction is the full truth,
+      // which silently reverts the document and corrupts the vector clock.
+      await expect(
+        applyLogRecords({
+          doc: newDoc,
+          vectorClock,
+          logsDir,
+          fs,
+          logTag: 'Test',
+        })
+      ).rejects.toThrow();
+
+      // And it must not have been swallowed into a "partial success" — no sequence
+      // should have been recorded for a record that was never actually applied.
+      expect(vectorClock[instanceId]).toBeUndefined();
+    });
+  });
+
   describe('multi-client incremental updates', () => {
     // These tests previously expected FullStateSnapshotError to be thrown for
     // any update with state from multiple Yjs clients. That guard rejected

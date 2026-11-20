@@ -111,9 +111,17 @@ export async function applyLogRecords(params: ApplyLogRecordsParams): Promise<vo
           `[${logTag}] Truncated log file ${logFile.filename} (cloud sync in progress), applied ${maxSequence - startSequence} records before truncation: ${errorMessage}`
         );
       } else {
-        log.warn(`[${logTag}] Error reading log file ${logFile.filename}`, {
+        // Not a truncation — the record's length framing was intact but its content
+        // was undecodable (e.g. gh#95: "encoded data was not valid for encoding
+        // utf-8"). Swallowing this would let a caller like reloadNote() treat a
+        // partial/regressed reconstruction as the full truth, silently reverting the
+        // document and corrupting the vector clock. Hard-fail instead so the caller's
+        // existing catch/rethrow path (e.g. ActivitySync's retry-with-backoff) kicks in
+        // and the live in-memory state is left untouched.
+        log.warn(`[${logTag}] Undecodable log file ${logFile.filename}`, {
           error: String(error),
         });
+        throw error;
       }
     }
 
