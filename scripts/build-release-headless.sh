@@ -37,14 +37,7 @@ mkdir -p "$TARBALL_DIR"
 # built here too so a stale/missing dist never silently diverges from this release.
 pnpm --filter @notecove/cli build
 
-package_target() {
-  local platform="$1"
-  local arch="$2"
-  local src_dir="$3"
-  local tarball="$TARBALL_DIR/notecove-headless-$VERSION-$platform-$arch.tar.gz"
-  echo "=== packaging $platform/$arch -> $tarball ==="
-  tar -czpf "$tarball" -C "$src_dir" .
-}
+source "$REPO_ROOT/scripts/lib/package-headless-target.sh"
 
 build_darwin_arm64() {
   if [[ "$(uname -s)" != "Darwin" ]]; then

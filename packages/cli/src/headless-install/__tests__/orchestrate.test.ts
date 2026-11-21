@@ -110,6 +110,15 @@ describe('installHeadlessOnRemote', () => {
       )
     ).toBe(true);
     expect(sshCmds).toContain('chmod +x ~/.notecove/headless/versions/9.9.9/notecove-headless');
+    expect(sshCmds).toContain('chmod +x ~/.notecove/headless/versions/9.9.9/notecove');
+    const chmodNotecoveIdx = sshCmds.indexOf(
+      'chmod +x ~/.notecove/headless/versions/9.9.9/notecove'
+    );
+    const symlinkIdx = sshCmds.indexOf(
+      'mkdir -p ~/.local/bin && ln -sfn ~/.notecove/headless/current/notecove ~/.local/bin/notecove'
+    );
+    expect(chmodNotecoveIdx).toBeGreaterThanOrEqual(0);
+    expect(symlinkIdx).toBeGreaterThan(chmodNotecoveIdx);
     expect(sshCmds.some((c) => c.includes('systemctl --user stop notecove-headless'))).toBe(true);
     expect(sshCmds).toContain(
       'ln -sfn ~/.notecove/headless/versions/9.9.9 ~/.notecove/headless/current'

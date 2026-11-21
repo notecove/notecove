@@ -72,8 +72,26 @@ describe('packageHeadlessRelease', () => {
     mkdirSync(extractDir, { recursive: true });
     execFileSync('tar', ['-xzf', outTarball, '-C', extractDir]);
 
-    const mode = statSync(join(extractDir, 'notecove-headless')).mode;
-    expect(mode & 0o111).not.toBe(0);
+    const headlessMode = statSync(join(extractDir, 'notecove-headless')).mode;
+    expect(headlessMode & 0o111).not.toBe(0);
+    const cliMode = statSync(join(extractDir, 'notecove')).mode;
+    expect(cliMode & 0o111).not.toBe(0);
+  });
+
+  it('forces both binaries to 0755 even when the source dir has them non-executable (GH#82: a build-on-demand release dir can arrive with a corrupted mode)', async () => {
+    const dir = buildFixtureDir();
+    chmodSync(join(dir, 'notecove-headless'), 0o600);
+    chmodSync(join(dir, 'notecove'), 0o600);
+    const outTarball = join(workDir, 'out.tar.gz');
+
+    await packageHeadlessRelease(dir, outTarball);
+
+    const extractDir = join(workDir, 'extracted-defensive-chmod');
+    mkdirSync(extractDir, { recursive: true });
+    execFileSync('tar', ['-xzf', outTarball, '-C', extractDir]);
+
+    expect(statSync(join(extractDir, 'notecove-headless')).mode & 0o777).toBe(0o755);
+    expect(statSync(join(extractDir, 'notecove')).mode & 0o777).toBe(0o755);
   });
 
   it('rejects a release dir that does not exist', async () => {

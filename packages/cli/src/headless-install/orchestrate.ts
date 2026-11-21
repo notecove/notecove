@@ -115,6 +115,10 @@ async function deployRelease(
   await scpCopy(tarballPath, `${sshHost}:${remoteTarballPath}`, scpOpts);
   await sshExec(sshHost, extraSSHOpts, `tar -xzf ${remoteTarballPath} -C ${versionDir}`);
   await sshExec(sshHost, extraSSHOpts, `chmod +x ${versionDir}/notecove-headless`);
+  // The release tarball also contains the `notecove` CLI binary (see module doc
+  // comment) — chmod it too, since `installHeadlessOnRemote` symlinks it into
+  // ~/.local/bin/notecove afterward and a non-executable symlink target is useless.
+  await sshExec(sshHost, extraSSHOpts, `chmod +x ${versionDir}/notecove`);
 
   // Without this, a fresh install crash-loops: the daemon has no TTY to fall back to
   // when the named profile doesn't exist yet (see ensure-profile.ts). The resolved name
