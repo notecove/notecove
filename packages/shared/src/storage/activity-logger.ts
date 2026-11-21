@@ -29,11 +29,48 @@ export type ItemType =
   | 'media-task'
   | 'reference';
 
+/** A dropped-entry record, as persisted to the sidecar file (see getDroppedLogPath()). */
+export interface DroppedActivityRecord {
+  itemType: ItemType;
+  itemId: string;
+  sequenceNumber: number;
+  instanceId: string;
+  profileId: string;
+  timestamp: number;
+  error: string;
+}
+
+/** Max dropped-activity records kept in memory when even the sidecar write fails (gh#92). */
+const MAX_UNPERSISTED_DROPPED_ENTRIES = 100;
+
+/** Characters that would let profileId/instanceId escape activityDir when building a file path. */
+const UNSAFE_ACTIVITY_LOGGER_ID_CHARS = /[\\/\0]/;
+
+/**
+ * profileId/instanceId are interpolated directly into file paths (getLogPath(),
+ * getDroppedLogPath()); reject values that could escape activityDir or otherwise
+ * produce an unexpected path (gh#92 review).
+ */
+function assertSafeActivityLoggerId(label: 'profileId' | 'instanceId', id: string): void {
+  if (id.length === 0 || UNSAFE_ACTIVITY_LOGGER_ID_CHARS.test(id) || id.includes('..')) {
+    throw new Error(
+      `ActivityLogger.setIds: invalid ${label} ${JSON.stringify(id)} ` +
+        `(must be non-empty and must not contain path separators, null bytes, or "..")`
+    );
+  }
+}
+
 /** Default compaction threshold: compact when log reaches this many entries */
 const DEFAULT_COMPACTION_THRESHOLD = 100_000;
 
 /** Default max entries to retain after compaction */
 const DEFAULT_COMPACTION_MAX_ENTRIES = 10_000;
+
+/** Default number of attempts recordActivityWithRetry makes before giving up (gh#92) */
+const DEFAULT_MAX_RETRIES = 3;
+
+/** Default backoff multiplier (ms) between recordActivityWithRetry attempts (gh#92) */
+const DEFAULT_RETRY_BACKOFF_MS = 200;
 
 /**
  * Options for ActivityLogger construction
@@ -43,6 +80,10 @@ interface ActivityLoggerOptions {
   compactionThreshold?: number;
   /** Max entries to retain after compaction (default: 10,000) */
   compactionMaxEntries?: number;
+  /** Attempts recordActivityWithRetry makes before giving up (default: 3) */
+  maxRetries?: number;
+  /** Backoff multiplier in ms between recordActivityWithRetry attempts (default: 200) */
+  retryBackoffMs?: number;
 }
 
 /**
@@ -137,6 +178,9 @@ export class ActivityLogger {
   private compacting = false;
   private readonly compactionThreshold: number;
   private readonly compactionMaxEntries: number;
+  private readonly maxRetries: number;
+  private readonly retryBackoffMs: number;
+  private readonly unpersistedDroppedEntries: DroppedActivityRecord[] = [];
 
   constructor(
     private fs: FileSystemAdapter,
@@ -147,6 +191,8 @@ export class ActivityLogger {
     this.activityLogPath = '';
     this.compactionThreshold = options?.compactionThreshold ?? DEFAULT_COMPACTION_THRESHOLD;
     this.compactionMaxEntries = options?.compactionMaxEntries ?? DEFAULT_COMPACTION_MAX_ENTRIES;
+    this.maxRetries = options?.maxRetries ?? DEFAULT_MAX_RETRIES;
+    this.retryBackoffMs = options?.retryBackoffMs ?? DEFAULT_RETRY_BACKOFF_MS;
   }
 
   /**
@@ -164,6 +210,8 @@ export class ActivityLogger {
    * the log path with proper timestamp handling.
    */
   setIds(profileId: string, instanceId: string): void {
+    assertSafeActivityLoggerId('profileId', profileId);
+    assertSafeActivityLoggerId('instanceId', instanceId);
     this.profileId = profileId;
     this.instanceId = instanceId;
     // For backward compatibility, default to non-timestamped format
@@ -336,6 +384,128 @@ export class ActivityLogger {
     // Replace-last-line was considered but rejected: append-only avoids
     // read-modify-write complexity, and compaction handles log growth.
     await this.appendLine(line);
+  }
+
+  /**
+   * Record activity, retrying transient failures so a fs glitch doesn't silently
+   * drop the entry (gh#92). If every attempt fails, the failure is logged at error
+   * level and persisted to a sidecar file (see getDroppedLogPath()) so a crdt-health
+   * run can surface it later, rather than vanishing with no trace. Never throws.
+   */
+  async recordActivityWithRetry(
+    itemType: ItemType,
+    itemId: string,
+    sequenceNumber: number
+  ): Promise<void> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= this.maxRetries; attempt++) {
+      try {
+        await this.recordActivity(itemType, itemId, sequenceNumber);
+        return;
+      } catch (error) {
+        lastError = error;
+        if (attempt < this.maxRetries) {
+          await this.sleep(this.retryBackoffMs * attempt);
+        }
+      }
+    }
+    console.error(
+      `[ActivityLogger] Giving up recording activity for ${itemType} ${itemId} ` +
+        `(sequence ${sequenceNumber}) after ${this.maxRetries} attempts:`,
+      lastError
+    );
+    await this.recordDroppedEntry(itemType, itemId, sequenceNumber, lastError);
+  }
+
+  /**
+   * Path to the sidecar file that persistent recordActivityWithRetry failures are
+   * appended to, so they survive the crash/restart that likely caused them and can
+   * be found by a crdt-health check instead of only living in a log line.
+   */
+  getDroppedLogPath(): string {
+    return this.fs.joinPath(this.activityDir, `${this.profileId}.${this.instanceId}.dropped.jsonl`);
+  }
+
+  /**
+   * Dropped-activity records that could not be persisted even to the sidecar file
+   * (gh#92 double-failure case: the original activity write AND the sidecar append
+   * both failed, e.g. the disk holding the SD went away entirely). Capped in memory
+   * so a sustained outage can't grow this unbounded; exposed so a caller still has a
+   * way to observe and act on the loss instead of it vanishing with only a log line.
+   */
+  getUnpersistedDroppedEntries(): readonly DroppedActivityRecord[] {
+    return this.unpersistedDroppedEntries;
+  }
+
+  private async recordDroppedEntry(
+    itemType: ItemType,
+    itemId: string,
+    sequenceNumber: number,
+    error: unknown
+  ): Promise<void> {
+    const entry: DroppedActivityRecord = {
+      itemType,
+      itemId,
+      sequenceNumber,
+      instanceId: this.instanceId,
+      profileId: this.profileId,
+      timestamp: Date.now(),
+      error: error instanceof Error ? error.message : String(error),
+    };
+    const line = new TextEncoder().encode(JSON.stringify(entry) + '\n');
+
+    // Retry the sidecar write itself: the condition that made the original activity
+    // write fail (e.g. a transient fs glitch) may also hit this append.
+    const sidecarWriteAttempts = 2;
+    let writeError: unknown;
+    for (let attempt = 1; attempt <= sidecarWriteAttempts; attempt++) {
+      try {
+        await this.terminateDanglingDroppedLogLine();
+        await this.fs.appendFile(this.getDroppedLogPath(), line);
+        return;
+      } catch (err) {
+        writeError = err;
+        if (attempt < sidecarWriteAttempts) {
+          await this.sleep(this.retryBackoffMs);
+        }
+      }
+    }
+
+    // Double failure: neither the activity log nor the dropped-entry sidecar could
+    // record this change. Keep it in memory rather than letting it vanish silently.
+    console.error(
+      '[ActivityLogger] Failed to persist dropped-activity record; keeping it in memory ' +
+        `only (${this.unpersistedDroppedEntries.length + 1} currently unpersisted):`,
+      writeError
+    );
+    this.unpersistedDroppedEntries.push(entry);
+    if (this.unpersistedDroppedEntries.length > MAX_UNPERSISTED_DROPPED_ENTRIES) {
+      this.unpersistedDroppedEntries.shift();
+    }
+  }
+
+  /**
+   * If a prior process crash tore a write to the dropped-entry sidecar mid-line
+   * (leaving content with no trailing newline), terminate that dangling line with
+   * a newline before appending a new record. Without this, the new record's bytes
+   * would land on the same line as the old fragment, producing one combined line
+   * that fails to parse — silently losing the new (fully-written) record along
+   * with the old torn one (gh#92). The reader already tolerates a lone unparseable
+   * line; this just keeps each write isolated to its own line.
+   */
+  private async terminateDanglingDroppedLogLine(): Promise<void> {
+    const path = this.getDroppedLogPath();
+    if (!(await this.fs.exists(path))) {
+      return;
+    }
+    const existing = await this.fs.readFile(path);
+    if (existing.length > 0 && existing[existing.length - 1] !== 0x0a) {
+      await this.fs.appendFile(path, new TextEncoder().encode('\n'));
+    }
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   /**

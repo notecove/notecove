@@ -93,12 +93,24 @@ export class CRDTManagerImpl implements CRDTManager {
   private static readonly MAX_SYNC_EVENTS_PER_NOTE = 100;
   // Callback for live sync event notifications
   private syncEventCallback?: (event: SyncEvent) => void;
-  // Operation queues for serializing applyUpdate() calls per note
-  // This prevents race conditions where concurrent IPC calls could cause sequence violations
+  // Operation queues for serializing applyUpdate() AND handleUpdate() calls per note.
+  // Both mutate the same DocumentSnapshot (Y.Doc + vector clock) for a note, so they
+  // share one queue rather than each having their own: applyUpdate()'s underlying
+  // DocumentSnapshot.applyUpdate() is a synchronous sequence-checked write that does
+  // NOT participate in DocumentSnapshot's internal operationLock (only
+  // recordExternalUpdate(), used by handleUpdate(), does) — without this shared
+  // per-note queue, a concurrent IPC edit and a renderer-originated edit on the same
+  // note could race on the vector clock and throw spurious sequence violations (gh#92
+  // review).
   private applyUpdateQueues = new Map<string, Promise<void>>();
   // Operation queues for serializing loadNote() calls per note
   // Prevents concurrent loads of the same note
   private loadNoteQueues = new Map<string, Promise<Y.Doc>>();
+  // Coalesces concurrent reloadNote() calls for the same note into one in-flight
+  // reload (gh#92 review) — otherwise two callers (e.g. overlapping CLI edit
+  // requests both finding the live doc stale) would race their own independent
+  // loadNote() + replaceWith() against the same mutable snapshot.
+  private reloadNoteQueues = new Map<string, Promise<void>>();
 
   // Repository for peer-received CRDT updates (injected after construction)
   private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
@@ -828,30 +840,11 @@ export class CRDTManagerImpl implements CRDTManager {
           update.length
         );
 
-        // Record activity for cross-instance sync using the correct SD's activity logger
-        const activityLogger = this.activityLoggers.get(state.sdId);
-        if (activityLogger) {
-          try {
-            mainLogger.debug(
-              `[CRDT Manager] Recording activity for ${itemType} ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
-            );
-            // Use the new recordActivity() method with item type (Phase 4: activity log format)
-            await activityLogger.recordActivity(itemType, noteId, saveResult.sequence);
-          } catch (error) {
-            // Don't let activity logging errors break the update
-            mainLogger.error(
-              `[CRDT Manager] Failed to record activity for ${itemType} ${noteId}:`,
-              error instanceof Error ? error : new Error(String(error))
-            );
-          }
-        } else {
-          mainLogger.warn(
-            `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating ${itemType} ${noteId}`
-          );
-          mainLogger.warn(
-            `[CRDT Manager] Available loggers: ${Array.from(this.activityLoggers.keys()).join(', ')}`
-          );
-        }
+        // Record activity for cross-instance sync. Fire-and-forget (gh#92 review): this
+        // retries with backoff and must not sit inside the per-note serialized critical
+        // path above, or a slow/retrying write would stall every subsequent queued edit
+        // to this note.
+        this.recordActivityFireAndForget(state.sdId, itemType, noteId, saveResult.sequence);
 
         return true; // Signal that this was a real update
       } catch (error) {
@@ -909,6 +902,46 @@ export class CRDTManagerImpl implements CRDTManager {
     }
   }
 
+  /**
+   * Records activity for cross-instance sync without blocking the caller (gh#92 review).
+   * recordActivityWithRetry() retries with backoff internally before giving up, which
+   * would otherwise sit inside applyUpdate's/handleUpdate's per-note serialized critical
+   * path and stall every subsequent queued edit to that note. It never throws (exhausted
+   * retries fall through to a durable dropped-entry record instead), so firing it without
+   * awaiting is safe; the resulting promise is still tracked in pendingUpdates so graceful
+   * shutdown drains it.
+   */
+  private recordActivityFireAndForget(
+    sdId: string,
+    itemType: 'note' | 'task',
+    noteId: string,
+    sequence: number
+  ): void {
+    const activityLogger = this.activityLoggers.get(sdId);
+    if (!activityLogger) {
+      mainLogger.warn(
+        `[CRDT Manager] No activity logger found for SD ${sdId} when updating ${itemType} ${noteId}`
+      );
+      mainLogger.warn(
+        `[CRDT Manager] Available loggers: ${Array.from(this.activityLoggers.keys()).join(', ')}`
+      );
+      return;
+    }
+    mainLogger.debug(
+      `[CRDT Manager] Recording activity for ${itemType} ${noteId} in SD ${sdId} (sequence: ${sequence})`
+    );
+    const activityPromise = activityLogger
+      .recordActivityWithRetry(itemType, noteId, sequence)
+      .catch((err: unknown) => {
+        mainLogger.error(
+          `[CRDT Manager] recordActivityWithRetry rejected unexpectedly for ${itemType} ${noteId}:`,
+          err instanceof Error ? err : new Error(String(err))
+        );
+      });
+    this.pendingUpdates.add(activityPromise);
+    void activityPromise.finally(() => this.pendingUpdates.delete(activityPromise));
+  }
+
   getDocument(noteId: string): Y.Doc | undefined {
     return this.documents.get(noteId)?.snapshot.getDoc();
   }
@@ -946,6 +979,31 @@ export class CRDTManagerImpl implements CRDTManager {
    * Note: The update has already been applied to the doc, so we just record it
    */
   private async handleUpdate(noteId: string, update: Uint8Array): Promise<void> {
+    // Chain onto the SAME per-note queue that applyUpdate() uses — see the comment on
+    // applyUpdateQueues's declaration for why handleUpdate() can't have its own
+    // independent queue (gh#92 review).
+    const previousOp = this.applyUpdateQueues.get(noteId) ?? Promise.resolve();
+    const currentOp = previousOp.then(
+      () => this.executeHandleUpdate(noteId, update),
+      () => this.executeHandleUpdate(noteId, update)
+    );
+    const sanitizedOp = currentOp.catch(() => {
+      // Swallow error for the chain - the actual error is propagated to the caller
+    });
+    this.applyUpdateQueues.set(noteId, sanitizedOp);
+    void sanitizedOp.finally(() => {
+      if (this.applyUpdateQueues.get(noteId) === sanitizedOp) {
+        this.applyUpdateQueues.delete(noteId);
+      }
+    });
+    return currentOp;
+  }
+
+  /**
+   * Execute the actual handleUpdate logic.
+   * This is separated from handleUpdate() to enable operation queuing (gh#92).
+   */
+  private async executeHandleUpdate(noteId: string, update: Uint8Array): Promise<void> {
     const state = this.documents.get(noteId);
 
     if (!state) {
@@ -979,30 +1037,10 @@ export class CRDTManagerImpl implements CRDTManager {
     state.lastModified = now;
     state.editCount++; // Track edits for adaptive snapshot frequency
 
-    // Record activity for cross-instance sync using the correct SD's activity logger
-    const activityLogger = this.activityLoggers.get(state.sdId);
-    if (activityLogger) {
-      try {
-        mainLogger.debug(
-          `[CRDT Manager] Recording activity for ${itemType} ${noteId} in SD ${state.sdId} (sequence: ${saveResult.sequence})`
-        );
-        // Use the new recordActivity() method with item type (Phase 4: activity log format)
-        await activityLogger.recordActivity(itemType, noteId, saveResult.sequence);
-      } catch (error) {
-        // Don't let activity logging errors break the update
-        mainLogger.error(
-          `[CRDT Manager] Failed to record activity for ${itemType} ${noteId}:`,
-          error instanceof Error ? error : new Error(String(error))
-        );
-      }
-    } else {
-      mainLogger.warn(
-        `[CRDT Manager] No activity logger found for SD ${state.sdId} when updating ${itemType} ${noteId}`
-      );
-      mainLogger.warn(
-        `[CRDT Manager] Available loggers: ${Array.from(this.activityLoggers.keys()).join(', ')}`
-      );
-    }
+    // Record activity for cross-instance sync. Fire-and-forget (gh#92 review): see the
+    // comment in executeApplyUpdate/recordActivityFireAndForget for why this must not
+    // block the per-note serialized critical path.
+    this.recordActivityFireAndForget(state.sdId, itemType, noteId, saveResult.sequence);
 
     // Record sync event for the event viewer
     this.recordSyncEvent(
@@ -1167,9 +1205,27 @@ export class CRDTManagerImpl implements CRDTManager {
    * Reload a note from disk
    *
    * Re-reads all updates from disk and applies them to the in-memory document.
-   * This is used for cross-instance synchronization.
+   * This is used for cross-instance synchronization. Concurrent calls for the
+   * same note share a single in-flight reload (see reloadNoteQueues) rather
+   * than racing independent loadNote() + replaceWith() sequences.
    */
   async reloadNote(noteId: string): Promise<void> {
+    const existingReload = this.reloadNoteQueues.get(noteId);
+    if (existingReload) {
+      mainLogger.debug(
+        `[CRDT Manager] Note ${noteId} is already being reloaded, waiting for in-progress reload...`
+      );
+      return existingReload;
+    }
+
+    const reloadPromise = this.reloadNoteInternal(noteId).finally(() => {
+      this.reloadNoteQueues.delete(noteId);
+    });
+    this.reloadNoteQueues.set(noteId, reloadPromise);
+    return reloadPromise;
+  }
+
+  private async reloadNoteInternal(noteId: string): Promise<void> {
     mainLogger.debug(`[CRDT Manager] reloadNote called for ${noteId}`);
 
     const state = this.documents.get(noteId);

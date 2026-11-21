@@ -34,7 +34,7 @@ pinned: true
 # Implementation Details
 
 1. <u>**_All_**</u> files are single writer.
-2. Don't duplicate data -- if the profile_id is in the filename, don't need it in the file.
+2. Don't duplicate data -- if the profile_id is in the filename, don't need it in the file. **Exception:** the dropped-activity sidecar files (`{profileId}.{instanceId}.dropped.jsonl`, see `format-design.md`) deliberately repeat `profileId`/`instanceId` inside each JSON record despite them already being in the filename (gh#92). These are diagnostic records meant to be read individually by the admin CLI health check, often after being copied, grepped, or pasted out of context (e.g. into a bug report); a record that's self-describing without its filename is worth the few duplicated bytes, since these are rare/exceptional records, not a high-volume structure where duplication would meaningfully bloat storage.
 3. Use CRDTs for data unless there's a compelling reason to otherwise. For example profile files need not be CRDT because they are rarely edited, unlikely to be changed by the user in quick succession across devices, and do not build a shared structure across profiles like notes or folders.
 4. With the goal to minimize the number of files that need to be watched, with exception of the profiles directory, all changes can be communicated via the activity log.
 5. If you read activity for an item type you don't know about, do not fail, just skip it.

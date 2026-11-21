@@ -5,7 +5,7 @@
 export * from './types.js';
 export { SyncDirectoryStructure } from './sd-structure.js';
 // UpdateManager removed - replaced by AppendLogManager
-export { ActivityLogger, type ItemType } from './activity-logger.js';
+export { ActivityLogger, type ItemType, type DroppedActivityRecord } from './activity-logger.js';
 export {
   ActivitySync,
   DEFAULT_FAST_PATH_MAX_DELAY_MS,

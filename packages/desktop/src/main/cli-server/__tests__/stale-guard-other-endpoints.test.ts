@@ -2,9 +2,10 @@
  * @jest-environment node
  *
  * Stale-state guard for the other CLI endpoints that rewrite an item's content
- * from the live doc (issue #12): task content update and note history restore.
- * Same contract as note PATCH: refuse with 409 and change nothing when the live
- * doc is missing updates that are already in the log files.
+ * from the live doc (issue #12, gh#92): task content update and note history
+ * restore. Same contract as note PATCH: when the live doc is missing updates
+ * that are already in the log files, merge the fresh disk state into it
+ * (via CrdtManager.reloadNote()) and proceed, rather than refusing with 409.
  */
 
 jest.mock('electron', () => ({
@@ -98,12 +99,6 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
       contentText: '',
     };
     const task = { id: TASK_ID, sdId: 'sd-1', projectId: 'proj-1', title: 'T' };
-    const crdtManager = {
-      loadNote: jest.fn().mockResolvedValue(liveDoc),
-      getNoteDoc: jest.fn().mockReturnValue(null),
-      getDocument: jest.fn().mockReturnValue(liveDoc),
-      unloadNote: jest.fn().mockResolvedValue(undefined),
-    };
     const exec = jest.fn().mockResolvedValue(undefined);
     // Real storage manager over the temp SD: the guard reads disk through it.
     // The DB is never consulted (readDiskState bypasses the cache).
@@ -116,6 +111,23 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
       );
       manager.registerSD('sd-1', sdPath);
       return manager;
+    };
+    const storageManager = realStorageManager();
+    // Tracks the "live" doc across a reloadNote() call, mirroring how the real
+    // CrdtManager replaces its tracked Y.Doc in place: merge-and-proceed depends
+    // on getDocument() returning the post-merge doc, not the original stale one.
+    const currentDoc = liveDoc;
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(liveDoc),
+      getNoteDoc: jest.fn().mockReturnValue(null),
+      getDocument: jest.fn(() => currentDoc),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      reloadNote: jest.fn(async (itemId: string) => {
+        const isTask = itemId === TASK_ID;
+        const diskDoc = await storageManager.readDiskState('sd-1', itemId, isTask);
+        Y.applyUpdate(currentDoc, Y.encodeStateAsUpdate(diskDoc));
+        diskDoc.destroy();
+      }),
     };
     const ctx = {
       database: {
@@ -132,7 +144,7 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
         getAdapter: jest.fn().mockReturnValue({ exec }),
       },
       crdtManager,
-      storageManager: realStorageManager(),
+      storageManager,
       broadcastToAll: jest.fn(),
       logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
       profileId: 'profile-1',
@@ -157,7 +169,7 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
     });
 
   describe('PUT /cli/tasks/:taskId/content', () => {
-    it('refuses with 409 when the live doc is missing updates that are on disk', async () => {
+    it('merges disk state into the live doc and proceeds when it is missing updates that are on disk (gh#92)', async () => {
       const { stale, updates } = makeDocs();
       writeLog('tasks', TASK_ID, updates);
       const { ctx, crdtManager, exec } = buildContext(stale);
@@ -165,12 +177,13 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
 
       const res = await putTaskContent('replacement');
 
-      expect(res.statusCode).toBe(409);
-      expect(JSON.parse(res.body)).toMatchObject({
-        error: expect.stringMatching(/missing changes that are already on disk/i),
-      });
-      expect(extractTextFromFragment(stale.getXmlFragment('content'))).not.toContain('replacement');
-      expect(exec).not.toHaveBeenCalled();
+      expect(res.statusCode).toBe(200);
+      expect(crdtManager.reloadNote).toHaveBeenCalledWith(TASK_ID);
+      // PUT is a full replace, so the merged-in disk content is intentionally
+      // superseded by the new content — the point of the merge here is that the
+      // edit proceeds against a provably-fresh doc instead of being refused.
+      expect(extractTextFromFragment(stale.getXmlFragment('content'))).toContain('replacement');
+      expect(exec).toHaveBeenCalled();
       expect(crdtManager.unloadNote).toHaveBeenCalledWith(TASK_ID);
     });
 
@@ -188,32 +201,30 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
   });
 
   describe('POST /cli/notes/:noteId/history/restore', () => {
-    it('refuses with 409 when the live doc is missing updates that are on disk', async () => {
+    it('merges disk state into the live doc and proceeds when it is missing updates that are on disk (gh#92)', async () => {
       const { stale, updates } = makeDocs();
       writeLog('notes', NOTE_ID, updates);
       const { ctx, crdtManager } = buildContext(stale);
       setCLIServerContext(ctx);
-      const before = extractTextFromFragment(stale.getXmlFragment('content'));
 
       const res = await restoreItem(NOTE_ID, 1000);
 
-      expect(res.statusCode).toBe(409);
-      expect(extractTextFromFragment(stale.getXmlFragment('content'))).toBe(before);
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body)).toEqual({ success: true });
+      expect(crdtManager.reloadNote).toHaveBeenCalledWith(NOTE_ID);
       expect(crdtManager.unloadNote).toHaveBeenCalledWith(NOTE_ID);
     });
 
-    it('refuses with 409 for a task when its live doc is missing updates on disk', async () => {
+    it('merges disk state into the live doc and proceeds for a task when its live doc is missing updates on disk (gh#92)', async () => {
       const { stale, updates } = makeDocs();
       writeLog('tasks', TASK_ID, updates);
       const { ctx, crdtManager } = buildContext(stale);
       setCLIServerContext(ctx);
-      const before = extractTextFromFragment(stale.getXmlFragment('content'));
 
       const res = await restoreItem(TASK_ID, 1000);
 
-      expect(res.statusCode).toBe(409);
-      expect(JSON.parse(res.body).error).toMatch(/this task is missing changes/i);
-      expect(extractTextFromFragment(stale.getXmlFragment('content'))).toBe(before);
+      expect(res.statusCode).toBe(200);
+      expect(crdtManager.reloadNote).toHaveBeenCalledWith(TASK_ID);
       expect(crdtManager.unloadNote).toHaveBeenCalledWith(TASK_ID);
     });
   });
@@ -273,16 +284,17 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
       expect(res.statusCode).toBe(200);
     });
 
-    it('still detects a live doc that is missing records after the snapshot clock', async () => {
+    it('still detects, and merges in, a live doc that is missing records after the snapshot clock', async () => {
       const { snap } = writeSnapshotAndLog();
       const live = new Y.Doc();
       Y.applyUpdate(live, snap); // lacks the tail record
-      const { ctx } = buildContext(live);
+      const { ctx, crdtManager } = buildContext(live);
       setCLIServerContext(ctx);
 
       const res = await putTaskContent('replacement');
 
-      expect(res.statusCode).toBe(409);
+      expect(res.statusCode).toBe(200);
+      expect(crdtManager.reloadNote).toHaveBeenCalledWith(TASK_ID);
     });
   });
 });

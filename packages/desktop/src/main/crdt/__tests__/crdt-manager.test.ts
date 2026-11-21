@@ -156,6 +156,8 @@ function createMockDatabase(): jest.Mocked<SqliteDatabase> {
 // Create mock activity logger factory
 function createMockActivityLogger(): jest.Mocked<ActivityLogger> {
   return {
+    recordActivity: jest.fn().mockResolvedValue(undefined),
+    recordActivityWithRetry: jest.fn().mockResolvedValue(undefined),
     recordNoteActivity: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<ActivityLogger>;
 }
@@ -559,6 +561,38 @@ describe('CRDTManagerImpl', () => {
       // The live doc's content (inserted before the regressed reload) must not be lost.
       const afterDoc = state.snapshot.getDoc();
       expect(afterDoc.getXmlFragment('content').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // gh#92: two concurrent resolveLiveDocForEdit() calls for the same note (e.g. two
+    // overlapping CLI edit requests) can each independently decide the live doc is stale
+    // and call reloadNote(). Without coalescing, both would race through loadNote() +
+    // replaceWith() against the same mutable state.snapshot concurrently, risking a lost
+    // update or a destroyed-doc access. Concurrent calls must share a single in-flight
+    // reload instead of racing separate ones.
+    it('coalesces concurrent reloadNote() calls for the same note into a single in-flight reload', async () => {
+      const noteId = 'test-note-concurrent-reload';
+      const sdId = 'test-sd';
+      await manager.loadNote(noteId, sdId);
+
+      let loadNoteCalls = 0;
+      let resolveLoad!: (value: {
+        doc: Y.Doc;
+        vectorClock: Record<string, { sequence: number; offset: number; file: string }>;
+      }) => void;
+      mockStorageManager.loadNote = jest.fn().mockImplementation(() => {
+        loadNoteCalls++;
+        return new Promise((resolve) => {
+          resolveLoad = resolve;
+        });
+      });
+
+      const first = manager.reloadNote(noteId);
+      const second = manager.reloadNote(noteId);
+
+      resolveLoad({ doc: new Y.Doc(), vectorClock: {} });
+      await expect(Promise.all([first, second])).resolves.toBeDefined();
+
+      expect(loadNoteCalls).toBe(1);
     });
   });
 
@@ -986,9 +1020,10 @@ describe('CRDTManagerImpl - Integration', () => {
     });
 
     it('should record activity log for deletion updates (not treat them as no-ops)', async () => {
-      // Set up activity logger with recordActivity (the method actually called by the code)
+      // Set up activity logger with recordActivityWithRetry (the method actually called by the code)
       const mockLogger = {
         recordActivity: jest.fn().mockResolvedValue(undefined),
+        recordActivityWithRetry: jest.fn().mockResolvedValue(undefined),
         recordNoteActivity: jest.fn().mockResolvedValue(undefined),
       } as unknown as jest.Mocked<ActivityLogger>;
       deletionManager.setActivityLogger('test-sd', mockLogger);
@@ -1009,7 +1044,7 @@ describe('CRDTManagerImpl - Integration', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Clear mocks to track only the deletion
-      (mockLogger.recordActivity as jest.Mock).mockClear();
+      (mockLogger.recordActivityWithRetry as jest.Mock).mockClear();
       writeCallCount = 0;
       deletionMockStorageManager.writeNoteUpdate.mockClear();
 
@@ -1033,7 +1068,7 @@ describe('CRDTManagerImpl - Integration', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // The deletion MUST record activity (not be treated as no-op)
-      expect(mockLogger.recordActivity).toHaveBeenCalled();
+      expect(mockLogger.recordActivityWithRetry).toHaveBeenCalled();
 
       sourceDoc.destroy();
       insertDoc.destroy();
@@ -1493,6 +1528,92 @@ describe('CRDTManagerImpl - Concurrent applyUpdate Race Condition', () => {
     // Clean up
     sourceDoc.destroy();
   }, 10000); // 10 second timeout
+
+  it('should serialize a local edit (handleUpdate) against a concurrent in-flight applyUpdate (IPC) for the same note (gh#92)', async () => {
+    // Bug: DocumentSnapshot.applyUpdate() (used by applyUpdate/executeApplyUpdate) is a
+    // synchronous, sequence-checked write that does NOT participate in DocumentSnapshot's
+    // internal operationLock, while recordExternalUpdate() (used by handleUpdate) does. So
+    // applyUpdate() and handleUpdate() need to share ONE per-note queue (applyUpdateQueues)
+    // or a local edit landing while an IPC edit's disk write is still in flight can have its
+    // handleUpdate() call reach the vector clock out of order, throwing a spurious
+    // "Sequence violation" error.
+    mockStorageManager.loadNote.mockResolvedValue({
+      doc: new Y.Doc(),
+      vectorClock: {},
+    });
+
+    await manager.loadNote('test-note', 'test-sd');
+
+    const state = (
+      manager as unknown as {
+        documents: Map<string, { snapshot: RealDocumentSnapshot }>;
+      }
+    ).documents.get('test-note');
+    expect(state).toBeDefined();
+
+    const liveDoc = manager.getDocument('test-note');
+    expect(liveDoc).toBeDefined();
+
+    // Full-state update representing an IPC edit (applyUpdate), built from a separate doc
+    // so it merges cleanly into the empty live doc.
+    const sourceDoc = new Y.Doc();
+    sourceDoc.getText('test').insert(0, 'A');
+    const ipcUpdate = Y.encodeStateAsUpdate(sourceDoc);
+
+    let callCount = 0;
+    let firstCallResolve:
+      ((value: { sequence: number; offset: number; file: string }) => void) | undefined;
+    const firstCallStarted = new Promise<void>((resolveStarted) => {
+      mockStorageManager.writeNoteUpdate.mockImplementation(() => {
+        const myCallNumber = callCount++;
+        if (myCallNumber === 0) {
+          // The applyUpdate() call's write: held open until we resolve it below.
+          return new Promise((resolve) => {
+            firstCallResolve = resolve;
+            resolveStarted();
+          });
+        }
+        // Any later call (the local edit's handleUpdate() write) auto-resolves.
+        return Promise.resolve({
+          sequence: myCallNumber + 1,
+          offset: 0,
+          file: `h${myCallNumber}.log`,
+        });
+      });
+    });
+
+    // Start the IPC edit; its write to storage is held open by the mock above.
+    const applyPromise = manager.applyUpdate('test-note', ipcUpdate, true);
+    await firstCallStarted;
+    expect(mockStorageManager.writeNoteUpdate).toHaveBeenCalledTimes(1);
+
+    // While the IPC edit's write is still pending, make a local edit on the live doc.
+    // This fires doc.on('update') with the default (local) origin, which calls
+    // handleUpdate(). If handleUpdate() isn't queued behind the in-flight applyUpdate
+    // operation, its write would start immediately, racing the one above.
+    liveDoc!.transact(() => {
+      liveDoc!.getText('local').insert(0, 'B');
+    });
+
+    // Give any wrongly-unserialized handleUpdate() a chance to reach writeNoteUpdate.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mockStorageManager.writeNoteUpdate).toHaveBeenCalledTimes(1);
+
+    // Now let the IPC edit's write complete.
+    firstCallResolve!({ sequence: 1, offset: 0, file: 'ipc.log' });
+    await applyPromise;
+
+    // The local edit's handleUpdate() should now proceed and complete without a
+    // sequence-violation error.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mockStorageManager.writeNoteUpdate).toHaveBeenCalledTimes(2);
+    const vectorClock = state!.snapshot.getVectorClock();
+    expect(vectorClock['test-instance']?.sequence).toBe(2);
+
+    sourceDoc.destroy();
+  }, 10000);
 });
 
 describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
@@ -1792,6 +1913,7 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
     it('should use correct item type in activity logging for tasks', async () => {
       const mockLogger = {
         recordActivity: jest.fn().mockResolvedValue(undefined),
+        recordActivityWithRetry: jest.fn().mockResolvedValue(undefined),
         recordNoteActivity: jest.fn().mockResolvedValue(undefined),
       } as unknown as jest.Mocked<ActivityLogger>;
 
@@ -1826,8 +1948,8 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
       // Wait for async operations
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Verify recordActivity was called with 'task' item type
-      expect(mockLogger.recordActivity).toHaveBeenCalledWith('task', 'task-123', 1);
+      // Verify recordActivityWithRetry was called with 'task' item type
+      expect(mockLogger.recordActivityWithRetry).toHaveBeenCalledWith('task', 'task-123', 1);
 
       sourceDoc.destroy();
     });
@@ -1835,6 +1957,7 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
     it('should use correct item type in activity logging for notes', async () => {
       const mockLogger = {
         recordActivity: jest.fn().mockResolvedValue(undefined),
+        recordActivityWithRetry: jest.fn().mockResolvedValue(undefined),
         recordNoteActivity: jest.fn().mockResolvedValue(undefined),
       } as unknown as jest.Mocked<ActivityLogger>;
 
@@ -1864,8 +1987,8 @@ describe('CRDTManagerImpl - Modified Timestamp Updates', () => {
       // Wait for async operations
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Verify recordActivity was called with 'note' item type
-      expect(mockLogger.recordActivity).toHaveBeenCalledWith('note', 'note-123', 1);
+      // Verify recordActivityWithRetry was called with 'note' item type
+      expect(mockLogger.recordActivityWithRetry).toHaveBeenCalledWith('note', 'note-123', 1);
 
       sourceDoc.destroy();
     });

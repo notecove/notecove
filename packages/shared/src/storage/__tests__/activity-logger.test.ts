@@ -655,6 +655,29 @@ describe('ActivityLogger', () => {
     });
   });
 
+  describe('setIds validation (gh#92)', () => {
+    it.each([
+      ['profileId', '../escape', 'test-instance'],
+      ['profileId', 'has/slash', 'test-instance'],
+      ['profileId', 'has\\backslash', 'test-instance'],
+      ['profileId', '', 'test-instance'],
+      ['instanceId', 'test-profile', '../escape'],
+      ['instanceId', 'test-profile', 'has/slash'],
+      ['instanceId', 'test-profile', ''],
+    ])(
+      'throws when %s is unsafe for path construction (profileId=%j, instanceId=%j)',
+      (_label, badProfileId, badInstanceId) => {
+        const freshLogger = new ActivityLogger(mockFs, activityDir);
+        expect(() => freshLogger.setIds(badProfileId, badInstanceId)).toThrow();
+      }
+    );
+
+    it('accepts plain alphanumeric/hyphen/underscore ids', () => {
+      const freshLogger = new ActivityLogger(mockFs, activityDir);
+      expect(() => freshLogger.setIds('profile_1-ok', 'instance_1-ok')).not.toThrow();
+    });
+  });
+
   describe('compact edge cases', () => {
     beforeEach(async () => {
       mockFs.exists.mockResolvedValue(false);
@@ -951,6 +974,191 @@ describe('ActivityLogger', () => {
       expect(vfLines).toHaveLength(2);
       expect(vfLines).toContain('virtual-folder|sd1|5');
       expect(vfLines).toContain('virtual-folder|sd2|3');
+    });
+  });
+
+  describe('recordActivityWithRetry (gh#92)', () => {
+    beforeEach(async () => {
+      mockFs.exists.mockResolvedValue(false);
+      await logger.initialize();
+      jest.clearAllMocks();
+    });
+
+    it('records normally when the first attempt succeeds', async () => {
+      await logger.recordActivityWithRetry('note', 'note-1', 1);
+
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      expect(mockFs.appendFile).toHaveBeenCalledTimes(1);
+      const [path] = mockFs.appendFile.mock.calls[0]!;
+      expect(path).toBe(logger.getLogPath());
+    });
+
+    it('retries a transient failure and succeeds without dropping the entry', async () => {
+      const retryLogger = new ActivityLogger(mockFs, activityDir, {
+        maxRetries: 3,
+        retryBackoffMs: 1,
+      });
+      retryLogger.setIds(profileId, instanceId);
+      await retryLogger.initialize();
+      jest.clearAllMocks();
+
+      let calls = 0;
+      mockFs.appendFile.mockImplementation(async () => {
+        calls++;
+        if (calls === 1) {
+          throw new Error('simulated transient fs error');
+        }
+      });
+
+      await retryLogger.recordActivityWithRetry('note', 'note-1', 1);
+
+      expect(calls).toBe(2);
+      // No dropped-entry sidecar should be written since it eventually succeeded.
+      const droppedPath = retryLogger.getDroppedLogPath();
+      const dropped = new TextDecoder().decode(await mockFs.readFile(droppedPath));
+      expect(dropped).toBe('');
+    });
+
+    it('persists a dropped-entry record once retries are exhausted, without throwing', async () => {
+      const retryLogger = new ActivityLogger(mockFs, activityDir, {
+        maxRetries: 2,
+        retryBackoffMs: 1,
+      });
+      retryLogger.setIds(profileId, instanceId);
+      await retryLogger.initialize();
+      jest.clearAllMocks();
+
+      // Both recordActivity attempts fail; the mock's default implementation (set up
+      // in the outer beforeEach) is restored afterward so the sidecar write succeeds.
+      mockFs.appendFile.mockImplementationOnce(async () => {
+        throw new Error('simulated persistent fs error');
+      });
+      mockFs.appendFile.mockImplementationOnce(async () => {
+        throw new Error('simulated persistent fs error');
+      });
+
+      await expect(
+        retryLogger.recordActivityWithRetry('task', 'task-9', 7)
+      ).resolves.toBeUndefined();
+
+      const droppedPath = retryLogger.getDroppedLogPath();
+      const dropped = new TextDecoder().decode(await mockFs.readFile(droppedPath));
+      const lines = dropped.split('\n').filter((l) => l.length > 0);
+      expect(lines).toHaveLength(1);
+      const entry = JSON.parse(lines[0]!);
+      expect(entry).toMatchObject({
+        itemType: 'task',
+        itemId: 'task-9',
+        sequenceNumber: 7,
+        instanceId,
+        profileId,
+      });
+      expect(typeof entry.timestamp).toBe('number');
+      expect(typeof entry.error).toBe('string');
+    });
+
+    it('terminates a dangling unterminated line left by a prior torn write before appending, so the new record does not get glued onto it (gh#92)', async () => {
+      const retryLogger = new ActivityLogger(mockFs, activityDir, {
+        maxRetries: 2,
+        retryBackoffMs: 1,
+      });
+      retryLogger.setIds(profileId, instanceId);
+      await retryLogger.initialize();
+      jest.clearAllMocks();
+
+      // Simulate a prior process crash mid-write: the sidecar file ends with a
+      // partial JSON fragment and no trailing newline.
+      const tornFragment = '{"itemType":"note","itemId":"torn-entry","seq';
+      await mockFs.writeFile(
+        retryLogger.getDroppedLogPath(),
+        new TextEncoder().encode(tornFragment)
+      );
+      mockFs.exists.mockResolvedValue(true);
+
+      mockFs.appendFile.mockImplementationOnce(async () => {
+        throw new Error('simulated persistent fs error');
+      });
+      mockFs.appendFile.mockImplementationOnce(async () => {
+        throw new Error('simulated persistent fs error');
+      });
+
+      await expect(
+        retryLogger.recordActivityWithRetry('task', 'task-10', 8)
+      ).resolves.toBeUndefined();
+
+      const dropped = new TextDecoder().decode(
+        await mockFs.readFile(retryLogger.getDroppedLogPath())
+      );
+      const lines = dropped.split('\n').filter((l) => l.length > 0);
+      // The torn fragment is preserved on its own line (still unparseable, but
+      // isolated) instead of being glued onto the new record's bytes.
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toBe(tornFragment);
+      expect(() => JSON.parse(lines[0]!)).toThrow();
+      const entry = JSON.parse(lines[1]!);
+      expect(entry).toMatchObject({ itemType: 'task', itemId: 'task-10', sequenceNumber: 8 });
+    });
+
+    it('keeps the entry in memory via getUnpersistedDroppedEntries() when the sidecar write also fails (double failure, gh#92)', async () => {
+      const retryLogger = new ActivityLogger(mockFs, activityDir, {
+        maxRetries: 2,
+        retryBackoffMs: 1,
+      });
+      retryLogger.setIds(profileId, instanceId);
+      await retryLogger.initialize();
+      jest.clearAllMocks();
+
+      // Every appendFile call fails: the 2 recordActivity attempts, then the sidecar
+      // write attempts recordDroppedEntry makes once those retries are exhausted.
+      mockFs.appendFile.mockImplementation(async () => {
+        throw new Error('simulated persistent fs error');
+      });
+
+      await expect(
+        retryLogger.recordActivityWithRetry('note', 'note-5', 3)
+      ).resolves.toBeUndefined();
+
+      const unpersisted = retryLogger.getUnpersistedDroppedEntries();
+      expect(unpersisted).toHaveLength(1);
+      expect(unpersisted[0]).toMatchObject({
+        itemType: 'note',
+        itemId: 'note-5',
+        sequenceNumber: 3,
+        instanceId,
+        profileId,
+      });
+      expect(typeof unpersisted[0]!.timestamp).toBe('number');
+      expect(typeof unpersisted[0]!.error).toBe('string');
+
+      // Nothing was persisted to disk for this entry — it only exists in memory.
+      const dropped = new TextDecoder().decode(
+        await mockFs.readFile(retryLogger.getDroppedLogPath())
+      );
+      expect(dropped).toBe('');
+    });
+
+    it('caps the in-memory unpersisted-entries list so a sustained double-failure outage cannot grow it unbounded', async () => {
+      const retryLogger = new ActivityLogger(mockFs, activityDir, {
+        maxRetries: 1,
+        retryBackoffMs: 1,
+      });
+      retryLogger.setIds(profileId, instanceId);
+      await retryLogger.initialize();
+      jest.clearAllMocks();
+
+      mockFs.appendFile.mockImplementation(async () => {
+        throw new Error('simulated persistent fs error');
+      });
+
+      for (let i = 0; i < 105; i++) {
+        await retryLogger.recordActivityWithRetry('note', `note-${i}`, i);
+      }
+
+      const unpersisted = retryLogger.getUnpersistedDroppedEntries();
+      expect(unpersisted.length).toBe(100);
+      // The oldest entries were dropped in favor of the most recent ones.
+      expect(unpersisted[0]!.itemId).toBe('note-5');
+      expect(unpersisted[unpersisted.length - 1]!.itemId).toBe('note-104');
     });
   });
 });

@@ -84,12 +84,6 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
       getNote: jest.fn().mockResolvedValue(note),
       upsertNote: jest.fn().mockResolvedValue(undefined),
     };
-    const crdtManager = {
-      loadNote: jest.fn().mockResolvedValue(liveDoc),
-      getNoteDoc: jest.fn().mockReturnValue(null),
-      getDocument: jest.fn().mockReturnValue(liveDoc),
-      unloadNote: jest.fn().mockResolvedValue(undefined),
-    };
     // Real storage manager over the temp SD: the guard reads disk through it.
     // The DB is never consulted (readDiskState bypasses the cache).
     const realStorageManager = (): AppendLogManager => {
@@ -102,6 +96,22 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
       manager.registerSD('sd-1', sdPath);
       return manager;
     };
+    const storageManager = realStorageManager();
+    // Tracks the "live" doc across a reloadNote() call, mirroring how the real
+    // CrdtManager replaces its tracked Y.Doc in place: merge-and-proceed depends
+    // on getDocument() returning the post-merge doc, not the original stale one.
+    const currentDoc = liveDoc;
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(liveDoc),
+      getNoteDoc: jest.fn().mockReturnValue(null),
+      getDocument: jest.fn((): Y.Doc | undefined => currentDoc),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      reloadNote: jest.fn(async (itemId: string) => {
+        const diskDoc = await storageManager.readDiskState('sd-1', itemId, false);
+        Y.applyUpdate(currentDoc, Y.encodeStateAsUpdate(diskDoc));
+        diskDoc.destroy();
+      }),
+    };
     const ctx = {
       database: {
         getNoteRepository: jest.fn().mockReturnValue(noteRepo),
@@ -110,7 +120,7 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
           .mockReturnValue({ getTask: jest.fn().mockResolvedValue(null) }),
       },
       crdtManager,
-      storageManager: realStorageManager(),
+      storageManager,
       broadcastToAll: jest.fn(),
       logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
       profileId: 'profile-1',
@@ -143,7 +153,7 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
       body: JSON.stringify(body),
     });
 
-  it('refuses to edit when the live doc is missing updates that are on disk', async () => {
+  it('merges disk state into the live doc and proceeds when the live doc is missing updates that are on disk (gh#92)', async () => {
     const { stale, updates } = makeDocs();
     writeLog(updates);
     const { ctx, noteRepo, crdtManager } = buildContext(stale);
@@ -151,12 +161,15 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
 
     const res = await patch({ appendContent: 'appended' });
 
-    expect(res.statusCode).toBe(409);
-    const body = JSON.parse(res.body) as { error: string };
-    expect(body.error).toMatch(/missing changes that are already on disk/i);
-    // Nothing was written and the doc was released
-    expect(extractTextFromFragment(stale.getXmlFragment('content'))).not.toContain('appended');
-    expect(noteRepo.upsertNote).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(200);
+    expect(crdtManager.reloadNote).toHaveBeenCalledWith(NOTE_ID);
+    // The merge pulled in the disk-only update ("added later") and the edit
+    // proceeded against the now-fresh doc (the new append is also present) —
+    // no content is silently lost in either direction.
+    const finalText = extractTextFromFragment(stale.getXmlFragment('content'));
+    expect(finalText).toContain('added later');
+    expect(finalText).toContain('appended');
+    expect(noteRepo.upsertNote).toHaveBeenCalled();
     expect(crdtManager.unloadNote).toHaveBeenCalledWith(NOTE_ID);
   });
 
@@ -191,5 +204,127 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
     const res = await patch({ appendContent: 'appended' });
 
     expect(res.statusCode).toBe(200);
+  });
+
+  it('fails closed (attempts reload, then 409s) when the staleness check itself errors reading disk (gh#92)', async () => {
+    const { current } = makeDocs();
+    // No log file on disk at all: readDiskState() is forced to throw below
+    // regardless, but there's nothing for a successful reload to find either,
+    // so once isLiveDocStale() fails closed and reloadNote() hits the same
+    // persistent error, the edit must refuse rather than silently proceed
+    // against a doc we could never actually verify as fresh.
+    const { ctx, crdtManager } = buildContext(current);
+    setCLIServerContext(ctx);
+
+    const storageManager = (ctx as unknown as { storageManager: AppendLogManager }).storageManager;
+    storageManager.readDiskState = (async (): Promise<Y.Doc> => {
+      throw new Error('simulated persistent disk read error');
+    }) as typeof storageManager.readDiskState;
+
+    const res = await patch({ appendContent: 'appended' });
+
+    expect(res.statusCode).toBe(409);
+    expect(crdtManager.reloadNote).toHaveBeenCalledWith(NOTE_ID);
+  });
+
+  it('refuses the edit (409) when handlerContext disappears between the staleness check and the merge attempt (TOCTOU)', async () => {
+    const { stale, updates } = makeDocs();
+    writeLog(updates);
+    const { ctx, crdtManager } = buildContext(stale);
+    setCLIServerContext(ctx);
+
+    const storageManager = (ctx as unknown as { storageManager: AppendLogManager }).storageManager;
+    const originalReadDiskState = storageManager.readDiskState.bind(storageManager);
+    storageManager.readDiskState = (async (
+      sdId: string,
+      itemId: string,
+      isTask: boolean
+    ): Promise<Y.Doc> => {
+      const result = await originalReadDiskState(sdId, itemId, isTask);
+      // Simulate the context disappearing mid-flight (e.g. server shutting down)
+      // while isLiveDocStale() is awaiting the disk read — before resolveLiveDocForEdit
+      // re-checks handlerContext to attempt the merge.
+      setCLIServerContext(null as unknown as HandlerContext);
+      return result;
+    }) as typeof storageManager.readDiskState;
+
+    const res = await patch({ appendContent: 'appended' });
+
+    expect(res.statusCode).toBe(409);
+    expect(crdtManager.reloadNote).not.toHaveBeenCalled();
+  });
+
+  it('refuses the edit (409) when reloadNote() throws while merging disk state', async () => {
+    const { stale, updates } = makeDocs();
+    writeLog(updates);
+    const { ctx, crdtManager } = buildContext(stale);
+    crdtManager.reloadNote.mockRejectedValue(new Error('simulated reload failure'));
+    setCLIServerContext(ctx);
+
+    const res = await patch({ appendContent: 'appended' });
+
+    expect(res.statusCode).toBe(409);
+    const body = JSON.parse(res.body) as { error: string };
+    expect(body.error).toContain('merging the current disk state into it failed');
+  });
+
+  it('logs a transient-error warning (not a corruption error) when reloadNote() fails with a known-transient message (gh#92)', async () => {
+    const { stale, updates } = makeDocs();
+    writeLog(updates);
+    const { ctx, crdtManager } = buildContext(stale);
+    crdtManager.reloadNote.mockRejectedValue(new Error('ENOENT: ./note.crdtlog'));
+    setCLIServerContext(ctx);
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+
+    const res = await patch({ appendContent: 'appended' });
+
+    expect(res.statusCode).toBe(409);
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('transient'), expect.anything());
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('logs a corruption-flagged error (not a mere warning) when reloadNote() fails with a non-transient message (gh#92)', async () => {
+    const { stale, updates } = makeDocs();
+    writeLog(updates);
+    const { ctx, crdtManager } = buildContext(stale);
+    crdtManager.reloadNote.mockRejectedValue(new Error('invalid utf-8 in log record'));
+    setCLIServerContext(ctx);
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+
+    const res = await patch({ appendContent: 'appended' });
+
+    expect(res.statusCode).toBe(409);
+    expect(warnSpy).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('crdt-health'),
+      expect.anything()
+    );
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('refuses the edit (409) when getDocument() returns nothing after a successful merge', async () => {
+    const { stale, updates } = makeDocs();
+    writeLog(updates);
+    const { ctx, crdtManager } = buildContext(stale);
+    // getDocument() is called twice: once up front to fetch the doc to edit (must
+    // succeed so resolveLiveDocForEdit runs), and again after reloadNote() to fetch
+    // the merged doc — simulate the note being unloaded concurrently in between, so
+    // the manager has nothing to hand back for the edit to proceed against.
+    let getDocumentCallCount = 0;
+    crdtManager.getDocument.mockImplementation(() => {
+      getDocumentCallCount += 1;
+      return getDocumentCallCount === 1 ? stale : undefined;
+    });
+    setCLIServerContext(ctx);
+
+    const res = await patch({ appendContent: 'appended' });
+
+    expect(res.statusCode).toBe(409);
+    expect(crdtManager.reloadNote).toHaveBeenCalledWith(NOTE_ID);
   });
 });

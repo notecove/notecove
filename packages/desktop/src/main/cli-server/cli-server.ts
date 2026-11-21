@@ -518,7 +518,11 @@ async function buildHistoricalDoc(
 /**
  * True when the live doc is missing updates that are already in the item's log
  * files. Read-modify-write handlers must refuse to run against such a doc.
- * If the logs cannot be read we cannot prove staleness, so the edit proceeds.
+ * If the logs cannot be read or compared, we cannot prove freshness — fail
+ * closed (report stale) rather than risk the silent-overwrite class of bug
+ * issue #12 exists to prevent (gh#92). The caller (resolveLiveDocForEdit) then
+ * attempts a reload-and-merge and only refuses the edit outright if that also
+ * fails, so a transient read error here costs a retry, not silent data loss.
  */
 async function isLiveDocStale(
   itemId: string,
@@ -526,8 +530,8 @@ async function isLiveDocStale(
   isTask: boolean,
   liveDoc: Y.Doc
 ): Promise<boolean> {
+  if (!handlerContext) return true;
   try {
-    if (!handlerContext) return false;
     const diskDoc = await handlerContext.storageManager.readDiskState(sdId, itemId, isTask);
     try {
       return liveDocMissesDiskState(liveDoc, diskDoc);
@@ -536,20 +540,94 @@ async function isLiveDocStale(
     }
   } catch (err) {
     console.warn(`[CLI Server] Could not check ${itemId} for staleness against disk:`, err);
-    return false;
+    return true;
   }
 }
 
-/** Sends the 409 used when a live doc is behind the log files on disk. */
-function sendStaleDocRefusal(
-  reply: { code: (n: number) => { send: (body: unknown) => unknown } },
-  kind: 'note' | 'task',
-  itemId: string
-): void {
-  reply.code(409).send({
-    error: `Refusing to edit: the in-memory copy of this ${kind} is missing changes that are already on disk, so this edit could overwrite current content with stale content. Nothing was changed.`,
-    context: `${kind} ${itemId}; retry shortly (sync may still be catching up); if it persists, restart Notecove to reload it from disk`,
-  });
+/**
+ * Known-transient fs/sync error signatures (mirrors CrdtManager.loadNoteWithRetry's
+ * classification) — distinguishes "disk was mid-write, try again later" from an
+ * error that more likely indicates genuine log corruption, so the console log for
+ * reloadNote() failures in resolveLiveDocForEdit points the operator the right way.
+ */
+function isTransientReloadError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return (
+    message.includes('Truncated record') ||
+    message.includes('Truncated header') ||
+    message.includes('incomplete') ||
+    message.includes('still being written') ||
+    message.includes('ENOENT')
+  );
+}
+
+/** The 409 body/status used when a live doc is behind the log files on disk and the merge itself failed. */
+function staleDocRefusal(kind: 'note' | 'task', itemId: string): ResolveLiveDocResult {
+  return {
+    ok: false,
+    status: 409,
+    body: {
+      error: `Refusing to edit: the in-memory copy of this ${kind} is missing changes that are already on disk, and merging the current disk state into it failed, so this edit could overwrite current content with stale content. Nothing was changed.`,
+      context: `${kind} ${itemId}; retry shortly (sync may still be catching up); if it persists, restart Notecove to reload it from disk`,
+    },
+  };
+}
+
+/**
+ * Result of resolveLiveDocForEdit(): either the doc to proceed editing with,
+ * or the status/body the caller should reply with instead (gh#92). A
+ * discriminated return, rather than an `undefined` sentinel plus a reply
+ * side effect buried inside resolveLiveDocForEdit, so a caller can't
+ * mistakenly proceed past a refusal or double-reply.
+ */
+type ResolveLiveDocResult =
+  | { ok: true; doc: Y.Doc }
+  | { ok: false; status: number; body: { error: string; context: string } };
+
+/**
+ * Resolves the live doc to use for a read-modify-write edit (gh#92). If the
+ * doc is stale (missing updates already on disk), merges fresh disk state
+ * into it via CrdtManager.reloadNote() — reusing the same CRDT-merge
+ * machinery reloadNote uses for cross-instance sync (Y.applyUpdate is
+ * commutative/idempotent, so this is lossless regardless of which side was
+ * ahead) — and returns the post-merge doc instead of refusing the edit.
+ * Only falls back to the 409 refusal if the merge itself fails or the doc
+ * can't be re-fetched afterward, since proceeding against a doc we couldn't
+ * prove fresh risks the exact silent-overwrite issue #12 exists to prevent.
+ */
+async function resolveLiveDocForEdit(
+  itemId: string,
+  sdId: string,
+  isTask: boolean,
+  doc: Y.Doc
+): Promise<ResolveLiveDocResult> {
+  if (!(await isLiveDocStale(itemId, sdId, isTask, doc))) {
+    return { ok: true, doc };
+  }
+  if (!handlerContext) {
+    return staleDocRefusal(isTask ? 'task' : 'note', itemId);
+  }
+  try {
+    await handlerContext.crdtManager.reloadNote(itemId);
+  } catch (err) {
+    if (isTransientReloadError(err)) {
+      console.warn(
+        `[CLI Server] Failed to merge stale doc for ${itemId} from disk due to a transient error (will refuse this edit; a later retry should succeed):`,
+        err
+      );
+    } else {
+      console.error(
+        `[CLI Server] Failed to merge stale doc for ${itemId} from disk; this does not look transient — run crdt-health to check for log corruption:`,
+        err
+      );
+    }
+    return staleDocRefusal(isTask ? 'task' : 'note', itemId);
+  }
+  const mergedDoc = handlerContext.crdtManager.getDocument(itemId);
+  if (!mergedDoc) {
+    return staleDocRefusal(isTask ? 'task' : 'note', itemId);
+  }
+  return { ok: true, doc: mergedDoc };
 }
 
 /**
@@ -2444,17 +2522,19 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       let fullText: string;
       let preview: string;
       try {
-        const doc = crdtManager.getDocument(taskId);
+        let doc = crdtManager.getDocument(taskId);
 
         if (!doc) {
           reply.code(500).send({ error: 'Failed to load task document' });
           return;
         }
 
-        if (await isLiveDocStale(taskId, task.sdId, true, doc)) {
-          sendStaleDocRefusal(reply, 'task', taskId);
+        const resolved = await resolveLiveDocForEdit(taskId, task.sdId, true, doc);
+        if (!resolved.ok) {
+          reply.code(resolved.status).send(resolved.body);
           return;
         }
+        doc = resolved.doc;
 
         // Parse new content to ProseMirror nodes (outside transaction)
         const contentFragment = doc.getXmlFragment('content');
@@ -6088,11 +6168,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (content !== undefined || appendContent !== undefined || diffContent !== undefined) {
         await crdtManager.loadNote(noteId, note.sdId, false); // false = note, not task
         try {
-          const doc = crdtManager.getDocument(noteId);
+          let doc = crdtManager.getDocument(noteId);
 
-          if (doc && (await isLiveDocStale(noteId, note.sdId, false, doc))) {
-            sendStaleDocRefusal(reply, 'note', noteId);
-            return;
+          if (doc) {
+            const resolved = await resolveLiveDocForEdit(noteId, note.sdId, false, doc);
+            if (!resolved.ok) {
+              reply.code(resolved.status).send(resolved.body);
+              return;
+            }
+            doc = resolved.doc;
           }
 
           if (doc) {
@@ -6598,15 +6682,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       );
       await crdtManager.loadNote(noteId, item.sdId, item.isTask);
       try {
-        const currentDoc = crdtManager.getDocument(noteId);
+        let currentDoc = crdtManager.getDocument(noteId);
         if (!currentDoc) {
           reply.code(500).send({ error: 'Failed to load live doc' });
           return;
         }
-        if (await isLiveDocStale(noteId, item.sdId, item.isTask, currentDoc)) {
-          sendStaleDocRefusal(reply, item.isTask ? 'task' : 'note', noteId);
+        const resolved = await resolveLiveDocForEdit(noteId, item.sdId, item.isTask, currentDoc);
+        if (!resolved.ok) {
+          reply.code(resolved.status).send(resolved.body);
           return;
         }
+        currentDoc = resolved.doc;
         const historicalContent = historicalDoc.getXmlFragment('content');
         const clonedChildren = collectClonedChildren(historicalContent);
         currentDoc.transact(() => {

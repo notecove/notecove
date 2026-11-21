@@ -142,6 +142,22 @@ This distributes items across up to 36×36 = 1,296 directories (for alphanumeric
 - Stored in `{SD}/deleted/`
 - Pipe-delimited format (see Deletion Log section)
 
+**Dropped-activity sidecar files:** `{profileId}.{instanceId}.dropped.jsonl` (gh#92)
+
+- Stored in `{SD}/activity/`, alongside the timestamped activity logs
+- Deliberately deviates from the timestamped-rollover convention above:
+  - **Not timestamped** — one file per profile/instance, appended to for the
+    instance's lifetime. These records are an exceptional/diagnostic path (an
+    activity-log write that exhausted its retries), expected to be rare, so
+    there's no volume to roll over and a single file is simpler for the admin
+    CLI to scan (`checkDroppedActivityEntries`).
+  - **`.jsonl` not `.log`** — one JSON object per line (`DroppedActivityRecord`
+    in `packages/shared/src/storage/activity-logger.ts`), not the activity
+    log's pipe-delimited plain-text format, since each record carries a
+    free-form error message that needs unambiguous encoding.
+  - Not consumed by `ActivitySync` / peer sync at all — it's a local
+    operator-visibility trail, read only by the admin CLI's health check.
+
 **Timestamp collision handling:** If an instance would create a file with a timestamp <= any existing file it created, use `max(existing_timestamps) + 1`.
 
 ---

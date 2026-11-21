@@ -89,6 +89,9 @@ function buildMockContext(doc: Y.Doc) {
     database,
     crdtManager,
     broadcastToAll,
+    // isLiveDocStale() fails closed on a read error (gh#92); give it a disk
+    // read that succeeds with no state so staleness checks don't interfere.
+    storageManager: { readDiskState: jest.fn().mockResolvedValue(new Y.Doc()) },
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
   } as unknown as HandlerContext;
@@ -406,6 +409,7 @@ describe('POST /cli/notes — tag index sync on create', () => {
       database,
       crdtManager,
       broadcastToAll: jest.fn(),
+      storageManager: { readDiskState: jest.fn().mockResolvedValue(new Y.Doc()) },
       logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
       profileId: 'profile-1',
     } as unknown as HandlerContext;
