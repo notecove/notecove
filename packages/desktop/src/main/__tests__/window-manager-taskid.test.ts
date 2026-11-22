@@ -63,6 +63,7 @@ function makeContext() {
     syncStatusWindow: null,
     mainWindow: null,
     allWindows: [],
+    database: null,
   };
 }
 

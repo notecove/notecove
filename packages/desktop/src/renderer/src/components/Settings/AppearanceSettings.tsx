@@ -97,7 +97,8 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
     await window.electronAPI.appState.set(AppStateKey.OpenIn, useTab ? 'tab' : 'window');
   }, []);
 
-  // Warn before changing a task's state while a comment draft is unsaved (GH #79)
+  // Warn about unsaved comment drafts: before changing a task's state (gh#79)
+  // and before closing a window/tab with the comment still unsaved (gh#89).
   const [warnOnStateChange, setWarnOnStateChange] = useState(true);
   useEffect(() => {
     void window.electronAPI.appState
@@ -503,7 +504,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
               onChange={(e) => void handleWarnOnStateChangeToggle(e)}
             />
           }
-          label="Warn before changing a task's state with an unsaved comment"
+          label="Warn about unsaved comments"
         />
 
         <Typography
@@ -515,8 +516,8 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({ themePre
             mt: -1,
           }}
         >
-          Show a confirmation when you change a task&apos;s state while a comment, reply, or edit is
-          still in progress
+          Show a confirmation before closing a window or tab, or changing a task&apos;s state, while
+          a comment, reply, or edit is still in progress
         </Typography>
       </Box>
 

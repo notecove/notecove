@@ -10,7 +10,12 @@
  */
 
 import { BrowserWindow } from 'electron';
+import type { Database } from '@notecove/shared';
 import type { CreateWindowOptions } from './window-manager';
+import {
+  attachUnsavedCommentCloseGuard,
+  shouldAttachUnsavedCommentCloseGuard,
+} from './unsaved-comment-close-guard';
 
 /**
  * Whether a window created with these options may be satisfied by a pooled
@@ -66,13 +71,22 @@ export class WindowPool {
    * Claim a pre-warmed window from the pool.
    * Returns null if the pool is empty (caller should create a new window).
    * Replenishment is triggered asynchronously so the pool refills.
+   *
+   * Attaches the unsaved-comment close guard (gh#89) when the claimed
+   * window's options qualify — pool windows are created bare in
+   * _createPoolWindow() and otherwise never get this listener, which is why
+   * pool-claimed windows and tabs previously got stuck open with no warning
+   * when a comment draft was unsaved.
    */
-  claim(): BrowserWindow | null {
+  claim(options?: CreateWindowOptions, database?: Database | null): BrowserWindow | null {
     // Remove any destroyed windows first
     this.pool = this.pool.filter((w) => !w.isDestroyed());
 
     const win = this.pool.shift() ?? null;
     if (win) {
+      if (shouldAttachUnsavedCommentCloseGuard(options)) {
+        attachUnsavedCommentCloseGuard(win, database ?? null);
+      }
       // Replenish in background so pool stays full
       setTimeout(() => this._createPoolWindow(), 0);
     }

@@ -2,7 +2,17 @@
  * Tests for WindowPool — pre-warms BrowserWindows so they're ready instantly.
  */
 
+import type { Database } from '@notecove/shared';
 import { WindowPool, canClaimFromPool } from '../window-pool';
+import {
+  shouldAttachUnsavedCommentCloseGuard,
+  attachUnsavedCommentCloseGuard,
+} from '../unsaved-comment-close-guard';
+
+jest.mock('../unsaved-comment-close-guard', () => ({
+  shouldAttachUnsavedCommentCloseGuard: jest.fn(),
+  attachUnsavedCommentCloseGuard: jest.fn(),
+}));
 
 // Mock electron
 jest.mock('electron', () => ({
@@ -126,6 +136,57 @@ describe('WindowPool', () => {
       // No fill — pool is empty
       expect(() => pool.updateBackgroundColor('#1E1E1E')).not.toThrow();
     });
+  });
+});
+
+describe('WindowPool.claim — unsaved-comment close guard (gh#89)', () => {
+  let pool: WindowPool;
+  let loadRenderer: jest.Mock<void, [Electron.BrowserWindow]>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    loadRenderer = jest.fn();
+    pool = new WindowPool({ poolSize: 2, preloadPath: '/mock/preload.js', loadRenderer });
+  });
+
+  afterEach(() => {
+    pool.destroy();
+  });
+
+  it('attaches the close guard to the claimed window when the options qualify', () => {
+    (shouldAttachUnsavedCommentCloseGuard as jest.Mock).mockReturnValue(true);
+    pool.fill();
+
+    const win = pool.claim({ noteId: 'n1' }, null);
+
+    expect(shouldAttachUnsavedCommentCloseGuard).toHaveBeenCalledWith({ noteId: 'n1' });
+    expect(attachUnsavedCommentCloseGuard).toHaveBeenCalledWith(win, null);
+  });
+
+  it('does not attach the close guard when the options are excluded (e.g. about window)', () => {
+    (shouldAttachUnsavedCommentCloseGuard as jest.Mock).mockReturnValue(false);
+    pool.fill();
+
+    pool.claim({ about: true }, null);
+
+    expect(attachUnsavedCommentCloseGuard).not.toHaveBeenCalled();
+  });
+
+  it('passes the database through to the close guard', () => {
+    (shouldAttachUnsavedCommentCloseGuard as jest.Mock).mockReturnValue(true);
+    const fakeDb = { getState: jest.fn() } as unknown as Database;
+    pool.fill();
+
+    const win = pool.claim({ noteId: 'n1' }, fakeDb);
+
+    expect(attachUnsavedCommentCloseGuard).toHaveBeenCalledWith(win, fakeDb);
+  });
+
+  it('does nothing when the pool is empty (claim returns null)', () => {
+    const win = pool.claim({ noteId: 'n1' }, null);
+
+    expect(win).toBeNull();
+    expect(attachUnsavedCommentCloseGuard).not.toHaveBeenCalled();
   });
 });
 

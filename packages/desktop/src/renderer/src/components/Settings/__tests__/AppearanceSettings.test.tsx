@@ -264,17 +264,25 @@ describe('AppearanceSettings', () => {
     });
   });
 
-  describe('Task state-change warning toggle', () => {
+  describe('Unsaved comment warning toggle', () => {
     it('should render the toggle, checked by default', async () => {
       renderWithProvider();
 
       await waitFor(() => {
-        const toggle = screen.getByLabelText(
-          "Warn before changing a task's state with an unsaved comment"
-        );
+        const toggle = screen.getByLabelText('Warn about unsaved comments');
         expect(toggle).toBeInTheDocument();
         expect(toggle).toBeChecked();
       });
+    });
+
+    it('describes both the task-state-change and window/tab-close cases it covers (gh#89)', async () => {
+      renderWithProvider();
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Warn about unsaved comments')).toBeInTheDocument();
+      });
+      expect(screen.getByText(/closing a window or tab/i)).toBeInTheDocument();
+      expect(screen.getByText(/changing a task's state/i)).toBeInTheDocument();
     });
 
     it('should render unchecked when the preference is explicitly off', async () => {
@@ -286,18 +294,14 @@ describe('AppearanceSettings', () => {
       renderWithProvider();
 
       await waitFor(() => {
-        expect(
-          screen.getByLabelText("Warn before changing a task's state with an unsaved comment")
-        ).not.toBeChecked();
+        expect(screen.getByLabelText('Warn about unsaved comments')).not.toBeChecked();
       });
     });
 
     it('should save the preference when toggled off', async () => {
       renderWithProvider();
 
-      const toggle = await screen.findByLabelText(
-        "Warn before changing a task's state with an unsaved comment"
-      );
+      const toggle = await screen.findByLabelText('Warn about unsaved comments');
       fireEvent.click(toggle);
 
       await waitFor(() => {

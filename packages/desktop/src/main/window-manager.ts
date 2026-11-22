@@ -3,7 +3,7 @@
  * Handles window creation, restoration, and state management
  */
 
-import { app, BrowserWindow, dialog, screen } from 'electron';
+import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'path';
 import { is } from '@electron-toolkit/utils';
 import { loopRecorder } from './loop-recorder';
@@ -59,6 +59,10 @@ import type { SqliteDatabase } from './database';
 import { WindowStateManager } from './window-state-manager';
 import * as fs from 'fs/promises';
 import { isHeadlessTestRun } from './headless';
+import {
+  attachUnsavedCommentCloseGuard,
+  shouldAttachUnsavedCommentCloseGuard,
+} from './unsaved-comment-close-guard';
 import { trackShow, trackShowAfter, whenShown } from './window-show-tracking';
 import { addTabbedWindowWhenShown } from './tab-grouping';
 
@@ -135,6 +139,7 @@ export function createWindow(
     syncStatusWindow: BrowserWindow | null;
     mainWindow: BrowserWindow | null;
     allWindows: BrowserWindow[];
+    database: Database | null;
   }
 ): {
   window: BrowserWindow;
@@ -291,44 +296,11 @@ export function createWindow(
   });
 
   // Show a confirmation dialog when the renderer blocks window close due to
-  // unsaved comment content. Skip in test/headless mode to avoid blocking teardown.
-  // Only applies to main note/task windows (not utility windows like about, syncStatus, etc.)
-  const isContentWindow =
-    !options?.about &&
-    !options?.syncStatus &&
-    !options?.noteInfo &&
-    !options?.storageInspector &&
-    !options?.sdPicker &&
-    !options?.attachmentsBrowser &&
-    !options?.printPreview &&
-    !options?.presentation &&
-    !options?.speakerNotes;
-  if (isContentWindow) {
-    newWindow.webContents.on('will-prevent-unload', (event) => {
-      const isTestMode = process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1';
-      if (isTestMode) {
-        // Force-close in tests — don't block teardown with a native dialog
-        event.preventDefault();
-        return;
-      }
-      // Do NOT call event.preventDefault() yet — window stays open while dialog is shown.
-      // If user confirms, newWindow.destroy() is called below.
-      void dialog
-        .showMessageBox(newWindow, {
-          type: 'question',
-          buttons: ['Cancel', 'Close Anyway'],
-          defaultId: 0,
-          cancelId: 0,
-          message: 'You have unsaved comments',
-          detail: 'If you close this window, your unsaved comments will be lost.',
-        })
-        .then(({ response }) => {
-          if (response === 1) {
-            // Must use destroy() — close() would re-trigger beforeunload
-            newWindow.destroy();
-          }
-        });
-    });
+  // unsaved comment content (gh#89). Only applies to main note/task windows
+  // (not utility windows like about, syncStatus, etc.) — see
+  // shouldAttachUnsavedCommentCloseGuard for the exact exclusion list.
+  if (shouldAttachUnsavedCommentCloseGuard(options)) {
+    attachUnsavedCommentCloseGuard(newWindow, context.database);
   }
 
   // Remove menu bar for About windows on Windows/Linux

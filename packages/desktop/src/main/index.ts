@@ -358,7 +358,7 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
   if (process.env['NODE_ENV'] === 'test') return null;
   if (!canClaimFromPool(options)) return null;
 
-  const win = windowPool.claim();
+  const win = windowPool.claim(options, database);
   if (!win || win.isDestroyed()) return null;
 
   // Apply size
@@ -562,6 +562,7 @@ function createWindow(options?: CreateWindowOptions): BrowserWindow {
       syncStatusWindow,
       mainWindow,
       allWindows,
+      database,
     }
   );
 
