@@ -40,6 +40,7 @@ interface TaskDetailHeaderProps {
   onTitleUpdate?: (title: string) => void;
   onMoveToProject?: () => void;
   onDismiss?: () => void;
+  onJumpToComments?: () => void;
 }
 
 /**
@@ -64,6 +65,7 @@ export function TaskDetailHeader({
   onTitleUpdate,
   onMoveToProject,
   onDismiss,
+  onJumpToComments,
 }: TaskDetailHeaderProps) {
   const [showCopied, setShowCopied] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState('Slug copied to clipboard');
@@ -272,18 +274,23 @@ export function TaskDetailHeader({
             </Typography>
           )}
           {commentCount > 0 && (
-            <Chip
-              icon={<ChatBubbleOutlineIcon sx={{ fontSize: '0.75rem !important' }} />}
-              label={commentCount}
-              size="small"
-              aria-label={`${commentCount} comments`}
-              sx={{
-                height: 18,
-                fontSize: '0.65rem',
-                '& .MuiChip-label': { px: 0.5 },
-                '& .MuiChip-icon': { ml: 0.5 },
-              }}
-            />
+            <Tooltip title="Jump to comments">
+              <Chip
+                icon={<ChatBubbleOutlineIcon sx={{ fontSize: '0.75rem !important' }} />}
+                label={commentCount}
+                size="small"
+                onClick={onJumpToComments}
+                aria-label={`${commentCount} comments, jump to comments`}
+                sx={{
+                  height: 18,
+                  fontSize: '0.65rem',
+                  cursor: 'pointer',
+                  '& .MuiChip-label': { px: 0.5 },
+                  '& .MuiChip-icon': { ml: 0.5 },
+                  '&:hover': { backgroundColor: 'action.hover' },
+                }}
+              />
+            </Tooltip>
           )}
         </Box>
 

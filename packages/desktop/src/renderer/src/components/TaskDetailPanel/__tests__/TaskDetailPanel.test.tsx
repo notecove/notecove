@@ -99,7 +99,11 @@ jest.mock('../TaskBreadcrumb', () => ({
 }));
 
 jest.mock('../TaskDetailHeader', () => ({
-  TaskDetailHeader: () => <div data-testid="task-detail-header" />,
+  TaskDetailHeader: ({ onJumpToComments }: { onJumpToComments?: () => void }) => (
+    <div data-testid="task-detail-header">
+      {onJumpToComments && <button onClick={onJumpToComments}>Jump to comments</button>}
+    </div>
+  ),
 }));
 
 // The mock calls onUpdate with the exact payload shapes TaskDetailMetadata's
@@ -423,6 +427,73 @@ describe('TaskDetailPanel', () => {
       // The task editor must request a sticky toolbar so it doesn't scroll off
       // screen as the task description grows.
       expect(lastTipTapEditorProps['stickyToolbar']).toBe(true);
+    });
+  });
+
+  describe('jump to comments scroll (GH #98)', () => {
+    it('scrolls the comments section into view when the header requests a jump', () => {
+      const scrollIntoViewMock = jest.fn();
+      Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      fireEvent.click(screen.getByText('Jump to comments'));
+
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  describe('scroll-to-top button (GH #98)', () => {
+    function setLayout(el: HTMLElement, offsetTop: number, offsetHeight: number) {
+      Object.defineProperty(el, 'offsetTop', { configurable: true, value: offsetTop });
+      Object.defineProperty(el, 'offsetHeight', { configurable: true, value: offsetHeight });
+    }
+
+    it('is hidden before scrolling, appears after scrolling past the description editor, scrolls to top when clicked, and hides again once scrolled back', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      const scrollContainer = screen.getByTestId('task-detail-scroll-container');
+      const descriptionBox = screen.getByTestId('task-description-box');
+      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+
+      expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
+
+      // At the threshold — still hidden (must scroll PAST the editor, not just to its edge).
+      Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 400 });
+      fireEvent.scroll(scrollContainer);
+      expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
+
+      // Past the threshold — button appears.
+      Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 401 });
+      fireEvent.scroll(scrollContainer);
+      const scrollToTopButton = screen.getByLabelText('Scroll to top');
+      expect(scrollToTopButton).toBeInTheDocument();
+
+      const scrollTo = jest.fn();
+      scrollContainer.scrollTo = scrollTo;
+      fireEvent.click(scrollToTopButton);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+      // Scrolling back up hides it again.
+      Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 0 });
+      fireEvent.scroll(scrollContainer);
+      expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
+    });
+
+    it('hides again when navigating to a different task while still showing', () => {
+      const { rerender } = render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      const scrollContainer = screen.getByTestId('task-detail-scroll-container');
+      const descriptionBox = screen.getByTestId('task-description-box');
+      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+
+      Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 401 });
+      fireEvent.scroll(scrollContainer);
+      expect(screen.getByLabelText('Scroll to top')).toBeInTheDocument();
+
+      rerender(<TaskDetailPanel taskId="test-task-id-99999" />);
+
+      expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
     });
   });
 

@@ -278,7 +278,7 @@ describe('TaskDetailHeader', () => {
     it('shows comment count chip when commentCount > 0', () => {
       render(<TaskDetailHeader task={mockTask} project={mockProject} commentCount={3} />);
 
-      expect(screen.getByLabelText('3 comments')).toBeInTheDocument();
+      expect(screen.getByLabelText('3 comments, jump to comments')).toBeInTheDocument();
     });
 
     it('does not show comment count chip when commentCount is 0', () => {
@@ -291,6 +291,46 @@ describe('TaskDetailHeader', () => {
       render(<TaskDetailHeader task={mockTask} project={mockProject} />);
 
       expect(screen.queryByLabelText(/comments/)).not.toBeInTheDocument();
+    });
+
+    it('calls onJumpToComments when the comment count chip is clicked', () => {
+      const onJumpToComments = jest.fn();
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          commentCount={3}
+          onJumpToComments={onJumpToComments}
+        />
+      );
+
+      fireEvent.click(screen.getByLabelText('3 comments, jump to comments'));
+      expect(onJumpToComments).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows a tooltip on the comment count chip', async () => {
+      const onJumpToComments = jest.fn();
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          commentCount={3}
+          onJumpToComments={onJumpToComments}
+        />
+      );
+
+      fireEvent.mouseOver(screen.getByLabelText('3 comments, jump to comments'));
+      await waitFor(() => {
+        expect(screen.getByText('Jump to comments')).toBeInTheDocument();
+      });
+    });
+
+    it('does not throw when the chip is clicked without onJumpToComments provided', () => {
+      render(<TaskDetailHeader task={mockTask} project={mockProject} commentCount={3} />);
+
+      expect(() => {
+        fireEvent.click(screen.getByLabelText('3 comments, jump to comments'));
+      }).not.toThrow();
     });
   });
 

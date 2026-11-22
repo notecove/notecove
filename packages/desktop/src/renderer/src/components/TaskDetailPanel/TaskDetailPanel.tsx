@@ -6,7 +6,8 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Box, CircularProgress, Alert, useTheme } from '@mui/material';
+import { Box, CircularProgress, Alert, useTheme, IconButton, Tooltip } from '@mui/material';
+import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
 import {
@@ -96,6 +97,35 @@ export function TaskDetailPanel({
   // Imperative handle onto the comments section, used to check for an
   // unsaved draft before letting a stateId-only update through (GH #79).
   const commentsSectionRef = useRef<TaskCommentsSectionHandle>(null);
+  // Scroll anchor for jumping to the top of the comments section (GH #98) — a
+  // plain DOM ref on the wrapping Box, since the imperative handle above
+  // exposes component behavior (hasUnsavedDraft), not a DOM node to scroll to.
+  const commentsAnchorRef = useRef<HTMLDivElement>(null);
+  const handleJumpToComments = useCallback(() => {
+    commentsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  // Scroll-to-top floating button (GH #98) — shown only once scrolled past the
+  // description editor, not as soon as any scrolling happens.
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const descriptionBoxRef = useRef<HTMLDivElement>(null);
+  const [showScrollToTop, setShowScrollToTop] = useState(false);
+  const handleScroll = useCallback(() => {
+    const container = scrollContainerRef.current;
+    const descriptionBox = descriptionBoxRef.current;
+    if (!container || !descriptionBox) return;
+    const threshold = descriptionBox.offsetTop + descriptionBox.offsetHeight;
+    setShowScrollToTop(container.scrollTop > threshold);
+  }, []);
+  const handleScrollToTop = useCallback(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+  // Reset on task switch (GH #98) — the panel isn't remounted when taskId
+  // changes, so without this the button can stay stuck visible from the
+  // previously viewed task until a new scroll event recomputes it.
+  useEffect(() => {
+    setShowScrollToTop(false);
+  }, [taskId]);
   const [pendingStateId, setPendingStateId] = useState<string | null>(null);
   // Side panel (backlinks) ref and saved size
   const sidePanelRef = usePanelRef();
@@ -221,6 +251,7 @@ export function TaskDetailPanel({
         project={project}
         commentCount={commentCount}
         onTitleUpdate={handleTitleUpdate}
+        onJumpToComments={handleJumpToComments}
         onMoveToProject={() => {
           setMoveDialogOpen(true);
         }}
@@ -272,85 +303,114 @@ export function TaskDetailPanel({
           id="task-main"
           style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
         >
-          <Box
-            data-testid="task-detail-scroll-container"
-            sx={{
-              flex: 1,
-              overflow: 'auto',
-              // No padding-top: sticky toolbar must align with the scroll
-              // container's border-box top. Padding-top would create a gap
-              // between the container edge and the stuck toolbar where content
-              // bleeds through. Top spacing is applied to the metadata wrapper.
-              pt: 0,
-              // Keep keyboard-focused fields out from under the sticky toolbar (WCAG 2.4.11)
-              scrollPaddingTop: '56px',
-              px: 2,
-              pb: 2,
-            }}
-          >
-            <Box sx={{ pt: 2 }}>
-              <TaskDetailMetadata
-                task={task}
-                states={states}
-                types={types}
-                onUpdate={handleUpdate}
-                fieldVisibility={fieldVisibility}
-              />
-            </Box>
-
-            {/* Task description editor — overflow:clip allows the sticky toolbar to
-                escape the wrapper and stick to the scroll container, while still
-                visually clipping content to the border-radius corners. */}
+          <Box sx={{ position: 'relative', flex: 1, display: 'flex', minHeight: 0 }}>
             <Box
+              ref={scrollContainerRef}
+              onScroll={handleScroll}
+              data-testid="task-detail-scroll-container"
               sx={{
-                mt: 3,
-                border: 1,
-                borderColor: 'divider',
-                borderRadius: 1,
-                minHeight: 200,
-                overflow: 'clip',
+                flex: 1,
+                overflow: 'auto',
+                // No padding-top: sticky toolbar must align with the scroll
+                // container's border-box top. Padding-top would create a gap
+                // between the container edge and the stuck toolbar where content
+                // bleeds through. Top spacing is applied to the metadata wrapper.
+                pt: 0,
+                // Keep keyboard-focused fields out from under the sticky toolbar (WCAG 2.4.11)
+                scrollPaddingTop: '56px',
+                px: 2,
+                pb: 2,
               }}
             >
-              <TipTapEditor
-                key={task.id}
-                noteId={task.id}
-                itemType="task"
-                onTaskClick={onTaskClick}
-                {...(onNavigateToNote && { onNavigateToNote })}
-                onEditorReady={handleEditorReady}
-                hideCommentButtons={true}
-                skipWindowStateReport={true}
-                stickyToolbar={true}
-              />
+              <Box sx={{ pt: 2 }}>
+                <TaskDetailMetadata
+                  task={task}
+                  states={states}
+                  types={types}
+                  onUpdate={handleUpdate}
+                  fieldVisibility={fieldVisibility}
+                />
+              </Box>
+
+              {/* Task description editor — overflow:clip allows the sticky toolbar to
+                  escape the wrapper and stick to the scroll container, while still
+                  visually clipping content to the border-radius corners. */}
+              <Box
+                ref={descriptionBoxRef}
+                data-testid="task-description-box"
+                sx={{
+                  mt: 3,
+                  border: 1,
+                  borderColor: 'divider',
+                  borderRadius: 1,
+                  minHeight: 200,
+                  overflow: 'clip',
+                }}
+              >
+                <TipTapEditor
+                  key={task.id}
+                  noteId={task.id}
+                  itemType="task"
+                  onTaskClick={onTaskClick}
+                  {...(onNavigateToNote && { onNavigateToNote })}
+                  onEditorReady={handleEditorReady}
+                  hideCommentButtons={true}
+                  skipWindowStateReport={true}
+                  stickyToolbar={true}
+                />
+              </Box>
+
+              {/* Relationships section */}
+              {fieldVisibility.relationships && (
+                <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
+              )}
+
+              {/* Comments section */}
+              {fieldVisibility.discussion && (
+                <Box ref={commentsAnchorRef} data-testid="task-comments-section-anchor">
+                  <TaskCommentsSection
+                    ref={commentsSectionRef}
+                    taskId={taskId}
+                    onCommentCountChange={setCommentCount}
+                    {...(onNavigateToNote && { onOpenNote: onNavigateToNote })}
+                    {...(onTaskClick && { onOpenTask: onTaskClick })}
+                  />
+                </Box>
+              )}
             </Box>
 
-            {/* Relationships section */}
-            {fieldVisibility.relationships && (
-              <TaskRelationshipsSection taskId={taskId} {...(onTaskClick && { onTaskClick })} />
-            )}
-
-            {/* Comments section */}
-            {fieldVisibility.discussion && (
-              <TaskCommentsSection
-                ref={commentsSectionRef}
-                taskId={taskId}
-                onCommentCountChange={setCommentCount}
-                {...(onNavigateToNote && { onOpenNote: onNavigateToNote })}
-                {...(onTaskClick && { onOpenTask: onTaskClick })}
+            {/* SearchPanel rendered outside the scroll container so it stays fixed
+                at the top-right of the panel while the description scrolls */}
+            {showSearchPanel && onSearchPanelClose && taskEditor && (
+              <SearchPanel
+                editor={taskEditor}
+                onClose={onSearchPanelClose}
+                searchTerm={searchTerm}
+                onSearchTermChange={setSearchTerm}
               />
             )}
-          </Box>
 
-          {/* SearchPanel rendered outside the scroll container so it stays fixed
-              at the top-right of the panel while the description scrolls */}
-          {showSearchPanel && onSearchPanelClose && taskEditor && (
-            <SearchPanel
-              editor={taskEditor}
-              onClose={onSearchPanelClose}
-              searchTerm={searchTerm}
-              onSearchTermChange={setSearchTerm}
-            />
-          )}
+            {/* Floating scroll-to-top button — only shown once scrolled past the
+                description editor (GH #98) */}
+            {showScrollToTop && (
+              <Tooltip title="Scroll to top">
+                <IconButton
+                  onClick={handleScrollToTop}
+                  aria-label="Scroll to top"
+                  sx={{
+                    position: 'absolute',
+                    bottom: 16,
+                    right: 16,
+                    bgcolor: 'background.paper',
+                    boxShadow: 3,
+                    '&:hover': { bgcolor: 'action.hover' },
+                  }}
+                >
+                  <KeyboardArrowUpIcon />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Box>
         </Panel>
 
         {/* Resize handle - only visible when side panel is open */}
