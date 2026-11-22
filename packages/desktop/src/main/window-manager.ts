@@ -665,18 +665,26 @@ export async function restoreWindows(
  * then restore the previously-selected (frontmost) tab in each group.
  *
  * Groups saved states by tabGroupId, sorts each group by tabIndex, then calls
- * addTabbedWindow() on the first (anchor) window for each subsequent window.
+ * addTabbedWindow() on the anchor window for each subsequent window. The
+ * anchor is the lowest-tabIndex window of type 'main' if the group has one
+ * (a main window should remain the frame anchor even if a project/minimal
+ * window happens to have a lower native tabIndex), otherwise the overall
+ * lowest-tabIndex window, matching native tab order.
  */
 async function restoreMacTabGroups(
   savedStates: WindowState[],
   windowStateManager: WindowStateManager
 ): Promise<void> {
-  const groups = new Map<string, { id: string; tabIndex: number; isSelectedTab: boolean }[]>();
+  const groups = new Map<
+    string,
+    { id: string; type: WindowState['type']; tabIndex: number; isSelectedTab: boolean }[]
+  >();
   for (const state of savedStates) {
     if (state.tabGroupId) {
       const group = groups.get(state.tabGroupId) ?? [];
       group.push({
         id: state.id,
+        type: state.type,
         tabIndex: state.tabIndex ?? 0,
         isSelectedTab: state.isSelectedTab ?? false,
       });
@@ -688,10 +696,17 @@ async function restoreMacTabGroups(
     if (group.length < 2) continue;
     group.sort((a, b) => a.tabIndex - b.tabIndex);
 
-    const anchorEntry = group[0];
+    const mainEntry = group.find((entry) => entry.type === 'main');
+    const anchorEntry = mainEntry ?? group[0];
     if (!anchorEntry) continue;
     const anchorWin = windowStateManager.getWindowById(anchorEntry.id);
     if (!anchorWin) continue;
+
+    // Reorder with the anchor first, then the rest in their saved tabIndex
+    // order — the insertion loop and selected-tab index below must both be
+    // relative to this order, not raw tabIndex order, since the anchor may
+    // not be the lowest-tabIndex entry.
+    const orderedGroup = [anchorEntry, ...group.filter((entry) => entry !== anchorEntry)];
 
     // Don't group tabs into the anchor until it (and each tab window) has actually
     // been shown — addTabbedWindow() on a not-yet-shown window causes AppKit to
@@ -699,7 +714,7 @@ async function restoreMacTabGroups(
     // show-promise concurrently — awaiting them one at a time (as the ordering
     // loop below must, for addTabbedWindow's call-order sensitivity) would
     // compound each window's SHOWN_SAFETY_TIMEOUT_MS across the whole group.
-    const groupWindows = group
+    const groupWindows = orderedGroup
       .map((entry) => windowStateManager.getWindowById(entry.id))
       .filter((win): win is BrowserWindow => win !== undefined);
     await Promise.all(groupWindows.map((win) => whenShown(win)));
@@ -707,10 +722,10 @@ async function restoreMacTabGroups(
 
     // addTabbedWindow() inserts the new tab immediately after the anchor's own tab,
     // not after whichever tab was added most recently. Adding back-to-front (last
-    // tabIndex first) makes each successive insertion push the previous one further
-    // right, so the final native tab order matches the saved ascending tabIndex order.
-    for (let i = group.length - 1; i >= 1; i--) {
-      const entry = group[i];
+    // first) makes each successive insertion push the previous one further right,
+    // so the final native tab order matches orderedGroup's order.
+    for (let i = orderedGroup.length - 1; i >= 1; i--) {
+      const entry = orderedGroup[i];
       if (!entry) continue;
       const win = windowStateManager.getWindowById(entry.id);
       if (!win) continue;
@@ -719,8 +734,9 @@ async function restoreMacTabGroups(
 
     // Restore the previously-selected (frontmost) tab, if any. If the selected
     // window/tab was closed before quit (or none was selected), there's nothing
-    // valid to select, so leave the native default (first tab) in place.
-    const selectedIndex = group.findIndex((entry) => entry.isSelectedTab);
+    // valid to select, so leave the native default (first tab) in place. The
+    // index is relative to orderedGroup, matching the actual resulting tab order.
+    const selectedIndex = orderedGroup.findIndex((entry) => entry.isSelectedTab);
     if (selectedIndex !== -1) {
       windowStateManager.selectTabForWindow(anchorEntry.id, selectedIndex);
     }

@@ -246,6 +246,108 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     }
   });
 
+  test('project and minimal-layout tabs are restored as part of the native tab group after app restart (gh#88)', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window, userDataDir } = await launchInstance({
+      storageDir,
+      name: 'tabs-mixed-persistence',
+      timeout: 60000,
+    });
+    await waitForAppReady(window);
+
+    // Create a note and a project in the main window.
+    const createButton = window.locator('#middle-panel button[title="Create note"]');
+    await createButton.click();
+    await waitForNoteCreated(window);
+
+    const sdId = await window.evaluate(async () => {
+      const dirs = await (window as any).electronAPI.sd.list();
+      return (dirs as any[])[0]?.id as string;
+    });
+    const project = await window.evaluate(
+      async ({ sdId }) => {
+        return (window as any).electronAPI.project.create({
+          name: 'Tab Restart Project',
+          slugPrefix: 'TRP',
+          sdId,
+        });
+      },
+      { sdId }
+    );
+
+    // Open the project window — it's tabbed onto the main window.
+    let windowPromise = app.waitForEvent('window', { timeout: 10000 });
+    await window.evaluate(
+      async ({ projectId }) => {
+        return (window as any).electronAPI.project.openWindow(projectId);
+      },
+      { projectId: (project as any).id }
+    );
+    await windowPromise;
+
+    // Double-click the note to also open it as a minimal-layout tab.
+    windowPromise = app.waitForEvent('window', { timeout: 10000 });
+    const notesList = window.locator('#middle-panel [data-testid="notes-list"]');
+    const firstNote = notesList.locator('[data-testid="note-list-item"]').first();
+    await firstNote.dblclick();
+    await windowPromise;
+
+    const tabCountBeforeRestart = app.windows().length;
+    expect(tabCountBeforeRestart).toBe(3);
+
+    // Quit and relaunch with the same userDataDir.
+    try {
+      await Promise.race([
+        app.close(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Close timeout')), 5000)),
+      ]);
+    } catch {
+      // ignore close errors
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    clearMacOSSavedState();
+
+    const restarted = await electron.launch({
+      args: [MAIN_PATH, `--user-data-dir=${userDataDir}`],
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        E2E_HEADLESS: '1',
+        INSTANCE_ID: 'tabs-mixed-persistence',
+      },
+      timeout: 60000,
+    });
+
+    try {
+      const restoredWindow = await restarted.firstWindow({ timeout: 60000 });
+      await waitForAppReady(restoredWindow);
+
+      expect(restarted.windows().length).toBe(tabCountBeforeRestart);
+
+      // All 3 windows (main, project, minimal) must come back in ONE real native
+      // tab group, not as 3 separate standalone windows (gh#88).
+      await expect
+        .poll(
+          () =>
+            restarted.evaluate(({ BrowserWindow }) => {
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const addon = (globalThis as any).__notecoveMacTabs;
+              if (!addon) return -1;
+              const anchor = BrowserWindow.getAllWindows().find(
+                (w) => addon.getTabCount(w.getNativeWindowHandle()) > 1
+              );
+              return anchor ? addon.getTabCount(anchor.getNativeWindowHandle()) : -1;
+            }),
+          { timeout: 10000 }
+        )
+        .toBe(tabCountBeforeRestart);
+    } finally {
+      await restarted.close().catch(() => {});
+    }
+  });
+
   test('opening a project window creates a new tab', async ({ launchInstance, storageDir }) => {
     const { app, window } = await launchInstance({
       storageDir,

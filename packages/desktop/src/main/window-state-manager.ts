@@ -76,9 +76,13 @@ interface TabMembership {
 
 /**
  * Queries native macOS tab groupings via the @notecove/mac-tabs addon and
- * returns each tabbed main window's group membership. Only called on darwin.
- * Windows whose native query fails, or that aren't part of a qualifying
- * main-window tab group, are simply absent from the result.
+ * returns each tabbed window's group membership, across all window types
+ * (main, projectWindow, minimal, etc.) — any of them can end up natively
+ * tabbed together (e.g. project-handlers.ts tabs an opened project window
+ * onto its opener), and all must be restorable or they reopen as standalone
+ * windows instead of rejoining their tab group (gh#88). Only called on
+ * darwin. Windows whose native query fails, or that aren't part of a
+ * qualifying tab group, are simply absent from the result.
  */
 function computeMacTabGroups(
   windows: Map<string, TrackedWindow>,
@@ -90,7 +94,7 @@ function computeMacTabGroups(
 
   const seen = new Set<string>();
   for (const [id, tracked] of windows.entries()) {
-    if (tracked.window.isDestroyed() || seen.has(id) || tracked.type !== 'main') continue;
+    if (tracked.window.isDestroyed() || seen.has(id)) continue;
 
     const handle = tracked.window.getNativeWindowHandle();
     let groupHandles: Buffer[];
@@ -102,20 +106,10 @@ function computeMacTabGroups(
       continue;
     }
 
-    // Other window types (e.g. project windows) can be natively tabbed
-    // with a main window for unrelated reasons — project-handlers.ts
-    // calls addTabbedWindow() to attach an opened project window to its
-    // opener. That pairing is out of scope for this feature (restoring
-    // user-arranged main-window tab groups) and must not be captured as
-    // a restorable group, or restore would force the project window to
-    // share the main window's frame and lose its own saved bounds.
-    const mainGroupHandles = groupHandles.filter((gh) => {
-      const gid = handleToId.get(gh.toString('hex'));
-      return gid !== undefined && windows.get(gid)?.type === 'main';
-    });
+    const trackedGroupHandles = groupHandles.filter((gh) => handleToId.has(gh.toString('hex')));
 
-    if (mainGroupHandles.length < 2) {
-      // Untabbed, or tabbed only with non-main windows — no tab group.
+    if (trackedGroupHandles.length < 2) {
+      // Untabbed, or tabbed only with windows we're not tracking.
       seen.add(id);
       continue;
     }
@@ -129,7 +123,7 @@ function computeMacTabGroups(
     const selectedHandle: Buffer | undefined = groupHandles[selectedNativeIndex];
     const tabGroupId = randomUUID();
 
-    mainGroupHandles.forEach((groupHandle, idx) => {
+    trackedGroupHandles.forEach((groupHandle, idx) => {
       const wid = handleToId.get(groupHandle.toString('hex'));
       if (!wid) return; // Not a window we're tracking (or destroyed).
       memberships.set(wid, {

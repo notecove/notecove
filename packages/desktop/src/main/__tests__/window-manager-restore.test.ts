@@ -285,6 +285,127 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
     expect(mgr.selectTabForWindow).not.toHaveBeenCalled();
   });
 
+  it('prefers a main-type window as the tab-group anchor even when a non-main window has the lowest tabIndex', async () => {
+    const stateProject = makeWindowState({
+      id: 'win-project',
+      type: 'projectWindow',
+      tabGroupId: 'group-1',
+      tabIndex: 0,
+    });
+    const stateMain = makeWindowState({
+      id: 'win-main',
+      type: 'main',
+      tabGroupId: 'group-1',
+      tabIndex: 1,
+    });
+    const winProject = makeMockBrowserWindow(H1);
+    const winMain = makeMockBrowserWindow(H2);
+    const mgr = makeWindowStateManager([stateProject, stateMain], {
+      'win-project': winProject,
+      'win-main': winMain,
+    });
+    const db = makeDatabase(null);
+
+    await restoreWindows(mgr, db, jest.fn());
+
+    expect(winMain.addTabbedWindow).toHaveBeenCalledWith(winProject);
+    expect(winProject.addTabbedWindow).not.toHaveBeenCalled();
+  });
+
+  it('computes the selected-tab index relative to the main-preferred anchor order, not raw tabIndex order', async () => {
+    const stateProject = makeWindowState({
+      id: 'win-project',
+      type: 'projectWindow',
+      tabGroupId: 'group-1',
+      tabIndex: 0,
+      isSelectedTab: true,
+    });
+    const stateMain = makeWindowState({
+      id: 'win-main',
+      type: 'main',
+      tabGroupId: 'group-1',
+      tabIndex: 1,
+      isSelectedTab: false,
+    });
+    const winProject = makeMockBrowserWindow(H1);
+    const winMain = makeMockBrowserWindow(H2);
+    const mgr = makeWindowStateManager([stateProject, stateMain], {
+      'win-project': winProject,
+      'win-main': winMain,
+    });
+    const db = makeDatabase(null);
+
+    await restoreWindows(mgr, db, jest.fn());
+
+    // Anchor is win-main (reordered list: [win-main, win-project]); the
+    // previously-selected win-project is now at index 1 within that order.
+    expect(mgr.selectTabForWindow).toHaveBeenCalledWith('win-main', 1);
+  });
+
+  it('inserts tabs back-to-front relative to the main-preferred anchor, not raw tabIndex order, for a 3+ window mixed group', async () => {
+    const stateProject = makeWindowState({
+      id: 'win-project',
+      type: 'projectWindow',
+      tabGroupId: 'group-1',
+      tabIndex: 0,
+    });
+    const stateMinimal = makeWindowState({
+      id: 'win-minimal',
+      type: 'minimal',
+      tabGroupId: 'group-1',
+      tabIndex: 1,
+    });
+    const stateMain = makeWindowState({
+      id: 'win-main',
+      type: 'main',
+      tabGroupId: 'group-1',
+      tabIndex: 2,
+    });
+    const winProject = makeMockBrowserWindow(H1);
+    const winMinimal = makeMockBrowserWindow(H2);
+    const winMain = makeMockBrowserWindow(H3);
+    const mgr = makeWindowStateManager([stateProject, stateMinimal, stateMain], {
+      'win-project': winProject,
+      'win-minimal': winMinimal,
+      'win-main': winMain,
+    });
+    const db = makeDatabase(null);
+
+    await restoreWindows(mgr, db, jest.fn());
+
+    // Anchor is win-main; reordered list (anchor first, then rest by tabIndex) is
+    // [win-main, win-project, win-minimal]. Back-to-front insertion from the
+    // anchor: addTabbedWindow(win-minimal) then addTabbedWindow(win-project).
+    expect(winMain.addTabbedWindow.mock.calls).toEqual([[winMinimal], [winProject]]);
+  });
+
+  it('falls back to lowest-tabIndex anchor when no main-type window is present in the group', async () => {
+    const stateProject = makeWindowState({
+      id: 'win-project',
+      type: 'projectWindow',
+      tabGroupId: 'group-1',
+      tabIndex: 0,
+    });
+    const stateMinimal = makeWindowState({
+      id: 'win-minimal',
+      type: 'minimal',
+      tabGroupId: 'group-1',
+      tabIndex: 1,
+    });
+    const winProject = makeMockBrowserWindow(H1);
+    const winMinimal = makeMockBrowserWindow(H2);
+    const mgr = makeWindowStateManager([stateProject, stateMinimal], {
+      'win-project': winProject,
+      'win-minimal': winMinimal,
+    });
+    const db = makeDatabase(null);
+
+    await restoreWindows(mgr, db, jest.fn());
+
+    expect(winProject.addTabbedWindow).toHaveBeenCalledWith(winMinimal);
+    expect(winMinimal.addTabbedWindow).not.toHaveBeenCalled();
+  });
+
   it('does not query the native addon on non-macOS platforms', async () => {
     Object.defineProperty(process, 'platform', { value: 'linux' });
     const stateA = makeWindowState({

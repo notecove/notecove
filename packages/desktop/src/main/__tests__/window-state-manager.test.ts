@@ -321,13 +321,12 @@ describe('WindowStateManager', () => {
       expect(states[0]?.id).toBe(idA);
     });
 
-    it('does not form a tab group when a project window is natively tabbed with its opener main window', () => {
-      // project-handlers.ts intentionally calls addTabbedWindow() to attach a
-      // newly-opened project window to its opener, for unrelated reasons (not
-      // the multi-tab-main-window feature this grouping exists for). Capturing
-      // that pairing as a restorable tabGroupId would force the project window
-      // to literally share the main window's frame on restore, corrupting its
-      // independently-saved bounds.
+    it('forms a tab group when a project window is natively tabbed with its opener main window', () => {
+      // project-handlers.ts calls addTabbedWindow() to attach a newly-opened
+      // project window to its opener. That native tab-group membership must be
+      // captured (and later restored) like any other group, or the project
+      // window reopens as a standalone window instead of rejoining its tab
+      // group on restart (gh#88).
       const handleMain = Buffer.from([0xaa]);
       const handleProject = Buffer.from([0xbb]);
       const winMain = createMockWindow({ id: 1, handle: handleMain });
@@ -341,11 +340,13 @@ describe('WindowStateManager', () => {
       const stateMain = states.find((s) => s.id === idMain);
       const stateProject = states.find((s) => s.id === idProject);
 
-      expect(stateMain?.tabGroupId).toBeUndefined();
-      expect(stateProject?.tabGroupId).toBeUndefined();
+      expect(stateMain?.tabGroupId).toBeDefined();
+      expect(stateMain?.tabGroupId).toBe(stateProject?.tabGroupId);
+      expect(stateMain?.tabIndex).toBe(0);
+      expect(stateProject?.tabIndex).toBe(1);
     });
 
-    it('forms a tab group from only the main-type windows when a project window is also in the native tab group', () => {
+    it('forms a single tab group from all windows, including non-main types, when a project window is tabbed alongside main windows', () => {
       const handleMainA = Buffer.from([0xaa]);
       const handleMainB = Buffer.from([0xbb]);
       const handleProject = Buffer.from([0xcc]);
@@ -370,11 +371,63 @@ describe('WindowStateManager', () => {
 
       expect(stateMainA?.tabGroupId).toBeDefined();
       expect(stateMainA?.tabGroupId).toBe(stateMainB?.tabGroupId);
+      expect(stateMainA?.tabGroupId).toBe(stateProject?.tabGroupId);
       expect(stateMainA?.tabIndex).toBe(0);
-      expect(stateMainB?.tabIndex).toBe(1);
+      expect(stateProject?.tabIndex).toBe(1);
+      expect(stateMainB?.tabIndex).toBe(2);
       expect(stateMainA?.isSelectedTab).not.toBe(true);
+      expect(stateProject?.isSelectedTab).not.toBe(true);
       expect(stateMainB?.isSelectedTab).toBe(true);
-      expect(stateProject?.tabGroupId).toBeUndefined();
+    });
+
+    it('forms a tab group that includes a minimal-type window tabbed alongside main and project windows', () => {
+      const handleMain = Buffer.from([0xaa]);
+      const handleProject = Buffer.from([0xbb]);
+      const handleMinimal = Buffer.from([0xcc]);
+      const winMain = createMockWindow({ id: 1, handle: handleMain });
+      const winProject = createMockWindow({ id: 2, handle: handleProject });
+      const winMinimal = createMockWindow({ id: 3, handle: handleMinimal });
+      const idMain = manager.registerWindow(winMain, 'main');
+      const idProject = manager.registerWindow(winProject, 'projectWindow');
+      const idMinimal = manager.registerWindow(winMinimal, 'minimal', 'note-123', 'sd-456');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([
+        handleMain,
+        handleProject,
+        handleMinimal,
+      ]);
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const stateMain = states.find((s) => s.id === idMain);
+      const stateProject = states.find((s) => s.id === idProject);
+      const stateMinimal = states.find((s) => s.id === idMinimal);
+
+      expect(stateMain?.tabGroupId).toBeDefined();
+      expect(stateMain?.tabGroupId).toBe(stateProject?.tabGroupId);
+      expect(stateMain?.tabGroupId).toBe(stateMinimal?.tabGroupId);
+      expect([stateMain?.tabIndex, stateProject?.tabIndex, stateMinimal?.tabIndex]).toEqual([
+        0, 1, 2,
+      ]);
+    });
+
+    it('forms a tab group entirely from non-main window types when no main window is present', () => {
+      const handleProject = Buffer.from([0xaa]);
+      const handleMinimal = Buffer.from([0xbb]);
+      const winProject = createMockWindow({ id: 1, handle: handleProject });
+      const winMinimal = createMockWindow({ id: 2, handle: handleMinimal });
+      const idProject = manager.registerWindow(winProject, 'projectWindow');
+      const idMinimal = manager.registerWindow(winMinimal, 'minimal', 'note-123', 'sd-456');
+
+      mockMacTabsAddon.getTabbedWindowHandles.mockReturnValue([handleProject, handleMinimal]);
+
+      const states = withDarwin(() => manager.getCurrentState());
+      const stateProject = states.find((s) => s.id === idProject);
+      const stateMinimal = states.find((s) => s.id === idMinimal);
+
+      expect(stateProject?.tabGroupId).toBeDefined();
+      expect(stateProject?.tabGroupId).toBe(stateMinimal?.tabGroupId);
+      expect(stateProject?.tabIndex).toBe(0);
+      expect(stateMinimal?.tabIndex).toBe(1);
     });
 
     it('does not query the native addon on non-macOS platforms', () => {

@@ -679,6 +679,22 @@ test.describe('Project Window Persistence', () => {
     const projectWindow = windows[windows.length - 1];
     await projectWindow.waitForLoadState('domcontentloaded');
 
+    // Opening a project window natively tabs it onto its opener (main window). This
+    // test exercises standalone bounds persistence, so tear the project window out
+    // of that tab group first — otherwise, now that tab groups are restored across
+    // restart (gh#88), the project window would come back sharing the group's frame
+    // instead of its own resized bounds. Mirrors the pattern in
+    // tab-switch-shortcut.spec.ts (tearing a tab out via moveTabToNewWindow(), then
+    // emitting 'focus' ourselves since the app isn't the frontmost OS app under
+    // Playwright and never gets the real focus event moveTabToNewWindow() would
+    // otherwise trigger).
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      const wins = BrowserWindow.getAllWindows();
+      const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
+      projectWin?.moveTabToNewWindow();
+      projectWin?.emit('focus');
+    });
+
     // Resize the window using setBounds (changes actual window size, not just viewport)
     const newBounds = { x: 100, y: 100, width: 1000, height: 700 };
     await electronApp.evaluate(async ({ BrowserWindow }, bounds) => {
