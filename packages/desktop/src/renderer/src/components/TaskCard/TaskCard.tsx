@@ -6,6 +6,7 @@
  */
 
 import { useClippedTitle } from '../../hooks/useClippedTitle';
+import { useNow } from '../../hooks/useNow';
 import React from 'react';
 import { Box, Typography, Chip, Tooltip } from '@mui/material';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined';
@@ -70,8 +71,7 @@ interface TaskCardProps {
 /**
  * Format a relative time string
  */
-function formatRelativeTime(timestamp: number): string {
-  const now = Date.now();
+function formatRelativeTime(timestamp: number, now: number): string {
   const diff = now - timestamp;
 
   const minutes = Math.floor(diff / 60000);
@@ -99,6 +99,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 }) => {
   const titleProps = useClippedTitle<HTMLSpanElement>(task.title || 'Untitled Task');
   const slug = task.slug;
+  // Ticks on an interval so the relative modified time below stays fresh while mounted.
+  const now = useNow();
 
   return (
     <Box
@@ -373,7 +375,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 fontSize: '0.7rem',
               }}
             >
-              {formatRelativeTime(task.modified)}
+              {formatRelativeTime(task.modified, now)}
             </Typography>
           )}
         </Box>

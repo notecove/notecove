@@ -849,4 +849,44 @@ describe('CommentPanel', () => {
       });
     });
   });
+
+  describe('live timestamp updates', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2024-01-01T12:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('updates the relative comment time as the clock advances, without a remount', async () => {
+      mockGetThreads.mockResolvedValue([
+        {
+          id: 'thread-1',
+          noteId: 'test-note',
+          authorName: 'Test User',
+          authorHandle: '@testuser',
+          content: 'This is a test comment',
+          created: Date.now() - 3600000,
+          modified: Date.now() - 3600000,
+          resolved: false,
+        },
+      ]);
+
+      render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('1h ago')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        jest.advanceTimersByTime(3600000);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('2h ago')).toBeInTheDocument();
+      });
+    });
+  });
 });

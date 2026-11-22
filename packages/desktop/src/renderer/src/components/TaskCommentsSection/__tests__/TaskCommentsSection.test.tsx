@@ -666,4 +666,48 @@ describe('TaskCommentsSection', () => {
       });
     });
   });
+
+  describe('live timestamp updates', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2024-01-01T12:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('updates the relative comment time as the clock advances, without a remount', async () => {
+      mockGetThreads.mockResolvedValue([
+        {
+          id: 'thread-1',
+          noteId: 'task-1',
+          anchorStart: new Uint8Array(0),
+          anchorEnd: new Uint8Array(0),
+          originalText: '',
+          authorId: 'user-1',
+          authorName: 'Test User',
+          authorHandle: '@testuser',
+          content: 'This is a comment',
+          created: Date.now() - 3600000,
+          modified: Date.now() - 3600000,
+          resolved: false,
+        },
+      ]);
+
+      render(<TaskCommentsSection taskId="task-1" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('1h ago')).toBeInTheDocument();
+      });
+
+      await act(async () => {
+        jest.advanceTimersByTime(3600000);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('2h ago')).toBeInTheDocument();
+      });
+    });
+  });
 });

@@ -7,6 +7,7 @@
  */
 
 import { useClippedTitle } from '../../hooks/useClippedTitle';
+import { useNow } from '../../hooks/useNow';
 import React from 'react';
 import { Box, Typography, Chip, Tooltip, IconButton } from '@mui/material';
 import {
@@ -46,8 +47,7 @@ interface TaskListCardProps {
 /**
  * Format a relative time string
  */
-function formatRelativeTime(timestamp: number): string {
-  const now = Date.now();
+function formatRelativeTime(timestamp: number, now: number): string {
   const diff = now - timestamp;
 
   const minutes = Math.floor(diff / 60000);
@@ -82,6 +82,8 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
   const slug = task.slug;
   const title = task.title || 'Untitled Task';
   const hasDescription = (task.contentPreview || '').trim() !== '';
+  // Ticks on an interval so the relative modified time below stays fresh while mounted.
+  const now = useNow();
 
   return (
     <Box
@@ -331,7 +333,7 @@ export const TaskListCard: React.FC<TaskListCardProps> = ({
                   fontSize: '0.7rem',
                 }}
               >
-                {formatRelativeTime(task.modified)}
+                {formatRelativeTime(task.modified, now)}
               </Typography>
             )}
           </Box>

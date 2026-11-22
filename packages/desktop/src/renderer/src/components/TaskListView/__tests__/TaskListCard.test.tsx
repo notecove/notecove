@@ -4,7 +4,7 @@
  * TaskListCard mirrors the kanban TaskCard layout with up/down reorder arrows.
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskListCard } from '../TaskListCard';
 import type { TaskCache, StateConfig, TaskFieldVisibilityConfig } from '../../../types/electron';
@@ -217,6 +217,30 @@ describe('TaskListCard', () => {
     const task = createMockTask({ modified: Date.now() - 3600000 });
     render(<TaskListCard {...defaultProps} task={task} />);
     expect(screen.getByText('1h ago')).toBeInTheDocument();
+  });
+
+  describe('live timestamp updates', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2024-01-01T12:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('updates the relative modified time as the clock advances, without a remount', () => {
+      const task = createMockTask({ modified: Date.now() - 3600000 }); // 1 hour ago
+      render(<TaskListCard {...defaultProps} task={task} />);
+
+      expect(screen.getByText('1h ago')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(3600000);
+      });
+
+      expect(screen.getByText('2h ago')).toBeInTheDocument();
+    });
   });
 
   it('renders move up button when canMoveUp is true', () => {

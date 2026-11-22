@@ -40,6 +40,7 @@ import {
 import { useAutoExpandedThreads } from '../CommentPanel/useAutoExpandedThreads';
 import { useTaskComments, type ThreadWithDetails } from './useTaskComments';
 import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
+import { useNow } from '../../hooks/useNow';
 
 interface TaskCommentsSectionProps {
   taskId: string;
@@ -101,11 +102,13 @@ export const TaskCommentsSection = forwardRef<TaskCommentsSectionHandle, TaskCom
       [newHasContent, replyHasContent, editHasContent]
     );
 
+    // Ticks on an interval so relative times below stay fresh while mounted.
+    const now = useNow();
+
     // Format date for display
     const formatDate = (timestamp: number) => {
       const date = new Date(timestamp);
-      const now = new Date();
-      const diffMs = now.getTime() - date.getTime();
+      const diffMs = now - date.getTime();
       const diffMins = Math.floor(diffMs / 60000);
       const diffHours = Math.floor(diffMs / 3600000);
       const diffDays = Math.floor(diffMs / 86400000);

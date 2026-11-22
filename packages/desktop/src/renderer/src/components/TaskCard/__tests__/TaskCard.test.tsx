@@ -2,7 +2,7 @@
  * TaskCard Component Tests
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskCard, type TaskCardData } from '../TaskCard';
 import { getEmojiRegistry } from '@notecove/shared';
@@ -214,6 +214,30 @@ describe('TaskCard', () => {
     // Should show a date format like "Jan 1"
     const dateElement = screen.getByText(/[A-Z][a-z]{2} \d{1,2}/);
     expect(dateElement).toBeInTheDocument();
+  });
+
+  describe('live timestamp updates', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2024-01-01T12:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('updates the relative modified time as the clock advances, without a remount', () => {
+      const task = createMockTask({ modified: Date.now() - 3600000 }); // 1 hour ago
+      render(<TaskCard task={task} />);
+
+      expect(screen.getByText('1h ago')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(3600000);
+      });
+
+      expect(screen.getByText('2h ago')).toBeInTheDocument();
+    });
   });
 
   it('applies completed styling for terminal tasks', () => {

@@ -43,6 +43,7 @@ import { commentPlainText } from '@notecove/shared/comments';
 import { RichCommentContent } from './RichCommentContent';
 import { CommentEditor, type CommentDraft } from './CommentEditor';
 import { useAutoExpandedThreads } from './useAutoExpandedThreads';
+import { useNow } from '../../hooks/useNow';
 
 /**
  * User profile for comment authorship
@@ -88,6 +89,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
   onOpenNote,
   onOpenTask,
 }) => {
+  // Ticks on an interval so relative times in formatDate below stay fresh while mounted.
+  const now = useNow();
   const [threads, setThreads] = useState<ThreadWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -511,8 +514,7 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
 
   const formatDate = (timestamp: number) => {
     const date = new Date(timestamp);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
+    const diffMs = now - date.getTime();
     const diffMins = Math.floor(diffMs / 60000);
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
