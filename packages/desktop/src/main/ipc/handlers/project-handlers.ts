@@ -23,6 +23,7 @@ import type { SqliteDatabase } from '../../database';
 import { permanentlyDeleteTask } from './task-handlers';
 import { emitLocalEvent } from '../../events/emit-local-event';
 import { isHeadlessTestRun } from '../../headless';
+import { addTabbedWindowWhenShown } from '../../tab-grouping';
 
 // Helper to get project repository from database
 function getProjectRepo(ctx: HandlerContext) {
@@ -1074,6 +1075,30 @@ function handleSetFieldVisibility(ctx: HandlerContext) {
 // Project Window Management Handlers
 // =============================================================================
 
+// Serializes "open or focus the window for this project" so that two
+// concurrent IPC calls for the same projectId can't both pass the
+// getProjectWindow() check, race through project lookup + createWindow, and
+// end up creating two windows (the second one never registered with
+// ProjectWindowManager, and thus leaked). A second call waits for the first
+// to fully finish (including registration) before re-checking, so it sees
+// the now-registered window and focuses it instead of creating a duplicate.
+const projectWindowOpenLocks = new Map<EntityId, Promise<unknown>>();
+
+async function withProjectWindowOpenLock<T>(projectId: EntityId, fn: () => Promise<T>): Promise<T> {
+  const inFlight = projectWindowOpenLocks.get(projectId);
+  if (inFlight) await inFlight.catch(() => {});
+
+  const task = fn();
+  projectWindowOpenLocks.set(projectId, task);
+  try {
+    return await task;
+  } finally {
+    if (projectWindowOpenLocks.get(projectId) === task) {
+      projectWindowOpenLocks.delete(projectId);
+    }
+  }
+}
+
 function handleOpenProjectWindow(ctx: HandlerContext) {
   return async (event: IpcMainInvokeEvent, projectId: EntityId): Promise<void> => {
     const { projectWindowManager, createWindow } = ctx;
@@ -1082,40 +1107,40 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
       throw new Error('ProjectWindowManager not available');
     }
 
-    // Check if window already exists
-    const existingWindow = projectWindowManager.getProjectWindow(projectId);
-    if (existingWindow) {
-      // Focus existing window (brings the tab to front if it's a tab)
-      if (!isHeadlessTestRun()) existingWindow.focus();
-      return;
-    }
-
-    // Get project details for window title
-    const projectRepo = getProjectRepo(ctx);
-    const project = await projectRepo.getProject(projectId);
-    if (!project) {
-      throw new Error(`Project not found: ${projectId}`);
-    }
-
-    // Create new project window
-    const projectWin = createWindow({
-      projectWindow: projectId,
-      projectName: project.name,
-    });
-
-    // Register with ProjectWindowManager
-    projectWindowManager.openProjectWindow(projectId, projectWin);
-
-    // On macOS, group the new project window as a native tab of the sender window
-    if (process.platform === 'darwin') {
-      const senderWindow = BrowserWindow.fromWebContents(event.sender);
-      if (senderWindow && !senderWindow.isDestroyed()) {
-        senderWindow.addTabbedWindow(projectWin);
+    await withProjectWindowOpenLock(projectId, async () => {
+      // Check if window already exists
+      const existingWindow = projectWindowManager.getProjectWindow(projectId);
+      if (existingWindow) {
+        // Focus existing window (brings the tab to front if it's a tab)
+        if (!isHeadlessTestRun()) existingWindow.focus();
+        return;
       }
-    }
 
-    // Notify all windows that a project window was opened
-    ctx.broadcastToAll('project:windowOpened', { projectId });
+      // Get project details for window title
+      const projectRepo = getProjectRepo(ctx);
+      const project = await projectRepo.getProject(projectId);
+      if (!project) {
+        throw new Error(`Project not found: ${projectId}`);
+      }
+
+      // Create new project window
+      const projectWin = createWindow({
+        projectWindow: projectId,
+        projectName: project.name,
+      });
+
+      // Register with ProjectWindowManager
+      projectWindowManager.openProjectWindow(projectId, projectWin);
+
+      // On macOS, group the new project window as a native tab of the sender window
+      const senderWindow = BrowserWindow.fromWebContents(event.sender);
+      if (senderWindow) {
+        await addTabbedWindowWhenShown(senderWindow, projectWin);
+      }
+
+      // Notify all windows that a project window was opened
+      ctx.broadcastToAll('project:windowOpened', { projectId });
+    });
   };
 }
 
@@ -1134,10 +1159,14 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
       throw new Error('ProjectWindowManager not available');
     }
 
-    let window = projectWindowManager.getProjectWindow(projectId);
-    const isNewWindow = !window;
+    const { window, isNewWindow } = await withProjectWindowOpenLock(projectId, async () => {
+      const existingWindow = projectWindowManager.getProjectWindow(projectId);
+      if (existingWindow) {
+        // Focus existing window
+        if (!isHeadlessTestRun()) existingWindow.focus();
+        return { window: existingWindow, isNewWindow: false };
+      }
 
-    if (!window) {
       // Get project details for window title
       const projectRepo = getProjectRepo(ctx);
       const project = await projectRepo.getProject(projectId);
@@ -1147,29 +1176,26 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
 
       // Create new project window, passing taskId so the renderer can select
       // it on first mount via `window:configure`.
-      window = createWindow({
+      const newWindow = createWindow({
         projectWindow: projectId,
         projectName: project.name,
         taskId,
       });
 
       // Register with ProjectWindowManager
-      projectWindowManager.openProjectWindow(projectId, window);
+      projectWindowManager.openProjectWindow(projectId, newWindow);
 
       // On macOS, group the new project window as a native tab of the sender window
-      if (process.platform === 'darwin') {
-        const senderWindow = BrowserWindow.fromWebContents(event.sender);
-        if (senderWindow && !senderWindow.isDestroyed()) {
-          senderWindow.addTabbedWindow(window);
-        }
+      const senderWindow = BrowserWindow.fromWebContents(event.sender);
+      if (senderWindow) {
+        await addTabbedWindowWhenShown(senderWindow, newWindow);
       }
 
       // Notify all windows that a project window was opened
       ctx.broadcastToAll('project:windowOpened', { projectId });
-    } else {
-      // Focus existing window
-      if (!isHeadlessTestRun()) window.focus();
-    }
+
+      return { window: newWindow, isNewWindow: true };
+    });
 
     // Send task selection event to already-open project windows. A brand-new
     // window already received taskId directly via the `taskId` param passed to

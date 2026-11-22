@@ -27,6 +27,11 @@ jest.mock('../../../headless', () => ({
   isHeadlessDaemon: () => false,
 }));
 
+jest.mock('../../../window-show-tracking', () => ({
+  trackShow: jest.fn(),
+  whenShown: jest.fn(),
+}));
+
 jest.mock('electron', () => {
   const mockBrowserWindow = jest.fn().mockImplementation((opts: any) => {
     const id = ++windowIdCounter;
@@ -95,6 +100,9 @@ jest.mock('../../../storage/node-fs-adapter', () => ({
 
 import { IPCHandlers } from '../../handlers';
 import { BrowserWindow } from 'electron';
+import { whenShown } from '../../../window-show-tracking';
+
+const mockWhenShown = whenShown as jest.Mock;
 
 describe('Window Handlers', () => {
   let handlers: IPCHandlers;
@@ -113,7 +121,9 @@ describe('Window Handlers', () => {
       id: 999,
       on: jest.fn(),
       show: jest.fn(),
+      isDestroyed: jest.fn().mockReturnValue(false),
     });
+    mockWhenShown.mockReset().mockResolvedValue(undefined);
 
     mockParentWindow = {
       id: 1,
@@ -424,7 +434,7 @@ describe('Window Handlers', () => {
     beforeEach(() => {
       Object.defineProperty(process, 'platform', { value: 'darwin' });
       sender = { id: 1, isDestroyed: jest.fn().mockReturnValue(false), addTabbedWindow: jest.fn() };
-      newWindow = { id: 2 };
+      newWindow = { id: 2, isDestroyed: jest.fn().mockReturnValue(false) };
       mockCreateWindowFn.mockReturnValue(newWindow);
       (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(sender);
       mocks.database.getNote.mockResolvedValue({ id: 'note-1', title: 'Test Note' });
@@ -523,6 +533,132 @@ describe('Window Handlers', () => {
 
       expect(result).toEqual({ success: false, error: 'Task not found' });
       expect(mockCreateWindowFn).not.toHaveBeenCalled();
+    });
+
+    it('openNoteInNewTab does not call addTabbedWindow until the new window has been shown (gh#90)', async () => {
+      let resolveShown: () => void = () => {};
+      mockWhenShown.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveShown = resolve;
+        })
+      );
+
+      const invocation = invokeHandler<any>('window:openNoteInNewTab', createMockEvent(), 'note-1');
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(sender.addTabbedWindow).not.toHaveBeenCalled();
+
+      resolveShown();
+      await invocation;
+
+      expect(sender.addTabbedWindow).toHaveBeenCalledWith(newWindow);
+    });
+
+    it('openNoteInNewTab skips addTabbedWindow if the new window was destroyed while awaiting (gh#90)', async () => {
+      let resolveShown: () => void = () => {};
+      mockWhenShown.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveShown = resolve;
+        })
+      );
+
+      const invocation = invokeHandler<any>('window:openNoteInNewTab', createMockEvent(), 'note-1');
+      (newWindow as { isDestroyed: jest.Mock }).isDestroyed.mockReturnValue(true);
+      resolveShown();
+      await invocation;
+
+      expect(sender.addTabbedWindow).not.toHaveBeenCalled();
+    });
+
+    it('openTaskInNewTab does not call addTabbedWindow until the new window has been shown (gh#90)', async () => {
+      let resolveShown: () => void = () => {};
+      mockWhenShown.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveShown = resolve;
+        })
+      );
+
+      const invocation = invokeHandler<any>('window:openTaskInNewTab', createMockEvent(), 'task-1');
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(sender.addTabbedWindow).not.toHaveBeenCalled();
+
+      resolveShown();
+      await invocation;
+
+      expect(sender.addTabbedWindow).toHaveBeenCalledWith(newWindow);
+    });
+
+    it('openTaskInNewTab skips addTabbedWindow if the new window was destroyed while awaiting (gh#90)', async () => {
+      let resolveShown: () => void = () => {};
+      mockWhenShown.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveShown = resolve;
+        })
+      );
+
+      const invocation = invokeHandler<any>('window:openTaskInNewTab', createMockEvent(), 'task-1');
+      (newWindow as { isDestroyed: jest.Mock }).isDestroyed.mockReturnValue(true);
+      resolveShown();
+      await invocation;
+
+      expect(sender.addTabbedWindow).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('window:newTab (gh#90)', () => {
+    const originalPlatform = process.platform;
+    let sender: { id: number; isDestroyed: jest.Mock; addTabbedWindow: jest.Mock };
+    let newWindow: { isDestroyed: jest.Mock };
+
+    beforeEach(() => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' });
+      sender = { id: 1, isDestroyed: jest.fn().mockReturnValue(false), addTabbedWindow: jest.fn() };
+      newWindow = { isDestroyed: jest.fn().mockReturnValue(false) };
+      mockCreateWindowFn.mockReturnValue(newWindow);
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(sender);
+    });
+
+    afterEach(() => {
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    });
+
+    it('does not call addTabbedWindow until the new window has been shown', async () => {
+      let resolveShown: () => void = () => {};
+      mockWhenShown.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveShown = resolve;
+        })
+      );
+
+      const invocation = invokeHandler<any>('window:newTab', createMockEvent());
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(sender.addTabbedWindow).not.toHaveBeenCalled();
+
+      resolveShown();
+      await invocation;
+
+      expect(sender.addTabbedWindow).toHaveBeenCalledWith(newWindow);
+    });
+
+    it('skips addTabbedWindow if the new window was destroyed while awaiting', async () => {
+      let resolveShown: () => void = () => {};
+      mockWhenShown.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveShown = resolve;
+        })
+      );
+
+      const invocation = invokeHandler<any>('window:newTab', createMockEvent());
+      newWindow.isDestroyed.mockReturnValue(true);
+      resolveShown();
+      await invocation;
+
+      expect(sender.addTabbedWindow).not.toHaveBeenCalled();
     });
   });
 

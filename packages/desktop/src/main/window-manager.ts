@@ -59,6 +59,8 @@ import type { SqliteDatabase } from './database';
 import { WindowStateManager } from './window-state-manager';
 import * as fs from 'fs/promises';
 import { isHeadlessTestRun } from './headless';
+import { trackShow, trackShowAfter, whenShown } from './window-show-tracking';
+import { addTabbedWindowWhenShown } from './tab-grouping';
 
 export interface CreateWindowOptions {
   noteId?: string;
@@ -385,11 +387,20 @@ export function createWindow(
     );
   }
 
+  // Don't show window in test/headless mode (E2E tests) — resolve immediately so
+  // awaiters (e.g. addTabbedWindow call sites) aren't stuck waiting on a show()
+  // that will never happen. Otherwise, rely on trackShow()'s own `show` event
+  // listener: if delayShow is set (splash screen coordination), the real show()
+  // happens later via showWindowsUnlessHeadless(), not here.
+  if (isHeadlessTestRun()) {
+    trackShowAfter(newWindow, Promise.resolve());
+  } else {
+    trackShow(newWindow);
+  }
+
   newWindow.on('ready-to-show', () => {
-    // Don't show window in test/headless mode (E2E tests)
-    const isHeadless = process.env['NODE_ENV'] === 'test' || process.env['E2E_HEADLESS'] === '1';
     // Don't show if delayShow is set (splash screen coordination)
-    if (!isHeadless && !options?.delayShow) {
+    if (!isHeadlessTestRun() && !options?.delayShow) {
       // Apply maximized/fullscreen state before showing
       if (options?.isMaximized) {
         newWindow.maximize();
@@ -640,7 +651,7 @@ export async function restoreWindows(
 
   // On macOS, restore tab groupings using addTabbedWindow().
   if (process.platform === 'darwin' && windowStateManager) {
-    restoreMacTabGroups(savedStates, windowStateManager);
+    await restoreMacTabGroups(savedStates, windowStateManager);
   }
 
   console.log(
@@ -656,10 +667,10 @@ export async function restoreWindows(
  * Groups saved states by tabGroupId, sorts each group by tabIndex, then calls
  * addTabbedWindow() on the first (anchor) window for each subsequent window.
  */
-function restoreMacTabGroups(
+async function restoreMacTabGroups(
   savedStates: WindowState[],
   windowStateManager: WindowStateManager
-): void {
+): Promise<void> {
   const groups = new Map<string, { id: string; tabIndex: number; isSelectedTab: boolean }[]>();
   for (const state of savedStates) {
     if (state.tabGroupId) {
@@ -682,6 +693,18 @@ function restoreMacTabGroups(
     const anchorWin = windowStateManager.getWindowById(anchorEntry.id);
     if (!anchorWin) continue;
 
+    // Don't group tabs into the anchor until it (and each tab window) has actually
+    // been shown — addTabbedWindow() on a not-yet-shown window causes AppKit to
+    // zoom/maximize the whole tab group (gh#90). Resolve every group member's
+    // show-promise concurrently — awaiting them one at a time (as the ordering
+    // loop below must, for addTabbedWindow's call-order sensitivity) would
+    // compound each window's SHOWN_SAFETY_TIMEOUT_MS across the whole group.
+    const groupWindows = group
+      .map((entry) => windowStateManager.getWindowById(entry.id))
+      .filter((win): win is BrowserWindow => win !== undefined);
+    await Promise.all(groupWindows.map((win) => whenShown(win)));
+    if (anchorWin.isDestroyed()) continue;
+
     // addTabbedWindow() inserts the new tab immediately after the anchor's own tab,
     // not after whichever tab was added most recently. Adding back-to-front (last
     // tabIndex first) makes each successive insertion push the previous one further
@@ -690,13 +713,8 @@ function restoreMacTabGroups(
       const entry = group[i];
       if (!entry) continue;
       const win = windowStateManager.getWindowById(entry.id);
-      if (win) {
-        try {
-          anchorWin.addTabbedWindow(win);
-        } catch (tabError) {
-          console.warn(`[WindowState] Failed to group tab for window ${entry.id}:`, tabError);
-        }
-      }
+      if (!win) continue;
+      await addTabbedWindowWhenShown(anchorWin, win);
     }
 
     // Restore the previously-selected (frontmost) tab, if any. If the selected

@@ -18,6 +18,7 @@ import { getLegalUrls } from './legal-config';
 import { safeBroadcast } from './safe-broadcast';
 import { switchToTabPosition } from './tabs/tab-switcher';
 import { listWindows, raiseWindow, getSwitcherTarget } from './window-list';
+import { addTabbedWindowWhenShown } from './tab-grouping';
 
 /**
  * Dependencies required by the menu system
@@ -947,13 +948,20 @@ export function createMenu(deps: MenuDependencies): void {
               {
                 label: 'New Tab',
                 accelerator: 'CmdOrCtrl+T',
-                click: () => {
-                  const focusedWindow = BrowserWindow.getFocusedWindow();
-                  if (focusedWindow) {
-                    const newWin = createWindow({ standalone: false });
-                    focusedWindow.addTabbedWindow(newWin);
-                  } else {
-                    createWindow({ standalone: false });
+                click: async () => {
+                  // Electron never awaits/handles a rejection from a MenuItem's
+                  // async click handler, so a thrown error here would otherwise
+                  // vanish silently.
+                  try {
+                    const focusedWindow = BrowserWindow.getFocusedWindow();
+                    if (focusedWindow) {
+                      const newWin = createWindow({ standalone: false });
+                      await addTabbedWindowWhenShown(focusedWindow, newWin);
+                    } else {
+                      createWindow({ standalone: false });
+                    }
+                  } catch (err) {
+                    console.error('[Menu] Failed to open new tab:', err);
                   }
                 },
               },

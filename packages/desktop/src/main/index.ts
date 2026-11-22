@@ -3,6 +3,8 @@
  */
 
 import { setZoomStore } from './zoom-persistence';
+import { wirePooledWindowShow } from './pooled-window-show';
+import { addTabbedWindowWhenShown } from './tab-grouping';
 import { app, BrowserWindow, dialog, ipcMain, Menu, powerMonitor } from 'electron';
 
 // Enable explicit GC control for memory-intensive operations (e.g., note discovery)
@@ -215,6 +217,13 @@ if (process.platform === 'darwin') {
     }
   });
 }
+
+// Electron never surfaces a rejected promise from an async menu-click or
+// IPC-listener handler (e.g. addTabbedWindowWhenShown's try/catch can't help
+// a caller that never awaits it) — log it instead of failing silently.
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] Unhandled promise rejection:', reason);
+});
 
 // Disable crash reporter dialogs in test mode to prevent blocking e2e tests
 if (process.env['NODE_ENV'] === 'test') {
@@ -481,21 +490,8 @@ function claimPoolWindow(options?: CreateWindowOptions): BrowserWindow | null {
   if (!isHeadless) {
     if (options?.isMaximized) win.maximize();
     if (options?.isFullScreen || options?.presentation) win.setFullScreen(true);
-    // Wait for renderer to process window:configure before showing
-    const showWindow = (): void => {
-      // focus-ok: only reached inside the !isHeadless block above
-      if (!win.isDestroyed()) win.show();
-    };
-    const fallbackTimer = setTimeout(showWindow, 500);
-    const ackHandler = (event: Electron.IpcMainEvent): void => {
-      if (event.sender === win.webContents) {
-        clearTimeout(fallbackTimer);
-        ipcMain.removeListener('window:configure-ack', ackHandler);
-        showWindow();
-      }
-    };
-    ipcMain.on('window:configure-ack', ackHandler);
   }
+  wirePooledWindowShow(win, isHeadless);
 
   return win;
 }
@@ -623,8 +619,8 @@ if (process.platform === 'darwin') {
   app.on('new-window-for-tab', () => {
     const focusedWindow = BrowserWindow.getFocusedWindow();
     const newWin = createWindow({ standalone: false });
-    if (focusedWindow && !focusedWindow.isDestroyed()) {
-      focusedWindow.addTabbedWindow(newWin);
+    if (focusedWindow) {
+      void addTabbedWindowWhenShown(focusedWindow, newWin);
     }
   });
 

@@ -10,6 +10,7 @@ import { ipcMain, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { SqliteDatabase } from '../../database';
 import { isHeadlessTestRun } from '../../headless';
+import { addTabbedWindowWhenShown } from '../../tab-grouping';
 
 // Store JSON data for viewer windows (keyed by window id)
 const jsonViewerData = new Map<number, { json: unknown; noteTitle: string }>();
@@ -84,8 +85,8 @@ function handleNewTab(ctx: HandlerContext) {
     // On macOS, explicitly group the new window as a tab of the sender window.
     // addTabbedWindow() forces tab grouping regardless of the user's system
     // "Prefer tabs" preference.
-    if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
-      senderWindow.addTabbedWindow(newWindow);
+    if (senderWindow) {
+      await addTabbedWindowWhenShown(senderWindow, newWindow);
     }
   };
 }
@@ -112,8 +113,8 @@ function handleOpenNoteInNewTab(ctx: HandlerContext) {
       minimal === true ? { noteId, minimal: true, tabbed: true } : { noteId }
     );
 
-    if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
-      senderWindow.addTabbedWindow(newWindow);
+    if (senderWindow) {
+      await addTabbedWindowWhenShown(senderWindow, newWindow);
     }
 
     return { success: true };
@@ -140,8 +141,8 @@ function handleOpenTaskInNewTab(ctx: HandlerContext) {
       minimal === true ? { taskId, minimal: true, tabbed: true } : { taskId }
     );
 
-    if (process.platform === 'darwin' && senderWindow && !senderWindow.isDestroyed()) {
-      senderWindow.addTabbedWindow(newWindow);
+    if (senderWindow) {
+      await addTabbedWindowWhenShown(senderWindow, newWindow);
     }
 
     return { success: true };

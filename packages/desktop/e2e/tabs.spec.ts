@@ -22,6 +22,8 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await waitForAppReady(window);
 
     const initialWindowCount = app.windows().length;
+    const anchorBw = await app.browserWindow(window);
+    const boundsBefore = await anchorBw.evaluate((w) => w.getBounds());
     const windowPromise = app.waitForEvent('window', { timeout: 10000 });
 
     // Invoke via preload API — fails (RED) until window:newTab is implemented
@@ -33,6 +35,10 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await windowPromise;
 
     expect(app.windows().length).toBe(initialWindowCount + 1);
+
+    // gh#90: opening a new tab must not zoom/maximize the anchor window.
+    expect(await anchorBw.evaluate((w) => w.isMaximized())).toBe(false);
+    expect(await anchorBw.evaluate((w) => w.getBounds())).toEqual(boundsBefore);
   });
 
   test('Cmd+T (native new-tab) opens a new tab', async ({ launchInstance, storageDir }) => {
@@ -44,6 +50,8 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await waitForAppReady(window);
 
     const initialWindowCount = app.windows().length;
+    const anchorBw = await app.browserWindow(window);
+    const boundsBefore = await anchorBw.evaluate((w) => w.getBounds());
     const windowPromise = app.waitForEvent('window', { timeout: 10000 });
 
     // Once a window sets a tabbingIdentifier, macOS owns the Cmd+T accelerator
@@ -59,6 +67,10 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await windowPromise;
 
     expect(app.windows().length).toBe(initialWindowCount + 1);
+
+    // gh#90: opening a new tab must not zoom/maximize the anchor window.
+    expect(await anchorBw.evaluate((w) => w.isMaximized())).toBe(false);
+    expect(await anchorBw.evaluate((w) => w.getBounds())).toEqual(boundsBefore);
   });
 
   test('double-clicking a note opens a new minimal-layout tab (openIn = tab)', async ({
@@ -78,6 +90,8 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await waitForNoteCreated(window);
 
     const initialWindowCount = app.windows().length;
+    const anchorBw = await app.browserWindow(window);
+    const boundsBefore = await anchorBw.evaluate((w) => w.getBounds());
     const windowPromise = app.waitForEvent('window', { timeout: 10000 });
 
     const notesList = window.locator('#middle-panel [data-testid="notes-list"]');
@@ -87,6 +101,10 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     const newPage = await windowPromise;
 
     expect(app.windows().length).toBe(initialWindowCount + 1);
+
+    // gh#90: opening a new tab must not zoom/maximize the anchor window.
+    expect(await anchorBw.evaluate((w) => w.isMaximized())).toBe(false);
+    expect(await anchorBw.evaluate((w) => w.getBounds())).toEqual(boundsBefore);
 
     // New window uses the minimal layout (editor only), not the squished three-panel layout
     await expect(newPage.locator('.ProseMirror').first()).toBeVisible({ timeout: 10000 });
@@ -114,6 +132,8 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await waitForNoteCreated(window);
 
     const initialWindowCount = app.windows().length;
+    const anchorBw = await app.browserWindow(window);
+    const boundsBefore = await anchorBw.evaluate((w) => w.getBounds());
     const windowPromise = app.waitForEvent('window', { timeout: 10000 });
 
     const notesList = window.locator('#middle-panel [data-testid="notes-list"]');
@@ -128,6 +148,10 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await windowPromise;
 
     expect(app.windows().length).toBe(initialWindowCount + 1);
+
+    // gh#90: opening a new tab must not zoom/maximize the anchor window.
+    expect(await anchorBw.evaluate((w) => w.isMaximized())).toBe(false);
+    expect(await anchorBw.evaluate((w) => w.getBounds())).toEqual(boundsBefore);
   });
 
   test('tabs are restored after app restart, regrouped as real native tabs with the previously-selected tab re-selected', async ({
@@ -247,6 +271,8 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     );
 
     const initialWindowCount = app.windows().length;
+    const anchorBw = await app.browserWindow(window);
+    const boundsBefore = await anchorBw.evaluate((w) => w.getBounds());
     const windowPromise = app.waitForEvent('window', { timeout: 10000 });
 
     // Open the project window — fails (RED) until tabbingIdentifier is added
@@ -260,6 +286,10 @@ test.describe('Browser tabs (macOS native tabs)', () => {
     await windowPromise;
 
     expect(app.windows().length).toBe(initialWindowCount + 1);
+
+    // gh#90: opening a new tab must not zoom/maximize the anchor window.
+    expect(await anchorBw.evaluate((w) => w.isMaximized())).toBe(false);
+    expect(await anchorBw.evaluate((w) => w.getBounds())).toEqual(boundsBefore);
   });
 
   test("a new tab does not re-show the What's New changelog", async ({

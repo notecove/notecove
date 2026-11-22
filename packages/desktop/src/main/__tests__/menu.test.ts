@@ -64,6 +64,10 @@ jest.mock('../auto-update-service', () => ({}));
 jest.mock('../tabs/tab-switcher', () => ({ switchToTabPosition: jest.fn() }));
 // NODE_ENV=test (set by Jest) is itself a headless signal; the Window menu tests need real raises.
 jest.mock('../headless', () => ({ isHeadlessTestRun: () => false }));
+jest.mock('../window-show-tracking', () => ({
+  trackShow: jest.fn(),
+  whenShown: jest.fn(),
+}));
 
 import { BrowserWindow, Menu } from 'electron';
 import { createMenu } from '../menu';
@@ -71,8 +75,10 @@ import type { MenuDependencies } from '../menu';
 import { switchToTabPosition } from '../tabs/tab-switcher';
 import { registerWindow, noteWindowFocused } from '../window-list';
 import { safeBroadcast } from '../safe-broadcast';
+import { whenShown } from '../window-show-tracking';
 
 const mockSwitchToTabPosition = switchToTabPosition as jest.Mock;
+const mockWhenShown = whenShown as jest.Mock;
 
 // Helper: find a menu item by label, searching recursively
 function findMenuItem(
@@ -463,6 +469,121 @@ describe('Window menu — tab switching (Cmd+1..9)', () => {
     const submenu = windowMenu!.submenu as MenuItemConstructorOptions[];
     const labels = submenu.map((i) => i.label);
     expect(labels).toEqual(expect.arrayContaining(['Tab 1', 'Tab 8', 'Last Tab']));
+  });
+});
+
+describe('Window menu — New Tab (Cmd+T) ordering (gh#90)', () => {
+  // "New Tab" only exists on macOS.
+  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  beforeAll(() => {
+    Object.defineProperty(process, 'platform', { ...realPlatform, value: 'darwin' });
+  });
+  afterAll(() => {
+    Object.defineProperty(process, 'platform', realPlatform);
+  });
+
+  beforeEach(() => {
+    capturedTemplate = [];
+    mockFocusedWindow = null;
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+  });
+
+  function makeFocusedWindow(): {
+    webContents: { send: jest.Mock };
+    isDestroyed: jest.Mock;
+    addTabbedWindow: jest.Mock;
+  } {
+    return {
+      webContents: { send: jest.fn() },
+      isDestroyed: jest.fn(() => false),
+      addTabbedWindow: jest.fn(),
+    };
+  }
+
+  function makeNewWindow(): { isDestroyed: jest.Mock } {
+    return { isDestroyed: jest.fn(() => false) };
+  }
+
+  it('does not call addTabbedWindow until the new window has been shown', async () => {
+    const focusedWindow = makeFocusedWindow();
+    mockFocusedWindow = focusedWindow as never;
+    const newWin = makeNewWindow();
+    const createWindow = jest.fn().mockReturnValue(newWin);
+    let resolveShown: () => void = () => {};
+    mockWhenShown.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveShown = resolve;
+      })
+    );
+
+    createMenu(makeBaseDeps({ createWindow }));
+    const item = findMenuItem(capturedTemplate, 'New Tab');
+    expect(item).toBeDefined();
+    expect(item!.accelerator).toBe('CmdOrCtrl+T');
+
+    const clickResult = (item!.click as () => Promise<void>)();
+
+    // Flush microtasks without resolving the shown-promise yet.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(focusedWindow.addTabbedWindow).not.toHaveBeenCalled();
+
+    resolveShown();
+    await clickResult;
+
+    expect(focusedWindow.addTabbedWindow).toHaveBeenCalledWith(newWin);
+  });
+
+  it('skips addTabbedWindow if the new window was destroyed while awaiting', async () => {
+    const focusedWindow = makeFocusedWindow();
+    mockFocusedWindow = focusedWindow as never;
+    const newWin = makeNewWindow();
+    const createWindow = jest.fn().mockReturnValue(newWin);
+    let resolveShown: () => void = () => {};
+    mockWhenShown.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveShown = resolve;
+      })
+    );
+
+    createMenu(makeBaseDeps({ createWindow }));
+    const item = findMenuItem(capturedTemplate, 'New Tab');
+    const clickResult = (item!.click as () => Promise<void>)();
+
+    newWin.isDestroyed.mockReturnValue(true);
+    resolveShown();
+    await clickResult;
+
+    expect(focusedWindow.addTabbedWindow).not.toHaveBeenCalled();
+  });
+
+  it('skips addTabbedWindow if the originally-focused window was destroyed while awaiting', async () => {
+    const focusedWindow = makeFocusedWindow();
+    mockFocusedWindow = focusedWindow as never;
+    const newWin = makeNewWindow();
+    const createWindow = jest.fn().mockReturnValue(newWin);
+    let resolveShown: () => void = () => {};
+    mockWhenShown.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveShown = resolve;
+      })
+    );
+
+    createMenu(makeBaseDeps({ createWindow }));
+    const item = findMenuItem(capturedTemplate, 'New Tab');
+    const clickResult = (item!.click as () => Promise<void>)();
+
+    focusedWindow.isDestroyed.mockReturnValue(true);
+    resolveShown();
+    await clickResult;
+
+    expect(focusedWindow.addTabbedWindow).not.toHaveBeenCalled();
   });
 });
 

@@ -256,6 +256,17 @@ Playwright captures:
 - Slower than unit tests (full app launch)
 - Single-machine only (see multi-instance.md for cross-machine tests)
 - Cannot simulate cloud sync delays (see sloppy-sync.md)
+- Cannot assert that `BrowserWindow.addTabbedWindow()` actually grouped two
+  windows into one native macOS tab strip. Playwright's `_electron` API
+  exposes no OS-level tab-group state, so tests for native tabbing (e.g.
+  `tabs.spec.ts`) can only assert a weaker proxy — that both windows share
+  the same `tabbingIdentifier` — which is necessary but not sufficient: a
+  caller that silently swallows an `addTabbedWindow()` failure (as
+  `tab-grouping.ts`'s `addTabbedWindowWhenShown` does, by design, since a
+  failed native-tab-group call shouldn't crash window creation) would leave
+  `tabbingIdentifier` matching even though the OS never actually grouped the
+  windows. Only a human looking at the real tab strip can confirm grouping
+  itself; e2e coverage here is a proxy, not a guarantee.
 
 ## See Also
 

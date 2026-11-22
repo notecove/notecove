@@ -42,7 +42,15 @@ jest.mock('fs/promises', () => ({
   access: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('../window-show-tracking', () => ({
+  trackShow: jest.fn(),
+  whenShown: jest.fn(),
+}));
+
 import { restoreWindows } from '../window-manager';
+import { whenShown } from '../window-show-tracking';
+
+const mockWhenShown = whenShown as jest.Mock;
 
 function makeWindowState(overrides: Partial<WindowState> = {}): WindowState {
   return {
@@ -142,6 +150,7 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockWhenShown.mockResolvedValue(undefined);
     Object.defineProperty(process, 'platform', { value: 'darwin' });
   });
 
@@ -299,5 +308,67 @@ describe('restoreWindows — native tab-group + selected-tab restoration (macOS)
 
     expect(winA.addTabbedWindow).not.toHaveBeenCalled();
     expect(mgr.selectTabForWindow).not.toHaveBeenCalled();
+  });
+
+  it('does not call addTabbedWindow until the grouped windows have been shown (gh#90)', async () => {
+    let resolveShown: () => void = () => {};
+    mockWhenShown.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveShown = resolve;
+      })
+    );
+
+    const stateA = makeWindowState({ id: 'win-a', tabGroupId: 'group-1', tabIndex: 0 });
+    const stateB = makeWindowState({ id: 'win-b', tabGroupId: 'group-1', tabIndex: 1 });
+    const winA = makeMockBrowserWindow(H1);
+    const winB = makeMockBrowserWindow(H2);
+    const mgr = makeWindowStateManager([stateA, stateB], { 'win-a': winA, 'win-b': winB });
+    const db = makeDatabase(null);
+
+    const restorePromise = restoreWindows(mgr, db, jest.fn());
+
+    // Flush enough microtask ticks to get past all of restoreWindows' own
+    // await-driven validation steps (loadState, validateSDForRestore,
+    // validateNoteForRestore per window) so the only thing left blocking is
+    // the intentionally-unresolved whenShown() promise.
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+    }
+    expect(winA.addTabbedWindow).not.toHaveBeenCalled();
+
+    resolveShown();
+    await restorePromise;
+
+    expect(winA.addTabbedWindow).toHaveBeenCalledWith(winB);
+  });
+
+  it('skips a tab for a window destroyed while awaiting, but still groups the rest (gh#90)', async () => {
+    let resolveShown: () => void = () => {};
+    mockWhenShown.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveShown = resolve;
+      })
+    );
+
+    const stateA = makeWindowState({ id: 'win-a', tabGroupId: 'group-1', tabIndex: 0 });
+    const stateB = makeWindowState({ id: 'win-b', tabGroupId: 'group-1', tabIndex: 1 });
+    const stateC = makeWindowState({ id: 'win-c', tabGroupId: 'group-1', tabIndex: 2 });
+    const winA = makeMockBrowserWindow(H1);
+    const winB = makeMockBrowserWindow(H2);
+    const winC = makeMockBrowserWindow(H3);
+    const mgr = makeWindowStateManager([stateA, stateB, stateC], {
+      'win-a': winA,
+      'win-b': winB,
+      'win-c': winC,
+    });
+    const db = makeDatabase(null);
+
+    const restorePromise = restoreWindows(mgr, db, jest.fn());
+    winB.isDestroyed.mockReturnValue(true);
+    resolveShown();
+    await restorePromise;
+
+    expect(winA.addTabbedWindow).toHaveBeenCalledWith(winC);
+    expect(winA.addTabbedWindow).not.toHaveBeenCalledWith(winB);
   });
 });
