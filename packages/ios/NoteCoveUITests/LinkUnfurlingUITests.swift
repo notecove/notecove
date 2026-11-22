@@ -79,7 +79,11 @@ final class LinkUnfurlingUITests: XCTestCase {
     }
 
     private func navigateToSettings() throws {
-        // Look for Settings button in navigation bar or tab bar
+        // The Settings button lives in the sidebar's bottom toolbar (ContentView.swift),
+        // which is hidden on iPhone once the detail column (e.g. "All Notes and Tasks")
+        // is showing. Go back to the sidebar first so the button is reachable.
+        navigateToSidebar(app: app)
+
         let settingsButton = app.buttons["Settings"]
         guard settingsButton.waitForExistence(timeout: 3) else {
             throw XCTSkip("Settings button not found")
@@ -311,7 +315,8 @@ final class LinkUnfurlingUITests: XCTestCase {
         try navigateToSettings()
 
         // Scroll to find Links section
-        let settingsTable = app.tables.firstMatch
+        // SwiftUI Form renders as UICollectionView on newer iOS versions instead of UITableView.
+        let settingsTable = settingsListElement(in: app)
         guard settingsTable.waitForExistence(timeout: 3) else {
             throw XCTSkip("Settings table not found")
         }
@@ -362,7 +367,8 @@ final class LinkUnfurlingUITests: XCTestCase {
         try navigateToSettings()
 
         // Find and enable Paranoid Mode
-        let settingsTable = app.tables.firstMatch
+        // SwiftUI Form renders as UICollectionView on newer iOS versions instead of UITableView.
+        let settingsTable = settingsListElement(in: app)
         guard settingsTable.waitForExistence(timeout: 3) else {
             throw XCTSkip("Settings table not found")
         }
@@ -502,7 +508,8 @@ final class LinkUnfurlingUITests: XCTestCase {
         // First, change settings to Plain Link mode
         try navigateToSettings()
 
-        let settingsTable = app.tables.firstMatch
+        // SwiftUI Form renders as UICollectionView on newer iOS versions instead of UITableView.
+        let settingsTable = settingsListElement(in: app)
         guard settingsTable.waitForExistence(timeout: 3) else {
             throw XCTSkip("Settings table not found")
         }

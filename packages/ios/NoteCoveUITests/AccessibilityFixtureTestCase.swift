@@ -77,7 +77,7 @@ class AccessibilityFixtureTestCase: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 30), "No fixture note in the list")
         row.tap()
         let edit = app.buttons["Edit"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 60), "Edit button not found (note did not open)")
+        XCTAssertTrue(edit.waitForExistence(timeout: 50), "Edit button not found (note did not open)")
         edit.tap()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 60), "Editor did not open. NavBars: \(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label }) Texts: \(app.staticTexts.allElementsBoundByIndex.map { $0.label })")
     }

@@ -43,6 +43,14 @@ final class FolderLiveUpdateUITests: XCTestCase {
         )
         newFolderButton.tap()
 
+        // "New folder or storage" is a Menu; tap its "New Folder" item to open the alert.
+        let newFolderMenuItem = app.buttons["New Folder"]
+        XCTAssertTrue(
+            newFolderMenuItem.waitForExistence(timeout: 5),
+            "Menu should show a 'New Folder' item"
+        )
+        newFolderMenuItem.tap()
+
         // The "New Folder" alert should appear.
         let alert = app.alerts["New Folder"]
         XCTAssertTrue(

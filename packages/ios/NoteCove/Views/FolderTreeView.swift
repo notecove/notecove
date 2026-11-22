@@ -45,6 +45,15 @@ struct FolderSelection: Hashable {
     }
 }
 
+/// Identifies a pending "New Smart Folder" sheet request for a given SD.
+/// Using `.sheet(item:)` (one optional) rather than a boolean + separate `sdId` pair
+/// ties presentation state and payload together atomically, avoiding dismiss-timing
+/// bugs when the view also hosts several other `.sheet`/`.alert` modifiers.
+private struct NewSmartFolderRequest: Identifiable {
+    let sdId: String
+    var id: String { sdId }
+}
+
 /// Sidebar view showing folder hierarchy across multiple SDs
 struct FolderTreeView: View {
     @Binding var selectedFolder: Folder?
@@ -80,6 +89,8 @@ struct FolderTreeView: View {
     @State private var showingRemoveSDConfirmation = false
     @State private var sdToRemove: StorageDirectoryInfo?
     @State private var showingAddStorage = false
+    @State private var newSmartFolderRequest: NewSmartFolderRequest?
+    @State private var editingSmartFolder: SmartFolder?
     @State private var deletedNoteCount = 0
     @State private var tagCounts: [(tag: String, count: Int)] = []
 
@@ -144,6 +155,22 @@ struct FolderTreeView: View {
         }
         .sheet(isPresented: $showingAddStorage) {
             AddStorageView()
+        }
+        .sheet(item: $newSmartFolderRequest) { request in
+            SmartFolderEditorView(
+                sdId: request.sdId,
+                existingFolder: nil,
+                onSave: { newSmartFolderRequest = nil },
+                onCancel: { newSmartFolderRequest = nil }
+            )
+        }
+        .sheet(item: $editingSmartFolder) { folder in
+            SmartFolderEditorView(
+                sdId: folder.sdId,
+                existingFolder: folder,
+                onSave: { editingSmartFolder = nil },
+                onCancel: { editingSmartFolder = nil }
+            )
         }
         .alert("New Folder", isPresented: $showingNewFolderAlert) {
             TextField("Folder name", text: $newFolderName)
@@ -395,7 +422,15 @@ struct FolderTreeView: View {
             }
 
             // Smart folders for this SD
-            SmartFoldersSidebarSection(sdId: sd.id)
+            SmartFoldersSidebarSection(
+                sdId: sd.id,
+                onCreateTapped: {
+                    newSmartFolderRequest = NewSmartFolderRequest(sdId: sd.id)
+                },
+                onEditTapped: { folder in
+                    editingSmartFolder = folder
+                }
+            )
 
             // Recently Deleted for this SD (always last)
             recentlyDeletedRow(for: sd)

@@ -257,13 +257,17 @@ final class SmartFoldersUITests: XCTestCase {
         app.swipeUp()
         Thread.sleep(forTimeInterval: 0.3)
 
-        // Priority pickers should exist (not textfields)
+        // Priority pickers should exist (not textfields). A Picker row in a Form renders as a
+        // button whose accessibility label combines the title and current value (e.g.
+        // "Min Priority, Any"), so match on the prefix rather than the exact label.
+        let minPriorityButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Min Priority'")).firstMatch
         XCTAssertTrue(
-            app.buttons["Min Priority"].waitForExistence(timeout: 5),
+            minPriorityButton.waitForExistence(timeout: 5),
             "Min Priority should be a Picker (not a TextField)"
         )
+        let maxPriorityButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Max Priority'")).firstMatch
         XCTAssertTrue(
-            app.buttons["Max Priority"].waitForExistence(timeout: 5),
+            maxPriorityButton.waitForExistence(timeout: 5),
             "Max Priority should be a Picker (not a TextField)"
         )
     }

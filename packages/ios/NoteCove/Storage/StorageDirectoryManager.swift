@@ -535,7 +535,22 @@ final class StorageDirectoryManager: ObservableObject {
     /// Restore access to all registered storage directories.
     /// Returns immediately — all blocking I/O (bookmark resolution, filesystem validation)
     /// runs off the main thread via an async task.
+    /// Whether a launch with the given arguments should call `restoreAccess()` at all.
+    /// Skipped in `--create-test-data` mode: the test SD is registered directly via
+    /// `registerTestDirectory()`, which (unlike a real user-picked folder) never saves a
+    /// security-scoped bookmark and isn't a validated NoteCove storage directory (no
+    /// SD_ID file). Calling `restoreAccess()` would race with and clobber the freshly-registered
+    /// test SD's state, incorrectly flagging it unavailable and blocking the UI with an
+    /// "X can't be found" banner.
+    nonisolated static func shouldRestoreAccessOnLaunch(arguments: [String] = CommandLine.arguments) -> Bool {
+        !arguments.contains("--create-test-data")
+    }
+
     func restoreAccess() {
+        guard Self.shouldRestoreAccessOnLaunch() else {
+            NSLog("[StorageDirectoryManager] Skipping restoreAccess() in --create-test-data mode")
+            return
+        }
         Task { await _performRestoreAccess() }
     }
 

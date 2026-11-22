@@ -802,8 +802,10 @@ struct TaskDetailView: View {
                         noteId: task.id,
                         sdId: sdId,
                         itemType: "task",
-                        onResolveToggle: { Task { await resolveCommentThread(thread) } },
-                        onDelete: { Task { await deleteCommentThread(thread) } }
+                        actions: CommentThreadRowActions(
+                            onResolveToggle: { Task { await resolveCommentThread(thread) } },
+                            onDelete: { Task { await deleteCommentThread(thread) } }
+                        )
                     )
                     if thread.id != commentThreads.last?.id {
                         Divider()
