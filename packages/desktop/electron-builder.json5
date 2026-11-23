@@ -91,10 +91,18 @@
       "filter": ["cli.cjs", "notecove", "icon.png"]
     },
     {
-      // better-sqlite3 native module for the CLI bundle (externalized require)
+      // better-sqlite3 native module for the CLI bundle (externalized require).
+      // This copy is NOT governed by mac.files (extraResources is a separate
+      // copy step), so it needs its own arch exclusion — otherwise the mac
+      // arm64 build still bundles cli/node_modules/better-sqlite3/prebuilds/
+      // darwin-x64.node (gh#102).
+      // build/ is excluded outright, not just arch-conditioned: better-sqlite3's
+      // binding.js always prefers prebuilds/<platform>-<arch>.node (present above)
+      // and only falls back to build/{Release,Debug} if that's missing, so build/
+      // here is never loaded — just a locally-compiled, host-arch binary.
       "from": "../cli/dist-bundle/node_modules/better-sqlite3",
       "to": "cli/node_modules/better-sqlite3",
-      "filter": ["**/*"]
+      "filter": ["**/*", "!prebuilds/darwin-!(${arch}).node", "!build{,/**/*}"]
     },
     {
       // Admin CLI bundle - CRDT diagnostics tool, uses Electron binary as runtime
@@ -131,17 +139,55 @@
       "icons{,/**/*}",
       "dev-app-update.yml",
       // ── Platform exclusions (non-macOS native binaries) ──
-      "!node_modules/@img/sharp-linux-*",
-      "!node_modules/@img/sharp-win32-*",
-      "!node_modules/@img/sharp-libvips-linux-*",
-      // Exclude non-macOS @napi-rs/canvas platform binaries (transitive from pdfjs-dist, pdf-to-png-converter)
-      "!node_modules/@napi-rs/canvas-linux-*",
-      "!node_modules/@napi-rs/canvas-win32-*",
-      "!node_modules/@napi-rs/canvas-android-*",
+      // {,/**/*} is required (see the allowlist comment above) — a bare
+      // directory-name glob only matches the directory entry itself, not the
+      // files inside it, so without this suffix these patterns silently
+      // excluded nothing and every one of these packages' Linux/Windows/
+      // Android binaries has been shipping inside the Mac bundle as dead
+      // weight (confirmed by inspecting a real packaged .app). Caught while
+      // fixing gh#102 (opposite-macOS-arch bundling); same root cause.
+      "!node_modules/@img/sharp-linux-*{,/**/*}",
+      "!node_modules/@img/sharp-win32-*{,/**/*}",
+      "!node_modules/@img/sharp-libvips-linux-*{,/**/*}",
+      // Exclude non-macOS @napi-rs/canvas platform binaries (transitive from pdfjs-dist, pdf-to-png-converter).
+      // node_modules/**/@napi-rs (not just node_modules/@napi-rs) because pdfjs-dist
+      // vendors its own unhoisted copy at node_modules/pdfjs-dist/node_modules/@napi-rs/*
+      // — confirmed by inspecting a real packaged .app, where the top-level copy was
+      // correctly excluded but this nested one still shipped the wrong arch.
+      "!node_modules/**/@napi-rs/canvas-linux-*{,/**/*}",
+      "!node_modules/**/@napi-rs/canvas-win32-*{,/**/*}",
+      "!node_modules/**/@napi-rs/canvas-android-*{,/**/*}",
+      // onnxruntime-node ships linux/win32 binaries too (loaded by path, not
+      // package name, so these need their own patterns); there's no darwin/x64
+      // upstream at all, so unlike the others this is bloat-only, not an
+      // opposite-arch fix.
+      "!node_modules/**/onnxruntime-node/bin/napi-v6/linux{,/**/*}",
+      "!node_modules/**/onnxruntime-node/bin/napi-v6/win32{,/**/*}",
+      // @notecove/mac-tabs and @notecove/mpc-native's package.json `main` only
+      // points at build/Release/*.node (freshly compiled per target arch by
+      // @electron/rebuild); bin/ is a stale, gitignored local build-artifact cache
+      // from older tooling that nothing requires, bundled anyway because
+      // electron-builder copies all of node_modules regardless of .gitignore.
+      "!node_modules/@notecove/mac-tabs/bin{,/**/*}",
+      "!node_modules/@notecove/mpc-native/bin{,/**/*}",
       // Exclude better-sqlite3 build artifacts (only the compiled .node is needed)
       "!node_modules/better-sqlite3/build/Release/obj",
       "!node_modules/better-sqlite3/deps",
-      "!node_modules/better-sqlite3/src"
+      "!node_modules/better-sqlite3/src",
+      // ── Opposite-macOS-arch exclusions (gh#102) ──
+      // mac.target builds x64 and arm64 as separate, non-universal outputs, but
+      // this files array is shared by both. Without these, each arch's build
+      // also bundles the OTHER arch's prebuilt native binaries (electron-builder
+      // only filters by platform above, never by macOS arch), which is dead
+      // weight that still trips macOS's "will not open in a future release"
+      // warning, since Gatekeeper scans every Mach-O binary in the bundle, not
+      // just the ones actually loaded. ${arch} is electron-builder's per-target
+      // macro; !(...) is a minimatch extglob, not shell negation.
+      // (the sharp/canvas ones need {,/**/*} too, for the same reason as above)
+      "!node_modules/better-sqlite3/prebuilds/darwin-!(${arch}).node",
+      "!node_modules/@img/sharp-darwin-!(${arch}){,/**/*}",
+      "!node_modules/@img/sharp-libvips-darwin-!(${arch}){,/**/*}",
+      "!node_modules/**/@napi-rs/canvas-darwin-!(${arch}){,/**/*}"
     ],
     "x64ArchFiles": "{Contents/Resources/app.asar.unpacked/**,Contents/Resources/set-folder-icon,Contents/Resources/NoteCoveMacShortcuts.app/**}",
     "category": "public.app-category.productivity",
