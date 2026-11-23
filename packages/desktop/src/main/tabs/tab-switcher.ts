@@ -92,3 +92,77 @@ export function initTabHints(): void {
     win.on('closed', () => setTimeout(refreshAllTabHints, 0));
   });
 }
+
+/**
+ * Force the native tab bar visible on every lone-tab window, when `enabled`.
+ *
+ * `NSWindowTabGroup.tabBarVisible` is readonly in AppKit (no native setter),
+ * so the only way to show it is Electron's `BrowserWindow.toggleTabBar()` —
+ * called only when the bar reads hidden, since calling it while already
+ * visible would hide it instead.
+ *
+ * Native limitation (confirmed empirically, gh#91): `toggleTabBar()` only has
+ * an effect on a window that has, at some point, actually joined a real
+ * NSWindowTabGroup (e.g. via `addTabbedWindow`, including one it was later
+ * dragged out of solo). Per Apple's docs, "If a window doesn't have a tab
+ * bar, calling this method has no effect" — it cannot conjure tab-group
+ * infrastructure into existence for a window that has never been grouped.
+ * `getTabCount` reports 0 for such a window (`win.tabbedWindows` is nil), and
+ * calling `toggleTabBar()` on it is a silent, permanent no-op — repeating the
+ * call on every refresh has no more effect than calling it once. So this
+ * function only succeeds for windows with a prior real grouping history; a
+ * brand-new standalone window's tab bar cannot be forced on by any public
+ * API, and this is a platform limitation, not a bug here.
+ *
+ * "Lone tab" means tab count 0 or 1: both are attempted (0 will just no-op
+ * per the above unless/until the window is grouped at least once). Only an
+ * actual multi-tab group (count > 1) is skipped, since AppKit already shows
+ * its bar on its own. When `enabled` is false, this is a no-op in all cases —
+ * it never forces the bar hidden.
+ */
+export function refreshAllTabBarVisibility(enabled: boolean): void {
+  if (nativeAddon === null || !enabled) return;
+
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    const handle = win.getNativeWindowHandle();
+    if (nativeAddon.getTabCount(handle) > 1) continue;
+    if (!nativeAddon.getTabBarVisible(handle)) {
+      win.toggleTabBar();
+    }
+  }
+}
+
+/**
+ * Keep tab bar visibility current as windows come and go, mirroring
+ * `initTabHints()`'s event hooks. `getEnabled` is read fresh on every event
+ * so a toggle of the "Always Show Tab Bar" setting takes effect immediately
+ * without re-registering listeners.
+ *
+ * Every trigger is deferred a tick (unlike `initTabHints()`, which refreshes
+ * synchronously on 'focus'/'show'): `addTabbedWindowWhenShown()` resolves its
+ * `whenShown()` await from this same 'show' event dispatch, and its
+ * `anchor.addTabbedWindow(tab)` call runs as the microtask continuation right
+ * after — before any `setTimeout` macrotask. Toggling the tab bar on
+ * synchronously here, while a window is mid-merge into another window's tab
+ * group, would give it its own solo tab group right as `addTabbedWindow` is
+ * about to fold it into the anchor's, breaking the merge. Deferring via
+ * `setTimeout(0)` guarantees this runs after that microtask, once any merge
+ * has already completed (so `getTabCount` would then read >1 and correctly
+ * skip it).
+ */
+export function initTabBarVisibility(getEnabled: () => boolean): void {
+  if (nativeAddon === null) return;
+
+  const refresh = (): void => refreshAllTabBarVisibility(getEnabled());
+  const deferredRefresh = (): void => {
+    setTimeout(refresh, 0);
+  };
+
+  app.on('browser-window-created', (_event, win) => {
+    deferredRefresh();
+    win.on('focus', deferredRefresh);
+    win.on('show', deferredRefresh);
+    win.on('closed', deferredRefresh);
+  });
+}

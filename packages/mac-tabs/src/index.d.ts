@@ -60,4 +60,13 @@ export interface MacTabsAddon {
    * is omitted rather than represented as a bogus handle.
    */
   getTabbedWindowHandles(handle: Buffer): Buffer[];
+
+  /**
+   * Whether the window's macOS tab group currently shows its tab bar
+   * (`NSWindowTabGroup.tabBarVisible`). Returns false if the window has no
+   * tab group. `tabBarVisible` is readonly in AppKit — there is no setter,
+   * native or otherwise — so forcing the bar visible means checking this and
+   * calling Electron's `BrowserWindow.toggleTabBar()` only when it's false.
+   */
+  getTabBarVisible(handle: Buffer): boolean;
 }

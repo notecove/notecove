@@ -42,6 +42,10 @@ export interface MenuDependencies {
   selectedProfileId: string | null;
   /** Auto-update service (null in dev mode) */
   autoUpdateService?: AutoUpdateService | null;
+  /** Current value of the "Always Show Tab Bar" setting (gh#91), read at startup/kept current by the caller since createMenu() builds its checkbox synchronously */
+  alwaysShowTabBar?: boolean;
+  /** Called after Always Show Tab Bar is toggled and persisted, so main process can update its cache and re-sweep open windows */
+  onAlwaysShowTabBarChanged?: (value: boolean) => void;
   /** Function to create new windows */
   createWindow: (options?: {
     noteId?: string;
@@ -197,6 +201,8 @@ export function createMenu(deps: MenuDependencies): void {
     createWindow,
     autoUpdateService,
     onThemeChanged,
+    alwaysShowTabBar,
+    onAlwaysShowTabBarChanged,
   } = deps;
 
   // Window menu entries: one checkbox item per open window, the focused one checked
@@ -513,6 +519,28 @@ export function createMenu(deps: MenuDependencies): void {
 
               // Notify main process so it can update cachedWindowBackgroundColor and pool windows
               onThemeChanged?.(newPreset);
+            })();
+          },
+        },
+        {
+          // gh#91: keeps the native tab bar visible on lone-tab windows.
+          // Native AppKit limitation (see refreshAllTabBarVisibility) — this
+          // only has any effect on a window that has, at some point, actually
+          // joined a real tab group; it cannot conjure one onto a brand-new
+          // standalone window that has never been grouped.
+          label: 'Always Show Tab Bar',
+          type: 'checkbox',
+          checked: alwaysShowTabBar ?? false,
+          click: (menuItem) => {
+            // Electron flips a checkbox item's own `checked` before invoking
+            // click, so this reads the post-toggle value off menuItem rather
+            // than re-deriving it from `alwaysShowTabBar`, which may be stale
+            // (createMenu() isn't re-run on every state change).
+            const newValue = menuItem.checked;
+            void (async () => {
+              if (!database) return;
+              await database.setState(AppStateKey.AlwaysShowTabBar, newValue ? 'true' : 'false');
+              onAlwaysShowTabBarChanged?.(newValue);
             })();
           },
         },

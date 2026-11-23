@@ -49,7 +49,11 @@ import {
 import { IPCHandlers } from './ipc';
 import type { SyncStatus } from './ipc/types';
 import { mainLogger } from './logger';
-import { initTabHints } from './tabs/tab-switcher';
+import {
+  initTabHints,
+  initTabBarVisibility,
+  refreshAllTabBarVisibility,
+} from './tabs/tab-switcher';
 import { loopRecorder } from './loop-recorder';
 
 // Install loop recorder early — captures all console output into circular buffer
@@ -330,6 +334,9 @@ let eventLogPurger: EventLogPurger | null = null;
 /** Resolved theme background color — set before first window is created */
 let cachedWindowBackgroundColor: string | undefined;
 
+/** Always Show Tab Bar setting (gh#91) — read at startup, kept current on toggle since createMenu() builds its checkbox synchronously */
+let cachedAlwaysShowTabBar = false;
+
 /** Pre-warmed window pool — filled after initial windows are created */
 let windowPool: WindowPool | null = null;
 
@@ -343,6 +350,16 @@ function handleThemeChanged(presetId: string): void {
   if (!preset) return;
   cachedWindowBackgroundColor = preset.colors.backgroundDefault;
   windowPool?.updateBackgroundColor(preset.colors.backgroundDefault);
+}
+
+/**
+ * Called whenever "Always Show Tab Bar" is toggled from the View menu.
+ * Updates the cache so the next createMenu() call reflects it, and re-sweeps
+ * open windows' native tab-bar visibility to apply the change immediately.
+ */
+function handleAlwaysShowTabBarChanged(value: boolean): void {
+  cachedAlwaysShowTabBar = value;
+  refreshAllTabBarVisibility(value);
 }
 
 /**
@@ -628,6 +645,10 @@ if (process.platform === 'darwin') {
   // Label each tab with its Cmd+N hotkey. Registered before app ready so the
   // first window is seen.
   initTabHints();
+
+  // Force the tab bar visible on lone-tab windows when "Always Show Tab Bar"
+  // is on (gh#91). Registered before app ready so the first window is seen.
+  initTabBarVisibility(() => cachedAlwaysShowTabBar);
 }
 
 /**
@@ -710,6 +731,8 @@ function createMenu(): void {
     createWindow,
     autoUpdateService,
     onThemeChanged: handleThemeChanged,
+    alwaysShowTabBar: cachedAlwaysShowTabBar,
+    onAlwaysShowTabBarChanged: handleAlwaysShowTabBarChanged,
   };
   if (db) {
     deps.writeSyncManifests = async () => {
@@ -2025,6 +2048,9 @@ void app.whenReady().then(async () => {
 
     // Resolve window background color from theme preset (prevents white flash)
     cachedWindowBackgroundColor = await getWindowBackgroundColor(database);
+
+    // Resolve Always Show Tab Bar setting (gh#91)
+    cachedAlwaysShowTabBar = (await database.getState(AppStateKey.AlwaysShowTabBar)) === 'true';
 
     // Create menu
     createMenu();

@@ -17,6 +17,11 @@
  *   getTabbedWindowHandles(handle: Buffer): Buffer[]
  *     → native handles (same encoding as getNativeWindowHandle()) of every
  *       window in the tab group, in tabbedWindows order; [handle] if untabbed.
+ *   getTabBarVisible(handle: Buffer): boolean
+ *     → reads NSWindowTabGroup.tabBarVisible; false if no tab group.
+ *       NSWindowTabGroup.tabBarVisible is readonly in AppKit (no public
+ *       setter) — to force it on, check this and call Electron's
+ *       BrowserWindow.toggleTabBar() only when it reads false.
  *
  * `handle` is the Buffer from Electron's BrowserWindow.getNativeWindowHandle();
  * on macOS it wraps the content NSView*. We resolve `view.window` and read its
@@ -249,6 +254,24 @@ static napi_value NGetTabbedWindowHandles(napi_env env, napi_callback_info info)
     return result;
 }
 
+static napi_value NGetTabBarVisible(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+
+    bool visible = false;
+    if (argc >= 1) {
+        NSWindow *win = WindowFromHandle(env, args[0]);
+        if (win != nil && win.tabGroup != nil) {
+            visible = win.tabGroup.tabBarVisible;
+        }
+    }
+
+    napi_value result;
+    napi_get_boolean(env, visible, &result);
+    return result;
+}
+
 static napi_value Init(napi_env env, napi_value exports) {
     auto reg = [&](const char *name, napi_callback cb) {
         napi_value fn;
@@ -262,6 +285,7 @@ static napi_value Init(napi_env env, napi_value exports) {
     reg("setTabHints", NSetTabHints);
     reg("getTabHint", NGetTabHint);
     reg("getTabbedWindowHandles", NGetTabbedWindowHandles);
+    reg("getTabBarVisible", NGetTabBarVisible);
     return exports;
 }
 

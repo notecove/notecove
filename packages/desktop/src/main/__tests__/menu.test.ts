@@ -41,7 +41,7 @@ jest.mock('electron', () => {
 // Mock modules that menu.ts imports
 jest.mock('@electron-toolkit/utils', () => ({ is: { dev: false } }));
 jest.mock('@notecove/shared', () => ({
-  AppStateKey: { ThemePreset: 'themePreset' },
+  AppStateKey: { ThemePreset: 'themePreset', AlwaysShowTabBar: 'alwaysShowTabBar' },
   // Intentionally duplicated as literals (not imported from the real
   // MENU_CHANNELS) in the it.each table below, so a renamed/retyped channel
   // constant that isn't also updated at the call site still fails this test.
@@ -743,4 +743,78 @@ describe('Tools menu — single-note window targeting (GH #72)', () => {
       expect(BrowserWindow.getFocusedWindow as jest.Mock).toHaveBeenCalledTimes(callsBeforeClick);
     }
   );
+});
+
+async function flushMicrotasks(times = 5): Promise<void> {
+  for (let i = 0; i < times; i++) {
+    await Promise.resolve();
+  }
+}
+
+function makeSetStateDatabase(): { setState: jest.Mock } {
+  return { setState: jest.fn().mockResolvedValue(undefined) };
+}
+
+describe('View menu — Always Show Tab Bar (gh#91)', () => {
+  beforeEach(() => {
+    capturedTemplate = [];
+    mockFocusedWindow = null;
+    jest.clearAllMocks();
+    (Menu.buildFromTemplate as jest.Mock).mockImplementation(
+      (template: MenuItemConstructorOptions[]) => {
+        capturedTemplate = template;
+        return {};
+      }
+    );
+  });
+
+  it('is a checkbox item, unchecked by default when alwaysShowTabBar is not passed', () => {
+    createMenu(makeBaseDeps());
+    const item = findMenuItem(capturedTemplate, 'Always Show Tab Bar');
+    expect(item).toBeDefined();
+    expect(item!.type).toBe('checkbox');
+    expect(item!.checked).toBe(false);
+  });
+
+  it('reflects alwaysShowTabBar: true in its checked state at build time', () => {
+    createMenu(makeBaseDeps({ alwaysShowTabBar: true }));
+    const item = findMenuItem(capturedTemplate, 'Always Show Tab Bar');
+    expect(item!.checked).toBe(true);
+  });
+
+  it('persists the post-toggle checked value via database.setState on click', async () => {
+    const database = makeSetStateDatabase();
+    createMenu(makeBaseDeps({ database: database as unknown as MenuDependencies['database'] }));
+    const item = findMenuItem(capturedTemplate, 'Always Show Tab Bar')!;
+    // Electron flips a checkbox MenuItem's own `checked` before invoking click,
+    // so the handler reads the post-toggle value off the menuItem argument
+    // rather than re-deriving it from the (possibly stale) deps snapshot.
+    (item.click as (menuItem: { checked: boolean }) => void)({ checked: true });
+    await flushMicrotasks();
+    expect(database.setState).toHaveBeenCalledWith('alwaysShowTabBar', 'true');
+  });
+
+  it('calls onAlwaysShowTabBarChanged with the new value on click', async () => {
+    const database = makeSetStateDatabase();
+    const onAlwaysShowTabBarChanged = jest.fn();
+    createMenu(
+      makeBaseDeps({
+        database: database as unknown as MenuDependencies['database'],
+        onAlwaysShowTabBarChanged,
+      })
+    );
+    const item = findMenuItem(capturedTemplate, 'Always Show Tab Bar')!;
+    (item.click as (menuItem: { checked: boolean }) => void)({ checked: false });
+    await flushMicrotasks();
+    expect(onAlwaysShowTabBarChanged).toHaveBeenCalledWith(false);
+  });
+
+  it('does not throw when database is null', async () => {
+    createMenu(makeBaseDeps({ database: null }));
+    const item = findMenuItem(capturedTemplate, 'Always Show Tab Bar')!;
+    expect(() =>
+      (item.click as (menuItem: { checked: boolean }) => void)({ checked: true })
+    ).not.toThrow();
+    await flushMicrotasks();
+  });
 });

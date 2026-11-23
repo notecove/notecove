@@ -13,6 +13,7 @@ const mockMacTabsAddon: jest.Mocked<MacTabsAddon> = {
   setTabHints: jest.fn(),
   getTabHint: jest.fn(),
   getTabbedWindowHandles: jest.fn(),
+  getTabBarVisible: jest.fn(),
 };
 
 jest.mock('@notecove/mac-tabs', () => mockMacTabsAddon, { virtual: true });

@@ -207,6 +207,9 @@ export enum AppStateKey {
   // Task state-change warning (GH #79)
   WarnOnTaskStateChangeWithUnsavedComment = 'warnOnTaskStateChangeWithUnsavedComment', // Warn before changing a task's state while a comment draft is unsaved (default: true)
 
+  // Native tab bar visibility (gh#91)
+  AlwaysShowTabBar = 'alwaysShowTabBar', // Force the native macOS tab bar visible even on lone-tab windows (default: false)
+
   // Polling group settings (Tier 2 sync polling)
   PollingRatePerMinute = 'pollingRatePerMinute', // Base polling rate (default 120)
   PollingHitMultiplier = 'pollingHitMultiplier', // Hit acceleration (default 0.25)
