@@ -2,7 +2,12 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import fs from 'fs';
 import path from 'path';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import {
+  getConfigOrFail,
+  getClient,
+  getProjectSlug,
+  resolveSlugOrExit,
+} from '../../utils/index.js';
 
 /** Map common file extensions to MIME types. */
 const EXT_TO_MIME: Record<string, string> = {
@@ -49,6 +54,7 @@ export function buildMarkdownRef(filename: string, mimeType: string, attachmentI
 interface AttachmentAddOptions {
   mimeType?: string;
   json?: boolean;
+  project?: string;
 }
 
 /**
@@ -56,13 +62,21 @@ interface AttachmentAddOptions {
  * @param itemType 'note' | 'task'
  */
 export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
-  return new Command('add')
+  const idArgDescription =
+    itemType === 'task'
+      ? 'Task slug (e.g., ABC-123) or ID'
+      : `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} ID`;
+  const command = new Command('add')
     .description(`Upload a file attachment to a ${itemType}`)
-    .argument(`<${itemType}Id>`, `${itemType.charAt(0).toUpperCase() + itemType.slice(1)} ID`)
+    .argument(`<${itemType}Id>`, idArgDescription)
     .argument('<file>', 'Path to file to upload')
     .option('--mime-type <type>', 'Override MIME type (detected from extension by default)')
-    .option('--json', 'Output as JSON')
-    .action(async (itemId: string, filePath: string, options: AttachmentAddOptions) => {
+    .option('--json', 'Output as JSON');
+  if (itemType === 'task') {
+    command.option('--project <slug>', 'Project slug prefix');
+  }
+  return command.action(
+    async (itemIdArg: string, filePath: string, options: AttachmentAddOptions) => {
       if (!fs.existsSync(filePath)) {
         console.error(chalk.red(`Error: File not found: ${filePath}`));
         process.exit(1);
@@ -73,6 +87,14 @@ export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
 
       const { config } = getConfigOrFail();
       const client = await getClient(config);
+
+      // Notes have no slug system (bare IDs only); tasks do, and need resolving
+      // the same way `task show` resolves a short slug to a real task ID first.
+      let itemId = itemIdArg;
+      if (itemType === 'task') {
+        const projectSlug = getProjectSlug(config, options.project, itemIdArg);
+        itemId = await resolveSlugOrExit(client, itemIdArg, projectSlug);
+      }
 
       let result: Awaited<ReturnType<typeof client.uploadNoteAttachment>>;
       try {
@@ -106,5 +128,6 @@ export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
       } else {
         console.log(markdownRef);
       }
-    });
+    }
+  );
 }
