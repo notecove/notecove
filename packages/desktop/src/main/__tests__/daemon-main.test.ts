@@ -92,6 +92,23 @@ function postJson(
   });
 }
 
+/**
+ * Poll a jest mock until it has been called at least `times` times, instead of a fixed
+ * `setTimeout` guess — under heavy parallel-test CPU contention a fixed delay can elapse
+ * before the awaited async work actually reaches the mock, making the test flaky.
+ */
+async function waitForCalls(mockFn: jest.Mock, times: number, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (mockFn.mock.calls.length < times) {
+    if (Date.now() > deadline) {
+      throw new Error(
+        `waitForCalls: expected ${times} call(s), got ${mockFn.mock.calls.length} after ${timeoutMs}ms`
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
 // Redirect the instance-registry/socket paths (normally under the real home directory) into
 // a per-test temp dir, the same way instance-registry.test.ts does.
 let testRegistryDir: string;
@@ -429,8 +446,10 @@ describe('bootstrapHeadlessDaemon', () => {
         sdId: 'runtime-sd-2',
       });
 
-      // Give the registration a tick to reach the blocked runInitialSync call.
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Wait until the registration has actually reached the blocked runInitialSync call
+      // (rather than a fixed delay, which can elapse before the real HTTP request is even
+      // processed under heavy parallel-test CPU contention, making this assertion flaky).
+      await waitForCalls(mockRunInitialSync, 1);
 
       const shutdownPromise = handle.shutdown();
 
@@ -511,5 +530,7 @@ describe('bootstrapHeadlessDaemon', () => {
       await handle.shutdown();
       await rm(newSdPath, { recursive: true, force: true });
     }
-  });
+    // Default 30s can be tight under heavy parallel-test CPU contention (real socket I/O,
+    // real SyncDirectoryStructure.initialize()); give it more headroom.
+  }, 60000);
 });
