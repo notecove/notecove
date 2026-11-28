@@ -5,8 +5,8 @@
  * regardless of whether they are embedded in the editor body.
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
-import { Box, Typography, IconButton, CircularProgress, Tooltip } from '@mui/material';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { Box, Typography, IconButton, CircularProgress, Tooltip, Alert } from '@mui/material';
 import {
   Close as CloseIcon,
   Collections as CollectionsIcon,
@@ -38,7 +38,8 @@ type AttachmentEntry = {
 };
 
 interface AttachmentsPanelProps {
-  noteId: string | null;
+  itemType: 'note' | 'task';
+  itemId: string | null;
   sdId: string | null;
   onClose: () => void;
 }
@@ -62,65 +63,102 @@ function AttachmentTypeIcon({ type }: { type: string }) {
   }
 }
 
-export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({ noteId, sdId, onClose }) => {
+export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({
+  itemType,
+  itemId,
+  sdId,
+  onClose,
+}) => {
   const [attachments, setAttachments] = useState<AttachmentEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const loadRequestIdRef = useRef(0);
 
   const load = useCallback(async () => {
-    if (!noteId || !sdId) {
+    const requestId = ++loadRequestIdRef.current;
+    if (!itemId || !sdId) {
       setAttachments([]);
       setLoading(false);
       return;
     }
     try {
       setLoading(true);
-      const items = await window.electronAPI.attachment.listNoteAttachments('note', noteId, sdId);
+      const items = await window.electronAPI.attachment.listAttachments(itemType, itemId, sdId);
+      if (loadRequestIdRef.current !== requestId) return;
       setAttachments(items);
+      setErrorMessage(null);
     } catch (err) {
+      if (loadRequestIdRef.current !== requestId) return;
       console.error('[AttachmentsPanel] Failed to load attachments:', err);
       setAttachments([]);
+      setErrorMessage("Couldn't load attachments. Please try again.");
     } finally {
-      setLoading(false);
+      if (loadRequestIdRef.current === requestId) {
+        setLoading(false);
+      }
     }
-  }, [noteId, sdId]);
+  }, [itemType, itemId, sdId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  // One switch keyed by attachment.type instead of two, so a new type (or a
+  // change to the pdf/video/default grouping) only needs to be taught here once.
+  const getAttachmentActions = (
+    type: string
+  ): {
+    open: (
+      itemType: 'note' | 'task',
+      itemId: string,
+      sdId: string,
+      attachmentId: string
+    ) => Promise<unknown>;
+    export: (
+      itemType: 'note' | 'task',
+      itemId: string,
+      sdId: string,
+      attachmentId: string
+    ) => Promise<unknown>;
+  } => {
+    switch (type) {
+      case 'pdf':
+        return {
+          open: window.electronAPI.attachment.getPdfPath,
+          export: window.electronAPI.attachment.exportPdf,
+        };
+      case 'video':
+        return {
+          open: window.electronAPI.attachment.getVideoPath,
+          export: window.electronAPI.attachment.exportVideo,
+        };
+      default:
+        return {
+          open: window.electronAPI.attachment.getFilePath,
+          export: window.electronAPI.attachment.exportFile,
+        };
+    }
+  };
+
   const handleOpenFile = async (attachment: AttachmentEntry) => {
-    if (!noteId || !sdId) return;
+    if (!itemId || !sdId) return;
     try {
-      switch (attachment.type) {
-        case 'pdf':
-          await window.electronAPI.attachment.getPdfPath('note', noteId, sdId, attachment.id);
-          break;
-        case 'video':
-          await window.electronAPI.attachment.getVideoPath('note', noteId, sdId, attachment.id);
-          break;
-        default:
-          await window.electronAPI.attachment.getFilePath('note', noteId, sdId, attachment.id);
-      }
+      await getAttachmentActions(attachment.type).open(itemType, itemId, sdId, attachment.id);
+      setErrorMessage(null);
     } catch (err) {
       console.error('[AttachmentsPanel] Failed to open attachment:', err);
+      setErrorMessage(`Couldn't open "${attachment.filename}".`);
     }
   };
 
   const handleExportFile = async (attachment: AttachmentEntry) => {
-    if (!noteId || !sdId) return;
+    if (!itemId || !sdId) return;
     try {
-      switch (attachment.type) {
-        case 'pdf':
-          await window.electronAPI.attachment.exportPdf('note', noteId, sdId, attachment.id);
-          break;
-        case 'video':
-          await window.electronAPI.attachment.exportVideo('note', noteId, sdId, attachment.id);
-          break;
-        default:
-          await window.electronAPI.attachment.exportFile('note', noteId, sdId, attachment.id);
-      }
+      await getAttachmentActions(attachment.type).export(itemType, itemId, sdId, attachment.id);
+      setErrorMessage(null);
     } catch (err) {
       console.error('[AttachmentsPanel] Failed to export attachment:', err);
+      setErrorMessage(`Couldn't export "${attachment.filename}".`);
     }
   };
 
@@ -178,6 +216,18 @@ export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({ noteId, sdId
         </IconButton>
       </Box>
 
+      {errorMessage && (
+        <Alert
+          severity="error"
+          onClose={() => {
+            setErrorMessage(null);
+          }}
+          sx={{ flexShrink: 0, borderRadius: 0 }}
+        >
+          {errorMessage}
+        </Alert>
+      )}
+
       {/* Content */}
       <Box sx={{ flex: 1, overflow: 'auto' }}>
         {loading ? (
@@ -193,7 +243,7 @@ export const AttachmentsPanel: React.FC<AttachmentsPanelProps> = ({ noteId, sdId
                 color: 'text.secondary',
               }}
             >
-              No attachments for this note.
+              No attachments for this {itemType === 'task' ? 'task' : 'note'}.
             </Typography>
           </Box>
         ) : (

@@ -5,6 +5,7 @@ import {
   sanitizeCommentDoc,
   commentContentJsonFromInput,
   commentImageIds,
+  commentHasContent,
 } from '../rich-content.js';
 
 const json = (o: unknown): string => JSON.stringify(o);
@@ -186,5 +187,47 @@ describe('commentImageIds', () => {
     expect(commentImageIds(undefined)).toEqual([]);
     expect(commentImageIds(null)).toEqual([]);
     expect(commentImageIds('{nope')).toEqual([]);
+  });
+});
+
+describe('commentHasContent', () => {
+  it('is true for a comment with plain text', () => {
+    expect(commentHasContent({ content: 'hello' })).toBe(true);
+  });
+
+  it('is false for empty legacy content', () => {
+    expect(commentHasContent({ content: '' })).toBe(false);
+  });
+
+  it('is false for a doc with only an empty paragraph', () => {
+    const contentJson = json({ type: 'doc', content: [{ type: 'paragraph' }] });
+    expect(commentHasContent({ content: '', contentJson })).toBe(false);
+  });
+
+  it('is true for a doc containing only an image (no text) — gh#106', () => {
+    const contentJson = json({
+      type: 'doc',
+      content: [{ type: 'notecoveImage', attrs: { imageId: 'notes_n_1' } }],
+    });
+    expect(commentHasContent({ content: '', contentJson })).toBe(true);
+  });
+
+  it('is true for a doc with text', () => {
+    const contentJson = json({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hi' }] }],
+    });
+    expect(commentHasContent({ content: '', contentJson })).toBe(true);
+  });
+
+  it('is false for an empty doc', () => {
+    expect(
+      commentHasContent({ content: '', contentJson: json({ type: 'doc', content: [] }) })
+    ).toBe(false);
+  });
+
+  it('falls back to legacy content when contentJson is malformed', () => {
+    expect(commentHasContent({ content: 'legacy', contentJson: '{nope' })).toBe(true);
+    expect(commentHasContent({ content: '', contentJson: '{nope' })).toBe(false);
   });
 });

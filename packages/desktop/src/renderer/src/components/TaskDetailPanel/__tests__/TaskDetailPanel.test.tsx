@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailPanel } from '../TaskDetailPanel';
 import type { TaskCache, ProjectCache, StateConfig, TypeConfig } from '../../../types/electron';
@@ -90,6 +90,14 @@ jest.mock('../../BacklinksPanel', () => ({
   BacklinksPanel: ({ onClose }: { onClose: () => void }) => (
     <div data-testid="backlinks-panel">
       <button onClick={onClose}>Close backlinks</button>
+    </div>
+  ),
+}));
+
+jest.mock('../../AttachmentsPanel', () => ({
+  AttachmentsPanel: ({ itemType, onClose }: { itemType: 'note' | 'task'; onClose: () => void }) => (
+    <div data-testid="attachments-panel" data-item-type={itemType}>
+      <button onClick={onClose}>Close attachments</button>
     </div>
   ),
 }));
@@ -418,6 +426,90 @@ describe('TaskDetailPanel', () => {
       const closeBtn = screen.getByText('Close backlinks');
       closeBtn.click();
       expect(onBacklinksPanelClose).toHaveBeenCalled();
+    });
+  });
+
+  describe('attachments panel (gh#106, Phase 5)', () => {
+    const clickAttachmentsToggle = () => {
+      act(() => {
+        (lastTipTapEditorProps['onAttachmentsPanelClick'] as () => void)();
+      });
+    };
+
+    it('does not render the attachments panel initially', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+    });
+
+    it('passes an onAttachmentsPanelClick handler to TipTapEditor that opens the attachments panel for the task', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      expect(lastTipTapEditorProps['onAttachmentsPanelClick']).toBeInstanceOf(Function);
+      clickAttachmentsToggle();
+
+      const panel = screen.getByTestId('attachments-panel');
+      expect(panel).toBeInTheDocument();
+      expect(panel).toHaveAttribute('data-item-type', 'task');
+    });
+
+    it('closes the attachments panel when its close button is clicked', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      clickAttachmentsToggle();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Close attachments'));
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+    });
+
+    it('toggles the attachments panel closed on a second click', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      clickAttachmentsToggle();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
+
+      clickAttachmentsToggle();
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('backlinks/attachments mutual exclusivity (gh#9c)', () => {
+    const clickAttachmentsToggle = () => {
+      act(() => {
+        (lastTipTapEditorProps['onAttachmentsPanelClick'] as () => void)();
+      });
+    };
+
+    it('closes the attachments panel once the backlinks panel opens', () => {
+      const { rerender } = render(
+        <TaskDetailPanel taskId={MOCK_TASK_ID} showBacklinksPanel={false} />
+      );
+
+      clickAttachmentsToggle();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
+
+      rerender(<TaskDetailPanel taskId={MOCK_TASK_ID} showBacklinksPanel={true} />);
+
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('backlinks-panel')).toBeInTheDocument();
+    });
+
+    it('asks the backlinks panel to close when attachments is opened while backlinks is showing', () => {
+      const onBacklinksPanelClose = jest.fn();
+      render(
+        <TaskDetailPanel
+          taskId={MOCK_TASK_ID}
+          showBacklinksPanel={true}
+          onBacklinksPanelClose={onBacklinksPanelClose}
+        />
+      );
+
+      expect(screen.getByTestId('backlinks-panel')).toBeInTheDocument();
+
+      clickAttachmentsToggle();
+
+      expect(onBacklinksPanelClose).toHaveBeenCalled();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
     });
   });
 

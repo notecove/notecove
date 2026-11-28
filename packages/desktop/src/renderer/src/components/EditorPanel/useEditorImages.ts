@@ -47,6 +47,33 @@ export function getImageMimeType(file: File): string | null {
 }
 
 /**
+ * Save media to the note's or task's own ordinal-based attachment storage,
+ * routing to whichever IPC method matches itemType.
+ */
+export function saveMediaForItem(
+  sdId: string,
+  itemId: string,
+  itemType: 'note' | 'task',
+  data: Uint8Array,
+  mimeType: string,
+  originalFilename: string
+) {
+  return itemType === 'task'
+    ? window.electronAPI.media.saveForTask(sdId, itemId, data, mimeType, originalFilename)
+    : window.electronAPI.media.saveForNote(sdId, itemId, data, mimeType, originalFilename);
+}
+
+/**
+ * Open the file picker and save selected images to the note's or task's own
+ * ordinal-based attachment storage, routing to whichever IPC method matches itemType.
+ */
+export function pickAndSaveMediaForItem(sdId: string, itemId: string, itemType: 'note' | 'task') {
+  return itemType === 'task'
+    ? window.electronAPI.media.pickAndSaveForTask(sdId, itemId)
+    : window.electronAPI.media.pickAndSaveForNote(sdId, itemId);
+}
+
+/**
  * Hook to handle image insertion via drag-and-drop and keyboard shortcuts.
  *
  * Features:
@@ -54,16 +81,20 @@ export function getImageMimeType(file: File): string | null {
  * - Keyboard shortcut Cmd+Shift+M / Ctrl+Shift+M for file picker
  * - Supports multiple image formats including HEIC
  * - Automatically saves images to active SD and inserts nodes
- * - Uses ordinal-based media storage when noteId is available (Phase 12)
+ * - Uses ordinal-based media storage when itemId is available (Phase 12)
  *
  * @param editor - TipTap editor instance
  * @param editorContainerRef - Ref to the scrollable editor container (drop zone)
- * @param noteId - Note ID for ordinal-based media storage (optional, falls back to legacy)
+ * @param itemId - Note or task ID for ordinal-based media storage (optional, falls back to legacy)
+ * @param itemType - Whether itemId refers to a note or a task (default: 'note')
+ * @param onError - Called with a user-facing message when a drop/paste/picker action fails
  */
 export function useEditorImages(
   editor: Editor | null,
   editorContainerRef: RefObject<HTMLDivElement | null>,
-  noteId?: string | null
+  itemId?: string | null,
+  itemType: 'note' | 'task' = 'note',
+  onError?: (message: string) => void
 ): void {
   // DOM-level drop handler for image files
   // We handle drops at the document level because:
@@ -188,6 +219,7 @@ export function useEditorImages(
           const sdId = await window.electronAPI.sd.getActive();
           if (!sdId) {
             console.error('[useEditorImages] No active SD, cannot save dropped image');
+            onError?.('No active storage directory selected. Could not save the image.');
             return;
           }
 
@@ -201,18 +233,20 @@ export function useEditorImages(
           );
 
           // Save the image via IPC
-          // Use ordinal-based media API if noteId is available (Phase 12), otherwise legacy
+          // Use ordinal-based media API if itemId is available (Phase 12), otherwise legacy
           let imageId: string;
-          if (noteId) {
-            // New ordinal-based media storage
-            const result = await window.electronAPI.media.saveForNote(
+          if (itemId) {
+            // New ordinal-based media storage, routed to note or task storage
+            // to match where the editor's content actually lives.
+            const result = await saveMediaForItem(
               sdId,
-              noteId,
+              itemId,
+              itemType,
               data,
               mimeType,
               file.name
             );
-            imageId = result.mediaRef; // e.g., "notes_abc123_0"
+            imageId = result.mediaRef; // e.g., "notes_abc123_0" or "tasks_abc123_0"
             console.log('[useEditorImages] Dropped image saved with mediaRef:', imageId);
           } else {
             // Legacy hash-based storage
@@ -221,6 +255,9 @@ export function useEditorImages(
             console.log('[useEditorImages] Dropped image saved with legacy ID:', imageId);
           }
 
+          // The editor may have unmounted while this save was in flight.
+          if (editor.isDestroyed) return;
+
           // Insert the image node
           // TipTap 3: editor.view throws if not mounted yet (shouldn't happen in drop handler)
           let state, dispatch;
@@ -228,6 +265,7 @@ export function useEditorImages(
             ({ state, dispatch } = editor.view);
           } catch {
             console.error('[useEditorImages] Editor view not available');
+            onError?.("Couldn't insert the image: the editor is not ready.");
             return;
           }
           const imageNode = state.schema.nodes['notecoveImage'];
@@ -253,6 +291,7 @@ export function useEditorImages(
           }
         } catch (err) {
           console.error('[useEditorImages] Failed to save dropped image:', err);
+          onError?.(`Couldn't save the dropped image "${file.name}".`);
         }
       }
 
@@ -270,17 +309,19 @@ export function useEditorImages(
           const sdId = await window.electronAPI.sd.getActive();
           if (!sdId) {
             console.error('[useEditorImages] No active SD, cannot save dropped file');
+            onError?.('No active storage directory selected. Could not save the file.');
             return;
           }
 
-          if (!noteId) {
-            console.error('[useEditorImages] No noteId, cannot save dropped file');
+          if (!itemId) {
+            console.error('[useEditorImages] No itemId, cannot save dropped file');
+            onError?.(`Couldn't save "${file.name}": this note or task has not been saved yet.`);
             return;
           }
 
           const fileData = await window.electronAPI.attachment.addFile(
-            'note',
-            noteId,
+            itemType,
+            itemId,
             sdId,
             filePath,
             file.type // may be empty string; IPC handler derives from extension if so
@@ -292,6 +333,7 @@ export function useEditorImages(
             ({ state, dispatch } = editor.view);
           } catch {
             console.error('[useEditorImages] Editor view not available');
+            onError?.("Couldn't insert the file: the editor is not ready.");
             return;
           }
           const fileNode = state.schema.nodes['notecoveFile'];
@@ -316,6 +358,7 @@ export function useEditorImages(
           }
         } catch (err) {
           console.error('[useEditorImages] Failed to save dropped file:', err);
+          onError?.(`Couldn't save the dropped file "${file.name}".`);
         }
       }
     };
@@ -353,7 +396,7 @@ export function useEditorImages(
       document.removeEventListener('drop', wrappedDropHandler);
       document.removeEventListener('dragover', handleDragOver);
     };
-  }, [editor, editorContainerRef, noteId]);
+  }, [editor, editorContainerRef, itemId, itemType, onError]);
 
   // Keyboard shortcut for inserting images via file picker (Cmd+Shift+M / Ctrl+Shift+M)
   // Note: "M" for Media - avoids conflict with Cmd+Shift+I which is Note Info
@@ -375,15 +418,17 @@ export function useEditorImages(
           const sdId = await window.electronAPI.sd.getActive();
           if (!sdId) {
             console.error('[useEditorImages] No active SD, cannot pick images');
+            onError?.('No active storage directory selected. Could not pick images.');
             return;
           }
 
           // Open file picker and save selected images
-          // Use ordinal-based media API if noteId is available (Phase 12), otherwise legacy
+          // Use ordinal-based media API if itemId is available (Phase 12), otherwise legacy
           let imageIds: string[];
-          if (noteId) {
-            // New ordinal-based media storage
-            imageIds = await window.electronAPI.media.pickAndSaveForNote(sdId, noteId);
+          if (itemId) {
+            // New ordinal-based media storage, routed to note or task storage
+            // to match where the editor's content actually lives.
+            imageIds = await pickAndSaveMediaForItem(sdId, itemId, itemType);
             console.log('[useEditorImages] Picked images with mediaRefs:', imageIds);
           } else {
             // Legacy hash-based storage
@@ -403,6 +448,7 @@ export function useEditorImages(
             ({ state, dispatch } = editor.view);
           } catch {
             console.error('[useEditorImages] Editor view not available');
+            onError?.("Couldn't insert the picked images: the editor is not ready.");
             return;
           }
           const imageNode = state.schema.nodes['notecoveImage'];
@@ -418,6 +464,7 @@ export function useEditorImages(
           console.log('[useEditorImages] Inserted', imageIds.length, 'images from file picker');
         } catch (err) {
           console.error('[useEditorImages] Failed to pick and insert images:', err);
+          onError?.("Couldn't pick and insert images. Please try again.");
         }
       }
     };
@@ -438,5 +485,5 @@ export function useEditorImages(
     return () => {
       editorDom.removeEventListener('keydown', wrappedHandler);
     };
-  }, [editor, noteId]);
+  }, [editor, itemId, itemType, onError]);
 }

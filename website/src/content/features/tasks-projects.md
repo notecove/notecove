@@ -327,6 +327,14 @@ See which notes reference each task — and which tasks reference each note.
 
 ![Backlinks for tasks](/images/screenshots/backlinks-for-tasks.png)
 
+### Attachments for Tasks
+
+Drag a file from Finder onto a task's description to attach it — images, PDFs, videos, and other files are all supported, the same as in a note.
+
+- Click the attachments icon in the task detail header to open the **Attachments** side panel, listing every file attached to the task
+- Open or export any attachment directly from the panel
+- The Attachments and Backlinks panels share the same slot in the task detail pane — opening one closes the other
+
 ## Task Slugs
 
 Each task gets a unique slug in the format `{PROJECT_PREFIX}-{NUMBER}`:

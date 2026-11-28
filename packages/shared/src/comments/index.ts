@@ -26,6 +26,7 @@ export {
   sanitizeCommentDoc,
   commentContentJsonFromInput,
   commentImageIds,
+  commentHasContent,
   type CommentContentFields,
   type CommentInputFormat,
 } from './rich-content.js';

@@ -263,6 +263,23 @@ describe('extractAttachmentsFromProsemirror', () => {
     ]);
   });
 
+  it('extracts notecoveImage attachment with a tasks_ prefixed imageId (gh#106)', () => {
+    const doc: JSONContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'notecoveImage',
+          attrs: {
+            imageId: 'tasks_taskid123_att456',
+            sdId: 'sd1',
+          },
+        },
+      ],
+    };
+    const result = extractAttachmentsFromProsemirror(doc);
+    expect(result).toEqual<ProsemirrorAttachment[]>([{ type: 'image', attachmentId: 'att456' }]);
+  });
+
   it('extracts notecovePdf attachment', () => {
     const doc: JSONContent = {
       type: 'doc',

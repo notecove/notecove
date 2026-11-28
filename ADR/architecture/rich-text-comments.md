@@ -30,6 +30,11 @@ Comment images are ordinary attachments of the parent note or task, referenced b
 - Desktop `ImageCleanupManager` is a mark-and-sweep GC and must count references in comment `contentJson` (threads and replies, notes and tasks) as well as note bodies, or comment-only images are deleted after the grace period.
 - Deleting a comment does not delete its image immediately; GC reclaims it later.
 - iOS has no equivalent image GC.
+- Desktop's `CommentEditor` falls back to the legacy global image store (`window.electronAPI.image.save`, no `itemId`) when the parent note/task hasn't been saved yet (`itemId` is null). Those images are outside `ImageCleanupManager`'s note/task scan and are not GC'd by it; they're only reachable this way for a brief unsaved-draft window, since every other comment-image path requires a saved `itemId`.
+
+## Files
+
+A comment can also carry a non-image file (gh#106), referenced by a `notecoveFile` node inside `contentJson` (sibling to `notecoveImage`), with `attachmentId`/`sdId`/`filename`/`mimeType`/`size` attrs. Like images, it's an ordinary attachment of the parent note or task (saved via `window.electronAPI.attachment.addFile`) with no separate comment attachment store — but unlike images, there is no legacy-store fallback: the parent `itemId` must already exist, since the generic attachment store has no global/itemId-less mode.
 
 ## CLI
 

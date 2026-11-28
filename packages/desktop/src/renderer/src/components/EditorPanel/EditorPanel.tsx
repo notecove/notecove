@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Alert, Box, Button, useTheme } from '@mui/material';
 import { invalidateCitekeyCache } from './extensions/CitekeyDecoration';
-import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
+import { Panel, Group, Separator } from 'react-resizable-panels';
 import { TipTapEditor, type TipTapEditorHandle } from './TipTapEditor';
 import { OutlineTocPanel } from './OutlineTocPanel';
 import { HistoryView } from '../HistoryView';
@@ -17,6 +17,7 @@ import { BacklinksPanel } from '../BacklinksPanel';
 import { AttachmentsPanel } from '../AttachmentsPanel';
 import { NoteBreadcrumb } from './NoteBreadcrumb';
 import { useOutlineTocSettings } from '../../contexts/OutlineTocSettingsContext';
+import { useCollapsibleSidePanel } from '../../hooks/useCollapsibleSidePanel';
 import type { TocHeading } from './extensions/headingUtils';
 
 /** Minimum total container width (px) before the TOC panel is shown */
@@ -25,9 +26,6 @@ const TOC_VISIBILITY_THRESHOLD = 800;
 const TOC_PANEL_WIDTH = 180;
 /** Below this container width the outline stacks above the editor instead of beside it (WCAG 1.4.10) */
 const TOC_STACK_THRESHOLD = 480;
-
-const SIDE_PANEL_STORAGE_KEY = 'notecove-comment-panel-size';
-const DEFAULT_SIDE_PANEL_SIZE = 40; // 40% of editor width
 
 interface EditorPanelProps {
   selectedNoteId: string | null;
@@ -118,8 +116,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   // Selected comment thread ID (for highlighting in editor and panel)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
-  // Side panel ref for programmatic expand/collapse (shared by comments and backlinks)
-  const sidePanelRef = usePanelRef();
   // TipTapEditor imperative handle for scrolling to headings
   const tiptapEditorRef = useRef<TipTapEditorHandle>(null);
   // Headings extracted from the editor content (drives the TOC panel)
@@ -130,13 +126,10 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   // TOC is visible when the user has toggled it on and there are headings to show
   const showToc = outlineTocVisible && tocHeadings.length > 0;
   const stackToc = containerWidth > 0 && containerWidth < TOC_STACK_THRESHOLD;
-  // Track saved panel size
-  const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
-    const saved = localStorage.getItem(SIDE_PANEL_STORAGE_KEY);
-    return saved ? parseFloat(saved) : DEFAULT_SIDE_PANEL_SIZE;
-  });
   // Which panel is currently active in the side panel slot
   const sidePanelOpen = showCommentPanel || showBacklinksPanel || showAttachmentsPanel;
+  const { panelRef: sidePanelRef, handleLayoutChanged: handlePanelResize } =
+    useCollapsibleSidePanel(sidePanelOpen, 'side-panel');
 
   // Clear search term, selected thread, TOC headings, DOI queue and duplicate state when note changes
   useEffect(() => {
@@ -263,19 +256,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     wasAboveThreshold.current = isAbove;
   }, [containerWidth, outlineTocVisible, setOutlineTocVisible]);
 
-  // Expand/collapse side panel based on showCommentPanel or showBacklinksPanel
-  useEffect(() => {
-    const panel = sidePanelRef.current;
-    if (!panel) return;
-
-    if (sidePanelOpen) {
-      panel.expand();
-      panel.resize(`${savedPanelSize}%`);
-    } else {
-      panel.collapse();
-    }
-  }, [sidePanelOpen, savedPanelSize, sidePanelRef]);
-
   // Check if the selected note is deleted
   useEffect(() => {
     if (!selectedNoteId) {
@@ -316,15 +296,6 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     },
     [handleTitleChange]
   );
-
-  // Save side panel size when layout changes. Side panel id is "side-panel".
-  const handlePanelResize = (layout: Layout) => {
-    const sideSize = layout['side-panel'];
-    if (sideSize && sideSize > 0) {
-      setSavedPanelSize(sideSize);
-      localStorage.setItem(SIDE_PANEL_STORAGE_KEY, sideSize.toString());
-    }
-  };
 
   const handleHeadingClick = useCallback((headingId: string) => {
     tiptapEditorRef.current?.scrollToAndExpandHeading(headingId);
@@ -614,7 +585,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               )}
               {showAttachmentsPanel && (
                 <AttachmentsPanel
-                  noteId={selectedNoteId}
+                  itemType="note"
+                  itemId={selectedNoteId}
                   sdId={noteSdId ?? null}
                   onClose={() => {
                     onAttachmentsPanelClose?.();

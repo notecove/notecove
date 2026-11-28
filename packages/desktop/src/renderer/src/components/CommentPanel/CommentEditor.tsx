@@ -36,6 +36,7 @@ import {
   TextField,
   Button,
   Divider,
+  Snackbar,
 } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -52,6 +53,7 @@ import {
   FormatQuote,
   DataObject,
   Image as ImageIcon,
+  AttachFile as AttachFileIcon,
 } from '@mui/icons-material';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { Extension, type JSONContent } from '@tiptap/core';
@@ -66,7 +68,12 @@ import {
   type EmojiItem,
 } from '../EditorPanel/extensions/EmojiAutocomplete';
 import { NotecoveImage } from '../EditorPanel/extensions/Image';
-import { getImageMimeType } from '../EditorPanel/useEditorImages';
+import { NotecoveFile } from '../EditorPanel/extensions/NotecoveFile';
+import {
+  getImageMimeType,
+  saveMediaForItem,
+  pickAndSaveMediaForItem,
+} from '../EditorPanel/useEditorImages';
 import { MentionAutocomplete, type MentionUser } from './MentionAutocomplete';
 import {
   CommentLinkAutocomplete,
@@ -127,6 +134,8 @@ interface CommentEditorProps {
   onEscape?: () => void;
   /** Parent note/task id; comment images live in its attachment store */
   itemId?: string | null | undefined;
+  /** Whether itemId refers to a note or a task (default: 'note') */
+  itemType?: 'note' | 'task';
   placeholder?: string;
   /** Accessible name; a placeholder is not a name (WCAG 4.1.2). Defaults to "Comment". */
   ariaLabel?: string;
@@ -200,24 +209,130 @@ function insertImageNodes(view: EditorView, imageIds: string[], sdId: string): v
   view.dispatch(tr);
 }
 
-/** Save image files to the media store (same path as the note editor) and insert them. */
-async function saveImageFiles(view: EditorView, files: File[]): Promise<void> {
-  try {
-    const sdId = await window.electronAPI.sd.getActive();
-    if (!sdId) return;
-    const imageIds: string[] = [];
-    for (const file of files) {
-      const data = new Uint8Array(await file.arrayBuffer());
-      // file.type is often empty for files dropped from Finder on macOS; getImageMimeType
-      // falls back to the filename extension in that case.
-      const mimeType = getImageMimeType(file) ?? file.type;
-      const result = await window.electronAPI.image.save(sdId, data, mimeType);
-      imageIds.push(result.imageId);
-    }
-    insertImageNodes(view, imageIds, sdId);
-  } catch (err) {
-    console.error('[CommentEditor] Failed to save image:', err);
+/** Insert a saved generic file attachment as a notecoveFile node at the current selection. */
+function insertFileNode(
+  view: EditorView,
+  file: { attachmentId: string; filename: string; mimeType: string; size: number },
+  sdId: string
+): void {
+  const fileNode = view.state.schema.nodes['notecoveFile'];
+  if (!fileNode) return;
+  const node = fileNode.create({
+    attachmentId: file.attachmentId,
+    sdId,
+    filename: file.filename,
+    mimeType: file.mimeType,
+    size: file.size,
+  });
+  view.dispatch(view.state.tr.replaceSelectionWith(node));
+}
+
+/**
+ * Save non-image files dropped onto the composer as ordinary attachments of
+ * the parent note/task -- the same storage path the main editor's generic-file
+ * drop handling uses (window.electronAPI.attachment.addFile), rather than
+ * silently discarding them.
+ */
+async function saveDroppedFiles(
+  view: EditorView,
+  files: File[],
+  itemId: string | null,
+  itemType: 'note' | 'task',
+  onError?: (message: string) => void
+): Promise<void> {
+  if (!itemId) {
+    console.error('[CommentEditor] No itemId, cannot save dropped file');
+    onError?.("Couldn't attach the file: this note or task has not been saved yet.");
+    return;
   }
+  let sdId: string | null;
+  try {
+    sdId = await window.electronAPI.sd.getActive();
+  } catch (err) {
+    console.error('[CommentEditor] Failed to get active SD:', err);
+    onError?.("Couldn't attach the dropped file.");
+    return;
+  }
+  if (!sdId) return;
+  // Saved in parallel; each file is still inserted as soon as its own save
+  // completes, so one file failing doesn't discard files that already saved.
+  await Promise.all(
+    files.map(async (file) => {
+      // In Electron 32+, file.path is not available; use webUtils.getPathForFile instead
+      const filePath = window.electronAPI.getPathForFile(file);
+      if (!filePath) {
+        console.warn('[CommentEditor] No file path available for dropped file:', file.name);
+        return;
+      }
+      try {
+        const fileData = await window.electronAPI.attachment.addFile(
+          itemType,
+          itemId,
+          sdId,
+          filePath,
+          file.type
+        );
+        // The editor may have unmounted while this save was in flight.
+        if (view.isDestroyed) return;
+        insertFileNode(view, fileData, sdId);
+      } catch (err) {
+        console.error('[CommentEditor] Failed to save dropped file:', err);
+        onError?.("Couldn't attach the dropped file.");
+      }
+    })
+  );
+}
+
+/**
+ * Save image files to the media store and insert them. Routed to the parent
+ * note's or task's own attachment storage (same path as the main editor) when
+ * itemId is known, falling back to the legacy global image store otherwise.
+ *
+ * Each image is inserted as soon as its own save succeeds, rather than batched
+ * at the end, so one file failing doesn't discard images that already saved.
+ */
+async function saveImageFiles(
+  view: EditorView,
+  files: File[],
+  itemId: string | null,
+  itemType: 'note' | 'task',
+  onError?: (message: string) => void
+): Promise<void> {
+  let sdId: string | null;
+  try {
+    sdId = await window.electronAPI.sd.getActive();
+  } catch (err) {
+    console.error('[CommentEditor] Failed to get active SD:', err);
+    onError?.('Could not reach the active storage directory. The image was not saved.');
+    return;
+  }
+  if (!sdId) return;
+  // Saved in parallel; each image is still inserted as soon as its own save
+  // completes, so one file failing doesn't discard images that already saved.
+  await Promise.all(
+    files.map(async (file) => {
+      try {
+        const data = new Uint8Array(await file.arrayBuffer());
+        // file.type is often empty for files dropped from Finder on macOS; getImageMimeType
+        // falls back to the filename extension in that case.
+        const mimeType = getImageMimeType(file) ?? file.type;
+        let imageId: string;
+        if (itemId) {
+          const result = await saveMediaForItem(sdId, itemId, itemType, data, mimeType, file.name);
+          imageId = result.mediaRef;
+        } else {
+          const result = await window.electronAPI.image.save(sdId, data, mimeType);
+          imageId = result.imageId;
+        }
+        // The editor may have unmounted while this save was in flight.
+        if (view.isDestroyed) return;
+        insertImageNodes(view, [imageId], sdId);
+      } catch (err) {
+        console.error('[CommentEditor] Failed to save image:', err);
+        onError?.(`Couldn't save the image "${file.name}".`);
+      }
+    })
+  );
 }
 
 const SAFE_LINK_PROTOCOLS = ['http', 'https', 'mailto'];
@@ -232,6 +347,7 @@ export function CommentEditor({
   onSubmit,
   onEscape,
   itemId,
+  itemType = 'note',
   placeholder,
   ariaLabel = 'Comment',
   autoFocus = false,
@@ -243,6 +359,8 @@ export function CommentEditor({
   const theme = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const [isFocused, setIsFocused] = useState(false);
+  // Surfaces drop/paste/picker failures that previously only logged to the console.
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeTrigger, setActiveTrigger] = useState<ActiveTrigger>(null);
   const triggerRangeRef = useRef<TriggerRange | null>(null);
   const [emojiItems, setEmojiItems] = useState<EmojiItem[]>([]);
@@ -258,6 +376,8 @@ export function CommentEditor({
   const activeTriggerRef = useRef<ActiveTrigger>(null);
   const itemIdRef = useRef(itemId);
   itemIdRef.current = itemId;
+  const itemTypeRef = useRef(itemType);
+  itemTypeRef.current = itemType;
   onChangeRef.current = onChange;
   onSubmitRef.current = onSubmit;
   onEscapeRef.current = onEscape;
@@ -287,6 +407,10 @@ export function CommentEditor({
       TableHeader,
       TableCell,
       NotecoveImage.configure({ getNoteId: () => itemIdRef.current ?? null }),
+      NotecoveFile.configure({
+        getItemType: () => itemTypeRef.current,
+        getItemId: () => itemIdRef.current ?? null,
+      }),
       // Same strikethrough shortcut as the note editor
       Extension.create({
         name: 'commentStrikethroughShortcut',
@@ -399,7 +523,13 @@ export function CommentEditor({
             .map((item) => item.getAsFile())
             .filter((f): f is File => f !== null);
           if (files.length === 0) return false;
-          void saveImageFiles(view, files);
+          void saveImageFiles(
+            view,
+            files,
+            itemIdRef.current ?? null,
+            itemTypeRef.current,
+            setErrorMessage
+          );
           return true;
         },
         handleKeyDown: (_view, event) => {
@@ -477,12 +607,31 @@ export function CommentEditor({
       if (!dataTransfer?.types.includes('Files')) return;
       if (!dropZone.contains(event.target as Node)) return;
 
-      const files = Array.from(dataTransfer.files).filter((f) => getImageMimeType(f) !== null);
-      if (files.length === 0) return;
+      const allFiles = Array.from(dataTransfer.files);
+      const imageFiles = allFiles.filter((f) => getImageMimeType(f) !== null);
+      const otherFiles = allFiles.filter((f) => getImageMimeType(f) === null);
+      if (imageFiles.length === 0 && otherFiles.length === 0) return;
 
       event.preventDefault();
       event.stopPropagation();
-      void saveImageFiles(editor.view, files);
+      if (imageFiles.length > 0) {
+        void saveImageFiles(
+          editor.view,
+          imageFiles,
+          itemIdRef.current ?? null,
+          itemTypeRef.current,
+          setErrorMessage
+        );
+      }
+      if (otherFiles.length > 0) {
+        void saveDroppedFiles(
+          editor.view,
+          otherFiles,
+          itemIdRef.current ?? null,
+          itemTypeRef.current,
+          setErrorMessage
+        );
+      }
     };
 
     document.addEventListener('dragover', handleDragOver);
@@ -579,10 +728,37 @@ export function CommentEditor({
     try {
       const sdId = await window.electronAPI.sd.getActive();
       if (!sdId) return;
-      const imageIds = await window.electronAPI.image.pickAndSave(sdId);
+      const itemId = itemIdRef.current;
+      const imageIds = itemId
+        ? await pickAndSaveMediaForItem(sdId, itemId, itemTypeRef.current)
+        : await window.electronAPI.image.pickAndSave(sdId);
       if (imageIds.length > 0) insertImageNodes(editor.view, imageIds, sdId);
     } catch (err) {
       console.error('[CommentEditor] Failed to pick images:', err);
+      setErrorMessage("Couldn't pick images. Please try again.");
+    }
+  };
+
+  const pickAttachment = async (): Promise<void> => {
+    try {
+      const itemId = itemIdRef.current;
+      if (!itemId) {
+        console.error('[CommentEditor] No itemId, cannot attach file');
+        setErrorMessage("Couldn't attach a file: this note or task has not been saved yet.");
+        return;
+      }
+      const sdId = await window.electronAPI.sd.getActive();
+      if (!sdId) return;
+      const fileData = await window.electronAPI.attachment.pickAndAddFile(
+        itemTypeRef.current,
+        itemId,
+        sdId
+      );
+      if (!fileData) return; // User canceled
+      insertFileNode(editor.view, fileData, sdId);
+    } catch (err) {
+      console.error('[CommentEditor] Failed to pick and attach file:', err);
+      setErrorMessage("Couldn't attach the file. Please try again.");
     }
   };
 
@@ -751,6 +927,12 @@ export function CommentEditor({
       active: false,
       run: () => void pickImages(),
     },
+    {
+      label: 'Attach file',
+      icon: <AttachFileIcon fontSize="small" />,
+      active: false,
+      run: () => void pickAttachment(),
+    },
   ];
 
   return (
@@ -853,6 +1035,16 @@ export function CommentEditor({
           anchorEl={containerRef.current}
         />
       )}
+
+      <Snackbar
+        open={errorMessage !== null}
+        autoHideDuration={4000}
+        onClose={() => {
+          setErrorMessage(null);
+        }}
+        message={errorMessage}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      />
     </Box>
   );
 }

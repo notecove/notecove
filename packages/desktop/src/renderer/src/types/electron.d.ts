@@ -1400,7 +1400,7 @@ declare global {
         onOcrDoisDetected: (
           callback: (data: { noteId: string; attachmentId: string; dois: string[] }) => void
         ) => () => void;
-        listNoteAttachments: (
+        listAttachments: (
           itemType: 'note' | 'task',
           itemId: string,
           sdId: string

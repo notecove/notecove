@@ -1524,6 +1524,42 @@ describe('generatePrintHtml', () => {
         expect(html).toContain('John Doe');
       });
 
+      it('should show a placeholder for an image-only comment instead of an empty endnote (gh#106)', () => {
+        const content: JSONContent = {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                {
+                  type: 'text',
+                  text: 'commented text',
+                  marks: [{ type: 'commentMark', attrs: { threadId: 'thread-1' } }],
+                },
+              ],
+            },
+          ],
+        };
+
+        const comments = [
+          {
+            id: 'thread-1',
+            content: '',
+            hasContent: true,
+            originalText: 'commented text',
+            authorName: 'John Doe',
+            authorHandle: 'johndoe',
+            created: 1704067200000,
+          },
+        ];
+
+        const html = generatePrintHtml(content, comments, defaultOptions);
+
+        expect(html).toContain('comment-endnotes');
+        expect(html).not.toMatch(/<div class="endnote-text"><\/div>/);
+        expect(html).toMatch(/endnote-text">.*?attachment/i);
+      });
+
       it('should show original quoted text in endnotes', () => {
         const content: JSONContent = {
           type: 'doc',

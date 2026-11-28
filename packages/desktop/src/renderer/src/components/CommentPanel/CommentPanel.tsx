@@ -41,7 +41,8 @@ import { ReactionPicker } from './ReactionPicker';
 import { ReactionDisplay } from './ReactionDisplay';
 import { commentPlainText } from '@notecove/shared/comments';
 import { RichCommentContent } from './RichCommentContent';
-import { CommentEditor, type CommentDraft } from './CommentEditor';
+import type { CommentDraft } from './CommentEditor';
+import { ThreadContentView, ThreadEditForm, ThreadReplyForm } from './CommentThreadParts';
 import { useAutoExpandedThreads } from './useAutoExpandedThreads';
 import { useNow } from '../../hooks/useNow';
 
@@ -741,56 +742,25 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                 {/* Comment content */}
                 <Box sx={{ px: 1.5, py: 1 }}>
                   {editingThreadId === thread.id ? (
-                    <Box>
-                      <CommentEditor
-                        initialContentJson={thread.contentJson}
-                        initialText={thread.content}
-                        onChange={setEditDraft}
-                        onSubmit={() => {
-                          void handleSaveEdit(thread.id);
-                        }}
-                        onEscape={handleCancelEdit}
-                        itemId={noteId}
-                        placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
-                        ariaLabel="Edit comment"
-                        minRows={2}
-                        maxRows={6}
-                        // Opened by a user action; moving focus to the field is the expected behavior
-                        // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this dialog/panel opens (WCAG 2.4.3)
-                        autoFocus
-                        sx={{ mb: 1 }}
-                      />
-                      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-                        <Button size="small" onClick={handleCancelEdit}>
-                          Cancel
-                        </Button>
-                        <Button
-                          size="small"
-                          variant="contained"
-                          onClick={() => {
-                            void handleSaveEdit(thread.id);
-                          }}
-                          disabled={!editHasContent}
-                        >
-                          Save
-                        </Button>
-                      </Box>
-                    </Box>
+                    <ThreadEditForm
+                      thread={thread}
+                      itemId={noteId}
+                      itemType="note"
+                      onChange={setEditDraft}
+                      onSave={() => {
+                        void handleSaveEdit(thread.id);
+                      }}
+                      onCancel={handleCancelEdit}
+                      hasContent={editHasContent}
+                    />
                   ) : (
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        {commentPlainText(thread) ? (
-                          <RichCommentContent
-                            content={thread.content}
-                            contentJson={thread.contentJson}
-                            {...(onOpenNote && { onOpenNote })}
-                            {...(onOpenTask && { onOpenTask })}
-                          />
-                        ) : (
-                          <Typography variant="body2">
-                            <em style={{ opacity: 0.6 }}>No comment text</em>
-                          </Typography>
-                        )}
+                        <ThreadContentView
+                          thread={thread}
+                          {...(onOpenNote && { onOpenNote })}
+                          {...(onOpenTask && { onOpenTask })}
+                        />
                       </Box>
                       {userProfile && thread.authorId === userProfile.profileId && (
                         <IconButton
@@ -906,44 +876,17 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                   }}
                 >
                   {replyingTo === thread.id ? (
-                    <Box sx={{ mt: 1 }}>
-                      <CommentEditor
-                        onChange={setReplyDraft}
-                        onSubmit={() => void handleReply(thread.id)}
-                        onEscape={() => {
-                          setReplyingTo(null);
-                          setReplyDraft(null);
-                        }}
-                        itemId={noteId}
-                        placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
-                        ariaLabel="Reply"
-                        minRows={2}
-                        maxRows={6}
-                        // Opened by a user action; moving focus to the field is the expected behavior
-                        // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this dialog/panel opens (WCAG 2.4.3)
-                        autoFocus
-                        sx={{ mb: 1 }}
-                      />
-                      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            setReplyingTo(null);
-                            setReplyDraft(null);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          size="small"
-                          variant="contained"
-                          onClick={() => void handleReply(thread.id)}
-                          disabled={!replyHasContent}
-                        >
-                          Reply
-                        </Button>
-                      </Box>
-                    </Box>
+                    <ThreadReplyForm
+                      itemId={noteId}
+                      itemType="note"
+                      onChange={setReplyDraft}
+                      onSubmit={() => void handleReply(thread.id)}
+                      onCancel={() => {
+                        setReplyingTo(null);
+                        setReplyDraft(null);
+                      }}
+                      hasContent={replyHasContent}
+                    />
                   ) : (
                     <Button
                       size="small"

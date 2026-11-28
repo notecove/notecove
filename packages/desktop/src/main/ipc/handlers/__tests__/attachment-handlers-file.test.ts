@@ -113,14 +113,14 @@ describe('File Attachment IPC Handlers', () => {
     it('should register all handlers (legacy + PDF + video + file)', () => {
       registerAttachmentHandlers(mockContext, getActivityLogger);
 
-      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForNote = 30 total
+      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForItem = 30 total
       expect(mockIpcMain.handle).toHaveBeenCalledTimes(30);
     });
 
     it('should unregister all handlers (legacy + PDF + video + file)', () => {
       unregisterAttachmentHandlers();
 
-      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForNote = 30 total
+      // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForItem = 30 total
       expect(mockIpcMain.removeHandler).toHaveBeenCalledTimes(30);
     });
   });

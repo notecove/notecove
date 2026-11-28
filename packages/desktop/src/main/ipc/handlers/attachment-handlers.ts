@@ -87,7 +87,7 @@ export function registerAttachmentHandlers(
   ipcMain.handle('attachment:forceReOcr', handleForceReOcr(ctx));
 
   // List all attachments for a note or task
-  ipcMain.handle('attachment:listForNote', handleListNoteAttachments(ctx));
+  ipcMain.handle('attachment:listForItem', handleListItemAttachments(ctx));
 }
 
 /**
@@ -138,7 +138,7 @@ export function unregisterAttachmentHandlers(): void {
   ipcMain.removeHandler('attachment:forceReOcr');
 
   // List all attachments for a note or task
-  ipcMain.removeHandler('attachment:listForNote');
+  ipcMain.removeHandler('attachment:listForItem');
 }
 
 // =============================================================================
@@ -1438,7 +1438,7 @@ function handleForceReOcr(ctx: HandlerContext) {
  * List all non-deleted attachments for a note or task.
  * Returns attachments sorted by creation date ascending.
  */
-function handleListNoteAttachments(ctx: HandlerContext) {
+function handleListItemAttachments(ctx: HandlerContext) {
   return (_event: IpcMainInvokeEvent, _itemType: 'note' | 'task', itemId: string, sdId: string) => {
     return ctx.database.getAttachmentsByItemId(itemId, sdId);
   };

@@ -33,6 +33,7 @@ import {
   ListItemButton,
   ListItemText,
   ClickAwayListener,
+  Snackbar,
 } from '@mui/material';
 import SyncIcon from '@mui/icons-material/Sync';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- Editor requires local Yjs doc
@@ -285,6 +286,10 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   }, [onCommentClick]);
 
   // Note: Link popover states are owned by useEditorLinkPopovers
+
+  // Surfaces image/file drop-and-paste failures from useEditorImages (Finding #7:
+  // these previously only logged to the console with no user-visible feedback).
+  const [imageErrorMessage, setImageErrorMessage] = useState<string | null>(null);
 
   // Table size picker state
   const [tableSizePickerAnchor, setTableSizePickerAnchor] = useState<HTMLElement | null>(null);
@@ -1059,8 +1064,9 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
   }, [isLoading, editor, extractAndReportHeadings]);
 
   // Handle image drag-and-drop and keyboard shortcuts
-  // Pass noteId for ordinal-based media storage (Phase 12)
-  useEditorImages(editor, editorContainerRef, noteId);
+  // Pass noteId for ordinal-based media storage (Phase 12), and itemType so
+  // task-body drops/picks route to task storage rather than note storage.
+  useEditorImages(editor, editorContainerRef, noteId, itemType, setImageErrorMessage);
 
   // Scroll editor to comment mark and highlight it when a thread is selected
   useScrollToCommentMark(selectedThreadId, editorContainerRef);
@@ -2136,6 +2142,16 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
           </MenuItem>
         </Menu>
       )}
+
+      <Snackbar
+        open={imageErrorMessage !== null}
+        autoHideDuration={4000}
+        onClose={() => {
+          setImageErrorMessage(null);
+        }}
+        message={imageErrorMessage}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      />
     </Box>
   );
 });

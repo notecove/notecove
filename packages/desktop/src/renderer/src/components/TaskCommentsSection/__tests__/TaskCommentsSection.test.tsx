@@ -228,6 +228,41 @@ describe('TaskCommentsSection', () => {
     });
   });
 
+  it('renders an image-only comment instead of "No comment text" (gh#106)', async () => {
+    const imageDoc = JSON.stringify({
+      type: 'doc',
+      content: [{ type: 'notecoveImage', attrs: { imageId: 'tasks_task-1_0', sdId: 'sd1' } }],
+    });
+    mockGetThreads.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-1',
+        anchorStart: new Uint8Array(0),
+        anchorEnd: new Uint8Array(0),
+        originalText: '',
+        authorId: 'user-2',
+        authorName: 'Other User',
+        authorHandle: '@otheruser',
+        content: '', // image-only: no plain text at all
+        contentJson: imageDoc,
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      },
+    ]);
+
+    render(<TaskCommentsSection taskId="task-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Discussion/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText('No comment text')).not.toBeInTheDocument();
+    // RichCommentContent mounted and attempted to load the image (electronAPI.media
+    // isn't mocked in this suite, so it resolves to the loading/error state) rather
+    // than the empty-comment placeholder being shown in its place.
+    expect(screen.queryByText(/Loading image|Image unavailable/)).toBeInTheDocument();
+  });
+
   it('shows edit button for own comments', async () => {
     mockGetThreads.mockResolvedValue([
       {

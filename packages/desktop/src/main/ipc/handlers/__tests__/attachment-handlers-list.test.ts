@@ -1,5 +1,5 @@
 /**
- * Tests for attachment:listForNote IPC handler
+ * Tests for attachment:listForItem IPC handler
  */
 
 import type { HandlerContext } from '../types';
@@ -30,8 +30,8 @@ function getListForNoteHandler() {
     string,
     (...args: unknown[]) => unknown,
   ][];
-  const call = calls.find(([channel]) => channel === 'attachment:listForNote');
-  if (!call) throw new Error('attachment:listForNote handler not registered');
+  const call = calls.find(([channel]) => channel === 'attachment:listForItem');
+  if (!call) throw new Error('attachment:listForItem handler not registered');
   return call[1] as (
     event: null,
     itemType: 'note' | 'task',
@@ -55,20 +55,20 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe('attachment:listForNote registration', () => {
+describe('attachment:listForItem registration', () => {
   it('registers the handler', () => {
     registerAttachmentHandlers(mockContext);
-    expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:listForNote', expect.any(Function));
+    expect(mockIpcMain.handle).toHaveBeenCalledWith('attachment:listForItem', expect.any(Function));
   });
 
   it('unregisters the handler', () => {
     unregisterAttachmentHandlers();
-    expect(mockIpcMain.removeHandler).toHaveBeenCalledWith('attachment:listForNote');
+    expect(mockIpcMain.removeHandler).toHaveBeenCalledWith('attachment:listForItem');
   });
 
   it('total handler count is 30', () => {
     registerAttachmentHandlers(mockContext);
-    // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForNote = 30
+    // 6 legacy + 8 PDF + 6 video + 5 file + 1 getAttachment + 3 DOI/OCR + 1 listForItem = 30
     expect(mockIpcMain.handle).toHaveBeenCalledTimes(30);
   });
 
@@ -78,7 +78,7 @@ describe('attachment:listForNote registration', () => {
   });
 });
 
-describe('attachment:listForNote handler', () => {
+describe('attachment:listForItem handler', () => {
   const NOTE_ID = 'note-abc123';
   const SD_ID = 'sd-test';
 

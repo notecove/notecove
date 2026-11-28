@@ -92,6 +92,7 @@ export {
   type LoadNoteResult,
   type NoteSyncStateDb,
 } from './note-storage-manager.js';
+export { TaskStorageManager, type TaskSyncStateDb } from './task-storage-manager.js';
 export {
   FolderStorageManager,
   type FolderPaths,
