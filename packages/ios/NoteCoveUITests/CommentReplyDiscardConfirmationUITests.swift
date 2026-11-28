@@ -163,6 +163,33 @@ final class CommentReplyDiscardConfirmationUITests: AccessibilityFixtureTestCase
         setWarnOnUnsavedReplyToggle(to: true)
     }
 
+    func testDoneWithNoReplyDraftDismissesImmediately() throws {
+        goToProjectTaskList()
+        let task = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "^Alpha Test Task 1([^0-9].*)?$")
+        ).firstMatch
+        scrollUntilHittable(task, in: app)
+        XCTAssertTrue(task.exists, "Alpha Test Task 1 not found")
+        task.tap()
+
+        let more = app.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "Task detail More menu not found")
+        more.tap()
+        let comments = app.buttons["Comments"]
+        XCTAssertTrue(comments.waitForExistence(timeout: 10), "Comments menu item not found")
+        comments.tap()
+
+        XCTAssertTrue(
+            app.navigationBars["Comments"].waitForExistence(timeout: 20),
+            "Comment sheet did not open")
+        // Never opens a reply composer, so there is no draft to warn about.
+
+        app.navigationBars["Comments"].buttons["Done"].tap()
+
+        XCTAssertTrue(app.buttons["More"].firstMatch.waitForExistence(timeout: 5), "Comment sheet did not dismiss when there is no unsaved draft")
+        XCTAssertFalse(app.buttons["Keep Editing"].exists, "Discard warning dialog should not appear when there is no draft")
+    }
+
     func testDoneAfterSendingReplyDismissesWithoutWarning() throws {
         openSeededThreadWithUnsavedReplyDraft()
 

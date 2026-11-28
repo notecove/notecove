@@ -15,6 +15,33 @@ func removingThreadFromUnsavedDraftIDs(_ threadId: String, in current: Set<Strin
     current.subtracting([threadId])
 }
 
+/// Outcome of a reply-submission attempt (GH #79): either the composer bridge returned no
+/// content, the save succeeded, or the save failed. Used to decide whether the "has unsaved
+/// draft" tracking must be restored afterward.
+enum ReplySubmitOutcome {
+    case missingContent
+    case saved(replyId: String, contentJson: String)
+    case saveFailed(Error)
+}
+
+/// Runs a reply submission via injected `getContentJson`/`save` operations and reports the
+/// outcome. Extracted as a free function (no WKWebView/CRDT dependency) so the race-avoidance
+/// sequencing around `submitReply()` — mark the draft cleared before awaiting content, restore
+/// it if nothing was actually sent — is unit-testable (GH #79).
+@MainActor
+func performReplySubmit(
+    getContentJson: () async -> String?,
+    save: (String) async throws -> String
+) async -> ReplySubmitOutcome {
+    guard let contentJson = await getContentJson() else { return .missingContent }
+    do {
+        let replyId = try await save(contentJson)
+        return .saved(replyId: replyId, contentJson: contentJson)
+    } catch {
+        return .saveFailed(error)
+    }
+}
+
 /// Groups the callbacks a `CommentThreadRow` reports back to its parent
 /// `CommentPanelView` (resolve/delete, go-to-anchor, reply-draft-changed),
 /// keeping the row's own initializer to a manageable parameter count.
@@ -149,6 +176,7 @@ struct CommentPanelView: View {
             // popover can already be dismissed by tapping outside it — but
             // that silently drops this button from the UI altogether (GH #79).
             Button("Keep Editing") {}
+                .accessibilityHint("Returns to the reply composer without discarding your draft")
         }
         // Static (never toggled) so SwiftUI's own render-pass sync of
         // isModalInPresentation stays true; a value that depends on
@@ -493,44 +521,52 @@ struct CommentThreadRow: View {
         // the catch block below if the send actually fails, since the draft is unsent then.
         actions.onReplyDraftChanged?(thread.id, false)
         Task { @MainActor in
-            guard let contentJson = await replyComposer.contentJson() else { return }
-            let input = CommentReplyInput(
-                authorId: ProfileID.shared.id,
-                authorName: "You",
-                authorHandle: "@me",
-                content: "",
-                contentJson: contentJson
-            )
-            do {
-                let replyId: String
-                if itemType == "task" {
-                    replyId = try await TaskDataBridge.shared.addCommentReply(
-                        noteId: noteId,
-                        threadId: thread.id,
-                        reply: input,
-                        sdId: sdId,
-                        itemType: itemType
+            let outcome = await performReplySubmit(
+                getContentJson: { await replyComposer.contentJson() },
+                save: { contentJson in
+                    let input = CommentReplyInput(
+                        authorId: ProfileID.shared.id,
+                        authorName: "You",
+                        authorHandle: "@me",
+                        content: "",
+                        contentJson: contentJson
                     )
-                } else {
-                    replyId = try await NoteDataBridge.shared.addCommentReply(
-                        noteId: noteId,
-                        threadId: thread.id,
-                        reply: input,
-                        sdId: sdId,
-                        itemType: itemType
-                    )
+                    if itemType == "task" {
+                        return try await TaskDataBridge.shared.addCommentReply(
+                            noteId: noteId,
+                            threadId: thread.id,
+                            reply: input,
+                            sdId: sdId,
+                            itemType: itemType
+                        )
+                    } else {
+                        return try await NoteDataBridge.shared.addCommentReply(
+                            noteId: noteId,
+                            threadId: thread.id,
+                            reply: input,
+                            sdId: sdId,
+                            itemType: itemType
+                        )
+                    }
                 }
+            )
 
+            switch outcome {
+            case .missingContent:
+                // Nothing was sent (e.g. a WKWebView bridge timeout) — restore the draft
+                // tracking so Done still warns before discarding the still-unsent text.
+                actions.onReplyDraftChanged?(thread.id, true)
+            case .saved(let replyId, let contentJson):
                 // Write-through: insert reply into DB
                 let now = Date()
                 let record = CommentReplyRecord(
                     id: replyId,
                     threadId: thread.id,
-                    authorId: input.authorId,
-                    authorName: input.authorName,
-                    authorHandle: input.authorHandle,
-                    content: input.content,
-                    contentJson: input.contentJson,
+                    authorId: ProfileID.shared.id,
+                    authorName: "You",
+                    authorHandle: "@me",
+                    content: "",
+                    contentJson: contentJson,
                     created: Int64(now.timeIntervalSince1970 * 1000),
                     modified: Int64(now.timeIntervalSince1970 * 1000)
                 )
@@ -539,7 +575,7 @@ struct CommentThreadRow: View {
                 replyComposer.clear()
                 showReplyInput = false
                 loadReplies()
-            } catch {
+            case .saveFailed(let error):
                 print("[CommentThreadRow] Failed to add reply: \(error)")
                 actions.onReplyDraftChanged?(thread.id, true)
             }
