@@ -187,11 +187,14 @@ function App(): React.ReactElement | null {
     historyPanelOpen,
     setHistoryPanelOpen,
     commentPanelOpen,
-    setCommentPanelOpen,
+    openCommentPanel,
+    closeCommentPanel,
     backlinksPanelOpen,
-    setBacklinksPanelOpen,
+    toggleBacklinksPanel,
+    closeBacklinksPanel,
     attachmentsPanelOpen,
-    setAttachmentsPanelOpen,
+    toggleAttachmentsPanel,
+    closeAttachmentsPanel,
     exportTrigger,
     setExportTrigger,
     importDialogOpen,
@@ -338,8 +341,7 @@ function App(): React.ReactElement | null {
     setExportTrigger,
     setImportDialogOpen,
     setSelectedNoteId,
-    setBacklinksPanelOpen,
-    setCommentPanelOpen,
+    toggleBacklinksPanel,
     setQuickSearchOpen,
     setAdvancedSearchOpen,
     setAdvancedSearchEditId,
@@ -986,7 +988,7 @@ function App(): React.ReactElement | null {
                                 }}
                                 showBacklinksPanel={backlinksPanelOpen}
                                 onBacklinksPanelClose={() => {
-                                  setBacklinksPanelOpen(false);
+                                  closeBacklinksPanel();
                                 }}
                                 canGoBack={canGoBack}
                                 canGoForward={canGoForward}
@@ -1008,25 +1010,24 @@ function App(): React.ReactElement | null {
                                 }}
                                 showCommentPanel={commentPanelOpen}
                                 onCommentPanelClose={() => {
-                                  setCommentPanelOpen(false);
+                                  closeCommentPanel();
                                 }}
                                 showBacklinksPanel={backlinksPanelOpen}
                                 onBacklinksPanelClose={() => {
-                                  setBacklinksPanelOpen(false);
+                                  closeBacklinksPanel();
                                 }}
                                 showAttachmentsPanel={attachmentsPanelOpen}
                                 onAttachmentsPanelClose={() => {
-                                  setAttachmentsPanelOpen(false);
+                                  closeAttachmentsPanel();
                                 }}
                                 onAttachmentsPanelToggle={() => {
-                                  setAttachmentsPanelOpen((prev) => !prev);
+                                  toggleAttachmentsPanel();
                                 }}
                                 noteTitle={selectedNoteTitle}
                                 noteFolderId={selectedNoteFolderId}
                                 noteSdId={selectedNoteSdId}
                                 onCommentAdded={() => {
-                                  setBacklinksPanelOpen(false);
-                                  setCommentPanelOpen(true);
+                                  openCommentPanel();
                                 }}
                                 onNavigateToNote={handleNavigateToNote}
                                 {...(pendingHeadingId && { pendingHeadingId })}
@@ -1230,7 +1231,7 @@ function App(): React.ReactElement | null {
                                             }}
                                             showBacklinksPanel={backlinksPanelOpen}
                                             onBacklinksPanelClose={() => {
-                                              setBacklinksPanelOpen(false);
+                                              closeBacklinksPanel();
                                             }}
                                             canGoBack={canGoBack}
                                             canGoForward={canGoForward}
@@ -1252,25 +1253,24 @@ function App(): React.ReactElement | null {
                                             }}
                                             showCommentPanel={commentPanelOpen}
                                             onCommentPanelClose={() => {
-                                              setCommentPanelOpen(false);
+                                              closeCommentPanel();
                                             }}
                                             showBacklinksPanel={backlinksPanelOpen}
                                             onBacklinksPanelClose={() => {
-                                              setBacklinksPanelOpen(false);
+                                              closeBacklinksPanel();
                                             }}
                                             showAttachmentsPanel={attachmentsPanelOpen}
                                             onAttachmentsPanelClose={() => {
-                                              setAttachmentsPanelOpen(false);
+                                              closeAttachmentsPanel();
                                             }}
                                             onAttachmentsPanelToggle={() => {
-                                              setAttachmentsPanelOpen((prev) => !prev);
+                                              toggleAttachmentsPanel();
                                             }}
                                             noteTitle={selectedNoteTitle}
                                             noteFolderId={selectedNoteFolderId}
                                             noteSdId={selectedNoteSdId}
                                             onCommentAdded={() => {
-                                              setBacklinksPanelOpen(false);
-                                              setCommentPanelOpen(true);
+                                              openCommentPanel();
                                             }}
                                             onNavigateToNote={handleNavigateToNote}
                                             {...(pendingHeadingId && { pendingHeadingId })}

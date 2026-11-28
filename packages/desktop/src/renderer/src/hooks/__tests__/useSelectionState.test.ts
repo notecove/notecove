@@ -682,3 +682,84 @@ describe('useSelectionState — unlocking an SD with nothing selected', () => {
     expect(result.current.selectedFolderId).not.toBe('all-notes:sd-1');
   });
 });
+
+describe('useSelectionState — comment/backlinks/attachments side panels are mutually exclusive', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockSdList.mockResolvedValue([]);
+    mockAppStateGet.mockResolvedValue(null);
+  });
+
+  it('closes comments and backlinks when attachments is opened', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.openCommentPanel());
+    expect(result.current.commentPanelOpen).toBe(true);
+
+    act(() => result.current.toggleAttachmentsPanel());
+
+    expect(result.current.attachmentsPanelOpen).toBe(true);
+    expect(result.current.commentPanelOpen).toBe(false);
+    expect(result.current.backlinksPanelOpen).toBe(false);
+  });
+
+  it('closes comments and attachments when backlinks is opened', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.openCommentPanel());
+    act(() => result.current.toggleAttachmentsPanel());
+    expect(result.current.attachmentsPanelOpen).toBe(true);
+
+    act(() => result.current.toggleBacklinksPanel());
+
+    expect(result.current.backlinksPanelOpen).toBe(true);
+    expect(result.current.commentPanelOpen).toBe(false);
+    expect(result.current.attachmentsPanelOpen).toBe(false);
+  });
+
+  it('closes backlinks and attachments when comments is opened', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.toggleBacklinksPanel());
+    act(() => result.current.toggleAttachmentsPanel());
+    expect(result.current.attachmentsPanelOpen).toBe(true);
+    expect(result.current.backlinksPanelOpen).toBe(false);
+
+    act(() => result.current.openCommentPanel());
+
+    expect(result.current.commentPanelOpen).toBe(true);
+    expect(result.current.backlinksPanelOpen).toBe(false);
+    expect(result.current.attachmentsPanelOpen).toBe(false);
+  });
+
+  it('toggling an already-open panel closes it without opening the others', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.toggleAttachmentsPanel());
+    expect(result.current.attachmentsPanelOpen).toBe(true);
+
+    act(() => result.current.toggleAttachmentsPanel());
+
+    expect(result.current.attachmentsPanelOpen).toBe(false);
+    expect(result.current.commentPanelOpen).toBe(false);
+    expect(result.current.backlinksPanelOpen).toBe(false);
+  });
+
+  it('closeCommentPanel/closeBacklinksPanel/closeAttachmentsPanel only close their own panel', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.openCommentPanel());
+    act(() => result.current.closeCommentPanel());
+    expect(result.current.commentPanelOpen).toBe(false);
+
+    act(() => result.current.toggleBacklinksPanel());
+    act(() => result.current.closeBacklinksPanel());
+    expect(result.current.backlinksPanelOpen).toBe(false);
+
+    act(() => result.current.toggleAttachmentsPanel());
+    act(() => result.current.closeAttachmentsPanel());
+    expect(result.current.attachmentsPanelOpen).toBe(false);
+  });
+});
