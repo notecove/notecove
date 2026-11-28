@@ -449,16 +449,16 @@ describe('TaskDetailPanel', () => {
       Object.defineProperty(el, 'offsetHeight', { configurable: true, value: offsetHeight });
     }
 
-    it('is hidden before scrolling, appears after scrolling past the description editor, scrolls to top when clicked, and hides again once scrolled back', () => {
+    it('is hidden before scrolling, appears after scrolling past the metadata block, scrolls to top when clicked, and hides again once scrolled back', () => {
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
 
       const scrollContainer = screen.getByTestId('task-detail-scroll-container');
-      const descriptionBox = screen.getByTestId('task-description-box');
-      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+      const metadataBox = screen.getByTestId('task-metadata-box');
+      setLayout(metadataBox, 100, 300); // bottom edge at 400
 
       expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
 
-      // At the threshold — still hidden (must scroll PAST the editor, not just to its edge).
+      // At the threshold — still hidden (must scroll PAST the metadata block, not just to its edge).
       Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 400 });
       fireEvent.scroll(scrollContainer);
       expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
@@ -480,12 +480,30 @@ describe('TaskDetailPanel', () => {
       expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
     });
 
+    it('appears as soon as the metadata (state/type pulldowns) scrolls off, even before the description editor does (GH #105)', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      const scrollContainer = screen.getByTestId('task-detail-scroll-container');
+      const metadataBox = screen.getByTestId('task-metadata-box');
+      const descriptionBox = screen.getByTestId('task-description-box');
+      // Metadata (state/type pulldowns) sits above the description editor and
+      // is much shorter, so its bottom edge is reached well before the
+      // editor's — the button must appear at that earlier point, not wait
+      // for the much-taller description editor to scroll off too.
+      setLayout(metadataBox, 0, 100); // bottom edge at 100
+      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+
+      Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 150 });
+      fireEvent.scroll(scrollContainer);
+      expect(screen.getByLabelText('Scroll to top')).toBeInTheDocument();
+    });
+
     it('hides again when navigating to a different task while still showing', () => {
       const { rerender } = render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
 
       const scrollContainer = screen.getByTestId('task-detail-scroll-container');
-      const descriptionBox = screen.getByTestId('task-description-box');
-      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+      const metadataBox = screen.getByTestId('task-metadata-box');
+      setLayout(metadataBox, 100, 300); // bottom edge at 400
 
       Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 401 });
       fireEvent.scroll(scrollContainer);

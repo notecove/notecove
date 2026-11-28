@@ -105,16 +105,20 @@ export function TaskDetailPanel({
     commentsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  // Scroll-to-top floating button (GH #98) — shown only once scrolled past the
-  // description editor, not as soon as any scrolling happens.
+  // Scroll-to-top floating button (GH #98) — shown once the metadata block
+  // (state/type pulldowns) has scrolled off, not as soon as any scrolling
+  // happens. Threshold is the metadata block's bottom edge (GH #105), not the
+  // much-taller description editor below it, so the button appears as soon as
+  // those controls are no longer visible rather than waiting for the editor
+  // to scroll off too.
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const descriptionBoxRef = useRef<HTMLDivElement>(null);
+  const metadataBoxRef = useRef<HTMLDivElement>(null);
   const [showScrollToTop, setShowScrollToTop] = useState(false);
   const handleScroll = useCallback(() => {
     const container = scrollContainerRef.current;
-    const descriptionBox = descriptionBoxRef.current;
-    if (!container || !descriptionBox) return;
-    const threshold = descriptionBox.offsetTop + descriptionBox.offsetHeight;
+    const metadataBox = metadataBoxRef.current;
+    if (!container || !metadataBox) return;
+    const threshold = metadataBox.offsetTop + metadataBox.offsetHeight;
     setShowScrollToTop(container.scrollTop > threshold);
   }, []);
   const handleScrollToTop = useCallback(() => {
@@ -322,7 +326,7 @@ export function TaskDetailPanel({
                 pb: 2,
               }}
             >
-              <Box sx={{ pt: 2 }}>
+              <Box ref={metadataBoxRef} data-testid="task-metadata-box" sx={{ pt: 2 }}>
                 <TaskDetailMetadata
                   task={task}
                   states={states}
@@ -336,7 +340,6 @@ export function TaskDetailPanel({
                   escape the wrapper and stick to the scroll container, while still
                   visually clipping content to the border-radius corners. */}
               <Box
-                ref={descriptionBoxRef}
                 data-testid="task-description-box"
                 sx={{
                   mt: 3,
@@ -391,7 +394,7 @@ export function TaskDetailPanel({
             )}
 
             {/* Floating scroll-to-top button — only shown once scrolled past the
-                description editor (GH #98) */}
+                metadata block's state/type pulldowns (GH #98, GH #105) */}
             {showScrollToTop && (
               <Tooltip title="Scroll to top">
                 <IconButton
