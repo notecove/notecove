@@ -17,6 +17,9 @@ let capturedFindCallback: (() => void) | null = null;
 // Captured onViewHistory callback so tests can fire it
 let capturedViewHistoryCallback: (() => void) | null = null;
 
+// Captured onPrint callback so tests can fire it (gh#104)
+let capturedPrintCallback: (() => void) | null = null;
+
 // Captured onSelectTask callback so tests can fire it
 let capturedOnSelectTask: ((data: { projectId: string; taskId: string }) => void) | null = null;
 
@@ -46,6 +49,10 @@ const mockElectronAPI = {
       capturedViewHistoryCallback = cb;
       return jest.fn(); // cleanup
     }),
+    onPrint: jest.fn((cb: () => void) => {
+      capturedPrintCallback = cb;
+      return jest.fn(); // cleanup
+    }),
   },
   window: {
     openNoteInNewWindow: jest.fn().mockResolvedValue({ success: true }),
@@ -53,6 +60,7 @@ const mockElectronAPI = {
     openNoteInNewTab: jest.fn().mockResolvedValue({ success: true }),
     openTaskInNewTab: jest.fn().mockResolvedValue({ success: true }),
     newTab: jest.fn().mockResolvedValue(undefined),
+    openPrintPreviewForTask: jest.fn().mockResolvedValue({ success: true }),
   },
 };
 
@@ -167,6 +175,7 @@ describe('ProjectWindow', () => {
     capturedTaskDetailPanelProps = {};
     capturedViewBacklinksCallback = null;
     capturedViewHistoryCallback = null;
+    capturedPrintCallback = null;
     capturedOnSelectTask = null;
     mockElectronAPI.project.getViewMode.mockResolvedValue('kanban');
     mockElectronAPI.project.setViewMode.mockResolvedValue(undefined);
@@ -176,6 +185,10 @@ describe('ProjectWindow', () => {
     });
     mockElectronAPI.menu.onViewHistory.mockImplementation((cb: () => void) => {
       capturedViewHistoryCallback = cb;
+      return jest.fn();
+    });
+    mockElectronAPI.menu.onPrint.mockImplementation((cb: () => void) => {
+      capturedPrintCallback = cb;
       return jest.fn();
     });
     mockElectronAPI.project.onSelectTask.mockImplementation(
@@ -564,6 +577,48 @@ describe('ProjectWindow', () => {
       });
 
       expect(capturedTaskDetailPanelProps['showHistoryPanel']).toBe(false);
+    });
+  });
+
+  describe('Print (gh#104)', () => {
+    it('opens a task print preview when onPrint fires with a task selected', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      capturedPrintCallback?.();
+
+      await waitFor(() => {
+        expect(mockElectronAPI.window.openPrintPreviewForTask).toHaveBeenCalledWith('mock-task-id');
+      });
+    });
+
+    it('does not open a print preview when no task is selected', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      capturedPrintCallback?.();
+
+      expect(mockElectronAPI.window.openPrintPreviewForTask).not.toHaveBeenCalled();
     });
   });
 

@@ -21,9 +21,12 @@ let capturedOnViewHistory: MenuCallback | null = null;
 let capturedOnViewBacklinks: MenuCallback | null = null;
 let capturedOnNavigateBack: MenuCallback | null = null;
 let capturedOnNavigateForward: MenuCallback | null = null;
+let capturedOnPrint: MenuCallback | null = null;
 
 const mockCreateSnapshot = jest.fn().mockResolvedValue({ success: true, filename: 'x.json' });
 const mockOpenNoteInfo = jest.fn().mockResolvedValue({ success: true });
+const mockOpenPrintPreview = jest.fn().mockResolvedValue({ success: true });
+const mockOpenPrintPreviewForTask = jest.fn().mockResolvedValue({ success: true });
 
 function makeBaseDeps(): Parameters<typeof useMenuHandlers>[0] {
   return {
@@ -70,6 +73,7 @@ beforeEach(() => {
   capturedOnViewBacklinks = null;
   capturedOnNavigateBack = null;
   capturedOnNavigateForward = null;
+  capturedOnPrint = null;
   jest.spyOn(document, 'hasFocus').mockReturnValue(true);
 
   const inertOn = (): (() => void) => jest.fn();
@@ -131,7 +135,10 @@ beforeEach(() => {
         onInstallCliOnRemoteHost: jest.fn(inertOn),
         onInstallHeadlessOnRemoteHost: jest.fn(inertOn),
         onManageRemoteInstalls: jest.fn(inertOn),
-        onPrint: jest.fn(inertOn),
+        onPrint: jest.fn((cb: MenuCallback) => {
+          capturedOnPrint = cb;
+          return jest.fn();
+        }),
         onPresent: jest.fn(inertOn),
       },
       note: {
@@ -140,7 +147,8 @@ beforeEach(() => {
       },
       window: {
         openNoteInfo: mockOpenNoteInfo,
-        openPrintPreview: jest.fn().mockResolvedValue({ success: true }),
+        openPrintPreview: mockOpenPrintPreview,
+        openPrintPreviewForTask: mockOpenPrintPreviewForTask,
         openPresentation: jest.fn().mockResolvedValue({ success: true }),
       },
       export: {
@@ -302,5 +310,46 @@ describe('useMenuHandlers — Tools menu focus guard (GH #72)', () => {
     expect(mockOpenNoteInfo).not.toHaveBeenCalled();
     expect(deps.setHistoryPanelOpen).not.toHaveBeenCalled();
     expect(deps.toggleBacklinksPanel).not.toHaveBeenCalled();
+  });
+});
+
+describe('useMenuHandlers — Print (gh#104)', () => {
+  it('Print: opens note print preview when a note is selected', () => {
+    const deps = makeBaseDeps();
+    deps.selectedNoteId = 'note-1';
+    deps.selectedTaskId = null;
+    renderHook(() => useMenuHandlers(deps));
+    expect(capturedOnPrint).not.toBeNull();
+
+    capturedOnPrint?.();
+
+    expect(mockOpenPrintPreview).toHaveBeenCalledWith('note-1');
+    expect(mockOpenPrintPreviewForTask).not.toHaveBeenCalled();
+  });
+
+  it('Print: opens task print preview when a task is selected', () => {
+    const deps = makeBaseDeps();
+    deps.selectedNoteId = null;
+    deps.selectedTaskId = 'task-1';
+    renderHook(() => useMenuHandlers(deps));
+    expect(capturedOnPrint).not.toBeNull();
+
+    capturedOnPrint?.();
+
+    expect(mockOpenPrintPreviewForTask).toHaveBeenCalledWith('task-1');
+    expect(mockOpenPrintPreview).not.toHaveBeenCalled();
+  });
+
+  it('Print: does nothing when neither a note nor a task is selected', () => {
+    const deps = makeBaseDeps();
+    deps.selectedNoteId = null;
+    deps.selectedTaskId = null;
+    renderHook(() => useMenuHandlers(deps));
+    expect(capturedOnPrint).not.toBeNull();
+
+    capturedOnPrint?.();
+
+    expect(mockOpenPrintPreview).not.toHaveBeenCalled();
+    expect(mockOpenPrintPreviewForTask).not.toHaveBeenCalled();
   });
 });

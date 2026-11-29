@@ -545,17 +545,24 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setManageRemoteInstallsDialogOpen(true);
     });
 
-    // Print
+    // Print (works for both notes and tasks)
     const cleanupPrint = window.electronAPI.menu.onPrint(() => {
       const noteId = selectedNoteIdRef.current;
+      const taskId = selectedTaskIdRef.current;
       if (noteId) {
         void window.electronAPI.window.openPrintPreview(noteId).then((result) => {
           if (!result.success) {
             console.error('[Menu] Failed to open print preview:', result.error);
           }
         });
+      } else if (taskId) {
+        void window.electronAPI.window.openPrintPreviewForTask(taskId).then((result) => {
+          if (!result.success) {
+            console.error('[Menu] Failed to open print preview for task:', result.error);
+          }
+        });
       } else {
-        console.log('[Menu] Print: No note selected');
+        console.log('[Menu] Print: No note or task selected');
       }
     });
 

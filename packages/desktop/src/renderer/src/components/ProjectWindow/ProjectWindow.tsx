@@ -318,6 +318,21 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId, initial
     setHistoryPanelOpen(false);
   }, [selectedTaskId]);
 
+  // Listen for menu "Print" command (gh#104 — ProjectWindow had no Print handler at all)
+  useEffect(() => {
+    const cleanup = window.electronAPI.menu.onPrint(() => {
+      if (selectedTaskId) {
+        void window.electronAPI.window.openPrintPreviewForTask(selectedTaskId).then((result) => {
+          if (!result.success) {
+            console.error('[ProjectWindow] Failed to open print preview for task:', result.error);
+          }
+        });
+      }
+    });
+
+    return cleanup;
+  }, [selectedTaskId]);
+
   return (
     <Box
       sx={{
