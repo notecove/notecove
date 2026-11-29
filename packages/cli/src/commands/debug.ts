@@ -48,6 +48,11 @@ export const debugCommand = new Command('debug')
     } else {
       console.log(chalk.dim(`    Notes access: none`));
     }
+    if (scope.events?.subscribe) {
+      console.log(chalk.dim(`    Events access: subscribe`));
+    } else {
+      console.log(chalk.dim(`    Events access: none (run: notecove init --events)`));
+    }
 
     // Check file permissions
     try {

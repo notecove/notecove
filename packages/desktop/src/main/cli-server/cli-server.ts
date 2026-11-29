@@ -917,6 +917,21 @@ function hasSdAdminAccess(request: { resolvedScope?: ResolvedAccessScope }): boo
   return request.resolvedScope.hasSdAdminAccess;
 }
 
+/** The 403 body sent when a token lacks events:subscribe access; hints at the fix. */
+const EVENTS_SUBSCRIBE_DENIED_ERROR =
+  'Token does not have events:subscribe permission. Run notecove init --events ' +
+  '(add --global for the global/headless config) to request it.';
+
+/** Send 403 and return true unless the request has events:subscribe access. Use as `if (deny…) return;` */
+function denyUnlessEventsAccess(
+  request: { resolvedScope?: ResolvedAccessScope },
+  reply: FastifyReply
+): boolean {
+  if (request.resolvedScope?.hasEventsSubscribeAccess) return false;
+  void reply.code(403).send({ error: EVENTS_SUBSCRIBE_DENIED_ERROR });
+  return true;
+}
+
 /** Reply with the HTTP status for a lock/unlock failure: 404 unknown SD, 400 not encrypted, else 500 */
 async function sendSdLockError(reply: FastifyReply, error: unknown): Promise<void> {
   const { SdLockError } = await import('../storage/sd-lock-operations.js');
@@ -8186,10 +8201,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   fastify.get<{
     Querystring: { since?: string; limit?: string; types?: string };
   }>('/cli/events/recent', async (request, reply) => {
-    if (!request.resolvedScope?.hasEventsSubscribeAccess) {
-      reply.code(403).send({ error: 'Token does not have events:subscribe permission' });
-      return;
-    }
+    if (denyUnlessEventsAccess(request, reply)) return;
 
     if (!handlerContext?.eventBus) {
       reply.code(503).send({ error: 'Event bus not ready' });
@@ -8235,10 +8247,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     '/cli/events',
     async (request, reply) => {
       // Require events:subscribe permission
-      if (!request.resolvedScope?.hasEventsSubscribeAccess) {
-        reply.code(403).send({ error: 'Token does not have events:subscribe permission' });
-        return;
-      }
+      if (denyUnlessEventsAccess(request, reply)) return;
 
       if (!handlerContext?.eventBus) {
         reply.code(503).send({ error: 'Event bus not ready' });

@@ -176,6 +176,42 @@ async function getSSEResponse(
   });
 }
 
+/**
+ * Fetch status + parsed JSON body from an endpoint expected to end the response immediately
+ * (e.g. a 401/403 denial), rather than keep the connection open as an SSE stream.
+ */
+async function getJsonErrorResponse(
+  socketPath: string,
+  path: string,
+  authHeader?: string
+): Promise<{ statusCode: number; body: { error?: string } }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        socketPath,
+        path,
+        method: 'GET',
+        headers: authHeader
+          ? { authorization: authHeader, accept: 'text/event-stream' }
+          : { accept: 'text/event-stream' },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString();
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            body: raw ? (JSON.parse(raw) as { error?: string }) : {},
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 describe('GET /cli/events — SSE endpoint', () => {
   let server: FastifyInstance;
   let socketPath: string;
@@ -213,6 +249,32 @@ describe('GET /cli/events — SSE endpoint', () => {
 
       const { statusCode } = await getSSEResponse(socketPath, '/cli/events', AUTH_HEADER);
       expect(statusCode).toBe(403);
+    });
+
+    it('403 error on /cli/events tells the user how to fix it', async () => {
+      const { ctx } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const { statusCode, body } = await getJsonErrorResponse(
+        socketPath,
+        '/cli/events',
+        AUTH_HEADER
+      );
+      expect(statusCode).toBe(403);
+      expect(body.error).toMatch(/notecove init --events/);
+    });
+
+    it('403 error on /cli/events/recent tells the user how to fix it', async () => {
+      const { ctx } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const { statusCode, body } = await getJsonErrorResponse(
+        socketPath,
+        '/cli/events/recent',
+        AUTH_HEADER
+      );
+      expect(statusCode).toBe(403);
+      expect(body.error).toMatch(/notecove init --events/);
     });
   });
 

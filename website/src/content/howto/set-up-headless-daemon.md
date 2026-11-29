@@ -147,11 +147,14 @@ command for this — SSH into the remote and run it there:
 
 ```bash
 notecove init --profile default --token-file ~/.notecove/headless/data/cli-auth-token \
-  --all-tasks --all-notes
+  --all-tasks --all-notes --events
 ```
 
 Pick whatever `--tasks-project`/`--notes`/`--sd-admin`/`--events` combination you actually need —
-see [`notecove init`](/docs/reference/cli#init) for the full flag reference. `--token-file` reads
+see [`notecove init`](/docs/reference/cli#init) for the full flag reference. `--events` is what
+lets `notecove events`/`notecove events recent` work against this daemon; skip it and those
+commands (and anything that polls them, like a watcher script) fail immediately with a 403 — so
+include it unless you specifically don't want the event stream exposed. `--token-file` reads
 the token from disk rather than taking it on the command line, so it's never visible to other
 processes on the machine via `ps`; this is a one-time step per profile — the resulting
 `.notecove` config persists in the directory you ran it from (or pass `--global`).
