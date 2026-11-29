@@ -10,7 +10,11 @@
  */
 
 import type { JSONContent } from '@tiptap/core';
-import { convertTableNode, type JSONContent as SharedJSONContent } from '@notecove/shared';
+import {
+  convertTableNode,
+  parseMediaRef as parseMediaRefShared,
+  type JSONContent as SharedJSONContent,
+} from '@notecove/shared';
 
 // Lookup function type for resolving note IDs to titles
 export type NoteTitleLookup = (noteId: string) => string | undefined;
@@ -603,12 +607,14 @@ function parseMediaReference(imageId: string): {
   attachmentId?: string;
   isLegacy: boolean;
 } {
-  // New format: notes_{noteId}_{attachmentId} or tasks_{taskId}_{attachmentId}
-  // attachmentId can be base32 (26-char) or ordinal ("0", "42")
-  const match = imageId.match(/^(notes|tasks)_(.+)_([a-zA-Z0-9]+)$/);
-  if (match && match[1] && match[2] && match[3]) {
-    const itemType = match[1] === 'notes' ? 'note' : 'task';
-    return { itemType, itemId: match[2], attachmentId: match[3], isLegacy: false };
+  const parsed = parseMediaRefShared(imageId);
+  if (parsed) {
+    return {
+      itemType: parsed.prefix === 'notes' ? 'note' : 'task',
+      itemId: parsed.itemId,
+      attachmentId: parsed.attachmentId,
+      isLegacy: false,
+    };
   }
 
   // Legacy hash-based format: any other string (hash ID)

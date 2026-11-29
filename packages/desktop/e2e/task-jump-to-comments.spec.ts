@@ -1,11 +1,11 @@
 /**
- * E2E tests: jump-to-comments chip and scroll-to-top button (GH #98)
+ * E2E tests: jump-to-comments chip and scroll-to-top button (GH #98, GH #105)
  *
  * Task detail is a single scroll container (description editor, relationships,
  * then comments inline at the bottom) with no side panel to escape to, unlike
  * notes. These verify the comment-count chip scrolls down to the comments
  * section, and the floating scroll-to-top button appears once scrolled past
- * the description and scrolls back up.
+ * the metadata block (state/type pulldowns) and scrolls back up.
  */
 
 import { test, expect, type Page } from './fixtures';
@@ -112,7 +112,7 @@ test.describe('Jump to comments and scroll to top (GH #98)', () => {
     }).toPass({ timeout: 10000 });
   });
 
-  test('the scroll-to-top button appears after scrolling past the description, and scrolls back to the top', async ({
+  test('the scroll-to-top button appears after scrolling past the metadata block, and scrolls back to the top', async ({
     page,
   }) => {
     const taskId = await createTask(page, 'Scroll To Top Task', 'stt');

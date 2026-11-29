@@ -31,12 +31,19 @@ interface SelectionStateResult {
   setSearchPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
   historyPanelOpen: boolean;
   setHistoryPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  // Comments, backlinks, and attachments share a single side-panel slot in
+  // EditorPanel, so opening one must close the other two (gh#106 stacking bug) —
+  // enforced here instead of at each call site, since callers forgot the pairing
+  // for `attachments` when it was added.
   commentPanelOpen: boolean;
-  setCommentPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  openCommentPanel: () => void;
+  closeCommentPanel: () => void;
   backlinksPanelOpen: boolean;
-  setBacklinksPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  toggleBacklinksPanel: () => void;
+  closeBacklinksPanel: () => void;
   attachmentsPanelOpen: boolean;
-  setAttachmentsPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  toggleAttachmentsPanel: () => void;
+  closeAttachmentsPanel: () => void;
   exportTrigger: 'selected' | 'all' | 'selected-docx' | null;
   setExportTrigger: React.Dispatch<
     React.SetStateAction<'selected' | 'all' | 'selected-docx' | null>
@@ -96,6 +103,41 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   const [commentPanelOpen, setCommentPanelOpen] = useState(false);
   const [backlinksPanelOpen, setBacklinksPanelOpen] = useState(false);
   const [attachmentsPanelOpen, setAttachmentsPanelOpen] = useState(false);
+
+  const openCommentPanel = useCallback(() => {
+    setBacklinksPanelOpen(false);
+    setAttachmentsPanelOpen(false);
+    setCommentPanelOpen(true);
+  }, []);
+  const closeCommentPanel = useCallback(() => {
+    setCommentPanelOpen(false);
+  }, []);
+  const toggleBacklinksPanel = useCallback(() => {
+    setBacklinksPanelOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setCommentPanelOpen(false);
+        setAttachmentsPanelOpen(false);
+      }
+      return next;
+    });
+  }, []);
+  const closeBacklinksPanel = useCallback(() => {
+    setBacklinksPanelOpen(false);
+  }, []);
+  const toggleAttachmentsPanel = useCallback(() => {
+    setAttachmentsPanelOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setCommentPanelOpen(false);
+        setBacklinksPanelOpen(false);
+      }
+      return next;
+    });
+  }, []);
+  const closeAttachmentsPanel = useCallback(() => {
+    setAttachmentsPanelOpen(false);
+  }, []);
   const [exportTrigger, setExportTrigger] = useState<'selected' | 'all' | 'selected-docx' | null>(
     null
   );
@@ -677,11 +719,14 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     historyPanelOpen,
     setHistoryPanelOpen,
     commentPanelOpen,
-    setCommentPanelOpen,
+    openCommentPanel,
+    closeCommentPanel,
     backlinksPanelOpen,
-    setBacklinksPanelOpen,
+    toggleBacklinksPanel,
+    closeBacklinksPanel,
     attachmentsPanelOpen,
-    setAttachmentsPanelOpen,
+    toggleAttachmentsPanel,
+    closeAttachmentsPanel,
     exportTrigger,
     setExportTrigger,
     importDialogOpen,

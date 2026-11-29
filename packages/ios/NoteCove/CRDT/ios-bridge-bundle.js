@@ -14014,29 +14014,29 @@ ${err2.toString()}`);
     }
     const lines = [];
     for (const node of content.content) {
-      const line = convertNode(node, 0);
+      const line = convertNode(node, "");
       if (line !== null) {
         lines.push(line);
       }
     }
     return lines.join("\n\n");
   }
-  function convertNode(node, listDepth) {
+  function convertNode(node, parentIndent) {
     switch (node.type) {
       case "paragraph":
         return convertParagraph(node);
       case "heading":
         return convertHeading(node);
       case "bulletList":
-        return convertBulletList(node, listDepth);
+        return convertBulletList(node, parentIndent);
       case "orderedList":
-        return convertOrderedList(node, listDepth);
+        return convertOrderedList(node, parentIndent);
       case "listItem":
-        return convertListItem(node, listDepth);
+        return convertListItem(node, parentIndent);
       case "taskItem":
-        return convertTaskItem(node, listDepth);
+        return convertTaskItem(node, parentIndent);
       case "taskList":
-        return convertTaskList(node, listDepth);
+        return convertTaskList(node, parentIndent);
       case "blockquote":
         return convertBlockquote(node);
       case "codeBlock":
@@ -14044,8 +14044,8 @@ ${err2.toString()}`);
       case "table":
         return convertTableNode(
           node,
-          (inline) => inline.map((n) => convertNode(n, 0)).filter((s) => s !== null).join(""),
-          (block) => convertNode(block, 0)
+          (inline) => inline.map((n) => convertNode(n, "")).filter((s) => s !== null).join(""),
+          (block) => convertNode(block, "")
         );
       case "horizontalRule":
         return "---";
@@ -14063,7 +14063,7 @@ ${err2.toString()}`);
         return convertNotecoveAttachment(node, "file");
       default:
         if (node.content) {
-          return node.content.map((n) => convertNode(n, listDepth)).filter((s) => s !== null).join("");
+          return node.content.map((n) => convertNode(n, parentIndent)).filter((s) => s !== null).join("");
         }
         return null;
     }
@@ -14072,7 +14072,7 @@ ${err2.toString()}`);
     if (!node.content || node.content.length === 0) {
       return "";
     }
-    return node.content.map((n) => convertNode(n, 0)).filter((s) => s !== null).join("");
+    return node.content.map((n) => convertNode(n, "")).filter((s) => s !== null).join("");
   }
   function convertHeading(node) {
     const level = node.attrs?.["level"] ?? 1;
@@ -14080,64 +14080,78 @@ ${err2.toString()}`);
     if (!node.content || node.content.length === 0) {
       return prefix;
     }
-    const text2 = node.content.map((n) => convertNode(n, 0)).filter((s) => s !== null).join("");
+    const text2 = node.content.map((n) => convertNode(n, "")).filter((s) => s !== null).join("");
     return prefix + text2;
   }
-  function convertBulletList(node, listDepth) {
+  var LIST_ITEM_NESTED_LIST_TYPES = /* @__PURE__ */ new Set(["bulletList", "orderedList"]);
+  var TASK_ITEM_NESTED_LIST_TYPES = /* @__PURE__ */ new Set([
+    "bulletList",
+    "orderedList",
+    "taskList"
+  ]);
+  function convertBulletList(node, parentIndent) {
     if (!node.content) return "";
-    return node.content.map((item) => {
-      const indent = "  ".repeat(listDepth);
-      if (item.type === "taskItem") {
-        const taskPrefix2 = getTaskPrefix(item);
-        const itemContent2 = convertTaskItem(item, listDepth + 1);
-        return `${indent}- ${taskPrefix2} ${itemContent2}`;
-      }
-      const itemContent = convertListItem(item, listDepth + 1);
-      return `${indent}- ${itemContent}`;
-    }).join("\n");
+    return node.content.map((item) => renderListLine(parentIndent, "- ", item)).join("\n");
   }
-  function convertOrderedList(node, listDepth) {
+  function convertOrderedList(node, parentIndent) {
     if (!node.content) return "";
-    return node.content.map((item, index) => {
-      const indent = "  ".repeat(listDepth);
-      if (item.type === "taskItem") {
-        const taskPrefix2 = getTaskPrefix(item);
-        const itemContent2 = convertTaskItem(item, listDepth + 1);
-        return `${indent}${index + 1}. ${taskPrefix2} ${itemContent2}`;
-      }
-      const itemContent = convertListItem(item, listDepth + 1);
-      return `${indent}${index + 1}. ${itemContent}`;
-    }).join("\n");
+    return node.content.map((item, index) => renderListLine(parentIndent, `${index + 1}. `, item)).join("\n");
   }
-  function convertTaskList(node, listDepth) {
+  function convertTaskList(node, parentIndent) {
     if (!node.content) return "";
+    const marker = "- ";
+    const itemIndent = indentFor(parentIndent, marker.length);
     return node.content.map((item) => {
-      const indent = "  ".repeat(listDepth);
       const taskPrefix2 = getTaskPrefix(item);
-      const itemContent = convertTaskItem(item, listDepth + 1);
-      return `${indent}- ${taskPrefix2} ${itemContent}`;
+      const itemContent = convertTaskItem(item, itemIndent);
+      return `${parentIndent}${marker}${taskPrefix2} ${itemContent}`;
     }).join("\n");
   }
-  function convertListItem(node, listDepth) {
+  function renderListLine(parentIndent, marker, item) {
+    const itemIndent = indentFor(parentIndent, marker.length);
+    if (item.type === "taskItem") {
+      const taskPrefix2 = getTaskPrefix(item);
+      const itemContent2 = convertTaskItem(item, itemIndent);
+      return `${parentIndent}${marker}${taskPrefix2} ${itemContent2}`;
+    }
+    const itemContent = convertListItem(item, itemIndent);
+    return `${parentIndent}${marker}${itemContent}`;
+  }
+  function indentFor(base, width) {
+    return base + " ".repeat(width);
+  }
+  function convertListItem(node, contentIndent) {
+    return convertListItemChildren(node, contentIndent, LIST_ITEM_NESTED_LIST_TYPES);
+  }
+  function convertTaskItem(node, contentIndent) {
+    return convertListItemChildren(node, contentIndent, TASK_ITEM_NESTED_LIST_TYPES);
+  }
+  function convertListItemChildren(node, contentIndent, nestedListTypes) {
     if (!node.content) return "";
     const parts = [];
     for (const child of node.content) {
+      const isFirst = parts.length === 0;
       if (child.type === "paragraph") {
         const text2 = convertParagraph(child);
-        parts.push(text2);
-      } else if (child.type === "bulletList" || child.type === "orderedList") {
-        const nestedList = convertNode(child, listDepth);
+        parts.push(isFirst ? text2 : "\n\n" + indentForListContent(text2, contentIndent));
+      } else if (nestedListTypes.has(child.type)) {
+        const nestedList = convertNode(child, contentIndent);
         if (nestedList) {
           parts.push("\n" + nestedList);
         }
       } else {
-        const text2 = convertNode(child, listDepth);
+        const text2 = convertNode(child, contentIndent);
         if (text2 !== null) {
-          parts.push(text2);
+          parts.push(
+            isFirst ? indentForListContent(text2, contentIndent, false) : "\n\n" + indentForListContent(text2, contentIndent)
+          );
         }
       }
     }
     return parts.join("");
+  }
+  function indentForListContent(text2, indent, indentFirstLine = true) {
+    return text2.split("\n").map((line, i) => line.length > 0 && (indentFirstLine || i > 0) ? indent + line : line).join("\n");
   }
   function getTaskPrefix(node) {
     const checked = node.attrs?.["checked"];
@@ -14148,30 +14162,9 @@ ${err2.toString()}`);
     }
     return "[ ]";
   }
-  function convertTaskItem(node, listDepth) {
-    if (!node.content) return "";
-    const parts = [];
-    for (const child of node.content) {
-      if (child.type === "paragraph") {
-        const text2 = convertParagraph(child);
-        parts.push(text2);
-      } else if (child.type === "bulletList" || child.type === "orderedList" || child.type === "taskList") {
-        const nestedList = convertNode(child, listDepth);
-        if (nestedList) {
-          parts.push("\n" + nestedList);
-        }
-      } else {
-        const text2 = convertNode(child, listDepth);
-        if (text2 !== null) {
-          parts.push(text2);
-        }
-      }
-    }
-    return parts.join("");
-  }
   function convertBlockquote(node) {
     if (!node.content) return ">";
-    const content = node.content.map((n) => convertNode(n, 0)).filter((s) => s !== null).join("\n");
+    const content = node.content.map((n) => convertNode(n, "")).filter((s) => s !== null).join("\n\n");
     return content.split("\n").map((line) => "> " + line).join("\n");
   }
   function convertCodeBlock(node) {

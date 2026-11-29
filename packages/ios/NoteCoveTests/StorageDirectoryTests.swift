@@ -281,4 +281,27 @@ final class StorageDirectoryTests: XCTestCase {
         XCTAssertEqual(mediaPath.lastPathComponent, "media")
         XCTAssertEqual(activityPath.lastPathComponent, "activity")
     }
+
+    // MARK: - restoreAccess() launch gating
+
+    /// `registerTestDirectory` (used by the `--create-test-data` UI-test launch path) registers
+    /// an SD directly, with no security-scoped bookmark and no SD_ID marker file.
+    /// `restoreAccess()`'s validation treats such a directory as unreachable and lists it in
+    /// `unavailableDirectories`. Since NoteCoveApp's `.onAppear` calls `restoreAccess()`
+    /// unconditionally, it used to race with and clobber the freshly-registered test SD's state,
+    /// incorrectly flagging it unavailable (seen as an "X can't be found" banner blocking the UI).
+    /// `restoreAccess()` must skip itself entirely when `--create-test-data` is present.
+    func testShouldRestoreAccessOnLaunchIsFalseWithCreateTestDataFlag() {
+        XCTAssertFalse(
+            StorageDirectoryManager.shouldRestoreAccessOnLaunch(arguments: ["--reset-state", "--create-test-data"]),
+            "restoreAccess() must not run during --create-test-data launches"
+        )
+    }
+
+    func testShouldRestoreAccessOnLaunchIsTrueWithoutCreateTestDataFlag() {
+        XCTAssertTrue(
+            StorageDirectoryManager.shouldRestoreAccessOnLaunch(arguments: ["--reset-state"]),
+            "restoreAccess() should run on ordinary launches"
+        )
+    }
 }

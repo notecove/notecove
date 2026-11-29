@@ -787,6 +787,35 @@ describe('CommentPanel', () => {
       expect(screen.queryByText('No comment text')).not.toBeInTheDocument();
     });
 
+    it('renders an image-only thread instead of "No comment text" (gh#106)', async () => {
+      const imageDoc = JSON.stringify({
+        type: 'doc',
+        content: [{ type: 'notecoveImage', attrs: { imageId: 'notes_n_1', sdId: 'sd1' } }],
+      });
+      const imageOnlyThread = {
+        id: 'thread-image',
+        noteId: 'test-note',
+        authorId: 'test-profile-id',
+        authorName: 'You',
+        content: '', // image-only: no plain text at all
+        contentJson: imageDoc,
+        created: Date.now(),
+        modified: Date.now(),
+        resolved: false,
+      };
+      mockGetThreads.mockResolvedValue([imageOnlyThread]);
+
+      render(<CommentPanel noteId="test-note" onClose={mockOnClose} />);
+
+      await waitFor(() => {
+        expect(screen.queryByText('No comment text')).not.toBeInTheDocument();
+      });
+      // RichCommentContent mounted and attempted to load the image (electronAPI.media
+      // isn't mocked in this suite, so it resolves to the loading/error state) rather
+      // than the empty-comment placeholder being shown in its place.
+      expect(screen.queryByText(/Loading image|Image unavailable/)).toBeInTheDocument();
+    });
+
     it('does not treat a rich thread as an empty draft (no auto-edit, no discard on unmount)', async () => {
       mockGetThreads.mockResolvedValue([richThread]);
 

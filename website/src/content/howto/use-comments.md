@@ -12,6 +12,12 @@ order: 10
 
 The selected text is highlighted and linked to the comment thread.
 
+## Attach images and files to a comment
+
+Drag an image or file from Finder onto a comment while composing it, or click the **Attach file** button in the comment toolbar to pick one. Images show inline as a thumbnail; other files show as a download chip with the file name.
+
+A comment that contains only an image or file (no typed text) is still posted and displayed normally.
+
 ## Reply to a thread
 
 Click the highlighted text or the comment in the Comments Panel on the right side. Type a reply in the thread and press Enter.

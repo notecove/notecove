@@ -453,7 +453,7 @@ export const attachmentApi = {
    * List all non-deleted attachments for a note or task.
    * Returns attachments sorted by creation date ascending.
    */
-  listNoteAttachments: (
+  listAttachments: (
     itemType: 'note' | 'task',
     itemId: string,
     sdId: string
@@ -477,7 +477,7 @@ export const attachmentApi = {
       codec: string | null;
     }>
   > =>
-    ipcRenderer.invoke('attachment:listForNote', itemType, itemId, sdId) as Promise<
+    ipcRenderer.invoke('attachment:listForItem', itemType, itemId, sdId) as Promise<
       Array<{
         id: string;
         sdId: string;

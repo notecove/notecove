@@ -22,6 +22,8 @@ import {
   isSupportedMimeType,
   getMimeTypeFromExtension,
   SyncDirectoryStructure,
+  parseMediaRef as parseMediaRefShared,
+  formatMediaRef,
   type MediaInfo,
   type MediaItemType,
   type MediaMetadata,
@@ -92,24 +94,20 @@ export function unregisterMediaHandlers(): void {
  * Format: "notes_{noteId}_{attachmentId}" or "tasks_{taskId}_{attachmentId}"
  * attachmentId can be a base32 ID (26-char) or a legacy ordinal ("0", "42")
  *
- * The regex uses greedy match for itemId (everything up to the last underscore),
- * so itemIds containing underscores are handled correctly.
+ * Delegates to the shared parseMediaRef — this wrapper only adapts the
+ * 'notes'/'tasks' prefix to this module's 'note'/'task' MediaItemType.
  */
 export function parseMediaRef(
   mediaRef: string
 ): { itemType: MediaItemType; itemId: string; attachmentId: string } | null {
-  // Match: (notes|tasks)_{itemId}_{attachmentId}
-  // itemId: greedy match up to last underscore (supports hyphens, underscores, etc.)
-  // attachmentId: alphanumeric string after the last underscore (no underscores)
-  const match = mediaRef.match(/^(notes|tasks)_(.+)_([a-zA-Z0-9]+)$/);
-  if (!match || !match[1] || !match[2] || !match[3]) {
+  const parsed = parseMediaRefShared(mediaRef);
+  if (!parsed) {
     return null;
   }
-
   return {
-    itemType: match[1] === 'notes' ? 'note' : 'task',
-    itemId: match[2],
-    attachmentId: match[3],
+    itemType: parsed.prefix === 'notes' ? 'note' : 'task',
+    itemId: parsed.itemId,
+    attachmentId: parsed.attachmentId,
   };
 }
 
@@ -122,8 +120,7 @@ export function createMediaRef(
   itemId: string,
   attachmentId: string
 ): string {
-  const prefix = itemType === 'note' ? 'notes' : 'tasks';
-  return `${prefix}_${itemId}_${attachmentId}`;
+  return formatMediaRef(itemType === 'note' ? 'notes' : 'tasks', itemId, attachmentId);
 }
 
 // =============================================================================

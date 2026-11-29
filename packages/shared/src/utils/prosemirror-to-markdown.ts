@@ -6,6 +6,7 @@
  */
 
 import { convertTableNode } from './table-to-markdown.js';
+import { parseMediaRef } from './media-ref.js';
 
 export interface JSONContent {
   type: string;
@@ -28,16 +29,11 @@ export interface ProsemirrorAttachment {
 
 /**
  * Extract the bare attachment ID from a notecoveImage imageId.
- * imageId format: "notes_<noteId>_<attachmentId>" — strip the prefix.
- * Falls back to the full string if the format is unexpected.
+ * Falls back to the full string if the format is unexpected or the
+ * attachmentId segment fails validation (see parseMediaRef).
  */
 function extractAttachmentId(imageId: string): string {
-  // Format: notes_<noteId>_<attachmentId> — take everything after the second underscore
-  const parts = imageId.split('_');
-  if (parts.length >= 3 && parts[0] === 'notes') {
-    return parts.slice(2).join('_');
-  }
-  return imageId;
+  return parseMediaRef(imageId)?.attachmentId ?? imageId;
 }
 
 /**

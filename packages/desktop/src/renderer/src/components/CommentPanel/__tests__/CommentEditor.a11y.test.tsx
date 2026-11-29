@@ -12,6 +12,11 @@ import { expectNoA11yViolations } from '../../../__tests__/a11y-test-utils';
 
 const mockImageSave = jest.fn();
 const mockPickAndSave = jest.fn();
+const mockSaveForNote = jest.fn();
+const mockSaveForTask = jest.fn();
+const mockPickAndSaveForNote = jest.fn();
+const mockPickAndSaveForTask = jest.fn();
+const mockAddFile = jest.fn();
 
 jest.mock('@notecove/shared', () => ({
   ...jest.requireActual('@notecove/shared'),
@@ -32,7 +37,16 @@ Object.defineProperty(window, 'electronAPI', {
       save: (...args: unknown[]) => mockImageSave(...args),
       pickAndSave: (...args: unknown[]) => mockPickAndSave(...args),
     },
-    media: { getByRef: jest.fn().mockResolvedValue(null) },
+    media: {
+      getByRef: jest.fn().mockResolvedValue(null),
+      saveForNote: (...args: unknown[]) => mockSaveForNote(...args),
+      saveForTask: (...args: unknown[]) => mockSaveForTask(...args),
+      pickAndSaveForNote: (...args: unknown[]) => mockPickAndSaveForNote(...args),
+      pickAndSaveForTask: (...args: unknown[]) => mockPickAndSaveForTask(...args),
+    },
+    attachment: {
+      addFile: (...args: unknown[]) => mockAddFile(...args),
+    },
   },
   writable: true,
 });

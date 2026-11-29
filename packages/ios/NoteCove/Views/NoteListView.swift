@@ -1154,8 +1154,6 @@ struct NoteListView: View {
         }
     }
 
-
-
     /// Refresh the selected note from the database
     /// Called when we receive a notesDidChange notification
     private func refreshSelectedNote() {

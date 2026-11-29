@@ -297,6 +297,7 @@ class AppState: ObservableObject {
             InstanceID.shared.reset()
             UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")
             UserDefaults.standard.removeObject(forKey: "activeStorageDirectoryId")
+            UserDefaults.standard.removeObject(forKey: CommentReplyDiscardPreference.key)
             LegalAcceptanceManager.shared.resetAcceptance()
 
             // Reset the database pool BEFORE deleting the files.

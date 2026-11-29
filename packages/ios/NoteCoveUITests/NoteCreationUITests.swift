@@ -61,13 +61,16 @@ final class NoteCreationUITests: XCTestCase {
         webView.typeText("E2E note body preview line")
         sleep(2) // Let the auto-save trigger
 
-        // Navigate back to the notes list
-        let backButton = app.navigationBars.buttons.element(boundBy: 0)
-        if backButton.exists && backButton.isHittable {
-            backButton.tap()
-        } else {
-            app.swipeRight()
-        }
+        // Navigate back to the notes list via an edge swipe (interactive pop gesture),
+        // not a tap on the system "BackButton". Live accessibility-tree dumps confirmed
+        // the back button is present, correctly positioned, and reports isHittable == true,
+        // yet a synthesized tap on it (by element, and by coordinate) produces zero effect —
+        // no view lifecycle event fires anywhere in the app, and the screen never changes.
+        // app.swipeRight() drives the same underlying pop via the interactive-pop gesture
+        // recognizer instead and reliably succeeds, so this is an XCUITest synthetic-tap
+        // delivery limitation on this system-provided control, not an app navigation bug
+        // (same class of issue as the GH #79 Send Reply button finding elsewhere in this app).
+        app.swipeRight()
 
         // Wait for the notes list to reappear
         let notesList = app.collectionViews.firstMatch
@@ -156,13 +159,9 @@ final class NoteCreationUITests: XCTestCase {
         webViewA.typeText("Note A body content")
         sleep(3) // Allow auto-save debounce to fire
 
-        // Navigate back to list
-        let backButtonA = app.navigationBars.buttons.element(boundBy: 0)
-        if backButtonA.exists && backButtonA.isHittable {
-            backButtonA.tap()
-        } else {
-            app.swipeRight()
-        }
+        // Navigate back to list via edge swipe — see testNoteCreationAppearsInAllNotes
+        // for why a tap on the system "BackButton" element doesn't work here.
+        app.swipeRight()
 
         // Wait for the note list to show; note A should appear with its title
         let notesList = app.collectionViews.firstMatch
@@ -199,13 +198,9 @@ final class NoteCreationUITests: XCTestCase {
         webViewB.typeText("Note B Title")
         sleep(2) // brief save wait for note B
 
-        // Navigate back to list
-        let backButtonB = app.navigationBars.buttons.element(boundBy: 0)
-        if backButtonB.exists && backButtonB.isHittable {
-            backButtonB.tap()
-        } else {
-            app.swipeRight()
-        }
+        // Navigate back to list via edge swipe — see testNoteCreationAppearsInAllNotes
+        // for why a tap on the system "BackButton" element doesn't work here.
+        app.swipeRight()
 
         guard notesList.waitForExistence(timeout: 5) else {
             XCTFail("Note list did not reappear after navigating back from note B")

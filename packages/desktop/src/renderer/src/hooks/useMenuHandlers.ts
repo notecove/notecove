@@ -38,8 +38,7 @@ interface MenuHandlerDeps {
   setExportTrigger: Dispatch<SetStateAction<'selected' | 'all' | 'selected-docx' | null>>;
   setImportDialogOpen: Dispatch<SetStateAction<boolean>>;
   setSelectedNoteId: Dispatch<SetStateAction<string | null>>;
-  setBacklinksPanelOpen: Dispatch<SetStateAction<boolean>>;
-  setCommentPanelOpen: Dispatch<SetStateAction<boolean>>;
+  toggleBacklinksPanel: () => void;
   setQuickSearchOpen: Dispatch<SetStateAction<boolean>>;
   setAdvancedSearchOpen: Dispatch<SetStateAction<boolean>>;
   setAdvancedSearchEditId: Dispatch<SetStateAction<string | null>>;
@@ -75,8 +74,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setExportTrigger,
     setImportDialogOpen,
     setSelectedNoteId,
-    setBacklinksPanelOpen,
-    setCommentPanelOpen,
+    toggleBacklinksPanel,
     setQuickSearchOpen,
     setAdvancedSearchOpen,
     setAdvancedSearchEditId,
@@ -376,8 +374,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     const cleanupViewBacklinks = window.electronAPI.menu.onViewBacklinks(
       guardWindowScoped(() => {
         if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
-          setCommentPanelOpen(false);
-          setBacklinksPanelOpen((prev) => !prev);
+          toggleBacklinksPanel();
         } else {
           console.log('[Menu] No note or task selected for View Backlinks');
         }
@@ -626,8 +623,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     setRemoteCliInstallDialogOpen,
     setRemoteHeadlessInstallDialogOpen,
     setManageRemoteInstallsDialogOpen,
-    setBacklinksPanelOpen,
-    setCommentPanelOpen,
+    toggleBacklinksPanel,
     setAdvancedSearchOpen,
     setAdvancedSearchEditId,
     setSemanticIndexStatusOpen,

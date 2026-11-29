@@ -2688,15 +2688,20 @@ final class TaskTrackingUITests: XCTestCase {
         sleep(1)
 
         // Either a project picker dialog, CreateTaskView sheet, or "No Projects" alert should appear.
-        // - Project picker: has a "Cancel" button
+        // - Project picker: has a "Cancel" button when presented as an action sheet, but when
+        //   presented as a compact popover (observed on iPhone 17/iOS 27 simulator) there is no
+        //   separate Cancel button at all — tapping outside dismisses it instead — so detect it
+        //   via its "Choose Project" sheet/dialog element instead.
         // - CreateTaskView: has a text field
         // - No Projects alert: has an "OK" button (role: cancel) or a "Cancel" button
         let cancelButton = app.buttons["Cancel"]
         let okButton = app.buttons["OK"]
         let titleField = app.textFields.firstMatch
+        let projectPicker = app.sheets["Choose Project"]
         let sheetAppeared = cancelButton.waitForExistence(timeout: 3)
             || okButton.exists
             || titleField.waitForExistence(timeout: 3)
+            || projectPicker.waitForExistence(timeout: 3)
         XCTAssertTrue(sheetAppeared, "Tapping New Task should open a sheet or alert (project picker, task creation, or no-projects alert)")
     }
 

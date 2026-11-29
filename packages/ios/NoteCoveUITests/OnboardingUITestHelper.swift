@@ -131,3 +131,21 @@ func navigateToSidebar(app: XCUIApplication) {
         _ = app.navigationBars["Folders"].waitForExistence(timeout: 3)
     }
 }
+
+/// Returns the Settings screen's root list element, which renders as a
+/// `UITableView` on older iOS and a `UICollectionView` (SwiftUI Form) on newer
+/// versions.
+func settingsListElement(in app: XCUIApplication) -> XCUIElement {
+    app.tables.firstMatch.exists ? app.tables.firstMatch : app.collectionViews.firstMatch
+}
+
+/// Scrolls `app` up until `element` exists and is hittable, giving up after
+/// `maxSwipes` attempts (rows further down a SwiftUI Form/List may be
+/// off-screen initially).
+func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+    var swipes = 0
+    while !(element.exists && element.isHittable) && swipes < maxSwipes {
+        app.swipeUp()
+        swipes += 1
+    }
+}

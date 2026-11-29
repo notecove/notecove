@@ -118,7 +118,9 @@ final class NoteAttachmentsUITests: XCTestCase {
             throw XCTSkip("All Attachments sheet did not appear")
         }
 
-        let doneButton = app.buttons["Done"]
+        // Scoped to the sheet's own nav bar: the note editor's Edit/Done toggle can also be
+        // labeled "Done" if the editor is in edit mode, making an unscoped query ambiguous.
+        let doneButton = sheetTitle.buttons["Done"]
         guard doneButton.waitForExistence(timeout: 3) else {
             throw XCTSkip("'Done' button not found in sheet")
         }

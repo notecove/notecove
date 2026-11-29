@@ -28,7 +28,6 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
 } from '@mui/icons-material';
-import { commentPlainText } from '@notecove/shared/comments';
 import { RichCommentContent } from '../CommentPanel/RichCommentContent';
 import { ReactionPicker } from '../CommentPanel/ReactionPicker';
 import { ReactionDisplay } from '../CommentPanel/ReactionDisplay';
@@ -37,6 +36,11 @@ import {
   type CommentDraft,
   type CommentEditorHandle,
 } from '../CommentPanel/CommentEditor';
+import {
+  ThreadContentView,
+  ThreadEditForm,
+  ThreadReplyForm,
+} from '../CommentPanel/CommentThreadParts';
 import { useAutoExpandedThreads } from '../CommentPanel/useAutoExpandedThreads';
 import { useTaskComments, type ThreadWithDetails } from './useTaskComments';
 import { notifyUnsavedComment } from '../../utils/unsaved-comment-state';
@@ -206,6 +210,7 @@ export const TaskCommentsSection = forwardRef<TaskCommentsSectionHandle, TaskCom
             onChange={setNewDraft}
             onSubmit={() => void handleSubmitComment()}
             itemId={taskId}
+            itemType="task"
             placeholder="Add a comment... (@ mention, :emoji:, [[ link)"
             ariaLabel="Add a comment"
             minRows={2}
@@ -405,52 +410,23 @@ function CommentThread({
       {/* Content */}
       <Box sx={{ px: 1.5, py: 1 }}>
         {isEditing ? (
-          <Box>
-            <CommentEditor
-              initialContentJson={thread.contentJson}
-              initialText={thread.content}
-              onChange={onEditDraftChange}
-              onSubmit={onSaveEdit}
-              onEscape={onCancelEdit}
-              itemId={taskId}
-              placeholder="Edit comment... (@ mention, :emoji:, [[ link)"
-              ariaLabel="Edit comment"
-              minRows={2}
-              maxRows={6}
-              // Opened by a user action; moving focus to the field is the expected behavior
-              // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this dialog/panel opens (WCAG 2.4.3)
-              autoFocus
-              sx={{ mb: 1 }}
-            />
-            <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-              <Button size="small" onClick={onCancelEdit}>
-                Cancel
-              </Button>
-              <Button
-                size="small"
-                variant="contained"
-                onClick={onSaveEdit}
-                disabled={!editHasContent}
-              >
-                Save
-              </Button>
-            </Box>
-          </Box>
+          <ThreadEditForm
+            thread={thread}
+            itemId={taskId}
+            itemType="task"
+            onChange={onEditDraftChange}
+            onSave={onSaveEdit}
+            onCancel={onCancelEdit}
+            hasContent={editHasContent}
+          />
         ) : (
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              {commentPlainText(thread) ? (
-                <RichCommentContent
-                  content={thread.content}
-                  contentJson={thread.contentJson}
-                  {...(onOpenNote && { onOpenNote })}
-                  {...(onOpenTask && { onOpenTask })}
-                />
-              ) : (
-                <Typography variant="body2" sx={{ opacity: 0.6, fontStyle: 'italic' }}>
-                  No comment text
-                </Typography>
-              )}
+              <ThreadContentView
+                thread={thread}
+                {...(onOpenNote && { onOpenNote })}
+                {...(onOpenTask && { onOpenTask })}
+              />
             </Box>
             {isOwner && (
               <Box sx={{ display: 'flex', gap: 0.5, opacity: 0.6, '&:hover': { opacity: 1 } }}>
@@ -539,35 +515,14 @@ function CommentThread({
       {/* Reply input */}
       <Box sx={{ px: 1.5, pb: 1 }}>
         {isReplying ? (
-          <Box sx={{ mt: 1 }}>
-            <CommentEditor
-              onChange={onReplyDraftChange}
-              onSubmit={onSubmitReply}
-              onEscape={onCancelReply}
-              itemId={taskId}
-              placeholder="Write a reply... (@ mention, :emoji:, [[ link)"
-              ariaLabel="Reply"
-              minRows={2}
-              maxRows={6}
-              // Opened by a user action; moving focus to the field is the expected behavior
-              // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this dialog/panel opens (WCAG 2.4.3)
-              autoFocus
-              sx={{ mb: 1 }}
-            />
-            <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-              <Button size="small" onClick={onCancelReply}>
-                Cancel
-              </Button>
-              <Button
-                size="small"
-                variant="contained"
-                onClick={onSubmitReply}
-                disabled={!replyHasContent}
-              >
-                Reply
-              </Button>
-            </Box>
-          </Box>
+          <ThreadReplyForm
+            itemId={taskId}
+            itemType="task"
+            onChange={onReplyDraftChange}
+            onSubmit={onSubmitReply}
+            onCancel={onCancelReply}
+            hasContent={replyHasContent}
+          />
         ) : (
           <Button
             size="small"

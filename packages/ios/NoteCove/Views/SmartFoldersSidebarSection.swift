@@ -3,11 +3,19 @@ import SwiftUI
 /// Sidebar section showing smart folders for a storage directory
 struct SmartFoldersSidebarSection: View {
     let sdId: String
+    /// Handled by an ancestor view rather than a local `@State` + `.sheet` here, because this
+    /// view is recreated/relaid-out as part of a `List` row whenever `smartFolders` or sibling
+    /// sidebar state reloads (e.g. on `.smartFoldersDidChange`); a sheet owned locally could be
+    /// presented and then silently torn down by that churn before the user ever sees it.
+    let onCreateTapped: () -> Void
+    /// Same rationale as `onCreateTapped`: a `.sheet` owned by this row-level view was found
+    /// (GH #79 investigation) to silently fail to present at all when triggered from a context
+    /// menu nested this deep inside a `List`'s `ForEach` — the sheet's content closure ran (per
+    /// NSLog) but nothing appeared onscreen. Handled by the ancestor instead.
+    let onEditTapped: (SmartFolder) -> Void
 
     @State private var smartFolders: [SmartFolder] = []
     @State private var isExpanded = true
-    @State private var showingCreateSheet = false
-    @State private var editingFolder: SmartFolder?
     @State private var deletingFolder: SmartFolder?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -42,9 +50,7 @@ struct SmartFoldersSidebarSection: View {
 
                 Spacer()
 
-                Button {
-                    showingCreateSheet = true
-                } label: {
+                Button(action: onCreateTapped) {
                     Image(systemName: "plus")
                         .font(.caption)
                         .foregroundStyle(.ncSecondary)
@@ -68,22 +74,6 @@ struct SmartFoldersSidebarSection: View {
         .onAppear { loadData() }
         .onReceive(NotificationCenter.default.publisher(for: .smartFoldersDidChange)) { _ in
             loadData()
-        }
-        .sheet(isPresented: $showingCreateSheet) {
-            SmartFolderEditorView(
-                sdId: sdId,
-                existingFolder: nil,
-                onSave: { showingCreateSheet = false },
-                onCancel: { showingCreateSheet = false }
-            )
-        }
-        .sheet(item: $editingFolder) { folder in
-            SmartFolderEditorView(
-                sdId: sdId,
-                existingFolder: folder,
-                onSave: { editingFolder = nil },
-                onCancel: { editingFolder = nil }
-            )
         }
         .alert("Delete Smart Folder?", isPresented: Binding(
             get: { deletingFolder != nil },
@@ -119,7 +109,7 @@ struct SmartFoldersSidebarSection: View {
         .tag(FolderSelection(sdId: sdId, folderId: smartFolderId))
         .contextMenu {
             Button {
-                editingFolder = folder
+                onEditTapped(folder)
             } label: {
                 Label("Edit", systemImage: "pencil")
             }

@@ -183,6 +183,7 @@ struct SettingsView: View {
     @AppStorage("showWordCount") private var showWordCount: Bool = false
     @AppStorage("wordCountIncludeSubfolders") private var wordCountIncludeSubfolders: Bool = false
     @AppStorage("spellcheckEnabled") private var spellcheckEnabled: Bool = true
+    @AppStorage(CommentReplyDiscardPreference.key) private var warnOnDiscardingUnsavedCommentReply: Bool = true
     @State private var semanticSearchEnabled: Bool = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
@@ -329,6 +330,19 @@ struct SettingsView: View {
                         .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text(linkDisplayMode.description)
+                        .foregroundStyle(.ncSecondary)
+                }
+
+                // Comments section (applies to comment threads on both notes and tasks)
+                Section {
+                    Toggle(isOn: $warnOnDiscardingUnsavedCommentReply) {
+                        Label("Warn on Unsaved Reply", systemImage: "exclamationmark.bubble")
+                    }
+                } header: {
+                    Text("Comments")
+                        .foregroundStyle(.ncSecondary)
+                } footer: {
+                    Text("Show a confirmation when you close a comment thread while a reply draft hasn't been sent.")
                         .foregroundStyle(.ncSecondary)
                 }
 

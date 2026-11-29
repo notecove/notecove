@@ -12,6 +12,12 @@ import { CommentEditor, type CommentDraft, type CommentEditorHandle } from '../C
 
 const mockImageSave = jest.fn();
 const mockPickAndSave = jest.fn();
+const mockSaveForNote = jest.fn();
+const mockSaveForTask = jest.fn();
+const mockPickAndSaveForNote = jest.fn();
+const mockPickAndSaveForTask = jest.fn();
+const mockAddFile = jest.fn();
+const mockPickAndAddFile = jest.fn();
 
 jest.mock('@notecove/shared', () => ({
   ...jest.requireActual('@notecove/shared'),
@@ -32,7 +38,18 @@ Object.defineProperty(window, 'electronAPI', {
       save: (...args: unknown[]) => mockImageSave(...args),
       pickAndSave: (...args: unknown[]) => mockPickAndSave(...args),
     },
-    media: { getByRef: jest.fn().mockResolvedValue(null) },
+    media: {
+      getByRef: jest.fn().mockResolvedValue(null),
+      saveForNote: (...args: unknown[]) => mockSaveForNote(...args),
+      saveForTask: (...args: unknown[]) => mockSaveForTask(...args),
+      pickAndSaveForNote: (...args: unknown[]) => mockPickAndSaveForNote(...args),
+      pickAndSaveForTask: (...args: unknown[]) => mockPickAndSaveForTask(...args),
+    },
+    attachment: {
+      addFile: (...args: unknown[]) => mockAddFile(...args),
+      pickAndAddFile: (...args: unknown[]) => mockPickAndAddFile(...args),
+    },
+    getPathForFile: (file: File) => `/tmp/${file.name}`,
   },
   writable: true,
 });
@@ -68,6 +85,17 @@ const lastDraft = (onChange: jest.Mock): CommentDraft =>
 const docOf = (draft: CommentDraft) => JSON.parse(draft.contentJson);
 
 const editorEl = () => screen.getByRole('textbox', { name: 'Comment' });
+
+beforeEach(() => {
+  mockImageSave.mockClear();
+  mockPickAndSave.mockClear();
+  mockSaveForNote.mockClear();
+  mockSaveForTask.mockClear();
+  mockPickAndSaveForNote.mockClear();
+  mockPickAndSaveForTask.mockClear();
+  mockAddFile.mockClear();
+  mockPickAndAddFile.mockClear();
+});
 
 describe('CommentEditor', () => {
   it('renders an accessible multiline textbox', async () => {
@@ -385,6 +413,264 @@ describe('CommentEditor', () => {
       await waitFor(() => expect(images(lastDraft(onChange))).toHaveLength(1));
       expect(mockImageSave).toHaveBeenCalledWith('sd1', expect.any(Uint8Array), 'image/png');
       expect(images(lastDraft(onChange))[0]!.attrs).toMatchObject({ imageId: 'dropped-1' });
+    });
+
+    it('inserts each dropped image as its own save completes, keeping earlier ones when a later save fails', async () => {
+      mockImageSave
+        .mockResolvedValueOnce({ imageId: 'dropped-ok', filename: 'ok.png' })
+        .mockRejectedValueOnce(new Error('disk full'));
+      const { onChange } = renderEditor();
+      await screen.findByRole('textbox', { name: 'Comment' });
+      const makeFile = (name: string) => {
+        const file = new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' });
+        Object.defineProperty(file, 'arrayBuffer', {
+          value: () => Promise.resolve(new Uint8Array([1, 2, 3]).buffer),
+        });
+        return file;
+      };
+      const fileOk = makeFile('ok.png');
+      const fileFail = makeFile('fail.png');
+      fireEvent.drop(editorEl(), {
+        dataTransfer: {
+          files: [fileOk, fileFail],
+          items: [
+            { kind: 'file', type: 'image/png', getAsFile: () => fileOk },
+            { kind: 'file', type: 'image/png', getAsFile: () => fileFail },
+          ],
+          types: ['Files'],
+          getData: () => '',
+        },
+      });
+      await waitFor(() => expect(mockImageSave).toHaveBeenCalledTimes(2));
+      // The first image's save succeeded and should be inserted even though the
+      // second file's save failed -- a failed save must not roll back ones that
+      // already succeeded.
+      await waitFor(() => expect(images(lastDraft(onChange))).toHaveLength(1));
+      expect(images(lastDraft(onChange))[0]!.attrs).toMatchObject({ imageId: 'dropped-ok' });
+    });
+
+    it('issues image saves concurrently instead of waiting for each one before starting the next', async () => {
+      const deferred = (): { promise: Promise<{ imageId: string }>; resolve: () => void } => {
+        let resolve!: () => void;
+        const promise = new Promise<{ imageId: string }>((r) => {
+          resolve = () => r({ imageId: 'img-id' });
+        });
+        return { promise, resolve };
+      };
+      const first = deferred();
+      const second = deferred();
+      mockImageSave.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+      renderEditor();
+      await screen.findByRole('textbox', { name: 'Comment' });
+      const makeFile = (name: string) => {
+        const file = new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' });
+        Object.defineProperty(file, 'arrayBuffer', {
+          value: () => Promise.resolve(new Uint8Array([1, 2, 3]).buffer),
+        });
+        return file;
+      };
+      fireEvent.drop(editorEl(), {
+        dataTransfer: {
+          files: [makeFile('a.png'), makeFile('b.png')],
+          items: [
+            { kind: 'file', type: 'image/png', getAsFile: () => makeFile('a.png') },
+            { kind: 'file', type: 'image/png', getAsFile: () => makeFile('b.png') },
+          ],
+          types: ['Files'],
+          getData: () => '',
+        },
+      });
+
+      // Both saves must be in flight before either resolves -- a sequential
+      // (await-in-loop) implementation would not call the second save yet.
+      await waitFor(() => expect(mockImageSave).toHaveBeenCalledTimes(2));
+
+      first.resolve();
+      second.resolve();
+    });
+
+    it('routes a pasted image to the task attachment store when itemId/itemType="task" (gh#106)', async () => {
+      mockSaveForTask.mockResolvedValue({ mediaRef: 'tasks_t1_0' });
+      const { onChange } = renderEditor({ itemId: 't1', itemType: 'task' });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      const file = new File([new Uint8Array([1, 2, 3])], 'p.png', { type: 'image/png' });
+      Object.defineProperty(file, 'arrayBuffer', {
+        value: () => Promise.resolve(new Uint8Array([1, 2, 3]).buffer),
+      });
+      fireEvent.paste(editorEl(), {
+        clipboardData: {
+          items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }],
+          files: [file],
+          getData: () => '',
+          types: ['Files'],
+        },
+      });
+      await waitFor(() => expect(images(lastDraft(onChange))).toHaveLength(1));
+      expect(mockSaveForTask).toHaveBeenCalledWith(
+        'sd1',
+        't1',
+        expect.any(Uint8Array),
+        'image/png',
+        'p.png'
+      );
+      expect(mockImageSave).not.toHaveBeenCalled();
+      expect(images(lastDraft(onChange))[0]!.attrs).toMatchObject({ imageId: 'tasks_t1_0' });
+    });
+
+    it('routes a pasted image to the note attachment store when itemId is set and itemType defaults to "note" (gh#106)', async () => {
+      mockSaveForNote.mockResolvedValue({ mediaRef: 'notes_n1_0' });
+      const { onChange } = renderEditor({ itemId: 'n1' });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      const file = new File([new Uint8Array([1, 2, 3])], 'p.png', { type: 'image/png' });
+      Object.defineProperty(file, 'arrayBuffer', {
+        value: () => Promise.resolve(new Uint8Array([1, 2, 3]).buffer),
+      });
+      fireEvent.paste(editorEl(), {
+        clipboardData: {
+          items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }],
+          files: [file],
+          getData: () => '',
+          types: ['Files'],
+        },
+      });
+      await waitFor(() => expect(images(lastDraft(onChange))).toHaveLength(1));
+      expect(mockSaveForNote).toHaveBeenCalledWith(
+        'sd1',
+        'n1',
+        expect.any(Uint8Array),
+        'image/png',
+        'p.png'
+      );
+      expect(mockImageSave).not.toHaveBeenCalled();
+      expect(images(lastDraft(onChange))[0]!.attrs).toMatchObject({ imageId: 'notes_n1_0' });
+    });
+
+    it('routes the toolbar Image button to the task attachment store when itemId/itemType="task" (gh#106)', async () => {
+      mockPickAndSaveForTask.mockResolvedValue(['tasks_t1_0']);
+      const { ref, onChange } = renderEditor({ itemId: 't1', itemType: 'task' });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      await act(async () => {
+        ref.current!.focus();
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Image' }));
+      await waitFor(() => expect(images(lastDraft(onChange))).toHaveLength(1));
+      expect(mockPickAndSaveForTask).toHaveBeenCalledWith('sd1', 't1');
+      expect(mockPickAndSave).not.toHaveBeenCalled();
+      expect(images(lastDraft(onChange))[0]!.attrs).toMatchObject({ imageId: 'tasks_t1_0' });
+    });
+  });
+
+  describe('file attachments (gh#106)', () => {
+    const files = (draft: CommentDraft) =>
+      (docOf(draft).content as { type: string; attrs?: Record<string, unknown> }[]).filter(
+        (n) => n.type === 'notecoveFile'
+      );
+
+    it('inserts a file picked with the toolbar Attach file button', async () => {
+      mockPickAndAddFile.mockResolvedValue({
+        attachmentId: 'att-1',
+        filename: 'notes.txt',
+        mimeType: 'text/plain',
+        size: 23,
+      });
+      const { ref, onChange } = renderEditor({ itemId: 't1', itemType: 'task' });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      await act(async () => {
+        ref.current!.focus();
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+      await waitFor(() => expect(files(lastDraft(onChange))).toHaveLength(1));
+      expect(mockPickAndAddFile).toHaveBeenCalledWith('task', 't1', 'sd1');
+      expect(files(lastDraft(onChange))[0]!.attrs).toMatchObject({
+        attachmentId: 'att-1',
+        filename: 'notes.txt',
+        mimeType: 'text/plain',
+      });
+    });
+
+    it('does nothing when the Attach file picker is canceled', async () => {
+      mockPickAndAddFile.mockResolvedValue(null);
+      const { ref, onChange } = renderEditor({ itemId: 't1', itemType: 'task' });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      await act(async () => {
+        ref.current!.focus();
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+      await waitFor(() => expect(mockPickAndAddFile).toHaveBeenCalled());
+      expect(files(lastDraft(onChange))).toHaveLength(0);
+    });
+
+    it('does nothing when there is no itemId (no legacy fallback for generic files)', async () => {
+      const { ref } = renderEditor();
+      await screen.findByRole('textbox', { name: 'Comment' });
+      await act(async () => {
+        ref.current!.focus();
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+      });
+      expect(mockPickAndAddFile).not.toHaveBeenCalled();
+    });
+
+    it('saves a dropped non-image file via attachment.addFile and inserts it', async () => {
+      mockAddFile.mockResolvedValue({
+        attachmentId: 'att-2',
+        filename: 'dropped.txt',
+        mimeType: 'text/plain',
+        size: 10,
+      });
+      const { onChange } = renderEditor({ itemId: 'n1' });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      const file = new File([new Uint8Array([1, 2, 3])], 'dropped.txt', { type: 'text/plain' });
+      fireEvent.drop(editorEl(), {
+        dataTransfer: {
+          files: [file],
+          items: [{ kind: 'file', type: 'text/plain', getAsFile: () => file }],
+          types: ['Files'],
+          getData: () => '',
+        },
+      });
+      await waitFor(() => expect(files(lastDraft(onChange))).toHaveLength(1));
+      expect(mockAddFile).toHaveBeenCalledWith(
+        'note',
+        'n1',
+        'sd1',
+        '/tmp/dropped.txt',
+        'text/plain'
+      );
+      expect(files(lastDraft(onChange))[0]!.attrs).toMatchObject({
+        attachmentId: 'att-2',
+        filename: 'dropped.txt',
+      });
+    });
+
+    it('routes a dropped file to the task attachment store when itemId/itemType="task"', async () => {
+      mockAddFile.mockResolvedValue({
+        attachmentId: 'att-3',
+        filename: 'dropped.txt',
+        mimeType: 'text/plain',
+        size: 10,
+      });
+      const { onChange } = renderEditor({ itemId: 't1', itemType: 'task' });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      const file = new File([new Uint8Array([1, 2, 3])], 'dropped.txt', { type: 'text/plain' });
+      fireEvent.drop(editorEl(), {
+        dataTransfer: {
+          files: [file],
+          items: [{ kind: 'file', type: 'text/plain', getAsFile: () => file }],
+          types: ['Files'],
+          getData: () => '',
+        },
+      });
+      await waitFor(() => expect(files(lastDraft(onChange))).toHaveLength(1));
+      expect(mockAddFile).toHaveBeenCalledWith(
+        'task',
+        't1',
+        'sd1',
+        '/tmp/dropped.txt',
+        'text/plain'
+      );
     });
   });
 });

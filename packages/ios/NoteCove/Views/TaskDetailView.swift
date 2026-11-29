@@ -802,8 +802,15 @@ struct TaskDetailView: View {
                         noteId: task.id,
                         sdId: sdId,
                         itemType: "task",
-                        onResolveToggle: { Task { await resolveCommentThread(thread) } },
-                        onDelete: { Task { await deleteCommentThread(thread) } }
+                        actions: CommentThreadRowActions(
+                            onResolveToggle: { Task { await resolveCommentThread(thread) } },
+                            onDelete: { Task { await deleteCommentThread(thread) } }
+                            // onReplyDraftChanged intentionally omitted (GH #79): this
+                            // "Discussion" section is inline in the task detail scroll
+                            // content, not inside a dismissible sheet, so there's no Done/
+                            // swipe-dismiss action here that could discard an unsaved reply
+                            // draft without warning.
+                        )
                     )
                     if thread.id != commentThreads.last?.id {
                         Divider()

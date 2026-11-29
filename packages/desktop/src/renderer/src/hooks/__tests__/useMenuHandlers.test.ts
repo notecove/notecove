@@ -47,8 +47,7 @@ function makeBaseDeps(): Parameters<typeof useMenuHandlers>[0] {
     setExportTrigger: jest.fn(),
     setImportDialogOpen: jest.fn(),
     setSelectedNoteId: jest.fn(),
-    setBacklinksPanelOpen: jest.fn(),
-    setCommentPanelOpen: jest.fn(),
+    toggleBacklinksPanel: jest.fn(),
     setQuickSearchOpen: jest.fn(),
     setAdvancedSearchOpen: jest.fn(),
     setAdvancedSearchEditId: jest.fn(),
@@ -222,8 +221,7 @@ describe('useMenuHandlers — Tools menu focus guard (GH #72)', () => {
 
     capturedOnViewBacklinks?.();
 
-    expect(deps.setCommentPanelOpen).toHaveBeenCalledWith(false);
-    expect(deps.setBacklinksPanelOpen).toHaveBeenCalled();
+    expect(deps.toggleBacklinksPanel).toHaveBeenCalled();
   });
 
   it('View Backlinks: no-ops when the window is not focused', () => {
@@ -234,8 +232,7 @@ describe('useMenuHandlers — Tools menu focus guard (GH #72)', () => {
 
     capturedOnViewBacklinks?.();
 
-    expect(deps.setCommentPanelOpen).not.toHaveBeenCalled();
-    expect(deps.setBacklinksPanelOpen).not.toHaveBeenCalled();
+    expect(deps.toggleBacklinksPanel).not.toHaveBeenCalled();
   });
 
   it('Navigate Back: acts when the window is focused and canGoBack is true', () => {
@@ -304,7 +301,6 @@ describe('useMenuHandlers — Tools menu focus guard (GH #72)', () => {
     expect(mockCreateSnapshot).not.toHaveBeenCalled();
     expect(mockOpenNoteInfo).not.toHaveBeenCalled();
     expect(deps.setHistoryPanelOpen).not.toHaveBeenCalled();
-    expect(deps.setCommentPanelOpen).not.toHaveBeenCalled();
-    expect(deps.setBacklinksPanelOpen).not.toHaveBeenCalled();
+    expect(deps.toggleBacklinksPanel).not.toHaveBeenCalled();
   });
 });

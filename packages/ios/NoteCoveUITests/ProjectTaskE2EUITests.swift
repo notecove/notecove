@@ -131,6 +131,16 @@ final class ProjectTaskE2EUITests: XCTestCase {
             if featureButton.waitForExistence(timeout: 2) {
                 featureButton.tap()
             }
+            // TypeMultiSelectSheet is a multi-select sheet: tapping a row only toggles
+            // its checkmark locally — the selection isn't committed and the sheet isn't
+            // dismissed until "Done" is tapped. Without this, the sheet stays presented
+            // and blocks interaction with the "New Task" form underneath (including the
+            // Create button, which remains enabled but not hittable).
+            let doneButton = app.navigationBars["Select Type"].buttons["Done"]
+            if doneButton.waitForExistence(timeout: 2) {
+                doneButton.tap()
+                sleep(1)
+            }
         }
 
         // Tap Create to save the task
@@ -353,14 +363,17 @@ final class ProjectTaskE2EUITests: XCTestCase {
             "Should be on the project task list after selecting the project"
         )
 
-        // Tap Back to return to the project list
+        // Navigate back to the project list via edge swipe. A synthesized tap on the
+        // system "BackButton" element does not reliably trigger its pop action on this
+        // screen (see testNoteCreationAppearsInAllNotes for the full investigation);
+        // the edge-swipe interactive-pop gesture reliably triggers the same navigation.
         let backButton = app.navigationBars.buttons.element(boundBy: 0)
-        guard backButton.exists && backButton.isHittable else {
+        guard backButton.exists else {
             // On iPad landscape all columns are visible — back button may not exist.
             // The bug only manifests when columns collapse, so skip.
             throw XCTSkip("Back button not available — columns may all be visible (iPad landscape)")
         }
-        backButton.tap()
+        app.swipeRight()
         sleep(1)
 
         // Verify we're back on the project list

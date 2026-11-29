@@ -1,22 +1,31 @@
 import { Command } from 'commander';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
+import {
+  getConfigOrFail,
+  getClient,
+  getProjectSlug,
+  resolveSlugOrExit,
+} from '../../utils/index.js';
 import fs from 'fs';
 import path from 'path';
 import { createAttachmentAddCommand, buildMarkdownRef } from '../note/attachment-add.js';
 
 interface TaskAttachmentsOptions {
   json?: boolean;
+  project?: string;
 }
 
 export const taskAttachmentsCommand = new Command('attachments')
   .description('List attachments on a task')
-  .argument('<id>', 'Task ID')
+  .argument('<id>', 'Task slug (e.g., ABC-123) or ID')
   .option('--json', 'Output as JSON')
+  .option('--project <slug>', 'Project slug prefix')
   .action(async (id: string, options: TaskAttachmentsOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project, id);
     const client = await getClient(config);
+    const taskId = await resolveSlugOrExit(client, id, projectSlug);
 
-    const result = await client.getTaskAttachments(id);
+    const result = await client.getTaskAttachments(taskId);
 
     if (options.json) {
       console.log(JSON.stringify(result, null, 2));
@@ -39,19 +48,23 @@ export const taskAttachmentsCommand = new Command('attachments')
 
 interface TaskAttachmentGetOptions {
   output?: string;
+  project?: string;
 }
 
 const taskAttachmentGetCommand = new Command('get')
   .description('Download an attachment from a task')
-  .argument('<taskId>', 'Task ID')
+  .argument('<taskId>', 'Task slug (e.g., ABC-123) or ID')
   .argument('<attachmentId>', 'Attachment ID')
   .option(
     '--output <path>',
     'Write to this file path (default: attachment filename in current directory)'
   )
-  .action(async (taskId: string, attachmentId: string, options: TaskAttachmentGetOptions) => {
+  .option('--project <slug>', 'Project slug prefix')
+  .action(async (taskIdArg: string, attachmentId: string, options: TaskAttachmentGetOptions) => {
     const { config } = getConfigOrFail();
+    const projectSlug = getProjectSlug(config, options.project, taskIdArg);
     const client = await getClient(config);
+    const taskId = await resolveSlugOrExit(client, taskIdArg, projectSlug);
 
     const { data, contentType } = await client.downloadTaskAttachment(taskId, attachmentId);
 

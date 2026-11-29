@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailPanel } from '../TaskDetailPanel';
 import type { TaskCache, ProjectCache, StateConfig, TypeConfig } from '../../../types/electron';
@@ -90,6 +90,14 @@ jest.mock('../../BacklinksPanel', () => ({
   BacklinksPanel: ({ onClose }: { onClose: () => void }) => (
     <div data-testid="backlinks-panel">
       <button onClick={onClose}>Close backlinks</button>
+    </div>
+  ),
+}));
+
+jest.mock('../../AttachmentsPanel', () => ({
+  AttachmentsPanel: ({ itemType, onClose }: { itemType: 'note' | 'task'; onClose: () => void }) => (
+    <div data-testid="attachments-panel" data-item-type={itemType}>
+      <button onClick={onClose}>Close attachments</button>
     </div>
   ),
 }));
@@ -421,6 +429,90 @@ describe('TaskDetailPanel', () => {
     });
   });
 
+  describe('attachments panel (gh#106, Phase 5)', () => {
+    const clickAttachmentsToggle = () => {
+      act(() => {
+        (lastTipTapEditorProps['onAttachmentsPanelClick'] as () => void)();
+      });
+    };
+
+    it('does not render the attachments panel initially', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+    });
+
+    it('passes an onAttachmentsPanelClick handler to TipTapEditor that opens the attachments panel for the task', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      expect(lastTipTapEditorProps['onAttachmentsPanelClick']).toBeInstanceOf(Function);
+      clickAttachmentsToggle();
+
+      const panel = screen.getByTestId('attachments-panel');
+      expect(panel).toBeInTheDocument();
+      expect(panel).toHaveAttribute('data-item-type', 'task');
+    });
+
+    it('closes the attachments panel when its close button is clicked', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      clickAttachmentsToggle();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Close attachments'));
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+    });
+
+    it('toggles the attachments panel closed on a second click', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      clickAttachmentsToggle();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
+
+      clickAttachmentsToggle();
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('backlinks/attachments mutual exclusivity (gh#9c)', () => {
+    const clickAttachmentsToggle = () => {
+      act(() => {
+        (lastTipTapEditorProps['onAttachmentsPanelClick'] as () => void)();
+      });
+    };
+
+    it('closes the attachments panel once the backlinks panel opens', () => {
+      const { rerender } = render(
+        <TaskDetailPanel taskId={MOCK_TASK_ID} showBacklinksPanel={false} />
+      );
+
+      clickAttachmentsToggle();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
+
+      rerender(<TaskDetailPanel taskId={MOCK_TASK_ID} showBacklinksPanel={true} />);
+
+      expect(screen.queryByTestId('attachments-panel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('backlinks-panel')).toBeInTheDocument();
+    });
+
+    it('asks the backlinks panel to close when attachments is opened while backlinks is showing', () => {
+      const onBacklinksPanelClose = jest.fn();
+      render(
+        <TaskDetailPanel
+          taskId={MOCK_TASK_ID}
+          showBacklinksPanel={true}
+          onBacklinksPanelClose={onBacklinksPanelClose}
+        />
+      );
+
+      expect(screen.getByTestId('backlinks-panel')).toBeInTheDocument();
+
+      clickAttachmentsToggle();
+
+      expect(onBacklinksPanelClose).toHaveBeenCalled();
+      expect(screen.getByTestId('attachments-panel')).toBeInTheDocument();
+    });
+  });
+
   describe('editor toolbar scroll behavior', () => {
     it('passes stickyToolbar=true to TipTapEditor so the toolbar stays visible when scrolling', () => {
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
@@ -449,16 +541,16 @@ describe('TaskDetailPanel', () => {
       Object.defineProperty(el, 'offsetHeight', { configurable: true, value: offsetHeight });
     }
 
-    it('is hidden before scrolling, appears after scrolling past the description editor, scrolls to top when clicked, and hides again once scrolled back', () => {
+    it('is hidden before scrolling, appears after scrolling past the metadata block, scrolls to top when clicked, and hides again once scrolled back', () => {
       render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
 
       const scrollContainer = screen.getByTestId('task-detail-scroll-container');
-      const descriptionBox = screen.getByTestId('task-description-box');
-      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+      const metadataBox = screen.getByTestId('task-metadata-box');
+      setLayout(metadataBox, 100, 300); // bottom edge at 400
 
       expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
 
-      // At the threshold — still hidden (must scroll PAST the editor, not just to its edge).
+      // At the threshold — still hidden (must scroll PAST the metadata block, not just to its edge).
       Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 400 });
       fireEvent.scroll(scrollContainer);
       expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
@@ -480,12 +572,30 @@ describe('TaskDetailPanel', () => {
       expect(screen.queryByLabelText('Scroll to top')).not.toBeInTheDocument();
     });
 
+    it('appears as soon as the metadata (state/type pulldowns) scrolls off, even before the description editor does (GH #105)', () => {
+      render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
+
+      const scrollContainer = screen.getByTestId('task-detail-scroll-container');
+      const metadataBox = screen.getByTestId('task-metadata-box');
+      const descriptionBox = screen.getByTestId('task-description-box');
+      // Metadata (state/type pulldowns) sits above the description editor and
+      // is much shorter, so its bottom edge is reached well before the
+      // editor's — the button must appear at that earlier point, not wait
+      // for the much-taller description editor to scroll off too.
+      setLayout(metadataBox, 0, 100); // bottom edge at 100
+      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+
+      Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 150 });
+      fireEvent.scroll(scrollContainer);
+      expect(screen.getByLabelText('Scroll to top')).toBeInTheDocument();
+    });
+
     it('hides again when navigating to a different task while still showing', () => {
       const { rerender } = render(<TaskDetailPanel taskId={MOCK_TASK_ID} />);
 
       const scrollContainer = screen.getByTestId('task-detail-scroll-container');
-      const descriptionBox = screen.getByTestId('task-description-box');
-      setLayout(descriptionBox, 100, 300); // bottom edge at 400
+      const metadataBox = screen.getByTestId('task-metadata-box');
+      setLayout(metadataBox, 100, 300); // bottom edge at 400
 
       Object.defineProperty(scrollContainer, 'scrollTop', { configurable: true, value: 401 });
       fireEvent.scroll(scrollContainer);

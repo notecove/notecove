@@ -8,12 +8,31 @@
  */
 
 import type { Database } from '@notecove/shared';
-import { NoteDoc } from '@notecove/shared';
+import {
+  NoteDoc,
+  NoteStorageManager,
+  TaskStorageManager,
+  SyncDirectoryStructure,
+  type NoteSyncStateDb,
+  type TaskSyncStateDb,
+} from '@notecove/shared';
 import { commentImageIds } from '@notecove/shared/comments';
 import * as fsp from 'fs/promises';
 import { getSdFileSystem } from './storage/sd-file-system';
 import * as path from 'path';
 import * as Y from 'yjs';
+
+// loadNote/loadTask's full-disk-read path never touches this.db, so a stub that throws
+// if ever called is safe — see NoteStorageManager.loadNote / TaskStorageManager.loadTask.
+const unusedNoteSyncStateDb: NoteSyncStateDb = {
+  getNoteSyncState: () => Promise.reject(new Error('not used by the full disk-read path')),
+  upsertNoteSyncState: () => Promise.reject(new Error('not used by the full disk-read path')),
+};
+
+const unusedTaskSyncStateDb: TaskSyncStateDb = {
+  getTaskSyncState: () => Promise.reject(new Error('not used by the full disk-read path')),
+  upsertTaskSyncState: () => Promise.reject(new Error('not used by the full disk-read path')),
+};
 
 /**
  * Information about an unreferenced image
@@ -138,6 +157,35 @@ export class ImageCleanupManager {
   private async collectReferencedImageIds(sdId: string, sdPath: string): Promise<Set<string>> {
     const referencedIds = new Set<string>();
 
+    const fs = getSdFileSystem();
+    const structure = new SyncDirectoryStructure(fs, { id: sdId, path: sdPath, label: sdId });
+    const noteStorage = new NoteStorageManager(
+      fs,
+      unusedNoteSyncStateDb,
+      'image-cleanup',
+      'image-cleanup'
+    );
+    const taskStorage = new TaskStorageManager(
+      fs,
+      unusedTaskSyncStateDb,
+      'image-cleanup',
+      'image-cleanup'
+    );
+
+    const addReferencesFromDoc = (itemId: string, doc: Y.Doc): void => {
+      const itemDoc = new NoteDoc(itemId, doc);
+      for (const id of extractImageReferencesFromXmlFragment(itemDoc.content)) {
+        referencedIds.add(id);
+      }
+      for (const thread of itemDoc.getCommentThreads()) {
+        for (const id of commentImageIds(thread.contentJson)) referencedIds.add(id);
+        for (const reply of itemDoc.getReplies(thread.id)) {
+          for (const id of commentImageIds(reply.contentJson)) referencedIds.add(id);
+        }
+      }
+      itemDoc.destroy();
+    };
+
     // Get all notes for this SD (including soft-deleted ones)
     const notes = await this.db.getAdapter().all<{
       id: string;
@@ -152,49 +200,33 @@ export class ImageCleanupManager {
 
     for (const note of notes) {
       try {
-        const notePath = path.join(sdPath, 'notes', note.id);
-        const snapshotPath = path.join(notePath, 'snapshot.yjs');
-        const updatesDir = path.join(notePath, 'updates');
-
-        // Load note CRDT
-        const noteDoc = new NoteDoc(note.id);
-
-        // Apply snapshot if exists
-        try {
-          const snapshot = await getSdFileSystem().readFile(snapshotPath);
-          Y.applyUpdate(noteDoc.doc, snapshot);
-        } catch {
-          // Snapshot doesn't exist, skip
-        }
-
-        // Apply updates if exist
-        try {
-          const updateFiles = (await fsp.readdir(updatesDir)).sort((a, b) => a.localeCompare(b));
-          for (const file of updateFiles) {
-            const update = await getSdFileSystem().readFile(path.join(updatesDir, file));
-            Y.applyUpdate(noteDoc.doc, update);
-          }
-        } catch {
-          // Updates directory doesn't exist, skip
-        }
-
-        // Extract image references
-        const imageIds = extractImageReferencesFromXmlFragment(noteDoc.content);
-        for (const id of imageIds) {
-          referencedIds.add(id);
-        }
-
-        // Images embedded in comments (threads and replies) count as references too
-        for (const thread of noteDoc.getCommentThreads()) {
-          for (const id of commentImageIds(thread.contentJson)) referencedIds.add(id);
-          for (const reply of noteDoc.getReplies(thread.id)) {
-            for (const id of commentImageIds(reply.contentJson)) referencedIds.add(id);
-          }
-        }
-
-        noteDoc.destroy();
+        const { doc } = await noteStorage.loadNote(sdId, note.id, structure.getNotePaths(note.id));
+        addReferencesFromDoc(note.id, doc);
       } catch (error) {
         console.error(`[ImageCleanupManager] Failed to scan note ${note.id}:`, error);
+      }
+    }
+
+    // Get all tasks for this SD. Tasks store their content under tasks/, not notes/,
+    // even though every task's id is also a row in the notes table (gh#103).
+    const tasks = await this.db.getAdapter().all<{
+      id: string;
+    }>(
+      `
+      SELECT t.note_id AS id
+      FROM tasks t
+      JOIN notes n ON n.id = t.note_id
+      WHERE n.sd_id = ?
+    `,
+      [sdId]
+    );
+
+    for (const task of tasks) {
+      try {
+        const { doc } = await taskStorage.loadTask(sdId, task.id, structure.getTaskPaths(task.id));
+        addReferencesFromDoc(task.id, doc);
+      } catch (error) {
+        console.error(`[ImageCleanupManager] Failed to scan task ${task.id}:`, error);
       }
     }
 

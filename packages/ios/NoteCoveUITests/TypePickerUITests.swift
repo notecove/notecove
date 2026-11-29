@@ -149,16 +149,23 @@ final class TypePickerUITests: XCTestCase {
                 continue
             }
 
-            // Collect type buttons (exclude "None", "Cancel", "Done", system names)
-            let allButtons = app.buttons.allElementsBoundByIndex.map { $0.label }
-            NSLog("[TypePickerUITests] Type sheet buttons: \(allButtons)")
-            let typeNames = allButtons.filter { label in
-                !label.isEmpty
-                && label != "None"
-                && label != "Cancel"
-                && label != "Done"
-                && label != "Delete"
+            // Collect type buttons. `app.buttons` is unscoped and returns every button in
+            // the app, including ones from the underlying "New Task" form that remain in
+            // the tree behind the sheet (e.g. a title-field "Remove" action and the form's
+            // own Priority/State/Type picker rows) and the resizable-sheet "Sheet Grabber"
+            // drag handle. A frame-position filter doesn't separate these: this sheet only
+            // covers half the screen, so the covered-but-still-in-tree background rows
+            // occupy the same y-range as the sheet's own content. What's reliable is that
+            // presenting a modal sheet makes everything behind it non-hittable regardless
+            // of geometric overlap — so filter to hittable buttons, then exclude the
+            // sheet's own non-type controls by label.
+            let excludedLabels: Set<String> = ["None", "Cancel", "Done", "Delete", "Sheet Grabber"]
+            let hittableButtons = app.buttons.allElementsBoundByIndex.filter { $0.isHittable }
+            let hittableLabels: [String] = hittableButtons.map { $0.label }
+            let typeNames: [String] = hittableLabels.filter { (label: String) -> Bool in
+                !label.isEmpty && !excludedLabels.contains(label)
             }
+            NSLog("[TypePickerUITests] Type sheet types: \(typeNames)")
 
             guard typeNames.count >= 1 else {
                 NSLog("[TypePickerUITests] No type options found in sheet for project \(projectIndex)")

@@ -34,6 +34,8 @@ interface CommentReplyForPrint {
   id: string;
   threadId: string;
   content: string;
+  /** Whether the comment has non-text content (e.g. an image) worth noting when `content` is empty. */
+  hasContent?: boolean;
   authorName: string;
   authorHandle: string;
   created: number;
@@ -45,6 +47,8 @@ interface CommentReplyForPrint {
 interface CommentThreadForPrint {
   id: string;
   content: string;
+  /** Whether the comment has non-text content (e.g. an image) worth noting when `content` is empty. */
+  hasContent?: boolean;
   originalText: string;
   authorName: string;
   authorHandle: string;
@@ -777,6 +781,18 @@ function formatTimestampForPrint(timestamp: number): string {
  * Generate the endnotes section for comments
  * Comments are ordered by their first appearance in the document
  */
+/**
+ * Plain text can't show an image or file attachment, so an image/file-only
+ * comment (empty `content` but `hasContent: true`) gets a placeholder instead
+ * of a silently empty endnote (gh#106).
+ */
+function endnoteTextHtml(entry: { content: string; hasContent?: boolean }): string {
+  if (entry.content === '' && entry.hasContent) {
+    return '<em>[Image or file attachment]</em>';
+  }
+  return escapeHtml(entry.content);
+}
+
 function generateEndnotesSection(
   comments: CommentThreadForPrint[],
   threadNumbers: Map<string, number>
@@ -813,7 +829,7 @@ function generateEndnotesSection(
     parts.push(
       `<div class="endnote-author">${escapeHtml(comment.authorName)} <span class="endnote-timestamp">${formatTimestampForPrint(comment.created)}</span></div>`
     );
-    parts.push(`<div class="endnote-text">${escapeHtml(comment.content)}</div>`);
+    parts.push(`<div class="endnote-text">${endnoteTextHtml(comment)}</div>`);
     parts.push('</div>');
 
     // Replies
@@ -824,7 +840,7 @@ function generateEndnotesSection(
         parts.push(
           `<div class="endnote-author">${escapeHtml(reply.authorName)} <span class="endnote-timestamp">${formatTimestampForPrint(reply.created)}</span></div>`
         );
-        parts.push(`<div class="endnote-text">${escapeHtml(reply.content)}</div>`);
+        parts.push(`<div class="endnote-text">${endnoteTextHtml(reply)}</div>`);
         parts.push('</div>');
       }
       parts.push('</div>');

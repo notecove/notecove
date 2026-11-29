@@ -8,7 +8,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, CircularProgress, Alert, useTheme, IconButton, Tooltip } from '@mui/material';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
-import { Panel, Group, Separator, usePanelRef, type Layout } from 'react-resizable-panels';
+import { Panel, Group, Separator } from 'react-resizable-panels';
 import type { Editor } from '@tiptap/react';
 import {
   useTask,
@@ -17,6 +17,7 @@ import {
   useProjectTypes,
   useProjectFieldVisibility,
 } from '../../hooks/useTasks';
+import { useCollapsibleSidePanel } from '../../hooks/useCollapsibleSidePanel';
 import { TaskBreadcrumb } from './TaskBreadcrumb';
 import { TaskDetailHeader } from './TaskDetailHeader';
 import { TaskDetailMetadata } from './TaskDetailMetadata';
@@ -28,6 +29,7 @@ import { TipTapEditor } from '../EditorPanel/TipTapEditor';
 import { SearchPanel } from '../EditorPanel/SearchPanel';
 import { HistoryView } from '../HistoryView/HistoryView';
 import { BacklinksPanel } from '../BacklinksPanel';
+import { AttachmentsPanel } from '../AttachmentsPanel';
 import { shouldWarnOnStateChangeWithUnsavedComment } from '../../utils/warn-on-state-change';
 
 interface TaskUpdatePayload {
@@ -94,6 +96,18 @@ export function TaskDetailPanel({
   const [searchTerm, setSearchTerm] = useState('');
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [commentCount, setCommentCount] = useState(0);
+  // Attachments side panel — local to this component (unlike notes, where
+  // EditorPanel's equivalent state is lifted to App.tsx), since nothing else
+  // needs to read or synchronize it across panes.
+  const [showAttachmentsPanel, setShowAttachmentsPanel] = useState(false);
+  // Backlinks and attachments share one side-panel slot (gh#9c) — opening one
+  // must close the other, since both rendering at once would stack in the
+  // same slot.
+  useEffect(() => {
+    if (showBacklinksPanel) {
+      setShowAttachmentsPanel(false);
+    }
+  }, [showBacklinksPanel]);
   // Imperative handle onto the comments section, used to check for an
   // unsaved draft before letting a stateId-only update through (GH #79).
   const commentsSectionRef = useRef<TaskCommentsSectionHandle>(null);
@@ -105,16 +119,20 @@ export function TaskDetailPanel({
     commentsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  // Scroll-to-top floating button (GH #98) — shown only once scrolled past the
-  // description editor, not as soon as any scrolling happens.
+  // Scroll-to-top floating button (GH #98) — shown once the metadata block
+  // (state/type pulldowns) has scrolled off, not as soon as any scrolling
+  // happens. Threshold is the metadata block's bottom edge (GH #105), not the
+  // much-taller description editor below it, so the button appears as soon as
+  // those controls are no longer visible rather than waiting for the editor
+  // to scroll off too.
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const descriptionBoxRef = useRef<HTMLDivElement>(null);
+  const metadataBoxRef = useRef<HTMLDivElement>(null);
   const [showScrollToTop, setShowScrollToTop] = useState(false);
   const handleScroll = useCallback(() => {
     const container = scrollContainerRef.current;
-    const descriptionBox = descriptionBoxRef.current;
-    if (!container || !descriptionBox) return;
-    const threshold = descriptionBox.offsetTop + descriptionBox.offsetHeight;
+    const metadataBox = metadataBoxRef.current;
+    if (!container || !metadataBox) return;
+    const threshold = metadataBox.offsetTop + metadataBox.offsetHeight;
     setShowScrollToTop(container.scrollTop > threshold);
   }, []);
   const handleScrollToTop = useCallback(() => {
@@ -127,12 +145,6 @@ export function TaskDetailPanel({
     setShowScrollToTop(false);
   }, [taskId]);
   const [pendingStateId, setPendingStateId] = useState<string | null>(null);
-  // Side panel (backlinks) ref and saved size
-  const sidePanelRef = usePanelRef();
-  const [savedPanelSize, setSavedPanelSize] = useState<number>(() => {
-    const saved = localStorage.getItem('notecove-comment-panel-size');
-    return saved ? parseFloat(saved) : 40;
-  });
   // Editor instance from TipTapEditor — used to render SearchPanel outside the scroll container
   const [taskEditor, setTaskEditor] = useState<Editor | null>(null);
   const handleEditorReady = useCallback((editor: Editor | null) => {
@@ -148,26 +160,18 @@ export function TaskDetailPanel({
 
   const loading = taskLoading || projectLoading || statesLoading || typesLoading;
 
-  // Expand/collapse side panel based on showBacklinksPanel.
+  // Expand/collapse side panel based on showBacklinksPanel/showAttachmentsPanel.
   //
-  // This effect handles toggling while viewing a task (showBacklinksPanel
-  // changes without a remount).  The initial-mount case is handled by
-  // `defaultSize` on the Panel, which sets the correct layout when the
-  // Group first initialises after loading completes.
-  //
-  // `loading` is in the dep array so the effect re-runs when the loading
+  // `ready` (!loading) is passed through so the effect re-runs when the loading
   // spinner is replaced by the Group: during loading sidePanelRef is
   // null (Panel not in the tree), so the effect returns early; once loading
   // completes the Panel mounts and the ref becomes valid.
-  useEffect(() => {
-    const panel = sidePanelRef.current;
-    if (!panel) return;
-    if (showBacklinksPanel) {
-      panel.resize(`${savedPanelSize}%`);
-    } else {
-      panel.collapse();
-    }
-  }, [showBacklinksPanel, savedPanelSize, loading, sidePanelRef]);
+  const sidePanelOpen = showBacklinksPanel || showAttachmentsPanel;
+  const {
+    panelRef: sidePanelRef,
+    savedSize: savedPanelSize,
+    handleLayoutChanged: handleSidePanelLayoutChanged,
+  } = useCollapsibleSidePanel(sidePanelOpen, 'task-side-panel', !loading);
 
   if (loading) {
     return (
@@ -291,13 +295,7 @@ export function TaskDetailPanel({
       <Group
         orientation="horizontal"
         style={{ flex: 1, minHeight: 0 }}
-        onLayoutChanged={(layout: Layout) => {
-          const sideSize = layout['task-side-panel'];
-          if (sideSize && sideSize > 0) {
-            setSavedPanelSize(sideSize);
-            localStorage.setItem('notecove-comment-panel-size', sideSize.toString());
-          }
-        }}
+        onLayoutChanged={handleSidePanelLayoutChanged}
       >
         <Panel
           id="task-main"
@@ -322,7 +320,7 @@ export function TaskDetailPanel({
                 pb: 2,
               }}
             >
-              <Box sx={{ pt: 2 }}>
+              <Box ref={metadataBoxRef} data-testid="task-metadata-box" sx={{ pt: 2 }}>
                 <TaskDetailMetadata
                   task={task}
                   states={states}
@@ -336,7 +334,6 @@ export function TaskDetailPanel({
                   escape the wrapper and stick to the scroll container, while still
                   visually clipping content to the border-radius corners. */}
               <Box
-                ref={descriptionBoxRef}
                 data-testid="task-description-box"
                 sx={{
                   mt: 3,
@@ -354,6 +351,15 @@ export function TaskDetailPanel({
                   onTaskClick={onTaskClick}
                   {...(onNavigateToNote && { onNavigateToNote })}
                   onEditorReady={handleEditorReady}
+                  onAttachmentsPanelClick={() => {
+                    setShowAttachmentsPanel((prev) => {
+                      const next = !prev;
+                      if (next && showBacklinksPanel) {
+                        onBacklinksPanelClose?.();
+                      }
+                      return next;
+                    });
+                  }}
                   hideCommentButtons={true}
                   skipWindowStateReport={true}
                   stickyToolbar={true}
@@ -391,7 +397,7 @@ export function TaskDetailPanel({
             )}
 
             {/* Floating scroll-to-top button — only shown once scrolled past the
-                description editor (GH #98) */}
+                metadata block's state/type pulldowns (GH #98, GH #105) */}
             {showScrollToTop && (
               <Tooltip title="Scroll to top">
                 <IconButton
@@ -419,23 +425,23 @@ export function TaskDetailPanel({
             sx={{
               width: '4px',
               height: '100%',
-              backgroundColor: showBacklinksPanel ? theme.palette.divider : 'transparent',
-              cursor: showBacklinksPanel ? 'col-resize' : 'default',
+              backgroundColor: sidePanelOpen ? theme.palette.divider : 'transparent',
+              cursor: sidePanelOpen ? 'col-resize' : 'default',
               '&:hover': {
-                backgroundColor: showBacklinksPanel ? theme.palette.primary.main : 'transparent',
+                backgroundColor: sidePanelOpen ? theme.palette.primary.main : 'transparent',
               },
               '&:active': {
-                backgroundColor: showBacklinksPanel ? theme.palette.primary.dark : 'transparent',
+                backgroundColor: sidePanelOpen ? theme.palette.primary.dark : 'transparent',
               },
             }}
           />
         </Separator>
 
-        {/* Backlinks side panel */}
+        {/* Side panel (Backlinks or Attachments) */}
         <Panel
           id="task-side-panel"
           panelRef={sidePanelRef}
-          defaultSize={showBacklinksPanel ? `${savedPanelSize}%` : '0'}
+          defaultSize={sidePanelOpen ? `${savedPanelSize}%` : '0'}
           minSize="0"
           maxSize="50"
           collapsible
@@ -444,7 +450,7 @@ export function TaskDetailPanel({
             sx={{
               height: '100%',
               overflow: 'hidden',
-              borderLeft: showBacklinksPanel ? `1px solid ${theme.palette.divider}` : 'none',
+              borderLeft: sidePanelOpen ? `1px solid ${theme.palette.divider}` : 'none',
               backgroundColor: theme.palette.background.paper,
             }}
           >
@@ -459,6 +465,16 @@ export function TaskDetailPanel({
                 }}
                 onTaskClick={(id) => {
                   onTaskClick?.(id);
+                }}
+              />
+            )}
+            {showAttachmentsPanel && (
+              <AttachmentsPanel
+                itemType="task"
+                itemId={taskId}
+                sdId={task.sdId}
+                onClose={() => {
+                  setShowAttachmentsPanel(false);
                 }}
               />
             )}

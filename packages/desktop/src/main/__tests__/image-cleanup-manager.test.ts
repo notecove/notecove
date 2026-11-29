@@ -7,13 +7,84 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { NoteDoc, type Database } from '@notecove/shared';
+import {
+  NoteDoc,
+  NoteStorageManager,
+  TaskStorageManager,
+  SyncDirectoryStructure,
+  type Database,
+  type NoteSyncStateDb,
+  type TaskSyncStateDb,
+} from '@notecove/shared';
 import { createMockDatabaseAsReal } from './test-utils';
+import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
 import * as Y from 'yjs';
 import {
   ImageCleanupManager,
   extractImageReferencesFromXmlFragment,
 } from '../image-cleanup-manager';
+
+const dummyNoteSyncStateDb: NoteSyncStateDb = {
+  getNoteSyncState: async () => null,
+  upsertNoteSyncState: async () => {},
+};
+
+const dummyTaskSyncStateDb: TaskSyncStateDb = {
+  getTaskSyncState: async () => null,
+  upsertTaskSyncState: async () => {},
+};
+
+/** Writes a note's content to disk using the real sharded append-log storage format. */
+async function writeNoteToSharded(
+  sdPath: string,
+  sdId: string,
+  noteId: string,
+  buildDoc: (noteDoc: NoteDoc) => void
+): Promise<void> {
+  const noteDoc = new NoteDoc(noteId);
+  noteDoc.doc.transact(() => buildDoc(noteDoc));
+
+  const fsAdapter = new NodeFileSystemAdapter();
+  const structure = new SyncDirectoryStructure(fsAdapter, {
+    id: sdId,
+    path: sdPath,
+    label: 'Test SD',
+  });
+  const paths = structure.getNotePaths(noteId);
+  const manager = new NoteStorageManager(
+    fsAdapter,
+    dummyNoteSyncStateDb,
+    'test-profile',
+    'test-instance'
+  );
+  await manager.saveUpdate(sdId, noteId, paths, Y.encodeStateAsUpdate(noteDoc.doc));
+}
+
+/** Writes a task's content to disk using the real sharded append-log storage format. */
+async function writeTaskToSharded(
+  sdPath: string,
+  sdId: string,
+  taskId: string,
+  buildDoc: (taskDoc: NoteDoc) => void
+): Promise<void> {
+  const taskDoc = new NoteDoc(taskId);
+  taskDoc.doc.transact(() => buildDoc(taskDoc));
+
+  const fsAdapter = new NodeFileSystemAdapter();
+  const structure = new SyncDirectoryStructure(fsAdapter, {
+    id: sdId,
+    path: sdPath,
+    label: 'Test SD',
+  });
+  const paths = structure.getTaskPaths(taskId);
+  const manager = new TaskStorageManager(
+    fsAdapter,
+    dummyTaskSyncStateDb,
+    'test-profile',
+    'test-instance'
+  );
+  await manager.saveUpdate(sdId, taskId, paths, Y.encodeStateAsUpdate(taskDoc.doc));
+}
 
 describe('ImageCleanupManager', () => {
   let tempDir: string;
@@ -147,21 +218,15 @@ describe('ImageCleanupManager', () => {
     it('should detect images in database not referenced by any note', async () => {
       // Set up SD with notes and media
       const sdPath = path.join(tempDir, 'sd1');
-      fs.mkdirSync(path.join(sdPath, 'notes', 'note-1'), { recursive: true });
       fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
 
-      // Create a note that references img-used
-      const noteDoc = new NoteDoc('note-1');
-      noteDoc.doc.transact(() => {
+      // Create a note that references img-used, using the real sharded storage format
+      await writeNoteToSharded(sdPath, '1', 'note-1', (noteDoc) => {
         const img = new Y.XmlElement('notecoveImage');
         img.setAttribute('imageId', 'img-used');
         img.setAttribute('sdId', '1');
         noteDoc.content.insert(0, [img]);
       });
-
-      // Save note CRDT
-      const snapshotPath = path.join(sdPath, 'notes', 'note-1', 'snapshot.yjs');
-      fs.writeFileSync(snapshotPath, Buffer.from(noteDoc.encodeStateAsUpdate()));
 
       // Create image files
       fs.writeFileSync(path.join(sdPath, 'media', 'img-used.png'), 'used image');
@@ -271,22 +336,16 @@ describe('ImageCleanupManager', () => {
 
     it('should never mark referenced images as unreferenced', async () => {
       const sdPath = path.join(tempDir, 'sd4');
-      fs.mkdirSync(path.join(sdPath, 'notes', 'note-1'), { recursive: true });
       fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
 
-      // Create a note that references the image
-      const noteDoc = new NoteDoc('note-1');
-      noteDoc.doc.transact(() => {
+      // Create a note that references the image, using the real sharded storage format
+      await writeNoteToSharded(sdPath, '1', 'note-1', (noteDoc) => {
         const img = new Y.XmlElement('notecoveImage');
         img.setAttribute('imageId', 'img-ref');
         img.setAttribute('sdId', '1');
         noteDoc.content.insert(0, [img]);
       });
 
-      fs.writeFileSync(
-        path.join(sdPath, 'notes', 'note-1', 'snapshot.yjs'),
-        Buffer.from(noteDoc.encodeStateAsUpdate())
-      );
       fs.writeFileSync(path.join(sdPath, 'media', 'img-ref.png'), 'referenced');
 
       // Mock database
@@ -314,22 +373,17 @@ describe('ImageCleanupManager', () => {
 
     it('should include soft-deleted note references', async () => {
       const sdPath = path.join(tempDir, 'sd5');
-      fs.mkdirSync(path.join(sdPath, 'notes', 'deleted-note'), { recursive: true });
       fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
 
-      // Create a soft-deleted note that references the image
-      const noteDoc = new NoteDoc('deleted-note');
-      noteDoc.doc.transact(() => {
+      // Create a soft-deleted note that references the image, using the real sharded
+      // storage format
+      await writeNoteToSharded(sdPath, '1', 'deleted-note', (noteDoc) => {
         const img = new Y.XmlElement('notecoveImage');
         img.setAttribute('imageId', 'img-in-deleted');
         img.setAttribute('sdId', '1');
         noteDoc.content.insert(0, [img]);
       });
 
-      fs.writeFileSync(
-        path.join(sdPath, 'notes', 'deleted-note', 'snapshot.yjs'),
-        Buffer.from(noteDoc.encodeStateAsUpdate())
-      );
       fs.writeFileSync(path.join(sdPath, 'media', 'img-in-deleted.png'), 'in deleted note');
 
       // Mock database - include soft-deleted notes
@@ -377,38 +431,34 @@ describe('ImageCleanupManager', () => {
 
     it('counts images referenced only from comment threads and replies', async () => {
       const sdPath = path.join(tempDir, 'sd-comments');
-      fs.mkdirSync(path.join(sdPath, 'notes', 'note-c'), { recursive: true });
       fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
 
-      const noteDoc = new NoteDoc('note-c');
-      const threadId = noteDoc.addCommentThread({
-        noteId: 'note-c',
-        anchorStart: new Uint8Array([1]),
-        anchorEnd: new Uint8Array([2]),
-        originalText: 'x',
-        authorId: 'a',
-        authorName: 'A',
-        authorHandle: '@a',
-        content: '',
-        contentJson: richDoc('img-in-thread'),
-        created: 1,
-        modified: 1,
-        resolved: false,
+      await writeNoteToSharded(sdPath, '1', 'note-c', (noteDoc) => {
+        const threadId = noteDoc.addCommentThread({
+          noteId: 'note-c',
+          anchorStart: new Uint8Array([1]),
+          anchorEnd: new Uint8Array([2]),
+          originalText: 'x',
+          authorId: 'a',
+          authorName: 'A',
+          authorHandle: '@a',
+          content: '',
+          contentJson: richDoc('img-in-thread'),
+          created: 1,
+          modified: 1,
+          resolved: false,
+        });
+        noteDoc.addReply(threadId, {
+          threadId,
+          authorId: 'a',
+          authorName: 'A',
+          authorHandle: '@a',
+          content: '',
+          contentJson: richDoc('img-in-reply'),
+          created: 2,
+          modified: 2,
+        });
       });
-      noteDoc.addReply(threadId, {
-        threadId,
-        authorId: 'a',
-        authorName: 'A',
-        authorHandle: '@a',
-        content: '',
-        contentJson: richDoc('img-in-reply'),
-        created: 2,
-        modified: 2,
-      });
-      fs.writeFileSync(
-        path.join(sdPath, 'notes', 'note-c', 'snapshot.yjs'),
-        Buffer.from(noteDoc.encodeStateAsUpdate())
-      );
 
       const oldDate = Date.now() - 100 * 24 * 60 * 60 * 1000;
       mockAdapter.all.mockImplementation((sql: string) => {
@@ -422,6 +472,50 @@ describe('ImageCleanupManager', () => {
             filename: `${id}.png`,
             created: oldDate,
           }));
+        }
+        return [];
+      });
+
+      const unreferenced = await manager.detectUnreferencedImages('1');
+
+      expect(unreferenced.map((u) => u.imageId)).toEqual(['img-orphan']);
+    });
+  });
+
+  describe('task image references (gh#103)', () => {
+    it('should treat an image referenced only from a task as referenced, not orphaned', async () => {
+      const sdPath = path.join(tempDir, 'sd-task');
+      fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
+
+      await writeTaskToSharded(sdPath, '1', 'task-1', (taskDoc) => {
+        const img = new Y.XmlElement('notecoveImage');
+        img.setAttribute('imageId', 'img-in-task');
+        img.setAttribute('sdId', '1');
+        taskDoc.content.insert(0, [img]);
+      });
+
+      fs.writeFileSync(path.join(sdPath, 'media', 'img-in-task.png'), 'task image');
+      fs.writeFileSync(path.join(sdPath, 'media', 'img-orphan.png'), 'orphan image');
+
+      const oldDate = Date.now() - 100 * 24 * 60 * 60 * 1000;
+      mockAdapter.all.mockImplementation((sql: string) => {
+        if (sql.includes('sqlite_master')) {
+          return [{ name: 'images' }];
+        }
+        if (sql.includes('storage_dirs')) {
+          return [{ id: '1', name: 'Test SD', path: sdPath }];
+        }
+        if (sql.includes('FROM tasks')) {
+          return [{ id: 'task-1' }];
+        }
+        if (sql.includes('FROM notes')) {
+          return [];
+        }
+        if (sql.includes('FROM images')) {
+          return [
+            { id: 'img-in-task', sd_id: '1', filename: 'img-in-task.png', created: oldDate },
+            { id: 'img-orphan', sd_id: '1', filename: 'img-orphan.png', created: oldDate },
+          ];
         }
         return [];
       });

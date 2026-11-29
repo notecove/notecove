@@ -158,6 +158,53 @@ export function commentContentJsonFromInput(
 }
 
 /**
+ * Structural container node types that carry no content of their own — only
+ * their descendants (text or atom nodes) do. Any node type NOT in this set
+ * that has no children (an atom/leaf node, e.g. notecoveImage) is assumed to
+ * carry content: this is a block-list, not an allow-list, so a future atom
+ * node type (e.g. a generic file-attachment chip) is picked up without
+ * needing this set updated.
+ */
+const CONTAINER_NODE_TYPES = new Set([
+  'doc',
+  'paragraph',
+  'heading',
+  'listItem',
+  'taskItem',
+  'bulletList',
+  'orderedList',
+  'taskList',
+  'codeBlock',
+  'blockquote',
+  'table',
+  'tableRow',
+  'tableCell',
+  'tableHeader',
+]);
+
+function nodeHasContent(node: JSONContent): boolean {
+  if (node.type === 'text') return (node.text ?? '').length > 0;
+  if (node.type === 'hardBreak') return false;
+  const children = node.content ?? [];
+  if (children.length > 0) return children.some(nodeHasContent);
+  return !CONTAINER_NODE_TYPES.has(node.type);
+}
+
+/**
+ * Whether a comment has any content worth rendering — text OR a non-text
+ * block such as an image. Unlike commentPlainText, an image-only comment
+ * (empty plain text) still returns true here. Read views should use this,
+ * not `commentPlainText(...) !== ''`, to decide whether to render the
+ * comment body (gh#106: image-only comments were vanishing behind a
+ * "No comment text" placeholder).
+ */
+export function commentHasContent(comment: CommentContentFields): boolean {
+  const doc = parseDoc(comment.contentJson);
+  if (!doc) return comment.content !== '';
+  return (doc.content ?? []).some(nodeHasContent);
+}
+
+/**
  * `imageId`s of the notecoveImage nodes in a comment doc. Comment images live in
  * the parent note/task attachment store, so reference scans (garbage collection)
  * must count these.

@@ -666,4 +666,41 @@ final class FolderOperationsTests: XCTestCase {
             "Observation should not include the deleted folder"
         )
     }
+
+    func testObserveFolders_FiresWhenFolderMovedToRoot() async throws {
+        // Create parent + child before starting observation so the move triggers the second fire
+        try await FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        let parentId = try await FolderDataBridge.shared.createFolder(sdId: sdId, parentId: nil, name: "Parent")
+        let childId = try await FolderDataBridge.shared.createFolder(sdId: sdId, parentId: parentId, name: "Child")
+        await FolderDataBridge.shared.closeFolderTree(sdId: sdId)
+
+        let dbManager = DatabaseManager.shared
+        let observation = dbManager.observeFolders(sdId: sdId)
+
+        nonisolated(unsafe) var lastFolders: [FolderRecord] = []
+        nonisolated(unsafe) var fireCount = 0
+        let movedFire = expectation(description: "Observation fires after folder moved to root")
+
+        let cancellable = observation.start(
+            in: dbManager.pool,
+            scheduling: .immediate,
+            onError: { error in XCTFail("Observation error: \(error)") },
+            onChange: { folders in
+                fireCount += 1
+                lastFolders = folders
+                if fireCount == 2 { movedFire.fulfill() }
+            }
+        )
+        defer { cancellable.cancel() }
+
+        // Move child to root — should trigger observation
+        try await FolderDataBridge.shared.loadFolderTreeState(sdId: sdId)
+        try await FolderDataBridge.shared.moveFolder(sdId: sdId, folderId: childId, newParentId: nil)
+        await FolderDataBridge.shared.closeFolderTree(sdId: sdId)
+
+        await fulfillment(of: [movedFire], timeout: 2.0)
+        let movedRecord = lastFolders.first { $0.id == childId }
+        XCTAssertNotNil(movedRecord, "Moved folder should still be present in observation")
+        XCTAssertNil(movedRecord?.parentId, "Observation should reflect the folder's new nil parentId after move to root")
+    }
 }
