@@ -24,7 +24,8 @@ export function useAppMetadata(
   selectedNoteId: string | null,
   projectWindowMode: boolean,
   projectWindowProjectName: string | undefined,
-  attachmentsBrowserMode = false
+  attachmentsBrowserMode = false,
+  selectedTaskId: string | null = null
 ): AppMetadataState {
   const [appTitleInfo, setAppTitleInfo] = useState<{
     devPrefix: string;
@@ -33,6 +34,8 @@ export function useAppMetadata(
   const [selectedNoteTitle, setSelectedNoteTitle] = useState<string | null>(null);
   const [selectedNoteFolderId, setSelectedNoteFolderId] = useState<string | null>(null);
   const [selectedNoteSdId, setSelectedNoteSdId] = useState<string | null | undefined>(undefined);
+  // The ticket tab's title, formatted as "<slug> <title>" (e.g. "proj-abc Fix the bug").
+  const [selectedTaskTabTitle, setSelectedTaskTabTitle] = useState<string | null>(null);
 
   // Load app info for window title on mount
   useEffect(() => {
@@ -62,13 +65,21 @@ export function useAppMetadata(
     const { devPrefix, profileSuffix } = appTitleInfo;
     if (attachmentsBrowserMode) {
       document.title = `${devPrefix}Attachments Browser${profileSuffix}`;
+    } else if (selectedTaskTabTitle) {
+      document.title = `${devPrefix}NoteCove - ${selectedTaskTabTitle}${profileSuffix}`;
     } else if (selectedNoteTitle) {
       const displayTitle = replaceEmojiShortcodes(selectedNoteTitle, getEmojiRegistry());
       document.title = `${devPrefix}NoteCove - ${displayTitle}${profileSuffix}`;
     } else {
       document.title = `${devPrefix}NoteCove${profileSuffix}`;
     }
-  }, [appTitleInfo, selectedNoteTitle, projectWindowMode, attachmentsBrowserMode]);
+  }, [
+    appTitleInfo,
+    selectedNoteTitle,
+    selectedTaskTabTitle,
+    projectWindowMode,
+    attachmentsBrowserMode,
+  ]);
 
   // Update document title for project windows
   useEffect(() => {
@@ -123,6 +134,50 @@ export function useAppMetadata(
 
     return unsubscribe;
   }, [selectedNoteId]);
+
+  // Fetch task slug + title (ticket tab title, gh#96) when selected task changes
+  useEffect(() => {
+    if (!selectedTaskId) {
+      setSelectedTaskTabTitle(null);
+      return;
+    }
+
+    let isStale = false;
+    const fetchTask = async (): Promise<void> => {
+      try {
+        const task = await window.electronAPI.task.get(selectedTaskId);
+        if (isStale) return;
+        setSelectedTaskTabTitle(task ? `${task.slug.short} ${task.title}` : null);
+      } catch (error: unknown) {
+        if (isStale) return;
+        console.error('[App] Failed to fetch task for tab title:', error);
+        setSelectedTaskTabTitle(null);
+      }
+    };
+    void fetchTask();
+    return () => {
+      isStale = true;
+    };
+  }, [selectedTaskId]);
+
+  // Keep the ticket tab title in sync with task renames and project moves (which change the slug)
+  useEffect(() => {
+    const unsubscribeUpdated = window.electronAPI.task.onUpdated(({ task }) => {
+      if (task.id === selectedTaskId) {
+        setSelectedTaskTabTitle(`${task.slug.short} ${task.title}`);
+      }
+    });
+    const unsubscribeMovedToProject = window.electronAPI.task.onMovedToProject(({ task }) => {
+      if (task.id === selectedTaskId) {
+        setSelectedTaskTabTitle(`${task.slug.short} ${task.title}`);
+      }
+    });
+
+    return () => {
+      unsubscribeUpdated();
+      unsubscribeMovedToProject();
+    };
+  }, [selectedTaskId]);
 
   // Keep the breadcrumb's folder in sync when the selected note is moved
   // (context menu, drag/drop, CLI, or a move arriving via sync)

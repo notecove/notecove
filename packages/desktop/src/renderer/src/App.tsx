@@ -316,7 +316,8 @@ function App(): React.ReactElement | null {
     selectedNoteId,
     projectWindowMode,
     projectWindowProject?.name,
-    attachmentsBrowserMode
+    attachmentsBrowserMode,
+    selectedTaskId
   );
 
   // Menu command and keyboard shortcut handlers

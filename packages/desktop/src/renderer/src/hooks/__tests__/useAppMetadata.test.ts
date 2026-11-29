@@ -14,6 +14,9 @@ const mockGetInfo = jest.fn();
 const mockAppGetInfo = jest.fn();
 const mockOnTitleUpdated = jest.fn(() => () => {});
 const mockOnMoved = jest.fn(() => () => {});
+const mockTaskGet = jest.fn();
+const mockOnTaskUpdated = jest.fn(() => () => {});
+const mockOnTaskMovedToProject = jest.fn(() => () => {});
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
@@ -25,6 +28,11 @@ Object.defineProperty(window, 'electronAPI', {
       onTitleUpdated: mockOnTitleUpdated,
       onMoved: mockOnMoved,
     },
+    task: {
+      get: mockTaskGet,
+      onUpdated: mockOnTaskUpdated,
+      onMovedToProject: mockOnTaskMovedToProject,
+    },
   },
 });
 
@@ -33,6 +41,9 @@ beforeEach(() => {
   mockAppGetInfo.mockResolvedValue({ isDevBuild: false, profileName: '', version: '1.0.0' });
   mockOnTitleUpdated.mockReturnValue(() => {});
   mockOnMoved.mockReturnValue(() => {});
+  mockOnTaskUpdated.mockReturnValue(() => {});
+  mockOnTaskMovedToProject.mockReturnValue(() => {});
+  mockTaskGet.mockResolvedValue(null);
 });
 
 describe('useAppMetadata — metadata fetch error handling', () => {
@@ -145,6 +156,57 @@ describe('useAppMetadata — live title updates', () => {
     const { result } = await renderWithNote();
     act(() => emitTitle({ noteId: 'note-1', title: '', modified: 1 }));
     expect(result.current.selectedNoteTitle).toBe('Untitled');
+  });
+});
+
+describe('useAppMetadata — ticket (task) tab title', () => {
+  it('titles a ticket tab with the slug and title (gh#96)', async () => {
+    mockTaskGet.mockResolvedValue({
+      id: 'task-1',
+      title: 'Fix the bug',
+      projectSlugPrefix: 'proj',
+      slug: { full: 'proj-abc:rest', short: 'proj-abc', uniquePrefix: 'abc', rest: 'rest' },
+    });
+
+    renderHook(() => useAppMetadata(null, false, undefined, false, 'task-1'));
+
+    await waitFor(() => {
+      expect(document.title).toBe('NoteCove - proj-abc Fix the bug');
+    });
+  });
+
+  it('keeps the ticket tab title in sync when the task is renamed', async () => {
+    mockTaskGet.mockResolvedValue({
+      id: 'task-1',
+      title: 'Original',
+      projectSlugPrefix: 'proj',
+      slug: { full: 'proj-abc:rest', short: 'proj-abc', uniquePrefix: 'abc', rest: 'rest' },
+    });
+
+    let emitUpdated: (data: { task: unknown }) => void = () => {};
+    mockOnTaskUpdated.mockImplementation(((cb: (data: { task: unknown }) => void) => {
+      emitUpdated = cb;
+      return () => {};
+    }) as never);
+
+    renderHook(() => useAppMetadata(null, false, undefined, false, 'task-1'));
+
+    await waitFor(() => {
+      expect(document.title).toBe('NoteCove - proj-abc Original');
+    });
+
+    act(() =>
+      emitUpdated({
+        task: {
+          id: 'task-1',
+          title: 'Renamed',
+          projectSlugPrefix: 'proj',
+          slug: { full: 'proj-abc:rest', short: 'proj-abc', uniquePrefix: 'abc', rest: 'rest' },
+        },
+      })
+    );
+
+    expect(document.title).toBe('NoteCove - proj-abc Renamed');
   });
 });
 
