@@ -56,6 +56,8 @@ export class SplashWindow {
         ? {
             webPreferences: {
               preload: this.preloadPath,
+              // Bundled preload requires a shared chunk, which a sandboxed preload can't load
+              sandbox: false,
               contextIsolation: true,
               nodeIntegration: false,
             },

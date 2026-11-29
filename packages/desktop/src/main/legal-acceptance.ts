@@ -113,6 +113,10 @@ async function showLegalDialog(version: string): Promise<boolean> {
       title: 'Terms and Privacy Notice',
       webPreferences: {
         preload: getLegalDialogPreloadPath(),
+        // Required: the bundled preload requires a shared chunk (./index.js), which a
+        // sandboxed preload can't do. Without it window.electron is undefined and the
+        // Accept/Decline buttons do nothing (seen on Windows).
+        sandbox: false,
         contextIsolation: true,
         nodeIntegration: false,
       },

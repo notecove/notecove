@@ -59,6 +59,25 @@ describe('ensureLegalAcceptance', () => {
     expect(callOrder.indexOf('transition-true')).toBeLessThan(callOrder.indexOf('dialog-closed'));
   });
 
+  it('creates the dialog unsandboxed so its chunked preload can load', async () => {
+    // The bundler splits shared code into a chunk, so dist-electron/preload/legal-dialog.js
+    // does `require("./index.js")`. A sandboxed preload can't require local files, which
+    // leaves window.electron undefined and makes Accept/Decline silently do nothing.
+    const { BrowserWindow } = await import('electron');
+    const configManager = {
+      load: jest.fn().mockResolvedValue({}),
+      save: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ConfigManager;
+
+    await ensureLegalAcceptance(configManager);
+
+    expect(BrowserWindow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        webPreferences: expect.objectContaining({ sandbox: false }),
+      })
+    );
+  });
+
   it('does not touch the guard when terms are already accepted', async () => {
     const { getCurrentLegalVersion } = await import('@notecove/shared/constants/legal');
     const configManager = {
