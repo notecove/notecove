@@ -4,7 +4,6 @@
  * `notecove serve --install-cli`.
  */
 import { spawn } from 'child_process';
-import * as nodePath from 'path';
 
 jest.mock('child_process', () => ({
   spawn: jest.fn(),
@@ -25,9 +24,6 @@ import {
   ensureRemoteCliReady,
   installCliOnRemote,
 } from '../remote-cli-provision';
-
-/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
-const nativePath = (p: string): string => nodePath.normalize(p);
 
 function createMockProc(stdout: string, exitCode: number) {
   return {
@@ -213,7 +209,7 @@ describe('installRemoteCli', () => {
 
     const scpCalls = mockSpawn.mock.calls.filter((c: unknown[]) => c[0] === 'scp');
     expect(scpCalls).toHaveLength(1);
-    expect(scpCalls[0][1]).toContain(nativePath('/local/tmp/notecove-release.tar.gz'));
+    expect(scpCalls[0][1]).toContain('/local/tmp/notecove-release.tar.gz');
     expect((scpCalls[0][1] as string[]).join(' ')).toContain('.notecove/cli/releases');
   });
 

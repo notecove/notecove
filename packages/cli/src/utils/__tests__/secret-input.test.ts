@@ -4,6 +4,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { resolveSecret } from '../secret-input';
 
+// POSIX permission bits don't exist on Windows (the check is skipped there), so skip there
+const itPosix = process.platform === 'win32' ? it.skip : it;
+
 describe('resolveSecret', () => {
   const base = { label: 'passphrase', env: {} as Record<string, string | undefined> };
 
@@ -65,7 +68,7 @@ describe('resolveSecret', () => {
     ).rejects.toThrow(/no passphrase/i);
   });
 
-  it('warns on stderr when the secret file is readable by the group or others', async () => {
+  itPosix('warns on stderr when the secret file is readable by the group or others', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'nc-secret-'));
     const f = join(dir, 'p.txt');
     await writeFile(f, 'hunter22\n', { mode: 0o644 });

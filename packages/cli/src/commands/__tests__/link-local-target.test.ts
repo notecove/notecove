@@ -52,9 +52,10 @@ function fileFullyArrived(srcPath: string, destPath: string): boolean {
 // 200 (flushUntilWithRealDelay's own default) was occasionally too tight for a full
 // sync-batch/ack round trip's real-fs-I/O chain under full-CI parallel-test CPU
 // contention (the condition never arrived, so the test's own assertion failed with a
-// deterministic false rather than a timeout) — 500 is this file's working number.
+// deterministic false rather than a timeout) — 500 was this file's working number on
+// macOS/Linux; Windows real-fs I/O is slower still, so it needed 1000.
 function flushUntil(condition: () => boolean): Promise<void> {
-  return flushUntilWithRealDelay(condition, 500);
+  return flushUntilWithRealDelay(condition, 1000);
 }
 
 /**

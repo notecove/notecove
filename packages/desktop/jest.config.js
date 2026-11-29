@@ -74,7 +74,9 @@ module.exports = {
   // commander is ESM-only; the notecove CLI integration tests need the real parser
   transform: {
     '^.+\\.tsx?$': 'ts-jest',
-    '^.+/node_modules/.pnpm/commander@[^/]+/.+\\.js$': [
+    // Separators are [\\/] because, unlike transformIgnorePatterns, Jest doesn't normalize
+    // slashes in transform keys, so a plain '/' never matches on Windows.
+    '^.+[\\\\/]node_modules[\\\\/]\\.pnpm[\\\\/]commander@[^\\\\/]+[\\\\/].+\\.js$': [
       'ts-jest',
       { tsconfig: { allowJs: true, ignoreDeprecations: '6.0' } },
     ],

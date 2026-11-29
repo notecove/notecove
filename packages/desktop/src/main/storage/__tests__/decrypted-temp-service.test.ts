@@ -9,6 +9,9 @@ import { DecryptedTempService } from '../decrypted-temp-service';
 import { getSdFileSystem, getSdKeyRegistry } from '../sd-file-system';
 import { createEncryptedSd, type EncryptedSdFixture } from '../../__tests__/helpers/encrypted-sd';
 
+// POSIX permission bits don't exist on Windows (stat reports 0o666/0o777 regardless of mode), so skip there
+const itPosix = process.platform === 'win32' ? it.skip : it;
+
 describe('DecryptedTempService', () => {
   let sd: EncryptedSdFixture;
   let base: string;
@@ -49,7 +52,7 @@ describe('DecryptedTempService', () => {
     expect(Buffer.from(await sd.readRaw('media/a.pdf')).toString()).not.toContain('plaintext');
   });
 
-  it('creates directories 0700 and files 0600', async () => {
+  itPosix('creates directories 0700 and files 0600', async () => {
     await sd.write('media/a.pdf', 'x');
     const tmp = await svc.materialize(join(sd.root, 'media/a.pdf'));
 

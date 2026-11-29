@@ -28,6 +28,7 @@ import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import { AttachEncryptedError } from '../../storage/sd-operations';
+import { testSocketPath } from './test-socket-path';
 
 const AUTH = { authorization: 'Bearer test-secret', 'content-type': 'application/json' };
 
@@ -38,7 +39,7 @@ describe('POST /cli/storage-dirs/encrypted', () => {
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
     jest.clearAllMocks();
-    server = await createCLIServer({ socketPath: `/tmp/test-sd-enc-${Date.now()}.sock` });
+    server = await createCLIServer({ socketPath: testSocketPath(`sd-enc-${Date.now()}`) });
     await server.ready();
     setCLIServerContext({ database: {}, broadcastToAll } as unknown as HandlerContext);
   });
@@ -132,7 +133,7 @@ describe('existing encrypted storage directories', () => {
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
     jest.clearAllMocks();
-    server = await createCLIServer({ socketPath: `/tmp/test-sd-att-${Date.now()}.sock` });
+    server = await createCLIServer({ socketPath: testSocketPath(`sd-att-${Date.now()}`) });
     await server.ready();
     setCLIServerContext({ database: {}, broadcastToAll } as unknown as HandlerContext);
   });

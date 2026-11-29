@@ -23,7 +23,7 @@
  */
 import { execFile } from 'child_process';
 import { chmodSync, existsSync } from 'fs';
-import { join } from 'path';
+import { basename, dirname, join } from 'path';
 import { promisify } from 'util';
 
 const execFileAsync = promisify(execFile);
@@ -40,5 +40,9 @@ export async function packageHeadlessRelease(dir: string, outTarball: string): P
     }
   }
 
-  await execFileAsync('tar', ['-czpf', outTarball, '-C', dir, '.']);
+  // Pass the archive by bare name with cwd set to its directory: GNU tar (e.g. Git for Windows)
+  // reads a 'C:\...' archive path as a remote 'host:file' and fails. -C paths aren't affected.
+  await execFileAsync('tar', ['-czpf', basename(outTarball), '-C', dir, '.'], {
+    cwd: dirname(outTarball),
+  });
 }

@@ -142,7 +142,8 @@ export interface SyncAgentBridgeOptions {
 }
 
 function parentDir(path: string): string {
-  const idx = path.lastIndexOf('/');
+  // Paths here come from the local fs adapter, so they carry native separators (\ on Windows)
+  const idx = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   return idx === -1 ? '.' : path.slice(0, idx);
 }
 

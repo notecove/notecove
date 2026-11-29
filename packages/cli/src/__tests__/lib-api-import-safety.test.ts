@@ -14,6 +14,7 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const tsxPackageJson = require('tsx/package.json') as { bin: string };
@@ -29,7 +30,7 @@ describe('lib-api import safety', () => {
     fs.writeFileSync(
       scriptPath,
       [
-        `import { installCliOnRemote, installHeadlessOnRemote, ensureRemoteProfileExists, CLI_VERSION } from ${JSON.stringify(LIB_API_PATH)};`,
+        `import { installCliOnRemote, installHeadlessOnRemote, ensureRemoteProfileExists, CLI_VERSION } from ${JSON.stringify(pathToFileURL(LIB_API_PATH).href)};`,
         `if (typeof installCliOnRemote !== 'function') throw new Error('installCliOnRemote missing');`,
         `if (typeof installHeadlessOnRemote !== 'function') throw new Error('installHeadlessOnRemote missing');`,
         `if (typeof ensureRemoteProfileExists !== 'function') throw new Error('ensureRemoteProfileExists missing');`,

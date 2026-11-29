@@ -212,7 +212,8 @@ export class StorageInspectorService {
    */
   private async buildTreeNode(sdPath: string, relativePath: string): Promise<SDTreeNode | null> {
     const fullPath = this.fs.joinPath(sdPath, relativePath);
-    const name = relativePath.split('/').pop() ?? relativePath;
+    // joinPath yields native separators, so split on both (backslashes on Windows)
+    const name = relativePath.split(/[\\/]/).pop() ?? relativePath;
 
     try {
       let stats: { isDirectory?: boolean; size: number; mtimeMs: number };
@@ -356,7 +357,7 @@ export class StorageInspectorService {
    * Detect file type from path
    */
   private detectFileType(relativePath: string): InspectorFileType {
-    const name = relativePath.split('/').pop() ?? relativePath;
+    const name = relativePath.split(/[\\/]/).pop() ?? relativePath;
     const lowerPath = relativePath.toLowerCase();
 
     // Identity files

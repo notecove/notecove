@@ -46,6 +46,10 @@ import {
   registerSdOrphanCleanupHandlers,
   unregisterSdOrphanCleanupHandlers,
 } from '../../handlers/sd-orphan-cleanup-handlers';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 describe('SD orphan cleanup handlers', () => {
   const getStorageDir = jest.fn();
@@ -180,7 +184,7 @@ describe('SD orphan cleanup handlers', () => {
       expect(resolveBackupFolderName).toHaveBeenCalledWith('/dest/parent', 'orphan', 'old-id');
       expect(backupAndDeleteSd).toHaveBeenCalledWith(
         '/old/path/orphan',
-        '/dest/parent/orphan-backup-old-id'
+        nativePath('/dest/parent/orphan-backup-old-id')
       );
       expect(res).toEqual({ status: 'deleted' });
     });

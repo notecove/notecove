@@ -47,6 +47,7 @@ import { createChangePassphraseCommand } from '../../../../../cli/src/commands/s
 import { createUnlockModeCommand } from '../../../../../cli/src/commands/sd/unlock-mode';
 import { createChangeLocalPasswordCommand } from '../../../../../cli/src/commands/sd/change-local-password';
 import { createRemoveSlotCommand } from '../../../../../cli/src/commands/sd/remove-slot';
+import { testSocketPath } from './test-socket-path';
 
 // The CLI package's own commander (the desktop package pins a different major version)
 type Command = ReturnType<typeof createStatusCommand>;
@@ -179,7 +180,7 @@ describe('notecove sd encryption commands against a real cli-server', () => {
       }),
     };
 
-    const socketPath = join(root, 's.sock');
+    const socketPath = testSocketPath(`sd-encryption-integration-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
     setCLIServerContext({

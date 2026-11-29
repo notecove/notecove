@@ -28,5 +28,10 @@ package_target() {
   local tarball="$TARBALL_DIR/notecove-headless-$VERSION-$platform-$arch.tar.gz"
   echo "=== packaging $platform/$arch -> $tarball ==="
   chmod 0755 "$src_dir"/notecove-headless "$src_dir"/notecove
-  tar -czpf "$tarball" -C "$src_dir" .
+  # Pass the archive by bare name from inside $TARBALL_DIR: GNU tar on Windows (Git Bash)
+  # reads a 'C:\...' archive path as a remote 'host:file' and fails. Resolve $src_dir first
+  # since the subshell changes directory.
+  local abs_src_dir
+  abs_src_dir="$(cd "$src_dir" && pwd)"
+  (cd "$TARBALL_DIR" && tar -czpf "$(basename "$tarball")" -C "$abs_src_dir" .)
 }

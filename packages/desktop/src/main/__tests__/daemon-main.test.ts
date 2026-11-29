@@ -51,7 +51,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import net from 'net';
 import http from 'http';
-import { getHeadlessCliAuthTokenPath } from '@notecove/shared/constants/paths';
+import { getHeadlessCliAuthTokenPath, getSocketPath } from '@notecove/shared/constants/paths';
 import { bootstrapHeadlessDaemon } from '../daemon-main';
 import { getProfileStorage } from '../profile-picker';
 import { BetterSqliteAdapter, SqliteDatabase } from '../database';
@@ -107,7 +107,12 @@ jest.mock('@notecove/shared/constants/paths', () => {
     getInstanceRegistryDir: () => testRegistryDir,
     getInstanceFilePath: (instanceId: string) => joinPath(testRegistryDir, `${instanceId}.json`),
     getSocketDir: () => testSocketDir,
-    getSocketPath: (instanceId: string) => joinPath(testSocketDir, `${instanceId}.sock`),
+    // Windows can't listen on a file path, so (like the real getSocketPath) use a named pipe,
+    // made unique per test via the temp dir's name.
+    getSocketPath: (instanceId: string) =>
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\${joinPath(testSocketDir).split(/[\\/]/).pop()}-${instanceId}`
+        : joinPath(testSocketDir, `${instanceId}.sock`),
   };
 });
 
@@ -157,7 +162,7 @@ describe('bootstrapHeadlessDaemon', () => {
     });
 
     try {
-      expect(handle.socketPath).toBe(join(testSocketDir, `${instanceId}.sock`));
+      expect(handle.socketPath).toBe(getSocketPath(instanceId));
       expect(handle.profileName).toBe('Test Profile');
 
       // Registered in the instance registry (redirected to the temp dir above).

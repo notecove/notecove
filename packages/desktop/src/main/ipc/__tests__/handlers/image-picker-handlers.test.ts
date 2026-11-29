@@ -283,7 +283,7 @@ describe('Image Picker Handlers', () => {
 
       expect(result).toBe('/home/user/photo.png');
       // Read through the SD adapter (decrypts), written plain to the user's location
-      expect(mockFsReadFile).toHaveBeenCalledWith('/mock/sd/media/img-1.png');
+      expect(mockFsReadFile).toHaveBeenCalledWith(nativePath('/mock/sd/media/img-1.png'));
       expect(mockFsWriteFile).toHaveBeenCalledWith('/home/user/photo.png', bytes);
     });
 

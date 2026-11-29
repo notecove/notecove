@@ -37,7 +37,7 @@ import { execFileSync } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import { createReadStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
-import { join } from 'path';
+import { basename, dirname, join } from 'path';
 
 import type { RemotePlatform } from './detect-remote-platform.js';
 import { platformArchKey } from './platform-arch.js';
@@ -104,7 +104,9 @@ function sha256File(path: string): Promise<string> {
  * tarball overwriting files outside the intended destination ("tar slip").
  */
 function assertSafeTarEntries(tarballPath: string): void {
-  const listing = execFileSync('tar', ['-tzf', tarballPath], {
+  // Bare archive name + cwd: GNU tar on Windows reads a 'C:\...' path as a remote host
+  const listing = execFileSync('tar', ['-tzf', basename(tarballPath)], {
+    cwd: dirname(tarballPath),
     encoding: 'utf-8',
     timeout: NETWORK_TIMEOUT_MS,
   });
@@ -229,7 +231,8 @@ export async function downloadHeadlessRelease(
     }
 
     assertSafeTarEntries(tarballPath);
-    execFileSync('tar', ['-xzf', tarballPath, '-C', workDir], {
+    execFileSync('tar', ['-xzf', basename(tarballPath), '-C', workDir.replace(/\\/g, '/')], {
+      cwd: dirname(tarballPath),
       stdio: 'inherit',
       timeout: NETWORK_TIMEOUT_MS,
     });

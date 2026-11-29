@@ -17,7 +17,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "typecheck": "turbo run typecheck",
-    "rebuild:sqlite": "for v in node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3; do (cd \"$v\" && npm run build-release); done",
+    "rebuild:sqlite": "node scripts/rebuild-sqlite.cjs",
     "pretest": "pnpm rebuild:sqlite",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",

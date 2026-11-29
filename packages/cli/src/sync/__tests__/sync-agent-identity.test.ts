@@ -22,11 +22,16 @@ describe('getOrCreateInstanceId', () => {
     const fs = await import('node:fs');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-identity-'));
     const dbPath = path.join(dir, 'state.sqlite');
+    // Handles must be closed before rmSync: Windows can't delete an open file
+    const db1 = new Database(dbPath);
+    const db2 = new Database(dbPath);
     try {
-      const first = getOrCreateInstanceId(new Database(dbPath));
-      const second = getOrCreateInstanceId(new Database(dbPath));
+      const first = getOrCreateInstanceId(db1);
+      const second = getOrCreateInstanceId(db2);
       expect(first).toBe(second);
     } finally {
+      db1.close();
+      db2.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

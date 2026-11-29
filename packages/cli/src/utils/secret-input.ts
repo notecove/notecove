@@ -62,6 +62,8 @@ export async function resolveSecret(opts: ResolveSecretOptions): Promise<string>
  * way (a `cp`, an `scp`, an umask) widened it, which this can't fix but should at least flag.
  */
 async function warnIfSecretFilePermissionsTooOpen(filePath: string, label: string): Promise<void> {
+  // Windows has no POSIX mode bits (every file reports 666), so the check would always warn
+  if (process.platform === 'win32') return;
   try {
     const stat = await fs.stat(filePath);
     const mode = stat.mode & 0o777;

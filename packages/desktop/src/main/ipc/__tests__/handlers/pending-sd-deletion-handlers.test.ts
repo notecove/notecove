@@ -37,6 +37,10 @@ import {
   unregisterPendingSdDeletionHandlers,
 } from '../../handlers/pending-sd-deletion-handlers';
 import { SdNotCaughtUpError } from '../../../storage/sd-pending-deletion-service';
+import * as nodePath from 'path';
+
+/** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
+const nativePath = (p: string): string => nodePath.normalize(p);
 
 describe('pending SD deletion handlers', () => {
   const listAll = jest.fn();
@@ -108,7 +112,7 @@ describe('pending SD deletion handlers', () => {
       expect(deleteSdNow).toHaveBeenCalledWith(
         expect.objectContaining({ repo: expect.anything(), getSyncStatus }),
         'old',
-        '/dest/parent/path-backup-old',
+        nativePath('/dest/parent/path-backup-old'),
         {
           sdId: 'old',
           path: '/old/path',
