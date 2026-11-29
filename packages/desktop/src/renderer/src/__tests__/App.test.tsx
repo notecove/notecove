@@ -18,12 +18,19 @@ jest.mock('../components/PrintPreview', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { useTheme } = require('@mui/material/styles');
 
-  function PrintPreviewWindowMock({ noteId }: { noteId: string }): React.ReactElement {
+  function PrintPreviewWindowMock({
+    noteId,
+    taskId,
+  }: {
+    noteId?: string;
+    taskId?: string;
+  }): React.ReactElement {
     const theme = useTheme();
     lastPrintPreviewThemeMode = theme.palette.mode;
     return React.createElement('div', {
       'data-testid': 'print-preview-window',
       'data-note-id': noteId,
+      'data-task-id': taskId,
     });
   }
 
@@ -1736,6 +1743,21 @@ describe('App', () => {
       // should still render with a light theme (not the user's dark theme)
       await waitFor(() => {
         expect(lastPrintPreviewThemeMode).toBe('light');
+      });
+
+      window.history.pushState(null, '', '/');
+    });
+
+    it('renders PrintPreviewWindow with taskId when opened for a task', async () => {
+      window.history.pushState(null, '', '?printPreview=true&taskId=test-print-task-id');
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('print-preview-window')).toHaveAttribute(
+          'data-task-id',
+          'test-print-task-id'
+        );
       });
 
       window.history.pushState(null, '', '/');

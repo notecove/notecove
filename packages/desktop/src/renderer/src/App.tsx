@@ -136,6 +136,7 @@ function App(): React.ReactElement | null {
     aboutMode,
     printPreviewMode,
     printPreviewNoteId,
+    printPreviewTaskId,
     presentationMode,
     presentationNoteId,
     speakerNotesMode,
@@ -913,12 +914,15 @@ function App(): React.ReactElement | null {
   // Render print preview window (standalone window for print preview)
   // Always use light theme so printed output is black text on white paper,
   // regardless of the user's current theme setting.
-  if (printPreviewMode && printPreviewNoteId) {
+  if (printPreviewMode && (printPreviewNoteId || printPreviewTaskId)) {
     const lightTheme = createAppTheme(getPresetById('light'));
     return (
       <ThemeProvider theme={lightTheme}>
         <CssBaseline />
-        <PrintPreviewWindow noteId={printPreviewNoteId} />
+        <PrintPreviewWindow
+          {...(printPreviewNoteId && { noteId: printPreviewNoteId })}
+          {...(printPreviewTaskId && { taskId: printPreviewTaskId })}
+        />
       </ThemeProvider>
     );
   }
