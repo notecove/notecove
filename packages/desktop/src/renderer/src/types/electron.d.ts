@@ -78,6 +78,7 @@ export type {
   CLIAuthorization,
   CLIAuthRequest,
   NoteForExport,
+  TaskForExport,
   ImportScanResult,
   ImportOptions,
   ImportResult,
@@ -180,6 +181,7 @@ import type {
   CLIAuthorization,
   CLIAuthRequest,
   NoteForExport,
+  TaskForExport,
   ImportScanResult,
   ImportResult,
   ImportProgress,
@@ -933,6 +935,7 @@ declare global {
         ) => Promise<{ success: boolean; error?: string }>;
         createDirectory: (dirPath: string) => Promise<{ success: boolean; error?: string }>;
         getNotesForExport: (noteIds: string[]) => Promise<NoteForExport[]>;
+        getTasksForExport: (taskIds: string[]) => Promise<TaskForExport[]>;
         showCompletionMessage: (
           exportedCount: number,
           skippedCount: number,
@@ -1079,6 +1082,7 @@ declare global {
           sdName: string
         ) => Promise<{ success: boolean; error?: string }>;
         openPrintPreview: (noteId: string) => Promise<{ success: boolean; error?: string }>;
+        openPrintPreviewForTask: (taskId: string) => Promise<{ success: boolean; error?: string }>;
         openPresentation: (noteId: string) => Promise<{ success: boolean; error?: string }>;
         openSpeakerNotes: (noteId: string) => Promise<{ success: boolean; error?: string }>;
         presentationSlideChanged: (noteId: string, slideIndex: number) => Promise<void>;

@@ -12,6 +12,7 @@ import * as fs from 'fs/promises';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import * as path from 'path';
 import type { HandlerContext } from './types';
+import type { SqliteDatabase } from '../../database';
 import { ImportService } from '../../import/import-service';
 import { scanPath } from '../../import/file-scanner';
 import type { ImportProgress, ImportOptions, ScanResult } from '../../import/types';
@@ -31,6 +32,7 @@ export function registerExportImportHandlers(ctx: HandlerContext): void {
   ipcMain.handle('export:writeFile', handleWriteExportFile(ctx));
   ipcMain.handle('export:createDirectory', handleCreateExportDirectory(ctx));
   ipcMain.handle('export:getNotesForExport', handleGetNotesForExport(ctx));
+  ipcMain.handle('export:getTasksForExport', handleGetTasksForExport(ctx));
   ipcMain.handle('export:getFolderPath', handleGetFolderPath(ctx));
   ipcMain.handle('export:showCompletionMessage', handleShowExportCompletion(ctx));
   ipcMain.handle('export:copyImageFile', handleCopyImageForExport(ctx));
@@ -54,6 +56,7 @@ export function unregisterExportImportHandlers(): void {
   ipcMain.removeHandler('export:writeFile');
   ipcMain.removeHandler('export:createDirectory');
   ipcMain.removeHandler('export:getNotesForExport');
+  ipcMain.removeHandler('export:getTasksForExport');
   ipcMain.removeHandler('export:getFolderPath');
   ipcMain.removeHandler('export:showCompletionMessage');
   ipcMain.removeHandler('export:copyImageFile');
@@ -198,6 +201,85 @@ function handleGetNotesForExport(ctx: HandlerContext) {
           error instanceof Error ? error : undefined
         );
         // Skip this note but continue with others
+      }
+    }
+
+    return results;
+  };
+}
+
+function handleGetTasksForExport(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    taskIds: string[]
+  ): Promise<
+    {
+      id: string;
+      title: string;
+      folderId: string | null;
+      sdId: string;
+      content: unknown;
+      isEmpty: boolean;
+      pinned: boolean;
+      created: number;
+      modified: number;
+    }[]
+  > => {
+    const { database, crdtManager } = ctx;
+    const results: {
+      id: string;
+      title: string;
+      folderId: string | null;
+      sdId: string;
+      content: unknown;
+      isEmpty: boolean;
+      pinned: boolean;
+      created: number;
+      modified: number;
+    }[] = [];
+
+    // Batch fetch all tasks
+    const tasks = await (database as SqliteDatabase).getTaskRepository().getTasks(taskIds);
+    const taskMap = new Map(tasks.map((t) => [t.id, t]));
+
+    for (const taskId of taskIds) {
+      try {
+        const task = taskMap.get(taskId);
+        if (!task) continue;
+
+        // Load the task if not already loaded
+        await crdtManager.loadNote(taskId, task.sdId, true);
+
+        // Get the Y.Doc
+        const doc = crdtManager.getDocument(taskId);
+        if (!doc) continue;
+
+        // Get the content as XML fragment and convert to JSON
+        const content = doc.getXmlFragment('content');
+
+        // Check if content is empty
+        const isEmpty = content.length === 0;
+
+        // Convert Y.XmlFragment to JSON structure that matches TipTap's JSONContent
+        const jsonContent = xmlFragmentToJson(content);
+
+        results.push({
+          id: taskId,
+          title: task.title || 'Untitled',
+          folderId: task.folderId,
+          sdId: task.sdId,
+          content: jsonContent,
+          isEmpty,
+          pinned: task.pinned || false,
+          created: task.created || Date.now(),
+          modified: task.modified || Date.now(),
+        });
+      } catch (error) {
+        ctx.logger.error(
+          `[Export] Failed to get task ${taskId}`,
+          error instanceof Error ? error : undefined
+        );
+        // Skip this task but continue with others
       }
     }
 

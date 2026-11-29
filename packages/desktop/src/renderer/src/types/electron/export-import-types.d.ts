@@ -20,6 +20,22 @@ export interface NoteForExport {
 }
 
 /**
+ * Task body content for export (metadata like state/priority/assignee/project
+ * is fetched separately via window.electronAPI.task.get)
+ */
+export interface TaskForExport {
+  id: string;
+  title: string;
+  folderId: string | null;
+  sdId: string;
+  content: unknown;
+  isEmpty: boolean;
+  pinned: boolean;
+  created: number;
+  modified: number;
+}
+
+/**
  * Import scan file
  */
 export interface ImportScanFile {

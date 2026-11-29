@@ -291,6 +291,56 @@ describe('Window Handlers', () => {
     });
   });
 
+  describe('window:openPrintPreviewForTask', () => {
+    it('creates print preview window when task exists', async () => {
+      const taskRepo = mocks.database.getTaskRepository();
+      (taskRepo.getTask as jest.Mock).mockResolvedValue({ id: 'task-1', title: 'Test Task' });
+
+      const result = await invokeHandler<any>(
+        'window:openPrintPreviewForTask',
+        createMockEvent(),
+        'task-1'
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(mockCreateWindowFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          printPreview: true,
+          taskId: 'task-1',
+          parentWindow: mockParentWindow,
+        })
+      );
+    });
+
+    it('returns error when task does not exist', async () => {
+      const taskRepo = mocks.database.getTaskRepository();
+      (taskRepo.getTask as jest.Mock).mockResolvedValue(null);
+
+      const result = await invokeHandler<any>(
+        'window:openPrintPreviewForTask',
+        createMockEvent(),
+        'nonexistent'
+      );
+
+      expect(result).toEqual({ success: false, error: 'Task not found' });
+      expect(mockCreateWindowFn).not.toHaveBeenCalled();
+    });
+
+    it('returns error when parent window cannot be determined', async () => {
+      const taskRepo = mocks.database.getTaskRepository();
+      (taskRepo.getTask as jest.Mock).mockResolvedValue({ id: 'task-1', title: 'Test Task' });
+      (BrowserWindow.fromWebContents as jest.Mock).mockReturnValue(null);
+
+      const result = await invokeHandler<any>(
+        'window:openPrintPreviewForTask',
+        createMockEvent(),
+        'task-1'
+      );
+
+      expect(result).toEqual({ success: false, error: 'Could not determine parent window' });
+    });
+  });
+
   describe('window:openJSONViewer', () => {
     it('creates a BrowserWindow with JSON content', async () => {
       const json = { key: 'value', nested: { a: 1 } };

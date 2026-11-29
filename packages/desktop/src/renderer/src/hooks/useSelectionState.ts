@@ -243,6 +243,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setPrevInitialNoteId(initialNoteId);
     if (initialNoteId) {
       setSelectedNoteId(initialNoteId);
+      setSelectedTaskId(null);
     }
   }
   if (initialHeadingId !== prevInitialHeadingId) {
@@ -255,6 +256,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setPrevInitialTaskId(initialTaskId);
     if (initialTaskId) {
       setSelectedTaskId(initialTaskId);
+      setSelectedNoteId(null);
     }
   }
   if (initialFolderId !== prevInitialFolderId) {

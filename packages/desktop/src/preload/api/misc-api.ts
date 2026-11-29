@@ -130,6 +130,34 @@ export const exportApi = {
         modified: number;
       }[]
     >,
+  getTasksForExport: (
+    taskIds: string[]
+  ): Promise<
+    {
+      id: string;
+      title: string;
+      folderId: string | null;
+      sdId: string;
+      content: unknown;
+      isEmpty: boolean;
+      pinned: boolean;
+      created: number;
+      modified: number;
+    }[]
+  > =>
+    ipcRenderer.invoke('export:getTasksForExport', taskIds) as Promise<
+      {
+        id: string;
+        title: string;
+        folderId: string | null;
+        sdId: string;
+        content: unknown;
+        isEmpty: boolean;
+        pinned: boolean;
+        created: number;
+        modified: number;
+      }[]
+    >,
   showCompletionMessage: (
     exportedCount: number,
     skippedCount: number,

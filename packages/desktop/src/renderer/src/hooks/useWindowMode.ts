@@ -60,6 +60,7 @@ interface WindowModeState {
   // Print preview standalone window
   printPreviewMode: boolean;
   printPreviewNoteId: string | null;
+  printPreviewTaskId: string | null;
   // Presentation mode window
   presentationMode: boolean;
   presentationNoteId: string | null;
@@ -96,6 +97,7 @@ export function useWindowMode(): WindowModeState {
   const [aboutMode, setAboutMode] = useState(false);
   const [printPreviewMode, setPrintPreviewMode] = useState(false);
   const [printPreviewNoteId, setPrintPreviewNoteId] = useState<string | null>(null);
+  const [printPreviewTaskId, setPrintPreviewTaskId] = useState<string | null>(null);
   const [presentationMode, setPresentationMode] = useState(false);
   const [presentationNoteId, setPresentationNoteId] = useState<string | null>(null);
   const [speakerNotesMode, setSpeakerNotesMode] = useState(false);
@@ -129,9 +131,13 @@ export function useWindowMode(): WindowModeState {
         }
         if (config.noteId) {
           setInitialNoteId(config.noteId);
+          setInitialTaskId(null);
           if (config.headingId) setInitialHeadingId(config.headingId);
         }
-        if (config.taskId) setInitialTaskId(config.taskId);
+        if (config.taskId) {
+          setInitialTaskId(config.taskId);
+          setInitialNoteId(null);
+        }
         if (config.folderId) setInitialFolderId(config.folderId);
         if (config.minimal) setMinimalMode(true);
         if (config.syncStatus) setSyncStatusMode(true);
@@ -151,6 +157,12 @@ export function useWindowMode(): WindowModeState {
         if (config.printPreview && config.noteId) {
           setPrintPreviewMode(true);
           setPrintPreviewNoteId(config.noteId);
+          setPrintPreviewTaskId(null);
+        }
+        if (config.printPreview && config.taskId) {
+          setPrintPreviewMode(true);
+          setPrintPreviewTaskId(config.taskId);
+          setPrintPreviewNoteId(null);
         }
         if (config.presentation && config.noteId) {
           setPresentationMode(true);
@@ -313,6 +325,12 @@ export function useWindowMode(): WindowModeState {
         setPrintPreviewNoteId(noteIdParam);
       }
 
+      if (printPreviewParam === 'true' && taskIdParam) {
+        console.log('[App] Enabling print preview mode from URL parameter, taskId:', taskIdParam);
+        setPrintPreviewMode(true);
+        setPrintPreviewTaskId(taskIdParam);
+      }
+
       if (presentationParam === 'true' && noteIdParam) {
         console.log('[App] Enabling presentation mode from URL parameter, noteId:', noteIdParam);
         setPresentationMode(true);
@@ -365,6 +383,7 @@ export function useWindowMode(): WindowModeState {
     aboutMode,
     printPreviewMode,
     printPreviewNoteId,
+    printPreviewTaskId,
     presentationMode,
     presentationNoteId,
     speakerNotesMode,

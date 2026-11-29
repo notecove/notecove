@@ -11,6 +11,7 @@ import {
   Box,
   Button,
   Checkbox,
+  Chip,
   FormControlLabel,
   InputAdornment,
   MenuItem,
@@ -19,6 +20,7 @@ import {
   Typography,
   CircularProgress,
 } from '@mui/material';
+import type { TaskCache } from '../../types/electron/task-types';
 import PrintIcon from '@mui/icons-material/Print';
 import CloseIcon from '@mui/icons-material/Close';
 import type { JSONContent } from '@tiptap/core';
@@ -32,9 +34,20 @@ import {
 } from '../../services/print';
 
 interface PrintPreviewWindowProps {
-  /** Note ID to preview for printing */
-  noteId: string;
+  /** Note ID to preview for printing. Mutually exclusive with taskId. */
+  noteId?: string;
+  /** Task ID to preview for printing. Mutually exclusive with noteId. */
+  taskId?: string;
 }
+
+/** Display labels for task priority levels, matching TaskDetailMetadata. */
+const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: 'Highest',
+  2: 'High',
+  3: 'Medium',
+  4: 'Low',
+  5: 'Lowest',
+};
 
 /** Print stylesheet for 11pt base text with light mode colors */
 const printStyles = `
@@ -542,11 +555,15 @@ const MARGIN_MAX: Record<PaperSize, number> = {
  * - Close button
  * - Accurate on-screen margin representation
  */
-export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.ReactElement {
+export function PrintPreviewWindow({
+  noteId,
+  taskId,
+}: PrintPreviewWindowProps): React.ReactElement {
   const [includeResolvedComments, setIncludeResolvedComments] = useState(false);
   const [loading, setLoading] = useState(true);
   const [printHtml, setPrintHtml] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+  const [taskMetadata, setTaskMetadata] = useState<TaskCache | null>(null);
 
   // Print page options
   const [paperSize, setPaperSize] = useState<PaperSize>(getDefaultPaperSize);
@@ -577,24 +594,38 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
         setLoading(true);
         setError(null);
 
-        // Fetch note content using the export API
-        const notes = await window.electronAPI.export.getNotesForExport([noteId]);
-        if (notes.length === 0) {
+        const entityId = taskId ?? noteId;
+        if (!entityId) {
           throw new Error('Note not found');
         }
 
-        const note = notes[0];
-        if (!note) {
-          throw new Error('Note not found');
+        // Fetch body content using the export API, and (for tasks) metadata separately
+        let content: JSONContent;
+        if (taskId) {
+          const [tasks, task] = await Promise.all([
+            window.electronAPI.export.getTasksForExport([taskId]),
+            window.electronAPI.task.get(taskId),
+          ]);
+          const taskForExport = tasks[0];
+          if (!taskForExport) {
+            throw new Error('Task not found');
+          }
+          setTaskMetadata(task);
+          content = taskForExport.content as JSONContent;
+        } else {
+          const notes = await window.electronAPI.export.getNotesForExport([noteId as string]);
+          const note = notes[0];
+          if (!note) {
+            throw new Error('Note not found');
+          }
+          content = note.content as JSONContent;
         }
-
-        const content = note.content as JSONContent;
 
         // Fetch comments for endnotes
-        const threads = await window.electronAPI.comment.getThreads(noteId);
+        const threads = await window.electronAPI.comment.getThreads(entityId);
         const comments = await Promise.all(
           threads.map(async (thread) => {
-            const replies = await window.electronAPI.comment.getReplies(noteId, thread.id);
+            const replies = await window.electronAPI.comment.getReplies(entityId, thread.id);
             return {
               id: thread.id,
               content: commentPlainText(thread),
@@ -715,7 +746,7 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
     };
 
     void loadContent();
-  }, [noteId, includeResolvedComments]);
+  }, [noteId, taskId, includeResolvedComments]);
 
   // Handle print button click
   const handlePrint = useCallback(() => {
@@ -880,7 +911,6 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
           </Box>
         ) : (
           <Box
-            className="print-content"
             sx={{
               // Show full paper size with margin as padding to accurately represent layout
               width: paperWidth,
@@ -900,8 +930,42 @@ export function PrintPreviewWindow({ noteId }: PrintPreviewWindowProps): React.R
                 mb: 0,
               },
             }}
-            dangerouslySetInnerHTML={{ __html: printHtml }}
-          />
+          >
+            {taskMetadata && (
+              <Box
+                sx={{
+                  mb: 2,
+                  pb: 2,
+                  borderBottom: 1,
+                  borderColor: 'divider',
+                }}
+              >
+                <Typography component="h2" variant="h5" sx={{ mb: 1 }}>
+                  {taskMetadata.title}
+                </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                  <Chip
+                    size="small"
+                    label={taskMetadata.stateName}
+                    sx={{ bgcolor: taskMetadata.stateColor, color: 'common.white' }}
+                  />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={PRIORITY_LABELS[taskMetadata.priority]}
+                  />
+                  {taskMetadata.assigneeId && (
+                    <Chip size="small" variant="outlined" label={taskMetadata.assigneeId} />
+                  )}
+                  <Chip size="small" variant="outlined" label={taskMetadata.projectSlugPrefix} />
+                  {taskMetadata.typeNames.map((typeName) => (
+                    <Chip key={typeName} size="small" variant="outlined" label={typeName} />
+                  ))}
+                </Box>
+              </Box>
+            )}
+            <Box className="print-content" dangerouslySetInnerHTML={{ __html: printHtml }} />
+          </Box>
         )}
       </Box>
     </Box>

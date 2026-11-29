@@ -182,6 +182,15 @@ export const windowApi = {
       error?: string;
     }>,
   /**
+   * Open a Print Preview window for the specified task.
+   * Creates a new window that displays a print-ready view of the task.
+   */
+  openPrintPreviewForTask: (taskId: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('window:openPrintPreviewForTask', taskId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
+  /**
    * Open a Presentation Mode window for the specified note.
    * Creates a new fullscreen window that renders the note as slides.
    */

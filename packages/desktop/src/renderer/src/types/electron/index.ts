@@ -91,6 +91,7 @@ export type {
 // Export/import types
 export type {
   NoteForExport,
+  TaskForExport,
   ImportScanResult,
   ImportOptions,
   ImportResult,

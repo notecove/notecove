@@ -35,6 +35,7 @@ export function registerWindowHandlers(ctx: HandlerContext): void {
     ipcMain.handle('window:openNoteInfo', handleOpenNoteInfoWindow(ctx));
     ipcMain.handle('window:openStorageInspector', handleOpenStorageInspectorWindow(ctx));
     ipcMain.handle('window:openPrintPreview', handleOpenPrintPreviewWindow(ctx));
+    ipcMain.handle('window:openPrintPreviewForTask', handleOpenPrintPreviewForTaskWindow(ctx));
     ipcMain.handle('window:openPresentation', handleOpenPresentationWindow(ctx));
     ipcMain.handle('window:openSpeakerNotes', handleOpenSpeakerNotesWindow(ctx));
     ipcMain.handle('window:openNoteInNewWindow', handleOpenNoteInNewWindow(ctx));
@@ -57,6 +58,7 @@ export function unregisterWindowHandlers(): void {
   ipcMain.removeHandler('window:openNoteInfo');
   ipcMain.removeHandler('window:openStorageInspector');
   ipcMain.removeHandler('window:openPrintPreview');
+  ipcMain.removeHandler('window:openPrintPreviewForTask');
   ipcMain.removeHandler('window:openPresentation');
   ipcMain.removeHandler('window:openSpeakerNotes');
   ipcMain.removeHandler('window:openNoteInNewWindow');
@@ -246,6 +248,38 @@ function handleOpenPrintPreviewWindow(ctx: HandlerContext) {
       createWindowFn({
         printPreview: true,
         noteId: noteId,
+        parentWindow: parentWindow,
+      });
+    }
+
+    return { success: true };
+  };
+}
+
+function handleOpenPrintPreviewForTaskWindow(ctx: HandlerContext) {
+  return async (
+    event: IpcMainInvokeEvent,
+    taskId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const { createWindowFn } = ctx;
+
+    // Validate task exists
+    const task = await (ctx.database as SqliteDatabase).getTaskRepository().getTask(taskId);
+    if (!task) {
+      return { success: false, error: 'Task not found' };
+    }
+
+    // Get the window that sent this IPC message
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!parentWindow) {
+      return { success: false, error: 'Could not determine parent window' };
+    }
+
+    // Create the Print Preview window
+    if (createWindowFn) {
+      createWindowFn({
+        printPreview: true,
+        taskId: taskId,
         parentWindow: parentWindow,
       });
     }

@@ -409,6 +409,7 @@ export function createMockDatabase(): MockDatabase {
     getTask: jest.fn().mockResolvedValue(null),
     getTaskRepository: jest.fn().mockReturnValue({
       getTask: jest.fn().mockResolvedValue(null),
+      getTasks: jest.fn().mockResolvedValue([]),
       getDeletedTasks: jest.fn().mockResolvedValue([]),
       moveTaskToProject: jest.fn().mockResolvedValue({ task: null, affectedChildIds: [] }),
       getBlockedByTasks: jest.fn().mockResolvedValue([]),
