@@ -55,7 +55,7 @@ export interface NoteRow {
 
 /** All notes of an SD, including deleted ones */
 export async function listNotes(page: Page, sdId: string): Promise<NoteRow[]> {
-  return (await page.evaluate((id) => window.electronAPI.note.list(id), sdId)) as NoteRow[];
+  return await page.evaluate((id) => window.electronAPI.note.list(id), sdId);
 }
 
 /** Titles of the notes in an SD (including deleted ones) */

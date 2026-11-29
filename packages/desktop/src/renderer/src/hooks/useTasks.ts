@@ -1286,24 +1286,25 @@ export function useProjects(includeDeleted = false) {
       if (!isActive) return;
 
       // Guard against invalid project data (e.g., sync events that only include sdId)
-      if (!data.project || !data.project.id) {
+      const project = data.project;
+      if (!project || !project.id) {
         // If we get a sync event without project data, reload all projects
         void loadProjects();
         return;
       }
 
       setProjects((prev) => {
-        const index = prev.findIndex((p) => p.id === data.project.id);
+        const index = prev.findIndex((p) => p.id === project.id);
         if (index >= 0) {
-          if (!data.project.deleted || includeDeleted) {
+          if (!project.deleted || includeDeleted) {
             const newProjects = [...prev];
-            newProjects[index] = data.project;
+            newProjects[index] = project;
             return newProjects;
           } else {
-            return prev.filter((p) => p.id !== data.project.id);
+            return prev.filter((p) => p.id !== project.id);
           }
-        } else if (!data.project.deleted || includeDeleted) {
-          return [...prev, data.project];
+        } else if (!project.deleted || includeDeleted) {
+          return [...prev, project];
         }
         return prev;
       });

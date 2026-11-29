@@ -354,6 +354,7 @@ describe('TaskCard', () => {
       modifiedTime: false,
       relationships: false,
       discussion: false,
+      assignee: false,
     };
 
     it('hides slug when fieldVisibility.slug is false', () => {
@@ -548,9 +549,21 @@ describe('TaskCard', () => {
   });
 
   describe('assignee display', () => {
+    const baseFieldVisibility: Required<TaskFieldVisibilityConfig> = {
+      slug: false,
+      typeBadge: false,
+      tags: false,
+      folderPath: false,
+      priority: false,
+      modifiedTime: false,
+      relationships: false,
+      discussion: false,
+      assignee: false,
+    };
+
     it('shows assignee when fieldVisibility.assignee=true and task has assigneeId', () => {
       const task = createMockTask({ assigneeId: '@drew' });
-      const fieldVisibility: TaskFieldVisibilityConfig = { assignee: true };
+      const fieldVisibility = { ...baseFieldVisibility, assignee: true };
       render(<TaskCard task={task} fieldVisibility={fieldVisibility} />);
 
       expect(screen.getByText('@drew')).toBeInTheDocument();
@@ -558,7 +571,7 @@ describe('TaskCard', () => {
 
     it('hides assignee when fieldVisibility.assignee=false', () => {
       const task = createMockTask({ assigneeId: '@drew' });
-      const fieldVisibility: TaskFieldVisibilityConfig = { assignee: false };
+      const fieldVisibility = { ...baseFieldVisibility, assignee: false };
       render(<TaskCard task={task} fieldVisibility={fieldVisibility} />);
 
       expect(screen.queryByText('@drew')).not.toBeInTheDocument();
@@ -566,7 +579,7 @@ describe('TaskCard', () => {
 
     it('hides assignee when assigneeId is null', () => {
       const task = createMockTask({ assigneeId: null });
-      const fieldVisibility: TaskFieldVisibilityConfig = { assignee: true };
+      const fieldVisibility = { ...baseFieldVisibility, assignee: true };
       render(<TaskCard task={task} fieldVisibility={fieldVisibility} />);
 
       // No assignee chip displayed

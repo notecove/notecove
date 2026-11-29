@@ -20,6 +20,8 @@ import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 import type { UnifiedSearchResult } from '@notecove/shared';
 import type { CrossRefResult } from '../../../preload/types/bibtex-types';
 import type { RemoteInstallRecord } from '../../../main/remote-install-registry';
+import type { RevisionTag } from '@shared/crdt';
+import type { DiffResult as HistoryDiffResult } from '@notecove/shared/history';
 
 // Re-export from refactored type files
 export type {
@@ -38,8 +40,6 @@ export type {
   NoteSyncEvent,
   HistorySession,
   HistoryStats,
-  RevisionTag,
-  HistoryDiffResult,
   LinkAutocompleteResult,
   FolderAutocompleteResult,
   NoteHeading,
@@ -124,7 +124,8 @@ export type {
   ReferenceTypeValue,
   CreateReferenceCacheInput,
   UpdateReferenceCacheInput,
-} from './electron';
+} from './electron/index';
+export type { RevisionTag, HistoryDiffResult };
 
 // Import types for use in Window interface
 import type {
@@ -142,8 +143,6 @@ import type {
   NoteSyncEvent,
   HistorySession,
   HistoryStats,
-  RevisionTag,
-  HistoryDiffResult,
   LinkAutocompleteResult,
   FolderAutocompleteResult,
   NoteHeading,
@@ -212,7 +211,7 @@ import type {
   ReferenceCacheData,
   CreateReferenceCacheInput,
   UpdateReferenceCacheInput,
-} from './electron';
+} from './electron/index';
 
 /** Startup stage for progress tracking (splash window) */
 export interface StartupStage {

@@ -36,6 +36,10 @@ const mockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   folderListPosition: null,
 
   assigneeId: null,
+  typeIds: [],
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
   contentPreview: '',
   stateName: 'To Do',
   stateColor: '#888',
@@ -46,33 +50,57 @@ const mockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
   projectSlugPrefix: 'PROJ',
+  slug: {
+    full: 'PROJ-tas:k-1',
+    short: 'PROJ-tas',
+    uniquePrefix: 'tas',
+    rest: 'k-1',
+  },
   ...overrides,
 });
+
+const DEFAULT_FIELD_VISIBILITY = {
+  slug: false,
+  typeBadge: false,
+  tags: false,
+  folderPath: false,
+  priority: false,
+  modifiedTime: false,
+  relationships: false,
+  discussion: false,
+  assignee: false,
+};
 
 const mockCurrentProject: ProjectCache = {
   id: TASK_PROJECT_ID,
   name: 'Project A',
+  description: null,
   sdId: 'sd-1',
-  slugPrefix: 'PRJA',
-  deleted: false,
-  states: [],
-  types: [],
-  boards: [],
   defaultFolderId: null,
-  nextSlugId: 1,
+  slugPrefix: 'PRJA',
+  created: Date.now(),
+  modified: Date.now(),
+  deleted: false,
+  order: 0,
+  taskCount: 0,
+  openTaskCount: 0,
+  fieldVisibility: DEFAULT_FIELD_VISIBILITY,
 };
 
 const mockTargetProject: ProjectCache = {
   id: TARGET_PROJECT_ID,
   name: 'Project B',
+  description: null,
   sdId: 'sd-1',
-  slugPrefix: 'PRJB',
-  deleted: false,
-  states: [],
-  types: [],
-  boards: [],
   defaultFolderId: null,
-  nextSlugId: 1,
+  slugPrefix: 'PRJB',
+  created: Date.now(),
+  modified: Date.now(),
+  deleted: false,
+  order: 0,
+  taskCount: 0,
+  openTaskCount: 0,
+  fieldVisibility: DEFAULT_FIELD_VISIBILITY,
 };
 
 const mockTargetStates: StateConfig[] = [

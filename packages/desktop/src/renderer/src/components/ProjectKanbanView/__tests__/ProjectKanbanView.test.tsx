@@ -171,6 +171,7 @@ describe('ProjectKanbanView', () => {
         stateId,
         priority: 3 as const,
         typeId: null,
+        typeIds: [],
         parentTaskId: null,
         position: null,
         listPosition: null,

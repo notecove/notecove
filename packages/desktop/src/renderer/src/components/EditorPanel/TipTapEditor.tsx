@@ -1451,7 +1451,10 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
         void (async () => {
           try {
             // First try to get as a note
-            let itemData = await window.electronAPI.note.getInfo(noteId);
+            let itemData:
+              | Awaited<ReturnType<typeof window.electronAPI.note.getInfo>>
+              | Awaited<ReturnType<typeof window.electronAPI.task.get>> =
+              await window.electronAPI.note.getInfo(noteId);
             let itemType = 'Note';
 
             // If not found as a note, try as a task

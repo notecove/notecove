@@ -142,7 +142,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({
         // Pre-select active SD's "All Notes"
         if (activeSdId) {
           setSelectedSdId(activeSdId);
-        } else if (filtered.length > 0) {
+        } else if (filtered[0]) {
           setSelectedSdId(filtered[0].sdId);
         }
       } catch (err) {

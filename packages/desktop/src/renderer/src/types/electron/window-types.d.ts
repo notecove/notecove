@@ -157,5 +157,5 @@ export type ProfileMode = 'local' | 'cloud' | 'paranoid' | 'custom';
 export interface TagInfo {
   id: string;
   name: string;
-  count?: number;
+  count: number;
 }

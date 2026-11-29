@@ -63,7 +63,7 @@ export interface TaskFilter {
   deleted?: boolean;
   sdId?: string;
   limit?: number;
-  tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] };
+  tagFilter?: { includeTagIds?: string[]; excludeTagIds?: string[] } | undefined;
 }
 
 /** Task API operations */

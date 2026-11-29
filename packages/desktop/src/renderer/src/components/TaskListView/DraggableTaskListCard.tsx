@@ -29,7 +29,7 @@ export interface ListTaskDragItem {
 
 interface DraggableTaskListCardProps {
   task: TaskCache;
-  state?: StateConfig;
+  state?: StateConfig | undefined;
   isSelected: boolean;
   isCompleted: boolean;
   projectId: string;

@@ -61,6 +61,7 @@ const createMockTask = (overrides: Partial<TaskCache> = {}): TaskCache => ({
   parentTaskId: null,
   contentPreview: '',
   typeId: null,
+  typeIds: [],
   position: 'a0',
   listPosition: null,
   folderListPosition: null,
@@ -360,6 +361,7 @@ describe('TaskListCard', () => {
       modifiedTime: false,
       relationships: false,
       discussion: false,
+      assignee: false,
     };
 
     it('hides slug when fieldVisibility.slug is false', () => {

@@ -78,13 +78,15 @@ Object.defineProperty(window, 'electronAPI', {
 });
 
 const defaultFieldVisibility = {
-  priority: true,
-  state: true,
-  type: true,
-  assignee: true,
-  dueDate: true,
-  estimate: true,
+  slug: true,
+  typeBadge: true,
   tags: true,
+  folderPath: true,
+  priority: true,
+  modifiedTime: true,
+  relationships: true,
+  discussion: true,
+  assignee: true,
 };
 
 function createMockProject(overrides: Partial<ProjectCache> = {}): ProjectCache {

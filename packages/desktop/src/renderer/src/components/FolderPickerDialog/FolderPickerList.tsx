@@ -41,7 +41,7 @@ export interface SDFolders {
 interface FolderPickerListProps {
   folders: SDFolders[];
   /** Currently selected SD ID */
-  selectedSdId?: string;
+  selectedSdId?: string | undefined;
   /** Currently selected folder ID (null = "All Notes / No Folder") */
   selectedFolderId?: string | null;
   /** Called when the user clicks a folder or "All Notes" item */

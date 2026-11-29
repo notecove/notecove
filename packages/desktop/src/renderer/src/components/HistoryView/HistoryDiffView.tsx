@@ -32,19 +32,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import { computeLineDiff, enrichDiffSegments, type EnrichedDiffSegment } from './inline-diff-utils';
-
-interface DiffHunk {
-  type: 'insert' | 'delete';
-  text: string;
-}
-
-interface DiffResult {
-  textA: string;
-  textB: string;
-  markdownA: string;
-  markdownB: string;
-  hunks: DiffHunk[];
-}
+import type { DiffResult } from '@notecove/shared/history';
 
 interface ReconstructionPoint {
   timestamp: number;

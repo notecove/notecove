@@ -25,7 +25,11 @@ const mockTask: TaskCache = {
   stateId: 'state-1',
   priority: 3,
   typeId: 'type-1',
+  typeIds: ['type-1'],
   parentTaskId: null,
+  position: null,
+  listPosition: null,
+  folderListPosition: null,
   contentPreview: 'Test content preview',
   stateName: 'In Progress',
   stateColor: '#0000ff',
@@ -40,6 +44,12 @@ const mockTask: TaskCache = {
   commentCount: 0,
   projectSlugPrefix: 'TEST',
   assigneeId: null,
+  slug: {
+    full: 'TEST-123:45678-1234-1234-1234-123456789012',
+    short: 'TEST-123',
+    uniquePrefix: '123',
+    rest: '45678-1234-1234-1234-123456789012',
+  },
 };
 
 const mockStates: StateConfig[] = [

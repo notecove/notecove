@@ -27,7 +27,7 @@ import type { TaskCache, StateConfig, TaskFieldVisibilityConfig } from '../../ty
 
 interface TaskListCardProps {
   task: TaskCache;
-  state?: StateConfig;
+  state?: StateConfig | undefined;
   isSelected: boolean;
   isCompleted: boolean;
   onSelect: () => void;

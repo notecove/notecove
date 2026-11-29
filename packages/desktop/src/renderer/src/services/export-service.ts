@@ -22,6 +22,7 @@ import {
   extractHeadingsFromProseMirrorDoc,
   collectCitekeys,
   formatBibliography,
+  type ReferenceType,
 } from '@notecove/shared';
 
 // Types for folder structure
@@ -126,9 +127,17 @@ export async function exportNotes(
             .filter((r): r is NonNullable<typeof r> => r !== undefined)
             .map((r) => ({
               ...r,
+              type: r.type as ReferenceType,
               authors: (() => {
                 try {
                   return JSON.parse(r.authorsJson) as string[];
+                } catch {
+                  return [];
+                }
+              })(),
+              tags: (() => {
+                try {
+                  return JSON.parse(r.tagsJson) as string[];
                 } catch {
                   return [];
                 }
@@ -379,9 +388,17 @@ export async function exportAllNotes(
             .filter((r): r is NonNullable<typeof r> => r !== undefined)
             .map((r) => ({
               ...r,
+              type: r.type as ReferenceType,
               authors: (() => {
                 try {
                   return JSON.parse(r.authorsJson) as string[];
+                } catch {
+                  return [];
+                }
+              })(),
+              tags: (() => {
+                try {
+                  return JSON.parse(r.tagsJson) as string[];
                 } catch {
                   return [];
                 }

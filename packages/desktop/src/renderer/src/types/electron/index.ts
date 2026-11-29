@@ -28,6 +28,7 @@ export type {
 // Note types
 export type {
   NoteListItem,
+  BacklinkListItem,
   NoteInfo,
   NoteSearchResult,
   NoteSyncEvent,

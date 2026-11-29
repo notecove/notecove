@@ -172,7 +172,7 @@ export const StorageInspectorWindow: React.FC<StorageInspectorWindowProps> = ({
         setTreeData([]);
       } else {
         // Cast the children array to SDTreeNode[] (the API returns a compatible structure)
-        setTreeData(result.children as SDTreeNode[]);
+        setTreeData(result.children);
       }
     } catch (err) {
       console.error('[StorageInspector] Failed to load:', err);

@@ -12,6 +12,7 @@ export interface TaskFieldVisibilityConfig {
   modifiedTime?: boolean;
   relationships?: boolean;
   discussion?: boolean;
+  assignee?: boolean;
 }
 
 /** Project cache data from repository */

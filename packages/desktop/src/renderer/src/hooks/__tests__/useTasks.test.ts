@@ -180,6 +180,7 @@ function createMockTask(overrides: Partial<TaskCache> = {}): TaskCache {
     stateId: 'state-1',
     priority: 3 as const,
     typeId: null,
+    typeIds: [],
     parentTaskId: null,
     position: null,
     listPosition: null,
@@ -195,7 +196,16 @@ function createMockTask(overrides: Partial<TaskCache> = {}): TaskCache {
     hasGrandchildren: false,
     hasGreatGrandchildren: false,
     hasUncompletedBlockers: false,
+    blockerCount: 0,
+    discoveredFromCount: 0,
+    commentCount: 0,
     projectSlugPrefix: 'OLD',
+    slug: {
+      full: 'OLD-tas:k-1',
+      short: 'OLD-tas',
+      uniquePrefix: 'tas',
+      rest: 'k-1',
+    },
     ...overrides,
   };
 }
@@ -807,7 +817,7 @@ describe('useChildTasks', () => {
     await waitFor(() => {
       expect(result.current.children).toHaveLength(1);
     });
-    expect(result.current.children[0].id).toBe('child-1');
+    expect(result.current.children[0]!.id).toBe('child-1');
   });
 
   it('adds new child when task:created fires with matching parentTaskId', async () => {
@@ -828,7 +838,7 @@ describe('useChildTasks', () => {
     });
 
     expect(result.current.children).toHaveLength(1);
-    expect(result.current.children[0].id).toBe('child-new');
+    expect(result.current.children[0]!.id).toBe('child-new');
   });
 
   it('does not add child when task:created fires with different parentTaskId', async () => {

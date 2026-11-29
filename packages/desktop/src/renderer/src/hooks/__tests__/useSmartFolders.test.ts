@@ -112,9 +112,9 @@ describe('useSmartFolders', () => {
       expect(result.current.smartFolders).toHaveLength(3);
     });
 
-    expect(result.current.smartFolders[0].name).toBe('Alpha');
-    expect(result.current.smartFolders[1].name).toBe('Mu');
-    expect(result.current.smartFolders[2].name).toBe('Zeta');
+    expect(result.current.smartFolders[0]!.name).toBe('Alpha');
+    expect(result.current.smartFolders[1]!.name).toBe('Mu');
+    expect(result.current.smartFolders[2]!.name).toBe('Zeta');
   });
 
   it('filters out deleted smart folders', async () => {
@@ -130,7 +130,7 @@ describe('useSmartFolders', () => {
       expect(result.current.smartFolders).toHaveLength(1);
     });
 
-    expect(result.current.smartFolders[0].name).toBe('Active');
+    expect(result.current.smartFolders[0]!.name).toBe('Active');
   });
 
   it('returns error when IPC throws', async () => {

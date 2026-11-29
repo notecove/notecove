@@ -441,10 +441,8 @@ export const NotesListPanel: React.FC<NotesListPanelProps> = ({
         case 'title-desc':
           return b.item.title.localeCompare(a.item.title, undefined, { sensitivity: 'base' });
         case 'manual': {
-          const aPos = (a.item as Record<string, unknown>)['folderListPosition'] as
-            string | null | undefined;
-          const bPos = (b.item as Record<string, unknown>)['folderListPosition'] as
-            string | null | undefined;
+          const aPos = a.type === 'task' ? a.item.folderListPosition : undefined;
+          const bPos = b.type === 'task' ? b.item.folderListPosition : undefined;
           if (aPos && bPos) return aPos.localeCompare(bPos);
           if (aPos && !bPos) return -1;
           if (!aPos && bPos) return 1;

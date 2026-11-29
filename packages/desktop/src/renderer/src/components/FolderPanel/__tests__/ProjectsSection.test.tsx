@@ -75,6 +75,18 @@ const createMockProject = (
   modified: Date.now(),
   order: 0,
   taskCount: 0,
+  openTaskCount: 0,
+  fieldVisibility: {
+    slug: false,
+    typeBadge: false,
+    tags: false,
+    folderPath: false,
+    priority: false,
+    modifiedTime: false,
+    relationships: false,
+    discussion: false,
+    assignee: false,
+  },
   ...overrides,
 });
 

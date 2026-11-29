@@ -36,7 +36,7 @@ const mockTask = {
   stateId: 'in_progress',
   priority: 2 as const,
   typeId: 'feature',
-  color: null,
+  typeIds: ['feature'],
   parentTaskId: null,
   position: null,
   listPosition: null,
@@ -52,7 +52,16 @@ const mockTask = {
   hasGrandchildren: false,
   hasGreatGrandchildren: false,
   hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
   projectSlugPrefix: 'auth',
+  slug: {
+    full: 'auth-7zj:n42r72k7cgzy589m7jy7f7f',
+    short: 'auth-7zj',
+    uniquePrefix: '7zj',
+    rest: 'n42r72k7cgzy589m7jy7f7f',
+  },
 };
 
 const defaultProps: TaskLinkPreviewProps = {

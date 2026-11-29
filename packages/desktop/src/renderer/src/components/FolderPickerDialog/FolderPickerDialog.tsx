@@ -17,7 +17,7 @@ interface FolderPickerDialogProps {
   title: string;
   confirmLabel: string;
   folders: SDFolders[];
-  preSelectedSdId?: string;
+  preSelectedSdId?: string | undefined;
   preSelectedFolderId?: string | null;
   /** Folder IDs that cannot be selected (e.g., current location) */
   disabledFolderIds?: string[];

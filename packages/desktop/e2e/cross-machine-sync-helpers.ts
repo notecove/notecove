@@ -6,6 +6,8 @@
 
 import * as http from 'http';
 import { getSocketPath } from '@notecove/shared/constants/paths';
+import type { FilterConfig, SortConfig } from '@notecove/shared';
+import type { ReferenceTypeValue } from '../src/renderer/src/types/electron';
 import { ElectronApplication, Page } from 'playwright';
 import { FileSyncSimulator } from './utils/sync-simulator';
 
@@ -141,9 +143,7 @@ export async function listNotes(
   sdId: string
 ): Promise<{ id: string; title: string; deleted: boolean }[]> {
   return page.evaluate(async (sdId) => {
-    return window.electronAPI.note.list(sdId) as Promise<
-      { id: string; title: string; deleted: boolean }[]
-    >;
+    return window.electronAPI.note.list(sdId);
   }, sdId);
 }
 
@@ -183,9 +183,7 @@ export async function listFolders(
   sdId: string
 ): Promise<{ id: string; name: string; parentId: string | null }[]> {
   return page.evaluate(async (sdId) => {
-    return window.electronAPI.folder.list(sdId) as Promise<
-      { id: string; name: string; parentId: string | null }[]
-    >;
+    return window.electronAPI.folder.list(sdId);
   }, sdId);
 }
 
@@ -206,7 +204,7 @@ export async function createProject(
         name,
         slugPrefix,
         ...(defaultFolderId !== undefined ? { defaultFolderId } : {}),
-      }) as Promise<{ id: string; name: string; slugPrefix: string }>;
+      });
     },
     { sdId, name, slugPrefix, defaultFolderId }
   );
@@ -222,11 +220,7 @@ export async function createTask(
 ): Promise<{ id: string; title: string; projectId: string }> {
   return page.evaluate(
     async ({ projectId, title }) => {
-      return window.electronAPI.task.create({ projectId, title }) as Promise<{
-        id: string;
-        title: string;
-        projectId: string;
-      }>;
+      return window.electronAPI.task.create({ projectId, title });
     },
     { projectId, title }
   );
@@ -240,9 +234,7 @@ export async function listTasks(
   projectId: string
 ): Promise<{ id: string; title: string; deleted: boolean }[]> {
   return page.evaluate(async (projectId) => {
-    return window.electronAPI.task.listByProject(projectId) as Promise<
-      { id: string; title: string; deleted: boolean }[]
-    >;
+    return window.electronAPI.task.listByProject(projectId);
   }, projectId);
 }
 
@@ -266,19 +258,7 @@ export async function getTask(
   assigneeId: string | null;
 } | null> {
   return page.evaluate(async (taskId) => {
-    return window.electronAPI.task.get(taskId) as Promise<{
-      id: string;
-      title: string;
-      parentTaskId: string | null;
-      stateId: string;
-      priority: number;
-      typeId: string | null;
-      folderId: string | null;
-      pinned: boolean;
-      deleted: boolean;
-      listPosition: string | null;
-      assigneeId: string | null;
-    } | null>;
+    return window.electronAPI.task.get(taskId);
   }, taskId);
 }
 
@@ -302,7 +282,7 @@ export async function getBlockers(
   taskId: string
 ): Promise<{ id: string; title: string }[]> {
   return page.evaluate(async (taskId) => {
-    return window.electronAPI.task.getBlockers(taskId) as Promise<{ id: string; title: string }[]>;
+    return window.electronAPI.task.getBlockers(taskId);
   }, taskId);
 }
 
@@ -330,9 +310,7 @@ export async function getDiscoveredFrom(
   taskId: string
 ): Promise<{ id: string; title: string }[]> {
   return page.evaluate(async (taskId) => {
-    return window.electronAPI.task.getDiscoveredFrom(taskId) as Promise<
-      { id: string; title: string }[]
-    >;
+    return window.electronAPI.task.getDiscoveredFrom(taskId);
   }, taskId);
 }
 
@@ -354,11 +332,7 @@ export async function updateTask(
 ): Promise<{ id: string; title: string; parentTaskId: string | null }> {
   return page.evaluate(
     async ({ taskId, updates }) => {
-      return window.electronAPI.task.update(taskId, updates) as Promise<{
-        id: string;
-        title: string;
-        parentTaskId: string | null;
-      }>;
+      return window.electronAPI.task.update(taskId, updates);
     },
     { taskId, updates }
   );
@@ -372,10 +346,7 @@ export async function getParentTask(
   taskId: string
 ): Promise<{ id: string; title: string } | null> {
   return page.evaluate(async (taskId) => {
-    return window.electronAPI.task.getParent(taskId) as Promise<{
-      id: string;
-      title: string;
-    } | null>;
+    return window.electronAPI.task.getParent(taskId);
   }, taskId);
 }
 
@@ -528,10 +499,13 @@ export async function createSmartFolder(
 ): Promise<{ id: string; name: string }> {
   return page.evaluate(
     async ({ sdId, name, icon, filter, sort }) => {
-      return window.electronAPI.smartFolder.create(sdId, name, icon, filter, sort) as Promise<{
-        id: string;
-        name: string;
-      }>;
+      return window.electronAPI.smartFolder.create(
+        sdId,
+        name,
+        icon,
+        filter as unknown as FilterConfig,
+        sort as unknown as SortConfig
+      );
     },
     { sdId, name, icon, filter, sort }
   );
@@ -545,9 +519,7 @@ export async function listSmartFolders(
   sdId: string
 ): Promise<Array<{ id: string; name: string; icon: string; deleted: boolean }>> {
   return page.evaluate(async (sdId) => {
-    return window.electronAPI.smartFolder.list(sdId) as Promise<
-      Array<{ id: string; name: string; icon: string; deleted: boolean }>
-    >;
+    return window.electronAPI.smartFolder.list(sdId);
   }, sdId);
 }
 
@@ -565,13 +537,7 @@ export async function getSmartFolder(
   sortJson: string;
 } | null> {
   return page.evaluate(async (id) => {
-    return window.electronAPI.smartFolder.get(id) as Promise<{
-      id: string;
-      name: string;
-      icon: string;
-      filterJson: string;
-      sortJson: string;
-    } | null>;
+    return window.electronAPI.smartFolder.get(id);
   }, id);
 }
 
@@ -591,7 +557,12 @@ export async function updateSmartFolder(
 ): Promise<void> {
   return page.evaluate(
     async ({ id, sdId, updates }) => {
-      return window.electronAPI.smartFolder.update(id, sdId, updates);
+      const { filter, sort, ...rest } = updates;
+      return window.electronAPI.smartFolder.update(id, sdId, {
+        ...rest,
+        ...(filter && { filter: filter as unknown as FilterConfig }),
+        ...(sort && { sort: sort as unknown as SortConfig }),
+      });
     },
     { id, sdId, updates }
   );
@@ -647,10 +618,7 @@ export async function updateProject(
 ): Promise<{ id: string; name: string }> {
   return page.evaluate(
     async ({ projectId, updates }) => {
-      return window.electronAPI.project.update(projectId, updates) as Promise<{
-        id: string;
-        name: string;
-      }>;
+      return window.electronAPI.project.update(projectId, updates);
     },
     { projectId, updates }
   );
@@ -673,7 +641,7 @@ export async function restoreProject(
   projectId: string
 ): Promise<{ id: string; name: string }> {
   return page.evaluate(async (projectId) => {
-    return window.electronAPI.project.restore(projectId) as Promise<{ id: string; name: string }>;
+    return window.electronAPI.project.restore(projectId);
   }, projectId);
 }
 
@@ -696,13 +664,7 @@ export async function addProjectState(
 ): Promise<{ id: string; name: string; color: string; isTerminal: boolean; order: number }> {
   return page.evaluate(
     async ({ projectId, state }) => {
-      return window.electronAPI.project.addState(projectId, state) as Promise<{
-        id: string;
-        name: string;
-        color: string;
-        isTerminal: boolean;
-        order: number;
-      }>;
+      return window.electronAPI.project.addState(projectId, state);
     },
     { projectId, state }
   );
@@ -719,13 +681,7 @@ export async function updateProjectState(
 ): Promise<{ id: string; name: string; color: string; isTerminal: boolean; order: number }> {
   return page.evaluate(
     async ({ projectId, stateId, updates }) => {
-      return window.electronAPI.project.updateState(projectId, stateId, updates) as Promise<{
-        id: string;
-        name: string;
-        color: string;
-        isTerminal: boolean;
-        order: number;
-      }>;
+      return window.electronAPI.project.updateState(projectId, stateId, updates);
     },
     { projectId, stateId, updates }
   );
@@ -773,12 +729,7 @@ export async function addProjectType(
 ): Promise<{ id: string; name: string; icon?: string; order: number }> {
   return page.evaluate(
     async ({ projectId, type }) => {
-      return window.electronAPI.project.addType(projectId, type) as Promise<{
-        id: string;
-        name: string;
-        icon?: string;
-        order: number;
-      }>;
+      return window.electronAPI.project.addType(projectId, type);
     },
     { projectId, type }
   );
@@ -795,12 +746,7 @@ export async function updateProjectType(
 ): Promise<{ id: string; name: string; icon?: string; order: number }> {
   return page.evaluate(
     async ({ projectId, typeId, updates }) => {
-      return window.electronAPI.project.updateType(projectId, typeId, updates) as Promise<{
-        id: string;
-        name: string;
-        icon?: string;
-        order: number;
-      }>;
+      return window.electronAPI.project.updateType(projectId, typeId, updates);
     },
     { projectId, typeId, updates }
   );
@@ -846,9 +792,7 @@ export async function listProjects(
   sdId: string
 ): Promise<Array<{ id: string; name: string; deleted: boolean }>> {
   return page.evaluate(async (sdId) => {
-    return window.electronAPI.project.listBySd(sdId) as Promise<
-      Array<{ id: string; name: string; deleted: boolean }>
-    >;
+    return window.electronAPI.project.listBySd(sdId);
   }, sdId);
 }
 
@@ -860,9 +804,7 @@ export async function getProjectStates(
   projectId: string
 ): Promise<Array<{ id: string; name: string; color: string; isTerminal: boolean; order: number }>> {
   return page.evaluate(async (projectId) => {
-    return window.electronAPI.project.getStates(projectId) as Promise<
-      Array<{ id: string; name: string; color: string; isTerminal: boolean; order: number }>
-    >;
+    return window.electronAPI.project.getStates(projectId);
   }, projectId);
 }
 
@@ -924,21 +866,7 @@ export async function getProjectBoards(
   }>
 > {
   return page.evaluate(async (projectId) => {
-    return window.electronAPI.project.getBoards(projectId) as Promise<
-      Array<{
-        id: string;
-        name: string;
-        boardType: 'state-based' | 'custom';
-        columns: Array<{
-          id: string;
-          name: string;
-          stateId?: string;
-          filter?: string;
-          sort?: string;
-          order: number;
-        }>;
-      }>
-    >;
+    return window.electronAPI.project.getBoards(projectId);
   }, projectId);
 }
 
@@ -950,9 +878,7 @@ export async function getProjectTypes(
   projectId: string
 ): Promise<Array<{ id: string; name: string; icon?: string; order: number }>> {
   return page.evaluate(async (projectId) => {
-    return window.electronAPI.project.getTypes(projectId) as Promise<
-      Array<{ id: string; name: string; icon?: string; order: number }>
-    >;
+    return window.electronAPI.project.getTypes(projectId);
   }, projectId);
 }
 
@@ -1093,7 +1019,7 @@ interface CreateReferenceOptions {
   journal?: string;
   doi?: string;
   url?: string;
-  type?: string;
+  type?: ReferenceTypeValue;
   tags?: string[];
   sourceFile?: string;
 }
@@ -1122,7 +1048,7 @@ export async function createReference(
         type: options.type ?? 'misc',
         tags: options.tags ?? [],
         sourceFile: options.sourceFile ?? '',
-      }) as Promise<ReferenceCacheResult | null>;
+      });
     },
     { referenceId, options }
   );
@@ -1136,7 +1062,7 @@ export async function getReference(
   referenceId: string
 ): Promise<ReferenceCacheResult | null> {
   return page.evaluate(async (id) => {
-    return window.electronAPI.reference.get(id) as Promise<ReferenceCacheResult | null>;
+    return window.electronAPI.reference.get(id);
   }, referenceId);
 }
 
@@ -1150,9 +1076,7 @@ export async function listReferences(
 ): Promise<ReferenceCacheResult[]> {
   return page.evaluate(
     async ({ sdId, options }) => {
-      return window.electronAPI.reference.listBySD(sdId, options) as Promise<
-        ReferenceCacheResult[]
-      >;
+      return window.electronAPI.reference.listBySD(sdId, options);
     },
     { sdId, options }
   );
@@ -1174,7 +1098,7 @@ export async function updateReference(
     journal?: string;
     doi?: string;
     url?: string;
-    type?: string;
+    type?: ReferenceTypeValue;
     tags?: string[];
     sourceFile?: string;
   }
@@ -1213,10 +1137,7 @@ export async function getReferenceByCitekey(
 ): Promise<ReferenceCacheResult | null> {
   return page.evaluate(
     async ({ sdId, citekey }) => {
-      return window.electronAPI.reference.getByCitekey(
-        sdId,
-        citekey
-      ) as Promise<ReferenceCacheResult | null>;
+      return window.electronAPI.reference.getByCitekey(sdId, citekey);
     },
     { sdId, citekey }
   );

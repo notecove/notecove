@@ -17,7 +17,7 @@ export interface CommentThread {
   authorName: string;
   authorHandle: string;
   content: string;
-  contentJson?: string | null;
+  contentJson?: string;
   created: number;
   modified: number;
   resolved: boolean;
@@ -37,7 +37,7 @@ export interface CommentThreadInput {
   authorName: string;
   authorHandle: string;
   content: string;
-  contentJson?: string | null;
+  contentJson?: string;
   created: number;
   modified: number;
   resolved: boolean;
@@ -55,7 +55,7 @@ export interface CommentReply {
   authorName: string;
   authorHandle: string;
   content: string;
-  contentJson?: string | null;
+  contentJson?: string;
   created: number;
   modified: number;
 }
@@ -69,7 +69,7 @@ export interface CommentReplyInput {
   authorName: string;
   authorHandle: string;
   content: string;
-  contentJson?: string | null;
+  contentJson?: string;
   created: number;
   modified: number;
 }
