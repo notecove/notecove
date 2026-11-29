@@ -166,7 +166,7 @@ export const AboutWindow: React.FC = () => {
             color: 'text.secondary',
           }}
         >
-          © 2026 Drew Csillag. All rights reserved.
+          © 2026 Riley Csillag. All rights reserved.
         </Typography>
       </Box>
     </Box>

@@ -100,7 +100,7 @@ describe('AboutWindow', () => {
     render(<AboutWindow />);
 
     await waitFor(() => {
-      expect(screen.getByText(/© 2026 Drew Csillag\. All rights reserved\./)).toBeInTheDocument();
+      expect(screen.getByText(/© 2026 Riley Csillag\. All rights reserved\./)).toBeInTheDocument();
     });
   });
 

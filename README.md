@@ -73,7 +73,7 @@ pnpm ci-local
 
 ## Copyright
 
-© 2026 Drew Csillag. All rights reserved.
+© 2026 Riley Csillag. All rights reserved.
 
 ## Current Status
 
