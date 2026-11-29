@@ -15,7 +15,7 @@ By downloading, installing, or using NoteCove (the "App"), you agree to these Te
 
 If you downloaded the App from the Apple App Store, the following additional terms apply:
 
-- These Terms are between you and Andrew Csillag, not Apple Inc.
+- These Terms are between you and Riley Csillag, not Apple Inc.
 - Apple has no obligation to provide maintenance or support services for the App.
 - In the event of the App's failure to conform to any applicable warranty, you may notify Apple, and Apple may refund the purchase price, if any. To the maximum extent permitted by law, Apple will have no other warranty obligation.
 - Apple is not responsible for addressing any claims by you or any third party relating to the App, including claims related to product liability, legal compliance, or intellectual property infringement.
@@ -95,7 +95,7 @@ All purchases are subject to the platform provider's terms and refund policies.
 
 ## 9. Intellectual Property
 
-The App and all associated intellectual property are owned by Andrew Csillag.
+The App and all associated intellectual property are owned by Riley Csillag.
 
 These Terms do not grant you ownership of the App or its source code.
 
@@ -107,13 +107,13 @@ We do not guarantee that the App will be error-free, uninterrupted, or free from
 
 ## 11. Limitation of Liability
 
-To the fullest extent permitted by law, Andrew Csillag shall not be liable for any indirect, incidental, consequential, or special damages, including loss of data, loss of profits, or business interruption, arising out of or related to your use of the App.
+To the fullest extent permitted by law, Riley Csillag shall not be liable for any indirect, incidental, consequential, or special damages, including loss of data, loss of profits, or business interruption, arising out of or related to your use of the App.
 
 In no event shall our total liability exceed the amount you paid for the App, if any.
 
 ## 12. Indemnification
 
-You agree to indemnify and hold harmless Andrew Csillag from any claims, damages, or expenses arising out of your use of the App or violation of these Terms.
+You agree to indemnify and hold harmless Riley Csillag from any claims, damages, or expenses arising out of your use of the App or violation of these Terms.
 
 ## 13. Termination
 

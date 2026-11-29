@@ -2,7 +2,7 @@
 title: 'Reverse Centaur Mode: Running a Fleet of Claude Code Agents Through NoteCove'
 description: 'Chess centaurs let a human direct a computer. I run the opposite: a fleet of Claude Code agents directing me, relaying everything that needs my judgment through NoteCove tickets instead of a pile of chat windows.'
 date: '2026-10-19'
-author: 'Drew Csillag'
+author: 'Riley Csillag'
 image: '/images/blog/reverse-centaur-mode-cover.png'
 ---
 

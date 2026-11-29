@@ -2,7 +2,7 @@
 title: 'NoteCove as an AI Workspace: Structured by Design'
 description: 'Most AI integrations are bolted on — a sidebar, a button, a plugin. NoteCove is different: your AI works in the same structured workspace you do, natively, through the CLI.'
 date: '2026-03-19'
-author: 'Drew Csillag'
+author: 'Riley Csillag'
 ---
 
 Most AI integrations follow the same pattern: there's a button, a sidebar, or a "Copilot mode" that lets you ask questions about your content. The AI lives adjacent to your work. It can summarize a document or answer a question about it, but it doesn't actually work _in_ your workspace. It can't move a task to done, reply to a comment thread, or create a note in the right folder. Those things require a different kind of integration.

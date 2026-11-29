@@ -2,7 +2,7 @@
 title: 'Why I Built NoteCove: Local-First in 2026'
 description: "From Google Docs to Dropbox Paper to building my own local-first notes app. Why I spent nights and weekends building something that doesn't need a server."
 date: '2026-03-07'
-author: 'Drew Csillag'
+author: 'Riley Csillag'
 ---
 
 In my career, I have spent years working on collaborative editing infrastructure. First at Google on Docs, Spreadsheets & Apps Script, then at Dropbox working on Dropbox Paper. I know exactly what it takes to run real-time collaborative editing at scale. I wanted something capable of multiplayer editing, if only multiplaying amongst my own devices as it's not unusual for me to quickly go back and forth between laptop, desktop, and/or phone. But also the ability to do so between work and personal devices as my organization doesn't divide neatly between work and personal, some things are kinda both.

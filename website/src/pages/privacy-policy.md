@@ -18,7 +18,7 @@ title: Privacy Policy — NoteCove
 
 ## 1. Introduction
 
-This Privacy Policy explains how NoteCove ("the App"), developed by Andrew Csillag ("we"), handles information when you use it.
+This Privacy Policy explains how NoteCove ("the App"), developed by Riley Csillag ("we"), handles information when you use it.
 
 The App is a desktop application for personal note-taking and task tracking. It is designed to function fully offline and without creating user accounts.
 
