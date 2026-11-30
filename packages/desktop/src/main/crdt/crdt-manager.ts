@@ -1255,8 +1255,8 @@ export class CRDTManagerImpl implements CRDTManager {
       const liveEncodedState = Y.encodeStateAsUpdate(state.snapshot.getDoc());
       const loadedEncodedState = Y.encodeStateAsUpdate(loadResult.doc);
       const mergedDoc = new Y.Doc();
-      Y.applyUpdate(mergedDoc, liveEncodedState);
-      Y.applyUpdate(mergedDoc, loadedEncodedState);
+      Y.applyUpdate(mergedDoc, liveEncodedState, 'reload');
+      Y.applyUpdate(mergedDoc, loadedEncodedState, 'reload');
       const encodedState = Y.encodeStateAsUpdate(mergedDoc);
       mergedDoc.destroy();
       loadResult.doc.destroy();

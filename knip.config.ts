@@ -93,12 +93,11 @@ const config: KnipConfig = {
         // Parked for upcoming work — see commit c8cf2ca3.
         '@fastify/merge-json-schemas',
         'json-schema-ref-resolver',
-        // Sharp's transitive runtime dependencies — not imported directly in TS source,
-        // but required by sharp at runtime (sharp.js loads @img/colour, libvips.js loads
-        // detect-libc + semver). Listed as direct deps so electron-builder bundles them
-        // into the packaged app. See packages/desktop/src/main/thumbnail/__tests__/sharp-loading.test.ts.
+        // Sharp's transitive runtime dependency — not imported directly in TS source,
+        // but required by sharp at runtime (libvips.js loads detect-libc). Listed as a
+        // direct dep so electron-builder bundles it into the packaged app. See
+        // packages/desktop/src/main/thumbnail/__tests__/sharp-loading.test.ts.
         'detect-libc',
-        'semver',
         '@img/colour',
       ],
     },

@@ -24,16 +24,16 @@ interface RemoteInstallRecordBase {
   lastDeployedAt: number;
 }
 
-export interface RemoteCliInstallRecord extends RemoteInstallRecordBase {
+interface RemoteCliInstallRecord extends RemoteInstallRecordBase {
   kind: 'cli';
 }
 
-export interface RemoteHeadlessInstallRecord extends RemoteInstallRecordBase {
+interface RemoteHeadlessInstallRecord extends RemoteInstallRecordBase {
   kind: 'headless';
   profile: ProfileTarget;
 }
 
-export type RemoteInstallRecord = RemoteCliInstallRecord | RemoteHeadlessInstallRecord;
+type RemoteInstallRecord = RemoteCliInstallRecord | RemoteHeadlessInstallRecord;
 
 export interface RemoteInstallListResult {
   installs: RemoteInstallRecord[];

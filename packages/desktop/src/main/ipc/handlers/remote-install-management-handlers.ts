@@ -27,27 +27,27 @@ import {
 import { getStaleRemoteInstalls } from '../../remote-install-staleness';
 import { recordRemoteInstallUpgradeSnoozed } from '../../remote-install-upgrade-snooze';
 
-export interface RemoteInstallListResult {
+interface RemoteInstallListResult {
   installs: RemoteInstallRecord[];
 }
 
-export interface RemoteInstallUpgradeRequest {
+interface RemoteInstallUpgradeRequest {
   id: string;
 }
 
-export interface RemoteInstallRemoveRequest {
+interface RemoteInstallRemoveRequest {
   id: string;
 }
 
-export interface RemoteInstallRemoveResult {
+interface RemoteInstallRemoveResult {
   success: boolean;
 }
 
-export interface RemoteInstallSnoozeRequest {
+interface RemoteInstallSnoozeRequest {
   id: string;
 }
 
-export interface RemoteInstallSnoozeResult {
+interface RemoteInstallSnoozeResult {
   success: boolean;
 }
 
