@@ -11,6 +11,8 @@ import {
   waitForNoteCreated,
   DEBOUNCE_SAVE_PERIOD,
 } from './utils/e2e-wait-helpers';
+import { sendMenuEvent } from './utils/app-menu';
+import { createTestProjectWithTask } from './utils/sd-helpers';
 
 /**
  * Opens the print preview window for the currently selected note.
@@ -144,5 +146,53 @@ test.describe('Print Preview Window', () => {
 
     // Both 'in' and 'mm' are valid initial units depending on locale
     expect(['in', 'mm']).toContain(initialUnit?.trim());
+  });
+});
+
+test.describe('Print Preview Window — gh#104: task-aware Print', () => {
+  test('Cmd+P after selecting a task shows the task, not a previously selected note', async ({
+    page,
+    electronApp,
+  }) => {
+    // Establish a stale note selection first. This is the exact gh#104 repro: a note
+    // was selected, then a task was selected, and Cmd+P kept showing the old note.
+    const createButton = page.locator('#middle-panel button[title="Create note"]');
+    await createButton.click();
+    await waitForNoteCreated(page);
+    const notesList = page.locator('#middle-panel [data-testid="notes-list"]');
+    await notesList.locator('li').first().click();
+
+    // Now create a project + task and select the task, superseding the note selection.
+    const { task } = await createTestProjectWithTask(page, {
+      projectName: 'gh104 Print Repro',
+      slugPrefix: `GH104${Date.now() % 100000}`,
+      taskTitle: 'gh104 Target Task',
+    });
+
+    const allButton = page.locator('button[value="all"]');
+    if (await allButton.isVisible().catch(() => false)) {
+      await allButton.click();
+    }
+    const taskCard = page.locator(`[data-testid="task-card-${task.id}"]`);
+    await taskCard.waitFor({ state: 'visible', timeout: 15000 });
+    await taskCard.click();
+    await expect(page.locator('[data-testid="task-detail-panel"]')).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Trigger Cmd+P via the same menu IPC event the real accelerator sends.
+    const windowPromise = electronApp.waitForEvent('window', { timeout: 15000 });
+    await sendMenuEvent(electronApp, 'menu:print');
+    const printWindow = await windowPromise;
+    await printWindow.waitForLoadState('domcontentloaded');
+
+    // A note print preview never renders a title heading (PrintPreviewWindow only
+    // renders the h2 title block for taskMetadata), so finding the task's title here
+    // also proves the preview is NOT showing the stale note.
+    await expect(
+      printWindow.getByRole('heading', { level: 2, name: 'gh104 Target Task' })
+    ).toBeVisible({ timeout: 10000 });
+
+    await printWindow.close();
   });
 });

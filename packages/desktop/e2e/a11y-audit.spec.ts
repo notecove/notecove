@@ -13,7 +13,8 @@ import { appendFileSync, mkdtempSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { test, expect, type Page, type ElectronApplication } from './fixtures';
-import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
+import { waitForAppReady, waitForEditorReady, waitForNoteCreated } from './utils/e2e-wait-helpers';
+import { createTestProjectWithTask } from './utils/sd-helpers';
 import { scanPage, formatViolations, type AxeViolation } from './utils/axe-scan';
 import { clickMenu } from './utils/app-menu';
 import { createNoteWithUnfurledTaskLink } from './utils/task-link-unfurl-helpers';
@@ -217,6 +218,86 @@ test.describe('Accessibility audit: remote install upgrade-nag prompt (axe, WCAG
         }
       } finally {
         rmSync(configDir, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+// PrintPreviewWindow (gh#104) requires a note or task to already be selected before it
+// can be opened, so it doesn't fit openSurface()'s plain clickMenu flow. Opened directly
+// via the window API (same call the menu handler makes) for both the note and task
+// print-preview variants.
+test.describe('Accessibility audit: PrintPreviewWindow (axe, WCAG 2.2 AA)', () => {
+  for (const theme of THEMES) {
+    test(`print preview window (note and task) in the ${theme} theme`, async ({
+      electronApp,
+      page,
+    }) => {
+      await waitForAppReady(page);
+      await waitForEditorReady(page, { timeout: 15000 });
+      await page.evaluate((t: Theme) => window.electronAPI.theme.set(t), theme);
+      await expect
+        .poll(() => page.evaluate(() => window.electronAPI.appState.get('themePreset')))
+        .toBe(theme);
+
+      const failures: string[] = [];
+
+      await test.step(`print-preview-note [${theme}]`, async () => {
+        const createButton = page.locator('#middle-panel button[title="Create note"]');
+        await createButton.click();
+        await waitForNoteCreated(page);
+        const noteId = await page.evaluate(
+          () =>
+            document
+              .querySelector('#middle-panel [data-testid="note-list-item"].Mui-selected')
+              ?.getAttribute('data-note-id') ?? null
+        );
+        if (!noteId) {
+          failures.push(`print-preview-note [${theme}]: could not open surface (no note id)`);
+          return;
+        }
+
+        const opened = electronApp.waitForEvent('window', { timeout: 15000 });
+        await page.evaluate((id) => window.electronAPI.window.openPrintPreview(id), noteId);
+        const printWindow = await opened;
+        await printWindow.waitForLoadState('load');
+        await printWindow
+          .locator('[data-testid="paper-size-select"][role="combobox"]')
+          .waitFor({ state: 'visible', timeout: 15000 });
+
+        const label = `print-preview-note [${theme}]`;
+        const violations = await scanPage(printWindow);
+        record(label, violations);
+        if (violations.length > 0) failures.push(`${label}\n${formatViolations(violations)}`);
+        await printWindow.close();
+      });
+
+      await test.step(`print-preview-task [${theme}]`, async () => {
+        const { task } = await createTestProjectWithTask(page, {
+          projectName: 'A11y Print Task Project',
+          slugPrefix: `A11YP${Date.now() % 100000}`,
+          taskTitle: 'A11y Print Task',
+        });
+
+        const opened = electronApp.waitForEvent('window', { timeout: 15000 });
+        await page.evaluate((id) => window.electronAPI.window.openPrintPreviewForTask(id), task.id);
+        const printWindow = await opened;
+        await printWindow.waitForLoadState('load');
+        await printWindow
+          .locator('[data-testid="paper-size-select"][role="combobox"]')
+          .waitFor({ state: 'visible', timeout: 15000 });
+
+        const label = `print-preview-task [${theme}]`;
+        const violations = await scanPage(printWindow);
+        record(label, violations);
+        if (violations.length > 0) failures.push(`${label}\n${formatViolations(violations)}`);
+        await printWindow.close();
+      });
+
+      if (process.env.A11Y_REPORT_FILE) {
+        console.log(`[a11y-audit] print-preview ${theme}: scanned`);
+      } else {
+        expect(failures, failures.join('\n\n')).toEqual([]);
       }
     });
   }

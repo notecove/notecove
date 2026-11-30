@@ -13,4 +13,5 @@ export const MENU_CHANNELS = {
   itemInfo: 'menu:itemInfo',
   viewItemJSON: 'menu:viewItemJSON',
   createSnapshot: 'menu:createSnapshot',
+  print: 'menu:print',
 } as const;

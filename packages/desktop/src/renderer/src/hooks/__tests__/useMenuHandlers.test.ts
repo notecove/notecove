@@ -31,6 +31,7 @@ const mockOpenPrintPreviewForTask = jest.fn().mockResolvedValue({ success: true 
 function makeBaseDeps(): Parameters<typeof useMenuHandlers>[0] {
   return {
     isPooledPendingConfigure: false,
+    projectWindowMode: false,
     selectedNoteId: 'note-1',
     selectedNoteSdId: 'sd-1',
     selectedTaskId: null,
@@ -344,6 +345,24 @@ describe('useMenuHandlers — Print (gh#104)', () => {
     const deps = makeBaseDeps();
     deps.selectedNoteId = null;
     deps.selectedTaskId = null;
+    renderHook(() => useMenuHandlers(deps));
+    expect(capturedOnPrint).not.toBeNull();
+
+    capturedOnPrint?.();
+
+    expect(mockOpenPrintPreview).not.toHaveBeenCalled();
+    expect(mockOpenPrintPreviewForTask).not.toHaveBeenCalled();
+  });
+
+  // Regression test for gh#104: ProjectWindow registers its own focus-guarded
+  // menu:print listener, so this hook's listener must no-op in projectWindowMode —
+  // otherwise both listeners would fire for the same broadcast in the same window,
+  // opening two print-preview windows for one Cmd+P.
+  it('Print: does nothing when projectWindowMode is true, even with a task selected', () => {
+    const deps = makeBaseDeps();
+    deps.projectWindowMode = true;
+    deps.selectedNoteId = null;
+    deps.selectedTaskId = 'task-1';
     renderHook(() => useMenuHandlers(deps));
     expect(capturedOnPrint).not.toBeNull();
 

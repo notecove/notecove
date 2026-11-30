@@ -47,7 +47,7 @@ interface TaskDetailMetadataProps {
   fieldVisibility?: Required<TaskFieldVisibilityConfig>;
 }
 
-const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
+export const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
   1: 'Highest',
   2: 'High',
   3: 'Medium',

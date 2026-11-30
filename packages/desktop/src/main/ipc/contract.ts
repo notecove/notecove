@@ -21,6 +21,7 @@ import type {
   TrustedPeer,
 } from '@notecove/shared';
 import type { NoteMetadata } from './types';
+import type { TaskForExport } from '../../renderer/src/types/electron/export-import-types';
 
 // ---------------------------------------------------------------------------
 // Commands (renderer → main): channel → [params, return]
@@ -153,6 +154,16 @@ export interface IPCCommandContract {
   'window:openTaskInNewTab': {
     params: [taskId: string, minimal?: boolean];
     result: { success: boolean; error?: string };
+  };
+
+  // --- Print Preview (gh#104) ---
+  'window:openPrintPreviewForTask': {
+    params: [taskId: string];
+    result: { success: boolean; error?: string };
+  };
+  'export:getTasksForExport': {
+    params: [taskIds: string[]];
+    result: TaskForExport[];
   };
 
   // --- Presentation Mode ---

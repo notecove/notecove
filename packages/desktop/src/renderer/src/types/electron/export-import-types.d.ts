@@ -21,7 +21,12 @@ export interface NoteForExport {
 
 /**
  * Task body content for export (metadata like state/priority/assignee/project
- * is fetched separately via window.electronAPI.task.get)
+ * is fetched separately via window.electronAPI.task.get).
+ *
+ * Structurally identical to NoteForExport, which is intentional rather than
+ * copy-paste duplication: every field here mirrors a real, populated Task
+ * column (folderId defaults from the task's project, same as a note's folder;
+ * see TaskRepository), not a leftover from the note shape.
  */
 export interface TaskForExport {
   id: string;

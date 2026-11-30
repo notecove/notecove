@@ -6,7 +6,7 @@
  * state/priority/assignee/project/type header above the body.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { PrintPreviewWindow } from '../PrintPreviewWindow';
 import type { JSONContent } from '@tiptap/core';
@@ -134,6 +134,45 @@ describe('PrintPreviewWindow — task support', () => {
     mockTaskGet.mockResolvedValue(makeTaskCache());
     render(<PrintPreviewWindow taskId="task-1" />);
     await waitFor(() => expect(screen.getByText(/task not found/i)).toBeInTheDocument());
+  });
+
+  // Regression test for gh#104: loadContent is async and can be superseded mid-flight
+  // (e.g. a pooled window reconfigured to a different task before the previous load
+  // resolves). A stale, late-resolving load must not clobber state set by a newer one.
+  it('ignores a stale load that resolves after a newer one has already rendered', async () => {
+    let resolveFirst: (value: unknown) => void = () => {};
+    let resolveSecond: (value: unknown) => void = () => {};
+
+    mockGetTasksForExport.mockImplementation((ids: string[]) => {
+      if (ids[0] === 'task-1') {
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return new Promise((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+    mockTaskGet.mockResolvedValue(makeTaskCache());
+
+    const { rerender } = render(<PrintPreviewWindow taskId="task-1" />);
+    rerender(<PrintPreviewWindow taskId="task-2" />);
+
+    // The newer (second) request resolves first.
+    resolveSecond([makeTaskForExport(makeTaskContent('Second body'))]);
+    await waitFor(() => expect(screen.getByText('Second body')).toBeInTheDocument());
+
+    // The stale (first) request resolves after the newer one has already rendered.
+    resolveFirst([makeTaskForExport(makeTaskContent('First body'))]);
+    // Flush the stale load's full async chain (several chained microtask hops across
+    // fetchTaskLinkData/resolveImagesInHtml) via a macrotask tick, inside act() so any
+    // state update it performs is captured.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText('Second body')).toBeInTheDocument();
+    expect(screen.queryByText('First body')).not.toBeInTheDocument();
   });
 
   it('renders a metadata header with title, state, priority, assignee, project, and type', async () => {

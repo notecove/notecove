@@ -24,14 +24,17 @@ import type { TaskCache } from '../../types/electron/task-types';
 import PrintIcon from '@mui/icons-material/Print';
 import CloseIcon from '@mui/icons-material/Close';
 import type { JSONContent } from '@tiptap/core';
-import { generatePrintHtml, type TaskDataForPrint } from '../../services/print';
 import {
+  generatePrintHtml,
   getPageCss,
   getDefaultPaperSize,
   getDefaultMargin,
+  type TaskDataForPrint,
+  type CommentThreadForPrint,
   type PaperSize,
   type PrintPageOptions,
 } from '../../services/print';
+import { PRIORITY_LABELS } from '../TaskDetailPanel/TaskDetailMetadata';
 
 interface PrintPreviewWindowProps {
   /** Note ID to preview for printing. Mutually exclusive with taskId. */
@@ -39,15 +42,6 @@ interface PrintPreviewWindowProps {
   /** Task ID to preview for printing. Mutually exclusive with noteId. */
   taskId?: string;
 }
-
-/** Display labels for task priority levels, matching TaskDetailMetadata. */
-const PRIORITY_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
-  1: 'Highest',
-  2: 'High',
-  3: 'Medium',
-  4: 'Low',
-  5: 'Lowest',
-};
 
 /** Print stylesheet for 11pt base text with light mode colors */
 const printStyles = `
@@ -543,6 +537,166 @@ const MARGIN_MAX: Record<PaperSize, number> = {
   a4: 75,
 };
 
+/** Task-link pattern [[T:taskId|title]], matching TASK_LINK_PATTERN from @notecove/shared. */
+const TASK_LINK_PATTERN = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|[^\]]+(?:\][^\]]+)*\]\]/g;
+
+/** Matches an unresolved local-image placeholder left by generatePrintHtml. */
+const UNRESOLVED_IMAGE_PATTERN = /data-image-id="([^"]+)"\s+data-sd-id="([^"]+)"\s+src=""/g;
+
+/**
+ * Thrown for the specific, user-meaningful load failures below. Safe to surface verbatim in
+ * the UI, unlike an arbitrary caught error (e.g. an IPC rejection), whose message may contain
+ * internal detail not meant for display — those are logged via console.error and shown as a
+ * generic message instead (see the loadContent catch block).
+ */
+class PrintTargetLoadError extends Error {}
+
+/** Fetches the body content (and, for tasks, metadata) to print. */
+async function fetchPrintTargetContent(
+  noteId: string | undefined,
+  taskId: string | undefined
+): Promise<{ content: JSONContent; taskMetadata: TaskCache | null }> {
+  if (taskId) {
+    const [tasks, task] = await Promise.all([
+      window.electronAPI.export.getTasksForExport([taskId]),
+      window.electronAPI.task.get(taskId),
+    ]);
+    const taskForExport = tasks[0];
+    if (!taskForExport) {
+      throw new PrintTargetLoadError('Task not found');
+    }
+    return { content: taskForExport.content as JSONContent, taskMetadata: task };
+  }
+  if (noteId) {
+    const notes = await window.electronAPI.export.getNotesForExport([noteId]);
+    const note = notes[0];
+    if (!note) {
+      throw new PrintTargetLoadError('Note not found');
+    }
+    return { content: note.content as JSONContent, taskMetadata: null };
+  }
+  throw new PrintTargetLoadError('No note or task specified for print preview');
+}
+
+/** Fetches comment threads (with replies) for endnote rendering. */
+async function fetchCommentsForPrint(printTargetId: string): Promise<CommentThreadForPrint[]> {
+  const threads = await window.electronAPI.comment.getThreads(printTargetId);
+  return Promise.all(
+    threads.map(async (thread) => {
+      const replies = await window.electronAPI.comment.getReplies(printTargetId, thread.id);
+      return {
+        id: thread.id,
+        content: commentPlainText(thread),
+        hasContent: commentHasContent(thread),
+        originalText: thread.originalText,
+        authorName: thread.authorName,
+        authorHandle: thread.authorHandle,
+        created: thread.created,
+        resolved: thread.resolved,
+        replies: replies.map((reply) => ({
+          id: reply.id,
+          threadId: reply.threadId,
+          content: commentPlainText(reply),
+          hasContent: commentHasContent(reply),
+          authorName: reply.authorName,
+          authorHandle: reply.authorHandle,
+          created: reply.created,
+        })),
+      };
+    })
+  );
+}
+
+/** Collects task IDs referenced via [[T:id|title]] links anywhere in the content tree. */
+function collectTaskLinkIds(content: JSONContent): Set<string> {
+  const taskIds = new Set<string>();
+  const walkTextNodes = (node: JSONContent): void => {
+    if (node.type === 'text' && node.text) {
+      let m;
+      const re = new RegExp(TASK_LINK_PATTERN.source, TASK_LINK_PATTERN.flags);
+      while ((m = re.exec(node.text)) !== null) {
+        if (m[1]) taskIds.add(m[1]);
+      }
+    }
+    if (node.content) {
+      for (const child of node.content) walkTextNodes(child);
+    }
+  };
+  walkTextNodes(content);
+  return taskIds;
+}
+
+/** Pre-fetches live task data (slug/state/title) for task-link chip rendering. */
+async function fetchTaskLinkData(taskIds: Set<string>): Promise<Map<string, TaskDataForPrint>> {
+  const taskData = new Map<string, TaskDataForPrint>();
+  await Promise.all(
+    Array.from(taskIds).map(async (id) => {
+      try {
+        const task = await window.electronAPI.task.get(id);
+        if (task && !task.deleted) {
+          taskData.set(id, {
+            slug: task.slug.short,
+            stateName: task.stateName,
+            stateColor: task.stateColor,
+            title: task.title,
+          });
+        }
+      } catch {
+        // Task not found or deleted — will use fallback rendering
+      }
+    })
+  );
+  return taskData;
+}
+
+/**
+ * Resolves local-image placeholders (data-image-id/data-sd-id with an empty src) left by
+ * generatePrintHtml into data URLs. Tries the Phase 12 media API first (handles mediaRef IDs
+ * like "notes_{noteId}_{attachmentId}"), then falls back through thumbnail and legacy image
+ * API for hash-based IDs.
+ */
+async function resolveImagesInHtml(html: string): Promise<string> {
+  const imagesToResolve: { imageId: string; sdId: string }[] = [];
+  let imageMatch;
+  const re = new RegExp(UNRESOLVED_IMAGE_PATTERN.source, UNRESOLVED_IMAGE_PATTERN.flags);
+  while ((imageMatch = re.exec(html)) !== null) {
+    const imageId = imageMatch[1];
+    const sdId = imageMatch[2];
+    if (imageId && sdId) {
+      imagesToResolve.push({ imageId, sdId });
+    }
+  }
+
+  let resolved = html;
+  for (const { imageId, sdId } of imagesToResolve) {
+    try {
+      let dataUrl: string | null = null;
+
+      const mediaResult = await window.electronAPI.media.getByRef(sdId, imageId);
+      if (mediaResult) {
+        dataUrl = mediaResult.dataUrl;
+      } else {
+        dataUrl = await window.electronAPI.thumbnail.getDataUrl(sdId, imageId);
+        if (!dataUrl) {
+          dataUrl = await window.electronAPI.image.getDataUrl(sdId, imageId);
+        }
+      }
+
+      if (dataUrl) {
+        resolved = resolved.replace(
+          `data-image-id="${imageId}" data-sd-id="${sdId}" src=""`,
+          `data-image-id="${imageId}" data-sd-id="${sdId}" src="${dataUrl}"`
+        );
+      } else {
+        console.warn('[PrintPreview] Image not found:', imageId);
+      }
+    } catch (imgErr) {
+      console.warn('[PrintPreview] Failed to load image:', imageId, imgErr);
+    }
+  }
+  return resolved;
+}
+
 /**
  * PrintPreviewWindow displays a print-ready view of a note.
  *
@@ -587,165 +741,54 @@ export function PrintPreviewWindow({
   const marginMax = MARGIN_MAX[paperSize];
   const marginCssValue = `${margin}${marginUnit}`;
 
-  // Load note content and generate print HTML
+  // Load note/task content and generate print HTML. gh#104 review: this effect can be
+  // superseded mid-flight (noteId/taskId/includeResolvedComments changing again before the
+  // previous run's awaits resolve, e.g. a pooled window reconfigured while loading); the
+  // `cancelled` guard below ensures a stale run never overwrites state set by a newer one.
   useEffect(() => {
+    let cancelled = false;
+
     const loadContent = async (): Promise<void> => {
       try {
         setLoading(true);
         setError(null);
 
-        const entityId = taskId ?? noteId;
-        if (!entityId) {
-          throw new Error('Note not found');
+        const printTargetId = taskId ?? noteId;
+        if (!printTargetId) {
+          throw new Error('No note or task specified for print preview');
         }
 
-        // Fetch body content using the export API, and (for tasks) metadata separately
-        let content: JSONContent;
-        if (taskId) {
-          const [tasks, task] = await Promise.all([
-            window.electronAPI.export.getTasksForExport([taskId]),
-            window.electronAPI.task.get(taskId),
-          ]);
-          const taskForExport = tasks[0];
-          if (!taskForExport) {
-            throw new Error('Task not found');
-          }
-          setTaskMetadata(task);
-          content = taskForExport.content as JSONContent;
-        } else {
-          const notes = await window.electronAPI.export.getNotesForExport([noteId as string]);
-          const note = notes[0];
-          if (!note) {
-            throw new Error('Note not found');
-          }
-          content = note.content as JSONContent;
-        }
+        const [{ content, taskMetadata: loadedTaskMetadata }, comments] = await Promise.all([
+          fetchPrintTargetContent(noteId, taskId),
+          fetchCommentsForPrint(printTargetId),
+        ]);
 
-        // Fetch comments for endnotes
-        const threads = await window.electronAPI.comment.getThreads(entityId);
-        const comments = await Promise.all(
-          threads.map(async (thread) => {
-            const replies = await window.electronAPI.comment.getReplies(entityId, thread.id);
-            return {
-              id: thread.id,
-              content: commentPlainText(thread),
-              hasContent: commentHasContent(thread),
-              originalText: thread.originalText,
-              authorName: thread.authorName,
-              authorHandle: thread.authorHandle,
-              created: thread.created,
-              resolved: thread.resolved,
-              replies: replies.map((reply) => ({
-                id: reply.id,
-                threadId: reply.threadId,
-                content: commentPlainText(reply),
-                hasContent: commentHasContent(reply),
-                authorName: reply.authorName,
-                authorHandle: reply.authorHandle,
-                created: reply.created,
-              })),
-            };
-          })
-        );
+        const taskIds = collectTaskLinkIds(content);
+        const taskData = await fetchTaskLinkData(taskIds);
 
-        // Pre-fetch task data for task link chips
-        const taskData = new Map<string, TaskDataForPrint>();
-        const taskLinkPattern = /\[\[[Tt]:([A-Za-z0-9_-]{22,26})\|[^\]]+(?:\][^\]]+)*\]\]/g;
-        const taskIds = new Set<string>();
-        const walkTextNodes = (node: JSONContent): void => {
-          if (node.type === 'text' && node.text) {
-            let m;
-            const re = new RegExp(taskLinkPattern.source, taskLinkPattern.flags);
-            while ((m = re.exec(node.text)) !== null) {
-              if (m[1]) taskIds.add(m[1]);
-            }
-          }
-          if (node.content) {
-            for (const child of node.content) walkTextNodes(child);
-          }
-        };
-        walkTextNodes(content);
-
-        await Promise.all(
-          Array.from(taskIds).map(async (taskId) => {
-            try {
-              const task = await window.electronAPI.task.get(taskId);
-              if (task && !task.deleted) {
-                taskData.set(taskId, {
-                  slug: task.slug.short,
-                  stateName: task.stateName,
-                  stateColor: task.stateColor,
-                  title: task.title,
-                });
-              }
-            } catch {
-              // Task not found or deleted — will use fallback rendering
-            }
-          })
-        );
-
-        // Generate print HTML
-        let html = generatePrintHtml(content, comments, {
+        const html = generatePrintHtml(content, comments, {
           includeResolvedComments,
           taskData,
         });
+        const resolvedHtml = await resolveImagesInHtml(html);
 
-        // Resolve local images (those with data-image-id and data-sd-id attributes)
-        // Find all images that need resolution and collect their IDs
-        const imageRegex = /data-image-id="([^"]+)"\s+data-sd-id="([^"]+)"\s+src=""/g;
-        const imagesToResolve: { imageId: string; sdId: string }[] = [];
-        let imageMatch;
-        while ((imageMatch = imageRegex.exec(html)) !== null) {
-          const imageId = imageMatch[1];
-          const sdId = imageMatch[2];
-          if (imageId && sdId) {
-            imagesToResolve.push({ imageId, sdId });
-          }
-        }
-
-        // Resolve each image and replace in HTML.
-        // Try Phase 12 media API first (handles mediaRef IDs like "notes_{noteId}_{attachmentId}"),
-        // then fall back through thumbnail and legacy image API for hash-based IDs.
-        for (const { imageId, sdId } of imagesToResolve) {
-          try {
-            let dataUrl: string | null = null;
-
-            // Phase 12: try media.getByRef first (returns null for legacy IDs)
-            const mediaResult = await window.electronAPI.media.getByRef(sdId, imageId);
-            if (mediaResult) {
-              dataUrl = mediaResult.dataUrl;
-            } else {
-              // Legacy: try thumbnail, then full image
-              dataUrl = await window.electronAPI.thumbnail.getDataUrl(sdId, imageId);
-              if (!dataUrl) {
-                dataUrl = await window.electronAPI.image.getDataUrl(sdId, imageId);
-              }
-            }
-
-            if (dataUrl) {
-              // Replace the empty src with the data URL
-              html = html.replace(
-                `data-image-id="${imageId}" data-sd-id="${sdId}" src=""`,
-                `data-image-id="${imageId}" data-sd-id="${sdId}" src="${dataUrl}"`
-              );
-            } else {
-              console.warn('[PrintPreview] Image not found:', imageId);
-            }
-          } catch (imgErr) {
-            console.warn('[PrintPreview] Failed to load image:', imageId, imgErr);
-          }
-        }
-
-        setPrintHtml(html);
+        if (cancelled) return;
+        setTaskMetadata(loadedTaskMetadata);
+        setPrintHtml(resolvedHtml);
         setLoading(false);
       } catch (err) {
         console.error('[PrintPreview] Failed to load content:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load content');
+        if (cancelled) return;
+        setError(err instanceof PrintTargetLoadError ? err.message : 'Failed to load content');
         setLoading(false);
       }
     };
 
     void loadContent();
+
+    return () => {
+      cancelled = true;
+    };
   }, [noteId, taskId, includeResolvedComments]);
 
   // Handle print button click
@@ -792,7 +835,9 @@ export function PrintPreviewWindow({
       >
         {/* Left side: page options */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-          <Typography variant="h6">Print Preview</Typography>
+          <Typography variant="h6" component="h1">
+            Print Preview
+          </Typography>
 
           {/* Paper size selector */}
           <Select
@@ -803,7 +848,10 @@ export function PrintPreviewWindow({
             size="small"
             inputProps={{ 'data-testid': 'paper-size-select' }}
             SelectDisplayProps={
-              { 'data-testid': 'paper-size-select' } as React.HTMLAttributes<HTMLDivElement>
+              {
+                'data-testid': 'paper-size-select',
+                'aria-label': 'Paper size',
+              } as React.HTMLAttributes<HTMLDivElement>
             }
           >
             <MenuItem value="letter">Letter (8.5 × 11 in)</MenuItem>
@@ -943,23 +991,60 @@ export function PrintPreviewWindow({
                 <Typography component="h2" variant="h5" sx={{ mb: 1 }}>
                   {taskMetadata.title}
                 </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                <Box
+                  sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
+                  aria-label="Task metadata"
+                >
                   <Chip
                     size="small"
+                    variant="outlined"
                     label={taskMetadata.stateName}
-                    sx={{ bgcolor: taskMetadata.stateColor, color: 'common.white' }}
+                    aria-label={`State: ${taskMetadata.stateName}`}
+                    icon={
+                      // A color dot rather than white-on-stateColor text: stateColor is
+                      // arbitrary and user-chosen, so white text over it can fail WCAG
+                      // contrast (matches the dot pattern in TaskDetailMetadata).
+                      <Box
+                        component="span"
+                        aria-hidden="true"
+                        sx={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          bgcolor: taskMetadata.stateColor,
+                          ml: '10px',
+                        }}
+                      />
+                    }
                   />
                   <Chip
                     size="small"
                     variant="outlined"
                     label={PRIORITY_LABELS[taskMetadata.priority]}
+                    aria-label={`Priority: ${PRIORITY_LABELS[taskMetadata.priority]}`}
                   />
                   {taskMetadata.assigneeId && (
-                    <Chip size="small" variant="outlined" label={taskMetadata.assigneeId} />
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={taskMetadata.assigneeId}
+                      aria-label={`Assignee: ${taskMetadata.assigneeId}`}
+                    />
                   )}
-                  <Chip size="small" variant="outlined" label={taskMetadata.projectSlugPrefix} />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={taskMetadata.projectSlugPrefix}
+                    aria-label={`Project: ${taskMetadata.projectSlugPrefix}`}
+                  />
                   {taskMetadata.typeNames.map((typeName) => (
-                    <Chip key={typeName} size="small" variant="outlined" label={typeName} />
+                    <Chip
+                      key={typeName}
+                      size="small"
+                      variant="outlined"
+                      label={typeName}
+                      aria-label={`Type: ${typeName}`}
+                    />
                   ))}
                 </Box>
               </Box>

@@ -129,161 +129,117 @@ function handleCreateExportDirectory(ctx: HandlerContext) {
   };
 }
 
-function handleGetNotesForExport(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    noteIds: string[]
-  ): Promise<
-    {
-      id: string;
-      title: string;
-      folderId: string | null;
-      sdId: string;
-      content: unknown;
-      isEmpty: boolean;
-      pinned: boolean;
-      created: number;
-      modified: number;
-    }[]
-  > => {
-    const { database, crdtManager } = ctx;
-    const results: {
-      id: string;
-      title: string;
-      folderId: string | null;
-      sdId: string;
-      content: unknown;
-      isEmpty: boolean;
-      pinned: boolean;
-      created: number;
-      modified: number;
-    }[] = [];
+/** Shared result shape for both export.getNotesForExport and export.getTasksForExport. */
+interface ExportContentItem {
+  id: string;
+  title: string;
+  folderId: string | null;
+  sdId: string;
+  content: unknown;
+  isEmpty: boolean;
+  pinned: boolean;
+  created: number;
+  modified: number;
+}
 
-    // Batch fetch all notes
-    const notes = await database.getNotes(noteIds);
-    const noteMap = new Map(notes.map((n) => [n.id, n]));
+/** The subset of NoteCache/TaskCache fields needed to build an ExportContentItem. */
+interface ExportSourceItem {
+  title: string;
+  folderId: string | null;
+  sdId: string;
+  pinned?: boolean;
+  created?: number;
+  modified?: number;
+}
 
-    for (const noteId of noteIds) {
-      try {
-        const note = noteMap.get(noteId);
-        if (!note) continue;
+/**
+ * Loads body content (via crdtManager) for a batch of notes or tasks and assembles the
+ * export shape. Shared by handleGetNotesForExport/handleGetTasksForExport (gh#104 added the
+ * task variant, which was originally a near-identical copy of the note one).
+ *
+ * Per-item loads run concurrently (Promise.allSettled) rather than sequentially — each one
+ * is an independent crdtManager.loadNote + IPC round-trip, and sequential awaiting serializes
+ * them for no benefit. An item that fails is logged with its real error and omitted from the
+ * result (matching the previous behavior for a missing/unloadable item), rather than
+ * propagating and failing the whole batch.
+ */
+async function loadContentForExport(
+  ctx: HandlerContext,
+  ids: string[],
+  itemsById: Map<string, ExportSourceItem>,
+  options: { isTask: boolean; logLabel: string }
+): Promise<ExportContentItem[]> {
+  const { crdtManager } = ctx;
+  const { isTask, logLabel } = options;
 
-        // Load the note if not already loaded
-        await crdtManager.loadNote(noteId, note.sdId);
+  const settled = await Promise.allSettled(
+    ids.map(async (id): Promise<ExportContentItem | null> => {
+      const item = itemsById.get(id);
+      if (!item) return null;
 
-        // Get the Y.Doc
-        const doc = crdtManager.getDocument(noteId);
-        if (!doc) continue;
+      await crdtManager.loadNote(id, item.sdId, isTask);
+      const doc = crdtManager.getDocument(id);
+      if (!doc) return null;
 
-        // Get the content as XML fragment and convert to JSON
-        const content = doc.getXmlFragment('content');
+      const content = doc.getXmlFragment('content');
+      const isEmpty = content.length === 0;
+      const jsonContent = xmlFragmentToJson(content);
 
-        // Check if content is empty
-        const isEmpty = content.length === 0;
+      return {
+        id,
+        title: item.title || 'Untitled',
+        folderId: item.folderId,
+        sdId: item.sdId,
+        content: jsonContent,
+        isEmpty,
+        pinned: item.pinned ?? false,
+        created: item.created ?? Date.now(),
+        modified: item.modified ?? Date.now(),
+      };
+    })
+  );
 
-        // Convert Y.XmlFragment to JSON structure that matches TipTap's JSONContent
-        const jsonContent = xmlFragmentToJson(content);
-
-        results.push({
-          id: noteId,
-          title: note.title || 'Untitled',
-          folderId: note.folderId,
-          sdId: note.sdId,
-          content: jsonContent,
-          isEmpty,
-          pinned: note.pinned || false,
-          created: note.created || Date.now(),
-          modified: note.modified || Date.now(),
-        });
-      } catch (error) {
-        ctx.logger.error(
-          `[Export] Failed to get note ${noteId}`,
-          error instanceof Error ? error : undefined
-        );
-        // Skip this note but continue with others
-      }
+  const results: ExportContentItem[] = [];
+  const errors: unknown[] = [];
+  settled.forEach((outcome, index) => {
+    if (outcome.status === 'fulfilled') {
+      if (outcome.value) results.push(outcome.value);
+    } else {
+      const { reason } = outcome;
+      errors.push(reason);
+      ctx.logger.error(
+        `[${logLabel}] Failed to get ${ids[index]}`,
+        reason instanceof Error ? reason : new Error(String(reason))
+      );
+      // Skip this item but continue with others
     }
+  });
 
-    return results;
+  // A single-id request (the print-preview path) has no other items to fall back to, so a
+  // real load failure here would otherwise surface upstream as a generic "not found" (the
+  // caller can't tell "missing" apart from "failed"). Propagate the real error instead. A
+  // multi-id export batch keeps tolerating partial failures by skipping the bad item above.
+  if (ids.length === 1 && errors.length === 1 && results.length === 0) {
+    const [reason] = errors;
+    throw reason instanceof Error ? reason : new Error(String(reason));
+  }
+
+  return results;
+}
+
+function handleGetNotesForExport(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, noteIds: string[]): Promise<ExportContentItem[]> => {
+    const notes = await ctx.database.getNotes(noteIds);
+    const noteMap = new Map(notes.map((n) => [n.id, n]));
+    return loadContentForExport(ctx, noteIds, noteMap, { isTask: false, logLabel: 'Export' });
   };
 }
 
 function handleGetTasksForExport(ctx: HandlerContext) {
-  return async (
-    _event: IpcMainInvokeEvent,
-    taskIds: string[]
-  ): Promise<
-    {
-      id: string;
-      title: string;
-      folderId: string | null;
-      sdId: string;
-      content: unknown;
-      isEmpty: boolean;
-      pinned: boolean;
-      created: number;
-      modified: number;
-    }[]
-  > => {
-    const { database, crdtManager } = ctx;
-    const results: {
-      id: string;
-      title: string;
-      folderId: string | null;
-      sdId: string;
-      content: unknown;
-      isEmpty: boolean;
-      pinned: boolean;
-      created: number;
-      modified: number;
-    }[] = [];
-
-    // Batch fetch all tasks
-    const tasks = await (database as SqliteDatabase).getTaskRepository().getTasks(taskIds);
+  return async (_event: IpcMainInvokeEvent, taskIds: string[]): Promise<ExportContentItem[]> => {
+    const tasks = await (ctx.database as SqliteDatabase).getTaskRepository().getTasks(taskIds);
     const taskMap = new Map(tasks.map((t) => [t.id, t]));
-
-    for (const taskId of taskIds) {
-      try {
-        const task = taskMap.get(taskId);
-        if (!task) continue;
-
-        // Load the task if not already loaded
-        await crdtManager.loadNote(taskId, task.sdId, true);
-
-        // Get the Y.Doc
-        const doc = crdtManager.getDocument(taskId);
-        if (!doc) continue;
-
-        // Get the content as XML fragment and convert to JSON
-        const content = doc.getXmlFragment('content');
-
-        // Check if content is empty
-        const isEmpty = content.length === 0;
-
-        // Convert Y.XmlFragment to JSON structure that matches TipTap's JSONContent
-        const jsonContent = xmlFragmentToJson(content);
-
-        results.push({
-          id: taskId,
-          title: task.title || 'Untitled',
-          folderId: task.folderId,
-          sdId: task.sdId,
-          content: jsonContent,
-          isEmpty,
-          pinned: task.pinned || false,
-          created: task.created || Date.now(),
-          modified: task.modified || Date.now(),
-        });
-      } catch (error) {
-        ctx.logger.error(
-          `[Export] Failed to get task ${taskId}`,
-          error instanceof Error ? error : undefined
-        );
-        // Skip this task but continue with others
-      }
-    }
-
-    return results;
+    return loadContentForExport(ctx, taskIds, taskMap, { isTask: true, logLabel: 'Export' });
   };
 }
 

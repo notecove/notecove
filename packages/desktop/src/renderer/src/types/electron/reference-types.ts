@@ -4,6 +4,8 @@
  * Bibliographic reference data types used by the reference IPC API.
  */
 
+import type { ReferenceType } from '@notecove/shared';
+
 /** Reference SQLite cache data (used for list/get operations) */
 export interface ReferenceCacheData {
   id: string;
@@ -24,8 +26,10 @@ export interface ReferenceCacheData {
   deleted: boolean;
 }
 
-export type ReferenceTypeValue =
-  'article' | 'book' | 'inproceedings' | 'misc' | 'phdthesis' | 'techreport';
+// Alias for @notecove/shared's ReferenceType (packages/shared/src/crdt/reference-doc.ts),
+// kept under this module's existing name — this and ReferenceType used to be two independently
+// maintained copies of the same literal union.
+export type ReferenceTypeValue = ReferenceType;
 
 /** Input for creating a new reference */
 export interface CreateReferenceCacheInput {

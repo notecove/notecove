@@ -17,25 +17,9 @@ import {
   KEYBOARD_SETTLE,
   waitForDialog,
 } from './utils/e2e-wait-helpers';
-import type { ElectronApplication, Page } from 'playwright';
-
-/** Send a menu IPC event to all visible (non-hidden) windows */
-async function sendMenuEvent(electronApp: ElectronApplication, event: string): Promise<void> {
-  await electronApp.evaluate(({ BrowserWindow }, evt) => {
-    const allWindows = BrowserWindow.getAllWindows();
-    for (const win of allWindows) {
-      // Skip hidden pool windows — only send to visible windows
-      if (!win.isDestroyed() && win.isVisible()) {
-        win.webContents.send(evt);
-      }
-    }
-  }, event);
-}
-
-/** Count open windows */
-async function windowCount(electronApp: ElectronApplication): Promise<number> {
-  return electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
-}
+import { sendMenuEvent } from './utils/app-menu';
+import { createTestProjectWithTask } from './utils/sd-helpers';
+import type { Page } from 'playwright';
 
 test.describe('Hotkey Audit: Menu Commands via IPC', () => {
   test.beforeEach(async ({ page }) => {
@@ -177,6 +161,43 @@ test.describe('Hotkey Audit: Menu Commands via IPC', () => {
       const lastWindow = windows[windows.length - 1];
       await lastWindow.close();
     }
+  });
+
+  test('Cmd+P (Print) — with a task selected should open a task print preview (gh#104)', async ({
+    page,
+    electronApp,
+  }) => {
+    await waitForEditorReady(page);
+
+    const { task } = await createTestProjectWithTask(page, {
+      projectName: 'Hotkey Audit Task Print',
+      slugPrefix: `HKPRT${Date.now() % 100000}`,
+      taskTitle: 'Hotkey Print Task',
+    });
+
+    const allButton = page.locator('button[value="all"]');
+    if (await allButton.isVisible()) {
+      await allButton.click();
+    }
+    const taskCard = page.locator(`[data-testid="task-card-${task.id}"]`);
+    await taskCard.waitFor({ state: 'visible', timeout: 15000 });
+    await taskCard.click();
+    await expect(page.locator('[data-testid="task-detail-panel"]')).toBeVisible({
+      timeout: 10000,
+    });
+
+    const windowPromise = electronApp.waitForEvent('window', { timeout: 15000 });
+    await sendMenuEvent(electronApp, 'menu:print');
+    const printWindow = await windowPromise;
+    await printWindow.waitForLoadState('domcontentloaded');
+
+    // App should still be responsive (no crash), and the opened window should show
+    // the selected task, not a blank/erroring preview.
+    await expect(
+      printWindow.getByRole('heading', { level: 2, name: 'Hotkey Print Task' })
+    ).toBeVisible({ timeout: 10000 });
+
+    await printWindow.close();
   });
 
   test('Cmd+Shift+E (Export) — menu:export-selected-notes should not crash', async ({

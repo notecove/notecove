@@ -85,4 +85,19 @@ describe('useWindowMode — print preview URL param for tasks', () => {
     expect(result.current.printPreviewTaskId).toBe('task-ipc');
     expect(result.current.printPreviewNoteId).toBeNull();
   });
+
+  // Regression test for gh#104: the URL-param-driven branches must clear the
+  // opposite id the same way the window:configure branches do, otherwise a
+  // pooled window reused across note/task selections can end up with both
+  // printPreviewNoteId and printPreviewTaskId set, and Print shows stale content.
+  it('clears printPreviewNoteId when both noteId and taskId URL params are present', () => {
+    setUrlParams({ printPreview: 'true', noteId: 'note-abc', taskId: 'task-abc' });
+
+    const { result } = renderHook(() => useWindowMode());
+
+    // Mirrors window:configure semantics: the taskId branch runs after the
+    // noteId branch and clears the opposite id, so task wins when both are set.
+    expect(result.current.printPreviewTaskId).toBe('task-abc');
+    expect(result.current.printPreviewNoteId).toBeNull();
+  });
 });

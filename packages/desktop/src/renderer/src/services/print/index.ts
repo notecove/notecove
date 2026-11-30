@@ -1,4 +1,8 @@
-export { generatePrintHtml, type TaskDataForPrint } from './generate-print-html';
+export {
+  generatePrintHtml,
+  type TaskDataForPrint,
+  type CommentThreadForPrint,
+} from './generate-print-html';
 export {
   getPageCss,
   getDefaultPaperSize,

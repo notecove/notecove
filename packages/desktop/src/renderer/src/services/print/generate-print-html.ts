@@ -44,7 +44,7 @@ interface CommentReplyForPrint {
 /**
  * Comment thread with full details for printing
  */
-interface CommentThreadForPrint {
+export interface CommentThreadForPrint {
   id: string;
   content: string;
   /** Whether the comment has non-text content (e.g. an image) worth noting when `content` is empty. */

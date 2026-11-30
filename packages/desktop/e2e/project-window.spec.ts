@@ -441,6 +441,48 @@ test.describe('Project Window - Go to Ticket Navigation', () => {
   });
 });
 
+test.describe('Project Window — Print (gh#104)', () => {
+  test('Cmd+P opens a print preview for the selected task', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Print Test Project', 'PRINT');
+    await waitForBoards(page, project.id);
+    const task = await createTask(page, project.id, 'Print Target Task');
+
+    await openWindowWithTask(page, project.id, task.id);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+
+    const detailPanel = projectWindow.locator('[data-testid="task-detail-panel"]');
+    await expect(detailPanel.getByText('Print Target Task', { exact: true })).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Send menu:print only to the ProjectWindow (mirrors how the OS native menu
+    // targets whichever window is focused — here, the ProjectWindow we just opened).
+    const printWindowPromise = electronApp.waitForEvent('window', { timeout: 15000 });
+    await electronApp.evaluate(({ BrowserWindow }) => {
+      const projectWin = BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().includes('projectWindow=')
+      );
+      projectWin?.webContents.send('menu:print');
+    });
+    const printWindow = await printWindowPromise;
+    await printWindow.waitForLoadState('domcontentloaded');
+
+    await expect(
+      printWindow.getByRole('heading', { level: 2, name: 'Print Target Task' })
+    ).toBeVisible({ timeout: 10000 });
+
+    await printWindow.close();
+    await projectWindow.close();
+  });
+});
+
 test.describe('Project Window Search', () => {
   test('should show search input in project window header', async ({ page, electronApp }) => {
     const sdId = await getSdId(page);

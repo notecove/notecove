@@ -239,6 +239,11 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   const [prevInitialHeadingId, setPrevInitialHeadingId] = useState(initialHeadingId);
   const [prevInitialFolderId, setPrevInitialFolderId] = useState(initialFolderId);
 
+  // selectedNoteId/selectedTaskId are mutually exclusive (gh#104): without clearing
+  // the opposite id when a new initialNoteId/initialTaskId arrives (e.g. via
+  // window:configure on a reused pooled window), a stale selection from the
+  // previous note/task would remain alongside the new one and Print (and anything
+  // else reading "the selected thing") could show the wrong content.
   if (initialNoteId !== prevInitialNoteId) {
     setPrevInitialNoteId(initialNoteId);
     if (initialNoteId) {

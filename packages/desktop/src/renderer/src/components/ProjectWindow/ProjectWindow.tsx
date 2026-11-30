@@ -318,17 +318,33 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId, initial
     setHistoryPanelOpen(false);
   }, [selectedTaskId]);
 
-  // Listen for menu "Print" command (gh#104 — ProjectWindow had no Print handler at all)
+  // Listen for menu "Print" command (gh#104 — ProjectWindow had no Print handler at all).
+  // Focus-guarded (GH #72 pattern) because safeBroadcast sends menu:print to every open
+  // window, including background Project Windows; without the guard this handler would
+  // fire here even when a different window is focused. This window's print handling is
+  // intentionally separate from useMenuHandlers' (App.tsx) onPrint listener — the latter
+  // is skipped in projectWindowMode specifically to avoid both firing for the same
+  // broadcast in this window.
   useEffect(() => {
-    const cleanup = window.electronAPI.menu.onPrint(() => {
-      if (selectedTaskId) {
-        void window.electronAPI.window.openPrintPreviewForTask(selectedTaskId).then((result) => {
-          if (!result.success) {
-            console.error('[ProjectWindow] Failed to open print preview for task:', result.error);
-          }
-        });
-      }
-    });
+    const cleanup = window.electronAPI.menu.onPrint(
+      focusGuardedMenuHandler(() => {
+        if (selectedTaskId) {
+          void window.electronAPI.window
+            .openPrintPreviewForTask(selectedTaskId)
+            .then((result) => {
+              if (!result.success) {
+                console.error(
+                  '[ProjectWindow] Failed to open print preview for task:',
+                  result.error
+                );
+              }
+            })
+            .catch((error: unknown) => {
+              console.error('[ProjectWindow] Error opening print preview for task:', error);
+            });
+        }
+      }, MENU_CHANNELS.print)
+    );
 
     return cleanup;
   }, [selectedTaskId]);

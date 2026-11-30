@@ -19,6 +19,13 @@ interface MenuHandlerDeps {
    * too for every window-scoped menu command.
    */
   isPooledPendingConfigure: boolean;
+  /**
+   * True when this window is rendering ProjectWindow (gh#104). ProjectWindow
+   * registers its own focus-guarded menu:print listener, so this hook's Print
+   * handler must no-op here — otherwise both listeners would fire for the
+   * same broadcast in the same (focused) window and open two print previews.
+   */
+  projectWindowMode: boolean;
   selectedNoteId: string | null;
   selectedNoteSdId: string | null | undefined;
   selectedTaskId: string | null;
@@ -55,6 +62,7 @@ interface MenuHandlerDeps {
 export function useMenuHandlers(deps: MenuHandlerDeps): void {
   const {
     isPooledPendingConfigure,
+    projectWindowMode,
     selectedNoteId,
     selectedNoteSdId,
     selectedTaskId,
@@ -99,9 +107,13 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
   const goBackRef = useRef(goBack);
   const goForwardRef = useRef(goForward);
   const isPooledPendingConfigureRef = useRef(isPooledPendingConfigure);
+  const projectWindowModeRef = useRef(projectWindowMode);
   useEffect(() => {
     isPooledPendingConfigureRef.current = isPooledPendingConfigure;
   }, [isPooledPendingConfigure]);
+  useEffect(() => {
+    projectWindowModeRef.current = projectWindowMode;
+  }, [projectWindowMode]);
   useEffect(() => {
     bibtexEntitledRef.current = bibtexEntitled;
   }, [bibtexEntitled]);
@@ -545,8 +557,13 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       setManageRemoteInstallsDialogOpen(true);
     });
 
-    // Print (works for both notes and tasks)
+    // Print (works for both notes and tasks). gh#104: ProjectWindow registers its own
+    // focus-guarded menu:print listener, so this one must no-op in projectWindowMode —
+    // otherwise both listeners would fire for the same broadcast in the same window.
     const cleanupPrint = window.electronAPI.menu.onPrint(() => {
+      if (projectWindowModeRef.current) {
+        return;
+      }
       const noteId = selectedNoteIdRef.current;
       const taskId = selectedTaskIdRef.current;
       if (noteId) {

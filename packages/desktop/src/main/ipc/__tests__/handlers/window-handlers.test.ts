@@ -289,6 +289,29 @@ describe('Window Handlers', () => {
 
       expect(result).toEqual({ success: false, error: 'Note not found' });
     });
+
+    it('returns a typed failure instead of rejecting when the existence check throws', async () => {
+      mocks.database.getNote.mockRejectedValue(new Error('db unavailable'));
+
+      const result = await invokeHandler<any>('window:openPrintPreview', createMockEvent(), 'n1');
+
+      expect(result).toEqual({ success: false, error: 'db unavailable' });
+    });
+
+    // "Lying success" bug: createWindowFn's return value was previously ignored entirely —
+    // the handler claimed success even if window creation itself failed.
+    it('returns a failure if createWindowFn does not actually create a window', async () => {
+      mocks.database.getNote.mockResolvedValue({ id: 'note-1', title: 'Test Note' });
+      mockCreateWindowFn.mockReturnValue(undefined);
+
+      const result = await invokeHandler<any>(
+        'window:openPrintPreview',
+        createMockEvent(),
+        'note-1'
+      );
+
+      expect(result).toEqual({ success: false, error: 'Failed to create print preview window' });
+    });
   });
 
   describe('window:openPrintPreviewForTask', () => {
@@ -338,6 +361,35 @@ describe('Window Handlers', () => {
       );
 
       expect(result).toEqual({ success: false, error: 'Could not determine parent window' });
+    });
+
+    it('returns a typed failure instead of rejecting when the existence check throws', async () => {
+      const taskRepo = mocks.database.getTaskRepository();
+      (taskRepo.getTask as jest.Mock).mockRejectedValue(new Error('db unavailable'));
+
+      const result = await invokeHandler<any>(
+        'window:openPrintPreviewForTask',
+        createMockEvent(),
+        't1'
+      );
+
+      expect(result).toEqual({ success: false, error: 'db unavailable' });
+    });
+
+    // "Lying success" bug: createWindowFn's return value was previously ignored entirely —
+    // the handler claimed success even if window creation itself failed.
+    it('returns a failure if createWindowFn does not actually create a window', async () => {
+      const taskRepo = mocks.database.getTaskRepository();
+      (taskRepo.getTask as jest.Mock).mockResolvedValue({ id: 'task-1', title: 'Test Task' });
+      mockCreateWindowFn.mockReturnValue(undefined);
+
+      const result = await invokeHandler<any>(
+        'window:openPrintPreviewForTask',
+        createMockEvent(),
+        'task-1'
+      );
+
+      expect(result).toEqual({ success: false, error: 'Failed to create print preview window' });
     });
   });
 

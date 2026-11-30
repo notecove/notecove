@@ -231,28 +231,33 @@ function handleOpenPrintPreviewWindow(ctx: HandlerContext) {
   ): Promise<{ success: boolean; error?: string }> => {
     const { database, createWindowFn } = ctx;
 
-    // Validate note exists
-    const note = await database.getNote(noteId);
-    if (!note) {
-      return { success: false, error: 'Note not found' };
-    }
+    try {
+      // Validate note exists
+      const note = await database.getNote(noteId);
+      if (!note) {
+        return { success: false, error: 'Note not found' };
+      }
 
-    // Get the window that sent this IPC message
-    const parentWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!parentWindow) {
-      return { success: false, error: 'Could not determine parent window' };
-    }
+      // Get the window that sent this IPC message
+      const parentWindow = BrowserWindow.fromWebContents(event.sender);
+      if (!parentWindow) {
+        return { success: false, error: 'Could not determine parent window' };
+      }
 
-    // Create the Print Preview window
-    if (createWindowFn) {
-      createWindowFn({
+      // Create the Print Preview window
+      const created = createWindowFn?.({
         printPreview: true,
         noteId: noteId,
         parentWindow: parentWindow,
       });
-    }
+      if (!created) {
+        return { success: false, error: 'Failed to create print preview window' };
+      }
 
-    return { success: true };
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
   };
 }
 
@@ -263,28 +268,33 @@ function handleOpenPrintPreviewForTaskWindow(ctx: HandlerContext) {
   ): Promise<{ success: boolean; error?: string }> => {
     const { createWindowFn } = ctx;
 
-    // Validate task exists
-    const task = await (ctx.database as SqliteDatabase).getTaskRepository().getTask(taskId);
-    if (!task) {
-      return { success: false, error: 'Task not found' };
-    }
+    try {
+      // Validate task exists
+      const task = await (ctx.database as SqliteDatabase).getTaskRepository().getTask(taskId);
+      if (!task) {
+        return { success: false, error: 'Task not found' };
+      }
 
-    // Get the window that sent this IPC message
-    const parentWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!parentWindow) {
-      return { success: false, error: 'Could not determine parent window' };
-    }
+      // Get the window that sent this IPC message
+      const parentWindow = BrowserWindow.fromWebContents(event.sender);
+      if (!parentWindow) {
+        return { success: false, error: 'Could not determine parent window' };
+      }
 
-    // Create the Print Preview window
-    if (createWindowFn) {
-      createWindowFn({
+      // Create the Print Preview window
+      const created = createWindowFn?.({
         printPreview: true,
         taskId: taskId,
         parentWindow: parentWindow,
       });
-    }
+      if (!created) {
+        return { success: false, error: 'Failed to create print preview window' };
+      }
 
-    return { success: true };
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
   };
 }
 

@@ -620,6 +620,30 @@ describe('ProjectWindow', () => {
 
       expect(mockElectronAPI.window.openPrintPreviewForTask).not.toHaveBeenCalled();
     });
+
+    it('does not open print preview when the window is not focused (GH #72 — safeBroadcast reaches every window)', async () => {
+      render(
+        <DndWrapper>
+          <ProjectWindow projectId={MOCK_PROJECT_ID} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getViewMode).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByTestId('select-task-btn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument();
+      });
+
+      jest.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+      capturedPrintCallback?.();
+
+      expect(mockElectronAPI.window.openPrintPreviewForTask).not.toHaveBeenCalled();
+    });
   });
 
   describe('Back/Forward Navigation', () => {

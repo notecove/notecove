@@ -44,12 +44,14 @@ import * as Y from 'yjs';
 describe('export:getTasksForExport', () => {
   let handlers: IPCHandlers;
   let mocks: AllMocks;
+  let mockLogger: { debug: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
   beforeEach(() => {
     resetUuidCounter();
     mocks = createAllMocks();
     const realMocks = castMocksToReal(mocks);
-    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
+    mockLogger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    handlers = new IPCHandlers(buildHandlerDeps(realMocks, { logger: mockLogger }));
   });
 
   afterEach(() => {
@@ -113,5 +115,72 @@ describe('export:getTasksForExport', () => {
     ]);
 
     expect(result).toEqual([]);
+  });
+
+  // Regression test: before gh#104's loadContentForExport refactor, a non-Error thrown value
+  // (e.g. a string) was logged as `undefined` (`error instanceof Error ? error : undefined`),
+  // discarding the actual failure reason. A single requested id now also rejects (see the
+  // propagation test below) rather than resolving to [], but the logged reason must still be
+  // the real one either way.
+  it('logs the real error, not undefined, when loadNote rejects with a non-Error value', async () => {
+    const taskRepo = mocks.database.getTaskRepository();
+    (taskRepo.getTasks as jest.Mock).mockResolvedValue([
+      { id: 'task-1', title: 'Flaky', sdId: 'sd-1', folderId: null, pinned: false },
+      { id: 'task-2', title: 'Fine', sdId: 'sd-1', folderId: null, pinned: false },
+    ]);
+    mocks.crdtManager.loadNote.mockImplementation((id: string) =>
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- intentionally testing a non-Error rejection reason
+      id === 'task-1' ? Promise.reject('disk read failed') : Promise.resolve(undefined)
+    );
+    const doc = new Y.Doc();
+    mocks.crdtManager.getDocument.mockImplementation((id: string) =>
+      id === 'task-2' ? doc : undefined
+    );
+
+    const mockEvent = { sender: { id: 1 } } as any;
+    const result = await invokeHandler<{ id: string }[]>('export:getTasksForExport', mockEvent, [
+      'task-1',
+      'task-2',
+    ]);
+
+    expect(result.map((r) => r.id)).toEqual(['task-2']);
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.stringContaining('task-1'),
+      expect.objectContaining({ message: 'disk read failed' })
+    );
+  });
+
+  it('skips a task whose Y.Doc failed to load (loadNote resolved but getDocument returns undefined)', async () => {
+    const taskRepo = mocks.database.getTaskRepository();
+    (taskRepo.getTasks as jest.Mock).mockResolvedValue([
+      { id: 'task-1', title: 'No doc', sdId: 'sd-1', folderId: null, pinned: false },
+    ]);
+    mocks.crdtManager.loadNote.mockResolvedValue(undefined);
+    mocks.crdtManager.getDocument.mockReturnValue(undefined);
+
+    const mockEvent = { sender: { id: 1 } } as any;
+    const result = await invokeHandler<unknown[]>('export:getTasksForExport', mockEvent, [
+      'task-1',
+    ]);
+
+    expect(result).toEqual([]);
+  });
+
+  // gh#104 Error Handling finding: when exactly one id is requested (the print-preview path,
+  // as opposed to a multi-id export batch) and that single load fails with a real error, the
+  // caller should see the real failure, not a silent [] that gets reinterpreted upstream as a
+  // generic "not found". A multi-id request still tolerates partial failures (see the
+  // Promise.allSettled tests above) since skipping one bad item is the right export UX there.
+  it('rejects with the real error when a single requested task id fails to load', async () => {
+    const taskRepo = mocks.database.getTaskRepository();
+    (taskRepo.getTasks as jest.Mock).mockResolvedValue([
+      { id: 'task-1', title: 'Flaky', sdId: 'sd-1', folderId: null, pinned: false },
+    ]);
+    mocks.crdtManager.loadNote.mockRejectedValue(new Error('disk read failed'));
+
+    const mockEvent = { sender: { id: 1 } } as any;
+    await expect(invokeHandler('export:getTasksForExport', mockEvent, ['task-1'])).rejects.toThrow(
+      'disk read failed'
+    );
   });
 });

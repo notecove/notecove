@@ -324,6 +324,7 @@ function App(): React.ReactElement | null {
   // Menu command and keyboard shortcut handlers
   useMenuHandlers({
     isPooledPendingConfigure,
+    projectWindowMode,
     selectedNoteId,
     selectedNoteSdId,
     selectedTaskId,

@@ -198,6 +198,8 @@ Click any task to view and edit its details in the right pane:
 - A colored stripe down the left edge of the header (slug, title, dates) shows the task's current state at a glance. It updates live when the state changes, including changes made by the CLI or an agent, so you can tell when something has moved on without opening the State menu. iOS shows the same stripe in the task detail header, reflecting the state you set there.
 - Close the detail panel to return to full-width board/list
 
+With a task selected, `Cmd+P`/`Ctrl+P` opens a print preview for that task — see [Print](/docs/features/import-export#print).
+
 ### Task Search
 
 Filter tasks within a project using the search box in the project window header:

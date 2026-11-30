@@ -98,7 +98,7 @@ order: 1
 | --------------------- | ------------- | -------------- |
 | Import Markdown       | `Cmd+Shift+I` | `Ctrl+Shift+M` |
 | Export selected notes | `Cmd+Shift+E` | `Ctrl+Shift+E` |
-| Print                 | `Cmd+P`       | `Ctrl+P`       |
+| Print (note or task)  | `Cmd+P`       | `Ctrl+P`       |
 
 ## Comments and links
 

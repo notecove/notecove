@@ -129,6 +129,9 @@ export function useWindowMode(): WindowModeState {
         if (config.windowId) {
           // windowId is applied via URL param at pool-window load time; no state needed here
         }
+        // initialNoteId/initialTaskId are mutually exclusive (gh#104): without
+        // clearing the opposite id, a pooled window reconfigured from note->task
+        // or task->note would retain the previous selection alongside the new one.
         if (config.noteId) {
           setInitialNoteId(config.noteId);
           setInitialTaskId(null);
@@ -154,6 +157,9 @@ export function useWindowMode(): WindowModeState {
         if (config.sdPicker) setSdPickerMode(true);
         if (config.attachmentsBrowser) setAttachmentsBrowserMode(true);
         if (config.about) setAboutMode(true);
+        // printPreviewNoteId/printPreviewTaskId are mutually exclusive (gh#104):
+        // a pooled window reconfigured from note->task or task->note must not
+        // retain the previous target, or Print would show stale content.
         if (config.printPreview && config.noteId) {
           setPrintPreviewMode(true);
           setPrintPreviewNoteId(config.noteId);
@@ -319,16 +325,21 @@ export function useWindowMode(): WindowModeState {
         setAboutMode(true);
       }
 
+      // printPreviewNoteId/printPreviewTaskId are mutually exclusive (gh#104):
+      // clear the opposite id here too, mirroring the window:configure branches
+      // above, so a note/task id lingering in the URL can't leak into the wrong mode.
       if (printPreviewParam === 'true' && noteIdParam) {
         console.log('[App] Enabling print preview mode from URL parameter, noteId:', noteIdParam);
         setPrintPreviewMode(true);
         setPrintPreviewNoteId(noteIdParam);
+        setPrintPreviewTaskId(null);
       }
 
       if (printPreviewParam === 'true' && taskIdParam) {
         console.log('[App] Enabling print preview mode from URL parameter, taskId:', taskIdParam);
         setPrintPreviewMode(true);
         setPrintPreviewTaskId(taskIdParam);
+        setPrintPreviewNoteId(null);
       }
 
       if (presentationParam === 'true' && noteIdParam) {

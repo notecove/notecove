@@ -224,15 +224,23 @@ notecove import apple-notes
 
 ## Print
 
-Print your notes with full formatting and comments.
+Print your notes and tasks with full formatting and comments.
 
 ### How to Print
 
-1. Open the note you want to print
+1. Select the note or task you want to print
 2. Press `Cmd+P` (macOS) or `Ctrl+P` (Windows/Linux)
-3. A print preview window opens showing your formatted note
+3. A print preview window opens showing your formatted note or task
 4. Optionally toggle "Include resolved comments"
 5. Click **Print** to open the system print dialog
+
+### Printing Tasks
+
+Selecting a task and pressing `Cmd+P` prints the task instead of a note. The printout includes:
+
+- Title, state, priority, assignee, project, and type as a header
+- The task's body content, with the same formatting support as notes
+- Comments as endnotes, exactly as they appear when printing a note
 
 ### What Gets Printed
 
