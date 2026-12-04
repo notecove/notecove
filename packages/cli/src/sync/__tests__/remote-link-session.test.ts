@@ -541,4 +541,172 @@ describe('RemoteLinkSession', () => {
       await session.stop();
     });
   });
+
+  // gh#111 Phase 4: --verify-interval is opt-in (off by default) -- `verifyIntervalMs`
+  // being omitted must never start a timer or send anything. `verifyTimer` does not
+  // exist on `RemoteLinkSession` yet.
+  describe('verify timer (gh#111 Phase 4)', () => {
+    it('sends a verify-request for each configured SD every verifyIntervalMs', async () => {
+      const { a: local, b: remote } = InMemoryTransport.createPair();
+      const requests: TransportMessage[] = [];
+      remote.onMessage((m) => {
+        if ((m.header as { type: string }).type === 'verify-request') requests.push(m);
+      });
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1', 'sd-2'],
+        verifyIntervalMs: 60_000,
+        // This bare pair never echoes anything back, so nothing ever resets the
+        // dead-man timer; give it enough headroom that it doesn't fire before the
+        // verify tick this test is actually exercising (default heartbeatTimeoutMs is
+        // 30s, well under the 60s verify interval).
+        heartbeatTimeoutMs: 70_000,
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(requests.map((m) => m.header)).toEqual([
+        { type: 'verify-request', sdId: 'sd-1', includeHashes: false },
+        { type: 'verify-request', sdId: 'sd-2', includeHashes: false },
+      ]);
+
+      await session.stop();
+    });
+
+    it('requests hashes when verifyHash is set', async () => {
+      const { a: local, b: remote } = InMemoryTransport.createPair();
+      const requests: TransportMessage[] = [];
+      remote.onMessage((m) => {
+        if ((m.header as { type: string }).type === 'verify-request') requests.push(m);
+      });
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+        verifyIntervalMs: 60_000,
+        verifyHash: true,
+        heartbeatTimeoutMs: 70_000,
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(requests.map((m) => m.header)).toEqual([
+        { type: 'verify-request', sdId: 'sd-1', includeHashes: true },
+      ]);
+
+      await session.stop();
+    });
+
+    it('never starts a verify timer when verifyIntervalMs is omitted (off by default)', async () => {
+      const { a: local, b: remote } = InMemoryTransport.createPair();
+      const requests: TransportMessage[] = [];
+      remote.onMessage((m) => {
+        if ((m.header as { type: string }).type === 'verify-request') requests.push(m);
+      });
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      expect(requests).toHaveLength(0);
+
+      await session.stop();
+    });
+
+    it('fires onVerifyTick once per verify-request tick', async () => {
+      const { a: local } = InMemoryTransport.createPair();
+      const ticked: string[] = [];
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+        verifyIntervalMs: 60_000,
+        onVerifyTick: (sdId) => ticked.push(sdId),
+        heartbeatTimeoutMs: 130_000,
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(ticked).toEqual(['sd-1']);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(ticked).toEqual(['sd-1', 'sd-1']);
+
+      await session.stop();
+    });
+  });
+
+  describe('triggerVerify', () => {
+    it('immediately sends a verify-request for the given sdId without waiting for verifyIntervalMs', async () => {
+      const { a: local, b: remote } = InMemoryTransport.createPair();
+      const requests: TransportMessage[] = [];
+      remote.onMessage((m) => {
+        if ((m.header as { type: string }).type === 'verify-request') requests.push(m);
+      });
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+        verifyIntervalMs: 60_000,
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      session.triggerVerify('sd-1');
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(requests.map((m) => m.header)).toEqual([
+        { type: 'verify-request', sdId: 'sd-1', includeHashes: false },
+      ]);
+
+      await session.stop();
+    });
+
+    it('invokes onVerifyTick for the triggered sdId, same as a regular verify tick', async () => {
+      const { a: local } = InMemoryTransport.createPair();
+      const ticked: string[] = [];
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+        onVerifyTick: (sdId) => ticked.push(sdId),
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      session.triggerVerify('sd-1');
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(ticked).toEqual(['sd-1']);
+      await session.stop();
+    });
+
+    it('is a no-op when not yet connected, rather than throwing', async () => {
+      const session = new RemoteLinkSession({
+        connect: () => new Promise(() => {}),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+      });
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(session.getState()).toBe<RemoteLinkState>('connecting');
+      expect(() => session.triggerVerify('sd-1')).not.toThrow();
+
+      await session.stop();
+    });
+  });
 });

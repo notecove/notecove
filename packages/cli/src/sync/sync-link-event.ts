@@ -33,7 +33,15 @@ export type SyncLinkEvent =
       state: 'connecting' | 'connected' | 'reconnecting' | 'stopped';
       attempt: number;
     }
-  | { type: 'initial-sync-complete'; sdId: string };
+  | { type: 'initial-sync-complete'; sdId: string }
+  | {
+      type: 'verify';
+      sdId: string;
+      classification: 'transient' | 'confirmed';
+      added: number;
+      removed: number;
+      changed: number;
+    };
 
 export interface SyncLinkLogger {
   /** `sdId` is only passed by `notecove link --config` (Phase I) — a single-SD `link`

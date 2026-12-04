@@ -89,6 +89,8 @@ import { parseActivityFilename } from '@notecove/shared';
 import type { LinkWatermarkRepository } from './link-watermark-repository';
 import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
 import { readActivityLogEntries, readPhysicalFile } from './sd-direct-access.js';
+import { collectAllSdPaths } from './sd-scan.js';
+import { buildSdManifest } from './sd-manifest.js';
 import type { SyncLinkEvent } from './sync-link-event';
 import {
   asSyncFrameHeader,
@@ -99,6 +101,8 @@ import {
   type SyncBatchHeader,
   type SyncRequestHeader,
   type SyncResponseHeader,
+  type VerifyRequestHeader,
+  type VerifyResponseHeader,
 } from './sync-protocol.js';
 
 export class ProtocolError extends Error {}
@@ -197,6 +201,10 @@ export class SyncAgentBridge {
         return this.handleSyncRequest(header);
       case 'sync-response':
         return [];
+      case 'verify-request':
+        return this.handleVerifyRequest(header);
+      case 'verify-response':
+        return [];
     }
   }
 
@@ -274,6 +282,13 @@ export class SyncAgentBridge {
           if (parsed.sequence > activitySeq) activitySeq = parsed.sequence;
         }
       }
+    }
+
+    // Empty leaf directories (gh#111) have no bytes, so unlike `files` above they need
+    // no offset/overlap handling -- `mkdir` is idempotent whether or not this directory
+    // (or its parent chain) already exists here.
+    for (const dirPath of header.dirs) {
+      await entry.physicalFs.mkdir(entry.physicalFs.joinPath(entry.root, dirPath));
     }
 
     this.opts.watermarks.upsertWatermark(peerInstanceId, header.sdId, { activitySeq, deletionSeq });
@@ -391,6 +406,33 @@ export class SyncAgentBridge {
     return [batch.frame, response];
   }
 
+  /**
+   * Out-of-band manifest exchange (gh#111 Phase 3), layered on top of the offset-based
+   * sync-batch/ack protocol for diagnosing "why didn't X sync?" independent of whatever
+   * `sentOffsets`/watermark state this connection has accumulated: builds a full manifest
+   * of this side's SD (every file's path+size, plus empty leaf dirs) and returns it
+   * directly, rather than comparing against the peer's own state here — the caller
+   * (`notecove link`, or a diagnostic tool) is responsible for diffing two manifests via
+   * `diffSdManifests`.
+   */
+  private async handleVerifyRequest(header: VerifyRequestHeader): Promise<Frame[]> {
+    this.requirePeer();
+    const entry = this.opts.sds.get(header.sdId);
+    if (!entry) throw new UnknownSdError(header.sdId);
+
+    const manifest = await buildSdManifest(entry.physicalFs, entry.root, {
+      hash: header.includeHashes,
+    });
+
+    const response: VerifyResponseHeader = {
+      type: 'verify-response',
+      sdId: header.sdId,
+      files: manifest.files,
+      dirs: manifest.dirs,
+    };
+    return [{ header: response, payload: new Uint8Array(0) }];
+  }
+
   private emitSyncBatchSent(sdId: string, frame: Frame): void {
     const header = frame.header as SyncBatchHeader;
     this.opts.onEvent?.({
@@ -400,49 +442,6 @@ export class SyncAgentBridge {
       fileCount: header.files.length,
       totalBytes: frame.payload.length,
     });
-  }
-
-  /**
-   * Recursively collects the relative paths of every file under `dir` (which maps to
-   * `relativeDir` relative to the SD root) into `acc`. Directories are descended into;
-   * anything that cannot be stat'd is treated as a leaf so that in-memory test adapters
-   * that do not model directories still contribute their files.
-   */
-  private async collectFiles(
-    fs: FileSystemAdapter,
-    dir: string,
-    relativeDir: string,
-    acc: Set<string>,
-    seenDirs: Set<string>
-  ): Promise<void> {
-    let names: string[];
-    try {
-      names = await fs.listFiles(dir);
-    } catch {
-      return;
-    }
-    for (const name of [...names].sort()) {
-      // Skip transient compaction/atomic-write temp files; they are not part of the SD.
-      if (name.endsWith('.tmp')) continue;
-      const full = fs.joinPath(dir, name);
-      const rel = relativeDir ? `${relativeDir}/${name}` : name;
-      let stat;
-      try {
-        stat = await fs.stat(full);
-      } catch {
-        stat = undefined;
-      }
-      if (stat && stat.isDirectory) {
-        if (seenDirs.has(full)) continue;
-        seenDirs.add(full);
-        await this.collectFiles(fs, full, rel, acc, seenDirs);
-      } else {
-        // Skip entries that are clearly directories we couldn't stat but that listFiles
-        // reported as having children? We can't know; treat as file (offerFile will
-        // stat and skip if missing).
-        acc.add(rel);
-      }
-    }
   }
 
   private async assembleOutboundBatch(
@@ -474,36 +473,12 @@ export class SyncAgentBridge {
       newOffsets.set(relativePath, stat.size);
     };
 
-    // Unconditional wholesale scan of every top-level directory in the SD — see the
+    // Unconditional wholesale scan of every top-level directory in the SD -- see the
     // class doc comment for why this replaced activity-log-derived targeted discovery.
-    const candidatePaths = new Set<string>();
-
-    // Root marker files — see class doc comment. Not under any subdirectory, so the
-    // walk below never reaches them; offerFile's own stat catch skips any absent.
-    for (const rootFile of ['SD_ID', 'SD-TYPE', 'SD_VERSION']) {
-      candidatePaths.add(rootFile);
-    }
-
-    for (const sub of [
-      'activity',
-      'deleted',
-      'profiles',
-      'notes',
-      'tasks',
-      'folders',
-      'projects',
-      'references',
-      'virtual-folders',
-      'keys',
-    ]) {
-      await this.collectFiles(
-        entry.physicalFs,
-        entry.physicalFs.joinPath(entry.root, sub),
-        sub,
-        candidatePaths,
-        new Set()
-      );
-    }
+    const { files: candidatePaths, emptyDirs } = await collectAllSdPaths(
+      entry.physicalFs,
+      entry.root
+    );
 
     const sortedPaths = [...candidatePaths].sort();
     for (const relativePath of sortedPaths) {
@@ -511,9 +486,14 @@ export class SyncAgentBridge {
       await offerFile(relativePath, fullPath);
     }
 
-    if (fileRefs.length === 0) return null;
+    if (fileRefs.length === 0 && emptyDirs.size === 0) return null;
 
-    const batchHeader: SyncBatchHeader = { type: 'sync-batch', sdId, files: fileRefs };
+    const batchHeader: SyncBatchHeader = {
+      type: 'sync-batch',
+      sdId,
+      files: fileRefs,
+      dirs: [...emptyDirs].sort(),
+    };
     return { frame: { header: batchHeader, payload: concatBytes(chunks) }, newOffsets };
   }
 }

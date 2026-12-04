@@ -65,15 +65,34 @@ class MemoryFs implements FileSystemAdapter {
     // under `path` for every file nested beneath it, not just exact direct children, so
     // `collectFiles`'s recursive directory walk can descend through sharded item paths
     // (e.g. notes/{first}/{second}/{itemId}/logs/...) the way it does against a real
-    // FileSystemAdapter where every intermediate directory genuinely exists.
+    // FileSystemAdapter where every intermediate directory genuinely exists. Also
+    // surfaces explicitly-`mkdir`'d (possibly empty) directories the same way real
+    // `fs.readdir` would list an empty subdirectory, so empty-leaf-directory scenarios
+    // (gh#111) are representable without a file underneath them.
     const prefix = path.endsWith('/') ? path : path + '/';
     const names = new Set<string>();
+    let dirExists = path === '' || this.dirs.has(path);
     for (const p of this.files.keys()) {
       if (!p.startsWith(prefix)) continue;
+      dirExists = true;
       const rest = p.slice(prefix.length);
       const slash = rest.indexOf('/');
       names.add(slash === -1 ? rest : rest.slice(0, slash));
     }
+    for (const d of this.dirs) {
+      if (!d.startsWith(prefix)) continue;
+      dirExists = true;
+      const rest = d.slice(prefix.length);
+      if (rest.length === 0) continue;
+      const slash = rest.indexOf('/');
+      names.add(slash === -1 ? rest : rest.slice(0, slash));
+    }
+    // A directory that was never explicitly `mkdir`'d and has no file or sub-directory
+    // nested under it does not exist at all -- unlike real `fs.readdir`, which throws
+    // ENOENT for that case, returning `[]` here would be indistinguishable from an
+    // existing-but-empty directory, which `collectFiles` (gh#111) treats as something to
+    // sync.
+    if (!dirExists) return Promise.reject(enoent(path));
     return Promise.resolve([...names]);
   }
 
@@ -98,12 +117,22 @@ class MemoryFs implements FileSystemAdapter {
         isDirectory: false,
       });
     }
+    // An explicitly-mkdir'd directory (possibly empty) stats as a directory too, not
+    // just one implied by a nested writeFile — matching real `fs.stat` on an empty dir.
+    if (this.dirs.has(path)) {
+      return Promise.resolve({ size: 0, mtimeMs: 0, ctimeMs: 0, isDirectory: true });
+    }
     // No file at this exact path, but if some file is nested under it, treat it as an
     // (implicit) directory, matching real-filesystem stat semantics for a directory that
     // was never explicitly mkdir'd here, only implied by a nested writeFile.
     const prefix = path.endsWith('/') ? path : path + '/';
     for (const p of this.files.keys()) {
       if (p.startsWith(prefix)) {
+        return Promise.resolve({ size: 0, mtimeMs: 0, ctimeMs: 0, isDirectory: true });
+      }
+    }
+    for (const d of this.dirs) {
+      if (d !== path && d.startsWith(prefix)) {
         return Promise.resolve({ size: 0, mtimeMs: 0, ctimeMs: 0, isDirectory: true });
       }
     }
@@ -251,6 +280,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 0, len: 0 }],
+        dirs: [],
       };
       await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
         ProtocolError
@@ -260,7 +290,12 @@ describe('SyncAgentBridge', () => {
     it('throws UnknownSdError for an unconfigured SD', async () => {
       const { bridge } = setup();
       await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
-      const header: SyncBatchHeader = { type: 'sync-batch', sdId: 'sd-nope', files: [] };
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-nope',
+        files: [],
+        dirs: [],
+      };
       await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
         UnknownSdError
       );
@@ -273,6 +308,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 0, len: 10 }],
+        dirs: [],
       };
       await expect(
         bridge.handleFrame({ header, payload: textEncoder.encode('short') })
@@ -287,6 +323,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 0, len: data.length }],
+        dirs: [],
       };
 
       const result = await bridge.handleFrame({ header, payload: data });
@@ -311,6 +348,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 4, len: more.length }],
+        dirs: [],
       };
       await bridge.handleFrame({ header, payload: more });
 
@@ -327,6 +365,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 999, len: more.length }],
+        dirs: [],
       };
 
       await expect(bridge.handleFrame({ header, payload: more })).rejects.toThrow(
@@ -347,6 +386,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 4, len: resent.length }],
+        dirs: [],
       };
       await bridge.handleFrame({ header, payload: resent });
 
@@ -365,6 +405,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 4, len: resent.length }],
+        dirs: [],
       };
       await bridge.handleFrame({ header, payload: resent });
 
@@ -383,6 +424,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: activityPath, offset: 0, len: content.length }],
+        dirs: [],
       };
 
       const result = await bridge.handleFrame({ header, payload: content });
@@ -500,6 +542,7 @@ describe('SyncAgentBridge', () => {
             type: 'sync-batch',
             sdId: 'sd-a',
             files: [{ path, offset: 0, len: 14 }],
+            dirs: [],
           },
           payload: textEncoder.encode('note|note-1|1\n'),
         },
@@ -568,6 +611,7 @@ describe('SyncAgentBridge', () => {
             type: 'sync-batch',
             sdId: 'sd-a',
             files: [{ path, offset: 14, len: 14 }],
+            dirs: [],
           },
           payload: textEncoder.encode('note|note-1|2\n'),
         },
@@ -603,6 +647,7 @@ describe('SyncAgentBridge', () => {
               { path: metaPath, offset: 0, len: metaBytes.length },
               { path: imagePath, offset: 0, len: imageBytes.length },
             ],
+            dirs: [],
           },
           payload: concatBytes(logBytes, metaBytes, imageBytes),
         },
@@ -675,6 +720,7 @@ describe('SyncAgentBridge', () => {
         type: 'sync-batch',
         sdId: 'sd-a',
         files: [{ path: 'notes/n1.crdtlog', offset: 0, len: data.length }],
+        dirs: [],
       };
       await bridge.handleFrame({ header, payload: data });
 
@@ -843,6 +889,77 @@ describe('SyncAgentBridge', () => {
       expect(header.files.map((f) => f.path)).toContain('SD_ID');
       expect(header.files.map((f) => f.path)).toContain('SD-TYPE');
       expect(header.files.map((f) => f.path)).toContain('SD_VERSION');
+    });
+  });
+
+  describe('empty leaf directory replication (gh#111)', () => {
+    // `sd-structure.ts` eagerly creates empty `snapshots/`/`attachments/` directories for
+    // every new note/task/project. The wire protocol has so far only ever discovered and
+    // transferred *files* (`collectFiles` only records file paths; `assembleOutboundBatch`
+    // bails out with `null` when `fileRefs` is empty), so a leaf directory with nothing in
+    // it yet never reaches the peer — the receiver only ever creates a directory as a side
+    // effect of `applyFileChunk` writing a file into it. These tests model exactly that:
+    // an item directory tree with an empty leaf dir and no files anywhere under it.
+    function makeBridge(instanceId: string, physicalFs: MemoryFs): SyncAgentBridge {
+      return new SyncAgentBridge({
+        instanceId,
+        sds: new Map([['sd-a', { root: '', physicalFs, logicalFs: physicalFs }]]),
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+      });
+    }
+
+    it('replicates an empty attachments/ directory to the peer after a sync-request/sync-batch round trip', async () => {
+      const dirPath = 'notes/n/o/note-1/attachments';
+      const senderFs = new MemoryFs();
+      await senderFs.mkdir(dirPath);
+      const senderBridge = makeBridge('sender-1', senderFs);
+      await senderBridge.handleFrame(handshakeFrom('receiver-1', ['sd-a']));
+
+      const receiverFs = new MemoryFs();
+      const receiverBridge = makeBridge('receiver-1', receiverFs);
+      await receiverBridge.handleFrame(handshakeFrom('sender-1', ['sd-a']));
+
+      const senderReply = await senderBridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+      const batchFrame = senderReply.find(
+        (f) => (f.header as { type: string }).type === 'sync-batch'
+      );
+      expect(batchFrame).toBeDefined();
+
+      await receiverBridge.handleFrame(batchFrame!);
+
+      expect(await receiverFs.exists(dirPath)).toBe(true);
+    });
+
+    it('replicates an empty snapshots/ directory alongside an unrelated file in the same batch', async () => {
+      const dirPath = 'notes/n/o/note-1/snapshots';
+      const logPath = 'notes/a/b/other-note/logs/profile1.instance1.1700000000000.crdtlog';
+      const senderFs = new MemoryFs();
+      await senderFs.mkdir(dirPath);
+      await senderFs.writeFile(logPath, textEncoder.encode('note crdt bytes'));
+      const senderBridge = makeBridge('sender-1', senderFs);
+      await senderBridge.handleFrame(handshakeFrom('receiver-1', ['sd-a']));
+
+      const receiverFs = new MemoryFs();
+      const receiverBridge = makeBridge('receiver-1', receiverFs);
+      await receiverBridge.handleFrame(handshakeFrom('sender-1', ['sd-a']));
+
+      const senderReply = await senderBridge.handleFrame({
+        header: { type: 'sync-request', sdId: 'sd-a' },
+        payload: new Uint8Array(0),
+      });
+      const batchFrame = senderReply.find(
+        (f) => (f.header as { type: string }).type === 'sync-batch'
+      );
+      expect(batchFrame).toBeDefined();
+
+      await receiverBridge.handleFrame(batchFrame!);
+
+      expect(await receiverFs.exists(dirPath)).toBe(true);
+      expect(await receiverFs.exists(logPath)).toBe(true);
     });
   });
 

@@ -33,6 +33,17 @@ export interface SyncBatchHeader {
   type: 'sync-batch';
   sdId: string;
   files: SyncBatchFileRef[];
+  /**
+   * SD-relative paths of empty leaf directories (e.g. a note's eagerly-created, still-
+   * empty `snapshots/`/`attachments/` dir) to create on the receiver. Unlike `files`,
+   * there is no byte offset to track here — the sender re-offers every empty leaf
+   * directory it currently finds on every assembled batch, and the receiver's `mkdir`
+   * is idempotent, so a repeat offer of an already-created directory is a harmless
+   * no-op rather than something that needs its own ack-gated bookkeeping (see
+   * `SyncBatchFileRef`'s offset/ack tracking, which exists only because file content
+   * has bytes that must not be silently skipped on a resend).
+   */
+  dirs: string[];
 }
 
 /**
@@ -65,6 +76,29 @@ interface PongHeader {
   type: 'pong';
 }
 
+/** One file's identity within an SD manifest (gh#111 Phase 3). `hash` is present only when the requester opted in via `VerifyRequestHeader.includeHashes` -- it's a sha256 over the file's raw physical bytes, expensive enough on a large SD that it must stay opt-in. */
+export interface ManifestEntry {
+  /** SD-relative path, as produced by `sd-scan.ts`'s walk (matches `SyncBatchFileRef.path`'s convention). */
+  path: string;
+  size: number;
+  hash?: string;
+}
+
+export interface VerifyRequestHeader {
+  type: 'verify-request';
+  sdId: string;
+  /** Opt into a per-file sha256 content hash; omitted/false compares by path+size only. */
+  includeHashes?: boolean;
+}
+
+export interface VerifyResponseHeader {
+  type: 'verify-response';
+  sdId: string;
+  files: ManifestEntry[];
+  /** SD-relative paths of empty leaf directories, same convention as `SyncBatchHeader.dirs`. */
+  dirs: string[];
+}
+
 export type SyncFrameHeader =
   | HandshakeHeader
   | SyncBatchHeader
@@ -72,9 +106,11 @@ export type SyncFrameHeader =
   | SyncRequestHeader
   | SyncResponseHeader
   | PingHeader
-  | PongHeader;
+  | PongHeader
+  | VerifyRequestHeader
+  | VerifyResponseHeader;
 
-class MalformedFrameError extends Error {
+export class MalformedFrameError extends Error {
   constructor(reason: string) {
     super(`Malformed sync frame header: ${reason}`);
   }
@@ -97,6 +133,8 @@ export function asSyncFrameHeader(header: unknown): SyncFrameHeader {
     'sync-response',
     'ping',
     'pong',
+    'verify-request',
+    'verify-response',
   ]);
   if (!known.has(type)) {
     throw new MalformedFrameError(`unknown frame type "${type}"`);

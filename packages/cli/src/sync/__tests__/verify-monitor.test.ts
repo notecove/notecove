@@ -1,0 +1,202 @@
+import { VerifyMonitor, DEFAULT_RECHECK_DELAY_MS } from '../verify-monitor';
+import type { SdManifest } from '../sd-manifest';
+
+function manifest(files: { path: string; size: number }[] = [], dirs: string[] = []): SdManifest {
+  return { files, dirs };
+}
+
+describe('VerifyMonitor (gh#111 Phase 4)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('does nothing further when the response matches the local manifest', async () => {
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const local = manifest([{ path: 'notes/a.json', size: 10 }]);
+
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest: jest.fn(),
+      buildLocalManifest: () => Promise.resolve(local),
+      onTransient,
+      onConfirmed,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 10 }]));
+
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
+  it('ignores a verify-response when no pass is in flight (unsolicited/stale)', async () => {
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest: jest.fn(),
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'x', size: 1 }])),
+      onTransient,
+      onConfirmed,
+    });
+
+    // noteSent() was never called.
+    await monitor.handleResponse(manifest());
+
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
+  it('on a mismatch, schedules exactly one recheck after recheckDelayMs rather than acting immediately', async () => {
+    const sendVerifyRequest = jest.fn();
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest,
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'notes/a.json', size: 10 }])),
+      onTransient,
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 999 }]));
+
+    // Not acted on immediately, and the recheck is self-driven -- not sent yet.
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(sendVerifyRequest).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(sendVerifyRequest).toHaveBeenCalledWith('sd-1');
+    expect(sendVerifyRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('classifies as transient when the recheck shows the diff resolved', async () => {
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest: jest.fn(),
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'notes/a.json', size: 10 }])),
+      onTransient,
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 999 }]));
+    await jest.advanceTimersByTimeAsync(5_000);
+    // Recheck's response: now resolved.
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 10 }]));
+
+    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(onTransient).toHaveBeenCalledTimes(1);
+    const diff = onTransient.mock.calls[0][0];
+    expect(diff.changed).toEqual(['notes/a.json']);
+  });
+
+  it('classifies as confirmed when the recheck still shows a mismatch', async () => {
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest: jest.fn(),
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'notes/a.json', size: 10 }])),
+      onTransient,
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 999 }]));
+    await jest.advanceTimersByTimeAsync(5_000);
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 999 }]));
+
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
+    const diff = onConfirmed.mock.calls[0][0];
+    expect(diff.changed).toEqual(['notes/a.json']);
+  });
+
+  it('a fresh noteSent() cancels a pending recheck rather than racing with it', async () => {
+    const sendVerifyRequest = jest.fn();
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest,
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'a', size: 1 }])),
+      onTransient,
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'a', size: 2 }])); // mismatch -> recheck scheduled
+
+    monitor.noteSent(); // a regular tick fires again before the recheck
+    await jest.advanceTimersByTimeAsync(10_000);
+
+    // The superseded recheck never fired its own send.
+    expect(sendVerifyRequest).not.toHaveBeenCalled();
+
+    // The new cycle's response is classified fresh, independent of the old mismatch.
+    await monitor.handleResponse(manifest([{ path: 'a', size: 1 }]));
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
+  it('defaults recheckDelayMs when not given', async () => {
+    expect(DEFAULT_RECHECK_DELAY_MS).toBeGreaterThan(0);
+
+    const sendVerifyRequest = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest,
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'a', size: 1 }])),
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'a', size: 2 }]));
+
+    await jest.advanceTimersByTimeAsync(DEFAULT_RECHECK_DELAY_MS - 1);
+    expect(sendVerifyRequest).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(sendVerifyRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('stop() cancels a pending recheck, so a late response is ignored', async () => {
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const sendVerifyRequest = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest,
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'a', size: 1 }])),
+      onTransient,
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'a', size: 2 }]));
+    monitor.stop();
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    // The scheduled recheck never fired.
+    expect(sendVerifyRequest).not.toHaveBeenCalled();
+
+    // And a response arriving after stop() (e.g. a stale one from before disconnect) is
+    // ignored rather than being treated as answering a non-existent in-flight pass.
+    await monitor.handleResponse(manifest([{ path: 'a', size: 1 }]));
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+});

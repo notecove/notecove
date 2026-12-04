@@ -90,6 +90,56 @@ describe('pumpFrames', () => {
 
     await expect(pumping).rejects.toThrow('boom');
   });
+
+  // Crash-containment regression guard (gh#111 Phase 3). The ADR's Failure-Signaling
+  // Contract requires that a bad frame (e.g. an unknown type, like `verify-request` sent
+  // to a not-yet-upgraded peer) surface as a per-connection error, never an uncaught
+  // exception/unhandled rejection. The test above already covers the *end* of the
+  // contract (pumpFrames's returned promise rejects once `input` ends) but only because
+  // it pushes EOF immediately after the bad frame -- that masks the real bug: before the
+  // fix, the rejected `chain` promise had no handler attached until `input`'s `'end'`
+  // event fired (`void processBuffered()` discarded it), so on a live connection that
+  // stays open past the bad frame, Node's unhandled-rejection detector fires first and
+  // (on Node >=15, by default) terminates the process outright -- before pumpFrames ever
+  // gets the chance to reject in a way its caller could catch. This test keeps the
+  // stream open for a couple of microtask turns after the bad frame, asserting no
+  // `unhandledRejection` fires in that window, before finally ending the stream and
+  // confirming pumpFrames still rejects as the earlier test expects.
+  it('does not raise an unhandledRejection while the stream stays open after a bad frame', async () => {
+    const input = new Readable({ read() {} });
+    const output = new PassThrough();
+
+    const bridge = {
+      handleFrame: jest.fn(() =>
+        Promise.reject<Frame[]>(
+          new Error('Malformed sync frame header: unknown frame type "verify-request"')
+        )
+      ),
+    };
+
+    const unhandledRejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown): void => {
+      unhandledRejections.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandledRejection);
+
+    try {
+      const pumping = pumpFrames(bridge, input, output);
+      input.push(Buffer.from(encodeFrame({ type: 'verify-request', sdId: 'sd-a' })));
+
+      // Let Node's unhandled-rejection microtask checkpoint run several times while the
+      // stream is still open -- the exact window the pre-fix implementation left exposed.
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      expect(unhandledRejections).toEqual([]);
+
+      input.push(null);
+      await expect(pumping).rejects.toThrow(/unknown frame type/);
+    } finally {
+      process.off('unhandledRejection', onUnhandledRejection);
+    }
+  });
 });
 
 // E1 (Phase E: file-watch-triggered proactive push). `notecove sync-agent`'s

@@ -58,7 +58,9 @@ import { buildLinkStatusReport } from '../sync/link-status.js';
 import { createSyncLinkLogger, type SyncLinkEvent } from '../sync/sync-link-event.js';
 import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-session.js';
 import { connectSshFrameTransport } from '../sync/ssh-frame-transport.js';
-import { asSyncFrameHeader } from '../sync/sync-protocol.js';
+import { asSyncFrameHeader, type VerifyResponseHeader } from '../sync/sync-protocol.js';
+import { buildSdManifest } from '../sync/sd-manifest.js';
+import { VerifyMonitor } from '../sync/verify-monitor.js';
 import { ensureRemoteCliReady } from '../lib/remote-cli-provision.js';
 import { LinkWatermarkRepository } from '../sync/link-watermark-repository.js';
 import { LinkSentOffsetRepository } from '../sync/link-sent-offset-repository.js';
@@ -95,6 +97,8 @@ interface LinkCliOptions {
   recoveryKeyStdin?: boolean;
   status?: boolean;
   config?: string;
+  verifyInterval?: string;
+  verifyHash?: boolean;
 }
 
 export interface RemoteLinkTarget {
@@ -111,6 +115,31 @@ export interface LocalLinkTarget {
 
 function collect(value: string, previous: string[]): string[] {
   return previous.concat([value]);
+}
+
+/**
+ * gh#111 Phase 4: duration parser for `--verify-interval`. Deliberately duplicated from
+ * `activity.ts`'s own (unexported) `parseDuration` rather than shared/extracted -- same
+ * small regex, different command, no shared caller today.
+ */
+function parseDuration(value: string): number {
+  const match = /^(\d+)(d|h|m|s)?$/.exec(value.trim());
+  if (!match) {
+    throw new Error(`Invalid duration "${value}". Use a number (ms) or suffix: 1d, 12h, 30m, 60s`);
+  }
+  const n = parseInt(match[1], 10);
+  switch (match[2]) {
+    case 'd':
+      return n * 24 * 60 * 60 * 1000;
+    case 'h':
+      return n * 60 * 60 * 1000;
+    case 'm':
+      return n * 60 * 1000;
+    case 's':
+      return n * 1000;
+    default:
+      return n;
+  }
 }
 
 function defaultDbPath(sdId: string): string {
@@ -242,6 +271,14 @@ export function createRemoteLinkSession(
      *  `runLink`'s `createBridge(onEvent)` call), since this function never sees the bridge's
      *  own `onEvent` hook. */
     onEvent?: (host: string, event: SyncLinkEvent) => void;
+    /** gh#111 Phase 4: opt-in `--verify-interval` quiescence checking. `disk`/`root` must
+     *  be given together with `verifyIntervalMs` — they're how this side's own manifest
+     *  gets built for the diff. Omit `verifyIntervalMs` to disable the feature entirely
+     *  (the default). */
+    disk?: FileSystemAdapter;
+    root?: string;
+    verifyIntervalMs?: number;
+    verifyHash?: boolean;
   }
 ): RemoteLinkSession {
   // Shared by onMessage (frames that actually arrived from the remote) and onPoll (a
@@ -262,6 +299,26 @@ export function createRemoteLinkSession(
     }
   };
 
+  // Populated just below, after `session` exists (its `sendVerifyRequest` closes over
+  // `session.triggerVerify`) — referenced here only inside callbacks that fire later, never
+  // during `new RemoteLinkSession(...)` itself, so the forward reference is safe (same
+  // pattern `forwardReplies`/`session` already use).
+  let verifyMonitor: VerifyMonitor | null = null;
+
+  const emitVerifyEvent = (
+    classification: 'transient' | 'confirmed',
+    diff: { added: string[]; removed: string[]; changed: string[] }
+  ): void => {
+    deps.onEvent?.(target.sshHost, {
+      type: 'verify',
+      sdId: deps.localSdId,
+      classification,
+      added: diff.added.length,
+      removed: diff.removed.length,
+      changed: diff.changed.length,
+    });
+  };
+
   const session = new RemoteLinkSession({
     connect: deps.connect,
     localHandshake: {
@@ -275,6 +332,14 @@ export function createRemoteLinkSession(
     },
     sdIds: [deps.localSdId],
     onMessage: (message) => {
+      // gh#111 Phase 4: a verify-response answers this monitor's own request/recheck
+      // directly — it was never meant for `deps.bridge` (Phase 3's handler for this
+      // frame type is a no-op), so it's intercepted here instead of forwarded.
+      if (asSyncFrameHeader(message.header).type === 'verify-response') {
+        const header = message.header as VerifyResponseHeader;
+        void verifyMonitor?.handleResponse({ files: header.files, dirs: header.dirs });
+        return;
+      }
       void deps.bridge
         .handleFrame(message)
         .then(forwardReplies)
@@ -294,6 +359,11 @@ export function createRemoteLinkSession(
           );
         });
     },
+    onVerifyTick: () => {
+      verifyMonitor?.noteSent();
+    },
+    verifyIntervalMs: deps.verifyIntervalMs,
+    verifyHash: deps.verifyHash,
     onStateChange: (state) => {
       deps.onStateChange?.(target.sshHost, state);
       deps.onEvent?.(target.sshHost, {
@@ -306,6 +376,22 @@ export function createRemoteLinkSession(
       deps.onEvent?.(target.sshHost, { type: 'heartbeat', direction: 'ping-sent' });
     },
   });
+
+  if (deps.verifyIntervalMs !== undefined) {
+    if (!deps.disk || !deps.root) {
+      throw new Error('link: verifyIntervalMs requires disk and root to be provided');
+    }
+    const disk = deps.disk;
+    const root = deps.root;
+    verifyMonitor = new VerifyMonitor({
+      sdId: deps.localSdId,
+      sendVerifyRequest: (sdId) => session.triggerVerify(sdId),
+      buildLocalManifest: () => buildSdManifest(disk, root, { hash: deps.verifyHash }),
+      onTransient: (diff) => emitVerifyEvent('transient', diff),
+      onConfirmed: (diff) => emitVerifyEvent('confirmed', diff),
+    });
+  }
+
   return session;
 }
 
@@ -399,6 +485,11 @@ export function createLocalLinkSession(
     localSdId: string;
     onStateChange?: (host: string, state: RemoteLinkState) => void;
     onEvent?: (host: string, event: SyncLinkEvent) => void;
+    /** gh#111 Phase 4: opt-in `--verify-interval` quiescence checking, threaded straight
+     *  through to `createRemoteLinkSession` — see its own doc comment on these fields. */
+    disk?: FileSystemAdapter;
+    verifyIntervalMs?: number;
+    verifyHash?: boolean;
   }
 ): RemoteLinkSession {
   const label = target.localPath;
@@ -484,6 +575,10 @@ export function createLocalLinkSession(
       localSdId: deps.localSdId,
       onStateChange: deps.onStateChange,
       onEvent: deps.onEvent,
+      disk: deps.disk,
+      root: deps.root,
+      verifyIntervalMs: deps.verifyIntervalMs,
+      verifyHash: deps.verifyHash,
     }
   );
 }
@@ -508,12 +603,20 @@ export interface RunConfigSdEntryDeps {
   sshCommand?: string;
   remoteNotecoveCommand?: string;
   onEvent: (sdId: string, host: string, event: SyncLinkEvent) => void;
+  /** gh#111 Phase 4: opt-in `--verify-interval` quiescence checking, applied to every
+   *  destination of this entry alike. Omit to disable (the default). */
+  verifyIntervalMs?: number;
+  verifyHash?: boolean;
 }
 
 export interface ConfigSdEntryRunResult {
   sessions: RemoteLinkSession[];
   dbs: InstanceType<typeof Database>[];
   activityWatcher: ReturnType<typeof watchActivityLog>;
+  /** This entry's SD id -- every session in `sessions` serves this same sdId, needed by
+   *  the top-level SIGUSR1 manual-verify handler (gh#111 Phase 4), which otherwise has no
+   *  way to know which sdId to pass to a given session's `triggerVerify`. */
+  sdId: string;
 }
 
 /**
@@ -595,6 +698,9 @@ export async function runConfigSdEntry(
           localInstanceId: instanceId,
           localSdId: entry.sdId,
           onEvent: logEvent,
+          disk: deps.disk,
+          verifyIntervalMs: deps.verifyIntervalMs,
+          verifyHash: deps.verifyHash,
         })
       );
     })
@@ -630,6 +736,10 @@ export async function runConfigSdEntry(
           localInstanceId: instanceId,
           localSdId: entry.sdId,
           onEvent: logEvent,
+          disk: deps.disk,
+          root: entry.root,
+          verifyIntervalMs: deps.verifyIntervalMs,
+          verifyHash: deps.verifyHash,
         })
       );
     })
@@ -657,7 +767,7 @@ export async function runConfigSdEntry(
     },
   };
 
-  return { sessions, dbs, activityWatcher };
+  return { sessions, dbs, activityWatcher, sdId: entry.sdId };
 }
 
 /**
@@ -675,6 +785,8 @@ async function runLinkFromConfig(
     disk: FileSystemAdapter;
     io: SdKeyResolutionIo;
     keystore?: KeystoreProvider | null;
+    verifyIntervalMs?: number;
+    verifyHash?: boolean;
   }
 ): Promise<void> {
   const sshArgs = parseSSHOpts(options.sshOpts);
@@ -692,6 +804,8 @@ async function runLinkFromConfig(
         sshCommand: options.sshCommand,
         remoteNotecoveCommand: options.remoteNotecoveCommand,
         onEvent: logEvent,
+        verifyIntervalMs: options.verifyIntervalMs,
+        verifyHash: options.verifyHash,
       }).catch((err: unknown) => {
         process.stderr.write(
           `link[${entry.sdId}]: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`
@@ -714,6 +828,19 @@ async function runLinkFromConfig(
   }
 
   for (const session of sessions) session.start();
+
+  // gh#111 Phase 4: SIGUSR1 forces an immediate verify pass against every configured
+  // destination, bypassing `--verify-interval`'s wait -- a dev/debugging convenience.
+  // Only registered when verification is actually enabled; `session.triggerVerify` would
+  // otherwise be a silent no-op anyway (no verifyMonitor to answer the response), so there
+  // is nothing useful for this signal to do without `--verify-interval`.
+  if (options.verifyIntervalMs !== undefined) {
+    process.on('SIGUSR1', () => {
+      for (const result of entryResults) {
+        for (const session of result.sessions) session.triggerVerify(result.sdId);
+      }
+    });
+  }
 
   await new Promise<void>((resolve) => {
     const shutdown = (): void => {
@@ -798,6 +925,14 @@ export const linkCommand = new Command('link')
     '--config <file>',
     'Path to a JSON config file listing multiple SDs, each with its own destination set (multi-SD support); mutually exclusive with --root/--sd-id/--ssh/--local'
   )
+  .option(
+    '--verify-interval <duration>',
+    'gh#111: periodically pull a manifest from each destination and diff it against the local SD, independent of sync state (e.g. 1h, 30m, 60s); off by default. A mismatch is rechecked once before being logged as transient (resolved) or confirmed (Phase 5 diagnostic bundle hook)'
+  )
+  .option(
+    '--verify-hash',
+    'With --verify-interval, also compare a sha256 content hash per file (default: existence/size only) -- expensive on a large SD'
+  )
   .action(async (options: LinkCliOptions) => {
     await runLink(options);
   });
@@ -840,6 +975,16 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   const disk = new NodeFileSystemAdapter();
   const io = createProcessSdKeyResolutionIo();
   const keystore = detectKeystoreProvider(processExec);
+
+  let verifyIntervalMs: number | undefined;
+  if (options.verifyInterval !== undefined) {
+    try {
+      verifyIntervalMs = parseDuration(options.verifyInterval);
+    } catch (err) {
+      process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
+      process.exit(1);
+    }
+  }
 
   if (options.config) {
     if (options.root || options.sdId || options.ssh.length > 0 || options.local.length > 0) {
@@ -888,6 +1033,8 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       disk,
       io,
       keystore,
+      verifyIntervalMs,
+      verifyHash: options.verifyHash,
     });
     return;
   }
@@ -998,6 +1145,9 @@ async function runLink(options: LinkCliOptions): Promise<void> {
         localInstanceId: instanceId,
         localSdId: sdId,
         onEvent: logEvent,
+        disk,
+        verifyIntervalMs,
+        verifyHash: options.verifyHash,
       });
       sessions.push(session);
     })
@@ -1033,6 +1183,10 @@ async function runLink(options: LinkCliOptions): Promise<void> {
         localInstanceId: instanceId,
         localSdId: sdId,
         onEvent: logEvent,
+        disk,
+        root,
+        verifyIntervalMs,
+        verifyHash: options.verifyHash,
       });
       sessions.push(session);
     })
@@ -1046,6 +1200,16 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   }
 
   for (const session of sessions) session.start();
+
+  // gh#111 Phase 4: SIGUSR1 forces an immediate verify pass against every configured
+  // destination, bypassing `--verify-interval`'s wait -- a dev/debugging convenience.
+  // Only registered when verification is actually enabled; see runLinkFromConfig's
+  // identical guard for why it would otherwise be a no-op.
+  if (verifyIntervalMs !== undefined) {
+    process.on('SIGUSR1', () => {
+      for (const session of sessions) session.triggerVerify(sdId);
+    });
+  }
 
   // Phase E: an fs-watch event on our own local SD immediately triggers every target's
   // poll instead of waiting for its (now backstop-only) pollIntervalMs — one shared

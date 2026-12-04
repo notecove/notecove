@@ -168,7 +168,11 @@ export function pumpFrames(
 
     input.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
-      void processBuffered();
+      // Attach a handler synchronously so `chain`'s rejection is never transiently
+      // "unhandled" in Node's eyes (gh#111 Phase 3 crash containment) -- the real
+      // rejection is still surfaced below via `input.on('end', ...)`'s `chain.then(...)`,
+      // preserving pumpFrames's existing reject-on-bad-frame contract.
+      processBuffered().catch(() => undefined);
     });
     input.on('end', () => {
       void chain.then(() => resolve(), reject);

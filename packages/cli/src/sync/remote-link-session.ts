@@ -33,6 +33,15 @@
  * fire `onPoll`), instead of waiting out `pollIntervalMs`. Because of that, the periodic
  * poll is now purely a backstop against a missed/coalesced fs-watch event, so its
  * default interval is lengthened accordingly (see `DEFAULT_POLL_INTERVAL_MS`).
+ *
+ * `verifyIntervalMs` (gh#111 Phase 4) is a second, independent, opt-in timer: when set,
+ * a `verify-request` frame is sent for each configured SD every `verifyIntervalMs`
+ * (`includeHashes` per `verifyHash`), and `onVerifyTick` fires alongside each one --
+ * mirroring `pollIntervalMs`/`onPoll` exactly, but for the out-of-band manifest-verify
+ * protocol instead of the sync protocol. `triggerVerify` mirrors `triggerPoll`: it does
+ * immediately what the next verify tick would have done, for the SIGUSR1 manual-trigger
+ * handler and for `VerifyMonitor`'s own post-mismatch recheck. Off (no timer, no
+ * sending) whenever `verifyIntervalMs` is omitted -- this feature is opt-in.
  */
 
 import type { Transport, TransportMessage } from './transport';
@@ -72,17 +81,32 @@ export interface RemoteLinkSessionOptions {
   onStateChange?: (state: RemoteLinkState) => void;
   /** Fired each time a `ping` heartbeat is sent (C9 observability), before the send itself. */
   onHeartbeatSent?: () => void;
+  /**
+   * Fired for each configured SD on every verify tick (and on every `triggerVerify`
+   * call) -- the verify-protocol counterpart of `onPoll`. The caller is expected to
+   * route the eventual `verify-response` frame (arriving via `onMessage`, like any other
+   * inbound frame) to a `VerifyMonitor` for that SD.
+   */
+  onVerifyTick?: (sdId: string) => void;
   pollIntervalMs?: number;
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
   backoffScheduleMs?: number[];
+  /** Opt-in (gh#111 Phase 4): omit to disable the verify timer entirely (default). */
+  verifyIntervalMs?: number;
+  /** Whether `verify-request`s ask the peer to include a content hash per file. Default false. */
+  verifyHash?: boolean;
 }
 
 export class RemoteLinkSession {
   private readonly opts: Required<
     Pick<
       RemoteLinkSessionOptions,
-      'pollIntervalMs' | 'heartbeatIntervalMs' | 'heartbeatTimeoutMs' | 'backoffScheduleMs'
+      | 'pollIntervalMs'
+      | 'heartbeatIntervalMs'
+      | 'heartbeatTimeoutMs'
+      | 'backoffScheduleMs'
+      | 'verifyHash'
     >
   > &
     RemoteLinkSessionOptions;
@@ -91,6 +115,7 @@ export class RemoteLinkSession {
   private transport: Transport | null = null;
   private reconnectAttempt = 0;
   private pollTimer: NodeJS.Timeout | null = null;
+  private verifyTimer: NodeJS.Timeout | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private deadManTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
@@ -103,6 +128,7 @@ export class RemoteLinkSession {
       heartbeatIntervalMs: DEFAULT_HEARTBEAT_INTERVAL_MS,
       heartbeatTimeoutMs: DEFAULT_HEARTBEAT_TIMEOUT_MS,
       backoffScheduleMs: DEFAULT_BACKOFF_SCHEDULE_MS,
+      verifyHash: false,
       ...options,
     };
   }
@@ -217,6 +243,14 @@ export class RemoteLinkSession {
         this.pollOne(sdId);
       }
     }, this.opts.pollIntervalMs);
+
+    if (this.opts.verifyIntervalMs) {
+      this.verifyTimer = setInterval(() => {
+        for (const sdId of this.opts.sdIds) {
+          this.verifyOne(sdId);
+        }
+      }, this.opts.verifyIntervalMs);
+    }
   }
 
   private pollOne(sdId: string): void {
@@ -226,6 +260,18 @@ export class RemoteLinkSession {
         this.handleDisconnect();
       });
     this.opts.onPoll?.(sdId);
+  }
+
+  private verifyOne(sdId: string): void {
+    void this.transport
+      ?.send({
+        header: { type: 'verify-request', sdId, includeHashes: this.opts.verifyHash },
+        payload: new Uint8Array(0),
+      })
+      .catch(() => {
+        this.handleDisconnect();
+      });
+    this.opts.onVerifyTick?.(sdId);
   }
 
   /**
@@ -238,6 +284,16 @@ export class RemoteLinkSession {
   triggerPoll(sdId: string): void {
     if (this.state !== 'connected' || !this.transport) return;
     this.pollOne(sdId);
+  }
+
+  /**
+   * gh#111 Phase 4: forces an immediate verify pass for `sdId`, bypassing
+   * `verifyIntervalMs` -- used by `VerifyMonitor`'s post-mismatch recheck and by the
+   * SIGUSR1 manual-trigger handler. A no-op while not connected, same as `triggerPoll`.
+   */
+  triggerVerify(sdId: string): void {
+    if (this.state !== 'connected' || !this.transport) return;
+    this.verifyOne(sdId);
   }
 
   private resetDeadMan(): void {
@@ -276,10 +332,12 @@ export class RemoteLinkSession {
 
   private clearAllTimers(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.verifyTimer) clearInterval(this.verifyTimer);
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     if (this.deadManTimer) clearTimeout(this.deadManTimer);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.pollTimer = null;
+    this.verifyTimer = null;
     this.heartbeatTimer = null;
     this.deadManTimer = null;
     this.reconnectTimer = null;

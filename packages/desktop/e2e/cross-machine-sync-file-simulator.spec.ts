@@ -12,7 +12,7 @@
  */
 
 import { test, expect, type Page } from './fixtures';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync, rmSync, mkdirSync, existsSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -234,6 +234,61 @@ test.describe('cross-machine sync - file sync simulator', () => {
     console.log('[Partial Sync Test] Partial file sync completed successfully');
 
     // Clean up SD dirs
+    try {
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  });
+
+  // Regression guard for gh#113 (FileSyncSimulator shares the empty-leaf-directory blind spot
+  // that `notecove link` had before gh#111's fix). This documents a known, currently-unfixed
+  // limitation of this test-only simulator rather than the real sync path -- the final assertion
+  // asserts the *current* (buggy) behavior, so flip it to `true` once gh#113 is fixed. No app
+  // instance is needed here -- this exercises the simulator directly against plain directories
+  // to isolate its directory-discovery behavior from any app-level file creation.
+  test('does not sync an empty leaf directory that has no files in it', async () => {
+    const testId = Date.now().toString();
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-sd2-${testId}-`));
+
+    const logger = new SimulatorLogger({
+      enabled: true,
+      verbose: true,
+      prefix: '[EmptyDirTest]',
+    });
+
+    simulator = new FileSyncSimulator(sd1, sd2, {
+      syncDelayRange: [200, 400],
+      partialSyncProbability: 0.0,
+      partialSyncRatio: [0.3, 0.9],
+      logger,
+    });
+
+    await simulator.start();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    // A note's eagerly-created, still-empty snapshots dir -- the same shape of directory
+    // that notecove link (gh#111) failed to replicate before its fix.
+    const emptyDirRelative = join('notes', 'a', 'b', 'note-empty-dir-test', 'snapshots');
+    mkdirSync(join(sd1, emptyDirRelative), { recursive: true });
+
+    // A sibling file elsewhere in SD1 so the simulator has *something* to sync and we can use
+    // the normal barrier to know it has finished a full pass.
+    const unrelatedFile = join('activity', 'profile1_instance1.log');
+    mkdirSync(join(sd1, 'activity'), { recursive: true });
+    writeFileSync(join(sd1, unrelatedFile), 'marker');
+
+    await waitForFileSyncBarrier(simulator);
+
+    expect(existsSync(join(sd2, unrelatedFile))).toBe(true);
+
+    // This is the gap: chokidar only emits add/change for files, and the poll-based backup
+    // scan (FileSyncSimulator.pollForChanges -> scanRecursive) only acts on entry.isFile(),
+    // so a directory with zero files inside it is never observed or mkdir'd on the other side.
+    expect(existsSync(join(sd2, emptyDirRelative))).toBe(false);
+
     try {
       rmSync(sd1, { recursive: true, force: true });
       rmSync(sd2, { recursive: true, force: true });

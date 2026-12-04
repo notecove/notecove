@@ -63,11 +63,20 @@ class MemoryFs implements FileSystemAdapter {
   listFiles(path: string): Promise<string[]> {
     const prefix = path.endsWith('/') ? path : path + '/';
     const names: string[] = [];
+    let dirExists = path === '' || this.dirs.has(path);
     for (const p of this.files.keys()) {
-      if (p.startsWith(prefix) && !p.slice(prefix.length).includes('/')) {
-        names.push(p.slice(prefix.length));
-      }
+      if (!p.startsWith(prefix)) continue;
+      dirExists = true;
+      const rest = p.slice(prefix.length);
+      if (!rest.includes('/')) names.push(rest);
     }
+    for (const d of this.dirs) {
+      if (d.startsWith(prefix)) dirExists = true;
+    }
+    // See sync-agent-bridge.test.ts's MemoryFs for why a never-created directory must
+    // throw rather than resolve to `[]` (gh#111 empty-leaf-directory detection relies on
+    // the distinction between "doesn't exist" and "exists but is empty").
+    if (!dirExists) return Promise.reject(new Error(`ENOENT: ${path}`));
     return Promise.resolve(names);
   }
   joinPath(...segments: string[]): string {
@@ -162,6 +171,7 @@ describe('C5: two sync-agent processes converge via a mock pipe', () => {
         type: 'sync-batch',
         sdId: 'shared-sd',
         files: [{ path: pathOnA, offset: 0, len: contentFromA.length }],
+        dirs: [],
       } satisfies SyncBatchHeader,
       payload: contentFromA,
     };
@@ -196,6 +206,7 @@ describe('C5: two sync-agent processes converge via a mock pipe', () => {
         type: 'sync-batch',
         sdId: 'shared-sd',
         files: [{ path: pathOnB, offset: 0, len: contentFromB.length }],
+        dirs: [],
       } satisfies SyncBatchHeader,
       payload: contentFromB,
     };
@@ -259,6 +270,7 @@ describe('C5: two sync-agent processes converge via a mock pipe', () => {
       type: 'sync-batch',
       sdId: 'shared-sd',
       files: [{ path: pathOnA, offset: 0, len: contentFromA.length }],
+      dirs: [],
     });
 
     // The batch frame is relayed to B, which applies it and acks.
