@@ -91,6 +91,8 @@ Different test environments require different Node.js MODULE_VERSION builds:
 
 If you see `NODE_MODULE_VERSION` mismatch errors, rebuild for the appropriate environment before running tests.
 
+`rebuild:electron` and `pretest:e2e` only rebuild `better-sqlite3`, `sharp`, `@notecove/mpc-native` and `@notecove/mac-tabs` — **not** `@mongodb-js/zstd`. zstd ships N-API (`napi`) prebuilt binaries via `prebuild-install`; N-API is ABI-stable across Node and Electron, so it already works unmodified in both and rebuilding it is a no-op. If a future native dependency is non-N-API, add it to that rebuild list — don't assume every native module needs it.
+
 ## Test-Driven Development - MANDATORY
 
 1. **Fixing bugs I report**: Write FAILING test first → Fix bug → Test passes

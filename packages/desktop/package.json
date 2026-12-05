@@ -32,7 +32,7 @@
     "check:headless-electron-imports": "tsx scripts/check-headless-electron-imports.ts",
     "test": "jest",
     "test:coverage": "jest --coverage",
-    "pretest:e2e": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp && pnpm exec electron-rebuild -f -w @notecove/mpc-native && pnpm exec electron-rebuild -f -w @notecove/mac-tabs",
+    "pretest:e2e": "pnpm exec electron-rebuild -f -o better-sqlite3,sharp,@notecove/mpc-native,@notecove/mac-tabs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",
@@ -40,7 +40,7 @@
     "test:integration": "jest --config jest.integration.config.js",
     "rebuild": "npx @electron/rebuild",
     "rebuild:node": "node -e \"const p=require.resolve('better-sqlite3/package.json'),d=require('path').dirname(p);require('child_process').execSync('npm run build-release',{cwd:d,stdio:'inherit'})\"",
-    "rebuild:electron": "pnpm exec electron-rebuild -f -w better-sqlite3 && pnpm exec electron-rebuild -f -w @mongodb-js/zstd && pnpm exec electron-rebuild -f -w sharp && pnpm exec electron-rebuild -f -w @notecove/mpc-native && pnpm exec electron-rebuild -f -w @notecove/mac-tabs",
+    "rebuild:electron": "pnpm exec electron-rebuild -f -o better-sqlite3,sharp,@notecove/mpc-native,@notecove/mac-tabs",
     "migrate:flag-byte": "tsx src/main/storage/migrate-flag-byte.ts",
     "test:sd": "tsx scripts/test-deletion-discovery.ts",
     "postinstall": "node scripts/ensure-electron.mjs && node scripts/patch-electron-infoplist.mjs"
