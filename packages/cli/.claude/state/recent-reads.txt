@@ -1,4 +1,3 @@
-1796300058:/Users/riley/devel/notecove-2/packages/cli/src/sync/__tests__/remote-link-session.test.ts
 1796300106:/tmp/nc-test-logs/phase4-red.log
 1796300176:/tmp/nc-test-logs/phase4-green1.log
 1796300200:/Users/riley/devel/notecove-2/packages/cli/src/sync/__tests__/remote-link-session.test.ts
@@ -98,3 +97,4 @@
 1796432430:/Users/riley/devel/notecove-2/packages/cli/src/sync/__tests__/sync-agent-bridge.test.ts
 1796432434:/Users/riley/devel/notecove-2/packages/cli/src/sync/__tests__/sync-agent-bridge.test.ts
 1796432789:/tmp/nc-plan-full-4ZXvFs
+1796434464:/Users/riley/devel/notecove-2/packages/cli/src/sync/sync-protocol.ts

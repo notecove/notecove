@@ -4,17 +4,18 @@ This document helps agents diagnose and resolve data issues in NoteCove Storage 
 
 ## Quick Reference
 
-| Tool                                   | Purpose                                                                                | Location                                 |
-| -------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `notecove-admin crdt-health <sd-path>` | Comprehensive SD health check                                                          | `packages/admin-cli/`                    |
-| `dump-crdtlog`                         | Inspect individual CRDT log files                                                      | `packages/shared/tools/dump-crdtlog.ts`  |
-| `dump-snapshot`                        | Inspect snapshot files                                                                 | `packages/shared/tools/dump-snapshot.ts` |
-| `dump-activity`                        | Inspect activity logs                                                                  | `packages/shared/tools/dump-activity.ts` |
-| `dump-deletion`                        | Inspect deletion logs                                                                  | `packages/shared/tools/dump-deletion.ts` |
-| `notecove-admin crdt-surgery remove`   | Remove destructive log entries                                                         | `packages/admin-cli/`                    |
-| `notecove-admin crdt-restore`          | Point-in-time CRDT recovery                                                            | `packages/admin-cli/`                    |
-| `NOTECOVE_LOG_LEVEL=debug`             | Enable verbose desktop logging                                                         | Environment variable at launch           |
-| `notecove link --status`               | SD key state + per-destination watermarks for a sync-link (never connects to a remote) | `packages/cli/src/commands/link.ts`      |
+| Tool                                                             | Purpose                                                                                                      | Location                                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `notecove-admin crdt-health <sd-path>`                           | Comprehensive SD health check                                                                                | `packages/admin-cli/`                                         |
+| `dump-crdtlog`                                                   | Inspect individual CRDT log files                                                                            | `packages/shared/tools/dump-crdtlog.ts`                       |
+| `dump-snapshot`                                                  | Inspect snapshot files                                                                                       | `packages/shared/tools/dump-snapshot.ts`                      |
+| `dump-activity`                                                  | Inspect activity logs                                                                                        | `packages/shared/tools/dump-activity.ts`                      |
+| `dump-deletion`                                                  | Inspect deletion logs                                                                                        | `packages/shared/tools/dump-deletion.ts`                      |
+| `notecove-admin crdt-surgery remove`                             | Remove destructive log entries                                                                               | `packages/admin-cli/`                                         |
+| `notecove-admin crdt-restore`                                    | Point-in-time CRDT recovery                                                                                  | `packages/admin-cli/`                                         |
+| `NOTECOVE_LOG_LEVEL=debug`                                       | Enable verbose desktop logging                                                                               | Environment variable at launch                                |
+| `notecove link --status`                                         | SD key state + per-destination watermarks for a sync-link (never connects to a remote)                       | `packages/cli/src/commands/link.ts`                           |
+| `notecove link --verify-interval <d> --verify-bundle-dir <path>` | Periodic cross-peer manifest verification; auto-exports a diagnostic bundle on a confirmed mismatch (gh#111) | `packages/cli/src/sync/verify-monitor.ts`, `verify-bundle.ts` |
 
 ## Verbose Logging
 
@@ -156,6 +157,60 @@ notecove-admin crdt-health --json /path/to/sd
    `reconnect` events, one per line, tagged with `host` for `notecove link`) for the
    last activity on that connection.
 
+### "Two linked SDs look like they've silently diverged" (gh#111)
+
+`notecove link`/`notecove sync-agent` copy files opportunistically on fs-watch events; by
+design there's no guarantee a given mutation ever reaches the other side (a missed watch
+event, a destination that was offline during the write, a transport hiccup). Use the
+opt-in verify/diagnostic machinery in
+[`architecture/headless-disconnected-mode.md`](../architecture/headless-disconnected-mode.md#component-periodic-verify--diagnostic-bundle-export-gh111-phases-35)
+to confirm or rule out real divergence without logging into the remote host:
+
+1. **Turn on periodic verification** (if not already running). Restart the link/agent
+   process with `--verify-interval <duration>` (e.g. `--verify-interval 1h`), adding
+   `--verify-hash` if you need to catch same-size content drift, not just size/presence
+   mismatches. This has no effect on replication itself — it only adds a periodic
+   manifest exchange.
+2. **Don't react to the first mismatch report.** Every mismatch goes through one
+   automatic recheck after `DEFAULT_RECHECK_DELAY_MS` (5s, `verify-monitor.ts`) before
+   it's reported. The `verify` line in `sync-link-event.ts`'s structured log tells you
+   which it was:
+   - `transient` — resolved on recheck. This is expected and not a bug; a write was
+     simply in flight when the first manifest was taken. No action needed.
+   - `confirmed` — still mismatched on recheck. This is the one worth investigating.
+3. **If you need an immediate check** rather than waiting for the next interval tick,
+   send `SIGUSR1` to the running `notecove link`/`sync-agent` process (only registered
+   when `--verify-interval` is set) to trigger verification on every live session now.
+4. **For a `confirmed` mismatch, get a diagnostic bundle.** If the process was started
+   with `--verify-bundle-dir <path>`, a confirmed mismatch automatically writes a
+   self-contained `.tar.gz` there (via `writeVerifyBundle`/`diagnostic-request-correlator.ts`)
+   with no further action required. It contains, without ever including a full copy of
+   the SD:
+   - `diff-report.json` — added/removed/changed paths with both sides' manifest entries
+   - `local-watermarks.json` / `remote-watermarks.json` — each side's `SdStatusReport`
+     (activitySeq/deletionSeq/updatedAt per peer)
+   - `local-crdt-health.json` / `remote-crdt-health.json` — each side's
+     `notecove-admin crdt-health` output (requires the remote peer to support diagnostic
+     requests; see below)
+   - `local-file-listing.txt` / `remote-file-listing.txt` — the full manifest listing for
+     both sides (paths and sizes/dirs only, not content)
+   - `mismatched-content/local/...` and `mismatched-content/remote/...` — the actual
+     bytes, but **only for the paths that appeared in the diff**, never the whole SD
+   - A bundle can be inspected on a third machine with no access to either SD — this is
+     the point of the format.
+   - **If the remote peer predates gh#111's diagnostic support** (or wasn't started with
+     diagnostic responses enabled), the exchange fails with `DiagnosticUnsupportedError`
+     and no bundle is written; the structured log will show this explicitly rather than
+     silently producing a partial bundle.
+5. **Cross-check with `notecove-admin crdt-health`** on each side's SD directly (see
+   above) — a confirmed file-level mismatch alongside a `divergence` finding (sequence
+   gaps, differing entry counts) points to a sync/replication bug; a confirmed mismatch
+   with clean `crdt-health` on both sides more likely points to a transport/file-copy bug
+   in `notecove link` itself rather than a CRDT-layer problem.
+6. **Never assume data loss from a `confirmed` classification alone** — `diff-report.json`
+   tells you which side has which paths; a file only `removed` (present locally, absent
+   remotely) may simply not have replicated yet rather than having been deleted.
+
 ## Finding the SD Path
 
 Storage Directories are located in the cloud sync folder configured by the user. Common locations:
@@ -198,3 +253,4 @@ Each SD has an `SD_ID` file at its root that identifies it.
 - [Storage Supplemental](../storage/supplemental.md) — Additional storage design decisions
 - [Yjs Sync Architecture](../storage/yjs-sync-architecture.md) — How sync works across instances
 - [CRDT Inspection Patterns](../testing/crdt-inspection.md) — Testing patterns for CRDT validation
+- [Headless/Disconnected Mode](../architecture/headless-disconnected-mode.md) — `notecove link`/`sync-agent` design, including the verify/diagnostic-bundle component

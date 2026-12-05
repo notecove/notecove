@@ -437,17 +437,27 @@ binary transfers.
 
 ### Message Types
 
-| Type            | Direction | Header fields                                                                                                                                                                  | Payload                                 |
-| --------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| `handshake`     | both      | `type`, `instanceId`, `sdIds[]`, `watermarks`                                                                                                                                  | none                                    |
-| `sync-batch`    | both      | `type`, `sdId`, `files[]` (path+offset+len)                                                                                                                                    | CRDT/activity/deletion/attachment bytes |
-| `ack`           | both      | `type`, `watermarks`                                                                                                                                                           | none                                    |
-| `sync-request`  | both      | `type`, `sdId` — forces an immediate out-of-band sync pass ahead of the periodic poller; sent both on an fs-watch-detected local change and on the periodic backstop poll tick | none                                    |
-| `sync-response` | both      | `type`, `sdId`, acknowledges a `sync-request` once the resulting `sync-batch`/`ack` exchange completes                                                                         | none                                    |
-| `ping` / `pong` | both      | `type`                                                                                                                                                                         | none                                    |
+| Type                  | Direction | Header fields                                                                                                                                                                                                  | Payload                                           |
+| --------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `handshake`           | both      | `type`, `instanceId`, `sdIds[]`, `watermarks`                                                                                                                                                                  | none                                              |
+| `sync-batch`          | both      | `type`, `sdId`, `files[]` (path+offset+len), `dirs[]` (SD-relative empty-leaf-directory paths, re-offered every batch — see gh#111 Phase 1)                                                                    | CRDT/activity/deletion/attachment bytes           |
+| `ack`                 | both      | `type`, `watermarks`                                                                                                                                                                                           | none                                              |
+| `sync-request`        | both      | `type`, `sdId` — forces an immediate out-of-band sync pass ahead of the periodic poller; sent both on an fs-watch-detected local change and on the periodic backstop poll tick                                 | none                                              |
+| `sync-response`       | both      | `type`, `sdId`, acknowledges a `sync-request` once the resulting `sync-batch`/`ack` exchange completes                                                                                                         | none                                              |
+| `verify-request`      | both      | `type`, `sdId`, `includeHashes?` (opt into a per-file sha256; default compares path+size only) — gh#111 Phase 3                                                                                                | none                                              |
+| `verify-response`     | both      | `type`, `sdId`, `files[]` (`ManifestEntry`: path, size, `hash?`), `dirs[]` (empty-leaf-directory paths, same convention as `sync-batch.dirs`) — gh#111 Phase 3                                                 | none                                              |
+| `diagnostic-request`  | both      | `type`, `sdId`, `paths[]` (SD-relative paths whose physical bytes are wanted; a path this side lacks is silently omitted from the response) — gh#111 Phase 5                                                   | none                                              |
+| `diagnostic-response` | both      | `type`, `sdId`, `watermarks` (this side's `buildLinkStatusReport()`), `crdtHealth` (this side's `notecove-admin crdt-health --json` stdout, verbatim), `files[]` (path+len, in payload order) — gh#111 Phase 5 | the requested paths' PHYSICAL bytes, concatenated |
+| `ping` / `pong`       | both      | `type`                                                                                                                                                                                                         | none                                              |
 
 (`event-push` and `cmd`/`cmd-result` message types from the pre-rewrite design are dropped — see
 "Deferred Components".)
+
+A peer that predates the `verify-request`/`verify-response`/`diagnostic-request`/
+`diagnostic-response` frame types (gh#111 Phases 3 and 5) throws `MalformedFrameError` on
+receiving one it doesn't recognize, exactly like any other unknown frame type — see "Process-Level
+Crash Containment" below for why that error reaching a single connection's frame-processing loop
+never crashes the whole `notecove link`/`notecove sync-agent` process.
 
 ### Watermark Persistence
 
@@ -477,6 +487,60 @@ corresponding CRDT log and attachment bytes since the last known offset, sends a
 frame, waits for `ack`, and updates `link_watermarks`. This exists purely as a backstop against a
 missed fs-watch event (see "Component: File-Watch-Triggered Proactive Push") — e.g. an editor's
 atomic-rename write pattern that some watchers miss, or a brief network blip.
+
+### Component: Periodic Verify + Diagnostic Bundle Export (gh#111 Phases 3–5)
+
+**Problem:** the file-copy transport above (and the backstop poller/fs-watch push) assumes every
+change is eventually discovered and sent. In practice a side can drift — a missed fs-watch event
+whose window the backstop poll also somehow missed, a bug in `collectAllSdPaths`, a destination
+that silently stopped applying batches — with no built-in way to notice. Before this capability
+existed, the only way to find directory/file-level divergence was manual inspection.
+
+**Decision:** an opt-in, off-by-default periodic parity check, layered on top of the existing
+sync machinery rather than replacing any of it:
+
+- **`--verify-interval <duration>`** (e.g. `30m`, `1h`) makes `notecove link` additionally send a
+  `verify-request` per configured SD on that cadence. `--verify-hash` (requires
+  `--verify-interval`) opts the comparison into a per-file sha256 content hash; the default
+  compares existence + size only, since hashing is expensive on a large SD. With no
+  `--verify-interval`, none of this runs — no timer, no extra frames, identical behavior to
+  before gh#111 Phase 3.
+- The responding side's `handleVerifyRequest` builds an `SdManifest` (`buildSdManifest` in
+  `sd-manifest.ts`) via the **physical (not logical/decrypting) access path** — see "Physical vs.
+  logical access" above — excluding macOS noise files (`.DS_Store`, `._*`, `Icon\r`,
+  `.Spotlight-V100`, `.fseventsd`, `.TemporaryItems`, `.Trashes`), and replies with a
+  `verify-response`.
+- **`VerifyMonitor`** (`sync/verify-monitor.ts`), one instance per linked SD, diffs the peer's
+  manifest against a freshly-built local one (`diffSdManifests`) on each response. A clean diff
+  does nothing. A mismatch schedules exactly one **recheck** after a delay (default 5s) rather
+  than reacting immediately — a reader observing a torn tail mid-sync is expected, not
+  exceptional (see "Torn-tail handling generalizes beyond encryption" above). If the recheck comes
+  back clean, the episode is classified **`transient`** (data-in-motion, logged at low severity
+  via `sync-link-event.ts`'s `verify` event, counts only, never paths). If the recheck still
+  mismatches, it's classified **`confirmed`** — a real, persistent divergence.
+- **`--verify-bundle-dir <path>`**, only meaningful alongside `--verify-interval`: on a
+  `confirmed` mismatch, `handleConfirmedMismatch` (`diagnostic-bundle-trigger.ts`) fetches both
+  sides' diagnostics in parallel — this side's own directly, the peer's via a
+  `diagnostic-request`/`diagnostic-response` round trip (correlated by
+  `diagnostic-request-correlator.ts`) — and calls `writeVerifyBundle` (`verify-bundle.ts`) to
+  produce a single self-contained `.tar.gz` under that directory: a diff report, both sides'
+  watermarks (`buildLinkStatusReport()` output) and `crdt-health --json`, full file listings, and
+  **only the mismatched paths'** actual bytes, split by side under `mismatched-content/` — never a
+  full SD copy. The archive is built under a `.tmp` name and atomically `rename()`d into place
+  once `tar` exits, so a process polling the output directory can never observe a partially-
+  written bundle.
+- **Manual trigger:** sending `SIGUSR1` to a running `notecove link` process (only meaningful with
+  `--verify-interval` set — otherwise nothing is listening on the response side, so the handler
+  isn't even registered) immediately triggers a verify pass for every configured SD/destination,
+  via the exact same code path (`RemoteLinkSession.triggerVerify`) the periodic timer itself calls
+  — useful for interactively exercising a suspected mismatch without waiting out a long
+  `--verify-interval`.
+- **Diagnostic responder opt-in:** `handleVerifyRequest`/`onDiagnosticRequest` are wired per
+  destination only when `--verify-interval`/`--verify-bundle-dir` are supplied; a peer receiving a
+  `diagnostic-request` with no responder configured throws `DiagnosticUnsupportedError`.
+
+See `ADR/debugging/README.md` for the operational runbook: how to enable this, read a verify-event
+log line, and interpret an exported bundle's contents on a machine with no direct SD access.
 
 ### Heartbeat and Reconnection
 
@@ -654,13 +718,14 @@ space is available (watermark-based resume, no data loss for already-ACKed data)
 See `ADR/testing/README.md` for strategy patterns. Phase labels below refer to the Plan note's
 task breakdown (Phase B–E, I, J).
 
-| Strategy            | What to Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Phase         |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| **Unit tests**      | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the _physical_ access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); fs.watch-triggered immediate sync (debouncing, no-desktop-app case, backstop poll catching a missed event); `install-cli`'s SEA-binary provisioning (mocked SSH), absolute-path cache write/read + staleness fallback+refresh | B, C, E, I, J |
-| **Multi-instance**  | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | C, D, I       |
-| **Sloppy-sync**     | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | D             |
-| **Latency**         | fs-watch-triggered propagation delivers well under the old poll interval, over both SSH and local-fs transports, with no desktop app or event-streaming dependency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | E             |
-| **CRDT inspection** | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —             |
+| Strategy                | What to Test                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Phase         |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| **Unit tests**          | Binary frame parser/serializer; `link_watermarks` table ops; Transport contract incl. failure-signaling; standalone key resolution (native keystore probe with Secret Service/Keychain backends, falling back to passphrase/recovery via stdin/env, reusing the admin-cli pattern) incl. activity-log-based discovery, NCE1 torn-tail classification on an encrypted SD fixture via the _physical_ access path, and the general (non-encrypted) sequence-verified-consumption torn-tail pattern; direct SD read/write functions (physical path distinct from logical/decrypting path); multi-remote/multi-SD orchestration isolation (mocked Transport); fs.watch-triggered immediate sync (debouncing, no-desktop-app case, backstop poll catching a missed event); `install-cli`'s SEA-binary provisioning (mocked SSH), absolute-path cache write/read + staleness fallback+refresh | B, C, E, I, J |
+| **Multi-instance**      | Two `sync-agent` processes via mock pipe; SSH convergence with simulated disconnect (incl. attachments, cold-start, and `notecove link` process-level restart/crash resuming from persisted `link_watermarks`); local-fs bidirectional convergence (incl. attachments, cold-start); one `notecove link` process managing two SDs via `--config`, mixed transports, incl. a destination crash                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | C, D, I       |
+| **Sloppy-sync**         | `local-fs` Transport under simulated fs delays/races (`FileSyncSimulator`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | D             |
+| **Latency**             | fs-watch-triggered propagation delivers well under the old poll interval, over both SSH and local-fs transports, with no desktop app or event-streaming dependency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | E             |
+| **CRDT inspection**     | Not required — no storage format/CRDT structure change; file-copy transport preserves original `instanceId` authorship                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —             |
+| **Unit tests (gh#111)** | Empty-leaf-directory replication in `sync-batch`; `verify-request`/`verify-response` frame encode/decode; `buildSdManifest`/`diffSdManifests` (hash on/off, macOS-noise exclusion, physical-path-only enforcement via `PhysicalAccessViolationError`); `VerifyMonitor`'s transient-vs-confirmed classification and recheck-reentrancy guard (fake-clock driven); `writeVerifyBundle`'s bundle contents and atomic-rename behavior; `diagnostic-request`/`diagnostic-response` round trip via `DiagnosticRequestCorrelator`                                                                                                                                                                                                                                                                                                                                                             | gh#111 1, 3–5 |
 
 ---
 
@@ -691,3 +756,17 @@ sync-agent`'s local SD activity-log directory, triggering an immediate `sync-req
    poll interval; latency test over SSH and local-fs transports.
 6. **Multi-target config file (`--config`)** — multi-SD, mixed-transport destination sets from one
    process; per-SD and per-destination failure isolation incl. crash containment.
+
+**gh#111 addendum (added 2026-12-04):** a later ticket, filed against this already-shipped
+design, added three more capabilities on top of the phases above — tracked under gh#111's own
+Phase 1/3/4/5 numbering, unrelated to the Phase B–J lettering above:
+
+- Phase 1: empty-leaf-directory replication (`sync-batch.dirs`), fixing a gap where
+  `snapshots/`/`attachments/` directories with zero files never reached a peer.
+- Phase 3: the manifest/verify exchange (`verify-request`/`verify-response`).
+- Phase 4: the opt-in `--verify-interval` timer and transient-vs-confirmed quiescence
+  classification (`VerifyMonitor`).
+- Phase 5: diagnostic bundle export on a confirmed mismatch (`--verify-bundle-dir`).
+
+See "Component: Periodic Verify + Diagnostic Bundle Export (gh#111 Phases 3–5)" above for the
+full design, and `ADR/debugging/README.md` for the operational runbook.
