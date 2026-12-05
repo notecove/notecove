@@ -144,6 +144,10 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   // Multi-select state
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [boardActionAnnouncement, setBoardActionAnnouncement] = useState<{
+    message: string;
+    severity: 'status' | 'error';
+  }>({ message: '', severity: 'status' });
   const lastClickedTaskIdRef = useRef<string | null>(null);
   const boardContainerRef = useRef<HTMLDivElement>(null);
 
@@ -403,29 +407,67 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
           const { id, ...updates } = board;
           await updateBoard(board.id, updates);
+          setBoardActionAnnouncement({
+            message: `Saved board "${board.name}"`,
+            severity: 'status',
+          });
         } else {
           // Create new board
           await addBoard(board);
           setSelectedBoardId(board.id);
+          setBoardActionAnnouncement({
+            message: `Created board "${board.name}"`,
+            severity: 'status',
+          });
         }
       } catch (error) {
         console.error('[ProjectKanbanView] Failed to save board:', error);
+        const message = error instanceof Error ? error.message : 'Failed to save board';
+        setError(message);
+        setBoardActionAnnouncement({ message, severity: 'error' });
       }
     },
     [editingBoard, updateBoard, addBoard]
   );
 
+  const handleDuplicateBoard = useCallback(
+    async (board: KanbanBoardConfig) => {
+      try {
+        await addBoard(board);
+        setSelectedBoardId(board.id);
+        setBoardActionAnnouncement({
+          message: `Duplicated board as "${board.name}"`,
+          severity: 'status',
+        });
+      } catch (error) {
+        console.error('[ProjectKanbanView] Failed to duplicate board:', error);
+        const message = error instanceof Error ? error.message : 'Failed to duplicate board';
+        setError(message);
+        setBoardActionAnnouncement({ message, severity: 'error' });
+      }
+    },
+    [addBoard]
+  );
+
   const handleDeleteBoard = useCallback(
     async (boardId: string) => {
       try {
+        const deletedBoard = boards.find((b) => b.id === boardId);
         await deleteBoard(boardId);
         // Select another board after deletion
         const remaining = boards.filter((b) => b.id !== boardId);
         if (remaining.length > 0) {
           setSelectedBoardId(remaining[0]!.id);
         }
+        setBoardActionAnnouncement({
+          message: deletedBoard ? `Deleted board "${deletedBoard.name}"` : 'Deleted board',
+          severity: 'status',
+        });
       } catch (error) {
         console.error('[ProjectKanbanView] Failed to delete board:', error);
+        const message = error instanceof Error ? error.message : 'Failed to delete board';
+        setError(message);
+        setBoardActionAnnouncement({ message, severity: 'error' });
       }
     },
     [deleteBoard, boards]
@@ -577,6 +619,11 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       <LiveAnnouncement
         message={filterResultMessage(adhoc.active || isSearchMode, visibleTaskCount)}
         data-testid="filter-result-announcement"
+      />
+      <LiveAnnouncement
+        message={boardActionAnnouncement.message}
+        severity={boardActionAnnouncement.severity}
+        data-testid="board-action-announcement"
       />
       {/* Header */}
       <Box
@@ -835,8 +882,11 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       <BoardSettingsDialog
         open={boardSettingsOpen}
         onClose={handleCloseSettings}
-        onSave={handleSaveBoard}
-        onDelete={handleDeleteBoard}
+        actions={{
+          onSave: handleSaveBoard,
+          onDelete: handleDeleteBoard,
+          onDuplicate: handleDuplicateBoard,
+        }}
         {...(editingBoard && { board: editingBoard })}
         states={states}
         types={types}

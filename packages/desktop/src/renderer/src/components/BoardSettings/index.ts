@@ -6,3 +6,4 @@
  */
 
 export { BoardSettingsDialog } from './BoardSettingsDialog';
+export type { BoardSettingsActions } from './BoardSettingsDialog';

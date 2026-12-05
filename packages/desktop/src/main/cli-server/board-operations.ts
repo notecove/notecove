@@ -19,6 +19,7 @@ const BOARD_OPERATIONS = [
   'addBoard',
   'updateBoard',
   'removeBoard',
+  'duplicateBoard',
   'addColumn',
   'updateColumn',
   'removeColumn',
@@ -35,6 +36,8 @@ export interface BoardOperationBody {
   board?: unknown;
   column?: unknown;
   updates?: unknown;
+  /** duplicateBoard only: name for the copy (default: "Copy of {source name}") */
+  name?: string;
 }
 
 export interface BoardOperationResult {
@@ -82,6 +85,31 @@ export function applyBoardOperation(
   switch (operation) {
     case 'addBoard': {
       const board = buildBoard(body.board, refs, states, warnings);
+      doc.addBoard(projectId, board);
+      return { board: refreshed(board.id), warnings, event: { kind: 'added', boardId: board.id } };
+    }
+
+    case 'duplicateBoard': {
+      // Source lookup and the add happen in one synchronous pass over the doc (no await in
+      // between), so this can't race a concurrent change to or removal of the source board
+      // the way a separate read-then-write from the CLI could.
+      const boardId = requireString(body.boardId, 'boardId', operation);
+      const source = findBoard(doc, projectId, boardId);
+      const name =
+        typeof body.name === 'string' && body.name.trim() !== ''
+          ? body.name
+          : `Copy of ${source.name}`;
+      const columns = source.columns.map((col) => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { id, ...columnWithoutId } = col;
+        return columnWithoutId;
+      });
+      const board = buildBoard(
+        { name, boardType: source.boardType, columns },
+        refs,
+        states,
+        warnings
+      );
       doc.addBoard(projectId, board);
       return { board: refreshed(board.id), warnings, event: { kind: 'added', boardId: board.id } };
     }

@@ -517,6 +517,17 @@ ${BOARD_COLUMNS_INPUT}
 
 ${BOARD_WRITE_OUTPUT}`;
 
+export const BOARD_DUPLICATE_FORMAT = `## notecove project board duplicate <slug-prefix> <board-id> [--name <name>]
+
+Duplicates a board within the same project: same type and columns (minus ids — the app
+generates fresh ones, same as "project board create"), named "Copy of {source name}" unless
+--name overrides it. The source board is left untouched.
+
+Same-project only: there is no target-project option. Cross-project duplication would need to
+remap state/type ids and is out of scope for now.
+
+${BOARD_WRITE_OUTPUT}`;
+
 export const BOARD_CHANGE_FORMAT = `## notecove project board change <slug-prefix> <board-id> [options]
 
 Exactly one kind of change per call:

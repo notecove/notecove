@@ -227,6 +227,10 @@ notecove project board show PROJ <board-id>
 notecove project board create PROJ --name "Flow"                      # state-based, one column per state
 notecove project board create PROJ --name "Triage" --type custom --columns-file columns.json
 
+# Duplicate a board (fresh ids; "Copy of {name}" unless --name is given)
+notecove project board duplicate PROJ <board-id>
+notecove project board duplicate PROJ <board-id> --name "Sprint 2 copy"
+
 # Change a board
 notecove project board change PROJ <board-id> --name "Renamed"
 notecove project board change PROJ <board-id> --columns-file columns.json          # replaces ALL columns

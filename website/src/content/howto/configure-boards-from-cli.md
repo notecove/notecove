@@ -83,6 +83,15 @@ Each `change` call does one thing: either a board-level change (`--name`, `--col
 
 For a filter the flags don't cover, pass raw JSON with `--filter-json '{"priorities":[1]}'`. It is merged with any filter flags, and flags win for the same key.
 
+## Duplicate a board
+
+```bash
+notecove project board duplicate PROJ <board-id>
+notecove project board duplicate PROJ <board-id> --name "Sprint 2 copy"
+```
+
+Duplicates a board within the same project: same type and columns (minus ids — fresh ones are generated, same as `project board create`), named "Copy of {source name}" unless `--name` overrides it. The source board is left untouched.
+
 ## Sort a column
 
 A column can order its cards by up to two keys instead of by hand: `priority`, `created`, `modified`, `type` or `tag`. Repeat `--sort` for a second key; each takes an optional `:asc` or `:desc` (default `asc`, which means highest priority, oldest date, type list order or smallest tag first).

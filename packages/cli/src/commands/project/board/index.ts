@@ -7,6 +7,7 @@ import {
   BOARD_LIST_FORMAT,
   BOARD_SHOW_FORMAT,
   BOARD_CREATE_FORMAT,
+  BOARD_DUPLICATE_FORMAT,
   BOARD_CHANGE_FORMAT,
   PROJECT_CHANGE_FORMAT,
 } from '../../../utils/json-format.js';
@@ -217,6 +218,43 @@ const createCommand = new Command('create')
     }
   );
 
+const duplicateCommand = new Command('duplicate')
+  .description('Duplicate a board within the same project (fresh ids; "Copy of {name}" by default)')
+  .argument('[slug-prefix]', 'Project slug prefix')
+  .argument('[board-id]', 'Board id to duplicate (see "project board list")')
+  .option('--name <name>', 'Name for the new board (default: "Copy of {source name}")')
+  .option('--json', 'Output as JSON')
+  .option('--json-format', JSON_FORMAT_DESC)
+  .action(
+    async (
+      slugArg: string | undefined,
+      boardArg: string | undefined,
+      options: { name?: string; json?: boolean; jsonFormat?: boolean }
+    ) => {
+      if (options.jsonFormat) {
+        console.log(BOARD_DUPLICATE_FORMAT);
+        return;
+      }
+      const slugPrefix = need('slug-prefix', slugArg);
+      const boardId = need('board-id', boardArg);
+      await withClient('Failed to duplicate board', async (client) => {
+        const result = await client.changeProject(slugPrefix, {
+          operation: 'duplicateBoard',
+          boardId,
+          ...(options.name !== undefined ? { name: options.name } : {}),
+        });
+        if (options.json) {
+          console.log(JSON.stringify(result, null, 2));
+          printWarnings(result);
+          return;
+        }
+        console.log(chalk.green(`✓ Board duplicated`));
+        if (result.board) printBoard(result.board);
+        printWarnings(result);
+      });
+    }
+  );
+
 interface ChangeOptions extends FilterFlagOptions, SortFlagOptions {
   clearSort?: boolean;
   name?: string;
@@ -416,5 +454,6 @@ export const boardCommand = new Command('board')
   .addCommand(listCommand)
   .addCommand(showCommand)
   .addCommand(createCommand)
+  .addCommand(duplicateCommand)
   .addCommand(changeCommand)
   .addCommand(deleteCommand);

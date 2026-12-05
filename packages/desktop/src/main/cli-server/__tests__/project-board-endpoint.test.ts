@@ -265,6 +265,93 @@ describe('PATCH /cli/projects/:slugPrefix — board and column operations', () =
     });
   });
 
+  describe('duplicateBoard', () => {
+    it('copies a custom board with fresh column ids, defaulting the name to "Copy of {source}"', async () => {
+      const { ctx, doc, projectId } = buildContext();
+      setCLIServerContext(ctx);
+      const source = (
+        await patch({
+          operation: 'addBoard',
+          board: { name: 'Triage', boardType: 'custom', columns: [{ name: 'Urgent' }] },
+        })
+      ).json().board;
+
+      const res = await patch({ operation: 'duplicateBoard', boardId: source.id });
+
+      expect(res.statusCode).toBe(200);
+      const { board } = res.json();
+      expect(board.id).not.toBe(source.id);
+      expect(board.name).toBe('Copy of Triage');
+      expect(board.boardType).toBe('custom');
+      expect(board.columns[0].name).toBe('Urgent');
+      expect(board.columns[0].id).not.toBe(source.columns[0].id);
+      expect(doc.extractBoards(projectId).find((b) => b.id === source.id)).toBeDefined();
+    });
+
+    it('--name overrides the default name', async () => {
+      const { ctx } = buildContext();
+      setCLIServerContext(ctx);
+      const source = (
+        await patch({ operation: 'addBoard', board: { name: 'Triage', boardType: 'custom' } })
+      ).json().board;
+
+      const res = await patch({
+        operation: 'duplicateBoard',
+        boardId: source.id,
+        name: 'My Copy',
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().board.name).toBe('My Copy');
+    });
+
+    it('keeps state-based columns keyed to their stateId', async () => {
+      const { ctx, states } = buildContext();
+      setCLIServerContext(ctx);
+      const source = (
+        await patch({ operation: 'addBoard', board: { name: 'Flow', boardType: 'state-based' } })
+      ).json().board;
+
+      const res = await patch({ operation: 'duplicateBoard', boardId: source.id });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().board.columns.map((c: { id: string }) => c.id)).toEqual(
+        states.map((s) => s.id)
+      );
+    });
+
+    it('returns 404 for an unknown board and 400 without boardId', async () => {
+      const { ctx } = buildContext();
+      setCLIServerContext(ctx);
+      expect((await patch({ operation: 'duplicateBoard', boardId: 'nope' })).statusCode).toBe(404);
+      expect((await patch({ operation: 'duplicateBoard' })).statusCode).toBe(400);
+    });
+
+    it('syncs to cache, emits project.board_added, and broadcasts project:boardAdded', async () => {
+      const { ctx, crdtManager, eventBus, projectId } = buildContext();
+      setCLIServerContext(ctx);
+      const source = (
+        await patch({ operation: 'addBoard', board: { name: 'B', boardType: 'custom' } })
+      ).json().board;
+      jest.clearAllMocks();
+
+      const res = await patch({ operation: 'duplicateBoard', boardId: source.id });
+      const { board } = res.json();
+
+      expect(crdtManager.syncProjectsToCache).toHaveBeenCalledWith(SD_ID);
+      expect(eventBus.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'project.board_added',
+          payload: expect.objectContaining({ boardId: board.id }),
+        })
+      );
+      expect(ctx.broadcastToAll).toHaveBeenCalledWith(
+        'project:boardAdded',
+        expect.objectContaining({ projectId, board: expect.objectContaining({ id: board.id }) })
+      );
+    });
+  });
+
   describe('updateBoard', () => {
     it('renames a board', async () => {
       const { ctx, doc, projectId } = buildContext();

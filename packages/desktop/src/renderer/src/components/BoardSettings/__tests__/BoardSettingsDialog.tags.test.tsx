@@ -28,7 +28,7 @@ describe('BoardSettingsDialog tags', () => {
       <BoardSettingsDialog
         open
         onClose={jest.fn()}
-        onSave={jest.fn()}
+        actions={{ onSave: jest.fn() }}
         board={customBoard}
         states={[]}
         types={[]}
@@ -46,7 +46,7 @@ describe('BoardSettingsDialog tags', () => {
       <BoardSettingsDialog
         open
         onClose={jest.fn()}
-        onSave={jest.fn()}
+        actions={{ onSave: jest.fn() }}
         board={stateBoard}
         states={[]}
         types={[]}

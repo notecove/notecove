@@ -3,7 +3,7 @@
  */
 
 import type { ProjectAdhocFilter } from '../../../hooks/useProjectAdhocFilter';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -444,6 +444,105 @@ describe('ProjectKanbanView', () => {
           { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
         ],
       });
+    });
+  });
+
+  describe('Board settings — duplicate', () => {
+    it('duplicates the active board and switches to the new one', async () => {
+      let currentBoards = [
+        {
+          id: 'board-1',
+          name: 'Main Board',
+          boardType: 'state-based' as const,
+          columns: [
+            { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+            { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+          ],
+        },
+      ];
+      const mockAddBoard = jest.fn((board) => {
+        currentBoards = [...currentBoards, board];
+      });
+      mockUseProjectBoards.mockImplementation(() => ({
+        boards: currentBoards,
+        loading: false,
+        addBoard: mockAddBoard,
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      }));
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('kanban-column-state-1')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Board settings' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Duplicate Board' }));
+
+      expect(mockAddBoard).toHaveBeenCalledTimes(1);
+      const cloned = mockAddBoard.mock.calls[0]![0];
+      expect(cloned.id).not.toBe('board-1');
+      expect(cloned.name).toBe('Copy of Main Board');
+
+      // Selection switched to the new board: once useProjectBoards reflects it (via the
+      // addBoard mock above), the board switcher chip shows the clone's name.
+      await waitFor(() => {
+        expect(screen.getByText('Copy of Main Board')).toBeInTheDocument();
+      });
+
+      // Announced for screen readers (WCAG 4.1.3)
+      await waitFor(() => {
+        expect(screen.getByTestId('board-action-announcement')).toHaveTextContent(
+          'Duplicated board as "Copy of Main Board"'
+        );
+      });
+      expect(screen.getByTestId('board-action-announcement')).toHaveAttribute('role', 'status');
+    });
+
+    it('shows an error message when duplicating the board fails', async () => {
+      const mockAddBoard = jest.fn().mockRejectedValue(new Error('Sync server unreachable'));
+      mockUseProjectBoards.mockReturnValue({
+        boards: [
+          {
+            id: 'board-1',
+            name: 'Main Board',
+            boardType: 'state-based' as const,
+            columns: [
+              { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+              { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+            ],
+          },
+        ],
+        loading: false,
+        addBoard: mockAddBoard,
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      });
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('kanban-column-state-1')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Board settings' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Duplicate Board' }));
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Sync server unreachable').length).toBeGreaterThan(0);
+      });
+
+      // Announced for screen readers as an error (WCAG 4.1.3)
+      expect(screen.getByTestId('board-action-announcement')).toHaveAttribute('role', 'alert');
     });
   });
 });

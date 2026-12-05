@@ -159,6 +159,46 @@ describe('project board commands', () => {
     });
   });
 
+  describe('duplicate', () => {
+    it('sends boardId with no column ids and lets the server build the copy', async () => {
+      await run('duplicate', 'TEST', 'b1');
+      expect(client.changeProject).toHaveBeenCalledWith('TEST', {
+        operation: 'duplicateBoard',
+        boardId: 'b1',
+      });
+      // Server-provided copy (from the shared `board` fixture) is what gets printed
+      expect(printed()).toContain('b1');
+      expect(client.getProject).not.toHaveBeenCalled();
+    });
+
+    it('--name is passed through to the server', async () => {
+      await run('duplicate', 'TEST', 'b1', '--name', 'My Copy');
+      expect(client.changeProject).toHaveBeenCalledWith('TEST', {
+        operation: 'duplicateBoard',
+        boardId: 'b1',
+        name: 'My Copy',
+      });
+    });
+
+    it('--json prints the raw response', async () => {
+      await run('duplicate', 'TEST', 'b1', '--json');
+      expect(JSON.parse(out.mock.calls[0]![0] as string).board.id).toBe('b1');
+    });
+
+    it('errors for an unknown board id (server-side 404)', async () => {
+      client.changeProject.mockRejectedValue(new Error('Board not found: nope'));
+      await expect(run('duplicate', 'TEST', 'nope')).rejects.toThrow('process.exit');
+      expect(err.mock.calls.flat().join(' ')).toContain('nope');
+    });
+
+    it('--json-format prints the format doc without calling the client', async () => {
+      await run('duplicate', '--json-format');
+      expect(printed()).toContain('project board duplicate');
+      expect(client.getProject).not.toHaveBeenCalled();
+      expect(client.changeProject).not.toHaveBeenCalled();
+    });
+  });
+
   describe('change', () => {
     it('renames a board', async () => {
       await run('change', 'TEST', 'b1', '--name', 'New');

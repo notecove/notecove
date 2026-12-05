@@ -267,6 +267,7 @@ Create multiple boards per project with different filters:
 - **Persistent Positions**: Task order within columns saved per board
 - **Live Updates**: Boards sync in real-time across instances
 - **Board Switching**: Dropdown in project window header to switch between boards
+- **Duplicate Board**: From board settings, **Duplicate Board** duplicates the current board — same type and columns — as "Copy of {name}" and switches to it, leaving the original untouched. Also available from the CLI: `notecove project board duplicate <slug-prefix> <board-id>`.
 
 > **Note:** Custom filter-based boards do not support drag-and-drop between columns. Only the default state-based board supports cross-column drag.
 

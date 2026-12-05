@@ -21,6 +21,7 @@ import {
   Typography,
   Divider,
 } from '@mui/material';
+import { cloneBoardColumns } from '@shared/utils/kanban-board-clone';
 import type {
   KanbanBoardConfig,
   KanbanColumnConfig,
@@ -32,15 +33,23 @@ import { CustomColumnConfig } from './CustomColumnConfig';
 import type { FilterBuilderTask } from './FilterBuilder';
 import { useAllTagNames } from '../../hooks/useAllTagNames';
 
+/** Board-level mutations the dialog can trigger. Grouped since they're always passed together. */
+export interface BoardSettingsActions {
+  /** Called when the board is saved */
+  onSave: (board: KanbanBoardConfig) => void | Promise<void>;
+  /** Called when the board is deleted (delete button only shown when editing) */
+  onDelete?: (boardId: string) => void | Promise<void>;
+  /** Called when the board is duplicated (duplicate button only shown when editing) */
+  onDuplicate?: (board: KanbanBoardConfig) => void | Promise<void>;
+}
+
 interface BoardSettingsDialogProps {
   /** Whether the dialog is open */
   open: boolean;
   /** Callback when the dialog is closed */
   onClose: () => void;
-  /** Callback when the board is saved */
-  onSave: (board: KanbanBoardConfig) => void | Promise<void>;
-  /** Callback when the board is deleted (only shown when editing) */
-  onDelete?: (boardId: string) => void | Promise<void>;
+  /** Save/delete/duplicate callbacks */
+  actions: BoardSettingsActions;
   /** Existing board to edit (undefined for new board) */
   board?: KanbanBoardConfig;
   /** Project states (for state-based boards) */
@@ -58,8 +67,7 @@ interface BoardSettingsDialogProps {
 export function BoardSettingsDialog({
   open,
   onClose,
-  onSave,
-  onDelete,
+  actions,
   board,
   states,
   types,
@@ -67,6 +75,7 @@ export function BoardSettingsDialog({
   projectId: _projectId,
   isOnlyBoard = false,
 }: BoardSettingsDialogProps) {
+  const { onSave, onDelete, onDuplicate } = actions;
   const isEditing = !!board;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -124,6 +133,20 @@ export function BoardSettingsDialog({
     void onSave(boardConfig);
     onClose();
   }, [board, name, boardType, columns, onSave, onClose]);
+
+  // Handle duplicate: clones the saved board (not unsaved in-dialog edits), with a fresh
+  // board id and fresh custom-column ids; state-based column ids stay equal to their stateId.
+  const handleDuplicate = useCallback(() => {
+    if (!board || !onDuplicate) return;
+    const clonedBoard: KanbanBoardConfig = {
+      id: generateBase32Id(),
+      name: `Copy of ${board.name}`,
+      boardType: board.boardType,
+      columns: cloneBoardColumns(board.columns),
+    };
+    void onDuplicate(clonedBoard);
+    onClose();
+  }, [board, onDuplicate, onClose]);
 
   // Handle delete
   const handleDelete = useCallback(() => {
@@ -200,7 +223,8 @@ export function BoardSettingsDialog({
         </Box>
       </DialogContent>
       <DialogActions sx={{ justifyContent: 'space-between' }}>
-        <Box>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          {isEditing && onDuplicate && <Button onClick={handleDuplicate}>Duplicate Board</Button>}
           {isEditing && onDelete && (
             <Button
               onClick={handleDelete}

@@ -4,6 +4,7 @@
  * Tests for:
  * - Editing board columns and verifying persistence
  * - Creating new boards and verifying they appear
+ * - Duplicating a board and switching to the clone
  * - Switching between boards
  * - Board column changes after state edits
  * - Custom board column filtering by state and type
@@ -305,6 +306,52 @@ test.describe('Board Creation', () => {
     await expect(projectWindow.locator('text=Sprint Board').first()).toBeVisible({
       timeout: 5000,
     });
+  });
+});
+
+// ============================================================================
+// Board Duplication Tests
+// ============================================================================
+
+test.describe('Board Duplication', () => {
+  test('duplicating a board creates a "Copy of" board, switches to it, and keeps the original', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Duplicate', 'BDUP');
+
+    const projectWindow = await selectProject(page, electronApp, 'Board Duplicate');
+
+    // Wait for the original board's columns to finish loading.
+    const initialColumns = projectWindow.locator('[data-testid^="kanban-column-"]');
+    await expect(initialColumns.first()).toBeVisible({ timeout: 10000 });
+    const initialCount = await initialColumns.count();
+    expect(initialCount).toBeGreaterThan(0);
+
+    await openBoardSettings(projectWindow);
+    const dialog = projectWindow.locator('[role="dialog"]');
+
+    await dialog.locator('button:has-text("Duplicate Board")').click();
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+
+    // The clone becomes the active board immediately.
+    await expect(projectWindow.locator('text=Copy of Main Board').first()).toBeVisible({
+      timeout: 5000,
+    });
+
+    // The clone has the same columns as the source.
+    const clonedColumns = projectWindow.locator('[data-testid^="kanban-column-"]');
+    await expect(clonedColumns.first()).toBeVisible({ timeout: 5000 });
+    expect(await clonedColumns.count()).toBe(initialCount);
+
+    // The original board is untouched and still selectable alongside the clone.
+    const boardChip = projectWindow.locator('text=Copy of Main Board').first();
+    await boardChip.click();
+    const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
+    await expect(menu.locator('text=Main Board').first()).toBeVisible();
+    await expect(menu.locator('text=Copy of Main Board').first()).toBeVisible();
   });
 });
 

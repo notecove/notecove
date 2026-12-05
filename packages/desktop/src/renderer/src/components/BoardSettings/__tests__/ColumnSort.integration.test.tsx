@@ -102,7 +102,7 @@ describe('BoardSettingsDialog sort', () => {
       <BoardSettingsDialog
         open
         onClose={jest.fn()}
-        onSave={onSave}
+        actions={{ onSave }}
         board={b}
         states={[]}
         types={[]}
@@ -143,7 +143,7 @@ describe('BoardSettingsDialog sort', () => {
       <BoardSettingsDialog
         open
         onClose={jest.fn()}
-        onSave={onSave}
+        actions={{ onSave }}
         states={[{ id: 's1', name: 'Todo', color: '#888', order: 0 } as never]}
         types={[]}
         projectId="p1"
