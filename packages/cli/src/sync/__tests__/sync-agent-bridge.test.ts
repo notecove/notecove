@@ -8,6 +8,8 @@ import {
   ProtocolError,
   UnknownSdError,
   SyncBatchOffsetMismatchError,
+  DiagnosticUnsupportedError,
+  type SyncAgentBridgeOptions,
 } from '../sync-agent-bridge';
 import type {
   HandshakeHeader,
@@ -15,6 +17,8 @@ import type {
   AckHeader,
   SyncRequestHeader,
   SyncResponseHeader,
+  DiagnosticRequestHeader,
+  DiagnosticResponseHeader,
 } from '../sync-protocol';
 
 class MemoryFs implements FileSystemAdapter {
@@ -677,6 +681,98 @@ describe('SyncAgentBridge', () => {
       expect(result).toEqual([
         { header: { type: 'sync-response', sdId: 'sd-a' }, payload: new Uint8Array(0) },
       ]);
+    });
+  });
+
+  describe('diagnostic-request / diagnostic-response (gh#111 Phase 5)', () => {
+    function setup(onDiagnosticRequest?: SyncAgentBridgeOptions['onDiagnosticRequest']) {
+      const physicalFs = new MemoryFs();
+      const logicalFs = physicalFs;
+      const sds = new Map([['sd-a', { root: '', physicalFs, logicalFs }]]);
+      const bridge = new SyncAgentBridge({
+        instanceId: 'local-1',
+        sds,
+        watermarks: makeRepo(),
+        sentOffsets: makeSentOffsets(),
+        onDiagnosticRequest,
+      });
+      return { physicalFs, bridge };
+    }
+
+    it('throws ProtocolError if sent before a handshake', async () => {
+      const { bridge } = setup();
+      const header: DiagnosticRequestHeader = {
+        type: 'diagnostic-request',
+        sdId: 'sd-a',
+        paths: [],
+      };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        ProtocolError
+      );
+    });
+
+    it('throws UnknownSdError for an unconfigured SD', async () => {
+      const { bridge } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: DiagnosticRequestHeader = {
+        type: 'diagnostic-request',
+        sdId: 'sd-nope',
+        paths: [],
+      };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        UnknownSdError
+      );
+    });
+
+    it('throws DiagnosticUnsupportedError when no onDiagnosticRequest callback is configured', async () => {
+      const { bridge } = setup();
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      const header: DiagnosticRequestHeader = {
+        type: 'diagnostic-request',
+        sdId: 'sd-a',
+        paths: [],
+      };
+      await expect(bridge.handleFrame({ header, payload: new Uint8Array(0) })).rejects.toThrow(
+        DiagnosticUnsupportedError
+      );
+    });
+
+    it("replies with the callback-supplied watermarks/crdtHealth and this side's physical bytes for every requested path it has", async () => {
+      const { physicalFs, bridge } = setup((sdId) => {
+        expect(sdId).toBe('sd-a');
+        return Promise.resolve({
+          watermarks: {
+            sdId: 'sd-a',
+            key: { state: 'unencrypted' },
+            destinations: [
+              { peerInstanceId: 'peer-1', activitySeq: 5, deletionSeq: 1, updatedAt: 9 },
+            ],
+          },
+          crdtHealth: JSON.stringify({ ok: true }),
+        });
+      });
+      await physicalFs.writeFile('notes/a.json', textEncoder.encode('content-a'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+
+      const header: DiagnosticRequestHeader = {
+        type: 'diagnostic-request',
+        sdId: 'sd-a',
+        // notes/missing.json isn't on this side at all -- must be silently skipped,
+        // not errored, since the requester's own manifest already told it so.
+        paths: ['notes/a.json', 'notes/missing.json'],
+      };
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(result).toHaveLength(1);
+      const response = result[0].header as DiagnosticResponseHeader;
+      expect(response.type).toBe('diagnostic-response');
+      expect(response.sdId).toBe('sd-a');
+      expect(response.crdtHealth).toBe(JSON.stringify({ ok: true }));
+      expect(response.watermarks.destinations).toEqual([
+        { peerInstanceId: 'peer-1', activitySeq: 5, deletionSeq: 1, updatedAt: 9 },
+      ]);
+      expect(response.files).toEqual([{ path: 'notes/a.json', len: 'content-a'.length }]);
+      expect(result[0].payload).toEqual(textEncoder.encode('content-a'));
     });
   });
 

@@ -221,4 +221,45 @@ describe('setupSyncAgent', () => {
       })
     ).rejects.toThrow();
   });
+
+  it('threads onDiagnosticRequest through to the bridge and every createBridge() bridge (gh#111 Phase 5)', async () => {
+    const onDiagnosticRequest = jest.fn().mockResolvedValue({
+      watermarks: { sdId: 'sd-a', key: { state: 'unencrypted' as const }, destinations: [] },
+      crdtHealth: '{}',
+    });
+    const result = await setupSyncAgent({
+      root: 'sd-root',
+      sdId: 'sd-a',
+      dbPath: tmpDbPath,
+      secretOptions: {},
+      io: neverAskedIo(),
+      disk: new MemoryFs(),
+      onDiagnosticRequest,
+    });
+
+    await result.bridge.handleFrame({
+      header: { type: 'handshake', instanceId: 'peer-one', sdIds: ['sd-a'], watermarks: {} },
+      payload: new Uint8Array(0),
+    });
+    const replies = await result.bridge.handleFrame({
+      header: { type: 'diagnostic-request', sdId: 'sd-a', paths: [] },
+      payload: new Uint8Array(0),
+    });
+    expect(onDiagnosticRequest).toHaveBeenCalledWith('sd-a');
+    expect(replies[0]?.header).toMatchObject({ type: 'diagnostic-response', sdId: 'sd-a' });
+
+    const second = result.createBridge();
+    await second.handleFrame({
+      header: { type: 'handshake', instanceId: 'peer-two', sdIds: ['sd-a'], watermarks: {} },
+      payload: new Uint8Array(0),
+    });
+    const repliesFromSecond = await second.handleFrame({
+      header: { type: 'diagnostic-request', sdId: 'sd-a', paths: [] },
+      payload: new Uint8Array(0),
+    });
+    expect(repliesFromSecond[0]?.header).toMatchObject({
+      type: 'diagnostic-response',
+      sdId: 'sd-a',
+    });
+  });
 });

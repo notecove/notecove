@@ -20,7 +20,7 @@ import { isEncryptedSd, openSd } from './sd-unlock.js';
 import { LinkWatermarkRepository } from './link-watermark-repository.js';
 import { LinkSentOffsetRepository } from './link-sent-offset-repository.js';
 import { getOrCreateInstanceId } from './sync-agent-identity.js';
-import { SyncAgentBridge } from './sync-agent-bridge.js';
+import { SyncAgentBridge, type SyncAgentBridgeOptions } from './sync-agent-bridge.js';
 import type { SyncLinkEvent } from './sync-link-event';
 
 export interface SyncAgentSetupOptions {
@@ -34,6 +34,8 @@ export interface SyncAgentSetupOptions {
   disk: FileSystemAdapter;
   /** Forwarded to every bridge `createBridge()` produces — see `SyncAgentBridgeOptions.onEvent`. */
   onEvent?: (event: SyncLinkEvent) => void;
+  /** Forwarded to every bridge `createBridge()` produces (gh#111 Phase 5) — see `SyncAgentBridgeOptions.onDiagnosticRequest`. */
+  onDiagnosticRequest?: SyncAgentBridgeOptions['onDiagnosticRequest'];
 }
 
 export interface SyncAgentSetupResult {
@@ -88,6 +90,7 @@ export async function setupSyncAgent(
       watermarks,
       sentOffsets,
       onEvent: onEvent ?? options.onEvent,
+      onDiagnosticRequest: options.onDiagnosticRequest,
     });
   const bridge = createBridge();
 

@@ -6,6 +6,8 @@
  * @see ADR/architecture/headless-disconnected-mode.md, "Wire Protocol" message table.
  */
 
+import type { SdStatusReport } from './link-status.js';
+
 export interface SdWatermark {
   activitySeq: number;
   deletionSeq: number;
@@ -99,6 +101,37 @@ export interface VerifyResponseHeader {
   dirs: string[];
 }
 
+/** One file's physical byte length within a `diagnostic-response`'s payload, in `files` order (same convention as `SyncBatchFileRef`, minus `offset` -- a diagnostic response is a one-shot full read, never an incremental tail). */
+export interface DiagnosticFileRef {
+  /** SD-relative path, matching `DiagnosticRequestHeader.paths`' convention. */
+  path: string;
+  len: number;
+}
+
+/**
+ * Out-of-band bundle-export request (gh#111 Phase 5): fetches the peer's own
+ * `buildLinkStatusReport()`/`notecove-admin crdt-health` output plus the PHYSICAL bytes
+ * of specific mismatched paths, so `writeVerifyBundle` can assemble a diagnostic bundle
+ * for a CONFIRMED verify mismatch without needing filesystem access to the remote SD.
+ */
+export interface DiagnosticRequestHeader {
+  type: 'diagnostic-request';
+  sdId: string;
+  /** SD-relative paths whose PHYSICAL bytes are wanted. A path this side doesn't have is silently omitted from the response rather than erroring -- the requester's own manifest already told it which side(s) have each path. */
+  paths: string[];
+}
+
+export interface DiagnosticResponseHeader {
+  type: 'diagnostic-response';
+  sdId: string;
+  /** The responding side's own `buildLinkStatusReport()` output. */
+  watermarks: SdStatusReport;
+  /** The responding side's own `notecove-admin crdt-health --json` stdout, verbatim. */
+  crdtHealth: string;
+  /** Describes the payload's byte ranges, in order; only paths this side actually has. */
+  files: DiagnosticFileRef[];
+}
+
 export type SyncFrameHeader =
   | HandshakeHeader
   | SyncBatchHeader
@@ -108,7 +141,9 @@ export type SyncFrameHeader =
   | PingHeader
   | PongHeader
   | VerifyRequestHeader
-  | VerifyResponseHeader;
+  | VerifyResponseHeader
+  | DiagnosticRequestHeader
+  | DiagnosticResponseHeader;
 
 export class MalformedFrameError extends Error {
   constructor(reason: string) {
@@ -135,6 +170,8 @@ export function asSyncFrameHeader(header: unknown): SyncFrameHeader {
     'pong',
     'verify-request',
     'verify-response',
+    'diagnostic-request',
+    'diagnostic-response',
   ]);
   if (!known.has(type)) {
     throw new MalformedFrameError(`unknown frame type "${type}"`);

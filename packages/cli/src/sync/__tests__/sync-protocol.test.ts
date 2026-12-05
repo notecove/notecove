@@ -1,5 +1,10 @@
 import { asSyncFrameHeader, MalformedFrameError } from '../sync-protocol';
-import type { VerifyRequestHeader, VerifyResponseHeader } from '../sync-protocol';
+import type {
+  VerifyRequestHeader,
+  VerifyResponseHeader,
+  DiagnosticRequestHeader,
+  DiagnosticResponseHeader,
+} from '../sync-protocol';
 
 describe('asSyncFrameHeader', () => {
   describe('verify-request / verify-response (gh#111 Phase 3)', () => {
@@ -26,6 +31,34 @@ describe('asSyncFrameHeader', () => {
           { path: 'notes/a/b/note1/logs/1.log', size: 28, hash: 'abc123' },
         ],
         dirs: ['notes/a/b/note2/snapshots'],
+      };
+      expect(asSyncFrameHeader(header)).toEqual(header);
+    });
+  });
+
+  describe('diagnostic-request / diagnostic-response (gh#111 Phase 5)', () => {
+    it('accepts a diagnostic-request header', () => {
+      const header: DiagnosticRequestHeader = {
+        type: 'diagnostic-request',
+        sdId: 'sd-a',
+        paths: ['notes/a.json', 'notes/b.json'],
+      };
+      expect(asSyncFrameHeader(header)).toEqual(header);
+    });
+
+    it('accepts a diagnostic-response header carrying watermarks, crdt health and file refs', () => {
+      const header: DiagnosticResponseHeader = {
+        type: 'diagnostic-response',
+        sdId: 'sd-a',
+        watermarks: {
+          sdId: 'sd-a',
+          key: { state: 'unencrypted' },
+          destinations: [
+            { peerInstanceId: 'peer-1', activitySeq: 1, deletionSeq: 0, updatedAt: 0 },
+          ],
+        },
+        crdtHealth: JSON.stringify({ ok: true }),
+        files: [{ path: 'notes/a.json', len: 10 }],
       };
       expect(asSyncFrameHeader(header)).toEqual(header);
     });

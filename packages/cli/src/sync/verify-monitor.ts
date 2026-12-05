@@ -32,8 +32,13 @@ export interface VerifyMonitorOptions {
   buildLocalManifest: () => Promise<SdManifest>;
   /** A mismatch that resolved itself on recheck: data-in-motion, not a real problem. */
   onTransient?: (diff: ManifestDiff) => void;
-  /** A mismatch that persisted through the recheck: a confirmed anomaly (Phase 5 bundle hook). */
-  onConfirmed?: (diff: ManifestDiff) => void;
+  /**
+   * A mismatch that persisted through the recheck: a confirmed anomaly. `local`/`remote`
+   * are the two manifests the recheck's diff was computed from (gh#111 Phase 5: the
+   * diagnostic-bundle hook needs both, not just the diff, to fetch/report mismatched
+   * paths' content and each side's full listing).
+   */
+  onConfirmed?: (diff: ManifestDiff, local: SdManifest, remote: SdManifest) => void;
   recheckDelayMs?: number;
 }
 
@@ -44,6 +49,15 @@ export class VerifyMonitor {
   private inFlight: PassKind | null = null;
   private recheckTimer: NodeJS.Timeout | null = null;
   private firstMismatch: ManifestDiff | null = null;
+  // True only while this monitor's own recheck send (below) is synchronously on the
+  // stack. `sendVerifyRequest` is typically `session.triggerVerify`, and
+  // `RemoteLinkSession.triggerVerify` unconditionally fires `onVerifyTick` -- wired in
+  // `createRemoteLinkSession` straight to `noteSent()` -- for every send it makes,
+  // including this self-driven recheck, not just externally-sourced ticks. Without this
+  // guard that reentrant `noteSent()` call stomps the `'recheck'` kind this method just
+  // set back to `'initial'`, so the recheck's own response is misclassified as a fresh
+  // initial check and `onConfirmed` can never fire.
+  private sendingRecheck = false;
 
   constructor(options: VerifyMonitorOptions) {
     this.opts = options;
@@ -58,6 +72,7 @@ export class VerifyMonitor {
    * with one in progress.
    */
   noteSent(): void {
+    if (this.sendingRecheck) return;
     if (this.recheckTimer) {
       clearTimeout(this.recheckTimer);
       this.recheckTimer = null;
@@ -88,7 +103,7 @@ export class VerifyMonitor {
     }
 
     if (kind === 'recheck') {
-      this.opts.onConfirmed?.(diff);
+      this.opts.onConfirmed?.(diff, local, remote);
       this.firstMismatch = null;
       return;
     }
@@ -98,7 +113,12 @@ export class VerifyMonitor {
     this.recheckTimer = setTimeout(() => {
       this.recheckTimer = null;
       this.inFlight = 'recheck';
-      this.opts.sendVerifyRequest(this.opts.sdId);
+      this.sendingRecheck = true;
+      try {
+        this.opts.sendVerifyRequest(this.opts.sdId);
+      } finally {
+        this.sendingRecheck = false;
+      }
     }, delay);
   }
 

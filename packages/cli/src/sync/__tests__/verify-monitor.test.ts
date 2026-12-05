@@ -125,6 +125,29 @@ describe('VerifyMonitor (gh#111 Phase 4)', () => {
     expect(diff.changed).toEqual(['notes/a.json']);
   });
 
+  it('passes the local and remote manifests used for the recheck diff to onConfirmed (gh#111 Phase 5)', async () => {
+    const onConfirmed = jest.fn();
+    const local = manifest([{ path: 'notes/a.json', size: 10 }]);
+    const remote = manifest([{ path: 'notes/a.json', size: 999 }]);
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest: jest.fn(),
+      buildLocalManifest: () => Promise.resolve(local),
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(remote);
+    await jest.advanceTimersByTimeAsync(5_000);
+    await monitor.handleResponse(remote);
+
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
+    const [, calledLocal, calledRemote] = onConfirmed.mock.calls[0];
+    expect(calledLocal).toBe(local);
+    expect(calledRemote).toBe(remote);
+  });
+
   it('a fresh noteSent() cancels a pending recheck rather than racing with it', async () => {
     const sendVerifyRequest = jest.fn();
     const onTransient = jest.fn();
@@ -198,5 +221,31 @@ describe('VerifyMonitor (gh#111 Phase 4)', () => {
     await monitor.handleResponse(manifest([{ path: 'a', size: 1 }]));
     expect(onTransient).not.toHaveBeenCalled();
     expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
+  it('classifies as confirmed even when sendVerifyRequest synchronously calls noteSent() again, as the real RemoteLinkSession.triggerVerify/onVerifyTick wiring does for every send including the recheck (gh#111 Phase 5 regression)', async () => {
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      // Mirrors link.ts's real `sendVerifyRequest: (sdId) => session.triggerVerify(sdId)`,
+      // where `RemoteLinkSession.triggerVerify` unconditionally fires `onVerifyTick` ->
+      // `verifyMonitor.noteSent()` synchronously for every send it makes, including this
+      // monitor's own self-driven recheck send -- not just externally-sourced ticks.
+      sendVerifyRequest: () => monitor.noteSent(),
+      buildLocalManifest: () => Promise.resolve(manifest([{ path: 'notes/a.json', size: 10 }])),
+      onTransient,
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 999 }]));
+    await jest.advanceTimersByTimeAsync(5_000);
+    // The recheck's own response, for the SAME mismatch -- still unresolved.
+    await monitor.handleResponse(manifest([{ path: 'notes/a.json', size: 999 }]));
+
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
 });

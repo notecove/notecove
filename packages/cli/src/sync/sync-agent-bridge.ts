@@ -91,10 +91,14 @@ import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
 import { readActivityLogEntries, readPhysicalFile } from './sd-direct-access.js';
 import { collectAllSdPaths } from './sd-scan.js';
 import { buildSdManifest } from './sd-manifest.js';
+import type { SdStatusReport } from './link-status.js';
 import type { SyncLinkEvent } from './sync-link-event';
 import {
   asSyncFrameHeader,
   type AckHeader,
+  type DiagnosticFileRef,
+  type DiagnosticRequestHeader,
+  type DiagnosticResponseHeader,
   type HandshakeHeader,
   type SdWatermark,
   type SyncBatchFileRef,
@@ -110,6 +114,14 @@ export class ProtocolError extends Error {}
 export class UnknownSdError extends Error {
   constructor(sdId: string) {
     super(`Unknown SD: ${sdId}`);
+  }
+}
+
+export class DiagnosticUnsupportedError extends Error {
+  constructor(sdId: string) {
+    super(
+      `diagnostic-request for ${sdId} has no onDiagnosticRequest callback configured on this bridge`
+    );
   }
 }
 
@@ -143,6 +155,18 @@ export interface SyncAgentBridgeOptions {
   sentOffsets: LinkSentOffsetRepository;
   /** Structured-logging hook for C9 observability — see `sync-link-event.ts`. */
   onEvent?: (event: SyncLinkEvent) => void;
+  /**
+   * Answers a `diagnostic-request` frame (gh#111 Phase 5 bundle export) for one of
+   * `sds`: returns this side's own `buildLinkStatusReport()` output and its
+   * `notecove-admin crdt-health --json` stdout. Supplied by the CLI layer
+   * (`sync-agent.ts`'s `runSyncAgent`), which already holds the `db`/secret-resolution
+   * context this class deliberately never touches itself. Omitted means a
+   * `diagnostic-request` throws {@link DiagnosticUnsupportedError} rather than silently
+   * answering with stale or fabricated data.
+   */
+  onDiagnosticRequest?: (
+    sdId: string
+  ) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }>;
 }
 
 function parentDir(path: string): string {
@@ -204,6 +228,10 @@ export class SyncAgentBridge {
       case 'verify-request':
         return this.handleVerifyRequest(header);
       case 'verify-response':
+        return [];
+      case 'diagnostic-request':
+        return this.handleDiagnosticRequest(header);
+      case 'diagnostic-response':
         return [];
     }
   }
@@ -431,6 +459,50 @@ export class SyncAgentBridge {
       dirs: manifest.dirs,
     };
     return [{ header: response, payload: new Uint8Array(0) }];
+  }
+
+  /**
+   * Answers a gh#111 Phase 5 bundle-export `diagnostic-request`: this side's own
+   * watermark/crdt-health state (via `onDiagnosticRequest`, since this class has no
+   * `db`/secret-resolution context of its own) plus the PHYSICAL bytes of whichever
+   * requested paths this side actually has — a path it lacks is silently skipped, since
+   * the requester's own manifest already told it which side(s) have each mismatched
+   * path.
+   */
+  private async handleDiagnosticRequest(header: DiagnosticRequestHeader): Promise<Frame[]> {
+    this.requirePeer();
+    const entry = this.opts.sds.get(header.sdId);
+    if (!entry) throw new UnknownSdError(header.sdId);
+    if (!this.opts.onDiagnosticRequest) {
+      throw new DiagnosticUnsupportedError(header.sdId);
+    }
+
+    const { watermarks, crdtHealth } = await this.opts.onDiagnosticRequest(header.sdId);
+
+    const files: DiagnosticFileRef[] = [];
+    const chunks: Uint8Array[] = [];
+    for (const path of header.paths) {
+      let bytes: Uint8Array;
+      try {
+        bytes = await readPhysicalFile(
+          entry.physicalFs,
+          entry.physicalFs.joinPath(entry.root, path)
+        );
+      } catch {
+        continue;
+      }
+      files.push({ path, len: bytes.length });
+      chunks.push(bytes);
+    }
+
+    const response: DiagnosticResponseHeader = {
+      type: 'diagnostic-response',
+      sdId: header.sdId,
+      watermarks,
+      crdtHealth,
+      files,
+    };
+    return [{ header: response, payload: concatBytes(chunks) }];
   }
 
   private emitSyncBatchSent(sdId: string, frame: Frame): void {

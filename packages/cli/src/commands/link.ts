@@ -54,12 +54,20 @@ import {
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
-import { buildLinkStatusReport } from '../sync/link-status.js';
+import { buildLinkStatusReport, type SdStatusReport } from '../sync/link-status.js';
+import { makeDiagnosticResponder } from '../sync/diagnostic-responder.js';
+import { DiagnosticRequestCorrelator } from '../sync/diagnostic-request-correlator.js';
+import { handleConfirmedMismatch } from '../sync/diagnostic-bundle-trigger.js';
+import { readPhysicalFile } from '../sync/sd-direct-access.js';
 import { createSyncLinkLogger, type SyncLinkEvent } from '../sync/sync-link-event.js';
 import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-session.js';
 import { connectSshFrameTransport } from '../sync/ssh-frame-transport.js';
-import { asSyncFrameHeader, type VerifyResponseHeader } from '../sync/sync-protocol.js';
-import { buildSdManifest } from '../sync/sd-manifest.js';
+import {
+  asSyncFrameHeader,
+  type VerifyResponseHeader,
+  type DiagnosticResponseHeader,
+} from '../sync/sync-protocol.js';
+import { buildSdManifest, type ManifestDiff, type SdManifest } from '../sync/sd-manifest.js';
 import { VerifyMonitor } from '../sync/verify-monitor.js';
 import { ensureRemoteCliReady } from '../lib/remote-cli-provision.js';
 import { LinkWatermarkRepository } from '../sync/link-watermark-repository.js';
@@ -99,6 +107,7 @@ interface LinkCliOptions {
   config?: string;
   verifyInterval?: string;
   verifyHash?: boolean;
+  verifyBundleDir?: string;
 }
 
 export interface RemoteLinkTarget {
@@ -279,6 +288,19 @@ export function createRemoteLinkSession(
     root?: string;
     verifyIntervalMs?: number;
     verifyHash?: boolean;
+    /** gh#111 Phase 5: directory to write a diagnostic bundle into on a CONFIRMED verify
+     *  mismatch. Requires `localDiagnostics` (and, like `verifyIntervalMs`, `disk`/`root`)
+     *  — omit to disable bundle export entirely (the default). */
+    verifyBundleDir?: string;
+    /** This side's own watermarks + crdt-health for the bundle, e.g.
+     *  `makeDiagnosticResponder({...})`. */
+    localDiagnostics?: (
+      sdId: string
+    ) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }>;
+    /** Test-only seam: overrides `VerifyMonitor`'s post-mismatch recheck delay so a test
+     *  can drive a full verify→recheck→confirm cycle with real timers instead of fake
+     *  ones. Not exposed via any CLI flag. */
+    recheckDelayMs?: number;
   }
 ): RemoteLinkSession {
   // Shared by onMessage (frames that actually arrived from the remote) and onPoll (a
@@ -304,6 +326,13 @@ export function createRemoteLinkSession(
   // during `new RemoteLinkSession(...)` itself, so the forward reference is safe (same
   // pattern `forwardReplies`/`session` already use).
   let verifyMonitor: VerifyMonitor | null = null;
+
+  // gh#111 Phase 5: correlates this side's own `diagnostic-request`/`diagnostic-response`
+  // round trip, independent of (and alongside) the verify-response interception above.
+  const diagnosticCorrelator = new DiagnosticRequestCorrelator(
+    (frame) => void session.send(frame).catch(() => undefined),
+    deps.localSdId
+  );
 
   const emitVerifyEvent = (
     classification: 'transient' | 'confirmed',
@@ -338,6 +367,16 @@ export function createRemoteLinkSession(
       if (asSyncFrameHeader(message.header).type === 'verify-response') {
         const header = message.header as VerifyResponseHeader;
         void verifyMonitor?.handleResponse({ files: header.files, dirs: header.dirs });
+        return;
+      }
+      // gh#111 Phase 5: a diagnostic-response answers `diagnosticCorrelator`'s own
+      // request directly — like verify-response, Phase 3's bridge handler for this
+      // frame type is a no-op, so it's intercepted here instead of forwarded.
+      if (asSyncFrameHeader(message.header).type === 'diagnostic-response') {
+        diagnosticCorrelator.handleResponse(
+          message.header as DiagnosticResponseHeader,
+          message.payload
+        );
         return;
       }
       void deps.bridge
@@ -383,12 +422,39 @@ export function createRemoteLinkSession(
     }
     const disk = deps.disk;
     const root = deps.root;
+
+    let onConfirmedBundleExport:
+      ((diff: ManifestDiff, local: SdManifest, remote: SdManifest) => void) | null = null;
+    if (deps.verifyBundleDir !== undefined) {
+      if (!deps.localDiagnostics) {
+        throw new Error('link: verifyBundleDir requires localDiagnostics to be provided');
+      }
+      const verifyBundleDir = deps.verifyBundleDir;
+      const localDiagnostics = deps.localDiagnostics;
+      onConfirmedBundleExport = handleConfirmedMismatch({
+        sdId: deps.localSdId,
+        verifyBundleDir,
+        localDiagnostics,
+        sendDiagnosticRequest: (paths) => diagnosticCorrelator.request(paths),
+        readLocalFile: (p) => readPhysicalFile(disk, disk.joinPath(root, p)),
+        onError: (err: unknown) => {
+          process.stderr.write(
+            `link[${target.sshHost}]: error exporting diagnostic bundle: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+        },
+      });
+    }
+
     verifyMonitor = new VerifyMonitor({
       sdId: deps.localSdId,
       sendVerifyRequest: (sdId) => session.triggerVerify(sdId),
       buildLocalManifest: () => buildSdManifest(disk, root, { hash: deps.verifyHash }),
       onTransient: (diff) => emitVerifyEvent('transient', diff),
-      onConfirmed: (diff) => emitVerifyEvent('confirmed', diff),
+      onConfirmed: (diff, local, remote) => {
+        emitVerifyEvent('confirmed', diff);
+        onConfirmedBundleExport?.(diff, local, remote);
+      },
+      recheckDelayMs: deps.recheckDelayMs,
     });
   }
 
@@ -415,6 +481,16 @@ export async function setupLocalLinkTarget(
     localInstanceId: string;
     localDb: InstanceType<typeof Database>;
     onEvent: (host: string, event: SyncLinkEvent) => void;
+    /** gh#111 Phase 5: lets `bridgeB` — the `--local` target's own simulated-remote
+     *  identity — answer a `diagnostic-request` sent to it (mirrors `sync-agent.ts`'s
+     *  own `onDiagnosticRequest` wiring for a real `--ssh` remote). No raw passphrase is
+     *  available for this side's own independent key probe, so it always probes with
+     *  `secretOptions: {}` — an accepted limitation, same as `sync-agent.ts` lacks
+     *  nothing here since it already has its own real secret. Omit `io` to leave
+     *  `bridgeB` unable to answer one (the default — matches today's behavior; existing
+     *  callers/tests that don't exercise Phase 5 need not supply it). */
+    io?: SdKeyResolutionIo;
+    keystore?: KeystoreProvider | null;
   }
 ): Promise<{
   bridgeA: SyncAgentBridge;
@@ -457,6 +533,16 @@ export async function setupLocalLinkTarget(
     sds: new Map([[deps.sdId, { root: target.localPath, physicalFs: deps.disk, logicalFs: fsB }]]),
     watermarks: new LinkWatermarkRepository(dbB),
     sentOffsets: new LinkSentOffsetRepository(dbB),
+    onDiagnosticRequest: deps.io
+      ? makeDiagnosticResponder({
+          disk: deps.disk,
+          root: target.localPath,
+          db: dbB,
+          secretOptions: {},
+          io: deps.io,
+          keystore: deps.keystore,
+        })
+      : undefined,
   });
 
   return { bridgeA, bridgeB, dbB };
@@ -490,6 +576,12 @@ export function createLocalLinkSession(
     disk?: FileSystemAdapter;
     verifyIntervalMs?: number;
     verifyHash?: boolean;
+    /** gh#111 Phase 5: opt-in diagnostic-bundle export on a CONFIRMED mismatch, threaded
+     *  straight through to `createRemoteLinkSession` — see its own doc comment. */
+    verifyBundleDir?: string;
+    localDiagnostics?: (
+      sdId: string
+    ) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }>;
   }
 ): RemoteLinkSession {
   const label = target.localPath;
@@ -579,6 +671,8 @@ export function createLocalLinkSession(
       root: deps.root,
       verifyIntervalMs: deps.verifyIntervalMs,
       verifyHash: deps.verifyHash,
+      verifyBundleDir: deps.verifyBundleDir,
+      localDiagnostics: deps.localDiagnostics,
     }
   );
 }
@@ -607,6 +701,9 @@ export interface RunConfigSdEntryDeps {
    *  destination of this entry alike. Omit to disable (the default). */
   verifyIntervalMs?: number;
   verifyHash?: boolean;
+  /** gh#111 Phase 5: opt-in diagnostic-bundle export on a CONFIRMED mismatch, applied to
+   *  every destination of this entry alike. Omit to disable (the default). */
+  verifyBundleDir?: string;
 }
 
 export interface ConfigSdEntryRunResult {
@@ -633,16 +730,36 @@ export async function runConfigSdEntry(
   deps: RunConfigSdEntryDeps
 ): Promise<ConfigSdEntryRunResult | null> {
   const dbPath = entry.dbPath ?? defaultDbPath(entry.sdId);
+  const secretOptions = { passphraseEnvVar: entry.secretEnvVar };
+  // gh#111 Phase 5: shared by `onDiagnosticRequest` (answers a peer's `diagnostic-request`
+  // about this entry's own SD) and `localDiagnostics` (this side's own half of its own
+  // confirmed-mismatch bundle export) -- both just want "this entry's own watermarks +
+  // crdt-health", nothing peer-specific. `dbBox.current` is only assigned once
+  // `setupSyncAgent` returns below, but neither callback can actually fire before then
+  // (frame traffic, and this entry's own `onConfirmed` hook, both only start after setup
+  // completes). A box object (rather than a plain `let`) lets `diagnosticResponder` stay a
+  // single reusable `const` closure instead of being redefined inline at every call site.
+  const dbBox: { current?: InstanceType<typeof Database> } = {};
+  const diagnosticResponder = (sdId: string) =>
+    makeDiagnosticResponder({
+      disk: deps.disk,
+      root: entry.root,
+      db: dbBox.current!,
+      secretOptions,
+      io: deps.io,
+      keystore: deps.keystore,
+    })(sdId);
   let setup;
   try {
     setup = await setupSyncAgent({
       root: entry.root,
       sdId: entry.sdId,
       dbPath,
-      secretOptions: { passphraseEnvVar: entry.secretEnvVar },
+      secretOptions,
       io: deps.io,
       keystore: deps.keystore,
       disk: deps.disk,
+      onDiagnosticRequest: diagnosticResponder,
     });
   } catch (err) {
     process.stderr.write(
@@ -651,6 +768,7 @@ export async function runConfigSdEntry(
     return null;
   }
   const { instanceId, db, createBridge, secret } = setup;
+  dbBox.current = db;
   const logEvent = announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
     deps.onEvent(entry.sdId, host, event)
   );
@@ -682,6 +800,8 @@ export async function runConfigSdEntry(
           localInstanceId: instanceId,
           localDb: db,
           onEvent: logEvent,
+          io: deps.io,
+          keystore: deps.keystore,
         });
       } catch (err) {
         process.stderr.write(
@@ -701,6 +821,8 @@ export async function runConfigSdEntry(
           disk: deps.disk,
           verifyIntervalMs: deps.verifyIntervalMs,
           verifyHash: deps.verifyHash,
+          verifyBundleDir: deps.verifyBundleDir,
+          localDiagnostics: diagnosticResponder,
         })
       );
     })
@@ -740,6 +862,8 @@ export async function runConfigSdEntry(
           root: entry.root,
           verifyIntervalMs: deps.verifyIntervalMs,
           verifyHash: deps.verifyHash,
+          verifyBundleDir: deps.verifyBundleDir,
+          localDiagnostics: diagnosticResponder,
         })
       );
     })
@@ -787,6 +911,7 @@ async function runLinkFromConfig(
     keystore?: KeystoreProvider | null;
     verifyIntervalMs?: number;
     verifyHash?: boolean;
+    verifyBundleDir?: string;
   }
 ): Promise<void> {
   const sshArgs = parseSSHOpts(options.sshOpts);
@@ -806,6 +931,7 @@ async function runLinkFromConfig(
         onEvent: logEvent,
         verifyIntervalMs: options.verifyIntervalMs,
         verifyHash: options.verifyHash,
+        verifyBundleDir: options.verifyBundleDir,
       }).catch((err: unknown) => {
         process.stderr.write(
           `link[${entry.sdId}]: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`
@@ -933,6 +1059,10 @@ export const linkCommand = new Command('link')
     '--verify-hash',
     'With --verify-interval, also compare a sha256 content hash per file (default: existence/size only) -- expensive on a large SD'
   )
+  .option(
+    '--verify-bundle-dir <path>',
+    'gh#111 Phase 5: with --verify-interval, write a diagnostic .tar.gz bundle (manifests, watermarks, crdt-health, mismatched file bytes) into this directory on a CONFIRMED verify mismatch; off by default (no bundle is written)'
+  )
   .action(async (options: LinkCliOptions) => {
     await runLink(options);
   });
@@ -1035,6 +1165,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       keystore,
       verifyIntervalMs,
       verifyHash: options.verifyHash,
+      verifyBundleDir: options.verifyBundleDir,
     });
     return;
   }
@@ -1088,25 +1219,42 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     process.exit(1);
   }
 
+  const secretOptions = {
+    passphraseStdin: options.passphraseStdin,
+    recoveryKeyStdin: options.recoveryKeyStdin,
+  };
+  // gh#111 Phase 5: see runConfigSdEntry's identical pattern for why `db` is captured via
+  // a box object rather than the usual destructured `const` -- `diagnosticResponder`
+  // closes over it before `setupSyncAgent` (which assigns it) has returned, and is reused
+  // below for every target's `localDiagnostics`.
+  const dbBox: { current?: InstanceType<typeof Database> } = {};
+  const diagnosticResponder = (reqSdId: string) =>
+    makeDiagnosticResponder({
+      disk,
+      root,
+      db: dbBox.current!,
+      secretOptions,
+      io,
+      keystore,
+    })(reqSdId);
   let setup;
   try {
     setup = await setupSyncAgent({
       root,
       sdId,
       dbPath,
-      secretOptions: {
-        passphraseStdin: options.passphraseStdin,
-        recoveryKeyStdin: options.recoveryKeyStdin,
-      },
+      secretOptions,
       io,
       keystore,
       disk,
+      onDiagnosticRequest: diagnosticResponder,
     });
   } catch (err) {
     process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
   }
   const { instanceId, db, createBridge, secret } = setup;
+  dbBox.current = db;
   const logger = createSyncLinkLogger();
   const logEvent = announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
     logger.log({ host, ...event })
@@ -1129,6 +1277,8 @@ async function runLink(options: LinkCliOptions): Promise<void> {
           localInstanceId: instanceId,
           localDb: db,
           onEvent: logEvent,
+          io,
+          keystore,
         });
       } catch (err) {
         process.stderr.write(
@@ -1148,6 +1298,8 @@ async function runLink(options: LinkCliOptions): Promise<void> {
         disk,
         verifyIntervalMs,
         verifyHash: options.verifyHash,
+        verifyBundleDir: options.verifyBundleDir,
+        localDiagnostics: diagnosticResponder,
       });
       sessions.push(session);
     })
@@ -1187,6 +1339,8 @@ async function runLink(options: LinkCliOptions): Promise<void> {
         root,
         verifyIntervalMs,
         verifyHash: options.verifyHash,
+        verifyBundleDir: options.verifyBundleDir,
+        localDiagnostics: diagnosticResponder,
       });
       sessions.push(session);
     })

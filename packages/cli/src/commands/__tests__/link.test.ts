@@ -1,4 +1,10 @@
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { InMemoryTransport } from '../../sync/in-memory-transport';
+import { NodeFileSystemAdapter } from '../../sync/node-fs-adapter';
 import {
   buildRemoteTargets,
   buildLocalTargets,
@@ -7,6 +13,8 @@ import {
 } from '../link';
 import type { Frame } from '@notecove/shared';
 import type { SyncLinkEvent } from '../../sync/sync-link-event';
+
+const execFileAsync = promisify(execFile);
 
 function fakeBridge(handleFrame: (frame: Frame) => Promise<Frame[]>): {
   handleFrame(frame: Frame): Promise<Frame[]>;
@@ -301,6 +309,96 @@ describe('createRemoteLinkSession', () => {
     } finally {
       process.off('unhandledRejection', onUnhandledRejection);
       await session.stop();
+    }
+  });
+
+  it('exports a diagnostic bundle on a CONFIRMED verify mismatch (gh#111 Phase 5)', async () => {
+    const localRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-link-bundle-local-'));
+    const bundleDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-link-bundle-out-'));
+    await fs.mkdir(path.join(localRoot, 'notes'), { recursive: true });
+    await fs.writeFile(path.join(localRoot, 'notes', 'a.json'), 'hello');
+
+    const remoteBytes = new TextEncoder().encode('remote-bytes');
+    const pair = InMemoryTransport.createPair();
+    pair.b.onMessage((frame) => {
+      const header = frame.header as { type: string };
+      if (header.type === 'verify-request') {
+        void pair.b.send({
+          header: {
+            type: 'verify-response',
+            sdId: 'sd-a',
+            files: [{ path: 'notes/a.json', size: 999 }],
+            dirs: [],
+          },
+          payload: new Uint8Array(0),
+        });
+      } else if (header.type === 'diagnostic-request') {
+        void pair.b.send({
+          header: {
+            type: 'diagnostic-response',
+            sdId: 'sd-a',
+            watermarks: { sdId: 'sd-a', key: { state: 'unencrypted' }, destinations: [] },
+            crdtHealth: '{"remote":true}',
+            files: [{ path: 'notes/a.json', len: remoteBytes.length }],
+          },
+          payload: remoteBytes,
+        });
+      }
+    });
+
+    const verifyEvents: Array<{ classification: string }> = [];
+    const localDiagnostics = jest.fn().mockResolvedValue({
+      watermarks: { sdId: 'sd-a', key: { state: 'unencrypted' }, destinations: [] },
+      crdtHealth: '{"local":true}',
+    });
+
+    const session = createRemoteLinkSession(
+      { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+      {
+        bridge: fakeBridge(() => Promise.resolve([])),
+        connect: () => Promise.resolve(pair.a),
+        localInstanceId: 'local-instance',
+        localSdId: 'sd-a',
+        disk: new NodeFileSystemAdapter(),
+        root: localRoot,
+        verifyIntervalMs: 999_999_999,
+        recheckDelayMs: 10,
+        verifyBundleDir: bundleDir,
+        localDiagnostics,
+        onEvent: (_host, event) => {
+          if (event.type === 'verify') verifyEvents.push(event);
+        },
+      }
+    );
+
+    try {
+      session.start();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      session.triggerVerify('sd-a');
+
+      let bundleFile: string | undefined;
+      for (let i = 0; i < 100 && !bundleFile; i++) {
+        const entries = await fs.readdir(bundleDir);
+        bundleFile = entries.find((f) => f.endsWith('.tar.gz'));
+        if (!bundleFile) await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      expect(bundleFile).toBeDefined();
+      expect(verifyEvents).toHaveLength(1);
+      expect(verifyEvents[0]).toMatchObject({ classification: 'confirmed' });
+      expect(localDiagnostics).toHaveBeenCalledWith('sd-a');
+
+      const { stdout } = await execFileAsync('tar', [
+        '-xzOf',
+        path.join(bundleDir, bundleFile!),
+        'diff-report.json',
+      ]);
+      expect(JSON.parse(stdout)).toMatchObject({ sdId: 'sd-a', changed: ['notes/a.json'] });
+    } finally {
+      await session.stop();
+      await fs.rm(localRoot, { recursive: true, force: true });
+      await fs.rm(bundleDir, { recursive: true, force: true });
     }
   });
 });

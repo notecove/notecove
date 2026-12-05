@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { Command } from 'commander';
+import type Database from 'better-sqlite3';
 import {
   encodeFrame,
   tryDecodeFrame,
@@ -32,6 +33,7 @@ import {
 } from '@notecove/shared';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
+import { makeDiagnosticResponder } from '../sync/diagnostic-responder.js';
 import { createSyncLinkLogger } from '../sync/sync-link-event.js';
 import { watchActivityLog, type ActivityLogWatcherHandle } from '../sync/activity-log-watcher.js';
 
@@ -97,21 +99,36 @@ async function runSyncAgent(options: SyncAgentCliOptions): Promise<void> {
   const logger = createSyncLinkLogger(process.stderr);
 
   let bridge;
+  let db: InstanceType<typeof Database> | undefined;
   try {
+    const secretOptions = {
+      passphraseStdin: options.passphraseStdin,
+      recoveryKeyStdin: options.recoveryKeyStdin,
+    };
     const result = await setupSyncAgent({
       root: options.root,
       sdId,
       dbPath,
-      secretOptions: {
-        passphraseStdin: options.passphraseStdin,
-        recoveryKeyStdin: options.recoveryKeyStdin,
-      },
+      secretOptions,
       io,
       keystore,
       disk,
       onEvent: (event) => logger.log(event),
+      // gh#111 Phase 5: answers a `diagnostic-request` from the `notecove link` side of a
+      // CONFIRMED verify mismatch with this side's own watermarks/crdt-health. No raw
+      // passphrase is forwarded to `runCrdtHealth` here -- `passphraseStdin`/
+      // `recoveryKeyStdin` are consumed into derived key material by `resolveSdSecret`
+      // and never retained as plaintext, so an encrypted SD's crdt-health call fails
+      // closed (captured as a descriptive error string, never fatal) rather than
+      // re-prompting mid-sync. `db` is assigned by the time this callback can ever
+      // actually fire (only once `setupSyncAgent` has returned and frame traffic begins).
+      onDiagnosticRequest: (reqSdId) =>
+        makeDiagnosticResponder({ disk, root: options.root, db: db!, secretOptions, io, keystore })(
+          reqSdId
+        ),
     });
     bridge = result.bridge;
+    db = result.db;
   } catch (err) {
     process.stderr.write(`sync-agent: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
