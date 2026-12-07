@@ -263,7 +263,7 @@ describe('SyncAgentBridge', () => {
   });
 
   describe('sync-batch', () => {
-    function setup() {
+    function setup(onEvent?: (event: SyncLinkEvent) => void) {
       const repo = makeRepo();
       const physicalFs = new MemoryFs();
       const logicalFs = physicalFs;
@@ -274,6 +274,7 @@ describe('SyncAgentBridge', () => {
         sds,
         watermarks: repo,
         sentOffsets,
+        onEvent,
       });
       return { repo, physicalFs, bridge, sentOffsets };
     }
@@ -437,6 +438,70 @@ describe('SyncAgentBridge', () => {
       const ack = result[0].header as AckHeader;
       expect(ack.watermark.activitySeq).toBe(5);
       expect(repo.getWatermark('peer-1', 'sd-a')?.activitySeq).toBe(5);
+    });
+
+    it("traces a path-traversal attempt in a sync-batch file via onEvent and skips just that file, instead of letting it fall into the generic frame-error catch with no distinct signal and the whole batch silently dropped (gh#111 code review: error handling/security -- findings #1 and #5 share the same root cause, but #5 is sync-batch specifically, which WRITES, unlike diagnostic-request's read-only paths)", async () => {
+      const events: SyncLinkEvent[] = [];
+      const { bridge, physicalFs } = setup((event) => events.push(event));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      events.length = 0;
+
+      const goodData = textEncoder.encode('hello');
+      const badData = textEncoder.encode('pwned');
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [
+          { path: '../../etc/passwd', offset: 0, len: badData.length },
+          { path: 'notes/n1.crdtlog', offset: 0, len: goodData.length },
+        ],
+        dirs: [],
+      };
+
+      const result = await bridge.handleFrame({
+        header,
+        payload: new Uint8Array([...badData, ...goodData]),
+      });
+
+      expect(physicalFs.files.get('notes/n1.crdtlog')).toEqual(goodData);
+      expect(physicalFs.files.has('../../etc/passwd')).toBe(false);
+      expect(events.filter((e) => e.type === 'unsafe-path-rejected')).toEqual([
+        {
+          type: 'unsafe-path-rejected',
+          direction: 'received',
+          sdId: 'sd-a',
+          path: '../../etc/passwd',
+        },
+      ]);
+      const ack = result[0].header as AckHeader;
+      expect(ack).toEqual({
+        type: 'ack',
+        sdId: 'sd-a',
+        watermark: { activitySeq: 0, deletionSeq: 0 },
+      });
+    });
+
+    it('traces a path-traversal attempt in a sync-batch dir via onEvent and skips just that dir', async () => {
+      const events: SyncLinkEvent[] = [];
+      const { bridge, physicalFs } = setup((event) => events.push(event));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      events.length = 0;
+
+      const header: SyncBatchHeader = {
+        type: 'sync-batch',
+        sdId: 'sd-a',
+        files: [],
+        dirs: ['../../etc', 'notes/n/attachments'],
+      };
+
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      expect(physicalFs.dirs.has('notes/n/attachments')).toBe(true);
+      expect(physicalFs.dirs.has('../../etc')).toBe(false);
+      expect(events.filter((e) => e.type === 'unsafe-path-rejected')).toEqual([
+        { type: 'unsafe-path-rejected', direction: 'received', sdId: 'sd-a', path: '../../etc' },
+      ]);
+      expect(result).toHaveLength(1);
     });
   });
 

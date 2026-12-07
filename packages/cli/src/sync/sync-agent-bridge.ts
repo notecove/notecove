@@ -317,8 +317,28 @@ export class SyncAgentBridge {
       // `file.path` is SD-relative (see `SyncBatchFileRef`'s doc comment) — join against
       // this side's own root, which generally differs from the sender's. Validated first
       // since a peer-controlled `..`-laden path would otherwise let `joinPath` escape
-      // `entry.root` entirely (gh#111 code review, Security Critical finding).
-      assertSafeSdRelativePath(file.path);
+      // `entry.root` entirely (gh#111 code review, Security Critical finding). Checked in
+      // its own try/catch, separate from any I/O error below, so a genuine traversal
+      // attempt (an arbitrary-file-WRITE primitive here, worse than diagnostic-request's
+      // read-only paths) is traced distinctly via `onEvent` instead of silently falling
+      // into the generic frame-error catch in `link.ts` that aborts the whole batch with
+      // no distinct signal and no ack (gh#111 code review finding #5). Skipping just this
+      // one file and continuing is safe: `cursor` already advanced by `file.len` above, so
+      // the remaining files' byte ranges in `payload` are unaffected.
+      try {
+        assertSafeSdRelativePath(file.path);
+      } catch (err) {
+        if (err instanceof UnsafePathError) {
+          this.opts.onEvent?.({
+            type: 'unsafe-path-rejected',
+            direction: 'received',
+            sdId: header.sdId,
+            path: file.path,
+          });
+          continue;
+        }
+        throw err;
+      }
       const localPath = entry.physicalFs.joinPath(entry.root, file.path);
       await this.applyFileChunk(entry.physicalFs, localPath, file.offset, chunk);
 
@@ -337,7 +357,20 @@ export class SyncAgentBridge {
     // an ordinary sync-batch from an unpatched peer from throwing here (gh#111 code
     // review, API Design Critical finding: a required field broke backward compat).
     for (const dirPath of header.dirs ?? []) {
-      assertSafeSdRelativePath(dirPath);
+      try {
+        assertSafeSdRelativePath(dirPath);
+      } catch (err) {
+        if (err instanceof UnsafePathError) {
+          this.opts.onEvent?.({
+            type: 'unsafe-path-rejected',
+            direction: 'received',
+            sdId: header.sdId,
+            path: dirPath,
+          });
+          continue;
+        }
+        throw err;
+      }
       await entry.physicalFs.mkdir(entry.physicalFs.joinPath(entry.root, dirPath));
     }
 
