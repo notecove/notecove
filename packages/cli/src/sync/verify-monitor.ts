@@ -67,6 +67,15 @@ export class VerifyMonitor {
   // so processing order always matches call order regardless of `buildLocalManifest`'s
   // own timing.
   private responseQueue: Promise<void> = Promise.resolve();
+  // Bumped by `stop()` (gh#111 code review, Concurrency finding #2: disconnect-cleanup
+  // race). `stop()` can only clear state that's idle at the moment it runs -- it cannot
+  // interrupt a `handleResponseLocked` call already suspended mid-`await` on
+  // `buildLocalManifest()` (a real disk walk). Capturing this counter just before that
+  // await and comparing it just after lets the resumed continuation detect that a
+  // disconnect happened while it was waiting and bail out before touching
+  // `firstMismatch`/`recheckTimer` or firing `onTransient`/`onConfirmed` for a cycle
+  // that belongs to a connection already gone.
+  private generation = 0;
 
   constructor(options: VerifyMonitorOptions) {
     this.opts = options;
@@ -106,7 +115,9 @@ export class VerifyMonitor {
     const kind = this.inFlight;
     this.inFlight = null;
 
+    const generation = this.generation;
     const local = await this.opts.buildLocalManifest();
+    if (generation !== this.generation) return;
     const diff = diffSdManifests(local, remote);
 
     if (isEmptyDiff(diff)) {
@@ -143,6 +154,7 @@ export class VerifyMonitor {
    * answering a pass started since.
    */
   stop(): void {
+    this.generation++;
     if (this.recheckTimer) clearTimeout(this.recheckTimer);
     this.recheckTimer = null;
     this.inFlight = null;

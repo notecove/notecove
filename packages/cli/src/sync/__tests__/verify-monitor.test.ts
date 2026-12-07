@@ -286,4 +286,40 @@ describe('VerifyMonitor (gh#111 Phase 4)', () => {
     resolvers[1](manifest());
     await p2;
   });
+
+  it('a stop() that lands while handleResponse is suspended mid-await on buildLocalManifest() prevents the resumed continuation from mutating state or firing callbacks (gh#111 code review, Concurrency finding #2: disconnect-cleanup race)', async () => {
+    const onTransient = jest.fn();
+    const onConfirmed = jest.fn();
+    const sendVerifyRequest = jest.fn();
+    let resolveBuild: ((m: SdManifest) => void) | undefined;
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest,
+      buildLocalManifest: () => new Promise<SdManifest>((resolve) => (resolveBuild = resolve)),
+      onTransient,
+      onConfirmed,
+      recheckDelayMs: 5_000,
+    });
+
+    monitor.noteSent();
+    const handled = monitor.handleResponse(manifest([{ path: 'a', size: 999 }]));
+    await Promise.resolve();
+
+    // The connection drops (e.g. transport torn down) while `buildLocalManifest()` -- a
+    // real disk walk -- is still suspended mid-await. `link.ts`'s onStateChange handler
+    // calls stop() right here, believing it has fully quiesced this monitor.
+    monitor.stop();
+
+    // The disk walk that started before the drop finishes anyway, resuming the
+    // continuation for a cycle that's already dead.
+    resolveBuild?.(manifest([{ path: 'a', size: 1 }]));
+    await handled;
+
+    // The stale continuation must not mutate `firstMismatch`/schedule a recheck, nor
+    // fire any callback for the dead connection's cycle.
+    expect(onTransient).not.toHaveBeenCalled();
+    expect(onConfirmed).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(sendVerifyRequest).not.toHaveBeenCalled();
+  });
 });
