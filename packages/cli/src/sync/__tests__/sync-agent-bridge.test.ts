@@ -685,7 +685,10 @@ describe('SyncAgentBridge', () => {
   });
 
   describe('diagnostic-request / diagnostic-response (gh#111 Phase 5)', () => {
-    function setup(onDiagnosticRequest?: SyncAgentBridgeOptions['onDiagnosticRequest']) {
+    function setup(
+      onDiagnosticRequest?: SyncAgentBridgeOptions['onDiagnosticRequest'],
+      onEvent?: SyncAgentBridgeOptions['onEvent']
+    ) {
       const physicalFs = new MemoryFs();
       const logicalFs = physicalFs;
       const sds = new Map([['sd-a', { root: '', physicalFs, logicalFs }]]);
@@ -695,6 +698,7 @@ describe('SyncAgentBridge', () => {
         watermarks: makeRepo(),
         sentOffsets: makeSentOffsets(),
         onDiagnosticRequest,
+        onEvent,
       });
       return { physicalFs, bridge };
     }
@@ -773,6 +777,42 @@ describe('SyncAgentBridge', () => {
       ]);
       expect(response.files).toEqual([{ path: 'notes/a.json', len: 'content-a'.length }]);
       expect(result[0].payload).toEqual(textEncoder.encode('content-a'));
+    });
+
+    it('traces a path-traversal attempt via onEvent instead of silently dropping it like a merely-missing path (gh#111 code review: error handling -- an UnsafePathError must not fall into the same catch as "not found")', async () => {
+      const events: SyncLinkEvent[] = [];
+      const { physicalFs, bridge } = setup(
+        () =>
+          Promise.resolve({
+            watermarks: { sdId: 'sd-a', key: { state: 'unencrypted' }, destinations: [] },
+            crdtHealth: JSON.stringify({ ok: true }),
+          }),
+        (event) => events.push(event)
+      );
+      await physicalFs.writeFile('notes/a.json', textEncoder.encode('content-a'));
+      await bridge.handleFrame(handshakeFrom('peer-1', ['sd-a']));
+      events.length = 0;
+
+      const header: DiagnosticRequestHeader = {
+        type: 'diagnostic-request',
+        sdId: 'sd-a',
+        paths: ['notes/a.json', '../../etc/passwd'],
+      };
+      const result = await bridge.handleFrame({ header, payload: new Uint8Array(0) });
+
+      // The traversal attempt leaves a trace...
+      expect(events).toEqual([
+        {
+          type: 'unsafe-path-rejected',
+          direction: 'received',
+          sdId: 'sd-a',
+          path: '../../etc/passwd',
+        },
+      ]);
+      // ...while the legitimate path alongside it is still served, matching this
+      // handler's existing best-effort/skip-what's-wrong design for the rest of the list.
+      const response = result[0].header as DiagnosticResponseHeader;
+      expect(response.files).toEqual([{ path: 'notes/a.json', len: 'content-a'.length }]);
     });
   });
 

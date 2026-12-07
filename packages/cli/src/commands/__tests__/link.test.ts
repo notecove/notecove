@@ -179,6 +179,37 @@ describe('createRemoteLinkSession', () => {
     }
   });
 
+  it("advertises this build's supported frame-type capabilities in its own handshake (gh#111 code review: capability negotiation)", async () => {
+    jest.useFakeTimers();
+    try {
+      const pair = InMemoryTransport.createPair();
+      const received: Frame[] = [];
+      pair.b.onMessage((m) => received.push(m));
+
+      const session = createRemoteLinkSession(
+        { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge(() => Promise.resolve([])),
+          connect: () => Promise.resolve(pair.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-local',
+        }
+      );
+      session.start();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(received).toHaveLength(1);
+      expect((received[0].header as { capabilities?: string[] }).capabilities).toEqual([
+        'verify',
+        'diagnostic',
+      ]);
+
+      await session.stop();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("one remote's connect failure does not block or delay the other remote's handshake", async () => {
     jest.useFakeTimers();
     try {
@@ -399,6 +430,74 @@ describe('createRemoteLinkSession', () => {
       await session.stop();
       await fs.rm(localRoot, { recursive: true, force: true });
       await fs.rm(bundleDir, { recursive: true, force: true });
+    }
+  });
+
+  it('cancels an in-flight diagnostic-request on disconnect, rather than leaving it hanging until its own 30s timeout (gh#111 code review: no teardown on disconnect)', async () => {
+    const localRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-link-cancel-local-'));
+    await fs.mkdir(path.join(localRoot, 'notes'), { recursive: true });
+    await fs.writeFile(path.join(localRoot, 'notes', 'a.json'), 'hello');
+
+    const pair = InMemoryTransport.createPair();
+    pair.b.onMessage((frame) => {
+      const header = frame.header as { type: string };
+      if (header.type === 'verify-request') {
+        void pair.b.send({
+          header: {
+            type: 'verify-response',
+            sdId: 'sd-a',
+            files: [{ path: 'notes/a.json', size: 999 }],
+            dirs: [],
+          },
+          payload: new Uint8Array(0),
+        });
+      }
+      // Deliberately never answers diagnostic-request, so the correlator's request()
+      // stays pending until something tears it down.
+    });
+
+    const localDiagnostics = jest.fn().mockResolvedValue({
+      watermarks: { sdId: 'sd-a', key: { state: 'unencrypted' }, destinations: [] },
+      crdtHealth: '{"local":true}',
+    });
+
+    const session = createRemoteLinkSession(
+      { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+      {
+        bridge: fakeBridge(() => Promise.resolve([])),
+        connect: () => Promise.resolve(pair.a),
+        localInstanceId: 'local-instance',
+        localSdId: 'sd-a',
+        disk: new NodeFileSystemAdapter(),
+        root: localRoot,
+        verifyIntervalMs: 999_999_999,
+        recheckDelayMs: 10,
+        verifyBundleDir: '/does-not-matter-never-reached',
+        localDiagnostics,
+        onEvent: () => undefined,
+      }
+    );
+
+    const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      session.start();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      session.triggerVerify('sd-a');
+      // Let the confirmed-mismatch path fire its diagnostic-request, which the remote
+      // above never answers.
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      await session.stop();
+      // stop() sets state 'stopped', which createRemoteLinkSession's onStateChange
+      // uses to cancel the still-pending diagnostic-request -- surfacing as the
+      // bundle-export path's onError, logged to stderr, rather than hanging silently
+      // until the correlator's own 30s timeout.
+      const logged = stderrSpy.mock.calls.map((args) => String(args[0])).join('');
+      expect(logged).toMatch(/error exporting diagnostic bundle.*cancelled/);
+    } finally {
+      stderrSpy.mockRestore();
+      await fs.rm(localRoot, { recursive: true, force: true });
     }
   });
 });

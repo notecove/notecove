@@ -15,6 +15,17 @@ import Database from 'better-sqlite3';
 import { buildLinkStatusReport, type SdStatusReport } from './link-status.js';
 import { runCrdtHealth } from './crdt-health-invoke.js';
 
+/**
+ * "This side's own watermarks + crdt-health" -- the one answer both a `diagnostic-request`
+ * reply and `writeVerifyBundle`'s own-side half need (gh#111 code review: this pair was
+ * being re-typed inline as a bare object literal at every call site instead of sharing one
+ * name).
+ */
+export interface SdDiagnosticSnapshot {
+  watermarks: SdStatusReport;
+  crdtHealth: string;
+}
+
 export interface DiagnosticResponderOptions {
   disk: FileSystemAdapter;
   root: string;
@@ -30,7 +41,7 @@ export interface DiagnosticResponderOptions {
 
 export function makeDiagnosticResponder(
   options: DiagnosticResponderOptions
-): (sdId: string) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }> {
+): (sdId: string) => Promise<SdDiagnosticSnapshot> {
   return async (sdId: string) => {
     const watermarks = await buildLinkStatusReport({
       disk: options.disk,

@@ -623,6 +623,39 @@ describe('RemoteLinkSession', () => {
       await session.stop();
     });
 
+    it('still starts the verify timer when verifyIntervalMs is 0, not just when omitted (gh#111 code review: truthiness bug)', async () => {
+      // A genuine 0ms `setInterval` fires on every tick without the virtual clock ever
+      // advancing, which makes `jest.advanceTimersByTimeAsync` loop forever under fake
+      // timers (Node's real timers clamp a 0ms delay to ~1ms, but jest's fake-timer
+      // implementation does not). So rather than letting the timer actually fire, this
+      // asserts directly that `setInterval` was scheduled at all with `0` as the
+      // delay -- which is exactly what the `!== undefined` fix (replacing a truthiness
+      // check that treated `0` as "unset") is responsible for.
+      const { a: local } = InMemoryTransport.createPair();
+      const setIntervalSpy = jest.spyOn(global, 'setInterval');
+
+      const session = new RemoteLinkSession({
+        connect: () => Promise.resolve(local),
+        localHandshake: localHandshake(),
+        sdIds: ['sd-1'],
+        verifyIntervalMs: 0,
+        heartbeatTimeoutMs: 70_000,
+      });
+      session.start();
+      // Flush the `connect().then(onConnected)` microtask chain WITHOUT advancing the
+      // fake clock at all -- `jest.advanceTimersByTimeAsync(0)` (used elsewhere in this
+      // file to do the same thing) also runs any timer already due at virtual-time 0,
+      // which for a genuine 0ms interval means it fires and reschedules itself at the
+      // same virtual time forever.
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 0);
+
+      setIntervalSpy.mockRestore();
+      await session.stop();
+    });
+
     it('fires onVerifyTick once per verify-request tick', async () => {
       const { a: local } = InMemoryTransport.createPair();
       const ticked: string[] = [];

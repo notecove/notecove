@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
 import { writeVerifyBundle, type VerifyBundleInput } from '../verify-bundle';
+import { UnsafePathError } from '../path-safety';
 import type { SdManifest } from '../sd-manifest';
 import type { SdStatusReport } from '../link-status';
 
@@ -204,6 +205,25 @@ describe('writeVerifyBundle (gh#111 Phase 5)', () => {
     };
     walk(join(dir, 'mismatched-content'));
     expect(allContentFiles).toHaveLength(4);
+  });
+
+  it('rejects a diff containing a path-traversal mismatched path, before writing anything outside the stage dir (gh#111 code review: path traversal)', async () => {
+    const evilPath = '../../etc/evil';
+    const input = buildInput({
+      diff: { added: [evilPath], removed: [], changed: [] },
+      localManifest: { files: [], dirs: [] },
+      remoteManifest: { files: [{ path: evilPath, size: 3 }], dirs: [] },
+      readRemoteFile: (path: string) => {
+        if (path === evilPath) return Promise.resolve(new TextEncoder().encode('pwn'));
+        throw new Error(`unexpected remote read: ${path}`);
+      },
+    });
+
+    await expect(writeVerifyBundle(input)).rejects.toThrow(UnsafePathError);
+
+    // Nothing should have escaped workDir (the traversal target would land here).
+    expect(existsSync(join(workDir, '..', 'etc', 'evil'))).toBe(false);
+    expect(readdirSync(outputDir)).toEqual([]);
   });
 
   it('never calls readLocalFile/readRemoteFile for a path that is not in the diff', async () => {

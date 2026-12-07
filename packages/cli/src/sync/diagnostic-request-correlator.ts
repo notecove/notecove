@@ -62,4 +62,18 @@ export class DiagnosticRequestCorrelator {
     resolve({ header, payload });
     return true;
   }
+
+  /**
+   * Rejects any in-flight request and clears its timeout (gh#111 code review: this
+   * correlator previously had no teardown at all, so a `createRemoteLinkSession`
+   * disconnect left a pending `request()` promise hanging until its own 30s timeout --
+   * call this on disconnect so callers find out immediately instead).
+   */
+  cancel(reason = 'connection closed'): void {
+    if (!this.pending) return;
+    const { reject, timer } = this.pending;
+    this.pending = null;
+    clearTimeout(timer);
+    reject(new Error(`diagnostic-request for ${this.sdId} cancelled: ${reason}`));
+  }
 }

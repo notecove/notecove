@@ -19,7 +19,12 @@ export interface SdManifest {
 }
 
 export interface BuildSdManifestOptions {
-  /** Include a sha256 content hash per file. Opt-in: reads and hashes every file's bytes, which is expensive on a large SD. */
+  /** Include a sha256 content hash per file. Opt-in: reads and hashes every file's bytes,
+   *  which is expensive on a large SD. Named just `hash` here (vs. the CLI's
+   *  `--verify-hash`/`verifyHash`, or the wire protocol's `VerifyRequestHeader.includeHashes`
+   *  gh#111 code review: naming) deliberately -- this option is local to building one
+   *  manifest, not "verification" as a whole, and the wire field name can't be renamed
+   *  without breaking handshake compatibility with an already-deployed peer. */
   hash?: boolean;
 }
 
@@ -50,17 +55,37 @@ export async function buildSdManifest(
   root: string,
   options: BuildSdManifestOptions = {}
 ): Promise<SdManifest> {
-  const { files: paths, emptyDirs } = await collectAllSdPaths(fs, root);
+  const { files: paths, emptyDirs, fileStats } = await collectAllSdPaths(fs, root);
 
   const files: ManifestEntry[] = [];
   for (const path of paths) {
     if (isMacosNoise(path)) continue;
     const full = fs.joinPath(root, path);
     let size: number;
-    try {
-      size = (await fs.stat(full)).size;
-    } catch {
-      continue; // e.g. a root marker file (SD_ID/SD-TYPE/SD_VERSION) that doesn't exist yet.
+    if (options.hash) {
+      // Re-stat right before hashing rather than trusting the walk's cached stat (gh#111
+      // code review: concurrency -- the walk can finish long before this path's turn in
+      // the hash loop, and under concurrent writes -- the normal operating condition for
+      // `--verify-hash` -- that cached size can describe an older version of the file
+      // than the bytes we're about to hash).
+      try {
+        size = (await fs.stat(full)).size;
+      } catch {
+        continue; // e.g. a root marker file (SD_ID/SD-TYPE/SD_VERSION) that doesn't exist yet.
+      }
+    } else {
+      const cached = fileStats.get(path);
+      if (cached) {
+        // Already stat'd once by the walk itself (gh#111 code review: performance -- avoid
+        // re-stating every path a second time just for `.size`).
+        size = cached.size;
+      } else {
+        try {
+          size = (await fs.stat(full)).size;
+        } catch {
+          continue; // e.g. a root marker file (SD_ID/SD-TYPE/SD_VERSION) that doesn't exist yet.
+        }
+      }
     }
     const entry: ManifestEntry = { path, size };
     if (options.hash) {

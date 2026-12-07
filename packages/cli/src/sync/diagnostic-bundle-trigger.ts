@@ -9,14 +9,14 @@
 
 import type { ManifestDiff, SdManifest } from './sd-manifest.js';
 import type { DiagnosticResponseHeader } from './sync-protocol.js';
-import type { SdStatusReport } from './link-status.js';
+import type { SdDiagnosticSnapshot } from './diagnostic-responder.js';
 import { writeVerifyBundle } from './verify-bundle.js';
 
 export interface DiagnosticBundleTriggerOptions {
   sdId: string;
   verifyBundleDir: string;
   /** This side's own watermarks + crdt-health, e.g. `makeDiagnosticResponder({...})`. */
-  localDiagnostics: (sdId: string) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }>;
+  localDiagnostics: (sdId: string) => Promise<SdDiagnosticSnapshot>;
   /** Sends a `diagnostic-request` for `paths` and resolves with the peer's reply, e.g. `DiagnosticRequestCorrelator.request`. */
   sendDiagnosticRequest: (
     paths: string[]

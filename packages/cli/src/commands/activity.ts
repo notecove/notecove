@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { getConfigOrFail, getClient } from '../utils/index.js';
+import { parseDuration } from '../utils/duration.js';
 
 function formatActivityEvent(event: Record<string, unknown>): void {
   const type = typeof event['type'] === 'string' ? event['type'] : '(unknown)';
@@ -21,26 +22,6 @@ function formatActivityEvent(event: Record<string, unknown>): void {
   const payload = event['payload'];
   if (payload && typeof payload === 'object' && Object.keys(payload).length > 0) {
     console.log(chalk.dim('  ' + JSON.stringify(payload)));
-  }
-}
-
-function parseDuration(value: string): number {
-  const match = /^(\d+)(d|h|m|s)?$/.exec(value.trim());
-  if (!match) {
-    throw new Error(`Invalid duration "${value}". Use a number (ms) or suffix: 1d, 12h, 30m, 60s`);
-  }
-  const n = parseInt(match[1], 10);
-  switch (match[2]) {
-    case 'd':
-      return n * 24 * 60 * 60 * 1000;
-    case 'h':
-      return n * 60 * 60 * 1000;
-    case 'm':
-      return n * 60 * 1000;
-    case 's':
-      return n * 1000;
-    default:
-      return n;
   }
 }
 

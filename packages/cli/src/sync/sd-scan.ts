@@ -6,7 +6,7 @@
  * Phase 1), behavior unchanged.
  */
 
-import type { FileSystemAdapter } from '@notecove/shared';
+import type { FileStats, FileSystemAdapter } from '@notecove/shared';
 
 /** Every top-level item-type directory a full SD scan walks. See `sync-agent-bridge.ts`'s class doc comment for why this is a flat, unconditional list rather than activity-log-derived discovery. */
 export const SD_SUBDIRECTORIES = [
@@ -37,6 +37,11 @@ export const SD_ROOT_FILES = ['SD_ID', 'SD-TYPE', 'SD_VERSION'] as const;
  * Directories are descended into; anything that cannot be stat'd is treated as a leaf
  * *file* so that in-memory test adapters that do not model directories still contribute
  * their files.
+ *
+ * When `fileStats` is given, every leaf file's already-fetched `stat()` result (the one
+ * taken here just to tell it apart from a directory) is cached into it by relative path,
+ * so a caller that also needs e.g. `.size` (`sd-manifest.ts`'s `buildSdManifest`, gh#111
+ * code review: performance) doesn't have to re-stat the same path a second time.
  */
 export async function collectSdEntries(
   fs: FileSystemAdapter,
@@ -44,7 +49,8 @@ export async function collectSdEntries(
   relativeDir: string,
   acc: Set<string>,
   seenDirs: Set<string>,
-  emptyDirs: Set<string>
+  emptyDirs: Set<string>,
+  fileStats?: Map<string, FileStats>
 ): Promise<void> {
   let names: string[];
   try {
@@ -70,9 +76,10 @@ export async function collectSdEntries(
     if (stat && stat.isDirectory) {
       if (seenDirs.has(full)) continue;
       seenDirs.add(full);
-      await collectSdEntries(fs, full, rel, acc, seenDirs, emptyDirs);
+      await collectSdEntries(fs, full, rel, acc, seenDirs, emptyDirs, fileStats);
     } else {
       acc.add(rel);
+      if (stat) fileStats?.set(rel, stat);
     }
   }
 }
@@ -82,22 +89,24 @@ export async function collectSdEntries(
  * files (`SD_ROOT_FILES`, which live outside the subdirectory walk). Root marker files are
  * added as candidates unconditionally — callers that `stat` each candidate before relying
  * on it (as `assembleOutboundBatch`'s `offerFile` and `sd-manifest.ts`'s `buildSdManifest`
- * both do) tolerate one being absent on a fresh/partial SD.
+ * both do) tolerate one being absent on a fresh/partial SD. `fileStats` has no entry for
+ * these, since they're never walked -- only for paths `collectSdEntries` actually stat'd.
  */
 export async function collectAllSdPaths(
   fs: FileSystemAdapter,
   root: string
-): Promise<{ files: Set<string>; emptyDirs: Set<string> }> {
+): Promise<{ files: Set<string>; emptyDirs: Set<string>; fileStats: Map<string, FileStats> }> {
   const files = new Set<string>();
   const emptyDirs = new Set<string>();
+  const fileStats = new Map<string, FileStats>();
 
   for (const rootFile of SD_ROOT_FILES) {
     files.add(rootFile);
   }
 
   for (const sub of SD_SUBDIRECTORIES) {
-    await collectSdEntries(fs, fs.joinPath(root, sub), sub, files, new Set(), emptyDirs);
+    await collectSdEntries(fs, fs.joinPath(root, sub), sub, files, new Set(), emptyDirs, fileStats);
   }
 
-  return { files, emptyDirs };
+  return { files, emptyDirs, fileStats };
 }

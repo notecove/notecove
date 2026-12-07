@@ -74,4 +74,32 @@ describe('DiagnosticRequestCorrelator (gh#111 Phase 5)', () => {
     correlator.handleResponse(responseHeader('sd-a'), new Uint8Array(1));
     await expect(second).resolves.toBeDefined();
   });
+
+  it('cancel() rejects an in-flight request and clears its timeout (gh#111 code review: no teardown)', async () => {
+    jest.useFakeTimers();
+    try {
+      const correlator = new DiagnosticRequestCorrelator(() => undefined, 'sd-a', 1_000);
+      const promise = correlator.request(['a']);
+
+      correlator.cancel('connection closed');
+      await expect(promise).rejects.toThrow(/cancelled: connection closed/);
+
+      // The timeout that would have rejected it again must have been cleared --
+      // advancing past it should not throw or otherwise blow up.
+      await jest.advanceTimersByTimeAsync(1_000);
+
+      // And a fresh request can start right away rather than being stuck
+      // "already in flight" forever.
+      const next = correlator.request(['b']);
+      correlator.handleResponse(responseHeader('sd-a'), new Uint8Array(0));
+      await expect(next).resolves.toBeDefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('cancel() is a no-op when nothing is in flight', () => {
+    const correlator = new DiagnosticRequestCorrelator(() => undefined, 'sd-a');
+    expect(() => correlator.cancel()).not.toThrow();
+  });
 });

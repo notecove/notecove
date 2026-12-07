@@ -153,6 +153,9 @@ describe('C5: two sync-agent processes converge via a mock pipe', () => {
       instanceId: 'host-b',
       sdIds: ['shared-sd'],
       watermarks: { 'shared-sd': { activitySeq: 0, deletionSeq: 0 } },
+      // gh#111 code review: capability negotiation -- the bridge's own handshake reply
+      // advertises this build's supported frame types.
+      capabilities: ['verify', 'diagnostic'],
     });
 
     // The driver feeds B's handshake reply into A once, so A also learns of its peer —

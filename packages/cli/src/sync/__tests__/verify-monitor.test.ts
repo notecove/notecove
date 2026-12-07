@@ -248,4 +248,42 @@ describe('VerifyMonitor (gh#111 Phase 4)', () => {
     expect(onTransient).not.toHaveBeenCalled();
     expect(onConfirmed).toHaveBeenCalledTimes(1);
   });
+
+  it('does not start building the local manifest for a second handleResponse call until the first one has fully finished (gh#111 code review: concurrency/serialization)', async () => {
+    const resolvers: Array<(m: SdManifest) => void> = [];
+    const buildLocalManifest = jest.fn(
+      () => new Promise<SdManifest>((resolve) => resolvers.push(resolve))
+    );
+
+    const monitor = new VerifyMonitor({
+      sdId: 'sd-1',
+      sendVerifyRequest: jest.fn(),
+      buildLocalManifest,
+    });
+
+    monitor.noteSent();
+    const p1 = monitor.handleResponse(manifest());
+    await Promise.resolve();
+    expect(buildLocalManifest).toHaveBeenCalledTimes(1);
+
+    // A second cycle starts (its own noteSent()+handleResponse) before the first
+    // call's buildLocalManifest has resolved. Without serialization, this second
+    // call's synchronous prologue (check-and-clear `inFlight`, then call
+    // buildLocalManifest) runs immediately, invoking buildLocalManifest a second
+    // time while the first is still pending -- letting the two calls' later
+    // mutations of the shared `firstMismatch`/`recheckTimer` fields interleave
+    // unpredictably.
+    monitor.noteSent();
+    const p2 = monitor.handleResponse(manifest());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(buildLocalManifest).toHaveBeenCalledTimes(1);
+
+    resolvers[0](manifest());
+    await p1;
+    expect(buildLocalManifest).toHaveBeenCalledTimes(2);
+
+    resolvers[1](manifest());
+    await p2;
+  });
 });

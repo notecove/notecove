@@ -91,10 +91,12 @@ import type { LinkSentOffsetRepository } from './link-sent-offset-repository';
 import { readActivityLogEntries, readPhysicalFile } from './sd-direct-access.js';
 import { collectAllSdPaths } from './sd-scan.js';
 import { buildSdManifest } from './sd-manifest.js';
-import type { SdStatusReport } from './link-status.js';
+import { assertSafeSdRelativePath, UnsafePathError } from './path-safety.js';
+import type { SdDiagnosticSnapshot } from './diagnostic-responder.js';
 import type { SyncLinkEvent } from './sync-link-event';
 import {
   asSyncFrameHeader,
+  SUPPORTED_CAPABILITIES,
   type AckHeader,
   type DiagnosticFileRef,
   type DiagnosticRequestHeader,
@@ -164,9 +166,7 @@ export interface SyncAgentBridgeOptions {
    * `diagnostic-request` throws {@link DiagnosticUnsupportedError} rather than silently
    * answering with stale or fabricated data.
    */
-  onDiagnosticRequest?: (
-    sdId: string
-  ) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }>;
+  onDiagnosticRequest?: (sdId: string) => Promise<SdDiagnosticSnapshot>;
 }
 
 function parentDir(path: string): string {
@@ -194,6 +194,10 @@ interface PendingOffer {
 
 export class SyncAgentBridge {
   private peerInstanceId: string | null = null;
+  /** `null` until a handshake is received; `null` also when that handshake carried no
+   *  `capabilities` field at all, which itself means the peer predates gh#111's
+   *  verify/diagnostic frame types (see `HandshakeHeader.capabilities`'s doc comment). */
+  private peerCapabilities: Set<string> | null = null;
   private readonly lastAcks = new Map<string, SdWatermark>();
   private readonly pendingOffers = new Map<string, PendingOffer>();
   private readonly inFlightAssembly = new Map<
@@ -206,6 +210,15 @@ export class SyncAgentBridge {
   /** Last `ack` watermark received for `sdId` this connection, if any. Test/diagnostic use. */
   getLastAck(sdId: string): SdWatermark | undefined {
     return this.lastAcks.get(sdId);
+  }
+
+  /**
+   * The peer's advertised frame-type capabilities, from its most recent handshake.
+   * `null` before any handshake, or if the peer's handshake omitted `capabilities`
+   * entirely — both cases a caller should treat as "assume no gh#111 support."
+   */
+  getPeerCapabilities(): ReadonlySet<string> | null {
+    return this.peerCapabilities;
   }
 
   async handleFrame(frame: Frame): Promise<Frame[]> {
@@ -238,6 +251,7 @@ export class SyncAgentBridge {
 
   private handleHandshake(header: HandshakeHeader): Frame[] {
     this.peerInstanceId = header.instanceId;
+    this.peerCapabilities = header.capabilities ? new Set(header.capabilities) : null;
     this.opts.onEvent?.({
       type: 'handshake',
       direction: 'received',
@@ -259,6 +273,7 @@ export class SyncAgentBridge {
       instanceId: this.opts.instanceId,
       sdIds: [...this.opts.sds.keys()],
       watermarks,
+      capabilities: [...SUPPORTED_CAPABILITIES],
     };
     this.opts.onEvent?.({ type: 'handshake', direction: 'sent', sdIds: reply.sdIds });
     return [{ header: reply, payload: new Uint8Array(0) }];
@@ -300,7 +315,10 @@ export class SyncAgentBridge {
       cursor += file.len;
 
       // `file.path` is SD-relative (see `SyncBatchFileRef`'s doc comment) — join against
-      // this side's own root, which generally differs from the sender's.
+      // this side's own root, which generally differs from the sender's. Validated first
+      // since a peer-controlled `..`-laden path would otherwise let `joinPath` escape
+      // `entry.root` entirely (gh#111 code review, Security Critical finding).
+      assertSafeSdRelativePath(file.path);
       const localPath = entry.physicalFs.joinPath(entry.root, file.path);
       await this.applyFileChunk(entry.physicalFs, localPath, file.offset, chunk);
 
@@ -314,8 +332,12 @@ export class SyncAgentBridge {
 
     // Empty leaf directories (gh#111) have no bytes, so unlike `files` above they need
     // no offset/overlap handling -- `mkdir` is idempotent whether or not this directory
-    // (or its parent chain) already exists here.
-    for (const dirPath of header.dirs) {
+    // (or its parent chain) already exists here. `dirs` is optional on the wire (an
+    // older sender predating this field omits it entirely) -- defaulting to `[]` keeps
+    // an ordinary sync-batch from an unpatched peer from throwing here (gh#111 code
+    // review, API Design Critical finding: a required field broke backward compat).
+    for (const dirPath of header.dirs ?? []) {
+      assertSafeSdRelativePath(dirPath);
       await entry.physicalFs.mkdir(entry.physicalFs.joinPath(entry.root, dirPath));
     }
 
@@ -482,6 +504,25 @@ export class SyncAgentBridge {
     const files: DiagnosticFileRef[] = [];
     const chunks: Uint8Array[] = [];
     for (const path of header.paths) {
+      // Peer-controlled (gh#111 code review, Security High finding: an unvalidated path
+      // here is an arbitrary-file-read primitive). Checked in its own try/catch, separate
+      // from the "do we have this file" read below, so a traversal attempt is traced via
+      // `onEvent` (gh#111 code review, Error Handling High finding) instead of vanishing
+      // into the same catch as an ordinary missing path.
+      try {
+        assertSafeSdRelativePath(path);
+      } catch (err) {
+        if (err instanceof UnsafePathError) {
+          this.opts.onEvent?.({
+            type: 'unsafe-path-rejected',
+            direction: 'received',
+            sdId: header.sdId,
+            path,
+          });
+        }
+        continue;
+      }
+
       let bytes: Uint8Array;
       try {
         bytes = await readPhysicalFile(

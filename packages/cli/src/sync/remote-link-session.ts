@@ -244,7 +244,7 @@ export class RemoteLinkSession {
       }
     }, this.opts.pollIntervalMs);
 
-    if (this.opts.verifyIntervalMs) {
+    if (this.opts.verifyIntervalMs !== undefined) {
       this.verifyTimer = setInterval(() => {
         for (const sdId of this.opts.sdIds) {
           this.verifyOne(sdId);

@@ -58,6 +58,15 @@ export class VerifyMonitor {
   // set back to `'initial'`, so the recheck's own response is misclassified as a fresh
   // initial check and `onConfirmed` can never fire.
   private sendingRecheck = false;
+  // Serializes `handleResponse` calls (gh#111 code review, Concurrency finding):
+  // without this, two overlapping calls -- e.g. a recheck's response still awaiting
+  // `buildLocalManifest()` when a fresh `noteSent()`+`handleResponse()` cycle starts --
+  // both run their bodies concurrently and clobber the shared `firstMismatch`/
+  // `recheckTimer` fields in whichever order their promises happen to settle. Chaining
+  // every call onto this queue forces each one to fully finish before the next starts,
+  // so processing order always matches call order regardless of `buildLocalManifest`'s
+  // own timing.
+  private responseQueue: Promise<void> = Promise.resolve();
 
   constructor(options: VerifyMonitorOptions) {
     this.opts = options;
@@ -87,6 +96,12 @@ export class VerifyMonitor {
    * that arrives after `stop()`).
    */
   async handleResponse(remote: SdManifest): Promise<void> {
+    const result = this.responseQueue.then(() => this.handleResponseLocked(remote));
+    this.responseQueue = result.catch(() => undefined);
+    return result;
+  }
+
+  private async handleResponseLocked(remote: SdManifest): Promise<void> {
     if (!this.inFlight) return;
     const kind = this.inFlight;
     this.inFlight = null;

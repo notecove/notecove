@@ -179,8 +179,11 @@ to confirm or rule out real divergence without logging into the remote host:
      simply in flight when the first manifest was taken. No action needed.
    - `confirmed` — still mismatched on recheck. This is the one worth investigating.
 3. **If you need an immediate check** rather than waiting for the next interval tick,
-   send `SIGUSR1` to the running `notecove link`/`sync-agent` process (only registered
-   when `--verify-interval` is set) to trigger verification on every live session now.
+   send `SIGUSR1` to the running `notecove link` process (only registered when
+   `--verify-interval` is set) to trigger verification on every live session now.
+   **`notecove sync-agent` does not support `--verify-interval`, `--verify-bundle-dir`,
+   or `SIGUSR1`** — the verify/diagnostic-bundle machinery described in this section is
+   `notecove link`-only.
 4. **For a `confirmed` mismatch, get a diagnostic bundle.** If the process was started
    with `--verify-bundle-dir <path>`, a confirmed mismatch automatically writes a
    self-contained `.tar.gz` there (via `writeVerifyBundle`/`diagnostic-request-correlator.ts`)
@@ -200,8 +203,11 @@ to confirm or rule out real divergence without logging into the remote host:
      the point of the format.
    - **If the remote peer predates gh#111's diagnostic support** (or wasn't started with
      diagnostic responses enabled), the exchange fails with `DiagnosticUnsupportedError`
-     and no bundle is written; the structured log will show this explicitly rather than
-     silently producing a partial bundle.
+     and no bundle is written. This does **not** appear in the structured JSON event
+     stream (`handshake`/`sync-batch`/`ack`/`heartbeat`/`reconnect`/`verify`) —
+     `notecove link` logs it as a plain stderr line instead: `link[<host>]: error
+exporting diagnostic bundle: <message>`. Grep stderr for that prefix rather than
+     looking for it among the structured log lines.
 5. **Cross-check with `notecove-admin crdt-health`** on each side's SD directly (see
    above) — a confirmed file-level mismatch alongside a `divergence` finding (sequence
    gaps, differing entry counts) points to a sync/replication bug; a confirmed mismatch

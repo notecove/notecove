@@ -34,6 +34,11 @@ export type SyncLinkEvent =
       attempt: number;
     }
   | { type: 'initial-sync-complete'; sdId: string }
+  /** gh#111 Phase 4: one `--verify-interval` tick's result for `sdId`. `classification` is
+   *  `'transient'` for a mismatch that resolved on recheck (logged, no action) or
+   *  `'confirmed'` for one that didn't (Phase 5's diagnostic-bundle export, when enabled);
+   *  `added`/`removed`/`changed` are `ManifestDiff`'s path counts, not the paths
+   *  themselves (see the diagnostic bundle for those). */
   | {
       type: 'verify';
       sdId: string;
@@ -41,7 +46,13 @@ export type SyncLinkEvent =
       added: number;
       removed: number;
       changed: number;
-    };
+    }
+  /** gh#111 code review: error handling -- a peer-supplied `diagnostic-request` path that
+   *  fails `assertSafeSdRelativePath` (an attempted `..`/absolute escape out of the SD
+   *  root -- an arbitrary-file-read attempt, not an ordinary "file not found"). Traced
+   *  here instead of being silently dropped by the same catch as a merely-missing path,
+   *  so an actual traversal attempt is distinguishable from normal diagnostic noise. */
+  | { type: 'unsafe-path-rejected'; direction: 'received'; sdId: string; path: string };
 
 export interface SyncLinkLogger {
   /** `sdId` is only passed by `notecove link --config` (Phase I) — a single-SD `link`

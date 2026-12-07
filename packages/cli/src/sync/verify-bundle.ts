@@ -27,6 +27,7 @@ import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ManifestDiff, SdManifest } from './sd-manifest.js';
 import type { SdStatusReport } from './link-status.js';
+import { assertSafeSdRelativePath } from './path-safety.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -80,6 +81,12 @@ export async function writeVerifyBundle(input: VerifyBundleInput): Promise<Verif
 
   try {
     const paths = mismatchedPaths(input.diff);
+    // The diff's paths ultimately trace back to a peer's manifest (gh#111 code review,
+    // Security Critical finding): a `..`-laden or absolute path here would otherwise be
+    // joined onto `contentDir` below and could write outside the stage dir entirely.
+    for (const path of paths) {
+      assertSafeSdRelativePath(path);
+    }
     const localByPath = new Map(input.localManifest.files.map((f) => [f.path, f]));
     const remoteByPath = new Map(input.remoteManifest.files.map((f) => [f.path, f]));
 

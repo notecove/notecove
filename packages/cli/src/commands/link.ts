@@ -51,11 +51,16 @@ import {
   detectKeystoreProvider,
   type SdKeyResolutionIo,
   type KeystoreProvider,
+  type SdSecretOptions,
 } from '@notecove/shared';
+import { parseDuration } from '../utils/duration.js';
 import { NodeFileSystemAdapter } from '../sync/node-fs-adapter.js';
 import { setupSyncAgent } from '../sync/sync-agent-setup.js';
-import { buildLinkStatusReport, type SdStatusReport } from '../sync/link-status.js';
-import { makeDiagnosticResponder } from '../sync/diagnostic-responder.js';
+import { buildLinkStatusReport } from '../sync/link-status.js';
+import {
+  makeDiagnosticResponder,
+  type SdDiagnosticSnapshot,
+} from '../sync/diagnostic-responder.js';
 import { DiagnosticRequestCorrelator } from '../sync/diagnostic-request-correlator.js';
 import { handleConfirmedMismatch } from '../sync/diagnostic-bundle-trigger.js';
 import { readPhysicalFile } from '../sync/sd-direct-access.js';
@@ -64,6 +69,7 @@ import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-ses
 import { connectSshFrameTransport } from '../sync/ssh-frame-transport.js';
 import {
   asSyncFrameHeader,
+  SUPPORTED_CAPABILITIES,
   type VerifyResponseHeader,
   type DiagnosticResponseHeader,
 } from '../sync/sync-protocol.js';
@@ -124,31 +130,6 @@ export interface LocalLinkTarget {
 
 function collect(value: string, previous: string[]): string[] {
   return previous.concat([value]);
-}
-
-/**
- * gh#111 Phase 4: duration parser for `--verify-interval`. Deliberately duplicated from
- * `activity.ts`'s own (unexported) `parseDuration` rather than shared/extracted -- same
- * small regex, different command, no shared caller today.
- */
-function parseDuration(value: string): number {
-  const match = /^(\d+)(d|h|m|s)?$/.exec(value.trim());
-  if (!match) {
-    throw new Error(`Invalid duration "${value}". Use a number (ms) or suffix: 1d, 12h, 30m, 60s`);
-  }
-  const n = parseInt(match[1], 10);
-  switch (match[2]) {
-    case 'd':
-      return n * 24 * 60 * 60 * 1000;
-    case 'h':
-      return n * 60 * 60 * 1000;
-    case 'm':
-      return n * 60 * 1000;
-    case 's':
-      return n * 1000;
-    default:
-      return n;
-  }
 }
 
 function defaultDbPath(sdId: string): string {
@@ -294,9 +275,7 @@ export function createRemoteLinkSession(
     verifyBundleDir?: string;
     /** This side's own watermarks + crdt-health for the bundle, e.g.
      *  `makeDiagnosticResponder({...})`. */
-    localDiagnostics?: (
-      sdId: string
-    ) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }>;
+    localDiagnostics?: (sdId: string) => Promise<SdDiagnosticSnapshot>;
     /** Test-only seam: overrides `VerifyMonitor`'s post-mismatch recheck delay so a test
      *  can drive a full verify→recheck→confirm cycle with real timers instead of fake
      *  ones. Not exposed via any CLI flag. */
@@ -356,6 +335,7 @@ export function createRemoteLinkSession(
         instanceId: deps.localInstanceId,
         sdIds: [deps.localSdId],
         watermarks: {},
+        capabilities: [...SUPPORTED_CAPABILITIES],
       },
       payload: new Uint8Array(0),
     },
@@ -366,7 +346,13 @@ export function createRemoteLinkSession(
       // frame type is a no-op), so it's intercepted here instead of forwarded.
       if (asSyncFrameHeader(message.header).type === 'verify-response') {
         const header = message.header as VerifyResponseHeader;
-        void verifyMonitor?.handleResponse({ files: header.files, dirs: header.dirs });
+        void verifyMonitor
+          ?.handleResponse({ files: header.files, dirs: header.dirs })
+          .catch((err: unknown) => {
+            process.stderr.write(
+              `link[${target.sshHost}]: error handling verify-response: ${err instanceof Error ? err.message : String(err)}\n`
+            );
+          });
         return;
       }
       // gh#111 Phase 5: a diagnostic-response answers `diagnosticCorrelator`'s own
@@ -404,6 +390,16 @@ export function createRemoteLinkSession(
     verifyIntervalMs: deps.verifyIntervalMs,
     verifyHash: deps.verifyHash,
     onStateChange: (state) => {
+      // gh#111 code review (Concurrency finding): a dropped connection must not leave
+      // the OLD connection's in-flight verify/diagnostic state bleeding into the next
+      // one -- `session.start()`'s reconnect logic sends a fresh handshake/poll cycle
+      // regardless, but without this, a stale `firstMismatch`/`recheckTimer` or a
+      // diagnostic-request promise left pending from before the drop could still fire
+      // against (or never resolve for) the new connection.
+      if (state === 'reconnecting' || state === 'stopped') {
+        verifyMonitor?.stop();
+        diagnosticCorrelator.cancel('connection closed');
+      }
       deps.onStateChange?.(target.sshHost, state);
       deps.onEvent?.(target.sshHost, {
         type: 'reconnect',
@@ -579,9 +575,7 @@ export function createLocalLinkSession(
     /** gh#111 Phase 5: opt-in diagnostic-bundle export on a CONFIRMED mismatch, threaded
      *  straight through to `createRemoteLinkSession` — see its own doc comment. */
     verifyBundleDir?: string;
-    localDiagnostics?: (
-      sdId: string
-    ) => Promise<{ watermarks: SdStatusReport; crdtHealth: string }>;
+    localDiagnostics?: (sdId: string) => Promise<SdDiagnosticSnapshot>;
   }
 ): RemoteLinkSession {
   const label = target.localPath;
@@ -689,6 +683,189 @@ function isSshDestination(
   return d.type === 'ssh';
 }
 
+export interface SetupSdLinkSessionsParams {
+  root: string;
+  sdId: string;
+  dbPath: string;
+  localTargets: LocalLinkTarget[];
+  remoteTargets: RemoteLinkTarget[];
+}
+
+export interface SetupSdLinkSessionsDeps {
+  disk: FileSystemAdapter;
+  io: SdKeyResolutionIo;
+  keystore?: KeystoreProvider | null;
+  secretOptions: SdSecretOptions;
+  sshArgs: string[];
+  sshCommand?: string;
+  remoteNotecoveCommand?: string;
+  onEvent: (host: string, event: SyncLinkEvent) => void;
+  /** Prefixes every stderr line this helper writes, e.g. `link` or `link[sd-1]` --
+   *  lets each caller keep its own existing error-message shape. */
+  logPrefix: string;
+  verifyIntervalMs?: number;
+  verifyHash?: boolean;
+  verifyBundleDir?: string;
+}
+
+export interface SetupSdLinkSessionsResult {
+  sessions: RemoteLinkSession[];
+  /** The main db plus one per local target (gh#111: each local target gets its own `dbB`
+   *  for its own far-side bridge) -- every db that must be closed if setup fails partway
+   *  or no destination ends up usable. */
+  dbs: InstanceType<typeof Database>[];
+  instanceId: string;
+  db: InstanceType<typeof Database>;
+}
+
+/**
+ * Unlocks/opens `params.sdId`'s root, then builds one `RemoteLinkSession` per local and
+ * remote destination -- the setup logic shared by `runConfigSdEntry` (one call per
+ * `--config` entry) and `runLink` (one call for the single `--root`/`--sd-id` SD), which
+ * previously duplicated this block almost verbatim (gh#111 code review: Divergent Change).
+ * Never throws: an unlock/db-open failure, or any one destination's own setup failure, is
+ * caught and logged right here (under `deps.logPrefix`) so it can never take down a
+ * sibling destination -- returns `null` on total failure (including the zero-destinations
+ * case) after closing every db it opened, leaving process-exit/isolation decisions to the
+ * caller. Does NOT call `session.start()` -- callers differ on when they do that.
+ */
+async function setupSdLinkSessions(
+  params: SetupSdLinkSessionsParams,
+  deps: SetupSdLinkSessionsDeps
+): Promise<SetupSdLinkSessionsResult | null> {
+  const { root, sdId, dbPath, localTargets, remoteTargets } = params;
+  // gh#111 Phase 5: shared by `onDiagnosticRequest` (answers a peer's `diagnostic-request`
+  // about this SD) and `localDiagnostics` (this side's own half of its own
+  // confirmed-mismatch bundle export) -- both just want "this SD's own watermarks + crdt
+  // health", nothing peer-specific. `dbBox.current` is only assigned once `setupSyncAgent`
+  // returns below, but neither callback can actually fire before then (frame traffic, and
+  // this SD's own `onConfirmed` hook, both only start after setup completes). A box object
+  // (rather than a plain `let`) lets `diagnosticResponder` stay a single reusable `const`
+  // closure instead of being redefined inline at every call site.
+  const dbBox: { current?: InstanceType<typeof Database> } = {};
+  const diagnosticResponder = (reqSdId: string) =>
+    makeDiagnosticResponder({
+      disk: deps.disk,
+      root,
+      db: dbBox.current!,
+      secretOptions: deps.secretOptions,
+      io: deps.io,
+      keystore: deps.keystore,
+    })(reqSdId);
+  let setup;
+  try {
+    setup = await setupSyncAgent({
+      root,
+      sdId,
+      dbPath,
+      secretOptions: deps.secretOptions,
+      io: deps.io,
+      keystore: deps.keystore,
+      disk: deps.disk,
+      onDiagnosticRequest: diagnosticResponder,
+    });
+  } catch (err) {
+    process.stderr.write(
+      `${deps.logPrefix}: ${err instanceof Error ? err.message : String(err)}\n`
+    );
+    return null;
+  }
+  const { instanceId, db, createBridge, secret } = setup;
+  dbBox.current = db;
+
+  const sessions: RemoteLinkSession[] = [];
+  const dbs: InstanceType<typeof Database>[] = [db];
+
+  await Promise.all(
+    localTargets.map(async (target) => {
+      let localSetup;
+      try {
+        localSetup = await setupLocalLinkTarget(target, {
+          disk: deps.disk,
+          root,
+          sdId,
+          secret,
+          localInstanceId: instanceId,
+          localDb: db,
+          onEvent: deps.onEvent,
+          io: deps.io,
+          keystore: deps.keystore,
+        });
+      } catch (err) {
+        process.stderr.write(
+          `${deps.logPrefix}[${target.localPath}]: ${err instanceof Error ? err.message : String(err)}\n`
+        );
+        return;
+      }
+      dbs.push(localSetup.dbB);
+      sessions.push(
+        createLocalLinkSession(target, {
+          bridgeA: localSetup.bridgeA,
+          bridgeB: localSetup.bridgeB,
+          root,
+          localInstanceId: instanceId,
+          localSdId: sdId,
+          onEvent: deps.onEvent,
+          disk: deps.disk,
+          verifyIntervalMs: deps.verifyIntervalMs,
+          verifyHash: deps.verifyHash,
+          verifyBundleDir: deps.verifyBundleDir,
+          localDiagnostics: diagnosticResponder,
+        })
+      );
+    })
+  );
+
+  await Promise.all(
+    remoteTargets.map(async (target) => {
+      let remoteNotecoveCommand = deps.remoteNotecoveCommand;
+      if (!remoteNotecoveCommand) {
+        try {
+          const ready = await ensureRemoteCliReady(target.sshHost, deps.sshArgs);
+          remoteNotecoveCommand = ready.cliPath;
+        } catch (err) {
+          process.stderr.write(
+            `${deps.logPrefix}[${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+          return;
+        }
+      }
+      sessions.push(
+        createRemoteLinkSession(target, {
+          bridge: createBridge((event) => deps.onEvent(target.sshHost, event)),
+          connect: () =>
+            connectSshFrameTransport({
+              host: target.sshHost,
+              remoteRoot: target.remoteRoot,
+              sdId: target.remoteSdId,
+              remoteDbPath: target.remoteDbPath,
+              sshArgs: deps.sshArgs,
+              sshCommand: deps.sshCommand,
+              remoteNotecoveCommand,
+            }),
+          localInstanceId: instanceId,
+          localSdId: sdId,
+          onEvent: deps.onEvent,
+          disk: deps.disk,
+          root,
+          verifyIntervalMs: deps.verifyIntervalMs,
+          verifyHash: deps.verifyHash,
+          verifyBundleDir: deps.verifyBundleDir,
+          localDiagnostics: diagnosticResponder,
+        })
+      );
+    })
+  );
+
+  if (sessions.length === 0) {
+    process.stderr.write(`${deps.logPrefix}: no destinations could be started\n`);
+    for (const d of dbs) d.close();
+    return null;
+  }
+
+  return { sessions, dbs, instanceId, db };
+}
+
 export interface RunConfigSdEntryDeps {
   disk: FileSystemAdapter;
   io: SdKeyResolutionIo;
@@ -731,50 +908,6 @@ export async function runConfigSdEntry(
 ): Promise<ConfigSdEntryRunResult | null> {
   const dbPath = entry.dbPath ?? defaultDbPath(entry.sdId);
   const secretOptions = { passphraseEnvVar: entry.secretEnvVar };
-  // gh#111 Phase 5: shared by `onDiagnosticRequest` (answers a peer's `diagnostic-request`
-  // about this entry's own SD) and `localDiagnostics` (this side's own half of its own
-  // confirmed-mismatch bundle export) -- both just want "this entry's own watermarks +
-  // crdt-health", nothing peer-specific. `dbBox.current` is only assigned once
-  // `setupSyncAgent` returns below, but neither callback can actually fire before then
-  // (frame traffic, and this entry's own `onConfirmed` hook, both only start after setup
-  // completes). A box object (rather than a plain `let`) lets `diagnosticResponder` stay a
-  // single reusable `const` closure instead of being redefined inline at every call site.
-  const dbBox: { current?: InstanceType<typeof Database> } = {};
-  const diagnosticResponder = (sdId: string) =>
-    makeDiagnosticResponder({
-      disk: deps.disk,
-      root: entry.root,
-      db: dbBox.current!,
-      secretOptions,
-      io: deps.io,
-      keystore: deps.keystore,
-    })(sdId);
-  let setup;
-  try {
-    setup = await setupSyncAgent({
-      root: entry.root,
-      sdId: entry.sdId,
-      dbPath,
-      secretOptions,
-      io: deps.io,
-      keystore: deps.keystore,
-      disk: deps.disk,
-      onDiagnosticRequest: diagnosticResponder,
-    });
-  } catch (err) {
-    process.stderr.write(
-      `link[${entry.sdId}]: ${err instanceof Error ? err.message : String(err)}\n`
-    );
-    return null;
-  }
-  const { instanceId, db, createBridge, secret } = setup;
-  dbBox.current = db;
-  const logEvent = announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
-    deps.onEvent(entry.sdId, host, event)
-  );
-
-  const sessions: RemoteLinkSession[] = [];
-  const dbs: InstanceType<typeof Database>[] = [db];
 
   const localTargets: LocalLinkTarget[] = entry.destinations
     .filter(isLocalDestination)
@@ -788,92 +921,27 @@ export async function runConfigSdEntry(
       remoteDbPath: d.remoteDbPath,
     }));
 
-  await Promise.all(
-    localTargets.map(async (target) => {
-      let localSetup;
-      try {
-        localSetup = await setupLocalLinkTarget(target, {
-          disk: deps.disk,
-          root: entry.root,
-          sdId: entry.sdId,
-          secret,
-          localInstanceId: instanceId,
-          localDb: db,
-          onEvent: logEvent,
-          io: deps.io,
-          keystore: deps.keystore,
-        });
-      } catch (err) {
-        process.stderr.write(
-          `link[${entry.sdId}][${target.localPath}]: ${err instanceof Error ? err.message : String(err)}\n`
-        );
-        return;
-      }
-      dbs.push(localSetup.dbB);
-      sessions.push(
-        createLocalLinkSession(target, {
-          bridgeA: localSetup.bridgeA,
-          bridgeB: localSetup.bridgeB,
-          root: entry.root,
-          localInstanceId: instanceId,
-          localSdId: entry.sdId,
-          onEvent: logEvent,
-          disk: deps.disk,
-          verifyIntervalMs: deps.verifyIntervalMs,
-          verifyHash: deps.verifyHash,
-          verifyBundleDir: deps.verifyBundleDir,
-          localDiagnostics: diagnosticResponder,
-        })
-      );
-    })
+  const setupResult = await setupSdLinkSessions(
+    { root: entry.root, sdId: entry.sdId, dbPath, localTargets, remoteTargets },
+    {
+      disk: deps.disk,
+      io: deps.io,
+      keystore: deps.keystore,
+      secretOptions,
+      sshArgs: deps.sshArgs,
+      sshCommand: deps.sshCommand,
+      remoteNotecoveCommand: deps.remoteNotecoveCommand,
+      onEvent: announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
+        deps.onEvent(entry.sdId, host, event)
+      ),
+      logPrefix: `link[${entry.sdId}]`,
+      verifyIntervalMs: deps.verifyIntervalMs,
+      verifyHash: deps.verifyHash,
+      verifyBundleDir: deps.verifyBundleDir,
+    }
   );
-
-  await Promise.all(
-    remoteTargets.map(async (target) => {
-      let remoteNotecoveCommand = deps.remoteNotecoveCommand;
-      if (!remoteNotecoveCommand) {
-        try {
-          const ready = await ensureRemoteCliReady(target.sshHost, deps.sshArgs);
-          remoteNotecoveCommand = ready.cliPath;
-        } catch (err) {
-          process.stderr.write(
-            `link[${entry.sdId}][${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
-          );
-          return;
-        }
-      }
-      sessions.push(
-        createRemoteLinkSession(target, {
-          bridge: createBridge((event) => logEvent(target.sshHost, event)),
-          connect: () =>
-            connectSshFrameTransport({
-              host: target.sshHost,
-              remoteRoot: target.remoteRoot,
-              sdId: target.remoteSdId,
-              remoteDbPath: target.remoteDbPath,
-              sshArgs: deps.sshArgs,
-              sshCommand: deps.sshCommand,
-              remoteNotecoveCommand,
-            }),
-          localInstanceId: instanceId,
-          localSdId: entry.sdId,
-          onEvent: logEvent,
-          disk: deps.disk,
-          root: entry.root,
-          verifyIntervalMs: deps.verifyIntervalMs,
-          verifyHash: deps.verifyHash,
-          verifyBundleDir: deps.verifyBundleDir,
-          localDiagnostics: diagnosticResponder,
-        })
-      );
-    })
-  );
-
-  if (sessions.length === 0) {
-    process.stderr.write(`link[${entry.sdId}]: no destinations could be started\n`);
-    for (const d of dbs) d.close();
-    return null;
-  }
+  if (!setupResult) return null;
+  const { sessions, dbs } = setupResult;
 
   const watchers = [
     watchActivityLog(path.join(entry.root, 'activity'), () => {
@@ -1223,135 +1291,30 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     passphraseStdin: options.passphraseStdin,
     recoveryKeyStdin: options.recoveryKeyStdin,
   };
-  // gh#111 Phase 5: see runConfigSdEntry's identical pattern for why `db` is captured via
-  // a box object rather than the usual destructured `const` -- `diagnosticResponder`
-  // closes over it before `setupSyncAgent` (which assigns it) has returned, and is reused
-  // below for every target's `localDiagnostics`.
-  const dbBox: { current?: InstanceType<typeof Database> } = {};
-  const diagnosticResponder = (reqSdId: string) =>
-    makeDiagnosticResponder({
-      disk,
-      root,
-      db: dbBox.current!,
-      secretOptions,
-      io,
-      keystore,
-    })(reqSdId);
-  let setup;
-  try {
-    setup = await setupSyncAgent({
-      root,
-      sdId,
-      dbPath,
-      secretOptions,
-      io,
-      keystore,
-      disk,
-      onDiagnosticRequest: diagnosticResponder,
-    });
-  } catch (err) {
-    process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
-    process.exit(1);
-  }
-  const { instanceId, db, createBridge, secret } = setup;
-  dbBox.current = db;
   const logger = createSyncLinkLogger();
-  const logEvent = announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
-    logger.log({ host, ...event })
-  );
-
   const sshArgs = parseSSHOpts(options.sshOpts);
 
-  const sessions: RemoteLinkSession[] = [];
-  const localDbs: InstanceType<typeof Database>[] = [];
-
-  await Promise.all(
-    localTargets.map(async (target) => {
-      let localSetup;
-      try {
-        localSetup = await setupLocalLinkTarget(target, {
-          disk,
-          root,
-          sdId,
-          secret,
-          localInstanceId: instanceId,
-          localDb: db,
-          onEvent: logEvent,
-          io,
-          keystore,
-        });
-      } catch (err) {
-        process.stderr.write(
-          `link[${target.localPath}]: ${err instanceof Error ? err.message : String(err)}\n`
-        );
-        return;
-      }
-      localDbs.push(localSetup.dbB);
-
-      const session = createLocalLinkSession(target, {
-        bridgeA: localSetup.bridgeA,
-        bridgeB: localSetup.bridgeB,
-        root,
-        localInstanceId: instanceId,
-        localSdId: sdId,
-        onEvent: logEvent,
-        disk,
-        verifyIntervalMs,
-        verifyHash: options.verifyHash,
-        verifyBundleDir: options.verifyBundleDir,
-        localDiagnostics: diagnosticResponder,
-      });
-      sessions.push(session);
-    })
+  const setupResult = await setupSdLinkSessions(
+    { root, sdId, dbPath, localTargets, remoteTargets: targets },
+    {
+      disk,
+      io,
+      keystore,
+      secretOptions,
+      sshArgs,
+      sshCommand: options.sshCommand,
+      remoteNotecoveCommand: options.remoteNotecoveCommand,
+      onEvent: announceInitialSyncOnFirstAck((host: string, event: SyncLinkEvent): void =>
+        logger.log({ host, ...event })
+      ),
+      logPrefix: 'link',
+      verifyIntervalMs,
+      verifyHash: options.verifyHash,
+      verifyBundleDir: options.verifyBundleDir,
+    }
   );
-
-  await Promise.all(
-    targets.map(async (target) => {
-      let remoteNotecoveCommand = options.remoteNotecoveCommand;
-      if (!remoteNotecoveCommand) {
-        try {
-          const ready = await ensureRemoteCliReady(target.sshHost, sshArgs);
-          remoteNotecoveCommand = ready.cliPath;
-        } catch (err) {
-          process.stderr.write(
-            `link[${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
-          );
-          return;
-        }
-      }
-
-      const session = createRemoteLinkSession(target, {
-        bridge: createBridge((event) => logEvent(target.sshHost, event)),
-        connect: () =>
-          connectSshFrameTransport({
-            host: target.sshHost,
-            remoteRoot: target.remoteRoot,
-            sdId: target.remoteSdId,
-            remoteDbPath: target.remoteDbPath,
-            sshArgs,
-            sshCommand: options.sshCommand,
-            remoteNotecoveCommand,
-          }),
-        localInstanceId: instanceId,
-        localSdId: sdId,
-        onEvent: logEvent,
-        disk,
-        root,
-        verifyIntervalMs,
-        verifyHash: options.verifyHash,
-        verifyBundleDir: options.verifyBundleDir,
-        localDiagnostics: diagnosticResponder,
-      });
-      sessions.push(session);
-    })
-  );
-
-  if (sessions.length === 0) {
-    process.stderr.write('link: no targets could be started\n');
-    db.close();
-    for (const localDb of localDbs) localDb.close();
-    process.exit(1);
-  }
+  if (!setupResult) process.exit(1);
+  const { sessions, dbs } = setupResult;
 
   for (const session of sessions) session.start();
 
@@ -1392,8 +1355,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     process.once('SIGTERM', shutdown);
   });
 
-  db.close();
-  for (const localDb of localDbs) localDb.close();
+  for (const d of dbs) d.close();
 }
 
 /**

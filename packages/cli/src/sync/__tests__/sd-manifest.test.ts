@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { FileStats, FileSystemAdapter } from '@notecove/shared';
 import { NodeCryptoProvider } from '@notecove/shared/crypto/node';
 import { SdKeyRegistry } from '@notecove/shared/crypto/sd-key-registry';
@@ -188,6 +189,55 @@ describe('buildSdManifest', () => {
 
     await expect(buildSdManifest(encrypting, 'root', { hash: true })).rejects.toThrow(
       PhysicalAccessViolationError
+    );
+  });
+
+  it('stats each file discovered by the directory walk only once, not once during the walk and again for its size (gh#111 code review: performance)', async () => {
+    const fs = new MemoryFs();
+    await fs.writeFile('root/activity/profile1_instance1.log', encoder.encode('hello'));
+    await fs.writeFile('root/notes/a/b/note1/logs/1.log', encoder.encode('note content'));
+
+    const statSpy = jest.spyOn(fs, 'stat');
+    await buildSdManifest(fs, 'root');
+
+    for (const full of [
+      'root/activity/profile1_instance1.log',
+      'root/notes/a/b/note1/logs/1.log',
+    ]) {
+      expect(statSpy.mock.calls.filter(([p]) => p === full)).toHaveLength(1);
+    }
+  });
+
+  it('reports a size consistent with the hash it computes, even when the file is rewritten between the walk and the hash read (gh#111 code review: concurrency -- stale cached stat under --verify-hash)', async () => {
+    // Reusing the walk's cached stat for `size` while hashing bytes read afterward widens
+    // the staleness window to the whole scan: under concurrent writes (the normal
+    // operating condition for `--verify-hash`), the reported size can describe an older
+    // version of the file than the hash does. Re-stat immediately before hashing instead.
+    const fs = new MemoryFs();
+    const path = 'root/activity/profile1_instance1.log';
+    await fs.writeFile(path, encoder.encode('hello'));
+
+    // Model a concurrent writer that grows the file immediately after the directory
+    // walk's first stat() of it (the moment the old, buggy code would have cached
+    // `{ size: 5 }` for good) but before anything reads its bytes for hashing.
+    const realStat = fs.stat.bind(fs);
+    let sawFirstStat = false;
+    fs.stat = (p: string) => {
+      if (p === path && !sawFirstStat) {
+        sawFirstStat = true;
+        const result = realStat(p);
+        fs.files.set(path, encoder.encode('hello world'));
+        return result;
+      }
+      return realStat(p);
+    };
+
+    const manifest = await buildSdManifest(fs, 'root', { hash: true });
+
+    const entry = manifest.files[0];
+    expect(entry?.size).toBe('hello world'.length);
+    expect(entry?.hash).toBe(
+      createHash('sha256').update(encoder.encode('hello world')).digest('hex')
     );
   });
 });

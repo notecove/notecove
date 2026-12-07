@@ -20,7 +20,19 @@ export interface HandshakeHeader {
   instanceId: string;
   sdIds: string[];
   watermarks: WatermarksBySd;
+  /**
+   * Frame types this side can handle beyond the original Phase 1 set (gh#111 code
+   * review, API Design High finding: sending a `verify-request`/`diagnostic-request` to
+   * an older peer that predates this field can crash that peer's whole process, since
+   * its own `asSyncFrameHeader` rejects an unrecognized `type` outright). Optional so an
+   * older peer's handshake (which omits it) is still valid — its ABSENCE is itself the
+   * signal that the peer predates `'verify'`/`'diagnostic'` support.
+   */
+  capabilities?: string[];
 }
+
+/** This build's own frame-type capabilities, advertised in every handshake (gh#111). */
+export const SUPPORTED_CAPABILITIES: readonly string[] = ['verify', 'diagnostic'];
 
 export interface SyncBatchFileRef {
   /** Path within the SD, as produced by the sending side's `FileSystemAdapter.joinPath`. */
@@ -44,8 +56,13 @@ export interface SyncBatchHeader {
    * no-op rather than something that needs its own ack-gated bookkeeping (see
    * `SyncBatchFileRef`'s offset/ack tracking, which exists only because file content
    * has bytes that must not be silently skipped on a resend).
+   *
+   * Optional, NOT required: a sender predating this field (gh#111) omits it entirely,
+   * and a receiver must treat that the same as an empty array rather than throwing (see
+   * `SyncAgentBridge.handleSyncBatch`'s `?? []`) — gh#111 code review caught this as a
+   * backward-compatibility break when it was first added as required.
    */
-  dirs: string[];
+  dirs?: string[];
 }
 
 /**
@@ -176,5 +193,30 @@ export function asSyncFrameHeader(header: unknown): SyncFrameHeader {
   if (!known.has(type)) {
     throw new MalformedFrameError(`unknown frame type "${type}"`);
   }
+  assertArrayFieldsIfPresent(header, type);
   return header as SyncFrameHeader;
+}
+
+/**
+ * Per-type array-shape check for the fields every handler iterates with a bare
+ * `for...of` (`sync-batch.files`/`.dirs`, `verify-response.files`/`.dirs`,
+ * `diagnostic-request.paths`, `diagnostic-response.files`) — a malformed peer sending,
+ * say, a string where `files` should be an array previously surfaced as a raw
+ * `TypeError` deep inside a handler instead of a clean, caught protocol error (gh#111
+ * code review, Error Handling finding). Only checks fields that are present: the
+ * optional ones (`sync-batch.dirs`) are allowed to be entirely absent — see
+ * {@link SyncBatchHeader.dirs}'s doc comment.
+ */
+function assertArrayFieldsIfPresent(header: Record<string, unknown>, type: string): void {
+  const arrayFieldsByType: Record<string, string[]> = {
+    'sync-batch': ['files', 'dirs'],
+    'verify-response': ['files', 'dirs'],
+    'diagnostic-request': ['paths'],
+    'diagnostic-response': ['files'],
+  };
+  for (const field of arrayFieldsByType[type] ?? []) {
+    if (field in header && !Array.isArray(header[field])) {
+      throw new MalformedFrameError(`"${type}" header's "${field}" field is not an array`);
+    }
+  }
 }
