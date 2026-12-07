@@ -714,8 +714,6 @@ export interface SetupSdLinkSessionsResult {
    *  for its own far-side bridge) -- every db that must be closed if setup fails partway
    *  or no destination ends up usable. */
   dbs: InstanceType<typeof Database>[];
-  instanceId: string;
-  db: InstanceType<typeof Database>;
 }
 
 /** A partial result from setting up one group (local or remote) of a SD's destinations. */
@@ -974,7 +972,7 @@ async function setupSdLinkSessions(
     return null;
   }
 
-  return { sessions, dbs, instanceId, db };
+  return { sessions, dbs };
 }
 
 export interface RunConfigSdEntryDeps {
