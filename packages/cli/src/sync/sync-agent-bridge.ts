@@ -575,6 +575,10 @@ export class SyncAgentBridge {
       watermarks,
       crdtHealth,
       files,
+      // gh#111 code review, Concurrency finding #10: echoed verbatim so the requester's
+      // `DiagnosticRequestCorrelator.handleResponse` can tell this apart from a response
+      // to a different, later request for the same SD.
+      requestId: header.requestId,
     };
     return [{ header: response, payload: concatBytes(chunks) }];
   }

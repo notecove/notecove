@@ -136,6 +136,16 @@ export interface DiagnosticRequestHeader {
   sdId: string;
   /** SD-relative paths whose PHYSICAL bytes are wanted. A path this side doesn't have is silently omitted from the response rather than erroring -- the requester's own manifest already told it which side(s) have each path. */
   paths: string[];
+  /**
+   * Opaque id the requester generated for this specific round trip (gh#111 code review,
+   * Concurrency finding #10), echoed back verbatim on `DiagnosticResponseHeader` so
+   * `DiagnosticRequestCorrelator.handleResponse` can tell a late response for an
+   * already-cancelled request apart from one answering a freshly-issued request -- both
+   * otherwise look identical, since `sdId` is constant for the whole session. Optional so
+   * a peer predating this field (an older build) is still a valid sender/responder; see
+   * `DiagnosticResponseHeader.requestId`'s doc comment for what an absent echo means.
+   */
+  requestId?: string;
 }
 
 export interface DiagnosticResponseHeader {
@@ -147,6 +157,8 @@ export interface DiagnosticResponseHeader {
   crdtHealth: string;
   /** Describes the payload's byte ranges, in order; only paths this side actually has. */
   files: DiagnosticFileRef[];
+  /** Echoes `DiagnosticRequestHeader.requestId` back verbatim. Absent only when answering a pre-gh#111-finding-#10 peer's request (which never sent one) -- the correlator trusts such a response as-is rather than dropping it, since there's nothing to validate against. */
+  requestId?: string;
 }
 
 export type SyncFrameHeader =
