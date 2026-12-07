@@ -43,15 +43,27 @@ export const SD_ROOT_FILES = ['SD_ID', 'SD-TYPE', 'SD_VERSION'] as const;
  * so a caller that also needs e.g. `.size` (`sd-manifest.ts`'s `buildSdManifest`, gh#111
  * code review: performance) doesn't have to re-stat the same path a second time.
  */
+export interface SdEntriesAccumulators {
+  acc: Set<string>;
+  seenDirs: Set<string>;
+  emptyDirs: Set<string>;
+  fileStats?: Map<string, FileStats>;
+}
+
+/**
+ * Bundles `collectSdEntries`'s four accumulator/output parameters into one object
+ * (gh#111 code review, Structural finding #8): they're all same-shaped mutable sets/maps
+ * threaded through recursive calls, and nothing in the type system stops a caller from
+ * transposing bare positional arguments -- bundling them so TypeScript catches a
+ * field-name typo instead.
+ */
 export async function collectSdEntries(
   fs: FileSystemAdapter,
   dir: string,
   relativeDir: string,
-  acc: Set<string>,
-  seenDirs: Set<string>,
-  emptyDirs: Set<string>,
-  fileStats?: Map<string, FileStats>
+  accumulators: SdEntriesAccumulators
 ): Promise<void> {
+  const { acc, seenDirs, emptyDirs, fileStats } = accumulators;
   let names: string[];
   try {
     names = await fs.listFiles(dir);
@@ -76,7 +88,7 @@ export async function collectSdEntries(
     if (stat && stat.isDirectory) {
       if (seenDirs.has(full)) continue;
       seenDirs.add(full);
-      await collectSdEntries(fs, full, rel, acc, seenDirs, emptyDirs, fileStats);
+      await collectSdEntries(fs, full, rel, accumulators);
     } else {
       acc.add(rel);
       if (stat) fileStats?.set(rel, stat);
@@ -105,7 +117,12 @@ export async function collectAllSdPaths(
   }
 
   for (const sub of SD_SUBDIRECTORIES) {
-    await collectSdEntries(fs, fs.joinPath(root, sub), sub, files, new Set(), emptyDirs, fileStats);
+    await collectSdEntries(fs, fs.joinPath(root, sub), sub, {
+      acc: files,
+      seenDirs: new Set(),
+      emptyDirs,
+      fileStats,
+    });
   }
 
   return { files, emptyDirs, fileStats };

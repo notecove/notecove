@@ -118,7 +118,11 @@ describe('collectSdEntries (gh#111 code review: test coverage gap)', () => {
 
     const files = new Set<string>();
     const emptyDirs = new Set<string>();
-    await collectSdEntries(fs, 'root/notes', 'notes', files, new Set(), emptyDirs);
+    await collectSdEntries(fs, 'root/notes', 'notes', {
+      acc: files,
+      seenDirs: new Set(),
+      emptyDirs,
+    });
 
     expect(files).toEqual(new Set(['notes/a.json']));
     expect(emptyDirs.size).toBe(0);
@@ -131,7 +135,11 @@ describe('collectSdEntries (gh#111 code review: test coverage gap)', () => {
 
     const files = new Set<string>();
     const emptyDirs = new Set<string>();
-    await collectSdEntries(fs, 'root/notes', 'notes', files, new Set(), emptyDirs);
+    await collectSdEntries(fs, 'root/notes', 'notes', {
+      acc: files,
+      seenDirs: new Set(),
+      emptyDirs,
+    });
 
     expect(emptyDirs).toEqual(new Set(['notes/noteA/attachments']));
     expect(emptyDirs.has('notes/noteA')).toBe(false);
@@ -144,7 +152,11 @@ describe('collectSdEntries (gh#111 code review: test coverage gap)', () => {
     // subdirectory name); this test pins the guard directly at the recursive level.
     const files = new Set<string>();
     const emptyDirs = new Set<string>();
-    await collectSdEntries(fs, 'root/empty-sub', '', files, new Set(), emptyDirs);
+    await collectSdEntries(fs, 'root/empty-sub', '', {
+      acc: files,
+      seenDirs: new Set(),
+      emptyDirs,
+    });
 
     expect(emptyDirs.size).toBe(0);
   });
@@ -157,7 +169,11 @@ describe('collectSdEntries (gh#111 code review: test coverage gap)', () => {
 
     const files = new Set<string>();
     const emptyDirs = new Set<string>();
-    await collectSdEntries(fs, 'root/notes', 'notes', files, new Set(), emptyDirs);
+    await collectSdEntries(fs, 'root/notes', 'notes', {
+      acc: files,
+      seenDirs: new Set(),
+      emptyDirs,
+    });
 
     expect(files).toEqual(new Set(['notes/weird-entry']));
   });
@@ -170,7 +186,7 @@ describe('collectSdEntries (gh#111 code review: test coverage gap)', () => {
     const files = new Set<string>();
     const emptyDirs = new Set<string>();
     const seenDirs = new Set<string>(['root/notes/noteA']);
-    await collectSdEntries(fs, 'root/notes', 'notes', files, seenDirs, emptyDirs);
+    await collectSdEntries(fs, 'root/notes', 'notes', { acc: files, seenDirs, emptyDirs });
 
     // Pre-seeded as already-seen -- its contents must not be collected.
     expect(files.size).toBe(0);
@@ -183,7 +199,11 @@ describe('collectSdEntries (gh#111 code review: test coverage gap)', () => {
     const files = new Set<string>();
     const emptyDirs = new Set<string>();
     await expect(
-      collectSdEntries(fs, 'root/does-not-exist', 'does-not-exist', files, new Set(), emptyDirs)
+      collectSdEntries(fs, 'root/does-not-exist', 'does-not-exist', {
+        acc: files,
+        seenDirs: new Set(),
+        emptyDirs,
+      })
     ).resolves.toBeUndefined();
 
     expect(files.size).toBe(0);
