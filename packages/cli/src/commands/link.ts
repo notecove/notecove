@@ -718,6 +718,158 @@ export interface SetupSdLinkSessionsResult {
   db: InstanceType<typeof Database>;
 }
 
+/** A partial result from setting up one group (local or remote) of a SD's destinations. */
+interface SessionGroupSetupResult {
+  sessions: RemoteLinkSession[];
+  dbs: InstanceType<typeof Database>[];
+}
+
+/**
+ * Sets up every local-target session for one SD (gh#111 code review, Structural finding
+ * #7, split out of `setupSdLinkSessions`): opens each target's own far-side db/bridge
+ * pair via `setupLocalLinkTarget` and wraps it in a `RemoteLinkSession`. Never throws:
+ * one target's own setup failure is caught and logged (under
+ * `deps.logPrefix[target.localPath]`) so it can't take down a sibling target.
+ */
+async function setupLocalSessions(
+  localTargets: LocalLinkTarget[],
+  ctx: {
+    root: string;
+    sdId: string;
+    secret: UnlockSecret | null;
+    localInstanceId: string;
+    localDb: InstanceType<typeof Database>;
+    localDiagnostics: (sdId: string) => Promise<SdDiagnosticSnapshot>;
+    disk: FileSystemAdapter;
+    io: SdKeyResolutionIo;
+    keystore?: KeystoreProvider | null;
+    onEvent: (host: string, event: SyncLinkEvent) => void;
+    logPrefix: string;
+    verifyIntervalMs?: number;
+    verifyHash?: boolean;
+    verifyBundleDir?: string;
+  }
+): Promise<SessionGroupSetupResult> {
+  const sessions: RemoteLinkSession[] = [];
+  const dbs: InstanceType<typeof Database>[] = [];
+
+  await Promise.all(
+    localTargets.map(async (target) => {
+      let localSetup;
+      try {
+        localSetup = await setupLocalLinkTarget(target, {
+          disk: ctx.disk,
+          root: ctx.root,
+          sdId: ctx.sdId,
+          secret: ctx.secret,
+          localInstanceId: ctx.localInstanceId,
+          localDb: ctx.localDb,
+          onEvent: ctx.onEvent,
+          io: ctx.io,
+          keystore: ctx.keystore,
+        });
+      } catch (err) {
+        process.stderr.write(
+          `${ctx.logPrefix}[${target.localPath}]: ${err instanceof Error ? err.message : String(err)}\n`
+        );
+        return;
+      }
+      dbs.push(localSetup.dbB);
+      sessions.push(
+        createLocalLinkSession(target, {
+          bridgeA: localSetup.bridgeA,
+          bridgeB: localSetup.bridgeB,
+          root: ctx.root,
+          localInstanceId: ctx.localInstanceId,
+          localSdId: ctx.sdId,
+          onEvent: ctx.onEvent,
+          disk: ctx.disk,
+          verifyIntervalMs: ctx.verifyIntervalMs,
+          verifyHash: ctx.verifyHash,
+          verifyBundleDir: ctx.verifyBundleDir,
+          localDiagnostics: ctx.localDiagnostics,
+        })
+      );
+    })
+  );
+
+  return { sessions, dbs };
+}
+
+/**
+ * Sets up every remote-target session for one SD (gh#111 code review, Structural finding
+ * #7, split out of `setupSdLinkSessions`): ensures each target's remote CLI is ready
+ * (unless an explicit command was given to bypass that check), then wraps its SSH
+ * transport in a `RemoteLinkSession`. Never throws: one target's own readiness/setup
+ * failure is caught and logged (under `deps.logPrefix[target.sshHost]`) so it can't take
+ * down a sibling target. Never opens a db of its own, so its `dbs` is always empty --
+ * returned anyway so callers can merge both groups' results uniformly.
+ */
+async function setupRemoteSessions(
+  remoteTargets: RemoteLinkTarget[],
+  ctx: {
+    root: string;
+    localInstanceId: string;
+    localSdId: string;
+    localDiagnostics: (sdId: string) => Promise<SdDiagnosticSnapshot>;
+    createBridge: (onEvent?: (event: SyncLinkEvent) => void) => SyncAgentBridge;
+    disk: FileSystemAdapter;
+    sshArgs: string[];
+    sshCommand?: string;
+    remoteNotecoveCommand?: string;
+    onEvent: (host: string, event: SyncLinkEvent) => void;
+    logPrefix: string;
+    verifyIntervalMs?: number;
+    verifyHash?: boolean;
+    verifyBundleDir?: string;
+  }
+): Promise<SessionGroupSetupResult> {
+  const sessions: RemoteLinkSession[] = [];
+
+  await Promise.all(
+    remoteTargets.map(async (target) => {
+      let remoteNotecoveCommand = ctx.remoteNotecoveCommand;
+      if (!remoteNotecoveCommand) {
+        try {
+          const ready = await ensureRemoteCliReady(target.sshHost, ctx.sshArgs);
+          remoteNotecoveCommand = ready.cliPath;
+        } catch (err) {
+          process.stderr.write(
+            `${ctx.logPrefix}[${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+          return;
+        }
+      }
+      sessions.push(
+        createRemoteLinkSession(target, {
+          bridge: ctx.createBridge((event) => ctx.onEvent(target.sshHost, event)),
+          connect: () =>
+            connectSshFrameTransport({
+              host: target.sshHost,
+              remoteRoot: target.remoteRoot,
+              sdId: target.remoteSdId,
+              remoteDbPath: target.remoteDbPath,
+              sshArgs: ctx.sshArgs,
+              sshCommand: ctx.sshCommand,
+              remoteNotecoveCommand,
+            }),
+          localInstanceId: ctx.localInstanceId,
+          localSdId: ctx.localSdId,
+          onEvent: ctx.onEvent,
+          disk: ctx.disk,
+          root: ctx.root,
+          verifyIntervalMs: ctx.verifyIntervalMs,
+          verifyHash: ctx.verifyHash,
+          verifyBundleDir: ctx.verifyBundleDir,
+          localDiagnostics: ctx.localDiagnostics,
+        })
+      );
+    })
+  );
+
+  return { sessions, dbs: [] };
+}
+
 /**
  * Unlocks/opens `params.sdId`'s root, then builds one `RemoteLinkSession` per local and
  * remote destination -- the setup logic shared by `runConfigSdEntry` (one call per
@@ -728,6 +880,11 @@ export interface SetupSdLinkSessionsResult {
  * sibling destination -- returns `null` on total failure (including the zero-destinations
  * case) after closing every db it opened, leaving process-exit/isolation decisions to the
  * caller. Does NOT call `session.start()` -- callers differ on when they do that.
+ *
+ * Reduced to orchestration (gh#111 code review, Structural finding #7): open the db,
+ * build the diagnostic-responder closure, delegate each destination group to its own
+ * helper (`setupLocalSessions`/`setupRemoteSessions`), then merge and check for the
+ * zero-sessions case.
  */
 async function setupSdLinkSessions(
   params: SetupSdLinkSessionsParams,
@@ -773,89 +930,43 @@ async function setupSdLinkSessions(
   const { instanceId, db, createBridge, secret } = setup;
   dbBox.current = db;
 
-  const sessions: RemoteLinkSession[] = [];
-  const dbs: InstanceType<typeof Database>[] = [db];
+  const [localResult, remoteResult] = await Promise.all([
+    setupLocalSessions(localTargets, {
+      root,
+      sdId,
+      secret,
+      localInstanceId: instanceId,
+      localDb: db,
+      localDiagnostics: diagnosticResponder,
+      disk: deps.disk,
+      io: deps.io,
+      keystore: deps.keystore,
+      onEvent: deps.onEvent,
+      logPrefix: deps.logPrefix,
+      verifyIntervalMs: deps.verifyIntervalMs,
+      verifyHash: deps.verifyHash,
+      verifyBundleDir: deps.verifyBundleDir,
+    }),
+    setupRemoteSessions(remoteTargets, {
+      root,
+      localInstanceId: instanceId,
+      localSdId: sdId,
+      localDiagnostics: diagnosticResponder,
+      createBridge,
+      disk: deps.disk,
+      sshArgs: deps.sshArgs,
+      sshCommand: deps.sshCommand,
+      remoteNotecoveCommand: deps.remoteNotecoveCommand,
+      onEvent: deps.onEvent,
+      logPrefix: deps.logPrefix,
+      verifyIntervalMs: deps.verifyIntervalMs,
+      verifyHash: deps.verifyHash,
+      verifyBundleDir: deps.verifyBundleDir,
+    }),
+  ]);
 
-  await Promise.all(
-    localTargets.map(async (target) => {
-      let localSetup;
-      try {
-        localSetup = await setupLocalLinkTarget(target, {
-          disk: deps.disk,
-          root,
-          sdId,
-          secret,
-          localInstanceId: instanceId,
-          localDb: db,
-          onEvent: deps.onEvent,
-          io: deps.io,
-          keystore: deps.keystore,
-        });
-      } catch (err) {
-        process.stderr.write(
-          `${deps.logPrefix}[${target.localPath}]: ${err instanceof Error ? err.message : String(err)}\n`
-        );
-        return;
-      }
-      dbs.push(localSetup.dbB);
-      sessions.push(
-        createLocalLinkSession(target, {
-          bridgeA: localSetup.bridgeA,
-          bridgeB: localSetup.bridgeB,
-          root,
-          localInstanceId: instanceId,
-          localSdId: sdId,
-          onEvent: deps.onEvent,
-          disk: deps.disk,
-          verifyIntervalMs: deps.verifyIntervalMs,
-          verifyHash: deps.verifyHash,
-          verifyBundleDir: deps.verifyBundleDir,
-          localDiagnostics: diagnosticResponder,
-        })
-      );
-    })
-  );
-
-  await Promise.all(
-    remoteTargets.map(async (target) => {
-      let remoteNotecoveCommand = deps.remoteNotecoveCommand;
-      if (!remoteNotecoveCommand) {
-        try {
-          const ready = await ensureRemoteCliReady(target.sshHost, deps.sshArgs);
-          remoteNotecoveCommand = ready.cliPath;
-        } catch (err) {
-          process.stderr.write(
-            `${deps.logPrefix}[${target.sshHost}]: ${err instanceof Error ? err.message : String(err)}\n`
-          );
-          return;
-        }
-      }
-      sessions.push(
-        createRemoteLinkSession(target, {
-          bridge: createBridge((event) => deps.onEvent(target.sshHost, event)),
-          connect: () =>
-            connectSshFrameTransport({
-              host: target.sshHost,
-              remoteRoot: target.remoteRoot,
-              sdId: target.remoteSdId,
-              remoteDbPath: target.remoteDbPath,
-              sshArgs: deps.sshArgs,
-              sshCommand: deps.sshCommand,
-              remoteNotecoveCommand,
-            }),
-          localInstanceId: instanceId,
-          localSdId: sdId,
-          onEvent: deps.onEvent,
-          disk: deps.disk,
-          root,
-          verifyIntervalMs: deps.verifyIntervalMs,
-          verifyHash: deps.verifyHash,
-          verifyBundleDir: deps.verifyBundleDir,
-          localDiagnostics: diagnosticResponder,
-        })
-      );
-    })
-  );
+  const sessions = [...localResult.sessions, ...remoteResult.sessions];
+  const dbs = [db, ...localResult.dbs, ...remoteResult.dbs];
 
   if (sessions.length === 0) {
     process.stderr.write(`${deps.logPrefix}: no destinations could be started\n`);
