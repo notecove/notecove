@@ -72,4 +72,70 @@ describe('asSyncFrameHeader', () => {
   it('still rejects a header with no type field', () => {
     expect(() => asSyncFrameHeader({})).toThrow(MalformedFrameError);
   });
+
+  describe('array-shape validation (gh#111 code review, Test Coverage finding #3)', () => {
+    it('rejects a sync-batch header whose "files" field is not an array', () => {
+      const header = { type: 'sync-batch', sdId: 'sd-a', files: 'not-an-array' };
+      expect(() => asSyncFrameHeader(header)).toThrow(MalformedFrameError);
+      expect(() => asSyncFrameHeader(header)).toThrow(
+        /"sync-batch" header's "files" field is not an array/
+      );
+    });
+
+    it('rejects a sync-batch header whose "dirs" field is not an array', () => {
+      const header = { type: 'sync-batch', sdId: 'sd-a', files: [], dirs: 'not-an-array' };
+      expect(() => asSyncFrameHeader(header)).toThrow(
+        /"sync-batch" header's "dirs" field is not an array/
+      );
+    });
+
+    it('accepts a sync-batch header with "dirs" entirely absent (optional field)', () => {
+      const header = { type: 'sync-batch', sdId: 'sd-a', files: [] };
+      expect(() => asSyncFrameHeader(header)).not.toThrow();
+    });
+
+    it('rejects a verify-response header whose "files" field is not an array', () => {
+      const header = { type: 'verify-response', sdId: 'sd-a', files: 'not-an-array', dirs: [] };
+      expect(() => asSyncFrameHeader(header)).toThrow(
+        /"verify-response" header's "files" field is not an array/
+      );
+    });
+
+    it('rejects a verify-response header whose "dirs" field is not an array', () => {
+      const header = { type: 'verify-response', sdId: 'sd-a', files: [], dirs: 'not-an-array' };
+      expect(() => asSyncFrameHeader(header)).toThrow(
+        /"verify-response" header's "dirs" field is not an array/
+      );
+    });
+
+    it('rejects a diagnostic-request header whose "paths" field is not an array', () => {
+      const header = { type: 'diagnostic-request', sdId: 'sd-a', paths: 'not-an-array' };
+      expect(() => asSyncFrameHeader(header)).toThrow(
+        /"diagnostic-request" header's "paths" field is not an array/
+      );
+    });
+
+    it('rejects a diagnostic-response header whose "files" field is not an array', () => {
+      const header = {
+        type: 'diagnostic-response',
+        sdId: 'sd-a',
+        watermarks: {},
+        crdtHealth: '{}',
+        files: 'not-an-array',
+      };
+      expect(() => asSyncFrameHeader(header)).toThrow(
+        /"diagnostic-response" header's "files" field is not an array/
+      );
+    });
+
+    it('does not run the array-shape check at all for types that have no array fields (e.g. handshake)', () => {
+      const header = {
+        type: 'handshake',
+        instanceId: 'i1',
+        sdIds: [],
+        watermarks: {},
+      };
+      expect(() => asSyncFrameHeader(header)).not.toThrow();
+    });
+  });
 });
