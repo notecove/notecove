@@ -1108,6 +1108,28 @@ describe('useProjectTasks - project event reactivity', () => {
 
     expect(mockTaskListByProject).toHaveBeenCalledTimes(1);
   });
+
+  it('updates commentCount when task:updated fires with a changed count (GH#122 regression guard)', async () => {
+    const initial = [createMockTask({ id: 'task-1', projectId: 'project-1', commentCount: 0 })];
+    mockTaskListByProject.mockResolvedValue(initial);
+
+    const { result } = renderHook(() => useProjectTasks('project-1'));
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.commentCount).toBe(0);
+    });
+
+    const updatedTask = createMockTask({ id: 'task-1', projectId: 'project-1', commentCount: 1 });
+    act(() => {
+      for (const cb of onUpdatedCallbacks) {
+        cb({ task: updatedTask });
+      }
+    });
+
+    await waitFor(() => {
+      expect(result.current.tasks[0]!.commentCount).toBe(1);
+    });
+  });
 });
 
 describe('useSearchTasks - project event reactivity', () => {

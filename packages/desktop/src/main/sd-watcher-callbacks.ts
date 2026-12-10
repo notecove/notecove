@@ -30,6 +30,7 @@ import {
   type DeletionSyncCallbacks,
 } from '@notecove/shared';
 import { syncNoteIndexes } from './sync-note-indexes.js';
+import { notifyTaskCommentCountChanged } from './utils/task-comment-count-notify.js';
 import { buildDeletedItemSet } from './note-discovery.js';
 import type { CRDTManager } from './crdt';
 import type { ProjectWindowManager } from './project-window-manager';
@@ -746,6 +747,12 @@ export function createActivitySyncCallbacks(
               }
             }
 
+            // Fired last, after task.created: that broadcast's `syncedTask` snapshot
+            // predates the comment-thread sync above, so the renderer's full-object
+            // replace on task.created would otherwise clobber the fresh commentCount
+            // this sends (gh#122 review).
+            await notifyTaskCommentCountChanged(taskRepo, itemId, safeBroadcast);
+
             // Unload task to free memory (unless it's being displayed)
             await crdtManager.unloadNote(itemId);
           } else {
@@ -864,6 +871,14 @@ export function createActivitySyncCallbacks(
                     folderId: syncedTask.folderId ?? null,
                   }
                 );
+              }
+
+              // Fired last, after task.modified: that broadcast's `syncedTask` snapshot
+              // predates the comment-thread sync above, so the renderer's full-object
+              // replace on task.modified would otherwise clobber the fresh commentCount
+              // this sends (gh#122 review).
+              if (noteDoc) {
+                await notifyTaskCommentCountChanged(taskRepo, itemId, safeBroadcast);
               }
 
               if (!wasLoaded) {

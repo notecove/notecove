@@ -7,12 +7,14 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { CommentThread, CommentReply, CommentReaction } from '@notecove/shared/comments';
+import type { SqliteDatabase } from '../../database';
 import {
   threadToCache,
   replyToCache,
   cacheToThread,
   cacheToReply,
 } from '../../database/comment-cache-mapping';
+import { notifyTaskCommentCountChanged } from '../../utils/task-comment-count-notify';
 
 /**
  * Register all comment-related IPC handlers
@@ -85,6 +87,11 @@ function handleAddCommentThread(ctx: HandlerContext) {
 
       // Broadcast the update
       broadcastToAll('comment.thread_added', noteId, threadId);
+      await notifyTaskCommentCountChanged(
+        (database as SqliteDatabase).getTaskRepository(),
+        noteId,
+        broadcastToAll
+      );
 
       return { success: true, threadId };
     } catch (error) {
@@ -165,6 +172,11 @@ function handleDeleteCommentThread(ctx: HandlerContext) {
 
       // Broadcast the update
       broadcastToAll('comment:threadDeleted', noteId, threadId);
+      await notifyTaskCommentCountChanged(
+        (database as SqliteDatabase).getTaskRepository(),
+        noteId,
+        broadcastToAll
+      );
 
       return { success: true };
     } catch (error) {

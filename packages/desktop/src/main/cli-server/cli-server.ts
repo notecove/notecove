@@ -40,6 +40,7 @@ import {
 import { CrdtMigrationService } from '../services/crdt-migration-service.js';
 import { rewriteTaskReferencesForMove } from '../utils/task-reference-rewriter.js';
 import { rewriteWikilinksForMove } from '../utils/note-move-helpers.js';
+import { notifyTaskCommentCountChanged } from '../utils/task-comment-count-notify.js';
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
@@ -3052,6 +3053,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           { itemId: taskId, threadId }
         );
         broadcastToAll('comment.thread_added', taskId, threadId);
+        await notifyTaskCommentCountChanged(taskRepo, taskId, broadcastToAll);
 
         return {
           success: true,

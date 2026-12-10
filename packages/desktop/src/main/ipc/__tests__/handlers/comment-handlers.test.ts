@@ -262,6 +262,57 @@ describe('Comment Handlers', () => {
       expect(broadcastCalls).toContainEqual(['comment.thread_added', 'note-1', 'new-thread-id']);
     });
 
+    it('broadcasts task:updated with the fresh task when the note is a task (GH#122)', async () => {
+      mockNoteDoc.addCommentThread!.mockReturnValue('new-thread-id');
+      mockNoteDoc.getCommentThread!.mockReturnValue({
+        id: 'new-thread-id',
+        noteId: 'note-1',
+        anchorStart: 0,
+        anchorEnd: 10,
+        originalText: 'hello',
+        authorId: 'user-1',
+        authorName: 'User',
+        authorHandle: '@user',
+        content: 'A comment',
+        created: 1000,
+        modified: 1000,
+        resolved: false,
+        resolvedBy: null,
+        resolvedAt: null,
+      });
+      const freshTask = { id: 'note-1', commentCount: 1 };
+      mocks.database.getTaskRepository().getTask.mockResolvedValue(freshTask);
+
+      await invokeHandler<any>('comment:addThread', mockEvent, 'note-1', {});
+
+      expect(broadcastCalls).toContainEqual(['task:updated', { task: freshTask }]);
+    });
+
+    it('does not broadcast task:updated when the note is not a task (GH#122)', async () => {
+      mockNoteDoc.addCommentThread!.mockReturnValue('new-thread-id');
+      mockNoteDoc.getCommentThread!.mockReturnValue({
+        id: 'new-thread-id',
+        noteId: 'note-1',
+        anchorStart: 0,
+        anchorEnd: 10,
+        originalText: 'hello',
+        authorId: 'user-1',
+        authorName: 'User',
+        authorHandle: '@user',
+        content: 'A comment',
+        created: 1000,
+        modified: 1000,
+        resolved: false,
+        resolvedBy: null,
+        resolvedAt: null,
+      });
+      mocks.database.getTaskRepository().getTask.mockResolvedValue(null);
+
+      await invokeHandler<any>('comment:addThread', mockEvent, 'note-1', {});
+
+      expect(broadcastCalls.map((c) => c[0])).not.toContain('task:updated');
+    });
+
     it('returns error when note is not loaded', async () => {
       mocks.crdtManager.getNoteDoc.mockReturnValue(null);
 
@@ -339,6 +390,23 @@ describe('Comment Handlers', () => {
       expect(mocks.database.deleteRepliesForThread).toHaveBeenCalledWith('thread-1');
       expect(mocks.database.deleteReactionsForTarget).toHaveBeenCalledWith('thread', 'thread-1');
       expect(broadcastCalls).toContainEqual(['comment:threadDeleted', 'note-1', 'thread-1']);
+    });
+
+    it('broadcasts task:updated with the fresh task when the note is a task (GH#122)', async () => {
+      const freshTask = { id: 'note-1', commentCount: 0 };
+      mocks.database.getTaskRepository().getTask.mockResolvedValue(freshTask);
+
+      await invokeHandler<any>('comment:deleteThread', mockEvent, 'note-1', 'thread-1');
+
+      expect(broadcastCalls).toContainEqual(['task:updated', { task: freshTask }]);
+    });
+
+    it('does not broadcast task:updated when the note is not a task (GH#122)', async () => {
+      mocks.database.getTaskRepository().getTask.mockResolvedValue(null);
+
+      await invokeHandler<any>('comment:deleteThread', mockEvent, 'note-1', 'thread-1');
+
+      expect(broadcastCalls.map((c) => c[0])).not.toContain('task:updated');
     });
   });
 
