@@ -18,23 +18,44 @@ import {
   DialogActions,
   Button,
   Chip,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
 } from '@mui/material';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
 import LinkIcon from '@mui/icons-material/Link';
-import { formatTaskLinkSyntax } from '@notecove/shared';
+import { formatTaskLinkSyntax, DEFAULT_TASK_FIELD_VISIBILITY } from '@notecove/shared';
 import CloseIcon from '@mui/icons-material/Close';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import { EmojiText } from '../EmojiText/EmojiText';
 import { EmojiTextField } from '../EmojiTextField/EmojiTextField';
-import type { TaskCache, ProjectCache } from '../../types/electron';
+import { PriorityIndicator } from '../TaskCard/PriorityIndicator';
+import { getIconForType } from '../Settings/TypeConfigList';
+import { PRIORITY_LABELS } from './TaskDetailMetadata';
+import type {
+  TaskCache,
+  ProjectCache,
+  StateConfig,
+  TypeConfig,
+  TaskFieldVisibilityConfig,
+} from '../../types/electron';
 
 interface TaskDetailHeaderProps {
   task: TaskCache;
   project: ProjectCache | null;
+  states: StateConfig[];
+  types: TypeConfig[];
+  onUpdate: (updates: {
+    stateId?: string;
+    priority?: 1 | 2 | 3 | 4 | 5;
+    typeIds?: string[];
+  }) => Promise<void>;
+  fieldVisibility?: Required<TaskFieldVisibilityConfig>;
   commentCount?: number;
   onDelete?: () => void;
   onTitleUpdate?: (title: string) => void;
@@ -60,6 +81,10 @@ function formatTimestamp(timestamp: number): string {
 export function TaskDetailHeader({
   task,
   project,
+  states,
+  types,
+  onUpdate,
+  fieldVisibility = DEFAULT_TASK_FIELD_VISIBILITY,
   commentCount = 0,
   onDelete,
   onTitleUpdate,
@@ -221,6 +246,18 @@ export function TaskDetailHeader({
     setShowDeleteDialog(false);
   };
 
+  const handleStateChange = (stateId: string) => {
+    void onUpdate({ stateId });
+  };
+
+  const handleTypeChange = (typeIds: string[]) => {
+    void onUpdate({ typeIds });
+  };
+
+  const handlePriorityChange = (priority: 1 | 2 | 3 | 4 | 5) => {
+    void onUpdate({ priority });
+  };
+
   return (
     <Box
       data-testid="task-detail-header"
@@ -242,7 +279,10 @@ export function TaskDetailHeader({
           mb: 1,
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box
+          data-testid="task-detail-slug-row"
+          sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+        >
           <Typography
             variant="subtitle2"
             sx={{
@@ -253,6 +293,21 @@ export function TaskDetailHeader({
           >
             {slug.short}
           </Typography>
+          {project && (
+            <>
+              <Typography
+                component="span"
+                variant="body2"
+                aria-hidden="true"
+                sx={{ color: 'text.secondary' }}
+              >
+                ·
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                {project.name}
+              </Typography>
+            </>
+          )}
           <Tooltip title="Copy slug">
             <IconButton size="small" onClick={handleCopySlug} aria-label="Copy slug">
               <ContentCopyIcon fontSize="small" />
@@ -343,19 +398,6 @@ export function TaskDetailHeader({
         </Box>
       </Box>
 
-      {/* Project name */}
-      {project && (
-        <Typography
-          variant="body2"
-          sx={{
-            color: 'text.secondary',
-            mb: 1,
-          }}
-        >
-          {project.name}
-        </Typography>
-      )}
-
       {/* Task title — rendered display when not editing, emoji text field when editing */}
       {isTitleEditing ? (
         <EmojiTextField
@@ -387,6 +429,150 @@ export function TaskDetailHeader({
           <EmojiText text={localTitle || 'Untitled task'} />
         </Typography>
       )}
+
+      {/* Quick fields: state / type / priority — narrow, kept out of the scrollable region */}
+      <Box
+        data-testid="task-detail-quick-fields"
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 2,
+          mb: 2,
+        }}
+      >
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <FormControl size="small" sx={{ width: 150 }}>
+            <InputLabel id="task-header-state-label">State</InputLabel>
+            <Select
+              labelId="task-header-state-label"
+              id="task-header-state"
+              value={task.stateId}
+              label="State"
+              onChange={(e) => {
+                handleStateChange(e.target.value);
+              }}
+              sx={{
+                '& .MuiSelect-select': {
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                },
+              }}
+            >
+              {states.map((state) => (
+                <MenuItem key={state.id} value={state.id}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box
+                      sx={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: '50%',
+                        bgcolor: state.color,
+                        flexShrink: 0,
+                      }}
+                    />
+                    {state.name}
+                    {state.isTerminal && (
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: 'text.secondary',
+                          ml: 1,
+                        }}
+                      >
+                        (done)
+                      </Typography>
+                    )}
+                  </Box>
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+
+          {fieldVisibility.typeBadge && (
+            <FormControl size="small" sx={{ width: 150 }}>
+              <InputLabel id="task-header-type-label">Type</InputLabel>
+              <Select
+                labelId="task-header-type-label"
+                id="task-header-type"
+                multiple
+                value={task.typeIds ?? (task.typeId ? [task.typeId] : [])}
+                label="Type"
+                onChange={(e) => {
+                  const val = e.target.value as string[];
+                  handleTypeChange(val);
+                }}
+                renderValue={(selected) => {
+                  if (selected.length === 0)
+                    return <Typography sx={{ color: 'text.secondary' }}>None</Typography>;
+                  return selected
+                    .map((id) => {
+                      const type = types.find((t) => t.id === id);
+                      return type ? type.name : id;
+                    })
+                    .join(', ');
+                }}
+                sx={{
+                  '& .MuiSelect-select': {
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  },
+                }}
+              >
+                {types.map((type) => (
+                  <MenuItem key={type.id} value={type.id}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <Box sx={{ display: 'flex', fontSize: '1rem' }}>
+                        {getIconForType(type.icon)}
+                      </Box>
+                      {type.name}
+                    </Box>
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+        </Box>
+
+        {fieldVisibility.priority && (
+          <Box sx={{ display: 'flex', gap: 0.5 }}>
+            {([1, 2, 3, 4, 5] as const).map((p) => (
+              <Box
+                key={p}
+                onClick={() => {
+                  handlePriorityChange(p);
+                }}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  p: 0.5,
+                  borderRadius: 1,
+                  cursor: 'pointer',
+                  bgcolor: task.priority === p ? 'action.selected' : 'transparent',
+                  '&:hover': {
+                    bgcolor: task.priority === p ? 'action.selected' : 'action.hover',
+                  },
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={`Set priority to ${PRIORITY_LABELS[p]}`}
+                aria-pressed={task.priority === p}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handlePriorityChange(p);
+                  }
+                }}
+              >
+                <PriorityIndicator priority={p} size="small" />
+              </Box>
+            ))}
+          </Box>
+        )}
+      </Box>
 
       {/* Timestamps */}
       <Box

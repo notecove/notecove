@@ -42,6 +42,7 @@ interface TaskUpdatePayload {
   color?: string | null;
   projectId?: string;
   parentTaskId?: string | null;
+  assigneeId?: string | null;
 }
 
 interface TaskDetailPanelProps {
@@ -119,20 +120,21 @@ export function TaskDetailPanel({
     commentsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  // Scroll-to-top floating button (GH #98) — shown once the metadata block
-  // (state/type pulldowns) has scrolled off, not as soon as any scrolling
-  // happens. Threshold is the metadata block's bottom edge (GH #105), not the
-  // much-taller description editor below it, so the button appears as soon as
-  // those controls are no longer visible rather than waiting for the editor
-  // to scroll off too.
+  // Scroll-to-top floating button (GH #98) — shown once the header area has
+  // scrolled off, not as soon as any scrolling happens. Threshold is the
+  // description editor's TOP edge (gh#125), not the metadata block's bottom:
+  // State/Type/Priority now live in the header (out of the scrollable
+  // region), so the metadata block above the editor can be very short or
+  // render nothing at all (e.g. when Assignee is hidden), making its own
+  // bottom edge an unreliable threshold.
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const metadataBoxRef = useRef<HTMLDivElement>(null);
+  const descriptionBoxRef = useRef<HTMLDivElement>(null);
   const [showScrollToTop, setShowScrollToTop] = useState(false);
   const handleScroll = useCallback(() => {
     const container = scrollContainerRef.current;
-    const metadataBox = metadataBoxRef.current;
-    if (!container || !metadataBox) return;
-    const threshold = metadataBox.offsetTop + metadataBox.offsetHeight;
+    const descriptionBox = descriptionBoxRef.current;
+    if (!container || !descriptionBox) return;
+    const threshold = descriptionBox.offsetTop;
     setShowScrollToTop(container.scrollTop > threshold);
   }, []);
   const handleScrollToTop = useCallback(() => {
@@ -253,6 +255,10 @@ export function TaskDetailPanel({
       <TaskDetailHeader
         task={task}
         project={project}
+        states={states}
+        types={types}
+        onUpdate={handleUpdate}
+        fieldVisibility={fieldVisibility}
         commentCount={commentCount}
         onTitleUpdate={handleTitleUpdate}
         onJumpToComments={handleJumpToComments}
@@ -320,11 +326,9 @@ export function TaskDetailPanel({
                 pb: 2,
               }}
             >
-              <Box ref={metadataBoxRef} data-testid="task-metadata-box" sx={{ pt: 2 }}>
+              <Box data-testid="task-metadata-box" sx={{ pt: 2 }}>
                 <TaskDetailMetadata
                   task={task}
-                  states={states}
-                  types={types}
                   onUpdate={handleUpdate}
                   fieldVisibility={fieldVisibility}
                 />
@@ -334,6 +338,7 @@ export function TaskDetailPanel({
                   escape the wrapper and stick to the scroll container, while still
                   visually clipping content to the border-radius corners. */}
               <Box
+                ref={descriptionBoxRef}
                 data-testid="task-description-box"
                 sx={{
                   mt: 3,

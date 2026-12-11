@@ -2,11 +2,17 @@
  * TaskDetailHeader Tests
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { TaskDetailHeader } from '../TaskDetailHeader';
 import { formatTaskSlug, MIN_UNIQUE_PREFIX_LENGTH, getEmojiRegistry } from '@notecove/shared';
-import type { TaskCache, ProjectCache } from '../../../types/electron';
+import type {
+  TaskCache,
+  ProjectCache,
+  StateConfig,
+  TypeConfig,
+  TaskFieldVisibilityConfig,
+} from '../../../types/electron';
 import { setWindowElectronAPI } from '../../../__tests__/test-utils';
 
 beforeAll(() => {
@@ -95,6 +101,18 @@ const mockProject: ProjectCache = {
   },
 };
 
+const mockStates: StateConfig[] = [
+  { id: 'state-1', name: 'In Progress', color: '#0000ff', order: 0, isTerminal: false },
+  { id: 'state-2', name: 'Done', color: '#00ff00', order: 1, isTerminal: true },
+];
+
+const mockTypes: TypeConfig[] = [
+  { id: 'type-1', name: 'Bug', icon: '🐛', order: 0 },
+  { id: 'type-2', name: 'Feature', icon: '✨', order: 1 },
+];
+
+const mockOnUpdate = jest.fn().mockResolvedValue(undefined);
+
 /**
  * Helper to simulate user typing in a contenteditable element.
  * Fires focus first so the component knows the field is active and won't
@@ -129,20 +147,44 @@ const expectedSlug = expectedSlugObj.short;
 
 describe('TaskDetailHeader', () => {
   it('renders task slug in compressed format', () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     // Slug should use compressed base64url format from @notecove/shared
     expect(screen.getByText(expectedSlug)).toBeInTheDocument();
   });
 
   it('renders project name', () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     expect(screen.getByText('Test Project')).toBeInTheDocument();
   });
 
   it('renders timestamps', () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     expect(screen.getByText(/Created:/)).toBeInTheDocument();
     expect(screen.getByText(/Modified:/)).toBeInTheDocument();
@@ -150,7 +192,16 @@ describe('TaskDetailHeader', () => {
 
   it('renders dismiss button that calls onDismiss when clicked', () => {
     const onDismiss = jest.fn();
-    render(<TaskDetailHeader task={mockTask} project={mockProject} onDismiss={onDismiss} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+        onDismiss={onDismiss}
+      />
+    );
 
     const dismissButton = screen.getByLabelText('Dismiss');
     expect(dismissButton).toBeInTheDocument();
@@ -159,13 +210,29 @@ describe('TaskDetailHeader', () => {
   });
 
   it('does not render dismiss button when onDismiss is not provided', () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     expect(screen.queryByLabelText('Dismiss')).not.toBeInTheDocument();
   });
 
   it('copies slug to clipboard when copy button clicked', async () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     const copyButton = screen.getByLabelText('Copy slug');
     fireEvent.click(copyButton);
@@ -176,7 +243,15 @@ describe('TaskDetailHeader', () => {
   });
 
   it('shows snackbar after copying slug', async () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     const copyButton = screen.getByLabelText('Copy slug');
     fireEvent.click(copyButton);
@@ -187,7 +262,15 @@ describe('TaskDetailHeader', () => {
   });
 
   it('copies task link to clipboard when copy link button clicked', async () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     fireEvent.click(screen.getByLabelText('Copy task link'));
 
@@ -197,7 +280,15 @@ describe('TaskDetailHeader', () => {
   });
 
   it('shows snackbar after copying task link', async () => {
-    render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={mockProject}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     fireEvent.click(screen.getByLabelText('Copy task link'));
 
@@ -207,7 +298,15 @@ describe('TaskDetailHeader', () => {
   });
 
   it('renders without project', () => {
-    render(<TaskDetailHeader task={mockTask} project={null} />);
+    render(
+      <TaskDetailHeader
+        task={mockTask}
+        project={null}
+        states={mockStates}
+        types={mockTypes}
+        onUpdate={mockOnUpdate}
+      />
+    );
 
     expect(screen.getByText(expectedSlug)).toBeInTheDocument();
     expect(screen.queryByText('Test Project')).not.toBeInTheDocument();
@@ -216,14 +315,30 @@ describe('TaskDetailHeader', () => {
   describe('emoji rendering', () => {
     it('renders emoji shortcode in title as emoji when not editing', () => {
       const emojiTask: TaskCache = { ...mockTask, title: ':smile: Great task' };
-      const { container } = render(<TaskDetailHeader task={emojiTask} project={mockProject} />);
+      const { container } = render(
+        <TaskDetailHeader
+          task={emojiTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
       // When not focused, the rendered emoji should be visible
       expect(container.textContent).toContain('😊');
       expect(container.textContent).not.toContain(':smile:');
     });
 
     it('shows emoji autocomplete popup when typing : in edit mode', async () => {
-      render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       // Click to enter edit mode
       const titleDisplay = screen.getByText('Test Task');
@@ -244,7 +359,14 @@ describe('TaskDetailHeader', () => {
       // The click then fired on a detached element and the shortcode was never inserted.
       const onTitleUpdate = jest.fn();
       render(
-        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          onTitleUpdate={onTitleUpdate}
+        />
       );
 
       // Enter edit mode
@@ -280,7 +402,15 @@ describe('TaskDetailHeader', () => {
       // With contenteditable, the emoji is rendered as a visual element while editing,
       // not shown as raw `:smile:` text. This is an improvement over the old input-based approach.
       const emojiTask: TaskCache = { ...mockTask, title: ':smile: Great task' };
-      render(<TaskDetailHeader task={emojiTask} project={mockProject} />);
+      render(
+        <TaskDetailHeader
+          task={emojiTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       // Click to enter edit mode
       const titleDisplay = screen.getByText('😊', { exact: false });
@@ -295,19 +425,45 @@ describe('TaskDetailHeader', () => {
 
   describe('comment count indicator', () => {
     it('shows comment count chip when commentCount > 0', () => {
-      render(<TaskDetailHeader task={mockTask} project={mockProject} commentCount={3} />);
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          commentCount={3}
+        />
+      );
 
       expect(screen.getByLabelText('3 comments, jump to comments')).toBeInTheDocument();
     });
 
     it('does not show comment count chip when commentCount is 0', () => {
-      render(<TaskDetailHeader task={mockTask} project={mockProject} commentCount={0} />);
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          commentCount={0}
+        />
+      );
 
       expect(screen.queryByLabelText(/comments/)).not.toBeInTheDocument();
     });
 
     it('does not show comment count chip when commentCount is not provided', () => {
-      render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       expect(screen.queryByLabelText(/comments/)).not.toBeInTheDocument();
     });
@@ -318,6 +474,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={mockTask}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
           commentCount={3}
           onJumpToComments={onJumpToComments}
         />
@@ -333,6 +492,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={mockTask}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
           commentCount={3}
           onJumpToComments={onJumpToComments}
         />
@@ -345,7 +507,16 @@ describe('TaskDetailHeader', () => {
     });
 
     it('does not throw when the chip is clicked without onJumpToComments provided', () => {
-      render(<TaskDetailHeader task={mockTask} project={mockProject} commentCount={3} />);
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          commentCount={3}
+        />
+      );
 
       expect(() => {
         fireEvent.click(screen.getByLabelText('3 comments, jump to comments'));
@@ -356,14 +527,30 @@ describe('TaskDetailHeader', () => {
   describe('description indicator', () => {
     it('shows * indicator near slug when task has contentPreview', () => {
       const taskWithContent: TaskCache = { ...mockTask, contentPreview: 'Some content' };
-      render(<TaskDetailHeader task={taskWithContent} project={mockProject} />);
+      render(
+        <TaskDetailHeader
+          task={taskWithContent}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       expect(screen.getByLabelText('Has description')).toBeInTheDocument();
     });
 
     it('does not show * indicator when contentPreview is empty', () => {
       const taskWithoutContent: TaskCache = { ...mockTask, contentPreview: '' };
-      render(<TaskDetailHeader task={taskWithoutContent} project={mockProject} />);
+      render(
+        <TaskDetailHeader
+          task={taskWithoutContent}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       expect(screen.queryByLabelText('Has description')).not.toBeInTheDocument();
     });
@@ -371,7 +558,15 @@ describe('TaskDetailHeader', () => {
 
   describe('mid-edit clobber race', () => {
     it('keeps the in-progress edit when the task title changes externally while editing', () => {
-      const { rerender } = render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+      const { rerender } = render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       // Enter edit mode and type something that hasn't been saved yet.
       fireEvent.click(screen.getByText('Test Task'));
@@ -383,6 +578,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={{ ...mockTask, title: 'Remotely changed title' }}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
         />
       );
 
@@ -393,7 +591,14 @@ describe('TaskDetailHeader', () => {
     it('flushes the in-progress edit to the previous task instead of silently losing it when the selected task changes', () => {
       const onTitleUpdate = jest.fn();
       const { rerender } = render(
-        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          onTitleUpdate={onTitleUpdate}
+        />
       );
 
       // Enter edit mode and type something that hasn't been saved yet.
@@ -405,7 +610,14 @@ describe('TaskDetailHeader', () => {
       // ever blurring (e.g. a programmatic selection change, not a click on a sibling).
       const otherTask: TaskCache = { ...mockTask, id: 'other-task-id', title: 'A different task' };
       rerender(
-        <TaskDetailHeader task={otherTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+        <TaskDetailHeader
+          task={otherTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          onTitleUpdate={onTitleUpdate}
+        />
       );
 
       // The draft must be flushed (not lost), but it must never be committed onto the
@@ -426,6 +638,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={mockTask}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
           onTitleUpdate={onTitleUpdateForOldTask}
         />
       );
@@ -439,6 +654,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={otherTask}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
           onTitleUpdate={onTitleUpdateForNewTask}
         />
       );
@@ -452,7 +670,14 @@ describe('TaskDetailHeader', () => {
     it('ignores a stale save ack for an edit that has since been superseded by a newer one', () => {
       const onTitleUpdate = jest.fn();
       const { rerender } = render(
-        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          onTitleUpdate={onTitleUpdate}
+        />
       );
 
       // First edit, blurred (save #1 kicked off, not yet acked).
@@ -476,6 +701,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={{ ...mockTask, title: 'First save' }}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
           onTitleUpdate={onTitleUpdate}
         />
       );
@@ -488,7 +716,14 @@ describe('TaskDetailHeader', () => {
     it('accepts the externally confirmed title once it catches up to the save, and resumes syncing afterwards', () => {
       const onTitleUpdate = jest.fn();
       const { rerender } = render(
-        <TaskDetailHeader task={mockTask} project={mockProject} onTitleUpdate={onTitleUpdate} />
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          onTitleUpdate={onTitleUpdate}
+        />
       );
 
       fireEvent.click(screen.getByText('Test Task'));
@@ -501,6 +736,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={{ ...mockTask, title: 'Saved via blur' }}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
           onTitleUpdate={onTitleUpdate}
         />
       );
@@ -511,6 +749,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={{ ...mockTask, title: 'Changed elsewhere' }}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
           onTitleUpdate={onTitleUpdate}
         />
       );
@@ -518,11 +759,270 @@ describe('TaskDetailHeader', () => {
     });
   });
 
+  describe('board name placement (gh#125)', () => {
+    it('renders the project name inside the slug row, not on its own line', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
+
+      const slugRow = screen.getByTestId('task-detail-slug-row');
+      expect(within(slugRow).getByText('Test Project')).toBeInTheDocument();
+    });
+
+    it('shows a separator between the slug and the project name', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
+
+      const slugRow = screen.getByTestId('task-detail-slug-row');
+      expect(within(slugRow).getByText('·')).toBeInTheDocument();
+    });
+
+    it('does not render a project name or separator when project is null', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={null}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
+
+      expect(screen.queryByText('Test Project')).not.toBeInTheDocument();
+      expect(screen.queryByText('·')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('quick fields: state/type/priority (gh#125)', () => {
+    const allOn: Required<TaskFieldVisibilityConfig> = {
+      slug: true,
+      typeBadge: true,
+      tags: true,
+      folderPath: true,
+      priority: true,
+      modifiedTime: true,
+      relationships: true,
+      assignee: true,
+      discussion: true,
+    };
+
+    it('renders a state selector showing the current state, out of the scrollable region', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
+      const quickFields = screen.getByTestId('task-detail-quick-fields');
+      expect(within(quickFields).getByText('In Progress')).toBeInTheDocument();
+    });
+
+    it('calls onUpdate with the new stateId when the state selector changes', async () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
+      fireEvent.mouseDown(screen.getByLabelText('State'));
+      fireEvent.click(screen.getByRole('option', { name: /Done/ }));
+      await waitFor(() => {
+        expect(mockOnUpdate).toHaveBeenCalledWith({ stateId: 'state-2' });
+      });
+    });
+
+    it('shows the type selector when typeBadge=true', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={allOn}
+        />
+      );
+      const quickFields = screen.getByTestId('task-detail-quick-fields');
+      expect(within(quickFields).getByText('Bug')).toBeInTheDocument();
+    });
+
+    it('hides the type selector when typeBadge=false', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={{ ...allOn, typeBadge: false }}
+        />
+      );
+      const quickFields = screen.getByTestId('task-detail-quick-fields');
+      expect(within(quickFields).queryByText('Bug')).not.toBeInTheDocument();
+    });
+
+    it('calls onUpdate with the new typeIds when the type selector changes', async () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={allOn}
+        />
+      );
+      fireEvent.mouseDown(screen.getByLabelText('Type'));
+      fireEvent.click(screen.getByRole('option', { name: /Feature/ }));
+      await waitFor(() => {
+        expect(mockOnUpdate).toHaveBeenCalledWith({ typeIds: ['type-1', 'type-2'] });
+      });
+    });
+
+    it('shows priority controls when priority=true', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={allOn}
+        />
+      );
+      expect(screen.getAllByRole('button', { name: /Set priority to/i })).toHaveLength(5);
+    });
+
+    it('hides priority controls when priority=false', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={{ ...allOn, priority: false }}
+        />
+      );
+      expect(screen.queryByRole('button', { name: /Set priority to/i })).not.toBeInTheDocument();
+    });
+
+    it('calls onUpdate with the new priority when a priority button is clicked', async () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={allOn}
+        />
+      );
+      const priorityButtons = screen.getAllByRole('button', { name: /Set priority to/i });
+      const highButton = priorityButtons.find(
+        (btn) =>
+          btn.getAttribute('aria-label')?.includes('High') &&
+          !btn.getAttribute('aria-label')?.includes('Highest')
+      );
+      expect(highButton).toBeDefined();
+      fireEvent.click(highButton!);
+      await waitFor(() => {
+        expect(mockOnUpdate).toHaveBeenCalledWith({ priority: 2 });
+      });
+    });
+
+    it('priority buttons respond to the Enter key', async () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={allOn}
+        />
+      );
+      const priorityButtons = screen.getAllByRole('button', { name: /Set priority to/i });
+      const highButton = priorityButtons.find(
+        (btn) =>
+          btn.getAttribute('aria-label')?.includes('High') &&
+          !btn.getAttribute('aria-label')?.includes('Highest')
+      );
+      fireEvent.keyDown(highButton!, { key: 'Enter' });
+      await waitFor(() => {
+        expect(mockOnUpdate).toHaveBeenCalledWith({ priority: 2 });
+      });
+    });
+
+    it('priority buttons have tabIndex={0}', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={allOn}
+        />
+      );
+      const priorityButtons = screen.getAllByRole('button', { name: /Set priority to/i });
+      priorityButtons.forEach((btn) => {
+        expect(btn).toHaveAttribute('tabindex', '0');
+      });
+    });
+
+    it('does not show a second, outer label tooltip on top of PriorityIndicator\'s own tooltip', async () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+          fieldVisibility={allOn}
+        />
+      );
+      const indicator = screen.getByRole('img', { name: 'Priority 2 of 5' });
+      fireEvent.mouseOver(indicator);
+      await waitFor(() => {
+        expect(screen.queryByText('Priority 2')).not.toBeNull();
+      });
+      expect(screen.queryByText('High')).not.toBeInTheDocument();
+    });
+  });
+
   describe('state colour stripe', () => {
     const stripe = () => screen.getByTestId('task-detail-header');
 
     it('draws a 4px left stripe in the task state colour', () => {
-      render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       const style = window.getComputedStyle(stripe());
       expect(style.borderLeftWidth).toBe('4px');
@@ -531,12 +1031,23 @@ describe('TaskDetailHeader', () => {
     });
 
     it('updates the stripe when the task state colour changes', () => {
-      const { rerender } = render(<TaskDetailHeader task={mockTask} project={mockProject} />);
+      const { rerender } = render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
 
       rerender(
         <TaskDetailHeader
           task={{ ...mockTask, stateName: 'Done', stateColor: '#00ff00' }}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
         />
       );
 
@@ -548,6 +1059,9 @@ describe('TaskDetailHeader', () => {
         <TaskDetailHeader
           task={{ ...mockTask, stateName: 'Done', stateColor: '#00ff00', isTerminal: true }}
           project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
         />
       );
 
