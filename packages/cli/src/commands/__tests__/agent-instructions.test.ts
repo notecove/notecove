@@ -347,9 +347,17 @@ describe('agent-instructions', () => {
       expect(data.diffEditing.mcpExample).toContain('edit');
     });
 
-    it('diffEditing error hint mentions re-fetching with --format markdown', () => {
+    it('diffEditing error hint mentions re-fetching with --format markdown --raw', () => {
       const data = buildAgentInstructions();
       expect(data.diffEditing.errorHint).toContain('--format markdown');
+      // gh#119: plain --format markdown output includes a metadata header
+      // that breaks diff application; the hint must say --raw too.
+      expect(data.diffEditing.errorHint).toContain('--raw');
+    });
+
+    it('diffEditing description tells agents to fetch with --raw before diffing (gh#119)', () => {
+      const data = buildAgentInstructions();
+      expect(data.diffEditing.description).toContain('--raw');
     });
 
     it('default human-readable output includes diff editing section', async () => {

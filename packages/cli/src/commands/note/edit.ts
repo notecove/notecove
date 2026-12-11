@@ -3,7 +3,7 @@ import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { readContentFromPath } from '../../utils/content-source.js';
 import { ApiError } from '../../client/api-client.js';
 import chalk from 'chalk';
-import type { NoteCache } from '@notecove/shared';
+import { diffSourceCommand, diffSourceRequirement, type NoteCache } from '@notecove/shared';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -40,11 +40,11 @@ export function createEditCommand() {
     .option('--append-file <path>', 'Append content from file')
     .option(
       '--diff <content>',
-      'Apply a unified diff patch to the note inline (diff must be generated against `notecove note show --format markdown` output)'
+      `Apply a unified diff patch to the note inline (${diffSourceRequirement()})`
     )
     .option(
       '--diff-file <path>',
-      'Apply a unified diff patch to the note from a file (diff must be generated against `notecove note show --format markdown` output)'
+      `Apply a unified diff patch to the note from a file (${diffSourceRequirement()})`
     )
     .option(
       '--format <format>',
@@ -176,11 +176,7 @@ export function createEditCommand() {
             console.error(chalk.dim(`\nHint: pass --allow-plaintext to confirm.`));
           }
           if (err.message.startsWith('Failed to apply diff')) {
-            console.error(
-              chalk.dim(
-                `\nHint: re-fetch the note with: notecove note show ${id} --format markdown`
-              )
-            );
+            console.error(chalk.dim(`\nHint: re-fetch the note with: ${diffSourceCommand(id)}`));
           }
         } else {
           const message = err instanceof Error ? err.message : String(err);

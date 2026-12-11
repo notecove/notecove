@@ -920,54 +920,121 @@ function setLinkDisplayMode(node: ProseMirrorNode, displayMode: string): ProseMi
 /**
  * Convert inline tokens to text nodes with marks
  */
+/**
+ * Tracks emphasis-like marks (bold/italic/strike/link) by nesting depth
+ * rather than a simple push/pop stack.
+ *
+ * markdown-it emits a "forced reopen" - two consecutive *_open tokens of the
+ * same type with no close between them - when a closer is immediately
+ * preceded by whitespace and therefore flanking-rule-ineligible to close the
+ * mark that's already open (e.g. the "**" right before the backtick in
+ * `**Do NOT set **\`FOO_BAR\`**.**`). A plain push/pop stack would leak that
+ * outer mark onto whatever sits inside the forced-reopen region (here, the
+ * code span) and onto the markdown-it `*_close` token.
+ *
+ * Only depth === 1 is genuinely active; a same-type mark reaching depth >= 2
+ * is a forced-reopen artifact, not real author intent (CommonMark has no
+ * other way to produce it), so it's suppressed until it closes back down to
+ * depth 1. See gh#119.
+ *
+ * Exported (but not re-exported from the package index, so it stays out of
+ * `@notecove/shared`'s public API) solely so its edge cases — like closing a
+ * mark type that was never opened — can be unit tested directly, without
+ * having to coax markdown-it into emitting a specific token sequence.
+ */
+export class MarkDepthTracker {
+  // depth and mark travel together per type, so one Map holds both instead
+  // of two Maps that always have to be read/written in lockstep.
+  private readonly state = new Map<string, { depth: number; mark: ProseMirrorMark }>();
+
+  open(mark: ProseMirrorMark): void {
+    const existing = this.state.get(mark.type);
+    const depth = (existing?.depth ?? 0) + 1;
+    this.state.set(mark.type, { depth, mark: depth === 1 ? mark : existing!.mark });
+  }
+
+  /**
+   * Closes one level of nesting for `type`. Closing a type that isn't open
+   * floors at depth 0 rather than throwing: markdown-it's own tokenizer
+   * always balances `*_open`/`*_close` pairs for the mark types this tracks,
+   * so in practice every `close()` call here has a matching `open()` — this
+   * guard only protects against a hypothetical future caller that doesn't
+   * hold that invariant.
+   */
+  close(type: string): void {
+    const existing = this.state.get(type);
+    const depth = Math.max((existing?.depth ?? 0) - 1, 0);
+    if (depth === 0) {
+      this.state.delete(type);
+    } else {
+      this.state.set(type, { depth, mark: existing!.mark });
+    }
+  }
+
+  active(): ProseMirrorMark[] {
+    const marks: ProseMirrorMark[] = [];
+    for (const entry of this.state.values()) {
+      if (entry.depth === 1) {
+        marks.push(entry.mark);
+      }
+    }
+    return marks;
+  }
+}
+
 function convertInlineTokens(tokens: Token[]): ProseMirrorNode[] {
   const result: ProseMirrorNode[] = [];
-  const markStack: ProseMirrorMark[] = [];
+  const marks = new MarkDepthTracker();
 
   for (const token of tokens) {
     switch (token.type) {
       case 'text':
         if (token.content) {
-          result.push(createTextNode(token.content, [...markStack]));
+          result.push(createTextNode(token.content, marks.active()));
         }
         break;
 
       case 'code_inline':
-        result.push(createTextNode(token.content, [...markStack, { type: 'code' }]));
+        // The real editor schema declares the Code mark `excludes: '_'`, so
+        // code can never coexist with any other mark there. Don't inherit
+        // active marks here, so hand-authored/pasted markdown can't produce a
+        // [bold, code]-style node the editor could never create — which
+        // would corrupt on round-trip (see gh#119).
+        result.push(createTextNode(token.content, [{ type: 'code' }]));
         break;
 
       case 'strong_open':
-        markStack.push({ type: 'bold' });
+        marks.open({ type: 'bold' });
         break;
 
       case 'strong_close':
-        removeMarkFromStack(markStack, 'bold');
+        marks.close('bold');
         break;
 
       case 'em_open':
-        markStack.push({ type: 'italic' });
+        marks.open({ type: 'italic' });
         break;
 
       case 'em_close':
-        removeMarkFromStack(markStack, 'italic');
+        marks.close('italic');
         break;
 
       case 's_open':
-        markStack.push({ type: 'strike' });
+        marks.open({ type: 'strike' });
         break;
 
       case 's_close':
-        removeMarkFromStack(markStack, 'strike');
+        marks.close('strike');
         break;
 
       case 'link_open': {
         const href = token.attrGet('href') || '';
-        markStack.push({ type: 'link', attrs: { href } });
+        marks.open({ type: 'link', attrs: { href } });
         break;
       }
 
       case 'link_close':
-        removeMarkFromStack(markStack, 'link');
+        marks.close('link');
         break;
 
       case 'image': {
@@ -993,17 +1060,17 @@ function convertInlineTokens(tokens: Token[]): ProseMirrorNode[] {
         break;
 
       case 'softbreak':
-        result.push(createTextNode('\n', [...markStack]));
+        result.push(createTextNode('\n', marks.active()));
         break;
 
       case 'hardbreak':
-        result.push(createTextNode('\n', [...markStack]));
+        result.push(createTextNode('\n', marks.active()));
         break;
 
       default:
         // Handle any remaining content
         if (token.content) {
-          result.push(createTextNode(token.content, [...markStack]));
+          result.push(createTextNode(token.content, marks.active()));
         }
     }
   }
@@ -1013,16 +1080,6 @@ function convertInlineTokens(tokens: Token[]): ProseMirrorNode[] {
 
   // Preserve custom link text by forcing displayMode: 'link' when text differs from URL
   return preserveCustomLinkText(withDisplayModes);
-}
-
-/**
- * Remove a mark from the stack by type
- */
-function removeMarkFromStack(stack: ProseMirrorMark[], type: string): void {
-  const index = stack.findIndex((m) => m.type === type);
-  if (index !== -1) {
-    stack.splice(index, 1);
-  }
 }
 
 /**

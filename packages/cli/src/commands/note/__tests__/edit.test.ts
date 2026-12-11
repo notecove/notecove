@@ -683,6 +683,18 @@ describe('note edit command', () => {
     });
   });
 
+  describe('--diff/--diff-file help text (gh#119)', () => {
+    it('describes --diff as requiring --raw-fetched content', () => {
+      const option = editCommand.options.find((o) => o.long === '--diff');
+      expect(option?.description).toContain('--raw');
+    });
+
+    it('describes --diff-file as requiring --raw-fetched content', () => {
+      const option = editCommand.options.find((o) => o.long === '--diff-file');
+      expect(option?.description).toContain('--raw');
+    });
+  });
+
   describe('ApiError error formatting', () => {
     it('should print clean error message when ApiError is thrown (no JSON wrapper)', async () => {
       mockClient.updateNote!.mockRejectedValue(
@@ -732,6 +744,10 @@ describe('note edit command', () => {
         .join(' ');
       expect(allCalls).toContain('notecove note show');
       expect(allCalls).toContain('--format markdown');
+      // gh#119: the hint must tell the agent to use --raw, since plain
+      // `--format markdown` output includes a metadata header that breaks
+      // diff application.
+      expect(allCalls).toContain('--raw');
     });
 
     it('should not print hint for non-diff ApiErrors', async () => {

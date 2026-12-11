@@ -112,8 +112,9 @@ function parseHunks(diff: string): Hunk[] {
  * Apply a unified diff to an original string.
  *
  * The diff must have been generated against the same content (e.g., via
- * `notecove note show --format markdown`). Context and deletion lines are
- * validated against the original; any mismatch throws DiffApplyError.
+ * `diffSourceCommand()`'s `notecove note show --format markdown --raw`, so
+ * no metadata header is present). Context and deletion lines are validated
+ * against the original; any mismatch throws DiffApplyError.
  *
  * @throws {DiffApplyError} if the diff does not apply cleanly
  */

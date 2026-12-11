@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { AGENT_INSTRUCTIONS_FORMAT } from '../utils/json-format.js';
+import { diffSourceCommand, diffSourceRequirement } from '@notecove/shared';
 
 /**
  * Structured data returned by buildAgentInstructions().
@@ -224,7 +225,7 @@ export function buildAgentInstructions(): AgentInstructionsData {
     diffEditing: {
       description:
         'Use `note edit --diff` to apply a unified diff patch to a note. ' +
-        'The diff must be generated against `notecove note show --format markdown` output.',
+        `The ${diffSourceRequirement()}.`,
       mcpFlag:
         '--diff <content>  (MCP-safe: pass diff inline as a string argument — ' +
         'use this when invoking via MCP tool calls)',
@@ -236,7 +237,7 @@ export function buildAgentInstructions(): AgentInstructionsData {
       shellExample: 'git diff HEAD | notecove note edit <id> --diff-file -',
       errorHint:
         'If the diff fails to apply (context mismatch), re-fetch the current note content ' +
-        'with `notecove note show <id> --format markdown` and regenerate the diff.',
+        `with \`${diffSourceCommand('<id>')}\` and regenerate the diff.`,
     },
     attachmentInsertion: {
       overview:

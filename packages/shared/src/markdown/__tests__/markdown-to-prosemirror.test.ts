@@ -13,6 +13,7 @@ import {
   extractLinkReferences,
   convertLinksToImportMarkers,
   resolveImportLinkMarkers,
+  MarkDepthTracker,
 } from '../markdown-to-prosemirror.js';
 import type { ProseMirrorNode } from '../prosemirror-to-yjs.js';
 
@@ -193,6 +194,112 @@ describe('markdownToProsemirror', () => {
       const content = result.content![0].content!;
       expect(content[1].marks).toContainEqual({ type: 'bold' });
       expect(content[1].marks).toContainEqual({ type: 'italic' });
+    });
+  });
+
+  describe('forced-reopen mark leakage onto inline leaves (gh#119)', () => {
+    // markdown-it emits a "forced reopen" (two consecutive *_open tokens with
+    // no close between them) when an emphasis/strikethrough closer is
+    // immediately preceded by whitespace and therefore ineligible to close -
+    // e.g. the "**" right before the backtick in "**Do NOT set **`FOO_BAR`**.**".
+    // A naive markStack push/pop leaks the outer mark onto whatever sits
+    // inside that forced-reopen region (here, the code span). These tests
+    // assert the leaf comes out unmarked, and the mark resumes correctly
+    // afterward.
+    it('does not leak bold onto a code span inside a forced-reopen region', () => {
+      const markdown = '**Do NOT set **`FOO_BAR`**.**';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      expect(content).toEqual([
+        { type: 'text', text: 'Do NOT set ', marks: [{ type: 'bold' }] },
+        { type: 'text', text: 'FOO_BAR', marks: [{ type: 'code' }] },
+        { type: 'text', text: '.', marks: [{ type: 'bold' }] },
+      ]);
+    });
+
+    it('does not leak italic onto a code span inside a forced-reopen region', () => {
+      const markdown = '*before *`x`*.*';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      expect(content).toEqual([
+        { type: 'text', text: 'before ', marks: [{ type: 'italic' }] },
+        { type: 'text', text: 'x', marks: [{ type: 'code' }] },
+        { type: 'text', text: '.', marks: [{ type: 'italic' }] },
+      ]);
+    });
+
+    it('does not leak strikethrough onto a code span inside a forced-reopen region', () => {
+      const markdown = '~~before ~~`x`~~.~~';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      expect(content).toEqual([
+        { type: 'text', text: 'before ', marks: [{ type: 'strike' }] },
+        { type: 'text', text: 'x', marks: [{ type: 'code' }] },
+        { type: 'text', text: '.', marks: [{ type: 'strike' }] },
+      ]);
+    });
+
+    it('does not leak bold onto a link inside a forced-reopen region', () => {
+      const markdown = '**before **[link](url)**.**';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      expect(content).toEqual([
+        { type: 'text', text: 'before ', marks: [{ type: 'bold' }] },
+        {
+          type: 'text',
+          text: 'link',
+          marks: [{ type: 'link', attrs: { href: 'url', displayMode: 'link' } }],
+        },
+        { type: 'text', text: '.', marks: [{ type: 'bold' }] },
+      ]);
+    });
+  });
+
+  describe('code span never inherits an enclosing mark, even without forced-reopen (gh#119)', () => {
+    // The editor's real schema declares the Code mark `excludes: '_'`, meaning
+    // code can never coexist with bold/italic/strike/link on the same text
+    // node there. markdownToProsemirror didn't enforce that invariant: a code
+    // span directly nested inside bold/italic/strike (ordinary nesting, with
+    // no forced-reopen token involved) still inherited the outer mark,
+    // producing a [bold, code] (etc.) text node that the real editor could
+    // never create — and that corrupts on round-trip (the bold delimiters end
+    // up baked inside the code span's backticks). This is a plain nesting
+    // case, not the forced-reopen artifact the tests above cover.
+    it('does not inherit bold onto a directly nested code span', () => {
+      const markdown = '**bold `code`**';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      expect(content).toEqual([
+        { type: 'text', text: 'bold ', marks: [{ type: 'bold' }] },
+        { type: 'text', text: 'code', marks: [{ type: 'code' }] },
+      ]);
+    });
+
+    it('does not inherit italic onto a directly nested code span', () => {
+      const markdown = '*italic `code`*';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      expect(content).toEqual([
+        { type: 'text', text: 'italic ', marks: [{ type: 'italic' }] },
+        { type: 'text', text: 'code', marks: [{ type: 'code' }] },
+      ]);
+    });
+
+    it('does not inherit strikethrough onto a directly nested code span', () => {
+      const markdown = '~~strike `code`~~';
+      const result = markdownToProsemirror(markdown);
+
+      const content = result.content![0].content!;
+      expect(content).toEqual([
+        { type: 'text', text: 'strike ', marks: [{ type: 'strike' }] },
+        { type: 'text', text: 'code', marks: [{ type: 'code' }] },
+      ]);
     });
   });
 
@@ -582,6 +689,49 @@ describe('markdownToProsemirror', () => {
       const cellText = firstCell.content![0]!.content![0]!.text;
       expect(cellText).toBe(`[[T:${taskId}|Fix bug | details]]`);
     });
+  });
+});
+
+describe('MarkDepthTracker', () => {
+  it('reports a mark as active at depth 1', () => {
+    const marks = new MarkDepthTracker();
+    marks.open({ type: 'bold' });
+    expect(marks.active()).toEqual([{ type: 'bold' }]);
+  });
+
+  it('suppresses a mark reopened at depth 2 (forced-reopen artifact)', () => {
+    const marks = new MarkDepthTracker();
+    marks.open({ type: 'bold' });
+    marks.open({ type: 'bold' });
+    expect(marks.active()).toEqual([]);
+  });
+
+  it('reactivates the mark once depth returns to 1', () => {
+    const marks = new MarkDepthTracker();
+    marks.open({ type: 'bold' });
+    marks.open({ type: 'bold' });
+    marks.close('bold');
+    expect(marks.active()).toEqual([{ type: 'bold' }]);
+  });
+
+  it('floors at depth 0 instead of going negative when closed without a matching open', () => {
+    const marks = new MarkDepthTracker();
+    expect(() => marks.close('bold')).not.toThrow();
+    expect(marks.active()).toEqual([]);
+
+    // A subsequent open starts fresh at depth 1, not clamped below it.
+    marks.open({ type: 'bold' });
+    expect(marks.active()).toEqual([{ type: 'bold' }]);
+  });
+
+  it('tracks multiple mark types independently', () => {
+    const marks = new MarkDepthTracker();
+    marks.open({ type: 'bold' });
+    marks.open({ type: 'italic' });
+    expect(marks.active()).toEqual(expect.arrayContaining([{ type: 'bold' }, { type: 'italic' }]));
+
+    marks.close('bold');
+    expect(marks.active()).toEqual([{ type: 'italic' }]);
   });
 });
 

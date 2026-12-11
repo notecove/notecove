@@ -231,6 +231,189 @@ describe('prosemirrorToMarkdown', () => {
       expect(result).toBe('Before\n\n![photo](img1)\n\nAfter');
     });
   });
+
+  describe('text marks adjacent to other inline content (gh#119)', () => {
+    it('moves trailing whitespace outside a bold mark instead of inside the closer', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Do NOT set ', marks: [{ type: 'bold' }] },
+              { type: 'text', text: 'FOO_BAR', marks: [{ type: 'code' }] },
+              { type: 'text', text: '.', marks: [{ type: 'bold' }] },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      // The space must land outside the "**" closer so the emphasis marker is
+      // CommonMark-valid (a closer cannot be preceded by whitespace) and does
+      // not get parsed back as a forced-reopen that leaks onto the code span.
+      expect(result).toBe('**Do NOT set** `FOO_BAR`**.**');
+    });
+
+    it('moves leading whitespace outside a bold mark instead of inside the opener', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'before ', marks: [{ type: 'bold' }] },
+              { type: 'text', text: ' after', marks: [{ type: 'bold' }] },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe('**before**  **after**');
+    });
+
+    it('trims whitespace for italic the same way as bold', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'word ', marks: [{ type: 'italic' }] },
+              { type: 'text', text: 'code', marks: [{ type: 'code' }] },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe('*word* `code`');
+    });
+
+    it('trims whitespace for strikethrough the same way as bold', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'word ', marks: [{ type: 'strike' }] },
+              { type: 'text', text: 'code', marks: [{ type: 'code' }] },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe('~~word~~ `code`');
+    });
+
+    it('does not trim whitespace for code or link marks (no CommonMark flanking rule applies)', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: ' pad ', marks: [{ type: 'code' }] }],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe('` pad `');
+    });
+
+    it('does not emit empty bold delimiters around a mark that is entirely whitespace', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'before', marks: [{ type: 'bold' }] },
+              { type: 'text', text: ' ', marks: [{ type: 'bold' }] },
+              { type: 'text', text: 'after', marks: [{ type: 'bold' }] },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe('**before** **after**');
+    });
+
+    it('trims whitespace around both marks when a flanking and a non-flanking mark share one node (bold+link)', () => {
+      // bold is flanking-sensitive; link is not. A single text node carrying
+      // both is a normal, editor-reachable combination (unlike bold+code,
+      // which the editor's schema forbids — see gh#119). The flanking check
+      // only needs one flanking-sensitive mark present to trigger trimming,
+      // so the surrounding whitespace still moves outside both wraps.
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: ' word ',
+                marks: [{ type: 'bold' }, { type: 'link', attrs: { href: 'https://example.com' } }],
+              },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe(' [**word**](https://example.com) ');
+    });
+
+    it('trims whitespace around both marks when a flanking and a non-flanking mark share one node (bold+code)', () => {
+      // The real editor's schema excludes code from coexisting with bold on
+      // one node (see markdown-to-prosemirror.ts's code_inline fix for
+      // gh#119), so this shape can only arise from a directly-crafted
+      // contentJson payload (e.g. via the API), not from the editor or from
+      // parsing markdown. convertTextNode has no knowledge of that
+      // invariant, so it still trims and wraps both marks here. Unlike the
+      // original gh#119 bug, this is lossy-but-stable, not growing: the
+      // bold delimiters land literally inside the code span's backticks, so
+      // re-parsing drops the bold mark (code spans don't parse nested
+      // markdown) but produces the same markdown again on a second
+      // round-trip rather than accumulating more asterisks.
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: ' word ',
+                marks: [{ type: 'bold' }, { type: 'code' }],
+              },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe(' `**word**` ');
+    });
+
+    it('trims whitespace correctly when both bold and italic marks apply to the same node', () => {
+      const doc: JSONContent = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'word ',
+                marks: [{ type: 'bold' }, { type: 'italic' }],
+              },
+              { type: 'text', text: 'code', marks: [{ type: 'code' }] },
+            ],
+          },
+        ],
+      };
+      const result = prosemirrorToMarkdown(doc);
+      expect(result).toBe('***word*** `code`');
+    });
+  });
 });
 
 describe('extractAttachmentsFromProsemirror', () => {

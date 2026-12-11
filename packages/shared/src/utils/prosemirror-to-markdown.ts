@@ -400,17 +400,46 @@ function convertCodeBlock(node: JSONContent): string {
   return '```' + language + '\n' + code + '\n```';
 }
 
-function convertTextNode(node: JSONContent): string {
-  let text = node.text ?? '';
+// Marks whose delimiters are CommonMark emphasis-style, flanking-rule-sensitive
+// (a closer can't be preceded by whitespace, an opener can't be followed by
+// it). Whitespace inside their delimiters must move outside instead, or a
+// re-parse can produce a forced-reopen that leaks the mark onto a sibling
+// node - see gh#119. `code` (backticks) and `link` (brackets) aren't
+// flanking-sensitive, so they're left untouched.
+const FLANKING_SENSITIVE_MARKS: ReadonlySet<string> = new Set(['bold', 'italic', 'strike']);
 
-  // Apply marks
-  if (node.marks && node.marks.length > 0) {
-    for (const mark of node.marks) {
-      text = applyMark(text, mark);
-    }
+function convertTextNode(node: JSONContent): string {
+  const rawText = node.text ?? '';
+  const marks = node.marks ?? [];
+
+  if (marks.length === 0) {
+    return rawText;
   }
 
-  return text;
+  if (!marks.some((mark) => FLANKING_SENSITIVE_MARKS.has(mark.type))) {
+    let text = rawText;
+    for (const mark of marks) {
+      text = applyMark(text, mark);
+    }
+    return text;
+  }
+
+  const leading = /^\s*/.exec(rawText)?.[0] ?? '';
+  const withoutLeading = rawText.slice(leading.length);
+  const trailing = /\s*$/.exec(withoutLeading)?.[0] ?? '';
+  const core = withoutLeading.slice(0, withoutLeading.length - trailing.length);
+
+  if (core === '') {
+    // Nothing but whitespace: no meaningful content for the marks to wrap.
+    return rawText;
+  }
+
+  let text = core;
+  for (const mark of marks) {
+    text = applyMark(text, mark);
+  }
+
+  return leading + text + trailing;
 }
 
 function convertNotecoveImage(node: JSONContent): string {

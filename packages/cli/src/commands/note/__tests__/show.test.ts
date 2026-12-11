@@ -289,6 +289,11 @@ describe('note show command', () => {
   });
 
   describe('--raw', () => {
+    it('mentions diff editing in its own description so agents discover it from that direction (gh#119)', () => {
+      const option = showCommand.options.find((o) => o.long === '--raw');
+      expect(option?.description).toMatch(/diff/i);
+    });
+
     it('should output only the markdown body with no metadata header', async () => {
       const mockNote = {
         id: 'note-raw-1',

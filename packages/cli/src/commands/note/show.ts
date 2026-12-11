@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
-import type { NoteCache } from '@notecove/shared';
+import { DIFF_SOURCE_RATIONALE, type NoteCache } from '@notecove/shared';
 import { NOTE_SHOW_FORMAT } from '../../utils/json-format.js';
 
 type ContentFormat = 'text' | 'markdown' | 'json' | 'markdown-with-comments';
@@ -21,7 +21,9 @@ export const showCommand = new Command('show')
   .option('--json', 'Output as JSON')
   .option(
     '--raw',
-    'Output only the note body with no metadata header (for round-tripping into note edit --content-file). Cannot be combined with --json.'
+    'Output only the note body with no metadata header (for round-tripping into note edit --content-file). ' +
+      `Also required when generating a diff for note edit --diff/--diff-file, since ${DIFF_SOURCE_RATIONALE}. ` +
+      'Cannot be combined with --json.'
   )
   .option('--json-format', 'Describe the --json output schema and exit')
   .option(

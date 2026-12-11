@@ -1168,4 +1168,215 @@ Content`;
       ]);
     });
   });
+
+  describe('bold/italic/strike adjacent to code span and link (gh#119)', () => {
+    /**
+     * Runs doc -> markdown -> doc -> markdown ... for `cycles` full
+     * export/import round trips, returning the markdown produced by each
+     * cycle. Used to assert both that the first cycle fixes the input and
+     * that the output is stable (idempotent) from then on - gh#119's bug was
+     * that each cycle grew two more stray `*` characters inside the code
+     * span's backticks.
+     */
+    function roundTripCycles(doc: object, cycles: number): string[] {
+      const markdowns: string[] = [];
+      let current = doc as Parameters<typeof prosemirrorToMarkdown>[0];
+      for (let i = 0; i < cycles; i++) {
+        const md = prosemirrorToMarkdown(current);
+        markdowns.push(md);
+        current = markdownToProsemirror(md) as Parameters<typeof prosemirrorToMarkdown>[0];
+      }
+      return markdowns;
+    }
+
+    it('fixes the exact gh#119 repro and keeps it stable across repeated cycles', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Do NOT set ', marks: [{ type: 'bold' }] },
+              { type: 'text', text: 'FOO_BAR', marks: [{ type: 'code' }] },
+              { type: 'text', text: '.', marks: [{ type: 'bold' }] },
+            ],
+          },
+        ],
+      };
+
+      const markdowns = roundTripCycles(doc, 4);
+
+      // Every cycle's code span must contain exactly "FOO_BAR" - never any
+      // stray "*" leaking in from the bold delimiters (the reported bug grew
+      // the asterisk count by 2 on every subsequent cycle).
+      for (const md of markdowns) {
+        expect(md).toContain('`FOO_BAR`');
+      }
+      // Stable from the very first cycle onward (no growth over time).
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+      expect(markdowns[3]).toBe(markdowns[0]);
+    });
+
+    it('is stable for italic adjacent to a code span', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'word ', marks: [{ type: 'italic' }] },
+              { type: 'text', text: 'CODE', marks: [{ type: 'code' }] },
+              { type: 'text', text: '.', marks: [{ type: 'italic' }] },
+            ],
+          },
+        ],
+      };
+
+      const markdowns = roundTripCycles(doc, 3);
+      for (const md of markdowns) {
+        expect(md).toContain('`CODE`');
+      }
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+    });
+
+    it('is stable for strikethrough adjacent to a code span', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'word ', marks: [{ type: 'strike' }] },
+              { type: 'text', text: 'CODE', marks: [{ type: 'code' }] },
+              { type: 'text', text: '.', marks: [{ type: 'strike' }] },
+            ],
+          },
+        ],
+      };
+
+      const markdowns = roundTripCycles(doc, 3);
+      for (const md of markdowns) {
+        expect(md).toContain('`CODE`');
+      }
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+    });
+
+    it('is stable for bold adjacent to a link', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'word ', marks: [{ type: 'bold' }] },
+              {
+                type: 'text',
+                text: 'link',
+                marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
+              },
+              { type: 'text', text: '.', marks: [{ type: 'bold' }] },
+            ],
+          },
+        ],
+      };
+
+      const markdowns = roundTripCycles(doc, 3);
+      for (const md of markdowns) {
+        expect(md).toContain('[link](https://example.com)');
+      }
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+    });
+
+    it('is stable when the code span is at the very start of the paragraph', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'CODE', marks: [{ type: 'code' }] },
+              { type: 'text', text: ' word', marks: [{ type: 'bold' }] },
+            ],
+          },
+        ],
+      };
+
+      const markdowns = roundTripCycles(doc, 3);
+      for (const md of markdowns) {
+        expect(md).toContain('`CODE`');
+      }
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+    });
+
+    it('is stable when the code span is at the very end of the paragraph', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'word ', marks: [{ type: 'bold' }] },
+              { type: 'text', text: 'CODE', marks: [{ type: 'code' }] },
+            ],
+          },
+        ],
+      };
+
+      const markdowns = roundTripCycles(doc, 3);
+      for (const md of markdowns) {
+        expect(md).toContain('`CODE`');
+      }
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+    });
+
+    it('does not emit empty bold delimiters around a whitespace-only mark between two bold runs', () => {
+      const doc = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'before', marks: [{ type: 'bold' }] },
+              { type: 'text', text: ' ', marks: [{ type: 'bold' }] },
+              { type: 'text', text: 'after', marks: [{ type: 'bold' }] },
+            ],
+          },
+        ],
+      };
+
+      const markdowns = roundTripCycles(doc, 3);
+      for (const md of markdowns) {
+        expect(md).not.toContain('****');
+      }
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+    });
+
+    it('is stable for a code span directly nested inside bold, with no forced-reopen involved', () => {
+      // Unlike the other cases in this describe block, this starts from
+      // hand-authored markdown rather than a ProseMirror doc: ordinary
+      // nesting (no forced-reopen token) only shows up when markdown is
+      // parsed, since the editor's real schema excludes code from
+      // coexisting with bold and so can never produce it directly.
+      const doc = markdownToProsemirror('**bold `code`**') as Parameters<
+        typeof prosemirrorToMarkdown
+      >[0];
+
+      const markdowns = roundTripCycles(doc, 4);
+      for (const md of markdowns) {
+        expect(md).toContain('`code`');
+        expect(md).not.toContain('*code');
+        expect(md).not.toContain('code*');
+      }
+      expect(markdowns[1]).toBe(markdowns[0]);
+      expect(markdowns[2]).toBe(markdowns[0]);
+      expect(markdowns[3]).toBe(markdowns[0]);
+    });
+  });
 });
