@@ -178,6 +178,24 @@ describe('task change command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Task not found');
   });
 
+  it('should surface a rich "State not found" error from the server, including valid state names', async () => {
+    mockClient.updateTask.mockRejectedValue(
+      new Error(
+        'State not found: "Bogus" for project task-id-abc123. Valid states: To Do, Doing, Done'
+      )
+    );
+
+    await expect(
+      changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--state', 'Bogus'])
+    ).rejects.toThrow('process.exit called');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('Valid states: To Do, Doing, Done')
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
   describe('--move-to-project', () => {
     it('should call moveTaskToProject with the target project slug', async () => {
       await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--move-to-project', 'DEST']);

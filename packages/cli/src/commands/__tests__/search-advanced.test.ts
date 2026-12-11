@@ -256,24 +256,31 @@ describe('search command — advanced flags', () => {
     expect(options.projectSlugs).toEqual(['PROJ', 'OTHER']);
   });
 
-  it('passes --state names to task filter stateNames', async () => {
+  it('passes --state names as a top-level stateNames option, not nested in the task filter', async () => {
     await cmd.parseAsync([
       'node',
       'test',
       'q',
       '--terminal',
+      '--project',
+      'PROJ',
       '--state',
       'In Progress',
       '--state',
       'Todo',
     ]);
 
-    const [filter] = mockClient.searchAdvanced.mock.calls[0] as [Record<string, unknown>];
+    const [filter, , options] = mockClient.searchAdvanced.mock.calls[0] as [
+      Record<string, unknown>,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(options.stateNames).toEqual(['In Progress', 'Todo']);
     const task = filter.task as Record<string, unknown>;
-    expect(task.stateNames).toEqual(['In Progress', 'Todo']);
+    expect(task.stateNames).toBeUndefined();
   });
 
-  it('passes --task-type names to task filter typeNames', async () => {
+  it('passes --task-type names as a top-level taskTypeNames option, not nested in the task filter', async () => {
     await cmd.parseAsync([
       'node',
       'test',
@@ -285,9 +292,29 @@ describe('search command — advanced flags', () => {
       'Feature',
     ]);
 
-    const [filter] = mockClient.searchAdvanced.mock.calls[0] as [Record<string, unknown>];
+    const [filter, , options] = mockClient.searchAdvanced.mock.calls[0] as [
+      Record<string, unknown>,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(options.taskTypeNames).toEqual(['Bug', 'Feature']);
     const task = filter.task as Record<string, unknown>;
-    expect(task.typeNames).toEqual(['Bug', 'Feature']);
+    expect(task.typeNames).toBeUndefined();
+  });
+
+  it('surfaces a server error requiring --project when --state is given without --project', async () => {
+    mockClient.searchAdvanced.mockRejectedValue(
+      new Error('Request failed: 400 {"error":"--state requires --project to be specified"}')
+    );
+
+    await expect(cmd.parseAsync(['node', 'test', 'q', '--state', 'Doing'])).rejects.toThrow(
+      'process.exit called'
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('--state requires --project')
+    );
   });
 
   // ─── Boolean task filters ──────────────────────────────────────────────────

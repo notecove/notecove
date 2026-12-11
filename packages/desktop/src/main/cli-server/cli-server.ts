@@ -62,6 +62,10 @@ import {
 } from '@notecove/shared';
 import type { SmartFolderCache } from '../database/smart-folder-repository.js';
 import { resolveNoteListFields, projectNoteFields } from './note-list-fields.js';
+import {
+  resolveStateByNameOrId as resolveStateByNameOrIdOrThrow,
+  normalizeName,
+} from './state-resolution.js';
 import type { SimilarNoteResult } from '../services/semantic-search';
 import {
   extractTextFromFragment,
@@ -795,48 +799,9 @@ function formatOneSingleTask(task: TaskCache) {
   return formatTaskForCLI(task);
 }
 
-/**
- * Normalize a name for fuzzy matching: lowercase, strip non-alphanumeric, collapse spaces.
- */
-function normalizeName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 /** Derive a short handle from a display name: lowercase, spaces → hyphens. */
 function deriveHandle(displayName: string): string {
   return displayName.trim().toLowerCase().replace(/\s+/g, '-');
-}
-
-/**
- * Resolve a state value that could be an ID or a name.
- * Returns the state ID, or undefined if not found.
- */
-async function resolveStateByNameOrId(
-  projectId: string,
-  value: string,
-  projectRepo: { getStates(projectId: string): Promise<Array<{ id: string; name: string }>> }
-): Promise<string | undefined> {
-  const states = await projectRepo.getStates(projectId);
-
-  // Try exact ID match first
-  const byId = states.find((s) => s.id === value);
-  if (byId) return byId.id;
-
-  // Try exact name match (case-insensitive)
-  const lowerValue = value.toLowerCase();
-  const byExactName = states.find((s) => s.name.toLowerCase() === lowerValue);
-  if (byExactName) return byExactName.id;
-
-  // Try normalized name match
-  const normalizedValue = normalizeName(value);
-  const byNormalized = states.find((s) => normalizeName(s.name) === normalizedValue);
-  if (byNormalized) return byNormalized.id;
-
-  return undefined;
 }
 
 /**
@@ -1443,8 +1408,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       };
 
       if (stateId !== undefined) {
-        const resolvedStateId = await resolveStateByNameOrId(project.id, stateId, projectRepo);
-        input.stateId = resolvedStateId !== undefined ? resolvedStateId : stateId;
+        input.stateId = await resolveStateByNameOrIdOrThrow(project.id, stateId, projectRepo);
       }
       if (typeId !== undefined) {
         const resolvedTypeId = await resolveTypeByNameOrId(project.id, typeId, projectRepo);
@@ -1838,14 +1802,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const existingTask = await taskRepo.getTask(taskId);
         if (existingTask) {
           if (updates.stateId !== undefined) {
-            const resolvedStateId = await resolveStateByNameOrId(
+            updates.stateId = await resolveStateByNameOrIdOrThrow(
               existingTask.projectId,
               updates.stateId,
               projectRepo
             );
-            if (resolvedStateId !== undefined) {
-              updates.stateId = resolvedStateId;
-            }
           }
           if (updates.typeId !== undefined && updates.typeId !== null) {
             const resolvedTypeId = await resolveTypeByNameOrId(
@@ -2315,12 +2276,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // won't work (e.g., source has "In Progress", target has "Doing").
       const overrides: { stateId?: string; typeId?: string | null } = {};
       if (stateId !== undefined) {
-        const resolvedStateId = await resolveStateByNameOrId(
+        overrides.stateId = await resolveStateByNameOrIdOrThrow(
           targetProject.id,
           stateId,
           projectRepo
         );
-        overrides.stateId = resolvedStateId !== undefined ? resolvedStateId : stateId;
       }
       if (typeId !== undefined) {
         if (typeId === null) {
@@ -2716,16 +2676,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         filter.projectId = projectId;
       }
 
-      if (state !== undefined && projectId !== undefined) {
-        const resolvedStateId = await resolveStateByNameOrId(projectId, state, projectRepo);
-        if (resolvedStateId !== undefined) {
-          filter.stateId = resolvedStateId;
-        } else {
-          // If we can't resolve the name, use it as-is (might be a raw ID)
-          filter.stateId = state;
+      if (state !== undefined) {
+        if (projectId === undefined) {
+          reply.code(400).send({ error: '--state requires --project to be specified' });
+          return;
         }
-      } else if (state !== undefined) {
-        filter.stateId = state;
+        filter.stateId = await resolveStateByNameOrIdOrThrow(projectId, state, projectRepo);
       }
 
       if (priority) {
@@ -2824,15 +2780,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
-      if (state !== undefined && projectId !== undefined) {
-        const resolvedStateId = await resolveStateByNameOrId(projectId, state, projectRepo);
-        if (resolvedStateId !== undefined) {
-          filter.stateId = resolvedStateId;
-        } else {
-          filter.stateId = state;
+      if (state !== undefined) {
+        if (projectId === undefined) {
+          reply.code(400).send({ error: '--state requires --project to be specified' });
+          return;
         }
-      } else if (state !== undefined) {
-        filter.stateId = state;
+        filter.stateId = await resolveStateByNameOrIdOrThrow(projectId, state, projectRepo);
       }
 
       if (priority) {
@@ -8490,6 +8443,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
       }
 
+      if (
+        body.stateNames &&
+        body.stateNames.length > 0 &&
+        (!body.projectSlugs || body.projectSlugs.length === 0)
+      ) {
+        reply.code(400).send({ error: '--state requires --project to be specified' });
+        return;
+      }
+
       // Resolve project slugs → statesByProject and typesByProject
       let resolvedFilter = { ...filter };
       if (body.projectSlugs && body.projectSlugs.length > 0) {
@@ -8497,21 +8459,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const allProjects = await projectRepo.listProjects();
         const statesByProject: Record<string, string[]> = {};
         const typesByProject: Record<string, string[]> = {};
+        let anyProjectMatched = false;
+        const matchedStateNames = new Set<string>();
+        const allValidStateNames = new Set<string>();
 
         for (const slugPrefix of body.projectSlugs) {
           const project = allProjects.find(
             (p) => p.slugPrefix.toLowerCase() === slugPrefix.toLowerCase()
           );
           if (!project) continue;
+          anyProjectMatched = true;
 
           // Resolve state names to state IDs for this project
           if (body.stateNames && body.stateNames.length > 0) {
             const projectStates = await projectRepo.getStates(project.id);
+            for (const s of projectStates) allValidStateNames.add(s.name);
             const matchedStateIds = body.stateNames
               .map((name) => {
                 const state = projectStates.find(
                   (s) => s.name.toLowerCase() === name.toLowerCase()
                 );
+                if (state) matchedStateNames.add(name.toLowerCase());
                 return state?.id;
               })
               .filter((id): id is string => id !== undefined);
@@ -8532,6 +8500,26 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             typesByProject[project.id] = matchedTypeIds;
           } else {
             typesByProject[project.id] = [];
+          }
+        }
+
+        if (body.stateNames && body.stateNames.length > 0 && !anyProjectMatched) {
+          reply.code(404).send({
+            error: `Project not found: ${body.projectSlugs.map((s) => `"${s}"`).join(', ')}`,
+          });
+          return;
+        }
+
+        if (body.stateNames && body.stateNames.length > 0) {
+          const unmatchedStateNames = body.stateNames.filter(
+            (name) => !matchedStateNames.has(name.toLowerCase())
+          );
+          if (unmatchedStateNames.length > 0) {
+            const validNames = Array.from(allValidStateNames).sort().join(', ');
+            reply.code(404).send({
+              error: `State not found: ${unmatchedStateNames.map((n) => `"${n}"`).join(', ')}. Valid states: ${validNames}`,
+            });
+            return;
           }
         }
 

@@ -96,6 +96,38 @@ describe('task list command', () => {
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 
+  it('should surface an error requiring --project when the server rejects --state without a project', async () => {
+    mockClient.listTasks.mockRejectedValue(
+      new Error('Request failed: 400 {"error":"--state requires --project to be specified"}')
+    );
+
+    await expect(listCommand.parseAsync(['node', 'test', '--state', 'Doing'])).rejects.toThrow(
+      'process.exit called'
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('--state requires --project')
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should surface a rich "State not found" error from the server, including valid state names', async () => {
+    mockClient.listTasks.mockRejectedValue(
+      new Error('State not found: "Bogus" for project proj-1. Valid states: To Do, Doing, Done')
+    );
+
+    await expect(listCommand.parseAsync(['node', 'test', '--state', 'Bogus'])).rejects.toThrow(
+      'process.exit called'
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('Valid states: To Do, Doing, Done')
+    );
+    expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
   it('should output JSON when --json flag is used', async () => {
     const mockTasks = [
       {

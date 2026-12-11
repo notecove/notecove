@@ -130,7 +130,13 @@ function buildMockContext(): {
   const database = {
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getProjectRepository: jest.fn().mockReturnValue({
-      getStates: jest.fn().mockResolvedValue([]),
+      // Includes the state IDs tests pass in (e.g. 'state-done') so the
+      // resolver can resolve them by exact-ID match, same as real usage.
+      getStates: jest.fn().mockResolvedValue([
+        { id: 'state-todo', name: 'To Do' },
+        { id: 'state-doing', name: 'Doing' },
+        { id: 'state-done', name: 'Done' },
+      ]),
       getTypes: jest.fn().mockResolvedValue([]),
       getTaskIdsForProject: jest.fn().mockResolvedValue([]),
       getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),
@@ -268,6 +274,33 @@ describe('CLI task CRDT invariant', () => {
       });
 
       expect(res.statusCode).toBe(500);
+      expect(mocks.taskRepo.updateTask).not.toHaveBeenCalled();
+    });
+
+    it('returns a rich error naming valid states when stateId does not resolve, instead of silently passing it through', async () => {
+      const { ctx, mocks } = buildMockContext();
+      (
+        (ctx.database as any).getProjectRepository() as { getStates: jest.Mock }
+      ).getStates.mockResolvedValue([
+        { id: 'state-todo', name: 'To Do' },
+        { id: 'state-doing', name: 'Doing' },
+        { id: 'state-done', name: 'Done' },
+      ]);
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'PATCH',
+        url: `/cli/tasks/${TASK_ID}`,
+        headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+        body: JSON.stringify({ stateId: 'Bogus' }),
+      });
+
+      expect(res.statusCode).not.toBe(200);
+      const body = JSON.parse(res.body);
+      expect(body.error).toContain('Bogus');
+      expect(body.error).toContain('To Do');
+      expect(body.error).toContain('Doing');
+      expect(body.error).toContain('Done');
       expect(mocks.taskRepo.updateTask).not.toHaveBeenCalled();
     });
   });
@@ -636,6 +669,33 @@ describe('POST /cli/tasks — SQL cache update', () => {
 
     expect(res.statusCode).toBe(200);
     expect(syncNoteIndexes).not.toHaveBeenCalled();
+  });
+
+  it('returns a rich error naming valid states when stateId does not resolve on create, instead of silently passing it through', async () => {
+    const { ctx } = buildCreateMockContext();
+    const projectRepo = (ctx.database as any).getProjectRepository() as { getStates: jest.Mock };
+    projectRepo.getStates.mockResolvedValue([
+      { id: 'state-todo', name: 'To Do' },
+      { id: 'state-doing', name: 'Doing' },
+      { id: 'state-done', name: 'Done' },
+    ]);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/tasks',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'My Task', projectSlugPrefix: 'TEST', stateId: 'Bogus' }),
+    });
+
+    expect(res.statusCode).not.toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.error).toContain('Bogus');
+    expect(body.error).toContain('To Do');
+    expect(body.error).toContain('Doing');
+    expect(body.error).toContain('Done');
+    const taskRepo = (ctx.database as any).getTaskRepository();
+    expect(taskRepo.insertPreparedTask).not.toHaveBeenCalled();
   });
 });
 

@@ -131,7 +131,13 @@ function buildMockContext(taskOverrides: Record<string, unknown> = {}) {
         Promise.resolve(projectList.find((p) => p.id === id) ?? null)
       ),
     listProjects: jest.fn().mockResolvedValue(projectList),
-    getStates: jest.fn().mockResolvedValue([]),
+    // Includes the state IDs tests pass in (e.g. 'state-done') so the
+    // resolver can resolve them by exact-ID match, same as real usage.
+    getStates: jest.fn().mockResolvedValue([
+      { id: 'state-todo', name: 'To Do' },
+      { id: 'state-doing', name: 'Doing' },
+      { id: 'state-done', name: 'Done' },
+    ]),
     getTypes: jest.fn().mockResolvedValue([]),
     getTaskIdsForProject: jest.fn().mockResolvedValue([]),
     getActiveTaskIdsForProject: jest.fn().mockResolvedValue([]),

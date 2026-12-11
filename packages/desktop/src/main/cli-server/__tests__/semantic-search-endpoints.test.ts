@@ -381,6 +381,159 @@ describe('POST /cli/search/advanced', () => {
     void mockGetStates; // used for setup only
   });
 
+  it('returns an error requiring --project when stateNames is given without projectSlugs', async () => {
+    const { ctx, sfRepo } = buildMockContext({});
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/search/advanced',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: {
+        filter: makeDefaultFilter({ itemTypes: ['task'] }),
+        sort: makeDefaultSort(),
+        stateNames: ['Doing'],
+      },
+    });
+
+    expect(res.statusCode).not.toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.error).toContain('--project');
+    expect(sfRepo.executeQuery).not.toHaveBeenCalled();
+  });
+
+  it('resolves stateNames successfully when it matches in at least one of multiple projectSlugs', async () => {
+    const { ctx, sfRepo, projectRepo } = buildMockContext({
+      projectRepo: {
+        listProjects: jest.fn().mockResolvedValue([
+          { id: 'proj-id-1', slugPrefix: 'PROJ', name: 'My Project' },
+          { id: 'proj-id-2', slugPrefix: 'OTHER', name: 'Other Project' },
+        ]),
+      },
+    });
+    jest.mocked(projectRepo.getStates).mockImplementation(async (projectId: string) => {
+      if (projectId === 'proj-id-1') {
+        return [{ id: 'state-id-1', name: 'Doing' }];
+      }
+      return [{ id: 'state-id-2', name: 'Blocked' }];
+    });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/search/advanced',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: {
+        filter: makeDefaultFilter({ itemTypes: ['task'] }),
+        sort: makeDefaultSort(),
+        projectSlugs: ['PROJ', 'OTHER'],
+        stateNames: ['Doing'],
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(sfRepo.executeQuery).toHaveBeenCalled();
+  });
+
+  it('returns a rich error naming valid states when stateNames fails to resolve in ALL given projectSlugs', async () => {
+    const { ctx, sfRepo, projectRepo } = buildMockContext({
+      projectRepo: {
+        listProjects: jest.fn().mockResolvedValue([
+          { id: 'proj-id-1', slugPrefix: 'PROJ', name: 'My Project' },
+          { id: 'proj-id-2', slugPrefix: 'OTHER', name: 'Other Project' },
+        ]),
+      },
+    });
+    jest.mocked(projectRepo.getStates).mockImplementation(async (projectId: string) => {
+      if (projectId === 'proj-id-1') {
+        return [{ id: 'state-id-1', name: 'Doing' }];
+      }
+      return [{ id: 'state-id-2', name: 'Blocked' }];
+    });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/search/advanced',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: {
+        filter: makeDefaultFilter({ itemTypes: ['task'] }),
+        sort: makeDefaultSort(),
+        projectSlugs: ['PROJ', 'OTHER'],
+        stateNames: ['Bogus'],
+      },
+    });
+
+    expect(res.statusCode).not.toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.error).toContain('Bogus');
+    expect(body.error).toContain('Doing');
+    expect(body.error).toContain('Blocked');
+    expect(sfRepo.executeQuery).not.toHaveBeenCalled();
+  });
+
+  it('returns a rich error naming the specific unmatched name when one of several stateNames resolves but another does not', async () => {
+    const { ctx, sfRepo, projectRepo } = buildMockContext({
+      projectRepo: {
+        listProjects: jest
+          .fn()
+          .mockResolvedValue([{ id: 'proj-id-1', slugPrefix: 'PROJ', name: 'My Project' }]),
+      },
+    });
+    jest.mocked(projectRepo.getStates).mockResolvedValue([
+      { id: 'state-id-1', name: 'Doing' },
+      { id: 'state-id-2', name: 'Done' },
+    ]);
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/search/advanced',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: {
+        filter: makeDefaultFilter({ itemTypes: ['task'] }),
+        sort: makeDefaultSort(),
+        projectSlugs: ['PROJ'],
+        stateNames: ['Doing', 'Bogus'],
+      },
+    });
+
+    expect(res.statusCode).not.toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.error).toContain('Bogus');
+    expect(body.error).not.toContain('"Doing"');
+    expect(sfRepo.executeQuery).not.toHaveBeenCalled();
+  });
+
+  it('returns a "project not found" error, not a confusing empty state list, when every given projectSlug is invalid and stateNames is given', async () => {
+    const { ctx, sfRepo } = buildMockContext({
+      projectRepo: {
+        listProjects: jest
+          .fn()
+          .mockResolvedValue([{ id: 'proj-id-1', slugPrefix: 'PROJ', name: 'My Project' }]),
+      },
+    });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/search/advanced',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: {
+        filter: makeDefaultFilter({ itemTypes: ['task'] }),
+        sort: makeDefaultSort(),
+        projectSlugs: ['NOPE'],
+        stateNames: ['Doing'],
+      },
+    });
+
+    expect(res.statusCode).not.toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.error).toContain('NOPE');
+    expect(body.error).not.toContain('Valid states: ');
+    expect(sfRepo.executeQuery).not.toHaveBeenCalled();
+  });
+
   it('returns 400 when request body is missing filter', async () => {
     const { ctx } = buildMockContext({});
     setCLIServerContext(ctx);

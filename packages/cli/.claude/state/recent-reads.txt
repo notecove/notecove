@@ -1,6 +1,3 @@
-1796345016:/Users/riley/devel/notecove-2/packages/cli/src/sync/__tests__/crdt-health-invoke.test.ts
-1796345085:/Users/riley/devel/notecove-2/packages/cli/src/commands/__tests__/link.test.ts
-1796345320:/Users/riley/devel/notecove-2/packages/cli/src/commands/link.ts
 1796345323:/Users/riley/devel/notecove-2/packages/cli/src/commands/link.ts
 1796345326:/Users/riley/devel/notecove-2/packages/cli/src/commands/link.ts
 1796345329:/Users/riley/devel/notecove-2/packages/cli/src/commands/link.ts
@@ -98,3 +95,6 @@
 1796482512:/Users/riley/devel/notecove-2/packages/cli/src/sync/sd-manifest.ts
 1796482873:/Users/riley/devel/notecove-2/packages/cli/src/sync/__tests__/sd-scan.test.ts
 1796482902:/Users/riley/devel/notecove-2/packages/cli/src/sync/__tests__/sd-manifest.test.ts
+1796961430:/Users/riley/devel/notecove-2/packages/cli/src/commands/task/__tests__/list.test.ts
+1796964665:/Users/riley/devel/notecove-2/packages/cli/src/commands/search.ts
+1796964676:/Users/riley/devel/notecove-2/packages/cli/src/client/api-client.ts

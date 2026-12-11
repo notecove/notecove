@@ -964,7 +964,13 @@ export class APIClient {
   async searchAdvanced(
     filter: Record<string, unknown>,
     sort: Record<string, unknown>,
-    options?: { limit?: number; offset?: number; projectSlugs?: string[] }
+    options?: {
+      limit?: number;
+      offset?: number;
+      projectSlugs?: string[];
+      stateNames?: string[];
+      taskTypeNames?: string[];
+    }
   ): Promise<{ results: Record<string, unknown>[] }> {
     return this.request<{ results: Record<string, unknown>[] }>('POST', '/cli/search/advanced', {
       filter,
@@ -972,6 +978,8 @@ export class APIClient {
       ...(options?.limit !== undefined && { limit: options.limit }),
       ...(options?.offset !== undefined && options.offset > 0 && { offset: options.offset }),
       ...(options?.projectSlugs && { projectSlugs: options.projectSlugs }),
+      ...(options?.stateNames && { stateNames: options.stateNames }),
+      ...(options?.taskTypeNames && { taskTypeNames: options.taskTypeNames }),
     });
   }
 

@@ -368,10 +368,12 @@ describe('POST /cli/tasks/:taskId/move-to-project', () => {
     );
   });
 
-  it('passes stateId raw when no match found in target project states', async () => {
+  it('returns a rich error naming valid states when stateId does not resolve against target project states, instead of silently passing it through', async () => {
     const { ctx, mocks } = buildMockContext();
-    // getStates returns empty — no match possible
-    mocks.projectRepo.getStates.mockResolvedValue([]);
+    mocks.projectRepo.getStates.mockResolvedValue([
+      { id: 'tgt-state-todo', name: 'To Do' },
+      { id: 'tgt-state-doing', name: 'Doing' },
+    ]);
     setCLIServerContext(ctx);
 
     const res = await server.inject({
@@ -381,12 +383,11 @@ describe('POST /cli/tasks/:taskId/move-to-project', () => {
       body: JSON.stringify({ targetProjectSlugPrefix: TARGET_PROJECT_SLUG, stateId: 'SomeState' }),
     });
 
-    expect(res.statusCode).toBe(200);
-    expect(mocks.taskRepo.moveTaskToProject).toHaveBeenCalledWith(
-      TASK_ID,
-      TARGET_PROJECT_ID,
-      { stateId: 'SomeState' },
-      { preserveParent: true, preserveFolder: true }
-    );
+    expect(res.statusCode).not.toBe(200);
+    const body = JSON.parse(res.body);
+    expect(body.error).toContain('SomeState');
+    expect(body.error).toContain('To Do');
+    expect(body.error).toContain('Doing');
+    expect(mocks.taskRepo.moveTaskToProject).not.toHaveBeenCalled();
   });
 });

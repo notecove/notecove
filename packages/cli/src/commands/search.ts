@@ -155,9 +155,6 @@ function buildFilterFromOptions(query: string, options: SearchOptions): Record<s
       hasChildren,
       hasBlockers,
       hasUncompletedBlockers,
-      // Human-readable names for server-side resolution
-      ...(options.state && options.state.length > 0 && { stateNames: options.state }),
-      ...(options.taskType && options.taskType.length > 0 && { typeNames: options.taskType }),
     };
   }
 
@@ -299,12 +296,23 @@ export function createSearchCommand(): Command {
             // Advanced search path
             const filter = buildFilterFromOptions(query, options);
             const sort = buildSortFromOptions(options);
-            const advancedOptions: { limit?: number; offset?: number; projectSlugs?: string[] } =
-              {};
+            const advancedOptions: {
+              limit?: number;
+              offset?: number;
+              projectSlugs?: string[];
+              stateNames?: string[];
+              taskTypeNames?: string[];
+            } = {};
             if (options.limit !== undefined) advancedOptions.limit = options.limit;
             if (options.offset) advancedOptions.offset = options.offset;
             if (options.project && options.project.length > 0) {
               advancedOptions.projectSlugs = options.project;
+            }
+            if (options.state && options.state.length > 0) {
+              advancedOptions.stateNames = options.state;
+            }
+            if (options.taskType && options.taskType.length > 0) {
+              advancedOptions.taskTypeNames = options.taskType;
             }
 
             const response = await client.searchAdvanced(filter, sort, advancedOptions);
