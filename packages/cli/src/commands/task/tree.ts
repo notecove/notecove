@@ -9,12 +9,16 @@ import {
 } from '../../utils/index.js';
 import type { TaskResponse } from '../../types.js';
 import type { APIClient } from '../../client/api-client.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskTreeNodeSchema } from '@notecove/shared/schemas';
 import chalk from 'chalk';
 
 interface TreeOptions {
   project?: string;
   depth?: number;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 async function fetchTreeRecursive(
@@ -64,13 +68,17 @@ function renderTree(
   }
 }
 
-export const treeCommand = new Command('tree')
+export const treeCommand = jsonSchemaOption(new Command('tree'))
   .description('Show task hierarchy as a tree')
   .argument('<slug>', 'Root task slug (e.g., NOTE-f94)')
   .option('--project <slug>', 'Project slug prefix')
   .option('--depth <n>', 'Maximum depth to display (default: 5)', parseInt)
   .option('--json', 'Output as JSON')
   .action(async (slug: string, options: TreeOptions) => {
+    if (options.jsonSchema) {
+      printJsonSchema(TaskTreeNodeSchema);
+      return;
+    }
     const { config } = getConfigOrFail();
     const client = await getClient(config);
     const projectSlug = getProjectSlug(config, options.project, slug);
@@ -81,7 +89,7 @@ export const treeCommand = new Command('tree')
       const tree = await fetchTreeRecursive(client, taskId, 0, maxDepth);
 
       if (options.json) {
-        console.log(JSON.stringify(tree, null, 2));
+        printJson(TaskTreeNodeSchema, tree);
         return;
       }
 

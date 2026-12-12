@@ -8,16 +8,20 @@ import {
 import chalk from 'chalk';
 import * as readline from 'readline/promises';
 import { stdin as input, stdout as output } from 'process';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskSummarySchema } from '@notecove/shared/schemas';
 
 interface DeleteTaskOptions {
   project?: string;
   force?: boolean;
   yes?: boolean;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 export function createDeleteCommand() {
-  return new Command('delete')
+  return jsonSchemaOption(new Command('delete'))
     .description('Delete a task (soft delete)')
     .argument('<slug>', 'Task slug (e.g., ABC-123)')
     .option('--project <slug>', 'Project slug prefix')
@@ -25,6 +29,10 @@ export function createDeleteCommand() {
     .option('-y, --yes', 'Skip confirmation prompt (alias for --force)')
     .option('--json', 'Output deleted task as JSON (skips interactive prompt)')
     .action(async (slug: string, options: DeleteTaskOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(TaskSummarySchema);
+        return;
+      }
       const { config } = getConfigOrFail();
       const projectSlug = getProjectSlug(config, options.project, slug);
       const client = await getClient(config);
@@ -54,7 +62,7 @@ export function createDeleteCommand() {
         await client.deleteTask(taskId);
 
         if (options.json) {
-          console.log(JSON.stringify(task, null, 2));
+          printJson(TaskSummarySchema, task);
           return;
         }
 

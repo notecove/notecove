@@ -13,7 +13,12 @@ export {
   TaskStateSchema,
   TaskSummarySchema,
   TaskListResponseSchema,
+  TaskShowResponseSchema,
+  TaskTreeNodeSchema,
+  TaskChangeBatchResultSchema,
+  TaskChangeBatchResponseSchema,
   type TaskSummary,
+  type TaskTreeNode,
 } from './task-summary.js';
 
 export {

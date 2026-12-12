@@ -31,18 +31,30 @@ describe('task show command', () => {
     projectSlugPrefix: 'TEST',
     stateId: 'state-todo',
     stateName: 'Todo',
-    priority: null,
+    stateColor: '#22C55E',
+    isTerminal: false,
+    priority: 3,
+    typeId: null,
+    typeIds: [],
     typeNames: [],
     assigneeId: null,
     parentTaskId: null,
+    position: null,
+    listPosition: 'a0',
+    folderListPosition: null,
     childCount: 0,
+    hasGrandchildren: false,
+    hasGreatGrandchildren: false,
+    hasUncompletedBlockers: false,
     blockerCount: 0,
     discoveredFromCount: 0,
+    commentCount: 0,
     created: 1000000,
     modified: 2000000,
     deleted: false,
     pinned: false,
     contentPreview: '',
+    state: { id: 'state-todo', name: 'Todo', color: '#22C55E', isTerminal: false },
   };
 
   beforeEach(() => {
@@ -100,7 +112,6 @@ describe('task show command', () => {
     mockClient.getTask.mockResolvedValue({
       ...baseTask,
       description: 'Task description',
-      contentText: 'Task description plain text',
     });
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'markdown', '--json']);
@@ -110,7 +121,6 @@ describe('task show command', () => {
       consoleLogSpy.mock.calls[consoleLogSpy.mock.calls.length - 1][0] as string
     );
     expect(output.description).toBe('Task description');
-    expect(output.contentText).toBe('Task description plain text');
   });
 
   it('should strip description when --format json is explicitly combined with --json', async () => {
@@ -118,7 +128,6 @@ describe('task show command', () => {
       ...baseTask,
       description: 'Task description',
       contentJson: { type: 'doc' },
-      contentText: 'Task description plain text',
     });
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1', '--format', 'json', '--json']);
@@ -128,7 +137,6 @@ describe('task show command', () => {
     );
     expect(output.description).toBeUndefined();
     expect(output.contentJson).toEqual({ type: 'doc' });
-    expect(output.contentText).toBe('Task description plain text');
   });
 
   it('should default to format=json when bare --json is used (no --format)', async () => {
@@ -136,7 +144,6 @@ describe('task show command', () => {
       ...baseTask,
       description: 'Task description',
       contentJson: { type: 'doc' },
-      contentText: 'Task description plain text',
     });
 
     await showCommand.parseAsync(['node', 'test', 'TEST-1', '--json']);
@@ -146,7 +153,6 @@ describe('task show command', () => {
       consoleLogSpy.mock.calls[consoleLogSpy.mock.calls.length - 1][0] as string
     );
     expect(output.description).toBeUndefined();
-    expect(output.contentText).toBe('Task description plain text');
   });
 
   it('should call getTask with markdown-with-comments format', async () => {
@@ -293,6 +299,58 @@ describe('task show command', () => {
     ]) {
       expect(output).toMatch(new RegExp(field));
     }
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    await showCommand.parseAsync(['node', 'test', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('comments');
+    expect(printed.required).toContain('comments');
+  });
+
+  it('should print --json output validated through printJson() with parent/children/blockers/discoveredFrom/comments populated', async () => {
+    mockClient.getTask.mockResolvedValue({
+      ...baseTask,
+      parentTaskId: 'parent-1',
+      childCount: 1,
+      blockerCount: 1,
+      discoveredFromCount: 1,
+    });
+    mockClient.getChildTasks.mockResolvedValue([{ ...baseTask, id: 'child-1' }]);
+    mockClient.getBlockingTasks.mockResolvedValue([{ ...baseTask, id: 'blocker-1' }]);
+    mockClient.getDiscoveredFromTasks.mockResolvedValue([{ ...baseTask, id: 'source-1' }]);
+    mockClient.getTaskComments.mockResolvedValue([
+      {
+        id: 'thread-1',
+        noteId: 'task-id-123',
+        originalText: 'x',
+        authorId: 'u1',
+        authorName: 'Drew',
+        authorHandle: 'drew',
+        content: 'hi',
+        created: 1,
+        modified: 1,
+        resolved: false,
+        resolvedBy: null,
+        resolvedAt: null,
+        replies: [],
+      },
+    ]);
+
+    await showCommand.parseAsync(['node', 'test', 'TEST-1', '--json']);
+
+    const output = JSON.parse(
+      consoleLogSpy.mock.calls[consoleLogSpy.mock.calls.length - 1][0] as string
+    );
+    expect(output.parent.id).toBe('task-id-123');
+    expect(output.children).toHaveLength(1);
+    expect(output.blockers).toHaveLength(1);
+    expect(output.discoveredFrom).toHaveLength(1);
+    expect(output.comments).toHaveLength(1);
   });
 
   // ---------------------------------------------------------------------------

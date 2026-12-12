@@ -10,6 +10,9 @@ import { readContentFromPath } from '../../utils/content-source.js';
 import chalk from 'chalk';
 import { TASK_CHANGE_FORMAT } from '../../utils/json-format.js';
 import { validateBatchFile, executeBatch } from './change-batch.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskSummarySchema, TaskChangeBatchResponseSchema } from '@notecove/shared/schemas';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -41,7 +44,7 @@ function collect(value: string, previous: string[]): string[] {
 }
 
 export function createChangeCommand() {
-  return new Command('change')
+  return jsonSchemaOption(new Command('change'))
     .description('Update task properties')
     .argument('[slug]', 'Task slug (e.g., ABC-123)')
     .option('--project <slug>', 'Project slug prefix')
@@ -83,9 +86,20 @@ export function createChangeCommand() {
     .option('--json', 'Output as JSON')
     .option('--json-format', 'Describe the --json input/output schema and exit')
     .action(
-      async (slug: string | undefined, options: ChangeTaskOptions & { jsonFormat?: boolean }) => {
+      async (
+        slug: string | undefined,
+        options: ChangeTaskOptions & { jsonFormat?: boolean; jsonSchema?: boolean }
+      ) => {
         if (options.jsonFormat) {
           console.log(TASK_CHANGE_FORMAT);
+          return;
+        }
+        if (options.jsonSchema) {
+          if (options.batch) {
+            printJsonSchema(TaskChangeBatchResponseSchema);
+          } else {
+            printJsonSchema(TaskSummarySchema);
+          }
           return;
         }
 
@@ -113,16 +127,10 @@ export function createChangeCommand() {
           const failed = results.length - succeeded;
 
           if (options.json) {
-            console.log(
-              JSON.stringify(
-                {
-                  results,
-                  summary: { total: results.length, succeeded, failed },
-                },
-                null,
-                2
-              )
-            );
+            printJson(TaskChangeBatchResponseSchema, {
+              results,
+              summary: { total: results.length, succeeded, failed },
+            });
           } else {
             for (const r of results) {
               if (r.success) {
@@ -291,7 +299,7 @@ export function createChangeCommand() {
             });
 
             if (options.json) {
-              console.log(JSON.stringify(movedTask, null, 2));
+              printJson(TaskSummarySchema, movedTask);
               return;
             }
 
@@ -310,7 +318,7 @@ export function createChangeCommand() {
 
           // JSON output
           if (options.json) {
-            console.log(JSON.stringify(task, null, 2));
+            printJson(TaskSummarySchema, task);
             return;
           }
 

@@ -18,6 +18,52 @@ const mockConfig = {
   projectSlugPrefix: 'TEST',
 };
 
+const fullTask = {
+  id: 'task-1',
+  title: 'Test Task',
+  sdId: 'sd-1',
+  folderId: 'folder-1',
+  created: 1700000000000,
+  modified: 1700000000000,
+  deleted: false,
+  pinned: false,
+  projectId: 'proj-1',
+  projectSlugPrefix: 'TEST',
+  stateId: 'state-1',
+  priority: 3,
+  typeId: null,
+  typeIds: [],
+  parentTaskId: null,
+  position: null,
+  listPosition: 'a0',
+  folderListPosition: null,
+  assigneeId: null,
+  contentPreview: 'Some preview text',
+  slug: {
+    full: 'TEST-abc:defghijklmnopqrs',
+    short: 'TEST-abc',
+    uniquePrefix: 'abc',
+    rest: 'defghijklmnopqrs',
+  },
+  stateName: 'To Do',
+  stateColor: '#22C55E',
+  isTerminal: false,
+  typeNames: [],
+  childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
+  hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
+  state: {
+    id: 'state-1',
+    name: 'To Do',
+    color: '#22C55E',
+    isTerminal: false,
+  },
+};
+
 describe('task search command', () => {
   let mockClient: { searchTasks: jest.Mock };
   let consoleLogSpy: jest.SpyInstance;
@@ -37,6 +83,7 @@ describe('task search command', () => {
     (utils.getProjectSlug as jest.Mock).mockReturnValue('TEST');
 
     searchCommand.setOptionValue('json', undefined);
+    searchCommand.setOptionValue('jsonSchema', undefined);
 
     consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
@@ -102,5 +149,25 @@ describe('task search command', () => {
       expect.stringContaining('Valid states: To Do, Doing, Done')
     );
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    await searchCommand.parseAsync(['node', 'test', 'query text', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.type).toBe('array');
+    expect(printed.items.additionalProperties).toBe(false);
+  });
+
+  it('should print --json output validated through printJson() with no data loss for a full realistic TaskCache-shaped fixture', async () => {
+    mockClient.searchTasks.mockResolvedValue([fullTask]);
+
+    await searchCommand.parseAsync(['node', 'test', 'query text', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual([fullTask]);
   });
 });

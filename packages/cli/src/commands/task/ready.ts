@@ -1,5 +1,8 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient, getProjectSlug, groupBy } from '../../utils/index.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskListResponseSchema } from '@notecove/shared/schemas';
 import chalk from 'chalk';
 
 interface ReadyTaskOptions {
@@ -7,15 +10,20 @@ interface ReadyTaskOptions {
   priority?: number;
   limit?: number;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
-export const readyCommand = new Command('ready')
+export const readyCommand = jsonSchemaOption(new Command('ready'))
   .description('List tasks ready to work on (not terminal, no blockers)')
   .option('--project <slug>', 'Project slug prefix')
   .option('--priority <n>', 'Filter by minimum priority (1-5)', parseInt)
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
   .action(async (options: ReadyTaskOptions) => {
+    if (options.jsonSchema) {
+      printJsonSchema(TaskListResponseSchema);
+      return;
+    }
     const { config } = getConfigOrFail();
     const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
@@ -28,7 +36,7 @@ export const readyCommand = new Command('ready')
       });
 
       if (options.json) {
-        console.log(JSON.stringify(tasks, null, 2));
+        printJson(TaskListResponseSchema, tasks);
         return;
       }
 

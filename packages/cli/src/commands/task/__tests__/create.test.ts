@@ -34,11 +34,37 @@ const mockConfig = {
 const mockTask = {
   id: 'task-id-abc123',
   title: 'Test Task',
-  slug: { full: 'TEST-abc:123', short: 'TEST-abc' },
-  stateName: 'Todo',
-  priority: null,
-  typeNames: [],
+  sdId: 'sd-1',
+  folderId: null,
+  created: 1700000000000,
+  modified: 1700000000000,
+  deleted: false,
+  pinned: false,
+  projectId: 'proj-1',
+  projectSlugPrefix: 'TEST',
+  stateId: 'state-1',
+  priority: 3,
+  typeId: null,
+  typeIds: [],
   parentTaskId: null,
+  position: null,
+  listPosition: 'a0',
+  folderListPosition: null,
+  assigneeId: null,
+  contentPreview: '',
+  slug: { full: 'TEST-abc:123', short: 'TEST-abc', uniquePrefix: 'abc', rest: '123' },
+  stateName: 'Todo',
+  stateColor: '#22C55E',
+  isTerminal: false,
+  typeNames: [],
+  childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
+  hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
+  state: { id: 'state-1', name: 'Todo', color: '#22C55E', isTerminal: false },
 };
 
 describe('task create command', () => {
@@ -254,5 +280,24 @@ describe('task create command', () => {
     expect(output).toMatch(/task list --json-format/i);
     // typeName (singular) doesn't exist on TaskCache — the real field is typeNames (array).
     expect(output).not.toMatch(/^\s*typeName\s/m);
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    const cmd = createCreateCommand();
+    await cmd.parseAsync(['node', 'test', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('slug');
+  });
+
+  it('should print --json output validated through printJson() with no data loss for a full realistic TaskCache-shaped fixture', async () => {
+    await createCommand.parseAsync(['node', 'test', 'Test Task', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(mockTask);
   });
 });

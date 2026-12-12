@@ -37,22 +37,73 @@ const mockConfig = {
 const mockTask = {
   id: 'task-id-abc123',
   title: 'Updated Task',
-  slug: { full: 'TEST-abc:123', short: 'TEST-abc' },
-  stateName: 'Done',
+  sdId: 'sd-1',
+  folderId: 'folder-1',
+  created: 1700000000000,
+  modified: 1700000000000,
+  deleted: false,
+  pinned: false,
+  projectId: 'proj-1',
+  projectSlugPrefix: 'TEST',
+  stateId: 'state-done',
   priority: 2,
-  typeNames: [],
+  typeId: null,
+  typeIds: [],
   parentTaskId: null,
+  position: null,
+  listPosition: 'a0',
+  folderListPosition: null,
+  assigneeId: null,
+  contentPreview: '',
+  slug: { full: 'TEST-abc:123', short: 'TEST-abc', uniquePrefix: 'abc', rest: '123' },
+  stateName: 'Done',
+  stateColor: '#22C55E',
+  isTerminal: true,
+  typeNames: [],
+  childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
+  hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
+  state: { id: 'state-done', name: 'Done', color: '#22C55E', isTerminal: true },
 };
 
 const mockMovedTask = {
   id: 'task-id-abc123',
   title: 'Moved Task',
-  slug: { full: 'DEST-abc:123', short: 'DEST-abc' },
-  stateName: 'To Do',
-  priority: 3,
-  typeNames: [],
-  parentTaskId: null,
+  sdId: 'sd-1',
+  folderId: 'folder-1',
+  created: 1700000000000,
+  modified: 1700000000000,
+  deleted: false,
+  pinned: false,
+  projectId: 'proj-dest',
   projectSlugPrefix: 'DEST',
+  stateId: 'state-todo',
+  priority: 3,
+  typeId: null,
+  typeIds: [],
+  parentTaskId: null,
+  position: null,
+  listPosition: 'a0',
+  folderListPosition: null,
+  assigneeId: null,
+  contentPreview: '',
+  slug: { full: 'DEST-abc:123', short: 'DEST-abc', uniquePrefix: 'abc', rest: '123' },
+  stateName: 'To Do',
+  stateColor: '#64748B',
+  isTerminal: false,
+  typeNames: [],
+  childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
+  hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
+  state: { id: 'state-todo', name: 'To Do', color: '#64748B', isTerminal: false },
 };
 
 describe('task change command', () => {
@@ -166,6 +217,25 @@ describe('task change command', () => {
 
     const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
     expect(output).toContain('Type: Bug, Feature');
+  });
+
+  it('should emit the TaskSummary JSON Schema when --json-schema flag is used (default mode)', async () => {
+    await changeCommand.parseAsync(['node', 'test', 'TEST-abc', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0][0] as string);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('slug');
+  });
+
+  it('should emit the batch-result JSON Schema when --json-schema is combined with --batch', async () => {
+    await changeCommand.parseAsync(['node', 'test', '--batch', '/tmp/ops.json', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0][0] as string);
+    expect(printed.properties).toHaveProperty('results');
+    expect(printed.properties).toHaveProperty('summary');
   });
 
   it('should handle API errors gracefully', async () => {

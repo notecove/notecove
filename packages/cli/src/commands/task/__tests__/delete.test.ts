@@ -32,11 +32,37 @@ const mockConfig = {
 const mockTask = {
   id: 'task-abc123',
   title: 'Task To Delete',
-  slug: { full: 'TEST-abc:123', short: 'TEST-abc' },
-  stateName: 'Todo',
+  sdId: 'sd-1',
+  folderId: null,
+  created: 1700000000000,
+  modified: 1700000000000,
+  deleted: false,
+  pinned: false,
+  projectId: 'proj-1',
+  projectSlugPrefix: 'TEST',
+  stateId: 'state-1',
   priority: 3,
-  typeName: null,
+  typeId: null,
+  typeIds: [],
   parentTaskId: null,
+  position: null,
+  listPosition: 'a0',
+  folderListPosition: null,
+  assigneeId: null,
+  contentPreview: '',
+  slug: { full: 'TEST-abc:123', short: 'TEST-abc', uniquePrefix: 'abc', rest: '123' },
+  stateName: 'Todo',
+  stateColor: '#22C55E',
+  isTerminal: false,
+  typeNames: [],
+  childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
+  hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
+  state: { id: 'state-1', name: 'Todo', color: '#22C55E', isTerminal: false },
 };
 
 describe('task delete command', () => {
@@ -123,5 +149,23 @@ describe('task delete command', () => {
     } finally {
       Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
     }
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    await cmd.parseAsync(['node', 'test', 'TEST-abc', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('slug');
+  });
+
+  it('should print --json output validated through printJson() with no data loss for a full realistic TaskCache-shaped fixture', async () => {
+    await cmd.parseAsync(['node', 'test', 'TEST-abc', '--force', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(mockTask);
   });
 });

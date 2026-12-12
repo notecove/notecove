@@ -9,6 +9,9 @@ import {
 import { readContentFromPath } from '../../utils/content-source.js';
 import type { CreateTaskOptions } from '../../types.js';
 import { TASK_CREATE_FORMAT } from '../../utils/json-format.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskSummarySchema } from '@notecove/shared/schemas';
 import chalk from 'chalk';
 
 // Helper to collect multiple values
@@ -17,7 +20,7 @@ function collect(value: string, previous: string[]): string[] {
 }
 
 export function createCreateCommand() {
-  return new Command('create')
+  return jsonSchemaOption(new Command('create'))
     .description('Create a new task')
     .argument('[title]', 'Task title')
     .option('--state <name>', 'State name')
@@ -39,9 +42,16 @@ export function createCreateCommand() {
     .option('--json', 'Output as JSON')
     .option('--json-format', 'Describe the --json output schema and exit')
     .action(
-      async (title: string | undefined, options: CreateTaskOptions & { jsonFormat?: boolean }) => {
+      async (
+        title: string | undefined,
+        options: CreateTaskOptions & { jsonFormat?: boolean; jsonSchema?: boolean }
+      ) => {
         if (options.jsonFormat) {
           console.log(TASK_CREATE_FORMAT);
+          return;
+        }
+        if (options.jsonSchema) {
+          printJsonSchema(TaskSummarySchema);
           return;
         }
         if (!title) {
@@ -118,7 +128,7 @@ export function createCreateCommand() {
 
           // JSON output
           if (options.json) {
-            console.log(JSON.stringify(task, null, 2));
+            printJson(TaskSummarySchema, task);
             return;
           }
 

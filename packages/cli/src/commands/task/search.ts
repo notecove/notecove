@@ -1,9 +1,12 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient, getProjectSlug } from '../../utils/index.js';
 import type { ListTaskOptions } from '../../types.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskListResponseSchema } from '@notecove/shared/schemas';
 import chalk from 'chalk';
 
-export const searchCommand = new Command('search')
+export const searchCommand = jsonSchemaOption(new Command('search'))
   .description('Search tasks by text query')
   .argument('<query>', 'Search query (searches title, slug, and content)')
   .option('--project <slug>', 'Project slug prefix')
@@ -11,7 +14,11 @@ export const searchCommand = new Command('search')
   .option('--priority <n>', 'Filter by priority (1-5)', parseInt)
   .option('--limit <n>', 'Limit number of results', parseInt)
   .option('--json', 'Output as JSON')
-  .action(async (query: string, options: ListTaskOptions) => {
+  .action(async (query: string, options: ListTaskOptions & { jsonSchema?: boolean }) => {
+    if (options.jsonSchema) {
+      printJsonSchema(TaskListResponseSchema);
+      return;
+    }
     const { config } = getConfigOrFail();
     const projectSlug = getProjectSlug(config, options.project);
     const client = await getClient(config);
@@ -25,7 +32,7 @@ export const searchCommand = new Command('search')
       });
 
       if (options.json) {
-        console.log(JSON.stringify(tasks, null, 2));
+        printJson(TaskListResponseSchema, tasks);
         return;
       }
 

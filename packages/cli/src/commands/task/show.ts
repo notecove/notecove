@@ -7,11 +7,14 @@ import {
 } from '../../utils/index.js';
 import type { ShowTaskOptions, TaskResponse, CommentThreadResponse } from '../../types.js';
 import { TASK_SHOW_FORMAT } from '../../utils/json-format.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskShowResponseSchema } from '@notecove/shared/schemas';
 import chalk from 'chalk';
 
 type ContentFormat = 'text' | 'markdown' | 'json' | 'markdown-with-comments';
 
-export const showCommand = new Command('show')
+export const showCommand = jsonSchemaOption(new Command('show'))
   .description('Show task details')
   .argument('[slug]', 'Task slug (e.g., ABC-123) or ID')
   .option('--json', 'Output as JSON')
@@ -30,12 +33,17 @@ export const showCommand = new Command('show')
         format?: string;
         project?: string;
         jsonFormat?: boolean;
+        jsonSchema?: boolean;
         timestamp?: string;
         tag?: string;
       }
     ) => {
       if (options.jsonFormat) {
         console.log(TASK_SHOW_FORMAT);
+        return;
+      }
+      if (options.jsonSchema) {
+        printJsonSchema(TaskShowResponseSchema);
         return;
       }
       if (!slug) {
@@ -127,7 +135,7 @@ export const showCommand = new Command('show')
           // Always fetch comments
           jsonOutput.comments = await client.getTaskComments(taskId);
 
-          console.log(JSON.stringify(jsonOutput, null, 2));
+          printJson(TaskShowResponseSchema, jsonOutput);
           return;
         }
 
