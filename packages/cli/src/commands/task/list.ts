@@ -9,6 +9,9 @@ import {
 } from '../../utils/index.js';
 import type { ListTaskOptions } from '../../types.js';
 import { TASK_LIST_FORMAT } from '../../utils/json-format.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { TaskListResponseSchema } from '@notecove/shared/schemas';
 import chalk from 'chalk';
 
 // Helper to collect multiple values
@@ -16,7 +19,7 @@ function collect(value: string, previous: string[]): string[] {
   return previous.concat([value]);
 }
 
-export const listCommand = new Command('list')
+export const listCommand = jsonSchemaOption(new Command('list'))
   .description('List tasks (default limit: 50; use --limit / --offset to paginate)')
   .option('--project <slug>', 'Filter by project slug prefix')
   .option('--state <state>', 'Filter by state name')
@@ -35,9 +38,13 @@ export const listCommand = new Command('list')
   .option('--unassigned', 'Filter to unassigned tasks only')
   .option('--json', 'Output as JSON')
   .option('--json-format', 'Describe the --json output schema and exit')
-  .action(async (options: ListTaskOptions & { jsonFormat?: boolean }) => {
+  .action(async (options: ListTaskOptions & { jsonFormat?: boolean; jsonSchema?: boolean }) => {
     if (options.jsonFormat) {
       console.log(TASK_LIST_FORMAT);
+      return;
+    }
+    if (options.jsonSchema) {
+      printJsonSchema(TaskListResponseSchema);
       return;
     }
     const { config } = getConfigOrFail();
@@ -70,7 +77,7 @@ export const listCommand = new Command('list')
       const tasks = await client.listTasks(filter);
 
       if (options.json) {
-        console.log(JSON.stringify(tasks, null, 2));
+        printJson(TaskListResponseSchema, tasks);
         return;
       }
 

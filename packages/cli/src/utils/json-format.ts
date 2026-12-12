@@ -27,6 +27,8 @@ export const TASK_LIST_FORMAT = `Returns: TaskSummary[]
   contentPreview          string   first ~200 chars of body text
   slug.short              string   short ref e.g. "NOTE-16f" — use this for --project/--parent args
   slug.full               string   canonical ref e.g. "NOTE-16f:d6nwk293rpar5zad9f4f2zf"
+  slug.uniquePrefix       string   the adaptive-length unique portion e.g. "16f" (rarely needed directly)
+  slug.rest               string   the remainder after the unique prefix e.g. "d6nwk293rpar5zad9f4f2zf"
   stateName               string   e.g. "To Do", "Doing", "Done"
   stateColor              string   hex color e.g. "#22C55E"
   isTerminal              boolean  true if state is a terminal/completed state
@@ -42,7 +44,10 @@ export const TASK_LIST_FORMAT = `Returns: TaskSummary[]
   state                   { id, name, color, isTerminal }   same values as stateId/stateName/stateColor/isTerminal, in object form
 
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
-      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).
+
+Note: Run with --json-schema for a machine-checkable JSON Schema document generated
+      from the same zod schema that validates the real --json output at runtime.`;
 
 export const TASK_SHOW_FORMAT = `Returns: TaskDetail (all TaskSummary fields from task list --json-format, plus:)
 
