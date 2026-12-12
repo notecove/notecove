@@ -226,23 +226,34 @@ export function findHeadingByText(headings: HeadingInfo[], text: string): Headin
  * Extract headings from a Y.XmlFragment (CRDT document content).
  *
  * This is used by the main process to get headings from a note's CRDT content
- * for autocomplete and heading text lookup.
+ * for autocomplete and heading text lookup. Headings nested inside containers
+ * (blockquotes, list items, etc.) are included, in document order.
  *
  * @param fragment The Y.XmlFragment containing the note content
  * @returns Array of HeadingInfo objects in document order
  */
 export function extractHeadingsFromFragment(fragment: Y.XmlFragment): HeadingInfo[] {
   const headings: HeadingInfo[] = [];
+  collectHeadingsFromParent(fragment, headings);
+  return headings;
+}
 
-  // Iterate through top-level nodes
-  for (let i = 0; i < fragment.length; i++) {
-    const node = fragment.get(i);
+/**
+ * Recursively walk a fragment/element's children, collecting heading info
+ * in document order. Headings themselves are not recursed into (a heading
+ * cannot contain another heading).
+ */
+function collectHeadingsFromParent(
+  parent: Y.XmlFragment | Y.XmlElement,
+  headings: HeadingInfo[]
+): void {
+  for (let i = 0; i < parent.length; i++) {
+    const node = parent.get(i);
 
     if (!node || !(node instanceof Y.XmlElement)) {
       continue;
     }
 
-    // Check if it's a heading element
     if (node.nodeName === 'heading') {
       // Get the level attribute (default to 1)
       const levelAttr = node.getAttribute('level');
@@ -262,10 +273,10 @@ export function extractHeadingsFromFragment(fragment: Y.XmlFragment): HeadingInf
           id: existingId && isValidHeadingId(existingId) ? existingId : generateHeadingId(),
         });
       }
+    } else {
+      collectHeadingsFromParent(node, headings);
     }
   }
-
-  return headings;
 }
 
 /**

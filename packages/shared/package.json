@@ -33,6 +33,11 @@
       "require": "./dist/cjs/history/index.js",
       "import": "./dist/esm/history/index.js"
     },
+    "./extensions/heading-id-plugin": {
+      "types": "./dist/esm/extensions/heading-id-plugin.d.ts",
+      "require": "./dist/cjs/extensions/heading-id-plugin.js",
+      "import": "./dist/esm/extensions/heading-id-plugin.js"
+    },
     "./comments": {
       "types": "./dist/esm/comments/index.d.ts",
       "require": "./dist/cjs/comments/index.js",

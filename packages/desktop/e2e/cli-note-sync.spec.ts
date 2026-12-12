@@ -38,7 +38,9 @@ async function setupInstances(
   const testId = Date.now().toString();
   const sharedStorageDir = mkdtempSync(join(tmpdir(), `notecove-cli-note-${tag}-${testId}-`));
   const instance1Id = `cli-note-${tag}-${testId}-01`;
+  const instance2Id = `cli-note-${tag}-${testId}-02`;
   const socketPath = getTestSocketPath(instance1Id);
+  const socketPath2 = getTestSocketPath(instance2Id);
 
   const inst1 = await launchInstance({
     name: instance1Id,
@@ -46,7 +48,7 @@ async function setupInstances(
     timeout: 120000,
   });
   const inst2 = await launchInstance({
-    name: `cli-note-${tag}-${testId}-02`,
+    name: instance2Id,
     storageDir: sharedStorageDir,
     timeout: 120000,
   });
@@ -63,7 +65,7 @@ async function setupInstances(
     expect(sdId2).toBe(sdId);
   }).toPass({ timeout: 30000 });
 
-  return { inst1, inst2, sdId, socketPath };
+  return { inst1, inst2, sdId, socketPath, socketPath2 };
 }
 
 test.describe.serial('CLI note mutations replicate via CRDT', () => {
@@ -436,5 +438,43 @@ test.describe.serial('CLI note mutations replicate via CRDT', () => {
         // ignore cleanup errors
       }
     }
+  });
+
+  test('Heading ids assigned via CLI are stable after syncing to a second instance', async ({
+    launchInstance,
+  }) => {
+    const { sdId, socketPath, socketPath2 } = await setupInstances(launchInstance, 'headings');
+
+    // Create a note with two headings via CLI on instance 1
+    const createResult = await cliRequest(socketPath, 'POST', '/cli/notes', {
+      sdId,
+      content: '# First Heading\n\nSome text\n\n## Second Heading\n\nMore text',
+    });
+    expect(createResult.statusCode).toBe(200);
+    const noteId = (createResult.body as { id: string }).id;
+
+    // Heading ids are assigned synchronously on create; read them back from instance 1.
+    const headingsResult1 = await cliRequest(socketPath, 'GET', `/cli/notes/${noteId}/headings`);
+    expect(headingsResult1.statusCode).toBe(200);
+    const headings1 = (headingsResult1.body as { headings: { id: string; text: string }[] })
+      .headings;
+    expect(headings1).toHaveLength(2);
+    expect(headings1[0]?.id).toMatch(/^h_[A-Za-z0-9_-]{8}$/);
+    expect(headings1[1]?.id).toMatch(/^h_[A-Za-z0-9_-]{8}$/);
+    expect(headings1[0]?.id).not.toBe(headings1[1]?.id);
+
+    // Wait for the note to replicate to instance 2 via CRDT sync, then read headings from
+    // instance 2's own CLI server/DB — this confirms the ids embedded in the synced CRDT
+    // content are preserved (not reassigned) and that instance 2 independently recomputes
+    // the same headings_json cache from the synced content.
+    await expect(async () => {
+      const headingsResult2 = await cliRequest(socketPath2, 'GET', `/cli/notes/${noteId}/headings`);
+      expect(headingsResult2.statusCode).toBe(200);
+      const headings2 = (headingsResult2.body as { headings: { id: string; text: string }[] })
+        .headings;
+      expect(headings2).toEqual(headings1);
+    }).toPass({ timeout: 60000 });
+
+    console.log('[Note Test] CLI-assigned heading ids confirmed stable after cross-instance sync');
   });
 });

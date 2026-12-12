@@ -990,7 +990,7 @@ describe('TaskDetailHeader', () => {
       });
     });
 
-    it('does not show a second, outer label tooltip on top of PriorityIndicator\'s own tooltip', async () => {
+    it("does not show a second, outer label tooltip on top of PriorityIndicator's own tooltip", async () => {
       render(
         <TaskDetailHeader
           task={mockTask}

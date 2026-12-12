@@ -82,6 +82,7 @@ import {
   applySurgicalContentUpdate,
   generateBase32Id,
   extractTitleFromFragment,
+  extractHeadingsFromFragment,
   SyncDirectoryStructure,
   type ProseMirrorNode,
   validateSlugPrefix,
@@ -5768,6 +5769,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         pinned: false,
         contentPreview: '',
         contentText: '',
+        headingsJson: null as string | null,
       };
       await noteRepo.upsertNote(note);
 
@@ -5882,9 +5884,15 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
               `[CLI Server] Extracted title: "${extractedTitle}", preview length: ${preview.length}`
             );
 
+            // Extract headings from CRDT for DB cache (data-flow ADR compliance),
+            // matching the editor path in note-handlers.ts's handleApplyUpdate.
+            const headings = extractHeadingsFromFragment(contentFragment);
+            const headingsJson = headings.length > 0 ? JSON.stringify(headings) : null;
+
             note.contentText = fullText;
             note.contentPreview = preview;
             note.title = extractedTitle || 'Untitled';
+            note.headingsJson = headingsJson;
             await noteRepo.upsertNote(note);
             await syncNoteIndexes(database, noteId, fullText);
           }
@@ -6222,6 +6230,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                   break;
                 }
 
+                case 'json': {
+                  let prosemirrorDoc: ProseMirrorNode;
+                  try {
+                    prosemirrorDoc = JSON.parse(appendContent) as ProseMirrorNode;
+                  } catch {
+                    reply.code(400).send({ error: 'Invalid JSON content' });
+                    return;
+                  }
+                  const missingIds = await validateContentAttachments(prosemirrorDoc, db);
+                  if (missingIds.length > 0) {
+                    reply.code(400).send({
+                      error:
+                        'Missing attachments: content references attachment IDs not found in the database',
+                      context: missingIds.join(', '),
+                    });
+                    return;
+                  }
+                  appendProsemirrorJsonToYXmlFragment(prosemirrorDoc, contentFragment);
+                  break;
+                }
+
                 case 'text':
                 default: {
                   doc.transact(() => {
@@ -6259,9 +6288,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             const preview = fullText.substring(0, 200);
             const extractedContentTitle = extractTitleFromFragment(contentFragment) || 'Untitled';
 
+            // Extract headings from CRDT for DB cache (data-flow ADR compliance),
+            // matching the editor path in note-handlers.ts's handleApplyUpdate. This
+            // covers all three edit modes (replace, append, diff) since they all
+            // converge on the same contentFragment before this point.
+            const headings = extractHeadingsFromFragment(contentFragment);
+            const headingsJson = headings.length > 0 ? JSON.stringify(headings) : null;
+
             note.contentText = fullText;
             note.contentPreview = preview;
             note.title = extractedContentTitle;
+            note.headingsJson = headingsJson;
             note.modified = now;
             updatedContentTitle = extractedContentTitle;
             updatedContentPreview = preview;

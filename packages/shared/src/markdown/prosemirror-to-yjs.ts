@@ -12,6 +12,7 @@
  */
 
 import * as Y from 'yjs';
+import { ensureHeadingId } from '../utils/heading-extractor.js';
 
 /**
  * ProseMirror text mark (formatting)
@@ -158,6 +159,13 @@ function insertNodesIntoParent(
  * This matches y-prosemirror's createTypeFromElementNode approach.
  */
 function createPopulatedXmlElement(node: ProseMirrorNode): Y.XmlElement {
+  // Headings must always carry a stable id so in-note anchor links
+  // ([[noteId#h_...]]) work as soon as the note is created, including
+  // for notes created headlessly (CLI) that never pass through an editor.
+  if (node.type === 'heading') {
+    ensureHeadingId(node);
+  }
+
   const element = new Y.XmlElement(node.type);
 
   // Set attributes

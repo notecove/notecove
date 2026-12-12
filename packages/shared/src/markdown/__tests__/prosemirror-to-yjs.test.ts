@@ -7,6 +7,7 @@
 
 import * as Y from 'yjs';
 import { prosemirrorJsonToYXmlFragment, type ProseMirrorNode } from '../prosemirror-to-yjs.js';
+import { isValidHeadingId } from '../../utils/heading-extractor.js';
 
 describe('prosemirrorJsonToYXmlFragment', () => {
   describe('basic elements', () => {
@@ -113,6 +114,117 @@ describe('prosemirrorJsonToYXmlFragment', () => {
       const h2 = fragment.get(1) as Y.XmlElement;
       expect(h2.nodeName).toBe('heading');
       expect(h2.getAttribute('level')).toBe(2);
+    });
+
+    it('should assign a heading id when none is present', () => {
+      const json: ProseMirrorNode = {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1 },
+            content: [{ type: 'text', text: 'Title' }],
+          },
+        ],
+      };
+
+      const doc = new Y.Doc();
+      const fragment = doc.getXmlFragment('content');
+      prosemirrorJsonToYXmlFragment(json, fragment);
+
+      const h1 = fragment.get(0) as Y.XmlElement;
+      const id = h1.getAttribute('id');
+      expect(typeof id).toBe('string');
+      expect(isValidHeadingId(id as string)).toBe(true);
+    });
+
+    it('should preserve an existing valid heading id', () => {
+      const json: ProseMirrorNode = {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1, id: 'h_AbCdEf12' },
+            content: [{ type: 'text', text: 'Title' }],
+          },
+        ],
+      };
+
+      const doc = new Y.Doc();
+      const fragment = doc.getXmlFragment('content');
+      prosemirrorJsonToYXmlFragment(json, fragment);
+
+      const h1 = fragment.get(0) as Y.XmlElement;
+      expect(h1.getAttribute('id')).toBe('h_AbCdEf12');
+    });
+
+    it('should replace an invalid existing heading id', () => {
+      const json: ProseMirrorNode = {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1, id: 'not-a-valid-id' },
+            content: [{ type: 'text', text: 'Title' }],
+          },
+        ],
+      };
+
+      const doc = new Y.Doc();
+      const fragment = doc.getXmlFragment('content');
+      prosemirrorJsonToYXmlFragment(json, fragment);
+
+      const h1 = fragment.get(0) as Y.XmlElement;
+      const id = h1.getAttribute('id');
+      expect(id).not.toBe('not-a-valid-id');
+      expect(isValidHeadingId(id as string)).toBe(true);
+    });
+
+    it('should assign distinct ids to multiple headings without ids', () => {
+      const json: ProseMirrorNode = {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'One' }] },
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Two' }] },
+        ],
+      };
+
+      const doc = new Y.Doc();
+      const fragment = doc.getXmlFragment('content');
+      prosemirrorJsonToYXmlFragment(json, fragment);
+
+      const id1 = (fragment.get(0) as Y.XmlElement).getAttribute('id') as string;
+      const id2 = (fragment.get(1) as Y.XmlElement).getAttribute('id') as string;
+      expect(isValidHeadingId(id1)).toBe(true);
+      expect(isValidHeadingId(id2)).toBe(true);
+      expect(id1).not.toBe(id2);
+    });
+
+    it('should assign a heading id to a heading nested inside a blockquote', () => {
+      const json: ProseMirrorNode = {
+        type: 'doc',
+        content: [
+          {
+            type: 'blockquote',
+            content: [
+              {
+                type: 'heading',
+                attrs: { level: 2 },
+                content: [{ type: 'text', text: 'Nested' }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const doc = new Y.Doc();
+      const fragment = doc.getXmlFragment('content');
+      prosemirrorJsonToYXmlFragment(json, fragment);
+
+      const blockquote = fragment.get(0) as Y.XmlElement;
+      const nestedHeading = blockquote.get(0) as Y.XmlElement;
+      const id = nestedHeading.getAttribute('id');
+      expect(isValidHeadingId(id as string)).toBe(true);
     });
   });
 

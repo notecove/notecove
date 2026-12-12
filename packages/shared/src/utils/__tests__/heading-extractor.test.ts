@@ -598,6 +598,59 @@ Even more.
       expect(headings).toHaveLength(1);
       expect(headings[0].text).toBe('Summary');
     });
+
+    it('should find headings nested inside a blockquote', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const heading = new Y.XmlElement('heading');
+      heading.setAttribute('level', 2);
+      heading.setAttribute('id', 'h_nested01');
+      heading.insert(0, [new Y.XmlText('Nested Heading')]);
+
+      const blockquote = new Y.XmlElement('blockquote');
+      blockquote.insert(0, [heading]);
+
+      fragment.insert(0, [blockquote]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(1);
+      expect(headings[0]).toEqual({
+        text: 'Nested Heading',
+        level: 2,
+        id: 'h_nested01',
+      });
+    });
+
+    it('should find headings nested inside list items, in document order', () => {
+      const doc = new Y.Doc();
+      const fragment = doc.get('content', Y.XmlFragment);
+
+      const topHeading = new Y.XmlElement('heading');
+      topHeading.setAttribute('level', 1);
+      topHeading.setAttribute('id', 'h_top00001');
+      topHeading.insert(0, [new Y.XmlText('Top Heading')]);
+
+      const nestedHeading = new Y.XmlElement('heading');
+      nestedHeading.setAttribute('level', 3);
+      nestedHeading.setAttribute('id', 'h_nested02');
+      nestedHeading.insert(0, [new Y.XmlText('Nested In List')]);
+
+      const listItem = new Y.XmlElement('listItem');
+      listItem.insert(0, [nestedHeading]);
+
+      const bulletList = new Y.XmlElement('bulletList');
+      bulletList.insert(0, [listItem]);
+
+      fragment.insert(0, [topHeading, bulletList]);
+
+      const headings = require('../heading-extractor').extractHeadingsFromFragment(fragment);
+
+      expect(headings).toHaveLength(2);
+      expect(headings[0].text).toBe('Top Heading');
+      expect(headings[1].text).toBe('Nested In List');
+    });
   });
 
   describe('findHeadingByText', () => {

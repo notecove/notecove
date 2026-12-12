@@ -17,8 +17,7 @@
 import { Heading } from '@tiptap/extension-heading';
 import type { Level } from '@tiptap/extension-heading';
 import { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { generateHeadingId, isValidHeadingId } from '../utils/heading-extractor.js';
+import { createHeadingIdPlugin } from './heading-id-plugin.js';
 
 interface CollapsibleHeadingOptions {
   /**
@@ -310,38 +309,7 @@ export const CollapsibleHeading = Heading.extend<CollapsibleHeadingOptions>({
     return [
       ...parentPlugins,
       // Plugin to assign IDs to headings that don't have them
-      new Plugin({
-        key: new PluginKey('headingIdPlugin'),
-        appendTransaction: (transactions, _oldState, newState) => {
-          // Only process if there were actual document changes
-          const hasDocChanges = transactions.some((tr) => tr.docChanged);
-          if (!hasDocChanges) {
-            return null;
-          }
-
-          let tr = newState.tr;
-          let modified = false;
-
-          // Find all headings without valid IDs
-          newState.doc.descendants((node, pos) => {
-            if (node.type.name === 'heading') {
-              const currentId = node.attrs['id'] as string | null;
-              if (!currentId || !isValidHeadingId(currentId)) {
-                // Generate and assign a new ID
-                const newId = generateHeadingId();
-                tr = tr.setNodeMarkup(pos, undefined, {
-                  ...node.attrs,
-                  id: newId,
-                });
-                modified = true;
-              }
-            }
-            return true; // Continue traversal
-          });
-
-          return modified ? tr : null;
-        },
-      }),
+      createHeadingIdPlugin(),
     ];
   },
 });
