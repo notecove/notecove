@@ -137,7 +137,21 @@ describe('task comments command', () => {
       mockClient.createComment.mockResolvedValue({
         success: true,
         threadId: 'thread-1',
-        thread: {},
+        thread: {
+          id: 'thread-1',
+          noteId: 'task-1',
+          originalText: 'some text',
+          authorId: 'user-1',
+          authorName: 'Drew',
+          authorHandle: 'drew',
+          content: 'My comment',
+          created: Date.now(),
+          modified: Date.now(),
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+          replies: [],
+        },
       });
 
       const cmd = createTestCommand();

@@ -480,7 +480,21 @@ describe('note comments command', () => {
       const result = {
         success: true,
         threadId: 'new-thread-1',
-        thread: {},
+        thread: {
+          id: 'new-thread-1',
+          noteId: 'note-123',
+          originalText: 'some text',
+          authorId: 'user-1',
+          authorName: 'Drew',
+          authorHandle: 'drew',
+          content: 'My comment',
+          created: Date.now(),
+          modified: Date.now(),
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+          replies: [],
+        },
       };
       mockClient.createNoteComment.mockResolvedValue(result);
 

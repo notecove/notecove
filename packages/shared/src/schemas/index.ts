@@ -15,3 +15,14 @@ export {
   TaskListResponseSchema,
   type TaskSummary,
 } from './task-summary.js';
+
+export {
+  CommentReplySchema,
+  CommentThreadSchema,
+  CommentThreadListResponseSchema,
+  CommentAddResultSchema,
+  CommentReplyResultSchema,
+  type CommentThread,
+} from './comment-thread.js';
+
+export { SuccessResultSchema, type SuccessResult } from './success-result.js';
