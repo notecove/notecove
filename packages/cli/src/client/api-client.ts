@@ -10,6 +10,10 @@ import type {
   ProjectChangeResponse,
 } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
+import type { z } from 'zod';
+import type { SearchAdvancedResponseSchema } from '@notecove/shared/schemas';
+
+type SearchAdvancedResult = z.infer<typeof SearchAdvancedResponseSchema>[number];
 
 /**
  * Thrown when the server returns a non-2xx response with a JSON error body.
@@ -971,8 +975,8 @@ export class APIClient {
       stateNames?: string[];
       taskTypeNames?: string[];
     }
-  ): Promise<{ results: Record<string, unknown>[] }> {
-    return this.request<{ results: Record<string, unknown>[] }>('POST', '/cli/search/advanced', {
+  ): Promise<{ results: SearchAdvancedResult[] }> {
+    return this.request<{ results: SearchAdvancedResult[] }>('POST', '/cli/search/advanced', {
       filter,
       sort,
       ...(options?.limit !== undefined && { limit: options.limit }),

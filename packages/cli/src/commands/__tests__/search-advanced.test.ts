@@ -26,15 +26,70 @@ const MOCK_CONFIG = {
   projectSlugPrefix: 'TEST',
 };
 
+/**
+ * Builds a note result in the shape /cli/search/advanced now returns (gh#118):
+ * camelCase, typed fields — same narrow SearchResult shape the legacy path
+ * uses for notes. Task results are the full TaskSummary shape (see
+ * makeAdvancedTaskResult below), not this helper.
+ */
 function makeAdvancedResult(id: string, title: string, extra: Record<string, unknown> = {}) {
   return {
     id,
-    item_type: 'note',
+    type: 'note',
     title,
-    sd_id: 'sd-1',
-    folder_id: null,
+    snippet: title,
+    sdId: 'sd-1',
+    folderId: null,
+    modified: 1700000100000,
+    ...extra,
+  };
+}
+
+/**
+ * Builds a task result in the shape /cli/search/advanced now returns for
+ * tasks (gh#118 fix): byte-for-byte TaskSummary, same as `task list`/`task
+ * show --json`, plus `type: 'task'`.
+ */
+function makeAdvancedTaskResult(id: string, title: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    type: 'task',
+    title,
+    sdId: 'sd-1',
+    folderId: null,
     created: 1700000000000,
     modified: 1700000100000,
+    deleted: false,
+    pinned: false,
+    projectId: 'proj-1',
+    stateId: 'state-1',
+    priority: 3,
+    typeId: null,
+    typeIds: [],
+    parentTaskId: null,
+    position: null,
+    listPosition: 'a0',
+    folderListPosition: null,
+    assigneeId: null,
+    contentPreview: title,
+    stateName: 'Doing',
+    stateColor: '#3B82F6',
+    isTerminal: false,
+    typeNames: [],
+    childCount: 0,
+    hasGrandchildren: false,
+    hasGreatGrandchildren: false,
+    hasUncompletedBlockers: false,
+    blockerCount: 0,
+    discoveredFromCount: 0,
+    commentCount: 0,
+    projectSlugPrefix: 'TEST',
+    slug: {
+      full: 'TEST-abc:def0123456789abcdef01',
+      short: 'TEST-abc',
+      uniquePrefix: 'abc',
+      rest: 'def0123456789abcdef01',
+    },
     ...extra,
   };
 }
@@ -419,19 +474,12 @@ describe('search command — advanced flags', () => {
 
   it('shows full task slug (not raw ID) in advanced search text output', async () => {
     const taskId = 'abcdef0123456789abcdef01';
-    const taskSlug = {
-      full: 'TEST-abc:def0123456789abcdef01',
-      short: 'TEST-abc',
-      uniquePrefix: 'abc',
-      rest: 'def0123456789abcdef01',
-    };
-    mockClient.searchAdvanced.mockResolvedValue({
-      results: [makeAdvancedResult(taskId, 'My Task', { item_type: 'task', slug: taskSlug })],
-    });
+    const taskResult = makeAdvancedTaskResult(taskId, 'My Task');
+    mockClient.searchAdvanced.mockResolvedValue({ results: [taskResult] });
 
     await cmd.parseAsync(['node', 'test', 'query', '--semantic']);
 
     const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
-    expect(output).toContain(taskSlug.full);
+    expect(output).toContain((taskResult.slug as { full: string }).full);
   });
 });

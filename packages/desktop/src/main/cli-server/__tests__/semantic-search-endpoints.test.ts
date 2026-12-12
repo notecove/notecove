@@ -15,6 +15,7 @@ jest.mock('electron', () => ({
 
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
+import type { TaskCache } from '../../database/task-repository';
 import type { FastifyInstance } from 'fastify';
 import type { FilterConfig, SortConfig } from '@notecove/shared';
 import type { SimilarNoteResult } from '../../services/semantic-search';
@@ -39,9 +40,55 @@ function makeSmartFolderRow(
     folder_id: null,
     created: 1700000000000,
     modified: 1700000100000,
+    project_id: type === 'task' ? 'proj-1' : null,
     ...extra,
   };
 }
+
+/**
+ * Full TaskCache fixture — what `db.getTaskRepository().getTask()` resolves to
+ * for an advanced-search task result, exercised via `formatTaskForCLI()` (the
+ * same mapping function `task list`/`task show` use). See gh#118.
+ */
+const mockTaskCache: TaskCache = {
+  id: 'task-1',
+  title: 'Done Task',
+  sdId: SD_ID,
+  folderId: null,
+  created: 1700000000000,
+  modified: 1700000100000,
+  deleted: false,
+  pinned: false,
+  projectId: 'proj-1',
+  stateId: 'state-done',
+  priority: 2,
+  typeId: null,
+  typeIds: [],
+  parentTaskId: null,
+  position: null,
+  listPosition: 'a0',
+  folderListPosition: null,
+  assigneeId: null,
+  contentPreview: 'Done task content preview',
+  stateName: 'Done',
+  stateColor: '#22C55E',
+  isTerminal: true,
+  typeNames: [],
+  childCount: 0,
+  hasGrandchildren: false,
+  hasGreatGrandchildren: false,
+  hasUncompletedBlockers: false,
+  blockerCount: 0,
+  discoveredFromCount: 0,
+  commentCount: 0,
+  projectSlugPrefix: 'PROJ',
+  slug: {
+    full: 'PROJ-tas:k-1',
+    short: 'PROJ-tas',
+    uniquePrefix: 'tas',
+    rest: 'k-1',
+  },
+};
 
 function makeSimilarResult(noteId: string, title: string, score: number): SimilarNoteResult {
   return {
@@ -66,6 +113,7 @@ function buildMockContext(overrides: {
   semanticSearchEnabled?: boolean;
   findSimilarNotes?: jest.Mock;
   searchSemantic?: jest.Mock;
+  getTask?: jest.Mock;
   projectRepo?: Partial<{
     listProjects: jest.Mock;
   }>;
@@ -74,6 +122,7 @@ function buildMockContext(overrides: {
   const sfRepo = { executeQuery };
   const taskRepo = {
     searchTasks: jest.fn().mockResolvedValue([]),
+    getTask: overrides.getTask ?? jest.fn().mockResolvedValue(null),
   };
   const projectRepo = {
     listProjects: overrides.projectRepo?.listProjects ?? jest.fn().mockResolvedValue([]),
@@ -325,6 +374,77 @@ describe('POST /cli/search/advanced', () => {
 
     expect(res.statusCode).toBe(200);
     expect(sfRepo.executeQuery).toHaveBeenCalled();
+  });
+
+  it('returns byte-for-byte TaskSummary-shaped camelCase fields for task results (gh#118)', async () => {
+    const rows = [makeSmartFolderRow('task-1', 'task', 'Done Task')];
+    const { ctx, sfRepo } = buildMockContext({
+      executeQuery: jest.fn().mockResolvedValue(rows),
+      getTask: jest.fn().mockResolvedValue(mockTaskCache),
+    });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/search/advanced',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: {
+        filter: makeDefaultFilter({ itemTypes: ['task'] }),
+        sort: makeDefaultSort(),
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(sfRepo.executeQuery).toHaveBeenCalled();
+    const body = JSON.parse(res.body) as { results: Record<string, unknown>[] };
+    expect(body.results).toHaveLength(1);
+    const result = body.results[0]!;
+
+    // camelCase, typed, byte-for-byte TaskSummary — same shape as `task list`/`task show`
+    expect(result['type']).toBe('task');
+    expect(result['stateName']).toBe('Done');
+    expect(result['isTerminal']).toBe(true);
+    expect(Array.isArray(result['typeNames'])).toBe(true);
+    expect(result['projectId']).toBe('proj-1');
+    expect(result['parentTaskId']).toBeNull();
+    expect(result['childCount']).toBe(0);
+    expect(result['slug']).toEqual(mockTaskCache.slug);
+
+    // the snake_case/raw-row leak from gh#118 must be gone
+    expect(result).not.toHaveProperty('state_name');
+    expect(result).not.toHaveProperty('is_terminal');
+    expect(result).not.toHaveProperty('type_names_json');
+    expect(result).not.toHaveProperty('project_id');
+    expect(result).not.toHaveProperty('item_type');
+  });
+
+  it('returns camelCase SearchResult-shaped fields for note results, using contentPreview as snippet', async () => {
+    const rows = [
+      makeSmartFolderRow('note-1', 'note', 'Hello World', { content_preview: 'Hello preview' }),
+    ];
+    const { ctx } = buildMockContext({ executeQuery: jest.fn().mockResolvedValue(rows) });
+    setCLIServerContext(ctx);
+
+    const res = await server.inject({
+      method: 'POST',
+      url: '/cli/search/advanced',
+      headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+      payload: { filter: makeDefaultFilter({ textSearch: 'hello' }), sort: makeDefaultSort() },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as { results: Record<string, unknown>[] };
+    expect(body.results).toEqual([
+      {
+        id: 'note-1',
+        type: 'note',
+        title: 'Hello World',
+        snippet: 'Hello preview',
+        folderId: null,
+        modified: 1700000100000,
+        sdId: SD_ID,
+      },
+    ]);
   });
 
   it('handles combine mode (or)', async () => {

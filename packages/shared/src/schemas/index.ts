@@ -31,3 +31,13 @@ export {
 } from './comment-thread.js';
 
 export { SuccessResultSchema, type SuccessResult } from './success-result.js';
+
+export {
+  SearchNoteResultSchema,
+  SearchTaskResultSchema,
+  SearchResultSchema,
+  SearchResponseSchema,
+  SearchAdvancedTaskResultSchema,
+  SearchAdvancedResultSchema,
+  SearchAdvancedResponseSchema,
+} from './search-result.js';

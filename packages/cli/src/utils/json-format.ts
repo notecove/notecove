@@ -236,8 +236,11 @@ export const FOLDER_LIST_FORMAT = `Returns: Folder[] (flat list across all stora
   childCount  number
   order       number   display sort order`;
 
-export const SEARCH_FORMAT = `Returns: SearchResult[]
+export const SEARCH_FORMAT = `Returns: SearchResult[] (default path) or SearchAdvancedResult[] (when any
+advanced flag is used: --semantic, --tag, --state, --project, --sort, etc. —
+see --json-schema, which prints the exact schema for whichever path applies).
 
+Default path — SearchResult[]:
   type      "note" | "task"
   id        string   note or task ID
   title     string
@@ -247,12 +250,17 @@ export const SEARCH_FORMAT = `Returns: SearchResult[]
   sdId      string   storage directory ID
   slug      object   task results only: { full, short, uniquePrefix, rest }
 
+Advanced path — SearchAdvancedResult[]:
+  Note results: same shape as the default path's SearchResult (see above).
+  Task results: the full TaskSummary shape (same as task list/task show --json:
+    stateName, isTerminal (boolean), typeNames (array), projectId, priority,
+    childCount, slug, etc.) plus type: "task".
+
 Note: use note show <id> or task show <slug> to get full content after searching.
 Note: for task results, slug.full (e.g. "NOTE-16f:d6nwk293...") already embeds the
       project prefix and can be passed directly to task show/etc. without --project.
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
-      Always paginate when exhaustively processing (e.g. bulk operations, audits).
-Note: relevance score is only available via --semantic (advanced) search, not this default path.`;
+      Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 
 export const PROJECT_LIST_FORMAT = `Returns: ProjectCache[]
 

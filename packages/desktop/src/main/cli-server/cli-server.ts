@@ -8647,20 +8647,37 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         });
       });
 
-      const paginatedResults = authorized.slice(offset, offset + limit).map((row) => {
-        const itemType = row['item_type'] as string;
-        if (itemType === 'task') {
-          const taskId = row['id'] as string;
-          const projectSlugPrefix = row['project_slug_prefix'] as string | null;
-          if (projectSlugPrefix) {
-            return {
-              ...row,
-              slug: formatTaskSlug(projectSlugPrefix, taskId, MIN_UNIQUE_PREFIX_LENGTH),
-            };
+      // Project each row to its explicit, camelCase response shape (never spread
+      // the raw SQL row — see ADR/integration/cli-json-output-conventions.md
+      // rule 2, and gh#118). Task rows are refetched and run through
+      // formatTaskForCLI() so advanced search returns byte-for-byte the same
+      // TaskSummary shape as `task list`/`task show`, instead of the narrower
+      // snake_case column set the smart-folder query itself produces.
+      const taskRepo = db.getTaskRepository();
+      const projected = await Promise.all(
+        authorized.slice(offset, offset + limit).map(async (row) => {
+          const itemType = row['item_type'] as string;
+          if (itemType === 'task') {
+            const taskId = row['id'] as string;
+            const task = await taskRepo.getTask(taskId);
+            if (!task) {
+              // Race: task was deleted between the smart-folder query and this lookup.
+              return null;
+            }
+            return { ...formatTaskForCLI(task), type: 'task' as const };
           }
-        }
-        return row;
-      });
+          return {
+            id: row['id'] as string,
+            type: 'note' as const,
+            title: row['title'] as string,
+            snippet: row['content_preview'] as string,
+            folderId: row['folder_id'] as string | null,
+            modified: row['modified'] as number,
+            sdId: row['sd_id'] as string,
+          };
+        })
+      );
+      const paginatedResults = projected.filter((result) => result !== null);
       return { results: paginatedResults };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
