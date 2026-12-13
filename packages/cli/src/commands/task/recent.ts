@@ -1,6 +1,13 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import type { TaskSummary } from '@notecove/shared/schemas';
+import {
+  TaskRecentSingleResponseSchema,
+  TaskRecentDualResponseSchema,
+} from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface RecentTaskOptions {
   hot?: boolean;
@@ -9,23 +16,16 @@ interface RecentTaskOptions {
   coldDays: number;
   limit: number;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
-type TaskItem = {
-  id: string;
-  title: string;
-  modified: number;
-  stateName?: string;
-  slug?: { full: string };
-};
-
-function formatTasksList(tasks: TaskItem[], label: string): string {
+function formatTasksList(tasks: TaskSummary[], label: string): string {
   if (tasks.length === 0) return '';
 
   const lines: string[] = [`## ${label}\n`];
   for (const task of tasks) {
     const date = new Date(task.modified).toLocaleDateString();
-    const slugStr = task.slug?.full ? `${task.slug.full} — ` : '';
+    const slugStr = task.slug.full ? `${task.slug.full} — ` : '';
     const stateStr = task.stateName ? ` [${task.stateName}]` : '';
     lines.push(`- ${slugStr}**${task.title}**${stateStr} (modified: ${date})`);
     lines.push(`  ID: ${task.id}`);
@@ -35,7 +35,7 @@ function formatTasksList(tasks: TaskItem[], label: string): string {
 }
 
 export function createRecentCommand() {
-  return new Command('recent')
+  return jsonSchemaOption(new Command('recent'))
     .description(
       'Show recently modified (hot) or long-idle (cold) tasks. Defaults to hot mode (last 7 days).'
     )
@@ -46,22 +46,28 @@ export function createRecentCommand() {
     .option('--limit <n>', 'Max results per mode (default: 20)', (v) => parseInt(v, 10), 20)
     .option('--json', 'Output raw JSON')
     .action(async (options: RecentTaskOptions) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
-
       // Default to hot mode if neither flag is given
       const showHot = options.hot === true || !options.cold;
       const showCold = options.cold === true;
+      const dual = showHot && showCold;
+
+      if (options.jsonSchema) {
+        printJsonSchema(dual ? TaskRecentDualResponseSchema : TaskRecentSingleResponseSchema);
+        return;
+      }
+
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
 
       try {
-        let hotTasks: TaskItem[] = [];
-        let coldTasks: TaskItem[] = [];
+        let hotTasks: TaskSummary[] = [];
+        let coldTasks: TaskSummary[] = [];
 
         if (showHot) {
           const result = (await client.recentTasks({
             days: options.hotDays,
             limit: options.limit,
-          })) as { tasks: TaskItem[] };
+          })) as { tasks: TaskSummary[] };
           hotTasks = result.tasks;
         }
 
@@ -70,15 +76,15 @@ export function createRecentCommand() {
             cold: true,
             coldDays: options.coldDays,
             limit: options.limit,
-          })) as { tasks: TaskItem[] };
+          })) as { tasks: TaskSummary[] };
           coldTasks = result.tasks;
         }
 
         if (options.json) {
-          if (showHot && showCold) {
-            console.log(JSON.stringify({ hot: hotTasks, cold: coldTasks }, null, 2));
+          if (dual) {
+            printJson(TaskRecentDualResponseSchema, { hot: hotTasks, cold: coldTasks });
           } else {
-            console.log(JSON.stringify(showHot ? hotTasks : coldTasks, null, 2));
+            printJson(TaskRecentSingleResponseSchema, showHot ? hotTasks : coldTasks);
           }
           return;
         }

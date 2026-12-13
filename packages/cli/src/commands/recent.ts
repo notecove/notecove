@@ -1,6 +1,11 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../utils/index.js';
 import chalk from 'chalk';
+import type { NoteCache } from '@notecove/shared';
+import type { TaskSummary } from '@notecove/shared/schemas';
+import { RecentSingleResponseSchema, RecentDualResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../utils/json-schema-runtime.js';
 
 interface RecentOptions {
   hot?: boolean;
@@ -9,18 +14,10 @@ interface RecentOptions {
   coldDays: number;
   limit: number;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
-type NoteItem = { id: string; title: string; modified: number; contentPreview?: string };
-type TaskItem = {
-  id: string;
-  title: string;
-  modified: number;
-  stateName?: string;
-  slug?: { full: string };
-};
-
-function formatNotes(notes: NoteItem[], label: string): string {
+function formatNotes(notes: NoteCache[], label: string): string {
   if (notes.length === 0) return '';
   const lines: string[] = [`### Notes — ${label}\n`];
   for (const note of notes) {
@@ -36,12 +33,12 @@ function formatNotes(notes: NoteItem[], label: string): string {
   return lines.join('\n');
 }
 
-function formatTasks(tasks: TaskItem[], label: string): string {
+function formatTasks(tasks: TaskSummary[], label: string): string {
   if (tasks.length === 0) return '';
   const lines: string[] = [`### Tasks — ${label}\n`];
   for (const task of tasks) {
     const date = new Date(task.modified).toLocaleDateString();
-    const slugStr = task.slug?.full ? `${task.slug.full} — ` : '';
+    const slugStr = task.slug.full ? `${task.slug.full} — ` : '';
     const stateStr = task.stateName ? ` [${task.stateName}]` : '';
     lines.push(`- ${slugStr}**${task.title}**${stateStr} (modified: ${date})`);
     lines.push(`  ID: ${task.id}`);
@@ -51,7 +48,7 @@ function formatTasks(tasks: TaskItem[], label: string): string {
 }
 
 export function createRecentCommand() {
-  return new Command('recent')
+  return jsonSchemaOption(new Command('recent'))
     .description(
       'Show recently modified (hot) or long-idle (cold) notes and tasks. Defaults to hot mode.'
     )
@@ -67,24 +64,30 @@ export function createRecentCommand() {
     )
     .option('--json', 'Output raw JSON')
     .action(async (options: RecentOptions) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
-
       // Default to hot mode if neither flag is given
       const showHot = options.hot === true || !options.cold;
       const showCold = options.cold === true;
+      const dual = showHot && showCold;
+
+      if (options.jsonSchema) {
+        printJsonSchema(dual ? RecentDualResponseSchema : RecentSingleResponseSchema);
+        return;
+      }
+
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
 
       try {
-        let hotNotes: NoteItem[] = [];
-        let hotTasks: TaskItem[] = [];
-        let coldNotes: NoteItem[] = [];
-        let coldTasks: TaskItem[] = [];
+        let hotNotes: NoteCache[] = [];
+        let hotTasks: TaskSummary[] = [];
+        let coldNotes: NoteCache[] = [];
+        let coldTasks: TaskSummary[] = [];
 
         if (showHot) {
           const result = (await client.recent({
             days: options.hotDays,
             limit: options.limit,
-          })) as { notes: NoteItem[]; tasks: TaskItem[] };
+          })) as { notes: NoteCache[]; tasks: TaskSummary[] };
           hotNotes = result.notes;
           hotTasks = result.tasks;
         }
@@ -94,27 +97,21 @@ export function createRecentCommand() {
             cold: true,
             coldDays: options.coldDays,
             limit: options.limit,
-          })) as { notes: NoteItem[]; tasks: TaskItem[] };
+          })) as { notes: NoteCache[]; tasks: TaskSummary[] };
           coldNotes = result.notes;
           coldTasks = result.tasks;
         }
 
         if (options.json) {
-          if (showHot && showCold) {
-            console.log(
-              JSON.stringify(
-                {
-                  hot: { notes: hotNotes, tasks: hotTasks },
-                  cold: { notes: coldNotes, tasks: coldTasks },
-                },
-                null,
-                2
-              )
-            );
+          if (dual) {
+            printJson(RecentDualResponseSchema, {
+              hot: { notes: hotNotes, tasks: hotTasks },
+              cold: { notes: coldNotes, tasks: coldTasks },
+            });
           } else if (showHot) {
-            console.log(JSON.stringify({ notes: hotNotes, tasks: hotTasks }, null, 2));
+            printJson(RecentSingleResponseSchema, { notes: hotNotes, tasks: hotTasks });
           } else {
-            console.log(JSON.stringify({ notes: coldNotes, tasks: coldTasks }, null, 2));
+            printJson(RecentSingleResponseSchema, { notes: coldNotes, tasks: coldTasks });
           }
           return;
         }

@@ -113,3 +113,12 @@ export {
   SmartFolderQueryResponseSchema,
   type SmartFolderResponse,
 } from './smart-folder.js';
+
+export {
+  NoteRecentSingleResponseSchema,
+  NoteRecentDualResponseSchema,
+  TaskRecentSingleResponseSchema,
+  TaskRecentDualResponseSchema,
+  RecentSingleResponseSchema,
+  RecentDualResponseSchema,
+} from './recent-items.js';

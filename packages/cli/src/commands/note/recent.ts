@@ -1,6 +1,13 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import type { NoteCache } from '@notecove/shared';
+import {
+  NoteRecentSingleResponseSchema,
+  NoteRecentDualResponseSchema,
+} from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface RecentNoteOptions {
   hot?: boolean;
@@ -9,11 +16,10 @@ interface RecentNoteOptions {
   coldDays: number;
   limit: number;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
-type NoteItem = { id: string; title: string; modified: number; contentPreview?: string };
-
-function formatNotesList(notes: NoteItem[], label: string): string {
+function formatNotesList(notes: NoteCache[], label: string): string {
   if (notes.length === 0) return '';
 
   const lines: string[] = [`## ${label}\n`];
@@ -31,7 +37,7 @@ function formatNotesList(notes: NoteItem[], label: string): string {
 }
 
 export function createRecentCommand() {
-  return new Command('recent')
+  return jsonSchemaOption(new Command('recent'))
     .description(
       'Show recently modified (hot) or long-idle (cold) notes. Defaults to hot mode (last 7 days).'
     )
@@ -42,22 +48,28 @@ export function createRecentCommand() {
     .option('--limit <n>', 'Max results per mode (default: 20)', (v) => parseInt(v, 10), 20)
     .option('--json', 'Output raw JSON')
     .action(async (options: RecentNoteOptions) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
-
       // Default to hot mode if neither flag is given
       const showHot = options.hot === true || !options.cold;
       const showCold = options.cold === true;
+      const dual = showHot && showCold;
+
+      if (options.jsonSchema) {
+        printJsonSchema(dual ? NoteRecentDualResponseSchema : NoteRecentSingleResponseSchema);
+        return;
+      }
+
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
 
       try {
-        let hotNotes: NoteItem[] = [];
-        let coldNotes: NoteItem[] = [];
+        let hotNotes: NoteCache[] = [];
+        let coldNotes: NoteCache[] = [];
 
         if (showHot) {
           const result = (await client.recentNotes({
             days: options.hotDays,
             limit: options.limit,
-          })) as { notes: NoteItem[] };
+          })) as { notes: NoteCache[] };
           hotNotes = result.notes;
         }
 
@@ -66,15 +78,15 @@ export function createRecentCommand() {
             cold: true,
             coldDays: options.coldDays,
             limit: options.limit,
-          })) as { notes: NoteItem[] };
+          })) as { notes: NoteCache[] };
           coldNotes = result.notes;
         }
 
         if (options.json) {
-          if (showHot && showCold) {
-            console.log(JSON.stringify({ hot: hotNotes, cold: coldNotes }, null, 2));
+          if (dual) {
+            printJson(NoteRecentDualResponseSchema, { hot: hotNotes, cold: coldNotes });
           } else {
-            console.log(JSON.stringify(showHot ? hotNotes : coldNotes, null, 2));
+            printJson(NoteRecentSingleResponseSchema, showHot ? hotNotes : coldNotes);
           }
           return;
         }

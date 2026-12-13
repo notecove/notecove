@@ -4970,7 +4970,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       const authorizedTasks = tasks.filter((t) => isTaskAuthorized(request, t));
-      return { tasks: authorizedTasks };
+      return { tasks: formatTasksForCLI(authorizedTasks) };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -5021,7 +5021,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const defaultFields = resolveNoteListFields(undefined).fields!;
       return {
         notes: authorizedNotes.map((n) => projectNoteFields(n, defaultFields)),
-        tasks: authorizedTasks,
+        tasks: formatTasksForCLI(authorizedTasks),
       };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);

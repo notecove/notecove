@@ -294,9 +294,18 @@ describe('GET /cli/tasks/recent', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body) as { tasks: TaskCache[] };
+    const body = JSON.parse(res.body) as { tasks: Record<string, unknown>[] };
     expect(body.tasks).toHaveLength(1);
     expect(body.tasks[0]).toMatchObject({ id: 'task-1', title: 'Recent Task' });
+    // Tasks must be run through formatTaskForCLI, like every other task-returning
+    // endpoint, so they carry the computed nested `state` object the CLI's
+    // TaskSummary schema requires — not a raw, unprojected TaskCache row.
+    expect(body.tasks[0]).toHaveProperty('state', {
+      id: 'state-1',
+      name: 'Todo',
+      color: '#aaa',
+      isTerminal: false,
+    });
     expect(taskRepo.getRecentTasks).toHaveBeenCalledWith(
       expect.objectContaining({ days: 7, limit: 20 })
     );
@@ -334,8 +343,9 @@ describe('GET /cli/tasks/recent', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body) as { tasks: TaskCache[] };
+    const body = JSON.parse(res.body) as { tasks: Record<string, unknown>[] };
     expect(body.tasks).toHaveLength(1);
+    expect(body.tasks[0]).toHaveProperty('state');
     expect(taskRepo.getColdTasks).toHaveBeenCalledWith(
       expect.objectContaining({ coldDays: 30, limit: 20 })
     );
@@ -390,9 +400,18 @@ describe('GET /cli/recent', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body) as { notes: NoteCache[]; tasks: TaskCache[] };
+    const body = JSON.parse(res.body) as {
+      notes: NoteCache[];
+      tasks: Record<string, unknown>[];
+    };
     expect(body.notes).toHaveLength(1);
     expect(body.tasks).toHaveLength(1);
+    expect(body.tasks[0]).toHaveProperty('state', {
+      id: 'state-1',
+      name: 'Todo',
+      color: '#aaa',
+      isTerminal: false,
+    });
     expect(noteRepo.getRecentNotes).toHaveBeenCalledWith(
       expect.objectContaining({ days: 7, limit: 20 })
     );

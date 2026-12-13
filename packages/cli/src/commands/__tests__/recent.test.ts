@@ -19,16 +19,58 @@ const MOCK_CONFIG = {
 };
 
 function makeNote(id: string, title: string, daysAgo: number) {
-  return { id, title, modified: Date.now() - daysAgo * 24 * 60 * 60 * 1000, contentPreview: '' };
-}
-
-function makeTask(id: string, title: string, daysAgo: number) {
+  const modified = Date.now() - daysAgo * 24 * 60 * 60 * 1000;
   return {
     id,
     title,
-    modified: Date.now() - daysAgo * 24 * 60 * 60 * 1000,
+    sdId: 'sd-1',
+    folderId: null,
+    created: modified - 1000,
+    modified,
+    deleted: false,
+    pinned: false,
+    contentPreview: '',
+    listPosition: null,
+    folderListPosition: null,
+  };
+}
+
+function makeTask(id: string, title: string, daysAgo: number) {
+  const modified = Date.now() - daysAgo * 24 * 60 * 60 * 1000;
+  return {
+    id,
+    title,
+    sdId: 'sd-1',
+    folderId: null,
+    created: modified - 1000,
+    modified,
+    deleted: false,
+    pinned: false,
+    projectId: 'proj-1',
+    stateId: 'state-1',
+    priority: 3,
+    typeId: null,
+    typeIds: [],
+    parentTaskId: null,
+    position: null,
+    listPosition: null,
+    folderListPosition: null,
+    assigneeId: null,
+    contentPreview: '',
     stateName: 'Todo',
+    stateColor: '#aaa',
+    isTerminal: false,
+    typeNames: [],
+    childCount: 0,
+    hasGrandchildren: false,
+    hasGreatGrandchildren: false,
+    hasUncompletedBlockers: false,
+    blockerCount: 0,
+    discoveredFromCount: 0,
+    projectSlugPrefix: 'PROJ',
+    commentCount: 0,
     slug: { full: `PROJ-${id}`, short: `PROJ-${id}`, uniquePrefix: id, rest: '' },
+    state: { id: 'state-1', name: 'Todo', color: '#aaa', isTerminal: false },
   };
 }
 
@@ -169,5 +211,63 @@ describe('unified recent command', () => {
       .join('\n');
     expect(output).toContain('Hot Note');
     expect(output).toContain('Cold Note');
+  });
+
+  it('outputs a { hot, cold } wrapper for --json when both modes are requested', async () => {
+    mockClient
+      .recent!.mockResolvedValueOnce({
+        notes: [makeNote('hot-note', 'Hot Note', 2)],
+        tasks: [makeTask('hot-task', 'Hot Task', 2)],
+      })
+      .mockResolvedValueOnce({
+        notes: [makeNote('cold-note', 'Cold Note', 45)],
+        tasks: [makeTask('cold-task', 'Cold Task', 45)],
+      });
+
+    await recentCommand.parseAsync(['node', 'test', '--hot', '--cold', '--json']);
+
+    const jsonOutput = (consoleLogSpy.mock.calls as string[][])
+      .map((args) => args.join(' '))
+      .join('\n');
+    const parsed = JSON.parse(jsonOutput) as {
+      hot: { notes: unknown[]; tasks: unknown[] };
+      cold: { notes: unknown[]; tasks: unknown[] };
+    };
+    expect(parsed.hot.notes).toHaveLength(1);
+    expect(parsed.hot.tasks).toHaveLength(1);
+    expect(parsed.cold.notes).toHaveLength(1);
+    expect(parsed.cold.tasks).toHaveLength(1);
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for the single-mode { notes, tasks } shape', async () => {
+      await recentCommand.parseAsync(['node', 'test', '--json-schema']);
+
+      expect(mockClient.recent).not.toHaveBeenCalled();
+      const output = (consoleLogSpy.mock.calls as string[][]).map((c) => c.join('')).join('');
+      const printed = JSON.parse(output) as {
+        $schema: string;
+        additionalProperties: boolean;
+        properties: Record<string, unknown>;
+      };
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('notes');
+      expect(printed.properties).toHaveProperty('tasks');
+    });
+
+    it('emits a { hot, cold } JSON Schema when --hot --cold are both passed', async () => {
+      await recentCommand.parseAsync(['node', 'test', '--hot', '--cold', '--json-schema']);
+
+      expect(mockClient.recent).not.toHaveBeenCalled();
+      const output = (consoleLogSpy.mock.calls as string[][]).map((c) => c.join('')).join('');
+      const printed = JSON.parse(output) as {
+        additionalProperties: boolean;
+        properties: { hot: unknown; cold: unknown };
+      };
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('hot');
+      expect(printed.properties).toHaveProperty('cold');
+    });
   });
 });
