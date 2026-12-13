@@ -183,4 +183,19 @@ describe('task similar command', () => {
     const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
     expect(output).toContain(fullNoteId);
   });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for the array of similar results', async () => {
+      await cmd.parseAsync(['node', 'test', 'TEST-abc', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      const itemSchema = printed.items;
+      expect(itemSchema.additionalProperties).toBe(false);
+      expect(itemSchema.properties).toHaveProperty('inboundLinkCount');
+      expect(itemSchema.properties).toHaveProperty('task');
+      expect(mockClient.findSimilarTasks).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -6,22 +6,11 @@ import {
   getProjectSlug,
   resolveSlugOrExit,
 } from '../../utils/index.js';
+import { SimilarResultListResponseSchema, type SimilarResult } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
-interface SimilarNoteResult {
-  noteId: string;
-  title: string;
-  sdId: string;
-  folderId: string | null;
-  created: number;
-  modified: number;
-  heading: string | null;
-  distance: number;
-  inboundLinkCount: number;
-  score: number;
-  task?: { slug: string; stateColor: string };
-}
-
-function formatSimilarResults(results: SimilarNoteResult[]): void {
+function formatSimilarResults(results: SimilarResult[]): void {
   results.forEach((result, index) => {
     const rank = chalk.dim(`${index + 1}.`);
     const score = chalk.dim(`(score: ${result.score.toFixed(3)})`);
@@ -44,7 +33,7 @@ function formatSimilarResults(results: SimilarNoteResult[]): void {
 }
 
 export function createTaskSimilarCommand(): Command {
-  return new Command('similar')
+  return jsonSchemaOption(new Command('similar'))
     .description('Find notes and tasks semantically similar to a given task')
     .argument('[slug]', 'Task slug (e.g., ABC-123) or ID')
     .option('--limit <n>', 'Max results (default: 10)', (v) => parseInt(v, 10))
@@ -53,8 +42,12 @@ export function createTaskSimilarCommand(): Command {
     .action(
       async (
         slug: string | undefined,
-        options: { limit?: number; project?: string; json?: boolean }
+        options: { limit?: number; project?: string; json?: boolean; jsonSchema?: boolean }
       ) => {
+        if (options.jsonSchema) {
+          printJsonSchema(SimilarResultListResponseSchema);
+          return;
+        }
         if (!slug) {
           console.error("error: missing required argument 'slug'");
           process.exit(1);
@@ -69,10 +62,10 @@ export function createTaskSimilarCommand(): Command {
           const taskId = await resolveSlugOrExit(client, slug, projectSlug);
 
           const response = await client.findSimilarTasks(taskId, options.limit);
-          const results = response.results as unknown as SimilarNoteResult[];
+          const results = response.results;
 
           if (options.json) {
-            console.log(JSON.stringify(results, null, 2));
+            printJson(SimilarResultListResponseSchema, results);
             return;
           }
 

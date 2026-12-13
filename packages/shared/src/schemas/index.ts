@@ -82,3 +82,9 @@ export {
   type FolderShowResponse,
   type FolderMutationResponse,
 } from './folder.js';
+
+export {
+  SimilarResultSchema,
+  SimilarResultListResponseSchema,
+  type SimilarResult,
+} from './similar-result.js';

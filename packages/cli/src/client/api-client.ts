@@ -15,7 +15,7 @@ import type {
 } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
 import type { z } from 'zod';
-import type { SearchAdvancedResponseSchema } from '@notecove/shared/schemas';
+import type { SearchAdvancedResponseSchema, SimilarResult } from '@notecove/shared/schemas';
 
 type SearchAdvancedResult = z.infer<typeof SearchAdvancedResponseSchema>[number];
 
@@ -994,30 +994,18 @@ export class APIClient {
   /**
    * Find notes and tasks semantically similar to the given note.
    */
-  async findSimilarNotes(
-    noteId: string,
-    limit?: number
-  ): Promise<{ results: Record<string, unknown>[] }> {
+  async findSimilarNotes(noteId: string, limit?: number): Promise<{ results: SimilarResult[] }> {
     const query = limit !== undefined ? `?limit=${limit}` : '';
-    return this.request<{ results: Record<string, unknown>[] }>(
-      'GET',
-      `/cli/notes/${noteId}/similar${query}`
-    );
+    return this.request('GET', `/cli/notes/${noteId}/similar${query}`);
   }
 
   /**
    * Find notes and tasks semantically similar to the given task (by noteId/taskId).
    * Slug resolution is done client-side before calling this method.
    */
-  async findSimilarTasks(
-    taskId: string,
-    limit?: number
-  ): Promise<{ results: Record<string, unknown>[] }> {
+  async findSimilarTasks(taskId: string, limit?: number): Promise<{ results: SimilarResult[] }> {
     const query = limit !== undefined ? `?limit=${limit}` : '';
-    return this.request<{ results: Record<string, unknown>[] }>(
-      'GET',
-      `/cli/tasks/${taskId}/similar${query}`
-    );
+    return this.request('GET', `/cli/tasks/${taskId}/similar${query}`);
   }
 
   // Open operations (Phase 9.2.3)
