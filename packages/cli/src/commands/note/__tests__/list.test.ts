@@ -114,13 +114,51 @@ describe('note list command', () => {
   });
 
   it('should output JSON when --json flag is used', async () => {
-    const mockNotes = [{ id: 'note-1', title: 'Note 1', modified: Date.now(), contentPreview: '' }];
+    const mockNotes = [
+      {
+        id: 'note-1',
+        title: 'Note 1',
+        sdId: 'sd-1',
+        folderId: null,
+        created: Date.now(),
+        modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        listPosition: null,
+        folderListPosition: null,
+      },
+    ];
 
     mockClient.listNotes!.mockResolvedValue({ notes: mockNotes });
 
     await listCommand.parseAsync(['node', 'test', '--json']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "note-1"'));
+  });
+
+  it('should print --json output validated through printJson() for a full realistic default-fields fixture', async () => {
+    const fullNotes = [
+      {
+        id: 'note-full',
+        title: 'Full Note',
+        sdId: 'sd-1',
+        folderId: null,
+        created: 1700000000000,
+        modified: 1700000000000,
+        deleted: false,
+        pinned: false,
+        contentPreview: 'preview',
+        listPosition: null,
+        folderListPosition: null,
+      },
+    ];
+    mockClient.listNotes!.mockResolvedValue({ notes: fullNotes });
+
+    await listCommand.parseAsync(['node', 'test', '--json']);
+
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(fullNotes);
   });
 
   it('should display message when no notes found', async () => {
@@ -225,5 +263,30 @@ describe('note list command', () => {
       .join('\n');
     expect(output).not.toMatch(/Invalid Date/);
     expect(output).toContain('Note 1');
+  });
+
+  it('should emit a valid JSON Schema scoped to the default fields when --json-schema is used with no --fields', async () => {
+    const cmd = createListCommand();
+    await cmd.parseAsync(['node', 'test', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    const itemSchema = printed.items;
+    expect(itemSchema.additionalProperties).toBe(false);
+    expect(itemSchema.properties).toHaveProperty('contentPreview');
+    expect(itemSchema.properties).not.toHaveProperty('contentText');
+    expect(itemSchema.properties).not.toHaveProperty('headingsJson');
+  });
+
+  it('should emit a JSON Schema scoped to exactly the requested --fields', async () => {
+    const cmd = createListCommand();
+    await cmd.parseAsync(['node', 'test', '--fields', 'id,title,contentText', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    const itemSchema = printed.items;
+    expect(itemSchema.additionalProperties).toBe(false);
+    expect(Object.keys(itemSchema.properties as object)).toEqual(['id', 'title', 'contentText']);
   });
 });

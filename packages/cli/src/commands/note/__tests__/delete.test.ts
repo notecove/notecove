@@ -198,9 +198,16 @@ describe('note delete command', () => {
     const mockNote = {
       id: 'note-json',
       title: 'JSON Delete',
+      sdId: 'sd-1',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
       content: '',
     };
 
@@ -292,5 +299,44 @@ describe('note delete command', () => {
     } finally {
       Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
     }
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    const cmd = createDeleteCommand();
+    await cmd.parseAsync(['node', 'test', 'note-123', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    // note delete --json reuses the single-GET fetch (note show's shape), not plain
+    // NoteCache: headingsJson is never present, content/contentJson/historicalAt may be.
+    expect(printed.properties).not.toHaveProperty('headingsJson');
+    expect(printed.properties).toHaveProperty('content');
+  });
+
+  it('should validate --json output (note show shape, including optional content) through printJson()', async () => {
+    const mockNote = {
+      id: 'note-del-full',
+      title: 'To Delete',
+      sdId: 'sd-1',
+      folderId: null,
+      created: 1700000000000,
+      modified: 1700000000000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      content: 'body text',
+    };
+    mockClient.getNote!.mockResolvedValue(mockNote);
+    mockClient.deleteNote!.mockResolvedValue({ success: true });
+
+    await deleteCommand.parseAsync(['node', 'test', 'note-del-full', '--force', '--json']);
+
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(mockNote);
   });
 });

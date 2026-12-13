@@ -315,9 +315,17 @@ describe('note edit command', () => {
     const mockNote = {
       id: 'note-json',
       title: 'JSON Output',
+      sdId: 'sd-1',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      headingsJson: null,
     };
 
     mockClient.updateNote!.mockResolvedValue(mockNote);
@@ -325,6 +333,41 @@ describe('note edit command', () => {
     await editCommand.parseAsync(['node', 'test', 'note-json', '--title', 'New', '--json']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "note-json"'));
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    const cmd = createEditCommand();
+    await cmd.parseAsync(['node', 'test', 'note-123', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('headingsJson');
+  });
+
+  it('should print --json output validated through printJson() for a full realistic NoteCache-shaped fixture', async () => {
+    const fullNote = {
+      id: 'note-edited',
+      title: 'Edited',
+      sdId: 'sd-1',
+      folderId: null,
+      created: 1700000000000,
+      modified: 1700000000000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      headingsJson: null,
+    };
+    mockClient.updateNote!.mockResolvedValue(fullNote);
+
+    await editCommand.parseAsync(['node', 'test', 'note-edited', '--title', 'Edited', '--json']);
+
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(fullNote);
   });
 
   it('should error when multiple content sources are specified', async () => {
@@ -661,9 +704,17 @@ describe('note edit command', () => {
       const newNote = {
         id: 'note-new-json',
         title: 'Moved Note JSON',
+        sdId: 'sd-1',
         folderId: 'cross-sd-folder',
         created: Date.now(),
         modified: Date.now(),
+        deleted: false,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        listPosition: null,
+        folderListPosition: null,
+        headingsJson: null,
       };
       mockClient.updateNote!.mockResolvedValue(newNote);
 

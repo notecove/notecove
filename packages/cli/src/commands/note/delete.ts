@@ -3,10 +3,14 @@ import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import readline from 'readline';
 import type { NoteCache } from '@notecove/shared';
+import { NoteShowResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface DeleteNoteOptions {
   force?: boolean;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 async function confirmDelete(noteTitle: string): Promise<boolean> {
@@ -27,18 +31,28 @@ async function confirmDelete(noteTitle: string): Promise<boolean> {
 }
 
 export function createDeleteCommand() {
-  return new Command('delete')
+  return jsonSchemaOption(new Command('delete'))
     .description('Delete a note')
     .argument('<id>', 'Note ID (full or prefix)')
     .option('--force', 'Skip confirmation prompt')
     .option('--json', 'Output as JSON')
     .action(async (id: string, options: DeleteNoteOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(NoteShowResponseSchema);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
       try {
-        // Fetch note to show title in confirmation
-        const note = (await client.getNote(id, 'text')) as NoteCache;
+        // Fetch note to show title in confirmation. getNote() returns the same
+        // show-shape superset as `note show` (may include content/contentJson/
+        // historicalAt), not plain NoteCache.
+        const note = (await client.getNote(id, 'text')) as NoteCache & {
+          content?: string;
+          contentJson?: unknown;
+          historicalAt?: number;
+        };
 
         // Confirm deletion unless --force is specified or stdin is not a TTY
         if (!options.force && process.stdin.isTTY) {
@@ -52,7 +66,7 @@ export function createDeleteCommand() {
         await client.deleteNote(id);
 
         if (options.json) {
-          console.log(JSON.stringify(note, null, 2));
+          printJson(NoteShowResponseSchema, note);
           return;
         }
 

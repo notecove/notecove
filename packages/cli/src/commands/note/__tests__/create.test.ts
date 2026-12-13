@@ -221,9 +221,17 @@ describe('note create command', () => {
     const mockNote = {
       id: 'new-note-json',
       title: 'Untitled',
+      sdId: 'sd-1',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      headingsJson: null,
     };
 
     mockClient.createNote!.mockResolvedValue(mockNote);
@@ -388,12 +396,47 @@ describe('note create command', () => {
     const output = (consoleLogSpy.mock.calls as string[][])
       .map((args) => args.join(' '))
       .join('\n');
-    // note create returns the same base NoteCache shape as note show --json-format's
-    // NoteDetail (minus content/contentJson/historicalAt, which are show-specific) —
-    // the doc should say so rather than re-enumerate a stale subset of fields.
-    expect(output).toMatch(/note show --json-format/i);
+    // note create returns the full NoteCache shape (unlike note show, which strips
+    // headingsJson and adds content/contentJson/historicalAt) — the doc must list
+    // headingsJson here rather than delegate to note show's field list.
     for (const field of ['contentText', 'pinned', 'deleted', 'listPosition', 'headingsJson']) {
       expect(output).toMatch(new RegExp(field));
     }
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    const cmd = createCreateCommand();
+    await cmd.parseAsync(['node', 'test', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('headingsJson');
+  });
+
+  it('should print --json output validated through printJson() for a full realistic NoteCache-shaped fixture', async () => {
+    const fullNote = {
+      id: 'note-full',
+      title: 'Full Note',
+      sdId: 'sd-1',
+      folderId: null,
+      created: 1700000000000,
+      modified: 1700000000000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      headingsJson: null,
+    };
+    mockClient.createNote!.mockResolvedValue(fullNote);
+
+    await createCommand.parseAsync(['node', 'test', '--json']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(fullNote);
   });
 });

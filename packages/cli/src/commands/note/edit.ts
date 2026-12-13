@@ -4,6 +4,9 @@ import { readContentFromPath } from '../../utils/content-source.js';
 import { ApiError } from '../../client/api-client.js';
 import chalk from 'chalk';
 import { diffSourceCommand, diffSourceRequirement, type NoteCache } from '@notecove/shared';
+import { NoteCacheSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -20,10 +23,11 @@ interface EditNoteOptions {
   replace?: boolean;
   allowPlaintext?: boolean;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 export function createEditCommand() {
-  return new Command('edit')
+  return jsonSchemaOption(new Command('edit'))
     .description('Edit a note')
     .argument('<id>', 'Note ID (full or prefix)')
     .option('--title <title>', 'New title')
@@ -61,6 +65,10 @@ export function createEditCommand() {
     )
     .option('--json', 'Output as JSON')
     .action(async (id: string, options: EditNoteOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(NoteCacheSchema);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
@@ -158,7 +166,7 @@ export function createEditCommand() {
         }
 
         if (options.json) {
-          console.log(JSON.stringify(note, null, 2));
+          printJson(NoteCacheSchema, note);
           return;
         }
 

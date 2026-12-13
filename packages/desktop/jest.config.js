@@ -27,6 +27,7 @@ module.exports = {
     '^@notecove/shared/history$': '<rootDir>/../shared/src/history/index.ts',
     '^@notecove/shared/extensions/heading-id-plugin$':
       '<rootDir>/../shared/src/extensions/heading-id-plugin.ts',
+    '^@notecove/shared/schemas$': '<rootDir>/../shared/src/schemas/index.ts',
     '^@notecove/shared/src/(.*)$': '<rootDir>/../shared/src/$1',
     '^@notecove/shared$': '<rootDir>/../shared/dist/cjs/index.js',
     // @notecove/cli's ./lib subpath ships ESM-only compiled JS (no dual cjs/esm build like

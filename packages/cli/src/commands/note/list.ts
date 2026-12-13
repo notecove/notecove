@@ -2,7 +2,14 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import type { NoteCache } from '@notecove/shared';
+import {
+  buildNoteListResponseSchema,
+  resolveNoteListFields,
+  NoteListResponseSchema,
+} from '@notecove/shared/schemas';
 import { NOTE_LIST_FORMAT } from '../../utils/json-format.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface ListNoteOptions {
   folder?: string;
@@ -10,11 +17,12 @@ interface ListNoteOptions {
   offset?: number;
   json?: boolean;
   jsonFormat?: boolean;
+  jsonSchema?: boolean;
   fields?: string;
 }
 
 export function createListCommand() {
-  return new Command('list')
+  return jsonSchemaOption(new Command('list'))
     .description('List notes (default limit: 50; use --limit / --offset to paginate)')
     .option('--folder <id>', 'Filter by folder ID')
     .option('--limit <n>', 'Limit number of results', (val) => parseInt(val, 10), 50)
@@ -28,6 +36,19 @@ export function createListCommand() {
     .action(async (options: ListNoteOptions) => {
       if (options.jsonFormat) {
         console.log(NOTE_LIST_FORMAT);
+        return;
+      }
+      if (options.jsonSchema) {
+        if (options.fields === undefined) {
+          printJsonSchema(NoteListResponseSchema);
+          return;
+        }
+        const resolved = resolveNoteListFields(options.fields);
+        if (resolved.error) {
+          console.error(chalk.red(resolved.error));
+          process.exit(1);
+        }
+        printJsonSchema(buildNoteListResponseSchema(resolved.fields!));
         return;
       }
       const { config } = getConfigOrFail();
@@ -44,7 +65,11 @@ export function createListCommand() {
         const notes = result.notes;
 
         if (options.json) {
-          console.log(JSON.stringify(notes, null, 2));
+          const resolved = resolveNoteListFields(options.fields);
+          const schema = resolved.fields
+            ? buildNoteListResponseSchema(resolved.fields)
+            : NoteListResponseSchema;
+          printJson(schema, notes);
           return;
         }
 

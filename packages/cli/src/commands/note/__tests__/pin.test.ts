@@ -25,10 +25,17 @@ const mockConfig = {
 const mockNote = {
   id: 'note-123',
   title: 'My Note',
+  sdId: 'sd-1',
   folderId: 'folder-1',
   pinned: true,
   created: 1000,
   modified: 2000,
+  deleted: false,
+  contentPreview: '',
+  contentText: '',
+  listPosition: null,
+  folderListPosition: null,
+  headingsJson: null,
 };
 
 describe('note pin command', () => {
@@ -91,6 +98,41 @@ describe('note pin command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Note not found');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    const cmd = createPinCommand();
+    await cmd.parseAsync(['node', 'test', 'note-123', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('pinned');
+  });
+
+  it('should print --json output validated through printJson() for a full realistic NoteCache-shaped fixture', async () => {
+    const fullNote = {
+      id: 'note-123',
+      title: 'My Note',
+      sdId: 'sd-1',
+      folderId: 'folder-1',
+      created: 1000,
+      modified: 2000,
+      deleted: false,
+      pinned: true,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      headingsJson: null,
+    };
+    mockClient.updateNote.mockResolvedValue(fullNote);
+
+    await pinCommand.parseAsync(['node', 'test', 'note-123', '--json']);
+
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(fullNote);
+  });
 });
 
 describe('note unpin command', () => {
@@ -152,5 +194,40 @@ describe('note unpin command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.anything(), 'Note not found');
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    const cmd = createUnpinCommand();
+    await cmd.parseAsync(['node', 'test', 'note-123', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('pinned');
+  });
+
+  it('should print --json output validated through printJson() for a full realistic NoteCache-shaped fixture', async () => {
+    const fullNote = {
+      id: 'note-123',
+      title: 'My Note',
+      sdId: 'sd-1',
+      folderId: 'folder-1',
+      created: 1000,
+      modified: 2000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      headingsJson: null,
+    };
+    mockClient.updateNote.mockResolvedValue(fullNote);
+
+    await unpinCommand.parseAsync(['node', 'test', 'note-123', '--json']);
+
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(fullNote);
   });
 });

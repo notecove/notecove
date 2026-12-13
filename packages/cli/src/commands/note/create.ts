@@ -3,7 +3,10 @@ import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { readContentFromPath } from '../../utils/content-source.js';
 import chalk from 'chalk';
 import type { NoteCache } from '@notecove/shared';
+import { NoteCacheSchema } from '@notecove/shared/schemas';
 import { NOTE_CREATE_FORMAT } from '../../utils/json-format.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 type ContentFormat = 'text' | 'markdown' | 'json';
 
@@ -18,7 +21,7 @@ interface CreateNoteOptions {
 }
 
 export function createCreateCommand() {
-  return new Command('create')
+  return jsonSchemaOption(new Command('create'))
     .description(
       'Create a new note (title defaults to the first line of content; use --title to override)'
     )
@@ -33,9 +36,13 @@ export function createCreateCommand() {
     .option('--format <format>', 'Content format: text, markdown, json', 'markdown')
     .option('--json', 'Output as JSON')
     .option('--json-format', 'Describe the --json output schema and exit')
-    .action(async (options: CreateNoteOptions & { jsonFormat?: boolean }) => {
+    .action(async (options: CreateNoteOptions & { jsonFormat?: boolean; jsonSchema?: boolean }) => {
       if (options.jsonFormat) {
         console.log(NOTE_CREATE_FORMAT);
+        return;
+      }
+      if (options.jsonSchema) {
+        printJsonSchema(NoteCacheSchema);
         return;
       }
       const { config } = getConfigOrFail();
@@ -83,7 +90,7 @@ export function createCreateCommand() {
         })) as NoteCache;
 
         if (options.json) {
-          console.log(JSON.stringify(note, null, 2));
+          printJson(NoteCacheSchema, note);
           return;
         }
 

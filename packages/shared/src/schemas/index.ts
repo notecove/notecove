@@ -41,3 +41,19 @@ export {
   SearchAdvancedResultSchema,
   SearchAdvancedResponseSchema,
 } from './search-result.js';
+
+export {
+  NoteCacheSchema,
+  NoteShowResponseSchema,
+  NoteListResponseSchema,
+  NOTE_LIST_DEFAULT_FIELDS,
+  NOTE_LIST_OPTIONAL_FIELDS,
+  NOTE_LIST_ALLOWED_FIELDS,
+  buildNoteListItemSchema,
+  buildNoteListResponseSchema,
+  resolveNoteListFields,
+  projectNoteFields,
+  type NoteCacheShape,
+  type NoteShowResponse,
+  type ResolveNoteListFieldsResult,
+} from './note-cache.js';

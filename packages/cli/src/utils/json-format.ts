@@ -187,10 +187,12 @@ export const NOTE_SHOW_FORMAT = `Returns: NoteDetail (single object, richer than
   deleted             boolean
   listPosition        string | null   fractional index for manual ordering
   folderListPosition  string | null   fractional index for unified folder manual sort
-  headingsJson        string | null   JSON-serialized heading info for autocomplete
   created             number   unix ms timestamp
   modified            number   unix ms timestamp
   historicalAt        number   unix ms timestamp; only present when --timestamp or --tag is used
+
+Note: headingsJson is never returned here (an internal DB cache field) —
+      use note show <id>/headings for a clean, parsed heading list.
 
 --format values:
   markdown (default)        markdown text
@@ -206,12 +208,24 @@ When using --format markdown-with-comments, the content field contains:
      - AuthorName: comment text
        - ReplyAuthor: reply text`;
 
-export const NOTE_CREATE_FORMAT = `Returns: NoteDetail (the newly created note)
+export const NOTE_CREATE_FORMAT = `Returns: NoteCache (the newly created note)
 
-Same base fields as note show --json-format (id, title, folderId, sdId, contentPreview,
-contentText, pinned, deleted, listPosition, folderListPosition, headingsJson, created,
-modified) — see note show --json-format for the full field list. Note: content, contentJson,
-and historicalAt are show-specific and are NOT present on the create response.`;
+  id                  string
+  title               string
+  folderId            string
+  sdId                string
+  contentPreview      string   first ~200 chars of body
+  contentText         string   full plain-text body
+  pinned              boolean
+  deleted             boolean
+  listPosition        string | null   fractional index for manual ordering
+  folderListPosition  string | null   fractional index for unified folder manual sort
+  headingsJson        string | null   JSON-serialized heading info for autocomplete
+  created             number   unix ms timestamp
+  modified            number   unix ms timestamp
+
+Note: content, contentJson, and historicalAt are note show-specific and are NOT
+      present on the create response.`;
 
 export const NOTE_HEADINGS_FORMAT = `Returns: { headings: Heading[] }
 

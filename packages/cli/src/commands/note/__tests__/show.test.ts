@@ -1,4 +1,4 @@
-import { showCommand } from '../show';
+import { showCommand, createShowCommand } from '../show';
 import * as utils from '../../../utils/index';
 import type { APIClient } from '../../../client/api-client';
 
@@ -150,10 +150,16 @@ describe('note show command', () => {
     const mockNote = {
       id: 'note-111',
       title: 'Full JSON Output',
+      sdId: 'sd-1',
       folderId: 'folder-123',
       created: Date.now(),
       modified: Date.now(),
+      deleted: false,
       pinned: true,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
       content: 'Content here',
     };
 
@@ -204,10 +210,16 @@ describe('note show command', () => {
     const mockNote = {
       id: 'note-json-fix',
       title: 'JSON Fix Note',
+      sdId: 'sd-1',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
+      deleted: false,
       pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
       content: '{"type":"doc","content":[]}', // stringified duplicate
       contentJson: { type: 'doc', content: [] }, // actual structured data
     };
@@ -230,10 +242,16 @@ describe('note show command', () => {
     const mockNote = {
       id: 'note-format-markdown-json',
       title: 'Markdown Plus JSON Note',
+      sdId: 'sd-1',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
+      deleted: false,
       pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
       content: '# Heading\n\nBody text.',
     };
 
@@ -261,10 +279,16 @@ describe('note show command', () => {
     const mockNote = {
       id: 'note-format-json-json',
       title: 'Explicit JSON Format Note',
+      sdId: 'sd-1',
       folderId: null,
       created: Date.now(),
       modified: Date.now(),
+      deleted: false,
       pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
       content: '{"type":"doc","content":[]}',
       contentJson: { type: 'doc', content: [] },
     };
@@ -542,7 +566,6 @@ describe('note show command', () => {
       'contentText',
       'listPosition',
       'folderListPosition',
-      'headingsJson',
       'historicalAt',
     ]) {
       expect(output).toMatch(new RegExp(field));
@@ -550,5 +573,47 @@ describe('note show command', () => {
     // attachmentText doesn't exist on the real response (mapNoteRow drops it even
     // though SELECT * fetches the column) — must NOT be documented as present.
     expect(output).not.toMatch(/attachmentText/);
+    // headingsJson is explicitly stripped by the GET /cli/notes/:noteId handler
+    // (an internal DB cache field; callers should use the /headings endpoint
+    // instead) — the real note show --json response never contains it, so the
+    // doc must not document it as a present field (gh#123 drift fix). It may
+    // still be mentioned prose-wise to explain the omission.
+    expect(output).not.toMatch(/headingsJson\s+string/);
+  });
+
+  it('should emit a valid JSON Schema when --json-schema flag is used', async () => {
+    const cmd = createShowCommand();
+    await cmd.parseAsync(['node', 'test', 'note-123', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).not.toHaveProperty('headingsJson');
+    expect(printed.properties).toHaveProperty('content');
+  });
+
+  it('should print --json output validated through printJson() for a full realistic fixture', async () => {
+    const fullNote = {
+      id: 'note-show-full',
+      title: 'Full Note',
+      sdId: 'sd-1',
+      folderId: null,
+      created: 1700000000000,
+      modified: 1700000000000,
+      deleted: false,
+      pinned: false,
+      contentPreview: '',
+      contentText: '',
+      listPosition: null,
+      folderListPosition: null,
+      content: 'body text',
+    };
+    mockClient.getNote!.mockResolvedValue(fullNote);
+
+    await showCommand.parseAsync(['node', 'test', 'note-show-full', '--json']);
+
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+    expect(printed).toEqual(fullNote);
   });
 });
