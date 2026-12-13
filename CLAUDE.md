@@ -93,6 +93,8 @@ If you see `NODE_MODULE_VERSION` mismatch errors, rebuild for the appropriate en
 
 `rebuild:electron` and `pretest:e2e` only rebuild `better-sqlite3`, `sharp`, `@notecove/mpc-native` and `@notecove/mac-tabs` — **not** `@mongodb-js/zstd`. zstd ships N-API (`napi`) prebuilt binaries via `prebuild-install`; N-API is ABI-stable across Node and Electron, so it already works unmodified in both and rebuilding it is a no-op. If a future native dependency is non-N-API, add it to that rebuild list — don't assume every native module needs it.
 
+**zstd has no from-source fallback via npm — don't let anything force-rebuild it.** `@mongodb-js/zstd`'s own `install` script falls back to `node-gyp rebuild` against vendored sources that only exist if `etc/install-zstd.sh` ran, but that script isn't in the published package's `files` allowlist, so the fallback can't work from `node_modules`. `packages/desktop/electron-builder.json5`'s `npmRebuild: true` normally runs `@electron/rebuild` over every native module during packaging; `beforeBuild` there points at `packages/desktop/scripts/rebuild-native-modules-for-packaging.cjs`, which rebuilds only the modules above and returns `false` so electron-builder skips its own all-module rebuild. Without that hook, packaging fails with `zstd.h file not found` (hit in the 2026-12-13 nightly). Keep that hook's module list in sync with `rebuild:electron`'s.
+
 ## Test-Driven Development - MANDATORY
 
 1. **Fixing bugs I report**: Write FAILING test first → Fix bug → Test passes

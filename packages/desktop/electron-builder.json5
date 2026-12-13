@@ -8,6 +8,13 @@
   // use prebuilt binaries where available (e.g. @img/sharp-*).
   "npmRebuild": true,
   "buildDependenciesFromSource": false,
+  // npmRebuild's default @electron/rebuild pass covers every native module in
+  // node_modules, including @mongodb-js/zstd — which has no viable from-source
+  // build via its npm package (see scripts/rebuild-native-modules-for-packaging.cjs)
+  // and always fails a forced rebuild with "zstd.h file not found". This hook
+  // rebuilds only the modules that actually need it and returns false so
+  // electron-builder skips its own, broader rebuild.
+  "beforeBuild": "./scripts/rebuild-native-modules-for-packaging.cjs",
   // Electron fuse hardening — see ADR/security/electron-hardening.md
   // These are one-time-per-build bit flags embedded in the Electron binary before signing.
   "electronFuses": {
