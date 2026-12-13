@@ -45,11 +45,18 @@ describe('smart-folder query command', () => {
     processExitSpy.mockRestore();
   });
 
+  const makeNoteResult = (id: string, title: string) => ({
+    id,
+    type: 'note' as const,
+    title,
+    snippet: `${title} snippet`,
+    folderId: null,
+    modified: 2000,
+    sdId: 'sd-1',
+  });
+
   it('runs query and outputs JSON results', async () => {
-    const results = [
-      { id: 'note-1', title: 'Hello' },
-      { id: 'note-2', title: 'World' },
-    ];
+    const results = [makeNoteResult('note-1', 'Hello'), makeNoteResult('note-2', 'World')];
     mockClient.querySmartFolder.mockResolvedValue({ results });
 
     await queryCommand.parseAsync(['node', 'test', 'sf-1', '--json']);
@@ -78,5 +85,17 @@ describe('smart-folder query command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalled();
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for a flat array of query results', async () => {
+      await queryCommand.parseAsync(['node', 'test', 'sf-1', '--json-schema']);
+
+      expect(mockClient.querySmartFolder).not.toHaveBeenCalled();
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.items).toBeDefined();
+    });
   });
 });

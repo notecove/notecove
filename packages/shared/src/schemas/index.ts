@@ -100,3 +100,16 @@ export {
   type HistorySession,
   type HistoryDiffResponse,
 } from './history.js';
+
+export {
+  SmartFolderIconSchema,
+  SortFieldSchema,
+  SortConfigSchema,
+  TaskFilterConfigSchema,
+  FilterConfigSchema,
+  SmartFolderSchema,
+  SmartFolderListResponseSchema,
+  SmartFolderQueryResultSchema,
+  SmartFolderQueryResponseSchema,
+  type SmartFolderResponse,
+} from './smart-folder.js';

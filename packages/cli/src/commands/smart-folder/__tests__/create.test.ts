@@ -18,6 +18,34 @@ const mockConfig = {
   path: '/path/to/.notecove',
 };
 
+const baseFilter = {
+  version: 1,
+  itemTypes: ['note', 'task'],
+  folderIds: null,
+  includeSubfolders: true,
+  tagFilter: null,
+  textSearch: null,
+  createdAfter: null,
+  createdBefore: null,
+  modifiedAfter: null,
+  modifiedBefore: null,
+  combineMode: 'and',
+};
+const baseSort = { field: 'modified', direction: 'desc' };
+const makeCreated = (overrides: Record<string, unknown> = {}) => ({
+  id: 'sf-1',
+  name: 'Test',
+  sdId: 'sd-1',
+  icon: 'folder',
+  filter: baseFilter,
+  sort: baseSort,
+  created: 1000,
+  modified: 1000,
+  deleted: false,
+  order: 0,
+  ...overrides,
+});
+
 describe('smart-folder create command', () => {
   let createCommand: Command;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,7 +74,7 @@ describe('smart-folder create command', () => {
   });
 
   it('creates smart folder with required args and --json', async () => {
-    const created = { id: 'sf-new', name: 'My Folder', sdId: 'sd-1', icon: 'folder' };
+    const created = makeCreated({ id: 'sf-new', name: 'My Folder' });
     mockClient.createSmartFolder.mockResolvedValue({ smartFolder: created });
 
     await createCommand.parseAsync(['node', 'test', 'My Folder', '--sd', 'sd-1', '--json']);
@@ -63,7 +91,7 @@ describe('smart-folder create command', () => {
   });
 
   it('passes --icon flag to API', async () => {
-    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: { id: 'sf-1' } });
+    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: makeCreated() });
 
     await createCommand.parseAsync([
       'node',
@@ -82,7 +110,7 @@ describe('smart-folder create command', () => {
   });
 
   it('passes --tags flag as includeTagNames in filter', async () => {
-    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: { id: 'sf-1' } });
+    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: makeCreated() });
 
     await createCommand.parseAsync([
       'node',
@@ -102,7 +130,7 @@ describe('smart-folder create command', () => {
   });
 
   it('accepts --item-types flag', async () => {
-    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: { id: 'sf-1' } });
+    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: makeCreated() });
 
     await createCommand.parseAsync([
       'node',
@@ -122,7 +150,7 @@ describe('smart-folder create command', () => {
   });
 
   it('accepts --filter-json for full filter override', async () => {
-    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: { id: 'sf-1' } });
+    mockClient.createSmartFolder.mockResolvedValue({ smartFolder: makeCreated() });
     const fullFilter = {
       version: 1,
       itemTypes: ['task'],
@@ -170,5 +198,20 @@ describe('smart-folder create command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalled();
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for a single smart folder, before --sd is checked', async () => {
+      await createCommand.parseAsync(['node', 'test', 'My Folder', '--json-schema']);
+
+      expect(mockClient.createSmartFolder).not.toHaveBeenCalled();
+      expect(processExitSpy).not.toHaveBeenCalled();
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('filter');
+      expect(printed.properties).toHaveProperty('sort');
+    });
   });
 });

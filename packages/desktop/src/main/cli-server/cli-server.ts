@@ -46,6 +46,7 @@ import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
 import { toProjectResponse } from './project-response';
 import { toHistorySession, toHistoryTag } from './history-response';
+import { toSmartFolderResponse } from './smart-folder-response';
 import { threadToCache, replyToCache } from '../database/comment-cache-mapping';
 import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
@@ -8991,7 +8992,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         smartFolders = allFolders.filter((sf) => isSdAuthorized(request, sf.sdId));
       }
 
-      return { smartFolders };
+      return { smartFolders: smartFolders.map(toSmartFolderResponse) };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -9024,7 +9025,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
 
-      return { smartFolder };
+      return { smartFolder: toSmartFolderResponse(smartFolder) };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -9039,8 +9040,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       sdId: string;
       name: string;
       icon?: string;
-      filter?: FilterConfig;
-      sort?: SortConfig;
+      filter?: Partial<FilterConfig>;
+      sort?: Partial<SortConfig>;
     };
   }>('/cli/smart-folders', async (request, reply) => {
     if (!handlerContext) {
@@ -9053,13 +9054,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     try {
       const { database, crdtManager, broadcastToAll } = handlerContext;
       const db = database as SqliteDatabase;
-      const {
-        sdId,
-        name,
-        icon = 'folder',
-        filter = DEFAULT_FILTER_CONFIG,
-        sort = DEFAULT_SORT_CONFIG,
-      } = request.body;
+      const { sdId, name, icon = 'folder', filter: filterInput, sort: sortInput } = request.body;
+      // Merge with defaults rather than requiring a fully-populated FilterConfig,
+      // so flags like --tags/--item-types (which only set one or two fields) work
+      // without needing the full shape (gh#123 Phase 9 finding).
+      const filter: FilterConfig = { ...DEFAULT_FILTER_CONFIG, ...filterInput };
+      const sort: SortConfig = { ...DEFAULT_SORT_CONFIG, ...sortInput };
 
       if (!sdId) {
         reply.code(400).send({ error: 'sdId is required' });
@@ -9126,8 +9126,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     Body: {
       name?: string;
       icon?: string;
-      filter?: FilterConfig;
-      sort?: SortConfig;
+      filter?: Partial<FilterConfig>;
+      sort?: Partial<SortConfig>;
     };
   }>('/cli/smart-folders/:id', async (request, reply) => {
     if (!handlerContext) {
@@ -9141,9 +9141,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { database, crdtManager, broadcastToAll } = handlerContext;
       const db = database as SqliteDatabase;
       const { id } = request.params;
-      const { name, icon, filter, sort } = request.body;
+      const { name, icon, filter: filterInput, sort: sortInput } = request.body;
 
-      if (name === undefined && icon === undefined && filter === undefined && sort === undefined) {
+      if (
+        name === undefined &&
+        icon === undefined &&
+        filterInput === undefined &&
+        sortInput === undefined
+      ) {
         reply.code(400).send({ error: 'At least one field must be provided to update' });
         return;
       }
@@ -9173,6 +9178,20 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         });
         return;
       }
+
+      // Merge with the folder's existing filter/sort rather than requiring a
+      // fully-populated FilterConfig/SortConfig, so flags like --tags/--item-types
+      // (which only set one or two fields) patch in place instead of needing the
+      // full shape or wiping unrelated fields back to defaults (gh#123 Phase 9
+      // finding).
+      const filter: FilterConfig | undefined =
+        filterInput !== undefined
+          ? { ...(JSON.parse(existing.filterJson) as FilterConfig), ...filterInput }
+          : undefined;
+      const sort: SortConfig | undefined =
+        sortInput !== undefined
+          ? { ...(JSON.parse(existing.sortJson) as SortConfig), ...sortInput }
+          : undefined;
 
       if (filter !== undefined) {
         const filterError = validateFilterConfig(filter);
@@ -9298,7 +9317,52 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const pagination = limit ? { limit, offset: 0 } : undefined;
 
       const query = buildSmartFolderQuery(id, filter, sort, pagination);
-      const results = await sfRepo.executeQuery(query.sql, query.params);
+      const rows = await sfRepo.executeQuery(query.sql, query.params);
+
+      // Apply authorization filtering
+      const authorized = rows.filter((row) => {
+        const itemType = row['item_type'] as string;
+        if (itemType === 'task') {
+          const projectId = row['project_id'] as string | null;
+          return projectId !== null && isProjectAuthorized(request, projectId);
+        }
+        return isNoteAuthorized(request, {
+          sdId: row['sd_id'] as string,
+          folderId: row['folder_id'] as string | null,
+        });
+      });
+
+      // Project each row to its explicit, camelCase response shape (never spread
+      // the raw SQL row — see ADR/integration/cli-json-output-conventions.md
+      // rule 2, and gh#123). Task rows are refetched and run through
+      // formatTaskForCLI() so smart-folder query returns byte-for-byte the same
+      // TaskSummary shape as `task list`/`task show`, instead of the narrower
+      // snake_case column set the smart-folder query itself produces. Mirrors
+      // the adhoc-search endpoint's pattern above.
+      const projected = await Promise.all(
+        authorized.map(async (row) => {
+          const itemType = row['item_type'] as string;
+          if (itemType === 'task') {
+            const taskId = row['id'] as string;
+            const task = await db.getTaskRepository().getTask(taskId);
+            if (!task) {
+              // Race: task was deleted between the smart-folder query and this lookup.
+              return null;
+            }
+            return { ...formatTaskForCLI(task), type: 'task' as const };
+          }
+          return {
+            id: row['id'] as string,
+            type: 'note' as const,
+            title: row['title'] as string,
+            snippet: row['content_preview'] as string,
+            folderId: row['folder_id'] as string | null,
+            modified: row['modified'] as number,
+            sdId: row['sd_id'] as string,
+          };
+        })
+      );
+      const results = projected.filter((result) => result !== null);
 
       return { results };
     } catch (error: unknown) {

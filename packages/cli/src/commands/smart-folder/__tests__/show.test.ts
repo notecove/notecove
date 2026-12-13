@@ -45,14 +45,33 @@ describe('smart-folder show command', () => {
     processExitSpy.mockRestore();
   });
 
+  const baseFilter = {
+    version: 1,
+    itemTypes: ['note', 'task'],
+    folderIds: null,
+    includeSubfolders: true,
+    tagFilter: null,
+    textSearch: null,
+    createdAfter: null,
+    createdBefore: null,
+    modifiedAfter: null,
+    modifiedBefore: null,
+    combineMode: 'and',
+  };
+  const baseSort = { field: 'modified', direction: 'desc' };
+
   it('outputs smart folder as JSON with --json', async () => {
     const sf = {
       id: 'sf-1',
       name: 'Test',
       sdId: 'sd-1',
       icon: 'star',
-      filterJson: '{}',
-      sortJson: '{}',
+      filter: baseFilter,
+      sort: baseSort,
+      created: 1000,
+      modified: 2000,
+      deleted: false,
+      order: 0,
     };
     mockClient.getSmartFolder.mockResolvedValue({ smartFolder: sf });
 
@@ -70,8 +89,8 @@ describe('smart-folder show command', () => {
       name: 'My Folder',
       sdId: 'sd-1',
       icon: 'star',
-      filterJson: '{"version":1,"itemTypes":["note"],"combineMode":"and"}',
-      sortJson: '{"field":"modified","direction":"desc"}',
+      filter: { ...baseFilter, itemTypes: ['note'] },
+      sort: baseSort,
       created: 1000,
       modified: 2000,
       deleted: false,
@@ -93,5 +112,21 @@ describe('smart-folder show command', () => {
     );
 
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for a single smart folder', async () => {
+      await showCommand.parseAsync(['node', 'test', 'sf-1', '--json-schema']);
+
+      expect(mockClient.getSmartFolder).not.toHaveBeenCalled();
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('filter');
+      expect(printed.properties).toHaveProperty('sort');
+      expect(printed.properties).not.toHaveProperty('filterJson');
+      expect(printed.properties).not.toHaveProperty('sortJson');
+    });
   });
 });

@@ -23,8 +23,20 @@ const makeFolder = (id: string, sdId: string, name: string) => ({
   sdId,
   name,
   icon: 'star',
-  filterJson: '{}',
-  sortJson: '{}',
+  filter: {
+    version: 1,
+    itemTypes: ['note', 'task'],
+    folderIds: null,
+    includeSubfolders: true,
+    tagFilter: null,
+    textSearch: null,
+    createdAfter: null,
+    createdBefore: null,
+    modifiedAfter: null,
+    modifiedBefore: null,
+    combineMode: 'and',
+  },
+  sort: { field: 'modified', direction: 'desc' },
   created: 1000,
   modified: 2000,
   deleted: false,
@@ -95,5 +107,22 @@ describe('smart-folder list command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalled();
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for a flat array of smart folders', async () => {
+      await listCommand.parseAsync(['node', 'test', '--json-schema']);
+
+      expect(mockClient.listSmartFolders).not.toHaveBeenCalled();
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      const itemSchema = printed.items;
+      expect(itemSchema.additionalProperties).toBe(false);
+      expect(itemSchema.properties).toHaveProperty('filter');
+      expect(itemSchema.properties).toHaveProperty('sort');
+      expect(itemSchema.properties).not.toHaveProperty('filterJson');
+      expect(itemSchema.properties).not.toHaveProperty('sortJson');
+    });
   });
 });

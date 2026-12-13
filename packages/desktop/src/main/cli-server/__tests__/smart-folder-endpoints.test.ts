@@ -19,10 +19,49 @@ import { createCLIServer, setCLIServerContext } from '../cli-server';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { SmartFolderCache } from '../../database/smart-folder-repository';
+import type { TaskCache } from '../../database/task-repository';
 import type { FilterConfig, SortConfig, SmartFolder } from '@notecove/shared';
 import { testSocketPath } from './test-socket-path';
 
 const AUTH_HEADER = 'Bearer test-secret';
+
+function makeTask(overrides: Partial<TaskCache> = {}): TaskCache {
+  return {
+    id: 'task-1',
+    title: 'Do the thing',
+    sdId: 'sd-1',
+    folderId: null,
+    created: 1000,
+    modified: 2000,
+    deleted: false,
+    pinned: false,
+    contentPreview: 'preview text',
+    listPosition: null,
+    folderListPosition: null,
+    position: null,
+    assigneeId: null,
+    projectId: 'proj-1',
+    stateId: 'state-1',
+    stateName: 'Doing',
+    stateColor: '#3B82F6',
+    isTerminal: false,
+    typeNames: [],
+    typeId: null,
+    typeIds: [],
+    priority: 3,
+    parentTaskId: null,
+    childCount: 0,
+    hasGrandchildren: false,
+    hasGreatGrandchildren: false,
+    hasUncompletedBlockers: false,
+    blockerCount: 0,
+    discoveredFromCount: 0,
+    projectSlugPrefix: 'PROJ',
+    commentCount: 0,
+    slug: { full: 'PROJ-abc:def', short: 'PROJ-abc', uniquePrefix: 'abc', rest: 'def' },
+    ...overrides,
+  };
+}
 
 function makeFilter(): FilterConfig {
   return {
@@ -82,6 +121,7 @@ function buildMockContext(
     smartFolderById?: SmartFolderCache | null;
     createdFolder?: SmartFolder;
     queryResults?: Record<string, unknown>[];
+    taskById?: TaskCache | null;
   } = {}
 ) {
   const {
@@ -89,6 +129,7 @@ function buildMockContext(
     smartFolderById = null,
     createdFolder = makeSmartFolder(),
     queryResults = [],
+    taskById = null,
   } = opts;
 
   const mockSfDoc = {
@@ -108,9 +149,14 @@ function buildMockContext(
     executeQuery: jest.fn().mockResolvedValue(queryResults),
   };
 
+  const taskRepo = {
+    getTask: jest.fn().mockResolvedValue(taskById),
+  };
+
   const database = {
     getAllStorageDirs: jest.fn().mockResolvedValue([{ id: 'sd-1', name: 'My SD' }]),
     getSmartFolderRepository: jest.fn().mockReturnValue(sfRepo),
+    getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getTag: jest.fn().mockResolvedValue(null),
   };
 
@@ -291,6 +337,32 @@ describe('Smart folder CLI endpoints', () => {
       expect(res.statusCode).toBe(400);
     });
 
+    it('creates a smart folder when only a partial filter is provided (e.g. --tags only)', async () => {
+      const created = makeSmartFolder({ id: 'sf-new', name: 'My Folder' });
+      const { ctx, mockSfDoc } = buildMockContext({ createdFolder: created });
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'POST',
+        url: '/cli/smart-folders',
+        headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sdId: 'sd-1',
+          name: 'My Folder',
+          filter: { tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null } },
+        }),
+      });
+
+      expect(res.statusCode).toBe(201);
+      const passedFilter = (mockSfDoc.createFolder.mock.calls[0]?.[0] as { filter: FilterConfig })
+        .filter;
+      expect(passedFilter.version).toBe(1);
+      expect(passedFilter.tagFilter).toMatchObject({
+        includeTagIds: ['tag-1'],
+        excludeTagIds: null,
+      });
+    });
+
     it('returns 400 when sdId is missing', async () => {
       const { ctx } = buildMockContext();
       setCLIServerContext(ctx);
@@ -348,6 +420,33 @@ describe('Smart folder CLI endpoints', () => {
       });
 
       expect(res.statusCode).toBe(200);
+    });
+
+    it('updates a smart folder when only a partial filter is provided (e.g. --tags only), merging with the existing filter', async () => {
+      const existingFilter = makeFilter();
+      existingFilter.textSearch = 'preserve me';
+      const sf = makeCache({ id: 'sf-1', filterJson: JSON.stringify(existingFilter) });
+      const { ctx, mockSfDoc } = buildMockContext({ smartFolderById: sf });
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'PATCH',
+        url: '/cli/smart-folders/sf-1',
+        headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          filter: { tagFilter: { includeTagIds: ['tag-1'], excludeTagIds: null } },
+        }),
+      });
+
+      expect(res.statusCode).toBe(200);
+      const passedFilter = (mockSfDoc.updateFolder.mock.calls[0]?.[1] as { filter: FilterConfig })
+        .filter;
+      expect(passedFilter.version).toBe(1);
+      expect(passedFilter.tagFilter).toMatchObject({
+        includeTagIds: ['tag-1'],
+        excludeTagIds: null,
+      });
+      expect(passedFilter.textSearch).toBe('preserve me');
     });
 
     it('returns 404 when smart folder not found', async () => {
@@ -442,10 +541,83 @@ describe('Smart folder CLI endpoints', () => {
   // GET /cli/smart-folders/:id/query
   // ---------------------------------------------------------------------------
   describe('GET /cli/smart-folders/:id/query', () => {
-    it('returns query results for a smart folder', async () => {
+    it('returns query results for a smart folder, projected to a clean camelCase shape', async () => {
       const sf = makeCache({ id: 'sf-1' });
-      const results = [{ id: 'note-1', title: 'Hello' }];
-      const { ctx } = buildMockContext({ smartFolderById: sf, queryResults: results });
+      const rawRow = {
+        id: 'note-1',
+        item_type: 'note',
+        title: 'Hello',
+        content_preview: 'Hello world...',
+        folder_id: 'folder-1',
+        modified: 12345,
+        sd_id: 'sd-1',
+        // Raw SQL rows carry snake_case plumbing columns that must never leak
+        // into the response (ADR rule 2).
+        content_md: 'Hello world, this is the full body',
+        search_rank: 0.5,
+      };
+      const { ctx } = buildMockContext({ smartFolderById: sf, queryResults: [rawRow] });
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'GET',
+        url: '/cli/smart-folders/sf-1/query',
+        headers: { authorization: AUTH_HEADER },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body) as { results: Record<string, unknown>[] };
+      expect(body.results).toEqual([
+        {
+          id: 'note-1',
+          type: 'note',
+          title: 'Hello',
+          snippet: 'Hello world...',
+          folderId: 'folder-1',
+          modified: 12345,
+          sdId: 'sd-1',
+        },
+      ]);
+      expect(body.results[0]).not.toHaveProperty('content_md');
+      expect(body.results[0]).not.toHaveProperty('search_rank');
+    });
+
+    it('refetches task rows and returns them in the full TaskSummary shape via formatTaskForCLI', async () => {
+      const sf = makeCache({ id: 'sf-1' });
+      const rawRow = { id: 'task-1', item_type: 'task', project_id: 'proj-1' };
+      const task = makeTask({ id: 'task-1', title: 'Refetched task' });
+      const { ctx } = buildMockContext({
+        smartFolderById: sf,
+        queryResults: [rawRow],
+        taskById: task,
+      });
+      setCLIServerContext(ctx);
+
+      const res = await server.inject({
+        method: 'GET',
+        url: '/cli/smart-folders/sf-1/query',
+        headers: { authorization: AUTH_HEADER },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body) as { results: Record<string, unknown>[] };
+      expect(body.results).toHaveLength(1);
+      expect(body.results[0]).toMatchObject({
+        id: 'task-1',
+        type: 'task',
+        title: 'Refetched task',
+        stateId: 'state-1',
+      });
+    });
+
+    it('omits a task row whose task was deleted between query and refetch', async () => {
+      const sf = makeCache({ id: 'sf-1' });
+      const rawRow = { id: 'task-missing', item_type: 'task', project_id: 'proj-1' };
+      const { ctx } = buildMockContext({
+        smartFolderById: sf,
+        queryResults: [rawRow],
+        taskById: null,
+      });
       setCLIServerContext(ctx);
 
       const res = await server.inject({
@@ -456,7 +628,7 @@ describe('Smart folder CLI endpoints', () => {
 
       expect(res.statusCode).toBe(200);
       const body = JSON.parse(res.body) as { results: unknown[] };
-      expect(body.results).toHaveLength(1);
+      expect(body.results).toHaveLength(0);
     });
 
     it('returns 404 when smart folder not found', async () => {

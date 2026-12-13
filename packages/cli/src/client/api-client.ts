@@ -17,8 +17,17 @@ import { logRequest, logResponse, logError } from '../utils/logger.js';
 import type { z } from 'zod';
 import type { SearchAdvancedResponseSchema, SimilarResult } from '@notecove/shared/schemas';
 import type { HistorySession, HistoryTag, HistoryDiffResponse } from '@notecove/shared/schemas';
+import type {
+  SmartFolderResponse,
+  FilterConfigSchema,
+  SortConfigSchema,
+  SmartFolderQueryResponseSchema,
+} from '@notecove/shared/schemas';
 
 type SearchAdvancedResult = z.infer<typeof SearchAdvancedResponseSchema>[number];
+type FilterConfig = z.infer<typeof FilterConfigSchema>;
+type SortConfig = z.infer<typeof SortConfigSchema>;
+type SmartFolderQueryResult = z.infer<typeof SmartFolderQueryResponseSchema>[number];
 
 /**
  * Thrown when the server returns a non-2xx response with a JSON error body.
@@ -1402,14 +1411,14 @@ export class APIClient {
 
   // Smart folder methods
 
-  async listSmartFolders(sdId?: string): Promise<{ smartFolders: Record<string, unknown>[] }> {
+  async listSmartFolders(sdId?: string): Promise<{ smartFolders: SmartFolderResponse[] }> {
     const path = sdId
       ? `/cli/smart-folders?sdId=${encodeURIComponent(sdId)}`
       : '/cli/smart-folders';
     return this.request('GET', path);
   }
 
-  async getSmartFolder(id: string): Promise<{ smartFolder: Record<string, unknown> }> {
+  async getSmartFolder(id: string): Promise<{ smartFolder: SmartFolderResponse }> {
     return this.request('GET', `/cli/smart-folders/${encodeURIComponent(id)}`);
   }
 
@@ -1417,9 +1426,9 @@ export class APIClient {
     sdId: string;
     name: string;
     icon?: string;
-    filter?: Record<string, unknown>;
-    sort?: Record<string, unknown>;
-  }): Promise<{ smartFolder: Record<string, unknown> }> {
+    filter?: Partial<FilterConfig>;
+    sort?: Partial<SortConfig>;
+  }): Promise<{ smartFolder: SmartFolderResponse }> {
     return this.request('POST', '/cli/smart-folders', params);
   }
 
@@ -1428,8 +1437,8 @@ export class APIClient {
     updates: {
       name?: string;
       icon?: string;
-      filter?: Record<string, unknown>;
-      sort?: Record<string, unknown>;
+      filter?: Partial<FilterConfig>;
+      sort?: Partial<SortConfig>;
     }
   ): Promise<{ success: boolean }> {
     return this.request('PATCH', `/cli/smart-folders/${encodeURIComponent(id)}`, updates);
@@ -1442,7 +1451,7 @@ export class APIClient {
   async querySmartFolder(
     id: string,
     limit?: number
-  ): Promise<{ results: Record<string, unknown>[] }> {
+  ): Promise<{ results: SmartFolderQueryResult[] }> {
     const params = limit !== undefined ? `?limit=${limit}` : '';
     return this.request('GET', `/cli/smart-folders/${encodeURIComponent(id)}/query${params}`);
   }
