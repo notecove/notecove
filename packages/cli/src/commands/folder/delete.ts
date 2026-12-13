@@ -2,21 +2,29 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import readline from 'readline';
+import { FolderShowResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface DeleteFolderOptions {
   recursive?: boolean;
   force?: boolean;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 export function createDeleteCommand() {
-  return new Command('delete')
+  return jsonSchemaOption(new Command('delete'))
     .description('Delete a folder')
     .argument('<id>', 'Folder ID')
     .option('--recursive', 'Delete folder and all descendants (cascade mode)')
     .option('--force', 'Skip confirmation prompt')
     .option('--json', 'Output as JSON')
     .action(async (folderId: string, options: DeleteFolderOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(FolderShowResponseSchema);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
@@ -66,7 +74,7 @@ export function createDeleteCommand() {
         await client.deleteFolder(folderId, { recursive: options.recursive });
 
         if (options.json) {
-          console.log(JSON.stringify(folder, null, 2));
+          printJson(FolderShowResponseSchema, folder);
           return;
         }
 

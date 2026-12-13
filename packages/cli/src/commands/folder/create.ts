@@ -1,21 +1,29 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import { FolderResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface CreateFolderOptions {
   parent?: string;
   sd?: string;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 export function createCreateCommand() {
-  return new Command('create')
+  return jsonSchemaOption(new Command('create'))
     .description('Create a new folder')
     .argument('<name>', 'Folder name')
     .option('--parent <id>', 'Parent folder ID')
     .option('--sd <sdId>', 'Storage directory ID')
     .option('--json', 'Output as JSON')
     .action(async (name: string, options: CreateFolderOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(FolderResponseSchema);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
@@ -63,7 +71,7 @@ export function createCreateCommand() {
         });
 
         if (options.json) {
-          console.log(JSON.stringify(result.folder, null, 2));
+          printJson(FolderResponseSchema, result.folder);
           return;
         }
 

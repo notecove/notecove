@@ -2,18 +2,26 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { ApiError } from '../../client/api-client.js';
 import chalk from 'chalk';
+import { FolderMutationResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface MoveFolderOptions {
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 export function createMoveCommand() {
-  return new Command('move')
+  return jsonSchemaOption(new Command('move'))
     .description('Move a folder to a new parent (use "root" to move to root level)')
     .argument('<id>', 'Folder ID')
     .argument('<parent-id>', 'New parent folder ID, or "root" to move to root level')
     .option('--json', 'Output as JSON')
     .action(async (folderId: string, parentId: string, options: MoveFolderOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(FolderMutationResponseSchema);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
@@ -23,7 +31,7 @@ export function createMoveCommand() {
         const result = await client.moveFolder(folderId, newParentId);
 
         if (options.json) {
-          console.log(JSON.stringify(result.folder, null, 2));
+          printJson(FolderMutationResponseSchema, result.folder);
           return;
         }
 

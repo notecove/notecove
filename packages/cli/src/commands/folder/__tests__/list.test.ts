@@ -186,4 +186,20 @@ describe('folder list command', () => {
     // returned by --json but was missing from the doc.
     expect(output).toMatch(/deleted\s+boolean/);
   });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for a flat array of folders', async () => {
+      await listCommand.parseAsync(['node', 'test', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      const itemSchema = printed.items;
+      expect(itemSchema.additionalProperties).toBe(false);
+      expect(itemSchema.properties).toHaveProperty('noteCount');
+      expect(itemSchema.properties).toHaveProperty('order');
+      expect(itemSchema.properties).toHaveProperty('deleted');
+      expect(itemSchema.properties).not.toHaveProperty('children');
+    });
+  });
 });

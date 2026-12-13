@@ -96,6 +96,8 @@ describe('folder move command', () => {
         name: 'My Folder',
         parentId: 'parent-456',
         sdId: 'sd-1',
+        order: 0,
+        deleted: false,
         path: 'Parent/My Folder',
       },
     });
@@ -106,6 +108,22 @@ describe('folder move command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(
       expect.stringContaining('"path": "Parent/My Folder"')
     );
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema without note/task/child counts', async () => {
+      await moveCommand.parseAsync(['node', 'test', 'folder-123', 'parent-456', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('order');
+      expect(printed.properties).toHaveProperty('deleted');
+      expect(printed.properties).not.toHaveProperty('noteCount');
+      expect(printed.properties).not.toHaveProperty('children');
+      expect(mockClient.moveFolder).not.toHaveBeenCalled();
+    });
   });
 
   it('should handle folder not found error', async () => {

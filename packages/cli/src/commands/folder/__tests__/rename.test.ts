@@ -77,6 +77,8 @@ describe('folder rename command', () => {
         name: 'Renamed',
         parentId: null,
         sdId: 'sd-1',
+        order: 0,
+        deleted: false,
         path: 'Renamed',
       },
     });
@@ -84,6 +86,22 @@ describe('folder rename command', () => {
     await renameCommand.parseAsync(['node', 'test', 'folder-456', 'Renamed', '--json']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"name": "Renamed"'));
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema without note/task/child counts', async () => {
+      await renameCommand.parseAsync(['node', 'test', 'folder-456', 'Renamed', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('order');
+      expect(printed.properties).toHaveProperty('deleted');
+      expect(printed.properties).not.toHaveProperty('noteCount');
+      expect(printed.properties).not.toHaveProperty('children');
+      expect(mockClient.renameFolder).not.toHaveBeenCalled();
+    });
   });
 
   it('should handle name conflict errors', async () => {

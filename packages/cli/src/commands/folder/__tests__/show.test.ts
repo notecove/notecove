@@ -87,6 +87,8 @@ describe('folder show command', () => {
       parentId: null,
       sdId: 'sd-1',
       path: 'JSON Folder',
+      order: 0,
+      deleted: false,
       noteCount: 0,
       taskCount: 0,
       childCount: 0,
@@ -98,6 +100,20 @@ describe('folder show command', () => {
     await showCommand.parseAsync(['node', 'test', 'folder-456', '--json']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "folder-456"'));
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema including the children array', async () => {
+      await showCommand.parseAsync(['node', 'test', 'folder-123', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('noteCount');
+      expect(printed.properties).toHaveProperty('children');
+      expect(printed.properties.children.items.additionalProperties).toBe(false);
+    });
   });
 
   it('should show parent ID when present', async () => {

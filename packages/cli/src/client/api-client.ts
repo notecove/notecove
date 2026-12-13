@@ -9,6 +9,9 @@ import type {
   ProjectResponse,
   ProjectShowResponse,
   ProjectChangeResponse,
+  FolderResponse,
+  FolderShowResponse,
+  FolderMutationResponse,
 } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
 import type { z } from 'zod';
@@ -1040,105 +1043,31 @@ export class APIClient {
 
   // Folder operations
   async listFolders(): Promise<{
-    folders: Array<{
-      sdId: string;
-      sdName: string;
-      folders: Array<{
-        id: string;
-        name: string;
-        parentId: string | null;
-        sdId: string;
-        order: number;
-        deleted: boolean;
-        noteCount: number;
-        taskCount: number;
-        childCount: number;
-        path: string;
-      }>;
-    }>;
+    folders: Array<{ sdId: string; sdName: string; folders: FolderResponse[] }>;
   }> {
-    return this.request<{
-      folders: Array<{
-        sdId: string;
-        sdName: string;
-        folders: Array<{
-          id: string;
-          name: string;
-          parentId: string | null;
-          sdId: string;
-          order: number;
-          deleted: boolean;
-          noteCount: number;
-          taskCount: number;
-          childCount: number;
-          path: string;
-        }>;
-      }>;
-    }>('GET', '/cli/folders');
+    return this.request('GET', '/cli/folders');
   }
 
-  async getFolder(id: string): Promise<{
-    folder: {
-      id: string;
-      name: string;
-      parentId: string | null;
-      sdId: string;
-      order: number;
-      deleted: boolean;
-      noteCount: number;
-      taskCount: number;
-      childCount: number;
-      path: string;
-      children: Array<{ id: string; name: string; order: number }>;
-    };
-  }> {
+  async getFolder(id: string): Promise<{ folder: FolderShowResponse }> {
     return this.request('GET', `/cli/folders/${id}`);
   }
 
-  async createFolder(params: { name: string; parentId?: string | null; sdId: string }): Promise<{
-    folder: {
-      id: string;
-      name: string;
-      parentId: string | null;
-      sdId: string;
-      order: number;
-      deleted: boolean;
-      noteCount: number;
-      taskCount: number;
-      childCount: number;
-      path: string;
-    };
-  }> {
+  async createFolder(params: {
+    name: string;
+    parentId?: string | null;
+    sdId: string;
+  }): Promise<{ folder: FolderResponse }> {
     return this.request('POST', '/cli/folders', params);
   }
 
-  async renameFolder(
-    id: string,
-    name: string
-  ): Promise<{
-    folder: {
-      id: string;
-      name: string;
-      parentId: string | null;
-      sdId: string;
-      path: string;
-    };
-  }> {
+  async renameFolder(id: string, name: string): Promise<{ folder: FolderMutationResponse }> {
     return this.request('PATCH', `/cli/folders/${id}`, { name });
   }
 
   async moveFolder(
     id: string,
     newParentId: string | null
-  ): Promise<{
-    folder: {
-      id: string;
-      name: string;
-      parentId: string | null;
-      sdId: string;
-      path: string;
-    };
-  }> {
+  ): Promise<{ folder: FolderMutationResponse }> {
     return this.request('POST', `/cli/folders/${id}/move`, { newParentId });
   }
 

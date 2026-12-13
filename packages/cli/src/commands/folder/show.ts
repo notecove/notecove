@@ -1,17 +1,25 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import { FolderShowResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface ShowFolderOptions {
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 export function createShowCommand() {
-  return new Command('show')
+  return jsonSchemaOption(new Command('show'))
     .description('Show folder details')
     .argument('<id>', 'Folder ID')
     .option('--json', 'Output as JSON')
     .action(async (folderId: string, options: ShowFolderOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(FolderShowResponseSchema);
+        return;
+      }
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
@@ -20,7 +28,7 @@ export function createShowCommand() {
         const { folder } = result;
 
         if (options.json) {
-          console.log(JSON.stringify(folder, null, 2));
+          printJson(FolderShowResponseSchema, folder);
           return;
         }
 

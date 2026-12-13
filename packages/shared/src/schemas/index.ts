@@ -72,3 +72,13 @@ export {
   type ProjectShowResponse,
   type ProjectChangeResponse,
 } from './project-response.js';
+
+export {
+  FolderResponseSchema,
+  FolderListResponseSchema,
+  FolderShowResponseSchema,
+  FolderMutationResponseSchema,
+  type FolderResponseShape,
+  type FolderShowResponse,
+  type FolderMutationResponse,
+} from './folder.js';

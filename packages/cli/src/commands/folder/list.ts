@@ -2,15 +2,19 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import { FOLDER_LIST_FORMAT } from '../../utils/json-format.js';
+import { FolderListResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface ListFolderOptions {
   json?: boolean;
   tree?: boolean;
   jsonFormat?: boolean;
+  jsonSchema?: boolean;
 }
 
 export function createListCommand() {
-  return new Command('list')
+  return jsonSchemaOption(new Command('list'))
     .description('List all folders')
     .option('--json', 'Output as JSON')
     .option('--json-format', 'Describe the --json output schema and exit')
@@ -18,6 +22,10 @@ export function createListCommand() {
     .action(async (options: ListFolderOptions) => {
       if (options.jsonFormat) {
         console.log(FOLDER_LIST_FORMAT);
+        return;
+      }
+      if (options.jsonSchema) {
+        printJsonSchema(FolderListResponseSchema);
         return;
       }
       const { config } = getConfigOrFail();
@@ -28,7 +36,7 @@ export function createListCommand() {
 
         if (options.json) {
           const folders = result.folders.flatMap((sd) => sd.folders);
-          console.log(JSON.stringify(folders, null, 2));
+          printJson(FolderListResponseSchema, folders);
           return;
         }
 

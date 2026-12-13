@@ -180,3 +180,33 @@ export interface ProjectShowResponse extends ProjectResponse {
   types: TypeConfig[];
   boards: BoardResponse[];
 }
+
+/** Response shape for folder list/create, and the base of FolderShowResponse. */
+export interface FolderResponse {
+  id: string;
+  name: string;
+  parentId: string | null;
+  sdId: string;
+  order: number;
+  deleted: boolean;
+  noteCount: number;
+  taskCount: number;
+  childCount: number;
+  path: string;
+}
+
+/** Response of GET /cli/folders/:id (show) and the pre-delete fetch in delete: adds children. */
+export interface FolderShowResponse extends FolderResponse {
+  children: Array<{ id: string; name: string; order: number }>;
+}
+
+/** Response of PATCH /cli/folders/:id (rename) and POST /cli/folders/:id/move (move): no counts. */
+export interface FolderMutationResponse {
+  id: string;
+  name: string;
+  parentId: string | null;
+  sdId: string;
+  order: number;
+  deleted: boolean;
+  path: string;
+}

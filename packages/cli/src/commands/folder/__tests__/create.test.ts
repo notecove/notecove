@@ -173,6 +173,8 @@ describe('folder create command', () => {
         parentId: null,
         sdId: 'sd-1',
         path: 'JSON Folder',
+        order: 0,
+        deleted: false,
         noteCount: 0,
         taskCount: 0,
         childCount: 0,
@@ -182,6 +184,20 @@ describe('folder create command', () => {
     await createCommand.parseAsync(['node', 'test', 'JSON Folder', '--sd', 'sd-1', '--json']);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('"id": "json-folder"'));
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for a single folder, no children field', async () => {
+      await createCommand.parseAsync(['node', 'test', 'Unused', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('noteCount');
+      expect(printed.properties).not.toHaveProperty('children');
+      expect(mockClient.createFolder).not.toHaveBeenCalled();
+    });
   });
 
   it('should handle creation errors', async () => {
