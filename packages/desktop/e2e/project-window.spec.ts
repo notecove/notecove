@@ -25,6 +25,31 @@ test.beforeEach(async ({ page }) => {
 // Helper Functions
 // ============================================================================
 
+/**
+ * Find the main (non-project) window after a relaunch. `electronApp.firstWindow()`
+ * races against window-restoration order: when a project window is also restored,
+ * it can resolve before the main window, causing callers that expect the main
+ * window's editor to time out. Both main and project windows set `windowId=` in
+ * their URL hash as soon as they're created (see window-manager.ts), so polling
+ * for a window with `windowId=` but without `projectWindow=` is deterministic
+ * regardless of restoration order.
+ */
+async function waitForMainWindow(app: ElectronApplication, timeout = 15000): Promise<Page> {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const mainWindow = app
+      .windows()
+      .find((win) => win.url().includes('windowId=') && !win.url().includes('projectWindow='));
+    if (mainWindow) {
+      return mainWindow;
+    }
+    if (Date.now() > deadline) {
+      throw new Error('Timed out waiting for the main (non-project) window to appear');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 async function getSdId(page: Page): Promise<string> {
   return page.evaluate(() => {
     return (
@@ -124,27 +149,83 @@ async function createTask(
   );
 }
 
-async function waitForBoards(page: Page, projectId: string): Promise<void> {
-  // Wait for the project to have at least one board (board creation is async)
-  await page.evaluate(async (id) => {
-    const api = window as unknown as {
-      electronAPI: {
-        project: {
-          getBoards: (projectId: string) => Promise<unknown[]>;
+async function addCustomBoard(
+  page: Page,
+  projectId: string,
+  name: string
+): Promise<{ id: string; name: string }> {
+  return page.evaluate(
+    async ({ projectId, name }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          project: {
+            addBoard: (
+              projectId: string,
+              board: { id: string; name: string; boardType: string; columns: unknown[] }
+            ) => Promise<void>;
+          };
         };
       };
-    };
+      const board = { id: crypto.randomUUID(), name, boardType: 'custom', columns: [] };
+      await api.electronAPI.project.addBoard(projectId, board);
+      return board;
+    },
+    { projectId, name }
+  );
+}
 
-    // Poll for boards to appear (max 5 seconds)
-    for (let i = 0; i < 50; i++) {
-      const boards = await api.electronAPI.project.getBoards(id);
-      if (boards.length > 0) {
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error(`Board creation timed out for project ${id}`);
+async function getBoardCount(page: Page, projectId: string): Promise<number> {
+  return page.evaluate(async (id) => {
+    const api = window as unknown as {
+      electronAPI: { project: { getBoards: (projectId: string) => Promise<unknown[]> } };
+    };
+    const boards = await api.electronAPI.project.getBoards(id);
+    return boards.length;
   }, projectId);
+}
+
+async function waitForBoards(page: Page, projectId: string): Promise<void> {
+  // Wait for the project to have at least one board (board creation is async)
+  await expect(async () => {
+    expect(await getBoardCount(page, projectId)).toBeGreaterThan(0);
+  }).toPass({ timeout: 5000 });
+}
+
+/**
+ * Relaunch the app against the same userData directory and return both the
+ * relaunched ElectronApplication and the restored project window (not the
+ * main window). Used by the Project Window Persistence tests below, which
+ * all follow the same close/relaunch/find-the-project-window shape.
+ */
+async function relaunchAndFindProjectWindow(
+  testUserDataDir: string
+): Promise<{ app: ElectronApplication; projectWindow: Page }> {
+  const app = await electron.launch({
+    args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      E2E_HEADLESS: '1',
+      E2E_SUPPRESS_STARTUP_TIPS: '1',
+    },
+    timeout: 60000,
+  });
+
+  const relaunchedPage = await waitForMainWindow(app);
+  await waitForAppReady(relaunchedPage, { timeout: 30000 });
+
+  // Wait for project window restoration
+  await expect(async () => {
+    expect(app.windows().length).toBeGreaterThanOrEqual(2);
+  }).toPass({ timeout: 15000 });
+
+  const projectWindow = app.windows().find((win) => win.url().includes('projectWindow='));
+  if (!projectWindow) {
+    throw new Error('Project window was not restored after relaunch');
+  }
+  await projectWindow.waitForLoadState('domcontentloaded');
+
+  return { app, projectWindow };
 }
 
 // ============================================================================
@@ -753,60 +834,21 @@ test.describe('Project Window Persistence', () => {
     // Close the app (this should save window state)
     await electronApp.close();
 
-    // Relaunch the app with the same userData directory
-    const relaunchedApp = await electron.launch({
-      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        E2E_HEADLESS: '1',
-        E2E_SUPPRESS_STARTUP_TIPS: '1',
-      },
-      timeout: 60000,
-    });
+    const { app: relaunchedApp } = await relaunchAndFindProjectWindow(testUserDataDir);
 
     try {
-      const relaunchedPage = await relaunchedApp.firstWindow();
-      await waitForAppReady(relaunchedPage, { timeout: 30000 });
+      // Verify the window size was persisted (within reasonable margin)
+      const restoredBounds = await relaunchedApp.evaluate(async ({ BrowserWindow }) => {
+        const wins = BrowserWindow.getAllWindows();
+        const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
+        return projectWin ? projectWin.getBounds() : null;
+      });
 
-      // Give time for project window restoration
-      await expect(async () => {
-        expect(relaunchedApp.windows().length).toBeGreaterThanOrEqual(2);
-      }).toPass({ timeout: 15000 });
-
-      // Check if project window was restored
-      const restoredWindows = relaunchedApp.windows();
-
-      // Should have main window + restored project window
-      expect(restoredWindows.length).toBeGreaterThanOrEqual(2);
-
-      // Find the project window (not the main window)
-      let restoredProjectWindow: Page | undefined;
-      for (const win of restoredWindows) {
-        const url = win.url();
-        if (url.includes('projectWindow=')) {
-          restoredProjectWindow = win;
-          break;
-        }
-      }
-
-      // Verify project window was restored
-      expect(restoredProjectWindow).toBeDefined();
-
-      if (restoredProjectWindow) {
-        // Verify the window size was persisted (within reasonable margin)
-        const restoredBounds = await relaunchedApp.evaluate(async ({ BrowserWindow }) => {
-          const wins = BrowserWindow.getAllWindows();
-          const projectWin = wins.find((w) => w.webContents.getURL().includes('projectWindow='));
-          return projectWin ? projectWin.getBounds() : null;
-        });
-
-        expect(restoredBounds).toBeDefined();
-        if (restoredBounds) {
-          // Allow small margin for timing/rounding
-          expect(Math.abs(restoredBounds.width - 1000)).toBeLessThan(50);
-          expect(Math.abs(restoredBounds.height - 700)).toBeLessThan(50);
-        }
+      expect(restoredBounds).toBeDefined();
+      if (restoredBounds) {
+        // Allow small margin for timing/rounding
+        expect(Math.abs(restoredBounds.width - 1000)).toBeLessThan(50);
+        expect(Math.abs(restoredBounds.height - 700)).toBeLessThan(50);
       }
     } finally {
       await relaunchedApp.close().catch(() => {});
@@ -842,47 +884,63 @@ test.describe('Project Window Persistence', () => {
     // Close the app (this should save view mode preference)
     await electronApp.close();
 
-    // Relaunch the app with the same userData directory
-    const relaunchedApp = await electron.launch({
-      args: [MAIN_PATH, `--user-data-dir=${testUserDataDir}`],
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        E2E_HEADLESS: '1',
-        E2E_SUPPRESS_STARTUP_TIPS: '1',
-      },
-      timeout: 60000,
-    });
+    const { app: relaunchedApp, projectWindow: restoredProjectWindow } =
+      await relaunchAndFindProjectWindow(testUserDataDir);
 
     try {
-      const relaunchedPage = await relaunchedApp.firstWindow();
-      await waitForAppReady(relaunchedPage, { timeout: 30000 });
+      // Verify list view toggle button exists (view mode was persisted)
+      const restoredViewToggle = restoredProjectWindow.locator('[aria-label="Toggle view mode"]');
+      await expect(restoredViewToggle).toBeVisible();
+    } finally {
+      await relaunchedApp.close().catch(() => {});
+    }
+  });
 
-      // Wait for project window restoration
-      await expect(async () => {
-        expect(relaunchedApp.windows().length).toBeGreaterThanOrEqual(2);
-      }).toPass({ timeout: 15000 });
+  test('should restore selected board across app restart (gh#115)', async ({
+    page,
+    electronApp,
+    testUserDataDir,
+  }) => {
+    test.setTimeout(180000); // app close + relaunch + restore can exceed 90 s under load
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Board Persistence', 'BPERS');
 
-      // Find the restored project window
-      const restoredWindows = relaunchedApp.windows();
-      let restoredProjectWindow: Page | undefined;
-      for (const win of restoredWindows) {
-        const url = win.url();
-        if (url.includes('projectWindow=')) {
-          restoredProjectWindow = win;
-          break;
-        }
-      }
+    // Open project window and wait for the default board to be created
+    await openProjectWindow(page, project.id);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
+    await waitForBoards(page, project.id);
 
-      expect(restoredProjectWindow).toBeDefined();
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
 
-      if (restoredProjectWindow) {
-        await restoredProjectWindow.waitForLoadState('domcontentloaded');
+    // Add a second board and select it via the board switcher
+    const secondBoard = await addCustomBoard(page, project.id, 'Second Board');
 
-        // Verify list view toggle button exists (view mode was persisted)
-        const restoredViewToggle = restoredProjectWindow.locator('[aria-label="Toggle view mode"]');
-        await expect(restoredViewToggle).toBeVisible();
-      }
+    const boardChip = projectWindow.locator('[data-testid="board-selector-chip"]');
+    await expect(boardChip).toBeVisible({ timeout: 10000 });
+    await boardChip.click();
+    await projectWindow.getByRole('menuitem', { name: secondBoard.name }).click();
+    await expect(boardChip).toHaveText(secondBoard.name);
+
+    // Wait for the board selection preference to be saved to disk — no observable signal
+    await projectWindow.waitForTimeout(SD_INIT_SETTLE);
+
+    // Close the app (this should have already saved the selection)
+    await electronApp.close();
+
+    const { app: relaunchedApp, projectWindow: restoredProjectWindow } =
+      await relaunchAndFindProjectWindow(testUserDataDir);
+
+    try {
+      // Verify the board switcher shows the previously selected board (not the default)
+      const restoredBoardChip = restoredProjectWindow.locator(
+        '[data-testid="board-selector-chip"]'
+      );
+      await expect(restoredBoardChip).toBeVisible({ timeout: 10000 });
+      await expect(restoredBoardChip).toHaveText(secondBoard.name);
     } finally {
       await relaunchedApp.close().catch(() => {});
     }

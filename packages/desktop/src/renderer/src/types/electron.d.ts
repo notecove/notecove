@@ -1817,6 +1817,8 @@ declare global {
         closeWindow: (projectId: string) => Promise<void>;
         getViewMode: (projectId: string) => Promise<'kanban' | 'list'>;
         setViewMode: (projectId: string, viewMode: 'kanban' | 'list') => Promise<void>;
+        getSelectedBoardId: (projectId: string) => Promise<string | undefined>;
+        setSelectedBoardId: (projectId: string, boardId: string) => Promise<void>;
         onCreated: (
           callback: (data: { project: ProjectCache; sdId: string }) => void
         ) => () => void;
@@ -1897,6 +1899,9 @@ declare global {
         onWindowClosed: (callback: (data: { projectId: string }) => void) => () => void;
         onViewModeChanged: (
           callback: (data: { projectId: string; viewMode: 'kanban' | 'list' }) => void
+        ) => () => void;
+        onSelectedBoardChanged: (
+          callback: (data: { projectId: string; boardId: string }) => void
         ) => () => void;
         onSelectTask: (
           callback: (data: { projectId: string; taskId: string }) => void

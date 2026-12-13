@@ -101,9 +101,7 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId, initial
   React.useEffect(() => {
     const loadViewMode = async (): Promise<void> => {
       try {
-        console.log(`[ProjectWindow] Loading view mode for project ${projectId}...`);
         const savedMode = await window.electronAPI.project.getViewMode(projectId);
-        console.log(`[ProjectWindow] Got saved view mode for project ${projectId}: ${savedMode}`);
         setViewMode(savedMode);
         hasLoadedInitialViewMode.current = true;
       } catch (error) {
@@ -123,17 +121,24 @@ export const ProjectWindow: React.FC<ProjectWindowProps> = ({ projectId, initial
 
     const saveViewMode = async (): Promise<void> => {
       try {
-        console.log(`[ProjectWindow] Saving view mode for project ${projectId}: ${viewMode}`);
         await window.electronAPI.project.setViewMode(projectId, viewMode);
-        console.log(
-          `[ProjectWindow] Successfully saved view mode for project ${projectId}: ${viewMode}`
-        );
       } catch (error) {
         console.error('[ProjectWindow] Failed to save view mode:', error);
       }
     };
     void saveViewMode();
   }, [projectId, viewMode]);
+
+  // Stay in sync with view-mode changes made elsewhere (e.g. CLI/remote) (gh#115)
+  React.useEffect(() => {
+    return window.electronAPI.project.onViewModeChanged(
+      ({ projectId: changedProjectId, viewMode: newViewMode }) => {
+        if (changedProjectId === projectId) {
+          setViewMode(newViewMode);
+        }
+      }
+    );
+  }, [projectId]);
 
   const handleTaskSelect = useCallback(
     (taskId: string | null) => {

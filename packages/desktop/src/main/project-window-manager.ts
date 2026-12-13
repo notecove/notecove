@@ -8,7 +8,7 @@
  */
 
 import type { BrowserWindow } from 'electron';
-import type { Database } from '@notecove/shared';
+import type { Database, EntityId, ProjectWindowPreferences } from '@notecove/shared';
 import {
   AppStateKey,
   serializeProjectWindowStates,
@@ -158,27 +158,78 @@ export class ProjectWindowManager {
   }
 
   /**
+   * Serializes all reads/writes of ProjectWindowStates. Without this, two
+   * concurrent preference updates (e.g. setViewMode and setSelectedBoardId
+   * firing back-to-back) can each read the same pre-update state and then
+   * write it back, silently losing whichever wrote second (gh#115).
+   */
+  private stateQueue: Promise<void> = Promise.resolve();
+
+  private withStateLock<T>(fn: () => Promise<T>): Promise<T> {
+    const result = this.stateQueue.then(fn, fn);
+    // Keep the queue alive even if this operation failed, so a later one
+    // isn't blocked by it, while still letting the caller observe the error.
+    this.stateQueue = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
+  }
+
+  /**
+   * Get a per-project window preference, serialized against concurrent reads/writes.
+   * Returns `undefined` only when no database is attached yet; a real read failure
+   * propagates so callers (and the IPC layer) see it rather than silently losing it.
+   */
+  private async getPreference<K extends keyof ProjectWindowPreferences>(
+    projectId: EntityId,
+    key: K
+  ): Promise<ProjectWindowPreferences[K] | undefined> {
+    if (!this.database) {
+      return undefined;
+    }
+    return this.withStateLock(async () => {
+      const json = await this.database!.getState(AppStateKey.ProjectWindowStates);
+      const states = deserializeProjectWindowStates(json);
+      return states[projectId]?.[key];
+    });
+  }
+
+  /**
+   * Set a per-project window preference, serialized against concurrent reads/writes.
+   * No-ops only when no database is attached yet; a real write failure propagates.
+   */
+  private async setPreference<K extends keyof ProjectWindowPreferences>(
+    projectId: EntityId,
+    key: K,
+    value: ProjectWindowPreferences[K]
+  ): Promise<void> {
+    if (!this.database) {
+      return;
+    }
+    await this.withStateLock(async () => {
+      const json = await this.database!.getState(AppStateKey.ProjectWindowStates);
+      const states = deserializeProjectWindowStates(json);
+      states[projectId] = {
+        viewMode: 'kanban',
+        ...states[projectId],
+        [key]: value,
+      };
+      await this.database!.setState(
+        AppStateKey.ProjectWindowStates,
+        serializeProjectWindowStates(states)
+      );
+    });
+  }
+
+  /**
    * Get view mode preference for a project
    *
    * @param projectId - The project ID
    * @returns The view mode ('kanban' or 'list'), defaults to 'kanban'
    */
-  async getViewMode(projectId: string): Promise<'kanban' | 'list'> {
-    if (!this.database) {
-      console.warn('[ProjectWindow] No database available for getViewMode');
-      return 'kanban';
-    }
-
-    try {
-      const json = await this.database.getState(AppStateKey.ProjectWindowStates);
-      const states = deserializeProjectWindowStates(json);
-      const viewMode = states[projectId]?.viewMode ?? 'kanban';
-      console.log(`[ProjectWindow] Loaded view mode for ${projectId}: ${viewMode}`);
-      return viewMode;
-    } catch (error) {
-      console.error(`[ProjectWindow] Failed to load view mode for ${projectId}:`, error);
-      return 'kanban';
-    }
+  async getViewMode(projectId: EntityId): Promise<'kanban' | 'list'> {
+    return (await this.getPreference(projectId, 'viewMode')) ?? 'kanban';
   }
 
   /**
@@ -187,30 +238,31 @@ export class ProjectWindowManager {
    * @param projectId - The project ID
    * @param viewMode - The view mode ('kanban' or 'list')
    */
-  async setViewMode(projectId: string, viewMode: 'kanban' | 'list'): Promise<void> {
-    if (!this.database) {
-      console.warn('[ProjectWindow] No database available, cannot save view mode');
-      return;
-    }
+  async setViewMode(projectId: EntityId, viewMode: 'kanban' | 'list'): Promise<void> {
+    await this.setPreference(projectId, 'viewMode', viewMode);
+  }
 
-    try {
-      const json = await this.database.getState(AppStateKey.ProjectWindowStates);
-      const states = deserializeProjectWindowStates(json);
+  /**
+   * Get selected board id for a project (Kanban board switcher selection).
+   * Not validated against the project's current boards here — a stale id left
+   * over from a deleted board is the caller's (renderer's) responsibility to
+   * fall back from, same as it already does when no board is selected at all.
+   *
+   * @param projectId - The project ID
+   * @returns The selected board id, or undefined if none saved
+   */
+  async getSelectedBoardId(projectId: EntityId): Promise<EntityId | undefined> {
+    return this.getPreference(projectId, 'selectedBoardId');
+  }
 
-      // Update or create project preferences
-      states[projectId] = {
-        ...states[projectId],
-        viewMode,
-      };
-
-      await this.database.setState(
-        AppStateKey.ProjectWindowStates,
-        serializeProjectWindowStates(states)
-      );
-      console.log(`[ProjectWindow] Saved view mode for ${projectId}: ${viewMode}`);
-    } catch (error) {
-      console.error(`[ProjectWindow] Failed to save view mode for ${projectId}:`, error);
-    }
+  /**
+   * Set selected board id for a project (Kanban board switcher selection)
+   *
+   * @param projectId - The project ID
+   * @param boardId - The selected board id
+   */
+  async setSelectedBoardId(projectId: EntityId, boardId: EntityId): Promise<void> {
+    await this.setPreference(projectId, 'selectedBoardId', boardId);
   }
 
   /**

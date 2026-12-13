@@ -159,6 +159,12 @@ export const projectApi = {
   setViewMode: (projectId: EntityId, viewMode: 'kanban' | 'list'): Promise<void> =>
     ipcRenderer.invoke('project:setViewMode', projectId, viewMode) as Promise<void>,
 
+  getSelectedBoardId: (projectId: EntityId): Promise<EntityId | undefined> =>
+    ipcRenderer.invoke('project:getSelectedBoardId', projectId) as Promise<EntityId | undefined>,
+
+  setSelectedBoardId: (projectId: EntityId, boardId: EntityId): Promise<void> =>
+    ipcRenderer.invoke('project:setSelectedBoardId', projectId, boardId) as Promise<void>,
+
   // Event listeners
   onCreated: (
     callback: (data: { project: ProjectCache; sdId: EntityId }) => void
@@ -492,6 +498,21 @@ export const projectApi = {
     ipcRenderer.on('project:viewModeChanged', listener);
     return () => {
       ipcRenderer.removeListener('project:viewModeChanged', listener);
+    };
+  },
+
+  onSelectedBoardChanged: (
+    callback: (data: { projectId: EntityId; boardId: EntityId }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { projectId: EntityId; boardId: EntityId }
+    ): void => {
+      callback(data);
+    };
+    ipcRenderer.on('project:selectedBoardChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('project:selectedBoardChanged', listener);
     };
   },
 

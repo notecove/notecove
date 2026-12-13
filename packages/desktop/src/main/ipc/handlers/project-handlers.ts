@@ -84,6 +84,8 @@ export function registerProjectHandlers(ctx: HandlerContext): void {
   ipcMain.handle('project:closeWindow', handleCloseProjectWindow(ctx));
   ipcMain.handle('project:getViewMode', handleGetViewMode(ctx));
   ipcMain.handle('project:setViewMode', handleSetViewMode(ctx));
+  ipcMain.handle('project:getSelectedBoardId', handleGetSelectedBoardId(ctx));
+  ipcMain.handle('project:setSelectedBoardId', handleSetSelectedBoardId(ctx));
 }
 
 /**
@@ -122,6 +124,8 @@ export function unregisterProjectHandlers(): void {
   ipcMain.removeHandler('project:closeWindow');
   ipcMain.removeHandler('project:getViewMode');
   ipcMain.removeHandler('project:setViewMode');
+  ipcMain.removeHandler('project:getSelectedBoardId');
+  ipcMain.removeHandler('project:setSelectedBoardId');
 }
 
 // =============================================================================
@@ -1231,7 +1235,7 @@ function handleGetViewMode(ctx: HandlerContext) {
     const { projectWindowManager } = ctx;
 
     if (!projectWindowManager) {
-      return 'kanban'; // Default fallback
+      throw new Error('ProjectWindowManager not available');
     }
 
     return await projectWindowManager.getViewMode(projectId);
@@ -1254,5 +1258,41 @@ function handleSetViewMode(ctx: HandlerContext) {
 
     // Notify all windows of view mode change
     ctx.broadcastToAll('project:viewModeChanged', { projectId, viewMode });
+  };
+}
+
+function handleGetSelectedBoardId(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, projectId: EntityId): Promise<EntityId | undefined> => {
+    const { projectWindowManager } = ctx;
+
+    if (!projectWindowManager) {
+      throw new Error('ProjectWindowManager not available');
+    }
+
+    return await projectWindowManager.getSelectedBoardId(projectId);
+  };
+}
+
+function handleSetSelectedBoardId(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectId: EntityId,
+    boardId: EntityId
+  ): Promise<void> => {
+    const { projectWindowManager } = ctx;
+
+    if (!projectWindowManager) {
+      throw new Error('ProjectWindowManager not available');
+    }
+
+    const board = await getBoardRepo(ctx).getBoard(projectId, boardId);
+    if (!board) {
+      throw new Error(`Board not found: ${boardId}`);
+    }
+
+    await projectWindowManager.setSelectedBoardId(projectId, boardId);
+
+    // Notify all windows of selected board change
+    ctx.broadcastToAll('project:selectedBoardChanged', { projectId, boardId });
   };
 }

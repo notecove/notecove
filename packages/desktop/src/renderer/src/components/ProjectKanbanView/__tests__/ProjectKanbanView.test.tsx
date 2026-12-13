@@ -3,7 +3,7 @@
  */
 
 import type { ProjectAdhocFilter } from '../../../hooks/useProjectAdhocFilter';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -102,6 +102,11 @@ const mockElectronAPI = {
   },
   tag: {
     getForNotes: jest.fn().mockResolvedValue({}),
+  },
+  project: {
+    getSelectedBoardId: jest.fn().mockResolvedValue(undefined),
+    setSelectedBoardId: jest.fn().mockResolvedValue(undefined),
+    onSelectedBoardChanged: jest.fn().mockReturnValue(noop),
   },
 };
 
@@ -543,6 +548,283 @@ describe('ProjectKanbanView', () => {
 
       // Announced for screen readers as an error (WCAG 4.1.3)
       expect(screen.getByTestId('board-action-announcement')).toHaveAttribute('role', 'alert');
+    });
+  });
+
+  describe('Selected board persistence (gh#115)', () => {
+    const twoBoards = [
+      {
+        id: 'board-1',
+        name: 'Main Board',
+        boardType: 'state-based' as const,
+        columns: [
+          { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+          { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+        ],
+      },
+      {
+        id: 'board-2',
+        name: 'Second Board',
+        boardType: 'state-based' as const,
+        columns: [
+          { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+          { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+        ],
+      },
+    ];
+
+    it('loads and selects the persisted board on mount', async () => {
+      mockUseProjectBoards.mockReturnValue({
+        boards: twoBoards,
+        loading: false,
+        addBoard: jest.fn(),
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      });
+      mockElectronAPI.project.getSelectedBoardId.mockResolvedValue('board-2');
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.getSelectedBoardId).toHaveBeenCalledWith(MOCK_PROJECT_ID);
+      });
+      await waitFor(() => {
+        expect(screen.getByText('Second Board')).toBeInTheDocument();
+      });
+    });
+
+    it('falls back to the first board when the persisted board id matches none loaded', async () => {
+      mockUseProjectBoards.mockReturnValue({
+        boards: twoBoards,
+        loading: false,
+        addBoard: jest.fn(),
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      });
+      mockElectronAPI.project.getSelectedBoardId.mockResolvedValue('board-does-not-exist');
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Main Board')).toBeInTheDocument();
+      });
+    });
+
+    it('does not call setSelectedBoardId when auto-selecting the first board on first-ever launch', async () => {
+      mockUseProjectBoards.mockReturnValue({
+        boards: twoBoards,
+        loading: false,
+        addBoard: jest.fn(),
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      });
+      mockElectronAPI.project.getSelectedBoardId.mockResolvedValue(undefined);
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Main Board')).toBeInTheDocument();
+      });
+      expect(mockElectronAPI.project.setSelectedBoardId).not.toHaveBeenCalled();
+    });
+
+    it('persists the selection when a different board is chosen from the menu', async () => {
+      mockUseProjectBoards.mockReturnValue({
+        boards: twoBoards,
+        loading: false,
+        addBoard: jest.fn(),
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      });
+      mockElectronAPI.project.getSelectedBoardId.mockResolvedValue(undefined);
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Main Board')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByText('Main Board'));
+      fireEvent.click(await screen.findByText('Second Board'));
+
+      await waitFor(() => {
+        expect(mockElectronAPI.project.setSelectedBoardId).toHaveBeenCalledWith(
+          MOCK_PROJECT_ID,
+          'board-2'
+        );
+      });
+      expect(mockElectronAPI.project.setSelectedBoardId).toHaveBeenCalledTimes(1);
+    });
+
+    it('persists the new board id after duplicating a board', async () => {
+      let currentBoards = [twoBoards[0]!];
+      const mockAddBoard = jest.fn((board) => {
+        currentBoards = [...currentBoards, board];
+      });
+      mockUseProjectBoards.mockImplementation(() => ({
+        boards: currentBoards,
+        loading: false,
+        addBoard: mockAddBoard,
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      }));
+      mockElectronAPI.project.getSelectedBoardId.mockResolvedValue(undefined);
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('kanban-column-state-1')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Board settings' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Duplicate Board' }));
+
+      const cloned = mockAddBoard.mock.calls[0]![0];
+      await waitFor(() => {
+        expect(mockElectronAPI.project.setSelectedBoardId).toHaveBeenCalledWith(
+          MOCK_PROJECT_ID,
+          cloned.id
+        );
+      });
+    });
+
+    it('persists the fallback board id after deleting the active board', async () => {
+      let currentBoards = twoBoards;
+      const mockDeleteBoard = jest.fn((boardId: string) => {
+        currentBoards = currentBoards.filter((b) => b.id !== boardId);
+      });
+      mockUseProjectBoards.mockImplementation(() => ({
+        boards: currentBoards,
+        loading: false,
+        addBoard: jest.fn(),
+        updateBoard: jest.fn(),
+        deleteBoard: mockDeleteBoard,
+      }));
+      mockElectronAPI.project.getSelectedBoardId.mockResolvedValue('board-1');
+
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Main Board')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Board settings' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete Board' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Confirm Delete' }));
+
+      expect(mockDeleteBoard).toHaveBeenCalledWith('board-1');
+      await waitFor(() => {
+        expect(mockElectronAPI.project.setSelectedBoardId).toHaveBeenCalledWith(
+          MOCK_PROJECT_ID,
+          'board-2'
+        );
+      });
+    });
+  });
+
+  describe('Selected board sync listener (gh#115)', () => {
+    const twoBoards = [
+      {
+        id: 'board-1',
+        name: 'Main Board',
+        boardType: 'state-based' as const,
+        columns: [
+          { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+          { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+        ],
+      },
+      {
+        id: 'board-2',
+        name: 'Second Board',
+        boardType: 'state-based' as const,
+        columns: [
+          { id: 'state-1', name: 'Backlog', stateId: 'state-1', color: '#888', order: 0 },
+          { id: 'state-2', name: 'Done', stateId: 'state-2', color: '#0f0', order: 1 },
+        ],
+      },
+    ];
+
+    beforeEach(() => {
+      mockUseProjectBoards.mockReturnValue({
+        boards: twoBoards,
+        loading: false,
+        addBoard: jest.fn(),
+        updateBoard: jest.fn(),
+        deleteBoard: jest.fn(),
+      });
+      mockElectronAPI.project.getSelectedBoardId.mockResolvedValue(undefined);
+    });
+
+    it('updates the selected board when a change arrives from elsewhere (e.g. CLI/remote)', async () => {
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Main Board')).toBeInTheDocument();
+      });
+
+      const listener = mockElectronAPI.project.onSelectedBoardChanged.mock.calls[0]![0] as (data: {
+        projectId: string;
+        boardId: string;
+      }) => void;
+
+      act(() => {
+        listener({ projectId: MOCK_PROJECT_ID, boardId: 'board-2' });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('Second Board')).toBeInTheDocument();
+      });
+    });
+
+    it('ignores a change for a different project', async () => {
+      render(
+        <DndWrapper>
+          <ProjectKanbanView {...defaultProps} />
+        </DndWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Main Board')).toBeInTheDocument();
+      });
+
+      const listener = mockElectronAPI.project.onSelectedBoardChanged.mock.calls[0]![0] as (data: {
+        projectId: string;
+        boardId: string;
+      }) => void;
+
+      act(() => {
+        listener({ projectId: 'some-other-project-id', boardId: 'board-2' });
+      });
+
+      expect(screen.getByText('Main Board')).toBeInTheDocument();
     });
   });
 });

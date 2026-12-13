@@ -23,6 +23,10 @@ let capturedPrintCallback: (() => void) | null = null;
 // Captured onSelectTask callback so tests can fire it
 let capturedOnSelectTask: ((data: { projectId: string; taskId: string }) => void) | null = null;
 
+// Captured onViewModeChanged callback so tests can fire it (gh#115)
+let capturedOnViewModeChanged:
+  ((data: { projectId: string; viewMode: 'kanban' | 'list' }) => void) | null = null;
+
 // Mock electron API
 const mockElectronAPI = {
   project: {
@@ -31,6 +35,12 @@ const mockElectronAPI = {
     onSelectTask: jest.fn((_cb: (data: { projectId: string; taskId: string }) => void) =>
       jest.fn()
     ), // Returns cleanup function
+    onViewModeChanged: jest.fn(
+      (cb: (data: { projectId: string; viewMode: 'kanban' | 'list' }) => void) => {
+        capturedOnViewModeChanged = cb;
+        return jest.fn(); // cleanup
+      }
+    ),
   },
   task: {
     onDeleted: jest.fn(() => jest.fn()), // Returns cleanup function
@@ -177,6 +187,7 @@ describe('ProjectWindow', () => {
     capturedViewHistoryCallback = null;
     capturedPrintCallback = null;
     capturedOnSelectTask = null;
+    capturedOnViewModeChanged = null;
     mockElectronAPI.project.getViewMode.mockResolvedValue('kanban');
     mockElectronAPI.project.setViewMode.mockResolvedValue(undefined);
     mockElectronAPI.menu.onViewBacklinks.mockImplementation((cb: () => void) => {
@@ -227,6 +238,49 @@ describe('ProjectWindow', () => {
 
     // setViewMode should not be called during initial load
     expect(mockElectronAPI.project.setViewMode).not.toHaveBeenCalled();
+  });
+
+  it('switches view mode when a change arrives from elsewhere (e.g. CLI/remote) (gh#115)', async () => {
+    mockElectronAPI.project.getViewMode.mockResolvedValue('kanban');
+
+    render(
+      <DndWrapper>
+        <ProjectWindow projectId={MOCK_PROJECT_ID} />
+      </DndWrapper>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('select-task-btn')).toBeInTheDocument();
+    });
+
+    expect(capturedOnViewModeChanged).not.toBeNull();
+    act(() => {
+      capturedOnViewModeChanged?.({ projectId: MOCK_PROJECT_ID, viewMode: 'list' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('select-task-list-btn')).toBeInTheDocument();
+    });
+  });
+
+  it('ignores a view-mode change for a different project', async () => {
+    mockElectronAPI.project.getViewMode.mockResolvedValue('kanban');
+
+    render(
+      <DndWrapper>
+        <ProjectWindow projectId={MOCK_PROJECT_ID} />
+      </DndWrapper>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('select-task-btn')).toBeInTheDocument();
+    });
+
+    act(() => {
+      capturedOnViewModeChanged?.({ projectId: 'some-other-project-id', viewMode: 'list' });
+    });
+
+    expect(screen.getByTestId('select-task-btn')).toBeInTheDocument();
   });
 
   describe('Search State', () => {

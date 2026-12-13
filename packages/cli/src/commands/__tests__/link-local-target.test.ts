@@ -246,12 +246,9 @@ describe('D5: notecove link --local orchestration', () => {
     jest.useFakeTimers();
     try {
       session.start();
-      // See the cold-start test above: `session.getState()` flips to 'connected'
-      // before the handshake frame's real-fs-I/O delivery chain actually completes, so
-      // just give it a fixed, unconditional flush rather than a condition to wait on.
-      for (let i = 0; i < 10; i++) {
-        await jest.advanceTimersByTimeAsync(0);
-      }
+      // See the cold-start test above: wait on the actual state instead of a fixed
+      // iteration count, which was flaky under full-suite parallel-test CPU contention.
+      await flushUntil(() => session.getState() === 'connected');
       expect(session.getState()).toBe('connected');
 
       // Simulate the --local target becoming unreadable (e.g. an unmounted external/
@@ -321,9 +318,9 @@ describe('D5: notecove link --local orchestration', () => {
     jest.useFakeTimers();
     try {
       session.start();
-      for (let i = 0; i < 10; i++) {
-        await jest.advanceTimersByTimeAsync(0);
-      }
+      // See the cold-start test above: wait on the actual state instead of a fixed
+      // iteration count, which was flaky under full-suite parallel-test CPU contention.
+      await flushUntil(() => session.getState() === 'connected');
       expect(session.getState()).toBe('connected');
 
       // Removed, exactly as the sibling reconnect test above does — but this time never

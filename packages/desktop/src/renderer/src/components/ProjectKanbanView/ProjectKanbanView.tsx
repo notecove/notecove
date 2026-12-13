@@ -101,6 +101,11 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
   const [editingBoard, setEditingBoard] = useState<KanbanBoardConfig | undefined>(undefined);
   const boardCreationAttempted = useRef(false);
+  const [initialBoardLoadAttempted, setInitialBoardLoadAttempted] = useState(false);
+  // Set just before the select-first-board effect assigns a default so the
+  // save effect can skip persisting it: a default fallback isn't a real
+  // selection and shouldn't overwrite (or pre-empt) a saved preference.
+  const skipNextAutoSelectSaveRef = useRef(false);
 
   // Board positions state for custom boards
   const [boardPositions, setBoardPositions] = useState<
@@ -186,10 +191,6 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
       onTaskSelect(taskId);
     },
   });
-
-  console.log(
-    `[ProjectKanbanView] Rendered with ${tasks.length} tasks for project ${projectId.substring(0, 8)}...`
-  );
 
   // Report visible tasks to main process for polling group prioritization
   const { reportVisibleTasks } = useWindowState();
@@ -328,15 +329,78 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
   // Reset board creation flag and selection when project changes
   useEffect(() => {
     boardCreationAttempted.current = false;
+    setInitialBoardLoadAttempted(false);
     setSelectedBoardId(null);
+  }, [projectId]);
+
+  // Load persisted board selection on mount / project change (gh#115)
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadSelectedBoard = async (): Promise<void> => {
+      try {
+        const savedBoardId = await window.electronAPI.project.getSelectedBoardId(projectId);
+        if (cancelled) return;
+        if (savedBoardId) {
+          setSelectedBoardId(savedBoardId);
+        }
+        setInitialBoardLoadAttempted(true);
+      } catch (error) {
+        if (cancelled) return;
+        console.error('[ProjectKanbanView] Failed to load selected board:', error);
+        setError('Failed to load the saved board selection.');
+        setInitialBoardLoadAttempted(true);
+      }
+    };
+    void loadSelectedBoard();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  // Save board selection when it changes (but not on initial load) (gh#115)
+  useEffect(() => {
+    if (!initialBoardLoadAttempted || selectedBoardId === null) {
+      return;
+    }
+    if (skipNextAutoSelectSaveRef.current) {
+      skipNextAutoSelectSaveRef.current = false;
+      return;
+    }
+
+    const saveSelectedBoard = async (): Promise<void> => {
+      try {
+        await window.electronAPI.project.setSelectedBoardId(projectId, selectedBoardId);
+      } catch (error) {
+        console.error('[ProjectKanbanView] Failed to save selected board:', error);
+        setError('Failed to save the board selection.');
+      }
+    };
+    void saveSelectedBoard();
+  }, [projectId, selectedBoardId, initialBoardLoadAttempted]);
+
+  // Stay in sync with selected-board changes made elsewhere (e.g. CLI/remote) (gh#115)
+  useEffect(() => {
+    return window.electronAPI.project.onSelectedBoardChanged(
+      ({ projectId: changedProjectId, boardId }) => {
+        if (changedProjectId === projectId) {
+          setSelectedBoardId(boardId);
+        }
+      }
+    );
   }, [projectId]);
 
   // Select first board when boards load and nothing is selected
   useEffect(() => {
+    if (!initialBoardLoadAttempted) {
+      return;
+    }
     if (boards.length > 0 && selectedBoardId === null) {
+      skipNextAutoSelectSaveRef.current = true;
       setSelectedBoardId(boards[0]?.id ?? null);
     }
-  }, [boards, selectedBoardId]);
+  }, [boards, selectedBoardId, initialBoardLoadAttempted]);
 
   // Fetch board positions when active board changes (only for custom boards)
   useEffect(() => {
@@ -654,6 +718,7 @@ export const ProjectKanbanView: React.FC<ProjectKanbanViewProps> = ({
           {boards.length > 0 && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
               <Chip
+                data-testid="board-selector-chip"
                 label={activeBoard?.name ?? 'Select Board'}
                 size="small"
                 onClick={handleBoardMenuOpen}

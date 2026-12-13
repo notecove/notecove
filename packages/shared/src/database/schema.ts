@@ -191,7 +191,7 @@ export enum AppStateKey {
   Username = 'username', // User's display name
   UserHandle = 'userHandle', // User's @mention handle
   WindowStates = 'windowStates', // Array of WindowState for session restoration
-  ProjectWindowStates = 'projectWindowStates', // JSON object: {projectId: {viewMode: 'kanban'|'list'}}
+  ProjectWindowStates = 'projectWindowStates', // JSON object: {projectId: {viewMode: 'kanban'|'list', selectedBoardId?: EntityId}}
   InstanceId = 'instanceId', // Unique per-installation identifier (separate from profileId)
   SelectedFolderId = 'selectedFolderId', // Currently selected folder in main window
   LinkDisplayPreference = 'linkDisplayPreference', // 'none' | 'chip' | 'unfurl' | 'secure'
@@ -317,12 +317,20 @@ export interface WindowState {
  */
 export interface ProjectWindowPreferences {
   viewMode: 'kanban' | 'list'; // Last used view mode
+  /**
+   * Last selected Kanban board switcher selection. This id is not validated
+   * against the project's current boards when persisted or loaded — the
+   * board it names may since have been deleted. Callers must treat it as a
+   * hint and fall back (e.g. to the first available board) if it no longer
+   * resolves.
+   */
+  selectedBoardId?: EntityId;
 }
 
 /**
  * Map of project ID to project window preferences
  */
-export type ProjectWindowStatesMap = Record<string, ProjectWindowPreferences>;
+export type ProjectWindowStatesMap = Record<EntityId, ProjectWindowPreferences>;
 
 /**
  * Serialize window states array to JSON string for storage
