@@ -18,6 +18,7 @@ import { waitForCondition, flushPromises } from '../../../../__tests__/test-util
 const TEST_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const TEST_UUID_2 = '660e8400-e29b-41d4-a716-446655440001';
 const NEAR_MISS_NOTE_ID = 'rd811a679g0r4dtpa6b7rxdsnag'; // 27 chars — invalid length
+const HEADING_ID = 'h_abcd1234';
 
 // Mock window.electronAPI for InterNoteLink extension
 const mockElectronAPI = {
@@ -26,6 +27,12 @@ const mockElectronAPI = {
       { id: TEST_UUID, title: 'Test Note' },
       { id: TEST_UUID_2, title: 'Another Note' },
     ]),
+    getHeadingsForNote: jest.fn().mockImplementation((noteId: string) => {
+      if (noteId === TEST_UUID) {
+        return Promise.resolve([{ id: HEADING_ID, text: 'Section One', level: 2 }]);
+      }
+      return Promise.resolve([]);
+    }),
   },
   note: {
     getMetadata: jest.fn().mockImplementation((noteId: string) => {
@@ -291,6 +298,46 @@ describe('InterNoteLink Decoration Management', () => {
       await waitForCondition(() => countLinkWidgets() === 2);
 
       expect(countLinkWidgets()).toBe(2);
+    });
+
+    it('should fetch and display heading text for [[N:id#heading|title]] (GH #114)', async () => {
+      editor = new Editor({
+        extensions: [
+          StarterKit,
+          InterNoteLink.configure({
+            suggestion: { items: async () => [] },
+          }),
+        ],
+        content: `<p>text [[N:${TEST_UUID}#${HEADING_ID}|Test Note]]</p>`,
+      });
+
+      await waitForCondition(() => countLinkWidgets() === 1);
+      await waitForCondition(
+        () => editor.view.dom.querySelector('.inter-note-link')?.textContent !== '[[Test Note]]'
+      );
+
+      const widget = editor.view.dom.querySelector('.inter-note-link');
+      expect(widget?.textContent).toBe('[[Test Note#Section One]]');
+      expect(widget?.getAttribute('data-heading-id')).toBe(HEADING_ID);
+    });
+
+    it('marks the heading broken for [[N:id#heading|title]] when the heading is missing (GH #114)', async () => {
+      editor = new Editor({
+        extensions: [
+          StarterKit,
+          InterNoteLink.configure({
+            suggestion: { items: async () => [] },
+          }),
+        ],
+        content: `<p>text [[N:${TEST_UUID}#h_zzzzzzzz|Test Note]]</p>`,
+      });
+
+      await waitForCondition(
+        () => editor.view.dom.querySelector('.inter-note-link-heading-broken') !== null
+      );
+
+      const widget = editor.view.dom.querySelector('.inter-note-link-heading-broken');
+      expect(widget?.textContent).toBe('[[Test Note#[heading not found]]]');
     });
 
     it('should handle typing between consecutive links', async () => {

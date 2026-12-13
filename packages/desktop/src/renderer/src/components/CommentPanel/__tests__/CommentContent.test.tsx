@@ -222,6 +222,46 @@ describe('CommentContent', () => {
     expect(screen.getByText('Note B')).toBeInTheDocument();
   });
 
+  // --- N:-prefixed note link alias rendering (GH #114) ---
+
+  it('renders an [[N:id|title]] note link as a chip showing the title', () => {
+    renderWithTheme(
+      <CommentContent content="See [[N:abcdefghijklmnopqrstuvwxyz|My Important Note]] for details" />
+    );
+    expect(screen.getByText('My Important Note')).toBeInTheDocument();
+    const { container } = render(
+      <ThemeProvider theme={createTheme()}>
+        <CommentContent content="[[N:abcdefghijklmnopqrstuvwxyz|My Important Note]]" />
+      </ThemeProvider>
+    );
+    expect(container.textContent).not.toContain('abcdefghijklmnopqrstuvwxyz');
+    expect(container.textContent).not.toContain('N:abcdefghijklmnopqrstuvwxyz');
+  });
+
+  it('renders lowercase n: prefix note links', () => {
+    renderWithTheme(<CommentContent content="[[n:abcdefghijklmnopqrstuvwxyz|My Note]]" />);
+    expect(screen.getByText('My Note')).toBeInTheDocument();
+  });
+
+  it('renders an [[N:id#heading|title]] note link with heading as a chip', () => {
+    renderWithTheme(
+      <CommentContent content="[[N:abcdefghijklmnopqrstuvwxyz#h_abcd1234|My Note#Section]]" />
+    );
+    expect(screen.getByText('My Note#Section')).toBeInTheDocument();
+  });
+
+  it('opens the note on click for an [[N:id#heading|title]] link, with the heading', () => {
+    const onOpenNote = jest.fn();
+    render(
+      <CommentContent
+        content="[[N:abcdefghijklmnopqrstuvwxyz#h_abcd1234|My Note#Section]]"
+        onOpenNote={onOpenNote}
+      />
+    );
+    fireEvent.click(screen.getByText('My Note#Section'));
+    expect(onOpenNote).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz', 'h_abcd1234');
+  });
+
   // --- Task link rendering ---
 
   it('renders a task link as a chip showing the title', () => {

@@ -25,6 +25,11 @@ import {
   NOTE_LINK_PATTERN,
   parseNoteLink,
 } from '../../utils/link-extractor.js';
+import {
+  resolveHeadingSuffix,
+  resolveNoteLinkAriaLabel,
+  resolveNoteLinkClassName,
+} from '../../utils/note-link-display.js';
 import { normalizeNoteId } from '../../utils/id-utils.js';
 import { postToSwift } from '../swift-bridge.js';
 
@@ -198,13 +203,13 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
 
       // Get heading text from cache if we have a heading
       const headingCacheKey = headingId ? `${resolvedNoteId}:${headingId}` : null;
-      let headingText: string | null | undefined = undefined;
-      let isHeadingBroken = false;
-      if (headingId && headingCacheKey) {
-        headingText = headingTextCache.get(headingCacheKey);
-        // null means we fetched and heading wasn't found
-        isHeadingBroken = headingText === null;
-      }
+      const headingText: string | null | undefined = headingCacheKey
+        ? headingTextCache.get(headingCacheKey)
+        : undefined;
+      const { isHeadingBroken } = resolveHeadingSuffix(headingId, headingText);
+
+      // Title used for cross-note display text and for most aria-label branches
+      const title = noteTitleCache.get(resolvedNoteId) ?? embeddedTitle ?? 'Loading...';
 
       // Build display text
       let displayText: string;
@@ -219,27 +224,17 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
         }
       } else {
         // Cross-note link: prefer DB title, fall back to embedded title
-        const title = noteTitleCache.get(resolvedNoteId) ?? embeddedTitle ?? 'Loading...';
-        displayText = title;
-
-        if (headingId) {
-          // Add heading text if available
-          if (headingText) {
-            displayText += `#${headingText}`;
-          } else if (headingText === null) {
-            displayText += '#[heading not found]';
-          }
-          // If undefined, still loading - don't show anything for heading yet
-        }
+        displayText = `${title}${resolveHeadingSuffix(headingId, headingText).suffix}`;
       }
 
-      // Determine CSS class based on broken status
-      let className = 'inter-note-link';
-      if (isNoteBroken) {
-        className = 'inter-note-link-broken';
-      } else if (isHeadingBroken) {
-        className = 'inter-note-link-heading-broken';
-      }
+      const className = resolveNoteLinkClassName({ isNoteBroken, isHeadingBroken });
+      const ariaLabel = resolveNoteLinkAriaLabel({
+        title,
+        isNoteBroken,
+        isHeadingBroken,
+        isSameNoteLink,
+        sameNoteHeadingText: headingText,
+      });
 
       // Capture values for widget closure
       const capturedNoteId = resolvedNoteId;
@@ -263,6 +258,7 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
             span.setAttribute('data-same-note', 'true');
           }
           span.setAttribute('role', isNoteBroken ? 'text' : 'link');
+          span.setAttribute('aria-label', ariaLabel);
           span.textContent = `[[${displayText}]]`;
 
           // Direct click handler for iOS — ProseMirror's handleClick doesn't
@@ -316,25 +312,49 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
       }
 
       const noteId = parsed.noteId;
+      const headingId = parsed.headingId ?? null;
+      const embeddedTitle = parsed.title ?? null;
+
+      const isNoteBroken = brokenLinkCache.has(noteId);
+
+      // Get heading text from cache if we have a heading
+      const headingCacheKey = headingId ? `${noteId}:${headingId}` : null;
+      const headingText: string | null | undefined = headingCacheKey
+        ? headingTextCache.get(headingCacheKey)
+        : undefined;
+      const { suffix: headingSuffix, isHeadingBroken } = resolveHeadingSuffix(
+        headingId,
+        headingText
+      );
+
+      // Build display text: prefer DB title, fall back to embedded title
+      const title = noteTitleCache.get(noteId) ?? embeddedTitle ?? 'Loading...';
+      const displayText = `${title}${headingSuffix}`;
+
+      const className = resolveNoteLinkClassName({ isNoteBroken, isHeadingBroken });
+      const ariaLabel = resolveNoteLinkAriaLabel({ title, isNoteBroken, isHeadingBroken });
 
       const capturedNoteId = noteId;
+      const capturedHeadingId = headingId;
 
       const widget = Decoration.widget(
         to,
         () => {
           const span = document.createElement('span');
-          span.className = brokenLinkCache.has(capturedNoteId)
-            ? 'inter-note-link-broken'
-            : 'inter-note-link';
+          span.className = className;
           span.setAttribute('data-note-id', capturedNoteId);
-          span.setAttribute('role', brokenLinkCache.has(capturedNoteId) ? 'text' : 'link');
-          span.textContent = `[[${noteTitleCache.get(capturedNoteId) ?? parsed.title ?? 'Loading...'}]]`;
+          if (capturedHeadingId) {
+            span.setAttribute('data-heading-id', capturedHeadingId);
+          }
+          span.setAttribute('role', isNoteBroken ? 'text' : 'link');
+          span.setAttribute('aria-label', ariaLabel);
+          span.textContent = `[[${displayText}]]`;
 
-          if (!brokenLinkCache.has(capturedNoteId)) {
+          if (!isNoteBroken) {
             span.addEventListener('click', (e) => {
               e.preventDefault();
               e.stopPropagation();
-              postToSwift('noteLink', { noteId: capturedNoteId, headingId: null });
+              postToSwift('noteLink', { noteId: capturedNoteId, headingId: capturedHeadingId });
             });
           }
 
@@ -353,6 +373,14 @@ export function findAndDecorateLinks(doc: ProseMirrorNode): DecorationSet {
       if (!noteTitleCache.has(noteId)) {
         noteTitleCache.set(noteId, 'Loading...');
         postToSwift('requestNoteTitle', { noteId });
+      }
+
+      // Request heading text from Swift if not cached
+      if (headingId && headingCacheKey && !headingTextCache.has(headingCacheKey)) {
+        if (!pendingHeadingFetches.has(headingCacheKey)) {
+          pendingHeadingFetches.add(headingCacheKey);
+          postToSwift('requestHeadingText', { noteId, headingId });
+        }
       }
     }
   });

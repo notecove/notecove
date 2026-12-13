@@ -29,6 +29,9 @@ import {
   isCompactUuid,
   isFullUuid,
   isValidBase32Id,
+  resolveHeadingSuffix,
+  resolveNoteLinkAriaLabel,
+  resolveNoteLinkClassName,
 } from '@notecove/shared';
 import Suggestion from '@tiptap/suggestion';
 import type { SuggestionMatch } from '@tiptap/suggestion';
@@ -1163,23 +1166,19 @@ function findLinksInRange(
             const title = noteTitleCache.get(capturedNoteId) ?? 'Loading...';
             const isNoteBroken = brokenLinkCache.has(capturedNoteId);
 
+            // Heading text as shown in the display text (not guarded by isNoteBroken)
+            const headingTextForDisplay =
+              headingId && headingCacheKey ? headingTextCache.get(headingCacheKey) : undefined;
+
             // Check if the heading is broken (note exists but heading doesn't)
-            let isHeadingBroken = false;
-            if (headingId && headingCacheKey && !isNoteBroken) {
-              const headingText = headingTextCache.get(headingCacheKey);
-              // null means we fetched and heading wasn't found
-              isHeadingBroken = headingText === null;
-            }
+            const headingTextForBrokenCheck =
+              headingId && headingCacheKey && !isNoteBroken
+                ? headingTextCache.get(headingCacheKey)
+                : undefined;
+            const { isHeadingBroken } = resolveHeadingSuffix(headingId, headingTextForBrokenCheck);
 
             const span = document.createElement('span');
-            // Apply appropriate class based on what's broken
-            if (isNoteBroken) {
-              span.className = 'inter-note-link-broken';
-            } else if (isHeadingBroken) {
-              span.className = 'inter-note-link-heading-broken';
-            } else {
-              span.className = 'inter-note-link';
-            }
+            span.className = resolveNoteLinkClassName({ isNoteBroken, isHeadingBroken });
             span.setAttribute('data-note-id', capturedNoteId);
             if (headingId) {
               span.setAttribute('data-heading-id', headingId);
@@ -1209,10 +1208,9 @@ function findLinksInRange(
             if (capturedIsSameNoteLink) {
               // Same-note link: show [[#Heading Text]] format
               if (headingId && headingCacheKey) {
-                const headingText = headingTextCache.get(headingCacheKey);
-                if (headingText) {
-                  displayText = `[[#${headingText}]]`;
-                } else if (headingText === null) {
+                if (headingTextForDisplay) {
+                  displayText = `[[#${headingTextForDisplay}]]`;
+                } else if (headingTextForDisplay === null) {
                   displayText = '[[#[heading not found]]]';
                 } else {
                   displayText = '[[#...]]'; // Loading
@@ -1222,32 +1220,21 @@ function findLinksInRange(
               }
             } else {
               // Cross-note link: show [[Note Title]] or [[Note Title#Heading Text]] format
-              displayText = `[[${title}`;
-              if (headingId && headingCacheKey) {
-                const headingText = headingTextCache.get(headingCacheKey);
-                if (headingText) {
-                  displayText += `#${headingText}`;
-                } else if (headingText === null) {
-                  displayText += '#[heading not found]';
-                }
-                // If undefined, we're still loading - don't show anything yet
-              }
-              displayText += ']]';
+              const { suffix: headingSuffix } = resolveHeadingSuffix(
+                headingId,
+                headingTextForDisplay
+              );
+              displayText = `[[${title}${headingSuffix}]]`;
             }
 
             // Set appropriate aria-label
-            let ariaLabel: string;
-            if (isNoteBroken) {
-              ariaLabel = `Broken link to ${title}`;
-            } else if (isHeadingBroken) {
-              const headingLabel = capturedIsSameNoteLink ? 'this note' : title;
-              ariaLabel = `Link to ${headingLabel} (heading not found)`;
-            } else if (capturedIsSameNoteLink) {
-              const headingText = headingCacheKey ? headingTextCache.get(headingCacheKey) : null;
-              ariaLabel = `Link to heading ${headingText ?? 'loading...'}`;
-            } else {
-              ariaLabel = `Link to ${title}`;
-            }
+            const ariaLabel = resolveNoteLinkAriaLabel({
+              title,
+              isNoteBroken,
+              isHeadingBroken,
+              isSameNoteLink: capturedIsSameNoteLink,
+              sameNoteHeadingText: headingTextForDisplay,
+            });
             span.setAttribute('aria-label', ariaLabel);
 
             if (!isNoteBroken) {
@@ -1284,11 +1271,18 @@ function findLinksInRange(
         }
 
         const noteId = parsed.noteId;
+        const headingId = parsed.headingId ?? undefined;
 
         // Fetch title if not cached
         if (!noteTitleCache.has(noteId)) {
           noteTitleCache.set(noteId, 'Loading...');
           void fetchNoteTitle(noteId, editorView);
+        }
+
+        // If there's a heading ID, fetch the heading text
+        const headingCacheKey = headingId ? `${noteId}:${headingId}` : null;
+        if (headingId && headingCacheKey && !headingTextCache.has(headingCacheKey)) {
+          void fetchHeadingText(noteId, headingId, editorView);
         }
 
         const capturedNoteId = noteId;
@@ -1299,18 +1293,39 @@ function findLinksInRange(
             const title = noteTitleCache.get(capturedNoteId) ?? 'Loading...';
             const isNoteBroken = brokenLinkCache.has(capturedNoteId);
 
+            // Heading text as shown in the display text (not guarded by isNoteBroken)
+            const headingTextForDisplay =
+              headingId && headingCacheKey ? headingTextCache.get(headingCacheKey) : undefined;
+
+            // Check if the heading is broken (note exists but heading doesn't)
+            const headingTextForBrokenCheck =
+              headingId && headingCacheKey && !isNoteBroken
+                ? headingTextCache.get(headingCacheKey)
+                : undefined;
+            const { isHeadingBroken } = resolveHeadingSuffix(headingId, headingTextForBrokenCheck);
+
             const span = document.createElement('span');
-            span.className = isNoteBroken ? 'inter-note-link-broken' : 'inter-note-link';
+            span.className = resolveNoteLinkClassName({ isNoteBroken, isHeadingBroken });
             span.setAttribute('data-note-id', capturedNoteId);
+            if (headingId) {
+              span.setAttribute('data-heading-id', headingId);
+            }
             span.setAttribute('role', isNoteBroken ? 'text' : 'link');
-            span.setAttribute(
-              'aria-label',
-              isNoteBroken ? `Broken link to ${title}` : `Link to ${title}`
+
+            // Build display text: [[Title]] or [[Title#Heading Text]]
+            const { suffix: headingSuffix } = resolveHeadingSuffix(
+              headingId,
+              headingTextForDisplay
             );
+            const displayText = `[[${title}${headingSuffix}]]`;
+
+            const ariaLabel = resolveNoteLinkAriaLabel({ title, isNoteBroken, isHeadingBroken });
+            span.setAttribute('aria-label', ariaLabel);
+
             if (!isNoteBroken) {
               span.setAttribute('tabindex', '0');
             }
-            span.textContent = `[[${title}]]`;
+            span.textContent = displayText;
             return span;
           },
           { side: -1 }

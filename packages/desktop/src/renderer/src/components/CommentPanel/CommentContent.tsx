@@ -11,7 +11,12 @@
 
 import React from 'react';
 import { Typography, Box } from '@mui/material';
-import { getEmojiRegistry, handleEmojiImageError } from '@notecove/shared';
+import {
+  getEmojiRegistry,
+  handleEmojiImageError,
+  parseLink,
+  parseNoteLink,
+} from '@notecove/shared';
 import { useLinkOpenMenu, type LinkTarget } from '../LinkContextMenu';
 
 // ── Token patterns ────────────────────────────────────────────────────────────
@@ -143,7 +148,11 @@ export function parseCommentContent(content: string, menu: ChipMenuHandlers): Re
     } else if (noteLink) {
       // ── Note link chip ──────────────────────────────────────────────────────
       const title = extractLinkTitle(fullMatch);
-      const [noteId = '', headingId] = fullMatch.slice(2, fullMatch.indexOf('|')).split('#');
+      // [[N:id|title]] is an alias for [[id|title]]; try the alias parser
+      // first so the N:/n: prefix is stripped from the note ID.
+      const parsed = parseNoteLink(fullMatch) ?? parseLink(fullMatch);
+      const noteId = parsed?.noteId ?? '';
+      const headingId = parsed?.headingId ?? undefined;
       parts.push(
         <Box
           key={key}

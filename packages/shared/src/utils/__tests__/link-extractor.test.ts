@@ -27,6 +27,7 @@ import {
 const FULL_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const COMPACT_UUID = 'VQ6EAOKbQdSnFkRmVUQAAA';
 const BASE32_ID = '7zjn42r72k7cgzy589m7jy7f7f';
+const HEADING_ID = 'h_abc12345';
 
 describe('link-extractor', () => {
   describe('LINK_PATTERN', () => {
@@ -573,27 +574,37 @@ describe('link-extractor', () => {
       const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
       expect(regex.test(`[[N:${BASE32_ID}|Fix A | B issue]]`)).toBe(true);
     });
+
+    it('should match [[N:id#heading|title]] with a heading suffix', () => {
+      const regex = new RegExp(NOTE_LINK_PATTERN.source, NOTE_LINK_PATTERN.flags);
+      expect(regex.test(`[[N:${BASE32_ID}#${HEADING_ID}|My Note]]`)).toBe(true);
+    });
   });
 
   describe('parseNoteLink', () => {
     it('should parse [[N:id|title]] with Base32 ID', () => {
       const result = parseNoteLink(`[[N:${BASE32_ID}|My Note]]`);
-      expect(result).toEqual({ noteId: BASE32_ID, title: 'My Note' });
+      expect(result).toEqual({ noteId: BASE32_ID, headingId: null, title: 'My Note' });
     });
 
     it('should parse [[N:id|title]] with full EntityId', () => {
       const result = parseNoteLink(`[[N:${FULL_UUID}|My Note]]`);
-      expect(result).toEqual({ noteId: FULL_UUID, title: 'My Note' });
+      expect(result).toEqual({ noteId: FULL_UUID, headingId: null, title: 'My Note' });
     });
 
     it('should parse [[N:id|title]] with compact EntityId', () => {
       const result = parseNoteLink(`[[N:${COMPACT_UUID}|My Note]]`);
-      expect(result).toEqual({ noteId: COMPACT_UUID, title: 'My Note' });
+      expect(result).toEqual({ noteId: COMPACT_UUID, headingId: null, title: 'My Note' });
     });
 
     it('should handle lowercase n: prefix', () => {
       const result = parseNoteLink(`[[n:${BASE32_ID}|My Note]]`);
-      expect(result).toEqual({ noteId: BASE32_ID, title: 'My Note' });
+      expect(result).toEqual({ noteId: BASE32_ID, headingId: null, title: 'My Note' });
+    });
+
+    it('should parse [[N:id#heading|title]] with a heading suffix', () => {
+      const result = parseNoteLink(`[[N:${BASE32_ID}#${HEADING_ID}|My Note]]`);
+      expect(result).toEqual({ noteId: BASE32_ID, headingId: HEADING_ID, title: 'My Note' });
     });
 
     it('should handle title with pipe', () => {

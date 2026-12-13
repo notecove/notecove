@@ -227,33 +227,36 @@ export function hasLinks(text: string): boolean {
 }
 
 /**
- * Regex pattern for matching [[N:id|title]] note link syntax.
- * This is an alias for the standard [[id|title]] wikilink format,
- * mirroring the [[T:id|title]] task link convention.
+ * Regex pattern for matching [[N:id|title]] note link syntax, with an optional
+ * #heading suffix: [[N:id#heading-id|title]].
+ * This is an alias for the standard [[id|title]] / [[id#heading|title]] wikilink
+ * format, mirroring the [[T:id|title]] task link convention.
  *
  * Supports N: and n: prefixes (case-insensitive).
  *
  * Capture groups:
  * - Group 1: Note ID
- * - Group 2: Title text
+ * - Group 2: Heading ID (optional)
+ * - Group 3: Title text
  */
 export const NOTE_LINK_PATTERN = new RegExp(
-  `\\[\\[[Nn]:(${ID_PATTERN})\\|(${TITLE_PATTERN})\\]\\]`,
+  `\\[\\[[Nn]:(${ID_PATTERN})(?:#(${HEADING_PATTERN}))?\\|(${TITLE_PATTERN})\\]\\]`,
   'gi'
 );
 
 /**
- * Parsed note link result (for [[N:id|title]] format)
+ * Parsed note link result (for [[N:id|title]] / [[N:id#heading|title]] format)
  */
 export interface ParsedNoteLink {
   noteId: string;
+  headingId: string | null;
   title: string;
 }
 
 /**
  * Parse a [[N:id|title]] note link string into its components
- * @param linkText The full link text including brackets, e.g., "[[N:note-id|title]]"
- * @returns ParsedNoteLink with noteId and title, or null if invalid
+ * @param linkText The full link text including brackets, e.g., "[[N:note-id|title]]" or "[[N:note-id#h_abc12xyz|title]]"
+ * @returns ParsedNoteLink with noteId, headingId, and title, or null if invalid
  */
 export function parseNoteLink(linkText: string): ParsedNoteLink | null {
   if (!linkText || typeof linkText !== 'string') {
@@ -268,7 +271,8 @@ export function parseNoteLink(linkText: string): ParsedNoteLink | null {
   }
 
   const noteId = match[1];
-  const title = match[2];
+  const headingId = match[2] ?? null;
+  const title = match[3];
 
   if (!noteId || !title) {
     return null;
@@ -277,7 +281,7 @@ export function parseNoteLink(linkText: string): ParsedNoteLink | null {
   // Normalize full UUIDs to lowercase; compact IDs keep case
   const normalizedNoteId = isFullUuidFormat(noteId) ? noteId.toLowerCase() : noteId;
 
-  return { noteId: normalizedNoteId, title };
+  return { noteId: normalizedNoteId, headingId, title };
 }
 
 /**

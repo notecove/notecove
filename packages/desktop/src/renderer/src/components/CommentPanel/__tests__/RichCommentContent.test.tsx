@@ -229,7 +229,7 @@ describe('RichCommentContent', () => {
       renderRich(
         <RichCommentContent
           content=""
-          contentJson={doc(p(t('see [[abc123|My Note]]')))}
+          contentJson={doc(p(t('see [[abcdefghijklmnopqrstuvwxyz|My Note]]')))}
           onOpenNote={onOpenNote}
         />
       );
@@ -241,12 +241,40 @@ describe('RichCommentContent', () => {
       renderRich(
         <RichCommentContent
           content=""
-          contentJson={doc(p(t('see [[abc123|My Note]]')))}
+          contentJson={doc(p(t('see [[abcdefghijklmnopqrstuvwxyz|My Note]]')))}
           onOpenNote={onOpenNote}
         />
       );
       fireEvent.click(screen.getByText('My Note'));
-      expect(onOpenNote).toHaveBeenCalledWith('abc123', undefined);
+      expect(onOpenNote).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz', undefined);
+    });
+
+    it('renders [[N:id|title]] note-link chips and navigates with the real note id (GH #114)', () => {
+      const onOpenNote = jest.fn();
+      renderRich(
+        <RichCommentContent
+          content=""
+          contentJson={doc(p(t('see [[N:abcdefghijklmnopqrstuvwxyz|My Note]]')))}
+          onOpenNote={onOpenNote}
+        />
+      );
+      expect(screen.getByText('My Note')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('My Note'));
+      expect(onOpenNote).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz', undefined);
+    });
+
+    it('renders [[N:id#heading|title]] note-link chips and navigates with the heading (GH #114)', () => {
+      const onOpenNote = jest.fn();
+      renderRich(
+        <RichCommentContent
+          content=""
+          contentJson={doc(p(t('see [[N:abcdefghijklmnopqrstuvwxyz#h_abcd1234|My Note#Section]]')))}
+          onOpenNote={onOpenNote}
+        />
+      );
+      expect(screen.getByText('My Note#Section')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('My Note#Section'));
+      expect(onOpenNote).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz', 'h_abcd1234');
     });
 
     it('does not interpret raw HTML in text as markup', () => {
