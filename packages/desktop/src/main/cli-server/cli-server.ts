@@ -45,6 +45,7 @@ import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
 import { toProjectResponse } from './project-response';
+import { toHistorySession, toHistoryTag } from './history-response';
 import { threadToCache, replyToCache } from '../database/comment-cache-mapping';
 import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
@@ -3514,7 +3515,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         logsDir,
         await getPendingHistoryUpdates(handlerContext.database, taskId, item.isTask)
       );
-      return sessions;
+      return sessions.map(toHistorySession);
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
       return;
@@ -3556,7 +3557,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
         const tagsDoc = new RevisionTagsDoc(noteDoc);
         const tags: RevisionTag[] = tagsDoc.getTags();
-        return tags;
+        return tags.map(toHistoryTag);
       } finally {
         await crdtManager.unloadNote(taskId);
       }
@@ -6507,7 +6508,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         logsDir,
         await getPendingHistoryUpdates(handlerContext.database, noteId, item.isTask)
       );
-      return sessions;
+      return sessions.map(toHistorySession);
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
       return;
@@ -6585,7 +6586,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         }
         const tagsDoc = new RevisionTagsDoc(noteDoc);
         const tags: RevisionTag[] = tagsDoc.getTags();
-        return tags;
+        return tags.map(toHistoryTag);
       } finally {
         await crdtManager.unloadNote(noteId);
       }

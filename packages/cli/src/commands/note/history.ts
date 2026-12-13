@@ -2,6 +2,13 @@ import { Command } from 'commander';
 import { createTwoFilesPatch } from 'diff';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import {
+  HistorySessionListResponseSchema,
+  HistoryTagListResponseSchema,
+  HistoryDiffResponseSchema,
+} from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 /**
  * Parse a timestamp option value:
@@ -58,115 +65,132 @@ export function createNoteHistoryCommand(): Command {
   // list
   // ---------------------------------------------------------------------------
 
-  historyCommand
-    .command('list')
-    .description('List editing sessions for a note')
-    .argument('<note-id>', 'Note ID')
-    .option('--json', 'Output as JSON')
-    .action(async (noteId: string, options: { json?: boolean }) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+  jsonSchemaOption(
+    historyCommand
+      .command('list')
+      .description('List editing sessions for a note')
+      .argument('<note-id>', 'Note ID')
+      .option('--json', 'Output as JSON')
+  ).action(async (noteId: string, options: { json?: boolean; jsonSchema?: boolean }) => {
+    if (options.jsonSchema) {
+      printJsonSchema(HistorySessionListResponseSchema);
+      return;
+    }
 
-      const sessions = await client.getNoteHistorySessions(noteId);
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
 
-      if (options.json) {
-        console.log(JSON.stringify(sessions, null, 2));
-        return;
+    const sessions = await client.getNoteHistorySessions(noteId);
+
+    if (options.json) {
+      printJson(HistorySessionListResponseSchema, sessions);
+      return;
+    }
+
+    if (sessions.length === 0) {
+      console.log(chalk.yellow('No history found for this note'));
+      return;
+    }
+
+    console.log(
+      chalk.bold(`\nHistory for note ${chalk.cyan(noteId)} (${sessions.length} sessions):\n`)
+    );
+
+    for (const session of sessions) {
+      const start = new Date(session.startTime).toLocaleString();
+      const end = new Date(session.endTime).toLocaleString();
+      const tagNames = session.tags.map((t: { name: string }) => t.name).join(', ');
+
+      console.log(chalk.gray(`Session: ${session.id}`));
+      console.log(`  ${start} – ${end}`);
+      console.log(`  ${session.updateCount} updates · ${session.instanceIds.join(', ')}`);
+      if (tagNames) {
+        console.log(`  ${chalk.cyan('Tags: ' + tagNames)}`);
       }
-
-      if (sessions.length === 0) {
-        console.log(chalk.yellow('No history found for this note'));
-        return;
-      }
-
-      console.log(
-        chalk.bold(`\nHistory for note ${chalk.cyan(noteId)} (${sessions.length} sessions):\n`)
-      );
-
-      for (const session of sessions) {
-        const start = new Date(session.startTime).toLocaleString();
-        const end = new Date(session.endTime).toLocaleString();
-        const tagNames = session.tags.map((t: { name: string }) => t.name).join(', ');
-
-        console.log(chalk.gray(`Session: ${session.id}`));
-        console.log(`  ${start} – ${end}`);
-        console.log(`  ${session.updateCount} updates · ${session.instanceIds.join(', ')}`);
-        if (tagNames) {
-          console.log(`  ${chalk.cyan('Tags: ' + tagNames)}`);
-        }
-        console.log();
-      }
-    });
+      console.log();
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // diff
   // ---------------------------------------------------------------------------
 
-  historyCommand
-    .command('diff')
-    .description('Show diff between two history points')
-    .argument('<note-id>', 'Note ID')
-    .requiredOption(
-      '--from <timestamp>',
-      'Starting timestamp (ms epoch or ISO 8601)',
-      parseTimestampOption
-    )
-    .requiredOption(
-      '--to <timestamp>',
-      'Ending timestamp (ms epoch or ISO 8601)',
-      parseTimestampOption
-    )
-    .option('--json', 'Output as JSON')
-    .action(
-      async (
-        noteId: string,
-        options: { from: number | string; to: number | string; json?: boolean }
-      ) => {
-        const { config } = getConfigOrFail();
-        const client = await getClient(config);
-
-        let tagsCache: TagRecord[] | undefined;
-        const getTags = async (): Promise<TagRecord[]> => {
-          if (!tagsCache) tagsCache = await client.getNoteHistoryTags(noteId);
-          return tagsCache;
-        };
-
-        let fromTs: number | string;
-        let toTs: number | string;
-        try {
-          [fromTs, toTs] = await Promise.all([
-            resolveTimestampOrTag(options.from, getTags),
-            resolveTimestampOrTag(options.to, getTags),
-          ]);
-        } catch (err) {
-          const e = err as Error & { isTagError?: boolean };
-          if (e.isTagError) {
-            console.error(chalk.red(e.message));
-            process.exit(1);
-          }
-          throw err;
-        }
-
-        const diff = await client.getNoteHistoryDiff(noteId, fromTs, toTs);
-
-        if (options.json) {
-          console.log(JSON.stringify(diff, null, 2));
-          return;
-        }
-
-        const fromLabel = String(options.from);
-        const toLabel = String(options.to);
-        const patch = createTwoFilesPatch(
-          `note/${noteId}`,
-          `note/${noteId}`,
-          diff.markdownA,
-          diff.markdownB,
-          fromLabel,
-          toLabel
-        );
-        console.log(patch);
+  jsonSchemaOption(
+    historyCommand
+      .command('diff')
+      .description('Show diff between two history points')
+      .argument('<note-id>', 'Note ID')
+      .requiredOption(
+        '--from <timestamp>',
+        'Starting timestamp (ms epoch or ISO 8601)',
+        parseTimestampOption
+      )
+      .requiredOption(
+        '--to <timestamp>',
+        'Ending timestamp (ms epoch or ISO 8601)',
+        parseTimestampOption
+      )
+      .option('--json', 'Output as JSON')
+  ).action(
+    async (
+      noteId: string,
+      options: {
+        from: number | string;
+        to: number | string;
+        json?: boolean;
+        jsonSchema?: boolean;
       }
-    );
+    ) => {
+      if (options.jsonSchema) {
+        printJsonSchema(HistoryDiffResponseSchema);
+        return;
+      }
+
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
+
+      let tagsCache: TagRecord[] | undefined;
+      const getTags = async (): Promise<TagRecord[]> => {
+        if (!tagsCache) tagsCache = await client.getNoteHistoryTags(noteId);
+        return tagsCache;
+      };
+
+      let fromTs: number | string;
+      let toTs: number | string;
+      try {
+        [fromTs, toTs] = await Promise.all([
+          resolveTimestampOrTag(options.from, getTags),
+          resolveTimestampOrTag(options.to, getTags),
+        ]);
+      } catch (err) {
+        const e = err as Error & { isTagError?: boolean };
+        if (e.isTagError) {
+          console.error(chalk.red(e.message));
+          process.exit(1);
+        }
+        throw err;
+      }
+
+      const diff = await client.getNoteHistoryDiff(noteId, fromTs, toTs);
+
+      if (options.json) {
+        printJson(HistoryDiffResponseSchema, diff);
+        return;
+      }
+
+      const fromLabel = String(options.from);
+      const toLabel = String(options.to);
+      const patch = createTwoFilesPatch(
+        `note/${noteId}`,
+        `note/${noteId}`,
+        diff.markdownA,
+        diff.markdownB,
+        fromLabel,
+        toLabel
+      );
+      console.log(patch);
+    }
+  );
 
   // ---------------------------------------------------------------------------
   // tag
@@ -176,33 +200,39 @@ export function createNoteHistoryCommand(): Command {
   historyCommand.addCommand(tagCommand);
 
   // tag list
-  tagCommand
-    .command('list')
-    .description('List revision tags on a note')
-    .argument('<note-id>', 'Note ID')
-    .option('--json', 'Output as JSON')
-    .action(async (noteId: string, options: { json?: boolean }) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+  jsonSchemaOption(
+    tagCommand
+      .command('list')
+      .description('List revision tags on a note')
+      .argument('<note-id>', 'Note ID')
+      .option('--json', 'Output as JSON')
+  ).action(async (noteId: string, options: { json?: boolean; jsonSchema?: boolean }) => {
+    if (options.jsonSchema) {
+      printJsonSchema(HistoryTagListResponseSchema);
+      return;
+    }
 
-      const tags = await client.getNoteHistoryTags(noteId);
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
 
-      if (options.json) {
-        console.log(JSON.stringify(tags, null, 2));
-        return;
-      }
+    const tags = await client.getNoteHistoryTags(noteId);
 
-      if (tags.length === 0) {
-        console.log(chalk.yellow('No tags found for this note'));
-        return;
-      }
+    if (options.json) {
+      printJson(HistoryTagListResponseSchema, tags);
+      return;
+    }
 
-      console.log(chalk.bold(`\nTags for note ${chalk.cyan(noteId)}:\n`));
-      for (const tag of tags) {
-        const date = new Date(tag.createdAt).toLocaleString();
-        console.log(`  ${chalk.cyan(tag.id)}  ${chalk.bold(tag.name)}  ${chalk.gray(date)}`);
-      }
-    });
+    if (tags.length === 0) {
+      console.log(chalk.yellow('No tags found for this note'));
+      return;
+    }
+
+    console.log(chalk.bold(`\nTags for note ${chalk.cyan(noteId)}:\n`));
+    for (const tag of tags) {
+      const date = new Date(tag.createdAt).toLocaleString();
+      console.log(`  ${chalk.cyan(tag.id)}  ${chalk.bold(tag.name)}  ${chalk.gray(date)}`);
+    }
+  });
 
   // tag add
   tagCommand

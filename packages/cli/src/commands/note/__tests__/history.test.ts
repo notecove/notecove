@@ -556,4 +556,60 @@ describe('note history command', () => {
       );
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // --json-schema output
+  // ---------------------------------------------------------------------------
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for history list', async () => {
+      const cmd = createTestCommand();
+      await cmd.parseAsync(['node', 'test', 'history', 'list', 'note-123', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.items.additionalProperties).toBe(false);
+      expect(printed.items.properties).toHaveProperty('updateCount');
+      expect(printed.items.properties).not.toHaveProperty('updates');
+      expect(printed.items.properties).not.toHaveProperty('parallelBranches');
+      expect(mockClient.getNoteHistorySessions).not.toHaveBeenCalled();
+    });
+
+    it('emits a valid JSON Schema for history diff', async () => {
+      const cmd = createTestCommand();
+      await cmd.parseAsync([
+        'node',
+        'test',
+        'history',
+        'diff',
+        'note-123',
+        '--from',
+        '1000',
+        '--to',
+        '2000',
+        '--json-schema',
+      ]);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('hunks');
+      expect(mockClient.getNoteHistoryDiff).not.toHaveBeenCalled();
+    });
+
+    it('emits a valid JSON Schema for history tag list', async () => {
+      const cmd = createTestCommand();
+      await cmd.parseAsync(['node', 'test', 'history', 'tag', 'list', 'note-123', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.items.additionalProperties).toBe(false);
+      expect(printed.items.properties).toHaveProperty('createdAt');
+      expect(printed.items.properties).not.toHaveProperty('stateVector');
+      expect(mockClient.getNoteHistoryTags).not.toHaveBeenCalled();
+    });
+  });
 });

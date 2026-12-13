@@ -88,3 +88,15 @@ export {
   SimilarResultListResponseSchema,
   type SimilarResult,
 } from './similar-result.js';
+
+export {
+  HistoryTagSchema,
+  HistoryTagListResponseSchema,
+  HistorySessionSchema,
+  HistorySessionListResponseSchema,
+  HistoryDiffHunkSchema,
+  HistoryDiffResponseSchema,
+  type HistoryTag,
+  type HistorySession,
+  type HistoryDiffResponse,
+} from './history.js';

@@ -1,6 +1,12 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
+import {
+  HistorySessionListResponseSchema,
+  HistoryTagListResponseSchema,
+} from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 function parseTimestampOption(val: string): number | string {
   if (/^\d+$/.test(val)) return parseInt(val, 10);
@@ -21,45 +27,51 @@ export function createTaskHistoryCommand(): Command {
   // list
   // ---------------------------------------------------------------------------
 
-  historyCommand
-    .command('list')
-    .description('List editing sessions for a task')
-    .argument('<task-id>', 'Task ID')
-    .option('--json', 'Output as JSON')
-    .action(async (taskId: string, options: { json?: boolean }) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+  jsonSchemaOption(
+    historyCommand
+      .command('list')
+      .description('List editing sessions for a task')
+      .argument('<task-id>', 'Task ID')
+      .option('--json', 'Output as JSON')
+  ).action(async (taskId: string, options: { json?: boolean; jsonSchema?: boolean }) => {
+    if (options.jsonSchema) {
+      printJsonSchema(HistorySessionListResponseSchema);
+      return;
+    }
 
-      const sessions = await client.getTaskHistorySessions(taskId);
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
 
-      if (options.json) {
-        console.log(JSON.stringify(sessions, null, 2));
-        return;
+    const sessions = await client.getTaskHistorySessions(taskId);
+
+    if (options.json) {
+      printJson(HistorySessionListResponseSchema, sessions);
+      return;
+    }
+
+    if (sessions.length === 0) {
+      console.log(chalk.yellow('No history found for this task'));
+      return;
+    }
+
+    console.log(
+      chalk.bold(`\nHistory for task ${chalk.cyan(taskId)} (${sessions.length} sessions):\n`)
+    );
+
+    for (const session of sessions) {
+      const start = new Date(session.startTime).toLocaleString();
+      const end = new Date(session.endTime).toLocaleString();
+      const tagNames = session.tags.map((t: { name: string }) => t.name).join(', ');
+
+      console.log(chalk.gray(`Session: ${session.id}`));
+      console.log(`  ${start} – ${end}`);
+      console.log(`  ${session.updateCount} updates · ${session.instanceIds.join(', ')}`);
+      if (tagNames) {
+        console.log(`  ${chalk.cyan('Tags: ' + tagNames)}`);
       }
-
-      if (sessions.length === 0) {
-        console.log(chalk.yellow('No history found for this task'));
-        return;
-      }
-
-      console.log(
-        chalk.bold(`\nHistory for task ${chalk.cyan(taskId)} (${sessions.length} sessions):\n`)
-      );
-
-      for (const session of sessions) {
-        const start = new Date(session.startTime).toLocaleString();
-        const end = new Date(session.endTime).toLocaleString();
-        const tagNames = session.tags.map((t: { name: string }) => t.name).join(', ');
-
-        console.log(chalk.gray(`Session: ${session.id}`));
-        console.log(`  ${start} – ${end}`);
-        console.log(`  ${session.updateCount} updates · ${session.instanceIds.join(', ')}`);
-        if (tagNames) {
-          console.log(`  ${chalk.cyan('Tags: ' + tagNames)}`);
-        }
-        console.log();
-      }
-    });
+      console.log();
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // tag
@@ -69,33 +81,39 @@ export function createTaskHistoryCommand(): Command {
   historyCommand.addCommand(tagCommand);
 
   // tag list
-  tagCommand
-    .command('list')
-    .description('List revision tags on a task')
-    .argument('<task-id>', 'Task ID')
-    .option('--json', 'Output as JSON')
-    .action(async (taskId: string, options: { json?: boolean }) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+  jsonSchemaOption(
+    tagCommand
+      .command('list')
+      .description('List revision tags on a task')
+      .argument('<task-id>', 'Task ID')
+      .option('--json', 'Output as JSON')
+  ).action(async (taskId: string, options: { json?: boolean; jsonSchema?: boolean }) => {
+    if (options.jsonSchema) {
+      printJsonSchema(HistoryTagListResponseSchema);
+      return;
+    }
 
-      const tags = await client.getTaskHistoryTags(taskId);
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
 
-      if (options.json) {
-        console.log(JSON.stringify(tags, null, 2));
-        return;
-      }
+    const tags = await client.getTaskHistoryTags(taskId);
 
-      if (tags.length === 0) {
-        console.log(chalk.yellow('No tags found for this task'));
-        return;
-      }
+    if (options.json) {
+      printJson(HistoryTagListResponseSchema, tags);
+      return;
+    }
 
-      console.log(chalk.bold(`\nTags for task ${chalk.cyan(taskId)}:\n`));
-      for (const tag of tags) {
-        const date = new Date(tag.createdAt).toLocaleString();
-        console.log(`  ${chalk.cyan(tag.id)}  ${chalk.bold(tag.name)}  ${chalk.gray(date)}`);
-      }
-    });
+    if (tags.length === 0) {
+      console.log(chalk.yellow('No tags found for this task'));
+      return;
+    }
+
+    console.log(chalk.bold(`\nTags for task ${chalk.cyan(taskId)}:\n`));
+    for (const tag of tags) {
+      const date = new Date(tag.createdAt).toLocaleString();
+      console.log(`  ${chalk.cyan(tag.id)}  ${chalk.bold(tag.name)}  ${chalk.gray(date)}`);
+    }
+  });
 
   // tag add
   tagCommand

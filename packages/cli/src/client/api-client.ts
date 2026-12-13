@@ -16,6 +16,7 @@ import type {
 import { logRequest, logResponse, logError } from '../utils/logger.js';
 import type { z } from 'zod';
 import type { SearchAdvancedResponseSchema, SimilarResult } from '@notecove/shared/schemas';
+import type { HistorySession, HistoryTag, HistoryDiffResponse } from '@notecove/shared/schemas';
 
 type SearchAdvancedResult = z.infer<typeof SearchAdvancedResponseSchema>[number];
 
@@ -1249,16 +1250,7 @@ export class APIClient {
   }
 
   // Note history operations
-  async getNoteHistorySessions(noteId: string): Promise<
-    Array<{
-      id: string;
-      startTime: number;
-      endTime: number;
-      tags: Array<{ name: string }>;
-      updateCount: number;
-      instanceIds: string[];
-    }>
-  > {
+  async getNoteHistorySessions(noteId: string): Promise<HistorySession[]> {
     return this.request('GET', `/cli/notes/${noteId}/history/sessions`);
   }
 
@@ -1266,19 +1258,11 @@ export class APIClient {
     noteId: string,
     from: number | string,
     to: number | string
-  ): Promise<{
-    textA: string;
-    textB: string;
-    markdownA: string;
-    markdownB: string;
-    hunks: Array<{ type: 'insert' | 'delete' | 'equal'; text: string }>;
-  }> {
+  ): Promise<HistoryDiffResponse> {
     return this.request('GET', `/cli/notes/${noteId}/history/diff?from=${from}&to=${to}`);
   }
 
-  async getNoteHistoryTags(
-    noteId: string
-  ): Promise<Array<{ id: string; name: string; createdAt: number }>> {
+  async getNoteHistoryTags(noteId: string): Promise<HistoryTag[]> {
     return this.request('GET', `/cli/notes/${noteId}/history/tags`);
   }
 
@@ -1337,22 +1321,11 @@ export class APIClient {
   }
 
   // Task history operations
-  async getTaskHistorySessions(taskId: string): Promise<
-    Array<{
-      id: string;
-      startTime: number;
-      endTime: number;
-      tags: Array<{ name: string }>;
-      updateCount: number;
-      instanceIds: string[];
-    }>
-  > {
+  async getTaskHistorySessions(taskId: string): Promise<HistorySession[]> {
     return this.request('GET', `/cli/tasks/${taskId}/history/sessions`);
   }
 
-  async getTaskHistoryTags(
-    taskId: string
-  ): Promise<Array<{ id: string; name: string; createdAt: number }>> {
+  async getTaskHistoryTags(taskId: string): Promise<HistoryTag[]> {
     return this.request('GET', `/cli/tasks/${taskId}/history/tags`);
   }
 
