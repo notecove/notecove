@@ -84,7 +84,20 @@ describe('project change command', () => {
     });
 
     it('--json prints each response', async () => {
-      client.changeProject.mockResolvedValue({ success: true, fieldVisibility: { slug: false } });
+      client.changeProject.mockResolvedValue({
+        success: true,
+        fieldVisibility: {
+          slug: false,
+          typeBadge: true,
+          tags: true,
+          folderPath: true,
+          priority: true,
+          modifiedTime: true,
+          relationships: true,
+          discussion: true,
+          assignee: false,
+        },
+      });
       await run('TEST', '--field-visibility', 'slug=false', '--json');
       expect(JSON.parse(out.mock.calls[0]![0] as string).fieldVisibility.slug).toBe(false);
     });
@@ -107,5 +120,15 @@ describe('project change command', () => {
   it('requires an operation', async () => {
     await expect(run('TEST')).rejects.toThrow('process.exit');
     expect(err.mock.calls.flat().join(' ')).toContain('--name');
+  });
+
+  it('--json-schema prints the schema for one response document, without a slug or server', async () => {
+    await run('--json-schema');
+    expect(utils.getClient).not.toHaveBeenCalled();
+    const printed = JSON.parse(out.mock.calls[0]![0] as string);
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.additionalProperties).toBe(false);
+    expect(printed.properties).toHaveProperty('success');
+    expect(printed.properties).toHaveProperty('fieldVisibility');
   });
 });

@@ -7,6 +7,7 @@ import type {
   CommentThreadResponse,
   CommentInputFormat,
   ProjectResponse,
+  ProjectShowResponse,
   ProjectChangeResponse,
 } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
@@ -745,8 +746,8 @@ export class APIClient {
     return this.request<ProjectResponse[]>('GET', '/cli/projects');
   }
 
-  async getProject(slugPrefix: string): Promise<ProjectResponse> {
-    return this.request<ProjectResponse>('GET', `/cli/projects/${slugPrefix}`);
+  async getProject(slugPrefix: string): Promise<ProjectShowResponse> {
+    return this.request<ProjectShowResponse>('GET', `/cli/projects/${slugPrefix}`);
   }
 
   async createProject(params: {

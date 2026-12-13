@@ -17,6 +17,18 @@ const mockConfig = {
   sharedSecret: 'secret',
 };
 
+const defaultFieldVisibility = {
+  slug: true,
+  typeBadge: true,
+  tags: true,
+  folderPath: true,
+  priority: true,
+  modifiedTime: true,
+  relationships: true,
+  discussion: true,
+  assignee: false,
+};
+
 const mockProject = {
   id: 'proj-1',
   name: 'Test Project',
@@ -28,8 +40,10 @@ const mockProject = {
   typeCount: 1,
   taskCount: 10,
   activeTaskCount: 3,
-  states: [{ id: 'state-1', name: 'To Do', color: '#6B7280', isTerminal: false }],
-  types: [{ id: 'type-1', name: 'Bug', icon: '🐛' }],
+  fieldVisibility: defaultFieldVisibility,
+  states: [{ id: 'state-1', name: 'To Do', color: '#6B7280', isTerminal: false, order: 0 }],
+  types: [{ id: 'type-1', name: 'Bug', icon: '🐛', order: 0 }],
+  boards: [],
   created: 1000000,
   modified: 2000000,
   description: 'A test project description',
@@ -151,20 +165,38 @@ describe('project show command', () => {
   });
 
   describe('--json-format output', () => {
-    it('should document the real ProjectCache + states + types field set', async () => {
+    it('should document the public Project + states + types field set, excluding internal fields', async () => {
       await showCommand.parseAsync(['node', 'test', 'TEST', '--json-format']);
 
       const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
-      // Top-level ProjectCache fields missing from the old doc (same as PROJECT_LIST_FORMAT).
-      for (const field of ['sdId', 'defaultFolderId', 'deleted', 'purged', 'fieldVisibility']) {
+      for (const field of ['sdId', 'defaultFolderId', 'deleted', 'fieldVisibility']) {
         expect(output).toMatch(new RegExp(field));
       }
-      // StateConfig and TypeConfig both have an `order: number` field, missing from
-      // both sub-blocks in the old doc.
+      // purged/order are internal ProjectCache/Project bookkeeping, never part of the
+      // public response (see packages/shared/src/schemas/project-response.ts).
+      expect(output).not.toMatch(/\bpurged\b/);
+      // StateConfig and TypeConfig both have an `order: number` field.
       const stateBlock = output.slice(output.indexOf('State:'), output.indexOf('TaskType:'));
       const typeBlock = output.slice(output.indexOf('TaskType:'));
       expect(stateBlock).toMatch(/order\s+number/);
       expect(typeBlock).toMatch(/order\s+number/);
+    });
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema including states/types/boards, excluding internal fields', async () => {
+      await showCommand.parseAsync(['node', 'test', 'TEST', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties).toHaveProperty('states');
+      expect(printed.properties).toHaveProperty('types');
+      expect(printed.properties).toHaveProperty('boards');
+      expect(printed.properties).toHaveProperty('fieldVisibility');
+      expect(printed.properties).not.toHaveProperty('purged');
+      expect(printed.properties).not.toHaveProperty('order');
     });
   });
 

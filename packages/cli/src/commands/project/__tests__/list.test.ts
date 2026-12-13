@@ -17,6 +17,18 @@ const mockConfig = {
   sharedSecret: 'secret',
 };
 
+const defaultFieldVisibility = {
+  slug: true,
+  typeBadge: true,
+  tags: true,
+  folderPath: true,
+  priority: true,
+  modifiedTime: true,
+  relationships: true,
+  discussion: true,
+  assignee: false,
+};
+
 const mockProjects = [
   {
     id: 'proj-1',
@@ -29,8 +41,7 @@ const mockProjects = [
     typeCount: 1,
     taskCount: 10,
     activeTaskCount: 3,
-    states: [],
-    types: [],
+    fieldVisibility: defaultFieldVisibility,
     created: 1000000,
     modified: 2000000,
     description: 'A test project description',
@@ -46,8 +57,7 @@ const mockProjects = [
     typeCount: 0,
     taskCount: 0,
     activeTaskCount: 0,
-    states: [],
-    types: [],
+    fieldVisibility: defaultFieldVisibility,
     created: 1000000,
     modified: 2000000,
     description: null,
@@ -132,23 +142,33 @@ describe('project list command', () => {
   });
 
   describe('--json-format output', () => {
-    it('should document the real ProjectCache field set', async () => {
+    it('should document the public Project field set, excluding internal-only fields', async () => {
       await listCommand.parseAsync(['node', 'test', '--json-format']);
 
       const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join(' ')).join('\n');
-      // ProjectCache (packages/desktop/src/main/database/project-repository.ts) extends
-      // Project with these fields; the CLI prints the array unmodified.
-      for (const field of [
-        'sdId',
-        'defaultFolderId',
-        'deleted',
-        'purged',
-        'modified',
-        'order',
-        'fieldVisibility',
-      ]) {
+      for (const field of ['sdId', 'defaultFolderId', 'deleted', 'modified', 'fieldVisibility']) {
         expect(output).toMatch(new RegExp(field));
       }
+      // purged/order are internal ProjectCache/Project bookkeeping, never part of the
+      // public response (see packages/shared/src/schemas/project-response.ts).
+      expect(output).not.toMatch(/\bpurged\b/);
+      expect(output).not.toMatch(/^\s*order\s/m);
+    });
+  });
+
+  describe('--json-schema output', () => {
+    it('emits a valid JSON Schema for an array of projects, excluding internal fields', async () => {
+      await listCommand.parseAsync(['node', 'test', '--json-schema']);
+
+      const output = consoleLogSpy.mock.calls.map((c: unknown[]) => c.join('')).join('');
+      const printed = JSON.parse(output);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      const itemSchema = printed.items;
+      expect(itemSchema.additionalProperties).toBe(false);
+      expect(itemSchema.properties).toHaveProperty('fieldVisibility');
+      expect(itemSchema.properties).not.toHaveProperty('purged');
+      expect(itemSchema.properties).not.toHaveProperty('order');
+      expect(itemSchema.properties).not.toHaveProperty('states');
     });
   });
 

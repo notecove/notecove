@@ -385,6 +385,43 @@ describe('project board commands', () => {
     });
   });
 
+  describe('--json-schema', () => {
+    it.each(['list', 'show', 'create', 'duplicate', 'change', 'delete'])(
+      '%s emits a valid JSON Schema without needing arguments or a server',
+      async (sub) => {
+        await run(sub, '--json-schema');
+        expect(utils.getClient).not.toHaveBeenCalled();
+        const schema = JSON.parse(out.mock.calls[0]![0] as string);
+        expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      }
+    );
+
+    it('list schema describes an array of boards', async () => {
+      await run('list', '--json-schema');
+      const schema = JSON.parse(out.mock.calls[0]![0] as string);
+      expect(schema.items.additionalProperties).toBe(false);
+      expect(schema.items.properties).toHaveProperty('columns');
+    });
+
+    it('show schema describes a single board', async () => {
+      await run('show', '--json-schema');
+      const schema = JSON.parse(out.mock.calls[0]![0] as string);
+      expect(schema.additionalProperties).toBe(false);
+      expect(schema.properties).toHaveProperty('boardType');
+    });
+
+    it.each(['create', 'duplicate', 'change', 'delete'])(
+      '%s schema describes one ProjectChangeResponse document',
+      async (sub) => {
+        await run(sub, '--json-schema');
+        const schema = JSON.parse(out.mock.calls[0]![0] as string);
+        expect(schema.additionalProperties).toBe(false);
+        expect(schema.properties).toHaveProperty('success');
+        expect(schema.properties).toHaveProperty('board');
+      }
+    );
+  });
+
   it('surfaces server errors and exits non-zero', async () => {
     client.changeProject.mockRejectedValue(new Error('Board not found: zzz'));
     await expect(run('delete', 'TEST', 'zzz')).rejects.toThrow('process.exit');

@@ -44,6 +44,7 @@ import { notifyTaskCommentCountChanged } from '../utils/task-comment-count-notif
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
+import { toProjectResponse } from './project-response';
 import { threadToCache, replyToCache } from '../database/comment-cache-mapping';
 import type { UpdateTaskInput, TaskPriority, FolderCache } from '@notecove/shared';
 import type { CommentThreadCache, CommentReplyCache } from '@notecove/shared';
@@ -57,6 +58,7 @@ import {
   isValidSmartFolderIcon,
   DEFAULT_FILTER_CONFIG,
   DEFAULT_SORT_CONFIG,
+  DEFAULT_TASK_FIELD_VISIBILITY,
   formatTaskSlug,
   MIN_UNIQUE_PREFIX_LENGTH,
 } from '@notecove/shared';
@@ -4333,7 +4335,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         isProjectAuthorized(_request, p.id)
       );
 
-      return authorizedProjects;
+      return authorizedProjects.map(toProjectResponse);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -4377,7 +4379,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       );
 
       return {
-        ...project,
+        ...toProjectResponse(project),
         states,
         types,
         boards,
@@ -4555,7 +4557,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         return;
       }
       if (settingsResult) {
-        reply.send({ success: true, project: updatedProject });
+        reply.send({ success: true, project: toProjectResponse(updatedProject) });
         return;
       }
 
@@ -4701,7 +4703,17 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Return cached project
       const cached = await projectRepo.getProject(project.id);
-      return cached ?? project;
+      const types = projectsDoc.extractTypes(project.id);
+      return toProjectResponse(
+        cached ?? {
+          ...project,
+          stateCount: states.length,
+          typeCount: types.length,
+          taskCount: 0,
+          activeTaskCount: 0,
+          fieldVisibility: DEFAULT_TASK_FIELD_VISIBILITY,
+        }
+      );
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -4748,7 +4760,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       broadcastToAll('project.deleted', { projectId: project.id, sdId: project.sdId });
 
       const updated = await projectRepo.getProject(project.id);
-      return updated ?? { ...project, deleted: true };
+      return toProjectResponse(updated ?? { ...project, deleted: true });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -4808,7 +4820,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       broadcastToAll('project.modified', { projectId: project.id, sdId: project.sdId });
 
       const updated = await projectRepo.getProject(project.id);
-      return updated ?? { ...project, deleted: false };
+      return toProjectResponse(updated ?? { ...project, deleted: false });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

@@ -276,7 +276,7 @@ Note: for task results, slug.full (e.g. "NOTE-16f:d6nwk293...") already embeds t
 Note: Results are capped at 50 by default. Use --limit and --offset to paginate.
       Always paginate when exhaustively processing (e.g. bulk operations, audits).`;
 
-export const PROJECT_LIST_FORMAT = `Returns: ProjectCache[]
+export const PROJECT_LIST_FORMAT = `Returns: Project[]
 
   id                string
   name              string
@@ -285,8 +285,6 @@ export const PROJECT_LIST_FORMAT = `Returns: ProjectCache[]
   description       string|null     optional project description
   defaultFolderId   string|null     default folder for new tasks in this project
   deleted           boolean
-  purged            boolean         true once permanently purged (cannot be restored)
-  order             number          display order in the sidebar
   taskCount         number          total tasks (including deleted)
   activeTaskCount   number          non-terminal tasks
   stateCount        number
@@ -346,7 +344,7 @@ ${KANBAN_COLUMN_FILTER}
 
 ${KANBAN_COLUMN_SORT}`;
 
-export const PROJECT_SHOW_FORMAT = `Returns: ProjectCache & { states: State[]; types: TaskType[]; boards: Board[] }
+export const PROJECT_SHOW_FORMAT = `Returns: Project & { states: State[]; types: TaskType[]; boards: Board[] }
 
   id                string
   name              string
@@ -355,8 +353,6 @@ export const PROJECT_SHOW_FORMAT = `Returns: ProjectCache & { states: State[]; t
   description       string|null     optional project description
   defaultFolderId   string|null     default folder for new tasks in this project
   deleted           boolean
-  purged            boolean         true once permanently purged (cannot be restored)
-  order             number          display order in the sidebar
   taskCount         number
   activeTaskCount   number
   stateCount        number

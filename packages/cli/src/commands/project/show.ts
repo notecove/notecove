@@ -3,13 +3,17 @@ import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import { PROJECT_SHOW_FORMAT } from '../../utils/json-format.js';
 import { summarizeFilter } from './board/filter-flags.js';
+import { ProjectShowResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface ShowProjectOptions {
   json?: boolean;
   jsonFormat?: boolean;
+  jsonSchema?: boolean;
 }
 
-export const showCommand = new Command('show')
+export const showCommand = jsonSchemaOption(new Command('show'))
   .description('Show project details')
   .argument('[slug-prefix]', 'Project slug prefix (e.g., PLAI)')
   .option('--json', 'Output as JSON')
@@ -17,6 +21,10 @@ export const showCommand = new Command('show')
   .action(async (slugPrefix: string | undefined, options: ShowProjectOptions) => {
     if (options.jsonFormat) {
       console.log(PROJECT_SHOW_FORMAT);
+      return;
+    }
+    if (options.jsonSchema) {
+      printJsonSchema(ProjectShowResponseSchema);
       return;
     }
     if (!slugPrefix) {
@@ -30,7 +38,7 @@ export const showCommand = new Command('show')
       const project = await client.getProject(slugPrefix);
 
       if (options.json) {
-        console.log(JSON.stringify(project, null, 2));
+        printJson(ProjectShowResponseSchema, project);
         return;
       }
 

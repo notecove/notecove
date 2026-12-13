@@ -2,10 +2,14 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import { PROJECT_CHANGE_FORMAT } from '../../utils/json-format.js';
+import { ProjectChangeResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface ChangeProjectOptions {
   json?: boolean;
   jsonFormat?: boolean;
+  jsonSchema?: boolean;
   // Project settings
   name?: string;
   description?: string;
@@ -64,7 +68,7 @@ function buildSettingsBodies(options: ChangeProjectOptions): Array<Record<string
 
 function createChangeCommand() {
   return (
-    new Command('change')
+    jsonSchemaOption(new Command('change'))
       .description('Change project configuration (settings, states and types)')
       .argument('[slug-prefix]', 'Project slug prefix (e.g., PLAI)')
       // Project settings
@@ -103,6 +107,10 @@ function createChangeCommand() {
           console.log(PROJECT_CHANGE_FORMAT);
           return;
         }
+        if (options.jsonSchema) {
+          printJsonSchema(ProjectChangeResponseSchema);
+          return;
+        }
         if (slugArg === undefined) {
           console.error("error: missing required argument 'slug-prefix'");
           process.exit(1);
@@ -135,7 +143,7 @@ function createChangeCommand() {
               results.push(await client.changeProject(slugPrefix, settingsBody));
             }
             if (options.json) {
-              for (const r of results) console.log(JSON.stringify(r, null, 2));
+              for (const r of results) printJson(ProjectChangeResponseSchema, r);
               return;
             }
             console.log(chalk.green(`✓ Project ${slugPrefix} updated`));
@@ -218,7 +226,7 @@ function createChangeCommand() {
           const result = await client.changeProject(slugPrefix, body);
 
           if (options.json) {
-            console.log(JSON.stringify(result, null, 2));
+            printJson(ProjectChangeResponseSchema, result);
             return;
           }
 

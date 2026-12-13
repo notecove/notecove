@@ -25,15 +25,28 @@ function makeProject(id: string, slugPrefix: string, sdId = 'sd-1') {
     name: `Project ${slugPrefix}`,
     slugPrefix,
     sdId,
+    description: null,
     defaultFolderId: null,
     deleted: false,
     purged: false,
+    order: 3,
+    created: 1000,
+    modified: 2000,
     stateCount: 0,
     typeCount: 0,
     taskCount: 0,
     activeTaskCount: 0,
-    states: [],
-    types: [],
+    fieldVisibility: {
+      slug: true,
+      typeBadge: true,
+      tags: true,
+      folderPath: true,
+      priority: true,
+      modifiedTime: true,
+      relationships: true,
+      discussion: true,
+      assignee: true,
+    },
   };
 }
 
@@ -114,6 +127,9 @@ describe('DELETE /cli/projects/:slugPrefix — archive', () => {
     expect(crdtManager.syncProjectsToCache).toHaveBeenCalledWith('sd-1');
     const body = JSON.parse(res.body) as { deleted: boolean };
     expect(body.deleted).toBe(true);
+    expect(body).not.toHaveProperty('purged');
+    expect(body).not.toHaveProperty('order');
+    expect(body).toHaveProperty('fieldVisibility');
   });
 
   it('returns 404 when project not found', async () => {
@@ -180,6 +196,9 @@ describe('POST /cli/projects/:slugPrefix/restore', () => {
     expect(crdtManager.syncProjectsToCache).toHaveBeenCalledWith('sd-1');
     const body = JSON.parse(res.body) as { deleted: boolean };
     expect(body.deleted).toBe(false);
+    expect(body).not.toHaveProperty('purged');
+    expect(body).not.toHaveProperty('order');
+    expect(body).toHaveProperty('fieldVisibility');
   });
 
   it('returns 404 when project not found', async () => {

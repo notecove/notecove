@@ -170,10 +170,13 @@ export interface ProjectResponse {
   typeCount: number;
   taskCount: number;
   activeTaskCount: number;
+  description: string | null;
+  fieldVisibility: Record<string, boolean>;
+}
+
+/** Response of GET /cli/projects/:slugPrefix: the list shape plus states/types/boards. */
+export interface ProjectShowResponse extends ProjectResponse {
   states: StateConfig[];
   types: TypeConfig[];
-  description?: string | null;
-  fieldVisibility?: Record<string, boolean>;
-  /** Present on GET /cli/projects/:slugPrefix only */
-  boards?: BoardResponse[];
+  boards: BoardResponse[];
 }

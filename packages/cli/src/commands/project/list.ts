@@ -2,19 +2,27 @@ import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
 import chalk from 'chalk';
 import { PROJECT_LIST_FORMAT } from '../../utils/json-format.js';
+import { ProjectListResponseSchema } from '@notecove/shared/schemas';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
 
 interface ListProjectsOptions {
   json?: boolean;
   jsonFormat?: boolean;
+  jsonSchema?: boolean;
 }
 
-export const listCommand = new Command('list')
+export const listCommand = jsonSchemaOption(new Command('list'))
   .description('List all projects')
   .option('--json', 'Output as JSON')
   .option('--json-format', 'Describe the --json output schema and exit')
   .action(async (options: ListProjectsOptions) => {
     if (options.jsonFormat) {
       console.log(PROJECT_LIST_FORMAT);
+      return;
+    }
+    if (options.jsonSchema) {
+      printJsonSchema(ProjectListResponseSchema);
       return;
     }
     const { config } = getConfigOrFail();
@@ -24,7 +32,7 @@ export const listCommand = new Command('list')
       const projects = await client.listProjects();
 
       if (options.json) {
-        console.log(JSON.stringify(projects, null, 2));
+        printJson(ProjectListResponseSchema, projects);
         return;
       }
 

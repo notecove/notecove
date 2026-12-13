@@ -57,3 +57,18 @@ export {
   type NoteShowResponse,
   type ResolveNoteListFieldsResult,
 } from './note-cache.js';
+
+export {
+  StateConfigSchema,
+  TypeConfigSchema,
+  ColumnResponseSchema,
+  BoardResponseSchema,
+  TaskFieldVisibilitySchema,
+  ProjectResponseSchema,
+  ProjectListResponseSchema,
+  ProjectShowResponseSchema,
+  ProjectChangeResponseSchema,
+  type ProjectResponseShape,
+  type ProjectShowResponse,
+  type ProjectChangeResponse,
+} from './project-response.js';
