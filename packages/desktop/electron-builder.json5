@@ -2,19 +2,25 @@
   "appId": "com.notecove.desktop",
   "productName": "NoteCove",
   "copyright": "Copyright © 2025 NoteCove Contributors",
-  // Enable per-arch native module rebuild so cross-arch builds (e.g. x64 on
-  // Apple Silicon) get correctly compiled .node files instead of bundling the
-  // host arch's binaries.  buildDependenciesFromSource stays false so we still
-  // use prebuilt binaries where available (e.g. @img/sharp-*).
-  "npmRebuild": true,
-  "buildDependenciesFromSource": false,
-  // npmRebuild's default @electron/rebuild pass covers every native module in
-  // node_modules, including @mongodb-js/zstd — which has no viable from-source
-  // build via its npm package (see scripts/rebuild-native-modules-for-packaging.cjs)
-  // and always fails a forced rebuild with "zstd.h file not found". This hook
-  // rebuilds only the modules that actually need it and returns false so
-  // electron-builder skips its own, broader rebuild.
-  "beforeBuild": "./scripts/rebuild-native-modules-for-packaging.cjs",
+  // Disable electron-builder's own automatic npmRebuild: its default
+  // @electron/rebuild pass covers every native module in node_modules,
+  // including @mongodb-js/zstd — which has no viable from-source build via its
+  // npm package (see scripts/rebuild-native-modules-for-packaging.cjs) and
+  // always fails a forced rebuild with "zstd.h file not found".
+  //
+  // IMPORTANT: do NOT replace this with a `beforeBuild` hook that returns
+  // false to skip the broader rebuild. Returning false from `beforeBuild` also
+  // sets electron-builder's internal `areNodeModulesHandledExternally` flag,
+  // which skips copying node_modules into the packaged app entirely (see
+  // platformPackager.js's computeNodeModuleFileSets gate) — the app then
+  // crashes at startup on the first externalized dependency it requires
+  // (hit with "Cannot find module 'hash-wasm'" in the 2026-12-13 nightly).
+  // `beforePack` doesn't have this side effect: its return value is ignored,
+  // so the normal node_modules copy always runs afterward.
+  "npmRebuild": false,
+  // Rebuild only the native modules that actually need it, for the arch/
+  // electron version being packaged, before node_modules get copied in.
+  "beforePack": "./scripts/rebuild-native-modules-for-packaging.cjs",
   // Electron fuse hardening — see ADR/security/electron-hardening.md
   // These are one-time-per-build bit flags embedded in the Electron binary before signing.
   "electronFuses": {
