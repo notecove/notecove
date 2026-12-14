@@ -122,3 +122,10 @@ export {
   RecentSingleResponseSchema,
   RecentDualResponseSchema,
 } from './recent-items.js';
+
+export {
+  EventItemSchema,
+  EventSchema,
+  EventWithSnapshotSchema,
+  ActivityEntrySchema,
+} from './events.js';

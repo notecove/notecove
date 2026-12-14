@@ -1,6 +1,9 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { getConfigOrFail, getClient } from '../utils/index.js';
+import { jsonSchemaOption } from '../utils/json-schema-option.js';
+import { printJsonLine, printJsonSchema } from '../utils/json-schema-runtime.js';
+import { EventSchema, EventWithSnapshotSchema } from '@notecove/shared/schemas';
 
 function formatEvent(parsed: Record<string, unknown>, seqOverride?: string): void {
   const rawSeq = parsed['seq'];
@@ -26,15 +29,28 @@ function formatEvent(parsed: Record<string, unknown>, seqOverride?: string): voi
 }
 
 export function createEventsRecentCommand(): Command {
-  return new Command('recent')
+  const cmd = new Command('recent')
     .description(
       'Show recent buffered events (non-streaming). Useful for polling and MCP tool use.'
     )
     .option('--since <seq>', 'Only show events after this sequence number (default: all buffered)')
     .option('--limit <n>', 'Maximum number of events to return (default: 100)', parseInt)
     .option('--types <patterns>', 'Comma-separated event type patterns to filter (e.g. "task.*")')
-    .option('--json', 'Output raw JSON per line (default: pretty-print)')
-    .action(async (options: { since?: string; limit?: number; types?: string; json?: boolean }) => {
+    .option('--json', 'Output raw JSON per line (default: pretty-print)');
+  jsonSchemaOption(cmd);
+  cmd.action(
+    async (options: {
+      since?: string;
+      limit?: number;
+      types?: string;
+      json?: boolean;
+      jsonSchema?: boolean;
+    }) => {
+      if (options.jsonSchema) {
+        printJsonSchema(EventSchema);
+        return;
+      }
+
       const { config } = getConfigOrFail();
       const client = await getClient(config);
 
@@ -47,7 +63,7 @@ export function createEventsRecentCommand(): Command {
 
         for (const event of result.events) {
           if (options.json) {
-            console.log(JSON.stringify(event));
+            printJsonLine(EventSchema, event);
           } else {
             formatEvent(event);
           }
@@ -57,7 +73,9 @@ export function createEventsRecentCommand(): Command {
         console.error(chalk.red(`Error: ${msg}`));
         process.exit(1);
       }
-    });
+    }
+  );
+  return cmd;
 }
 
 export function createEventsCommand(): Command {
@@ -79,56 +97,65 @@ export function createEventsCommand(): Command {
       '--last-event-id <seq>',
       'Replay events since this sequence number (SSE Last-Event-ID cursor)'
     )
-    .option('--json', 'Output raw JSON per line (default: pretty-print)')
-    .action(
-      async (options: {
-        types?: string;
-        detail?: string;
-        lastEventId?: string;
-        json?: boolean;
-      }) => {
-        const { config } = getConfigOrFail();
-        const client = await getClient(config);
-
-        const controller = new AbortController();
-
-        // Clean shutdown on Ctrl+C
-        process.once('SIGINT', () => {
-          controller.abort();
-        });
-
-        try {
-          await client.streamEvents(
-            {
-              types: options.types,
-              detail: options.detail,
-              lastEventId: options.lastEventId,
-            },
-            (frame) => {
-              let parsed: Record<string, unknown>;
-              try {
-                parsed = JSON.parse(frame.data) as Record<string, unknown>;
-              } catch {
-                // Non-JSON frame — print as-is
-                console.log(frame.data);
-                return;
-              }
-
-              if (options.json) {
-                console.log(JSON.stringify(parsed));
-              } else {
-                formatEvent(parsed, frame.id);
-              }
-            },
-            controller.signal
-          );
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          console.error(chalk.red(`Error: ${msg}`));
-          process.exit(1);
-        }
+    .option('--json', 'Output raw JSON per line (default: pretty-print)');
+  jsonSchemaOption(cmd);
+  cmd.action(
+    async (options: {
+      types?: string;
+      detail?: string;
+      lastEventId?: string;
+      json?: boolean;
+      jsonSchema?: boolean;
+    }) => {
+      if (options.jsonSchema) {
+        printJsonSchema(options.detail === 'full' ? EventWithSnapshotSchema : EventSchema);
+        return;
       }
-    );
+
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
+
+      const controller = new AbortController();
+
+      // Clean shutdown on Ctrl+C
+      process.once('SIGINT', () => {
+        controller.abort();
+      });
+
+      const eventSchema = options.detail === 'full' ? EventWithSnapshotSchema : EventSchema;
+
+      try {
+        await client.streamEvents(
+          {
+            types: options.types,
+            detail: options.detail,
+            lastEventId: options.lastEventId,
+          },
+          (frame) => {
+            let parsed: Record<string, unknown>;
+            try {
+              parsed = JSON.parse(frame.data) as Record<string, unknown>;
+            } catch {
+              // Non-JSON frame — print as-is
+              console.log(frame.data);
+              return;
+            }
+
+            if (options.json) {
+              printJsonLine(eventSchema, parsed);
+            } else {
+              formatEvent(parsed, frame.id);
+            }
+          },
+          controller.signal
+        );
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(chalk.red(`Error: ${msg}`));
+        process.exit(1);
+      }
+    }
+  );
 
   cmd.addCommand(createEventsRecentCommand());
   return cmd;

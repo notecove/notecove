@@ -2,6 +2,9 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import { getConfigOrFail, getClient } from '../utils/index.js';
 import { parseDuration } from '../utils/duration.js';
+import { jsonSchemaOption } from '../utils/json-schema-option.js';
+import { printJsonLine, printJsonSchema } from '../utils/json-schema-runtime.js';
+import { EventSchema } from '@notecove/shared/schemas';
 
 function formatActivityEvent(event: Record<string, unknown>): void {
   const type = typeof event['type'] === 'string' ? event['type'] : '(unknown)';
@@ -25,8 +28,8 @@ function formatActivityEvent(event: Record<string, unknown>): void {
   }
 }
 
-function createActivitySearchCommand(): Command {
-  return new Command('search')
+export function createActivitySearchCommand(): Command {
+  const cmd = new Command('search')
     .description('Search the persisted activity log.')
     .option('--limit <n>', 'Maximum number of events to return (default: 100)', parseInt)
     .option('--type <eventType>', 'Exact event type to filter (e.g. note.opened)')
@@ -38,71 +41,79 @@ function createActivitySearchCommand(): Command {
       'Only show events newer than this (e.g. 7d, 24h, 30m, or ms timestamp)'
     )
     .option('--source <source>', 'Filter by source: local or sync')
-    .option('--json', 'Output raw JSON per line')
-    .action(
-      async (options: {
-        limit?: number;
-        type?: string;
-        typePattern?: string;
-        itemType?: string;
-        itemId?: string;
-        since?: string;
-        source?: string;
-        json?: boolean;
-      }) => {
-        const { config } = getConfigOrFail();
-        const client = await getClient(config);
+    .option('--json', 'Output raw JSON per line');
+  jsonSchemaOption(cmd);
+  cmd.action(
+    async (options: {
+      limit?: number;
+      type?: string;
+      typePattern?: string;
+      itemType?: string;
+      itemId?: string;
+      since?: string;
+      source?: string;
+      json?: boolean;
+      jsonSchema?: boolean;
+    }) => {
+      if (options.jsonSchema) {
+        printJsonSchema(EventSchema);
+        return;
+      }
 
-        let sinceMs: number | undefined;
-        if (options.since !== undefined) {
-          const n = Number(options.since);
-          if (!isNaN(n) && String(n) === options.since) {
-            sinceMs = n;
-          } else {
-            try {
-              sinceMs = Date.now() - parseDuration(options.since);
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : String(err);
-              console.error(chalk.red(`Error: ${msg}`));
-              process.exit(1);
-            }
+      const { config } = getConfigOrFail();
+      const client = await getClient(config);
+
+      let sinceMs: number | undefined;
+      if (options.since !== undefined) {
+        const n = Number(options.since);
+        if (!isNaN(n) && String(n) === options.since) {
+          sinceMs = n;
+        } else {
+          try {
+            sinceMs = Date.now() - parseDuration(options.since);
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err);
+            console.error(chalk.red(`Error: ${msg}`));
+            process.exit(1);
           }
-        }
-
-        try {
-          const result = await client.searchActivityLog({
-            limit: options.limit,
-            type: options.type,
-            typePattern: options.typePattern,
-            itemType: options.itemType,
-            itemId: options.itemId,
-            since: sinceMs,
-            source: options.source as 'local' | 'sync' | undefined,
-          });
-
-          if (result.events.length === 0) {
-            console.log(chalk.dim('No events found.'));
-            return;
-          }
-
-          for (const event of result.events) {
-            if (options.json) {
-              console.log(JSON.stringify(event));
-            } else {
-              formatActivityEvent(event);
-            }
-          }
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          console.error(chalk.red(`Error: ${msg}`));
-          process.exit(1);
         }
       }
-    );
+
+      try {
+        const result = await client.searchActivityLog({
+          limit: options.limit,
+          type: options.type,
+          typePattern: options.typePattern,
+          itemType: options.itemType,
+          itemId: options.itemId,
+          since: sinceMs,
+          source: options.source as 'local' | 'sync' | undefined,
+        });
+
+        if (result.events.length === 0) {
+          console.log(chalk.dim('No events found.'));
+          return;
+        }
+
+        for (const event of result.events) {
+          if (options.json) {
+            printJsonLine(EventSchema, event);
+          } else {
+            formatActivityEvent(event);
+          }
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(chalk.red(`Error: ${msg}`));
+        process.exit(1);
+      }
+    }
+  );
+  return cmd;
 }
 
-function createActivityTailCommand(): Command {
-  return new Command('tail')
+export function createActivityTailCommand(): Command {
+  const cmd = new Command('tail')
     .description(
       'Stream live activity events (note.opened, task.created, etc.). Press Ctrl+C to stop.\n\n' +
         'Reuses the /cli/events SSE stream filtered to activity event types.'
@@ -112,38 +123,48 @@ function createActivityTailCommand(): Command {
       'Comma-separated event type patterns (default: note.*,task.*)',
       'note.*,task.*'
     )
-    .option('--json', 'Output raw JSON per line')
-    .action(async (options: { types: string; json?: boolean }) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+    .option('--json', 'Output raw JSON per line');
+  jsonSchemaOption(cmd);
+  cmd.action(async (options: { types: string; json?: boolean; jsonSchema?: boolean }) => {
+    if (options.jsonSchema) {
+      printJsonSchema(EventSchema);
+      return;
+    }
 
-      const controller = new AbortController();
-      process.once('SIGINT', () => controller.abort());
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
 
-      try {
-        await client.streamEvents(
-          { types: options.types },
-          (frame) => {
-            try {
-              const parsed = JSON.parse(frame.data) as Record<string, unknown>;
-              if (options.json) {
-                console.log(JSON.stringify(parsed));
-              } else {
-                formatActivityEvent(parsed);
-              }
-            } catch {
-              /* ignore malformed frames */
-            }
-          },
-          controller.signal
-        );
-      } catch (err: unknown) {
-        if (controller.signal.aborted) return;
-        const msg = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red(`Error: ${msg}`));
-        process.exit(1);
-      }
-    });
+    const controller = new AbortController();
+    process.once('SIGINT', () => controller.abort());
+
+    try {
+      await client.streamEvents(
+        { types: options.types },
+        (frame) => {
+          let parsed: Record<string, unknown>;
+          try {
+            parsed = JSON.parse(frame.data) as Record<string, unknown>;
+          } catch {
+            /* ignore malformed frames */
+            return;
+          }
+
+          if (options.json) {
+            printJsonLine(EventSchema, parsed);
+          } else {
+            formatActivityEvent(parsed);
+          }
+        },
+        controller.signal
+      );
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red(`Error: ${msg}`));
+      process.exit(1);
+    }
+  });
+  return cmd;
 }
 
 function createActivityStatsCommand(): Command {

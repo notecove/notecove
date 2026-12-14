@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { printJson, printJsonSchema } from '../json-schema-runtime';
+import { printJson, printJsonLine, printJsonSchema } from '../json-schema-runtime';
 
 describe('printJson', () => {
   let consoleLogSpy: jest.SpyInstance;
@@ -47,6 +47,39 @@ describe('printJson', () => {
         2
       )
     );
+  });
+});
+
+describe('printJsonLine', () => {
+  let consoleLogSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+  });
+
+  afterEach(() => {
+    consoleLogSpy.mockRestore();
+  });
+
+  const schema = z.strictObject({ id: z.string(), name: z.string() });
+
+  it('prints valid data as a single compact JSON line, not pretty-printed', () => {
+    printJsonLine(schema, { id: '1', name: 'ok' });
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(JSON.stringify({ id: '1', name: 'ok' }));
+  });
+
+  it('validates each call independently: one bad line throws without affecting a prior good line', () => {
+    printJsonLine(schema, { id: '1', name: 'ok' });
+    expect(() => printJsonLine(schema, { id: '2' })).toThrow();
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    expect(consoleLogSpy).toHaveBeenCalledWith(JSON.stringify({ id: '1', name: 'ok' }));
+  });
+
+  it('throws a clear error when data has an extra undeclared key instead of silently stripping it', () => {
+    expect(() => printJsonLine(schema, { id: '1', name: 'ok', secretColumn: 'leak' })).toThrow();
+    expect(consoleLogSpy).not.toHaveBeenCalled();
   });
 });
 

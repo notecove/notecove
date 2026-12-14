@@ -210,6 +210,37 @@ describe('notecove events command', () => {
       expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Connection refused'));
     });
   });
+
+  describe('--json-schema output', () => {
+    it('prints the minimal-detail Event schema and never opens the stream', async () => {
+      const mockClient = makeMockClient([]);
+      (utils.getConfigOrFail as jest.Mock).mockReturnValue({ config: makeConfig() });
+      (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
+
+      const cmd = createEventsCommand();
+      await cmd.parseAsync(['--json-schema'], { from: 'user' });
+
+      expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+      const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(printed.properties.snapshot).toBeUndefined();
+      expect(mockClient.streamEvents).not.toHaveBeenCalled();
+    });
+
+    it('prints the full-detail Event schema (with snapshot) when --detail full --json-schema', async () => {
+      const mockClient = makeMockClient([]);
+      (utils.getConfigOrFail as jest.Mock).mockReturnValue({ config: makeConfig() });
+      (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
+
+      const cmd = createEventsCommand();
+      await cmd.parseAsync(['--detail', 'full', '--json-schema'], { from: 'user' });
+
+      const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+      expect(printed.properties.snapshot).toBeDefined();
+      expect(mockClient.streamEvents).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('notecove events recent subcommand', () => {
@@ -309,5 +340,22 @@ describe('notecove events recent subcommand', () => {
     expect(mockClient.getRecentEvents).toHaveBeenCalledWith(
       expect.objectContaining({ types: 'task.*' })
     );
+  });
+
+  describe('--json-schema output', () => {
+    it('prints the Event schema and never calls getRecentEvents', async () => {
+      const mockClient = makeMockClient([], []);
+      (utils.getConfigOrFail as jest.Mock).mockReturnValue({ config: makeConfig() });
+      (utils.getClient as jest.Mock).mockResolvedValue(mockClient);
+
+      const cmd = createEventsRecentCommand();
+      await cmd.parseAsync(['--json-schema'], { from: 'user' });
+
+      expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+      const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.additionalProperties).toBe(false);
+      expect(mockClient.getRecentEvents).not.toHaveBeenCalled();
+    });
   });
 });
