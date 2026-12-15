@@ -180,6 +180,9 @@ export class SchemaRepository {
 
     // Pending SD deletions (v55)
     await this.adapter.exec(SCHEMA_SQL.pendingSdDeletions);
+
+    // Notification rules (v56) - local-only, never synced
+    await this.adapter.exec(SCHEMA_SQL.notificationRules);
   }
 
   /**
@@ -459,6 +462,11 @@ export class SchemaRepository {
     // Migration v54 -> v55: Pending SD deletions tracking table
     if (fromVersion < 55) {
       await this.migrateToVersion55();
+    }
+
+    // Migration v55 -> v56: Local notification rules table
+    if (fromVersion < 56) {
+      await this.migrateToVersion56();
     }
   }
 
@@ -1581,6 +1589,21 @@ export class SchemaRepository {
 
     await this.recordVersion(55, 'Added pending_sd_deletions table for post-conversion SD cleanup');
     console.log('[Database] Migration to v55 complete');
+  }
+
+  /**
+   * Migration v55 -> v56:
+   * - Add notification_rules table, a local-only (never synced) per-profile
+   *   store of event-notification rules keyed by project.
+   */
+  private async migrateToVersion56(): Promise<void> {
+    console.log('[Database] Migrating to v56: Adding notification_rules table');
+
+    await this.adapter.exec(SCHEMA_SQL.notificationRules);
+    console.log('[Database] Created notification_rules table');
+
+    await this.recordVersion(56, 'Added notification_rules table for local event notifications');
+    console.log('[Database] Migration to v56 complete');
   }
 
   /**

@@ -63,6 +63,7 @@ import { ReferenceSyncStateRepository } from './reference-sync-state-repository'
 import { PomodoroRepository } from './pomodoro-repository';
 import { PeerPendingUpdatesRepository } from './peer-pending-updates-repository';
 import { PendingSdDeletionsRepository } from './pending-sd-deletions-repository';
+import { NotificationRuleRepository } from './notification-rule-repository';
 
 export class SqliteDatabase implements Database {
   private readonly noteRepo: NoteRepository;
@@ -93,6 +94,7 @@ export class SqliteDatabase implements Database {
   private readonly pomodoroRepo: PomodoroRepository;
   private readonly peerPendingUpdatesRepo: PeerPendingUpdatesRepository;
   private readonly pendingSdDeletionsRepo: PendingSdDeletionsRepository;
+  private readonly notificationRuleRepo: NotificationRuleRepository;
 
   constructor(private readonly adapter: DatabaseAdapter) {
     this.noteRepo = new NoteRepository(adapter);
@@ -123,6 +125,7 @@ export class SqliteDatabase implements Database {
     this.pomodoroRepo = new PomodoroRepository(adapter);
     this.peerPendingUpdatesRepo = new PeerPendingUpdatesRepository(adapter);
     this.pendingSdDeletionsRepo = new PendingSdDeletionsRepository(adapter);
+    this.notificationRuleRepo = new NotificationRuleRepository(adapter);
   }
 
   getAdapter(): DatabaseAdapter {
@@ -884,6 +887,14 @@ export class SqliteDatabase implements Database {
    */
   getPendingSdDeletionsRepository(): PendingSdDeletionsRepository {
     return this.pendingSdDeletionsRepo;
+  }
+
+  /**
+   * Get the notification rule repository for direct access.
+   * Local-only (never synced) per-profile event-notification rules.
+   */
+  getNotificationRuleRepository(): NotificationRuleRepository {
+    return this.notificationRuleRepo;
   }
 
   /**

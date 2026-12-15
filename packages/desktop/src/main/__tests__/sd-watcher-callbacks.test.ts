@@ -103,6 +103,9 @@ describe('createActivitySyncCallbacks', () => {
       getLinksToNote: jest.fn().mockResolvedValue([]),
       getNotes: jest.fn().mockResolvedValue([]),
       getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getNotificationRuleRepository: jest
+        .fn()
+        .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
     };
 
     return {
@@ -1294,6 +1297,9 @@ describe('createActivitySyncCallbacks - source: sync events', () => {
       getLinksToNote: jest.fn().mockResolvedValue([]),
       getNotes: jest.fn().mockResolvedValue([]),
       getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getNotificationRuleRepository: jest
+        .fn()
+        .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
     };
 
     const context = {
@@ -1356,6 +1362,9 @@ describe('createActivitySyncCallbacks - source: sync events', () => {
       getLinksToNote: jest.fn().mockResolvedValue([]),
       getNotes: jest.fn().mockResolvedValue([]),
       getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getNotificationRuleRepository: jest
+        .fn()
+        .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
     };
 
     const context = {
@@ -1377,6 +1386,96 @@ describe('createActivitySyncCallbacks - source: sync events', () => {
     expect(modifiedEmits[0][0]).toMatchObject({
       type: 'task.modified',
       source: 'sync',
+    });
+  });
+
+  it('emits task.notification_matched when a sync-driven state transition matches an enabled rule', async () => {
+    const emitMock = jest.fn();
+    const eventBus = { emit: emitMock };
+
+    const existingTask = {
+      id: 'task-existing-1',
+      title: 'Old Title',
+      projectId: 'project-1',
+      folderId: 'folder-1',
+      sdId: 'test-sd',
+      deleted: false,
+      stateId: 'state-todo',
+      typeId: null,
+      typeIds: [],
+      priority: 3,
+      hasUncompletedBlockers: false,
+      blockerCount: 0,
+      isTerminal: false,
+      parentTaskId: null,
+      childCount: 0,
+      hasGrandchildren: false,
+      hasGreatGrandchildren: false,
+      created: 1000,
+      modified: 1000,
+    };
+    const syncedTask = { ...existingTask, stateId: 'state-done', modified: 2000 };
+    const taskRepo = {
+      getTask: jest.fn().mockResolvedValue(existingTask),
+      upsertTaskFromSync: jest.fn().mockResolvedValue(syncedTask),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+    const realYDoc = new Y.Doc();
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest
+        .fn()
+        .mockReturnValue(createMockNoteDoc(makeTaskMetadata({ stateId: 'state-done' }))),
+      getDocument: jest.fn().mockReturnValue(realYDoc),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const notificationRuleRepo = {
+      listByProject: jest.fn().mockResolvedValue([
+        {
+          id: 'rule-1',
+          projectId: 'project-1',
+          name: 'Moved to Done',
+          fromFilterJson: null,
+          toFilterJson: JSON.stringify({ stateIds: ['state-done'] }),
+          notifyOnCatchup: false,
+          enabled: true,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ]),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getNotificationRuleRepository: jest.fn().mockReturnValue(notificationRuleRepo),
+    };
+
+    const context = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd',
+      crdtManager: crdtManager as never,
+      database: database as never,
+
+      eventBus: eventBus as any,
+    };
+
+    const callbacks = createActivitySyncCallbacks(context);
+    await callbacks.reloadItem!('task', 'task-existing-1', 'test-sd');
+
+    const matchedEmits = emitMock.mock.calls.filter(
+      (args: [{ type: string }]) => args[0].type === 'task.notification_matched'
+    );
+    expect(matchedEmits.length).toBe(1);
+    expect(matchedEmits[0][0]).toMatchObject({
+      type: 'task.notification_matched',
+      source: 'sync',
+      payload: expect.objectContaining({ ruleId: 'rule-1' }),
     });
   });
 });

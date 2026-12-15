@@ -39,6 +39,7 @@ import type { NoteDoc } from '@shared/crdt';
 import type { EventBus } from './events/event-bus';
 import type { EmbeddingIndexer } from './services/embedding-indexer';
 import { randomUUID } from 'crypto';
+import { evaluateTaskNotification } from './services/notification-dispatch.js';
 
 /** Default debounce for remote-change embedding indexing (shorter than local edit debounce) */
 const REMOTE_EMBEDDING_DEBOUNCE_MS = 10_000;
@@ -735,6 +736,26 @@ export function createActivitySyncCallbacks(
                 }
               );
 
+              try {
+                const matches = await evaluateTaskNotification(
+                  (database as SqliteDatabase).getNotificationRuleRepository(),
+                  mainLogger,
+                  { taskId: itemId, beforeTask: null, afterTask: syncedTask, origin: 'sync' }
+                );
+                for (const match of matches) {
+                  emitSyncEvent(
+                    'task.notification_matched',
+                    { type: 'task', id: itemId },
+                    { ruleId: match.rule.id, ruleName: match.rule.name, origin: match.origin }
+                  );
+                }
+              } catch (err) {
+                mainLogger.error(
+                  '[ActivitySync] Failed to evaluate notification rules',
+                  err instanceof Error ? err : undefined
+                );
+              }
+
               // If task was created already deleted, also broadcast deleted event
               // so the Recently Deleted view can show it
               if (crdtMetadata.deleted) {
@@ -871,6 +892,31 @@ export function createActivitySyncCallbacks(
                     folderId: syncedTask.folderId ?? null,
                   }
                 );
+
+                try {
+                  const matches = await evaluateTaskNotification(
+                    (database as SqliteDatabase).getNotificationRuleRepository(),
+                    mainLogger,
+                    {
+                      taskId: itemId,
+                      beforeTask: existingTask,
+                      afterTask: syncedTask,
+                      origin: 'sync',
+                    }
+                  );
+                  for (const match of matches) {
+                    emitSyncEvent(
+                      'task.notification_matched',
+                      { type: 'task', id: itemId },
+                      { ruleId: match.rule.id, ruleName: match.rule.name, origin: match.origin }
+                    );
+                  }
+                } catch (err) {
+                  mainLogger.error(
+                    '[ActivitySync] Failed to evaluate notification rules',
+                    err instanceof Error ? err : undefined
+                  );
+                }
               }
 
               // Fired last, after task.modified: that broadcast's `syncedTask` snapshot

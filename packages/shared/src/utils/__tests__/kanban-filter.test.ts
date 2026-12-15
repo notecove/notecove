@@ -1,6 +1,7 @@
 // Jest is used in the shared package
 import {
   matchesFilter,
+  matchesTransition,
   parseFilter,
   serializeFilter,
   isFilterEmpty,
@@ -10,6 +11,7 @@ import {
   type FilterableTask,
   type KanbanColumnFilter,
   type BlockerFilterValue,
+  type TransitionFilter,
 } from '../kanban-filter.js';
 
 describe('kanban-filter', () => {
@@ -707,6 +709,82 @@ describe('kanban-filter', () => {
       expect(countMatchingCriteria(task, { createdAfter: 500 })).toBe(1);
       expect(countMatchingCriteria(task, { createdAfter: 500, modifiedBefore: 9999 })).toBe(2);
       expect(countMatchingCriteria(task, { createdAfter: 5000 })).toBe(-1);
+    });
+  });
+
+  describe('matchesTransition', () => {
+    const todo: FilterableTask = {
+      stateId: 'state-todo',
+      typeId: 'type-apply',
+      priority: 3,
+      hasUncompletedBlockers: false,
+      blockerCount: 0,
+      isTerminal: false,
+    };
+    const inProgress: FilterableTask = { ...todo, stateId: 'state-in-progress' };
+
+    it('matches when from is omitted (any prior state qualifies) and to matches', () => {
+      const filter: TransitionFilter = { to: { stateIds: ['state-todo'] } };
+      expect(matchesTransition(inProgress, todo, filter)).toBe(true);
+    });
+
+    it('does not match when from is omitted but to does not match', () => {
+      const filter: TransitionFilter = { to: { stateIds: ['state-todo'] } };
+      expect(matchesTransition(inProgress, inProgress, filter)).toBe(false);
+    });
+
+    it('matches when to is omitted (any resulting state qualifies) and before does not match from', () => {
+      const filter: TransitionFilter = { from: { stateIds: ['state-todo'] } };
+      expect(matchesTransition(inProgress, todo, filter)).toBe(true);
+    });
+
+    it('does not match when to is omitted but before already matches from', () => {
+      const filter: TransitionFilter = { from: { stateIds: ['state-todo'] } };
+      expect(matchesTransition(todo, inProgress, filter)).toBe(false);
+    });
+
+    it('matches when both from and to are omitted', () => {
+      expect(matchesTransition(inProgress, todo, {})).toBe(true);
+    });
+
+    it('fires when before does not fully match the criteria but after does (single shared criteria set)', () => {
+      // The common case from the original request: one set of criteria used for
+      // both from and to — fires only once the task newly satisfies it.
+      const criteria: KanbanColumnFilter = { stateIds: ['state-todo'], typeIds: ['type-apply'] };
+      const filter: TransitionFilter = { from: criteria, to: criteria };
+      const beforeWrongState = { ...todo, stateId: 'state-in-progress' };
+      expect(matchesTransition(beforeWrongState, todo, filter)).toBe(true);
+    });
+
+    it('does not fire when before already matches from, even though after still matches to', () => {
+      const filter: TransitionFilter = {
+        from: { stateIds: ['state-todo'] },
+        to: { stateIds: ['state-todo'] },
+      };
+      // before (todo) already matches `from`, so no real transition happened
+      expect(matchesTransition(todo, todo, filter)).toBe(false);
+    });
+
+    it('treats task creation (beforeTask=null) as not matching any non-empty from filter', () => {
+      const filter: TransitionFilter = { from: { stateIds: ['state-todo'] }, to: {} };
+      expect(matchesTransition(null, todo, filter)).toBe(true);
+    });
+
+    it('treats task creation (beforeTask=null) the same as "any prior state qualifies" when from is omitted', () => {
+      expect(matchesTransition(null, todo, { to: { stateIds: ['state-todo'] } })).toBe(true);
+      expect(matchesTransition(null, todo, {})).toBe(true);
+      // the `to` condition still applies on creation — it isn't bypassed
+      expect(matchesTransition(null, inProgress, { to: { stateIds: ['state-todo'] } })).toBe(false);
+    });
+
+    it('applies AND-across-criteria semantics within to, matching matchesFilter()', () => {
+      const filter: TransitionFilter = {
+        from: { stateIds: ['state-todo'] },
+        to: { stateIds: ['state-todo'], typeIds: ['type-apply'] },
+      };
+      expect(matchesTransition(inProgress, todo, filter)).toBe(true);
+      // after has the right state but wrong type -> to-filter criteria don't all match
+      expect(matchesTransition(inProgress, { ...todo, typeId: 'type-other' }, filter)).toBe(false);
     });
   });
 });

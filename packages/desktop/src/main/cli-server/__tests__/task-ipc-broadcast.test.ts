@@ -146,6 +146,9 @@ function buildMockContext(taskOverrides: Record<string, unknown> = {}) {
   const database = {
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getProjectRepository: jest.fn().mockReturnValue(projectRepo),
+    getNotificationRuleRepository: jest
+      .fn()
+      .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
     getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
   };
 

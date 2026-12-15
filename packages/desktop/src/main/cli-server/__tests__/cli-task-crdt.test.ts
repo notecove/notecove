@@ -143,6 +143,9 @@ function buildMockContext(): {
     }),
     getStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1', path: '/tmp/sd-1' }),
     getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
+    getNotificationRuleRepository: jest
+      .fn()
+      .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
   };
 
   const broadcastToAll = jest.fn();
@@ -579,6 +582,9 @@ function buildCreateMockContext() {
     getProjectRepository: jest.fn().mockReturnValue(projectRepo),
     getStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1', path: '/tmp/sd-1' }),
     getAdapter: jest.fn().mockReturnValue({ exec: execMock, all: jest.fn().mockResolvedValue([]) }),
+    getNotificationRuleRepository: jest
+      .fn()
+      .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
   };
 
   const ctx = {

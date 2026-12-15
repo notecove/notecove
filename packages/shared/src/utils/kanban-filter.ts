@@ -59,6 +59,17 @@ export interface KanbanColumnFilter {
   modifiedBefore?: number;
 }
 
+/**
+ * A compound filter on a task's before/after snapshots, used to detect
+ * state transitions (e.g. for notification rules).
+ */
+export interface TransitionFilter {
+  /** The before-snapshot must NOT match this filter; omitted/empty = any prior state qualifies */
+  from?: KanbanColumnFilter;
+  /** The after-snapshot must match this filter; omitted/empty = any resulting state qualifies */
+  to?: KanbanColumnFilter;
+}
+
 /** Date-range keys of KanbanColumnFilter; each counts as one criterion */
 const DATE_FILTER_KEYS = [
   'createdAfter',
@@ -303,6 +314,32 @@ export function matchesFilter(
   }
 
   return true;
+}
+
+/**
+ * Check whether a task transitioned from not matching `filter.from` to matching
+ * `filter.to`. `from` and `to` are independent and each optional.
+ *
+ * - `from` omitted/empty: any prior state qualifies (including task creation).
+ * - `to` omitted/empty: any resulting state qualifies.
+ * - `beforeTask === null` (task creation) counts as not matching a non-empty
+ *   `from`, since a newly created task never matched any prior-state criteria.
+ */
+export function matchesTransition(
+  beforeTask: FilterableTask | null,
+  afterTask: FilterableTask,
+  filter: TransitionFilter
+): boolean {
+  const { from, to } = filter;
+
+  const fromSatisfied =
+    !from || isFilterEmpty(from)
+      ? true
+      : beforeTask === null
+        ? true
+        : !matchesFilter(beforeTask, from);
+
+  return fromSatisfied && matchesFilter(afterTask, to);
 }
 
 /**

@@ -698,7 +698,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 55;
+export const SCHEMA_VERSION = 56;
 
 /**
  * SQL schema definitions
@@ -1821,6 +1821,30 @@ export const SCHEMA_SQL = {
       was_encrypted  INTEGER  NOT NULL,
       new_sd_id      TEXT     NOT NULL,
       recorded_at    INTEGER  NOT NULL
+    );
+  `,
+
+  /**
+   * Local (non-synced) notification rules (v56).
+   * Per-profile settings — never written to the project CRDT, since different
+   * viewers of the same Storage Directory may want different rules. Each rule
+   * names a project plus an independent, optional from/to TransitionFilter
+   * (stored as JSON; see packages/shared/src/utils/kanban-filter.ts).
+   * notify_on_catchup (default off) is a per-rule opt-in to also fire on bulk
+   * catch-up/replay origins, not just live sync/CLI changes.
+   * See ADR/storage/Storage_Implementation_Tenets.md (App-Local Profile Configuration).
+   */
+  notificationRules: `
+    CREATE TABLE IF NOT EXISTS notification_rules (
+      id                 TEXT     PRIMARY KEY,
+      project_id         TEXT     NOT NULL,
+      name               TEXT     NOT NULL,
+      from_filter_json    TEXT,
+      to_filter_json      TEXT,
+      notify_on_catchup   INTEGER  NOT NULL DEFAULT 0,
+      enabled            INTEGER  NOT NULL DEFAULT 1,
+      created_at         INTEGER  NOT NULL,
+      updated_at         INTEGER  NOT NULL
     );
   `,
 };

@@ -147,12 +147,19 @@ import { WingDetector } from '../temporal/wing-detector.js';
 import { liveDocMissesDiskState } from './live-doc-freshness.js';
 import { isHeadlessDaemon, isHeadlessTestRun } from '../headless';
 import { withVectorClock } from '../events/emit-local-event.js';
+import { evaluateTaskNotification } from '../services/notification-dispatch.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
   interface FastifyRequest {
     cliAuth?: CLIAuthorization;
     resolvedScope?: ResolvedAccessScope;
+    /**
+     * Set on every request handled by this server (see the auth preHandler hook below).
+     * Distinguishes a CLI/MCP HTTP mutation from a renderer IPC one — route handlers
+     * thread this into `withTaskCrdt` for Phase 4's notification rule evaluation.
+     */
+    cliOriginated?: boolean;
   }
 }
 
@@ -1213,6 +1220,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
   // Auth middleware - validates shared secret for all routes except /cli/auth
   fastify.addHook('preHandler', async (request, reply) => {
+    // Every request reaching this server arrived via the CLI/MCP HTTP interface, never
+    // from the renderer's own IPC handlers — tag it unconditionally, before the skip-list
+    // check below, so it's set even for /cli/health and similar unauthenticated routes.
+    request.cliOriginated = true;
+
     // Skip auth for /cli/auth, health check, and inter-instance file routing
     // /instance/open-file is unauthenticated: the Unix socket is user-restricted so
     // only processes running as the same OS user can connect.
@@ -1885,9 +1897,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       if (updates.assigneeId !== undefined) crdtMeta.assigneeId = updates.assigneeId;
 
       // Update CRDT before SQL — CRDT is source of truth; throws on save failure (no SQL fallback)
-      await withTaskCrdt(handlerContext, existingTask, (noteDoc) => {
-        noteDoc.updateMetadata(crdtMeta);
-      });
+      await withTaskCrdt(
+        handlerContext,
+        existingTask,
+        (noteDoc) => {
+          noteDoc.updateMetadata(crdtMeta);
+        },
+        request.cliOriginated
+      );
 
       // Update SQL only after CRDT save succeeds
       const task = await taskRepo.updateTask(taskId, updates);
@@ -1910,6 +1927,27 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           projectId: task.projectId,
           newStateId: updates.stateId,
         });
+      }
+
+      // Evaluate notification rules for this CLI-originated transition (best-effort)
+      try {
+        const matches = await evaluateTaskNotification(
+          (database as SqliteDatabase).getNotificationRuleRepository(),
+          handlerContext.logger,
+          { taskId: task.id, beforeTask: existingTask, afterTask: task, origin: 'cli' }
+        );
+        for (const match of matches) {
+          emitLocalEvent(
+            'task.notification_matched',
+            { type: 'task', id: task.id },
+            { ruleId: match.rule.id, ruleName: match.rule.name, origin: match.origin }
+          );
+        }
+      } catch (err) {
+        handlerContext.logger.error(
+          '[CLI] Failed to evaluate notification rules',
+          err instanceof Error ? err : undefined
+        );
       }
 
       // Emit smart folder membership delta events (best-effort)
@@ -2205,9 +2243,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       ).catch(() => new Map());
 
       // Mark deleted in CRDT before SQL — CRDT is source of truth
-      await withTaskCrdt(handlerContext, task, (noteDoc) => {
-        noteDoc.markDeleted();
-      });
+      await withTaskCrdt(
+        handlerContext,
+        task,
+        (noteDoc) => {
+          noteDoc.markDeleted();
+        },
+        request.cliOriginated
+      );
 
       // Delete task (soft delete)
       await taskRepo.deleteTask(taskId);
@@ -2438,20 +2481,25 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       // Update CRDT — CRDT is source of truth, must happen before broadcast.
       // We update project/state/type/folder but do NOT set parentTaskId (preserve it).
-      await withTaskCrdt(handlerContext, existingTask, (noteDoc) => {
-        noteDoc.updateMetadata({
-          projectId: targetProject.id,
-          stateId: movedTask.stateId,
-          typeId: movedTask.typeId,
-          folderId: movedTask.folderId,
-          boardPositions: null,
-          listPosition: null,
-          folderListPosition: null,
+      await withTaskCrdt(
+        handlerContext,
+        existingTask,
+        (noteDoc) => {
+          noteDoc.updateMetadata({
+            projectId: targetProject.id,
+            stateId: movedTask.stateId,
+            typeId: movedTask.typeId,
+            folderId: movedTask.folderId,
+            boardPositions: null,
+            listPosition: null,
+            folderListPosition: null,
 
-          assigneeId: null,
-          modified: Date.now(),
-        });
-      });
+            assigneeId: null,
+            modified: Date.now(),
+          });
+        },
+        request.cliOriginated
+      );
 
       // Broadcast events
       emitLocalEvent(
@@ -3266,9 +3314,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Record blocker in CRDT before SQL — CRDT is source of truth
-      await withTaskCrdt(handlerContext, task, (noteDoc) => {
-        noteDoc.addBlocker(blockingTaskId);
-      });
+      await withTaskCrdt(
+        handlerContext,
+        task,
+        (noteDoc) => {
+          noteDoc.addBlocker(blockingTaskId);
+        },
+        request.cliOriginated
+      );
 
       const warning = await taskRepo.addBlockingTask(taskId, blockingTaskId);
 
@@ -3323,9 +3376,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Remove blocker from CRDT before SQL — CRDT is source of truth
-      await withTaskCrdt(handlerContext, task, (noteDoc) => {
-        noteDoc.removeBlocker(blockerId);
-      });
+      await withTaskCrdt(
+        handlerContext,
+        task,
+        (noteDoc) => {
+          noteDoc.removeBlocker(blockerId);
+        },
+        request.cliOriginated
+      );
 
       await taskRepo.removeBlockingTask(taskId, blockerId);
 
@@ -3417,9 +3475,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Record discovered-from in CRDT before SQL — CRDT is source of truth
-      await withTaskCrdt(handlerContext, task, (noteDoc) => {
-        noteDoc.addDiscoveredFrom(sourceTaskId);
-      });
+      await withTaskCrdt(
+        handlerContext,
+        task,
+        (noteDoc) => {
+          noteDoc.addDiscoveredFrom(sourceTaskId);
+        },
+        request.cliOriginated
+      );
 
       await taskRepo.addDiscoveredFrom(taskId, sourceTaskId);
 

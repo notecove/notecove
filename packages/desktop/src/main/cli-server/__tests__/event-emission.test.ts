@@ -124,6 +124,9 @@ function buildMockContext() {
   const database = {
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getProjectRepository: jest.fn().mockReturnValue(projectRepo),
+    getNotificationRuleRepository: jest
+      .fn()
+      .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
     getAdapter: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(undefined) }),
     getStorageDir: jest.fn().mockResolvedValue({ id: SD_ID, name: 'SD 1', path: '/tmp/sd-1' }),
   };

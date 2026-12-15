@@ -117,11 +117,18 @@ function taskToNoteMetadata(task: Task): NoteMetadata {
  * - Lazy init for legacy tasks with no CRDT metadata
  * - Throw on null noteDoc (prevents silent CRDT/SQL divergence)
  * - try/catch on unload with descriptive error
+ *
+ * `cliOriginated` distinguishes a CLI/MCP HTTP mutation from one made via the renderer's
+ * own IPC handlers (both run through this same function). CLI route handlers pass
+ * `request.cliOriginated`; IPC handlers never pass it, so it defaults to false. Phase 4
+ * (notification rule evaluation) reads the value forwarded to `fn` to skip notifying on
+ * changes the user made themselves in the UI.
  */
 export async function withTaskCrdt(
   ctx: HandlerContext,
   task: Task,
-  fn: (noteDoc: NoteDoc) => void
+  fn: (noteDoc: NoteDoc, cliOriginated: boolean) => void,
+  cliOriginated = false
 ): Promise<void> {
   const { crdtManager } = ctx;
 
@@ -140,7 +147,7 @@ export async function withTaskCrdt(
     noteDoc.initializeNote(taskToNoteMetadata(task));
   }
 
-  fn(noteDoc);
+  fn(noteDoc, cliOriginated);
 
   try {
     await crdtManager.unloadNote(task.id);

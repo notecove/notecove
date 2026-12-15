@@ -64,6 +64,47 @@ describe('SqliteDatabase - Schema', () => {
     });
   });
 
+  describe('notification_rules table (v56)', () => {
+    it('creates notification_rules with the expected columns on a fresh database', async () => {
+      const columns = await ctx.db
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('notification_rules')");
+
+      expect(columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          'id',
+          'project_id',
+          'name',
+          'from_filter_json',
+          'to_filter_json',
+          'notify_on_catchup',
+          'enabled',
+          'created_at',
+          'updated_at',
+        ])
+      );
+    });
+
+    it('adds notification_rules to a database recorded at v55, which predates it', async () => {
+      const adapter = ctx.db.getAdapter();
+      await adapter.exec('DROP TABLE notification_rules');
+      await adapter.exec('DELETE FROM schema_version WHERE version = 56');
+      await ctx.db.close();
+
+      const reopened = new SqliteDatabase(new BetterSqliteAdapter(ctx.dbPath));
+      await reopened.initialize();
+      ctx = { db: reopened, dbPath: ctx.dbPath };
+
+      const columns = await reopened
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('notification_rules')");
+      expect(columns.map((c) => c.name)).toEqual(expect.arrayContaining(['id', 'project_id']));
+
+      const version = await reopened.getCurrentVersion();
+      expect(version).toBeGreaterThanOrEqual(56);
+    });
+  });
+
   describe('Transactions', () => {
     it('should commit transaction on success', async () => {
       await ctx.db.transaction(async () => {
