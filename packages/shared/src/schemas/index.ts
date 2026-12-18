@@ -129,3 +129,57 @@ export {
   EventWithSnapshotSchema,
   ActivityEntrySchema,
 } from './events.js';
+
+export {
+  AttachmentListItemSchema,
+  AttachmentListResponseSchema,
+  AttachmentAddResultSchema,
+  type AttachmentListItem,
+} from './attachment.js';
+
+export {
+  SdUnlockModeSchema,
+  SdKeySlotSchema,
+  SdEncryptionDetailsSchema,
+  SdLockInfoSchema,
+  MigratedSdInfoSchema,
+  SdStatusOverviewSchema,
+  SdBasicInfoSchema,
+  SdEncryptedCreateResultSchema,
+  SdAttachResultSchema,
+  type SdEncryptionDetails,
+  type SdStatusOverview,
+} from './sd.js';
+
+export {
+  SyncTrustedPeerSchema,
+  SyncPendingUpdateItemSchema,
+  SyncStatusSchema,
+  type SyncStatus,
+} from './sync-status.js';
+
+export {
+  SdMismatchEntrySchema,
+  MigrateSdMismatchesResultSchema,
+  type MigrateSdMismatchesResult,
+} from './migrate-sd-mismatches.js';
+
+export {
+  SnapshotHotItemSchema,
+  SnapshotColdItemSchema,
+  SnapshotWingItemSchema,
+  SnapshotWingSchema,
+  ContextSnapshotSchema,
+  type ContextSnapshot,
+} from './context-snapshot.js';
+
+export {
+  BacklinkTaskInfoSchema,
+  BacklinkItemSchema,
+  TaskInboundLinksResultSchema,
+  type BacklinkItem,
+} from './inbound-links.js';
+
+export { HeadingInfoSchema, NoteHeadingsResultSchema, type HeadingInfo } from './heading.js';
+
+export { AgentInstructionsDataSchema, type AgentInstructionsData } from './agent-instructions.js';

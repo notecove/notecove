@@ -140,6 +140,18 @@ describe('note attachment add command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith('[doc.pdf](abc123def456ghi789jkl012mn)');
   });
 
+  it('--json-schema prints the AttachmentAddResultSchema and never calls the client (gh#123)', async () => {
+    await cmd.parseAsync(['note-id-1', 'unused-file.png', '--json-schema'], { from: 'user' });
+
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0][0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.markdownRef).toBeDefined();
+    expect(mockClient.uploadNoteAttachment).not.toHaveBeenCalled();
+  });
+
   it('outputs link ref for non-image files', async () => {
     const csvFile = path.join(tempDir, 'data.csv');
     fs.writeFileSync(csvFile, 'a,b,c');

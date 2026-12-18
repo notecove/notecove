@@ -28,7 +28,7 @@ function makeHotNote(id: string, title: string) {
     id,
     title,
     type: 'note',
-    modified: Date.now(),
+    modified: new Date().toISOString(),
     momentumScore: 9,
     editCount: 1,
     openCount: 0,
@@ -41,7 +41,7 @@ function makeHotTask(id: string, title: string) {
     id,
     title,
     type: 'task',
-    modified: Date.now(),
+    modified: new Date().toISOString(),
     momentumScore: 6,
     editCount: 0,
     openCount: 0,
@@ -161,7 +161,7 @@ describe('context snapshot command', () => {
           id: 'cold-1',
           title: 'Stale Note',
           type: 'note',
-          modified: Date.now(),
+          modified: new Date().toISOString(),
           daysSinceActivity: 45,
           preview: '',
         },
@@ -181,16 +181,21 @@ describe('context snapshot command', () => {
     expect(output).toMatch(/no.*activity|nothing/i);
   });
 
-  it('shows wings when present', async () => {
+  it('shows wings when present (real server shape: label + items with id/title/type)', async () => {
+    // The real GET /cli/context/snapshot handler returns wings as
+    // {label, items: [{id, title, type}]} — not {itemIds, items: [{itemId, itemType}]}
+    // as earlier guessed (gh#123 Phase 12). Using the real shape here is itself a
+    // regression test: the old shape made `wing.itemIds.length` throw whenever a wing
+    // was present, since real wings never have an itemIds field.
     mockClient.contextSnapshot!.mockResolvedValue({
       ...EMPTY_SNAPSHOT,
       hot: [makeHotNote('note-a', 'Note A'), makeHotNote('note-b', 'Note B')],
       wings: [
         {
-          itemIds: ['note-a', 'note-b'],
+          label: 'Note A',
           items: [
-            { itemId: 'note-a', itemType: 'note' },
-            { itemId: 'note-b', itemType: 'note' },
+            { id: 'note-a', title: 'Note A', type: 'note' },
+            { id: 'note-b', title: 'Note B', type: 'note' },
           ],
         },
       ],
@@ -201,5 +206,15 @@ describe('context snapshot command', () => {
     const output = (consoleLogSpy.mock.calls as string[][]).map((a) => a.join(' ')).join('\n');
     expect(output).toContain('Note A');
     expect(output).toContain('Note B');
+  });
+
+  it('does not crash on a single-item wing (real shape has no itemIds field)', async () => {
+    mockClient.contextSnapshot!.mockResolvedValue({
+      ...EMPTY_SNAPSHOT,
+      hot: [makeHotNote('note-a', 'Note A')],
+      wings: [{ label: 'Note A', items: [{ id: 'note-a', title: 'Note A', type: 'note' }] }],
+    });
+
+    await expect(snapshotCommand.parseAsync(['node', 'test'])).resolves.not.toThrow();
   });
 });

@@ -4,10 +4,14 @@ import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { ENCRYPTION_SCOPE_NOTICE } from '@notecove/shared';
 import { resolveSecret } from '../../utils/secret-input.js';
 import chalk from 'chalk';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { SdBasicInfoSchema, SdEncryptedCreateResultSchema } from '@notecove/shared/schemas';
 
 interface CreateSdOptions {
   path: string;
   json?: boolean;
+  jsonSchema?: boolean;
   encrypted?: boolean;
   passphraseFile?: string;
   unlockMode?: 'passwordless' | 'password';
@@ -16,55 +20,65 @@ interface CreateSdOptions {
 }
 
 export function createCreateCommand() {
-  return new Command('create')
-    .description('Create a new storage directory')
-    .argument('<name>', 'Name for the storage directory')
-    .requiredOption('--path <path>', 'Path to the storage directory')
-    .option('--json', 'Output as JSON')
-    .option('--encrypted', 'Create an encrypted storage directory (beta)')
-    .option(
-      '--passphrase-file <path>',
-      'Read the encryption passphrase from a file ("-" for stdin). Also: NOTECOVE_PASSPHRASE, or a hidden prompt'
-    )
-    .option(
-      '--unlock-mode <mode>',
-      'How this device unlocks the directory: passwordless (OS keychain) or password',
-      'passwordless'
-    )
-    .option(
-      '--local-password-file <path>',
-      'Local password for password mode ("-" for stdin). Also: NOTECOVE_LOCAL_PASSWORD'
-    )
-    .option(
-      '--recovery-key-file <path>',
-      'Write the recovery key to this file instead of printing it'
-    )
-    .action(async (name: string, options: CreateSdOptions) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
-
-      try {
-        if (options.encrypted) {
-          await createEncrypted(client, name, options);
-          return;
-        }
-        const sd = await client.createStorageDir({ name, path: options.path });
-
-        if (options.json) {
-          console.log(JSON.stringify(sd, null, 2));
-          return;
-        }
-
-        console.log(chalk.green(`✓ Storage directory created`));
-        console.log(chalk.dim(`ID:   ${sd.id}`));
-        console.log(chalk.bold(sd.name));
-        console.log(chalk.dim(sd.path));
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red('Failed to create storage directory:'), message);
-        process.exit(1);
+  return jsonSchemaOption(
+    new Command('create')
+      .description('Create a new storage directory')
+      .argument('<name>', 'Name for the storage directory')
+      .requiredOption('--path <path>', 'Path to the storage directory')
+      .option('--json', 'Output as JSON')
+      .option('--encrypted', 'Create an encrypted storage directory (beta)')
+      .option(
+        '--passphrase-file <path>',
+        'Read the encryption passphrase from a file ("-" for stdin). Also: NOTECOVE_PASSPHRASE, or a hidden prompt'
+      )
+      .option(
+        '--unlock-mode <mode>',
+        'How this device unlocks the directory: passwordless (OS keychain) or password',
+        'passwordless'
+      )
+      .option(
+        '--local-password-file <path>',
+        'Local password for password mode ("-" for stdin). Also: NOTECOVE_LOCAL_PASSWORD'
+      )
+      .option(
+        '--recovery-key-file <path>',
+        'Write the recovery key to this file instead of printing it'
+      )
+  ).action(async (name: string, options: CreateSdOptions) => {
+    if (options.jsonSchema) {
+      if (options.encrypted) {
+        printJsonSchema(SdEncryptedCreateResultSchema);
+      } else {
+        printJsonSchema(SdBasicInfoSchema);
       }
-    });
+      return;
+    }
+
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
+
+    try {
+      if (options.encrypted) {
+        await createEncrypted(client, name, options);
+        return;
+      }
+      const sd = await client.createStorageDir({ name, path: options.path });
+
+      if (options.json) {
+        printJson(SdBasicInfoSchema, sd);
+        return;
+      }
+
+      console.log(chalk.green(`✓ Storage directory created`));
+      console.log(chalk.dim(`ID:   ${sd.id}`));
+      console.log(chalk.bold(sd.name));
+      console.log(chalk.dim(sd.path));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to create storage directory:'), message);
+      process.exit(1);
+    }
+  });
 }
 
 async function createEncrypted(
@@ -105,7 +119,10 @@ async function createEncrypted(
 
   if (options.json) {
     const { recoveryKey, ...rest } = sd;
-    console.log(JSON.stringify(options.recoveryKeyFile ? rest : { ...rest, recoveryKey }, null, 2));
+    printJson(
+      SdEncryptedCreateResultSchema,
+      options.recoveryKeyFile ? rest : { ...rest, recoveryKey }
+    );
     return;
   }
 

@@ -3,6 +3,7 @@ import {
   createAgentInstructionsCommand,
   AGENT_HINT,
 } from '../agent-instructions.js';
+import { AgentInstructionsDataSchema } from '@notecove/shared/schemas';
 
 describe('agent-instructions', () => {
   describe('buildAgentInstructions()', () => {
@@ -178,6 +179,31 @@ describe('agent-instructions', () => {
         .map((args) => args.join(' '))
         .join('\n');
       expect(output).toContain('linkSyntax');
+    });
+
+    it('--json-schema prints the AgentInstructionsDataSchema (gh#123)', async () => {
+      const cmd = createAgentInstructionsCommand();
+      await cmd.parseAsync(['--json-schema'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      const printed = JSON.parse(output) as {
+        $schema: string;
+        properties: Record<string, unknown>;
+      };
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.properties.linkSyntax).toBeDefined();
+      expect(printed.properties.attachmentInsertion).toBeDefined();
+    });
+
+    it('--json output actually validates against AgentInstructionsDataSchema (gh#123)', async () => {
+      const cmd = createAgentInstructionsCommand();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      const parsed: unknown = JSON.parse(output);
+      expect(() => AgentInstructionsDataSchema.parse(parsed)).not.toThrow();
     });
   });
 

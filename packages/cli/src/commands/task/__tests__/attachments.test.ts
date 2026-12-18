@@ -78,6 +78,21 @@ describe('task attachments command (gh#103 slug resolution)', () => {
       );
       expect(mockClient.getTaskAttachments).toHaveBeenCalledWith(RESOLVED_TASK_ID);
     });
+
+    it('--json-schema prints the AttachmentListResponseSchema and never calls the client (gh#123)', async () => {
+      await createTestCommand().parseAsync([
+        'node',
+        'test',
+        'attachments',
+        'unused-id',
+        '--json-schema',
+      ]);
+
+      const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]);
+      expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(printed.properties.attachments).toBeDefined();
+      expect(mockClient.getTaskAttachments).not.toHaveBeenCalled();
+    });
   });
 
   describe('task attachment get', () => {

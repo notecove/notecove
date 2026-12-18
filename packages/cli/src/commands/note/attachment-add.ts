@@ -8,6 +8,9 @@ import {
   getProjectSlug,
   resolveSlugOrExit,
 } from '../../utils/index.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { AttachmentAddResultSchema } from '@notecove/shared/schemas';
 
 /** Map common file extensions to MIME types. */
 const EXT_TO_MIME: Record<string, string> = {
@@ -54,6 +57,7 @@ export function buildMarkdownRef(filename: string, mimeType: string, attachmentI
 interface AttachmentAddOptions {
   mimeType?: string;
   json?: boolean;
+  jsonSchema?: boolean;
   project?: string;
 }
 
@@ -75,8 +79,13 @@ export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
   if (itemType === 'task') {
     command.option('--project <slug>', 'Project slug prefix');
   }
-  return command.action(
+  return jsonSchemaOption(command).action(
     async (itemIdArg: string, filePath: string, options: AttachmentAddOptions) => {
+      if (options.jsonSchema) {
+        printJsonSchema(AttachmentAddResultSchema);
+        return;
+      }
+
       if (!fs.existsSync(filePath)) {
         console.error(chalk.red(`Error: File not found: ${filePath}`));
         process.exit(1);
@@ -111,20 +120,14 @@ export function createAttachmentAddCommand(itemType: 'note' | 'task'): Command {
       const markdownRef = buildMarkdownRef(result.filename, result.mimeType, result.attachmentId);
 
       if (options.json) {
-        console.log(
-          JSON.stringify(
-            {
-              attachmentId: result.attachmentId,
-              filename: result.filename,
-              mimeType: result.mimeType,
-              size: result.size,
-              sdId: result.sdId,
-              markdownRef,
-            },
-            null,
-            2
-          )
-        );
+        printJson(AttachmentAddResultSchema, {
+          attachmentId: result.attachmentId,
+          filename: result.filename,
+          mimeType: result.mimeType,
+          size: result.size,
+          sdId: result.sdId,
+          markdownRef,
+        });
       } else {
         console.log(markdownRef);
       }

@@ -123,6 +123,19 @@ describe('notecove sync status', () => {
     expect(parsed.pendingUpdates.total).toBe(3);
   });
 
+  it('--json-schema prints the SyncStatusSchema and never calls the client (gh#123)', async () => {
+    await cmd.parseAsync(['node', 'test', '--json-schema']);
+
+    const printed = JSON.parse((consoleLogSpy.mock.calls[0] as string[])[0]) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.trustedPeers).toBeDefined();
+    expect(printed.properties.pendingUpdates).toBeDefined();
+    expect(mockClient.getSyncStatus).not.toHaveBeenCalled();
+  });
+
   it('handles API errors gracefully', async () => {
     mockClient.getSyncStatus.mockRejectedValue(new Error('Connection refused'));
 

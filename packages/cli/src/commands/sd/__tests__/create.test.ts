@@ -111,6 +111,37 @@ describe('sd create command', () => {
     expect(log.mock.calls.flat().join('\n')).not.toContain('RK-ABCD');
   });
 
+  it('--json-schema (plain) prints the SdBasicInfoSchema and never calls the client (gh#123)', async () => {
+    await command.parseAsync(['node', 't', 'Unused', '--path', '/unused', '--json-schema']);
+    const printed = JSON.parse(log.mock.calls[0][0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.id).toBeDefined();
+    expect(client.createStorageDir).not.toHaveBeenCalled();
+  });
+
+  it('--json-schema --encrypted prints the SdEncryptedCreateResultSchema and never calls the client (gh#123)', async () => {
+    await command.parseAsync([
+      'node',
+      't',
+      'Unused',
+      '--path',
+      '/unused',
+      '--encrypted',
+      '--json-schema',
+    ]);
+    const printed = JSON.parse(log.mock.calls[0][0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.recoveryKey).toBeDefined();
+    expect(printed.properties.mode).toBeDefined();
+    expect(client.createEncryptedStorageDir).not.toHaveBeenCalled();
+  });
+
   it('fails without a passphrase when not interactive', async () => {
     await expect(
       command.parseAsync(['node', 't', 'Vault', '--path', '/v', '--encrypted'])

@@ -22,6 +22,16 @@ import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import type { BacklinkItem } from '@notecove/shared';
 import { testSocketPath } from './test-socket-path';
+import * as scopeResolver from '../../cli-auth/cli-scope-resolver';
+
+const actualScopeResolver = jest.requireActual<typeof scopeResolver>(
+  '../../cli-auth/cli-scope-resolver'
+);
+
+jest.mock('../../cli-auth/cli-scope-resolver', () => ({
+  ...jest.requireActual('../../cli-auth/cli-scope-resolver'),
+  resolveAccessScope: jest.fn(),
+}));
 
 const AUTH_HEADER = 'Bearer test-secret';
 const TASK_ID = 'task-inbound-links-test-abc123';
@@ -107,6 +117,9 @@ describe('GET /cli/tasks/:taskId/inbound-links', () => {
 
   beforeEach(async () => {
     process.env['NODE_ENV'] = 'test';
+    (scopeResolver.resolveAccessScope as jest.Mock).mockImplementation(
+      actualScopeResolver.resolveAccessScope
+    );
     const socketPath = testSocketPath(`task-inbound-links-${Date.now()}`);
     server = await createCLIServer({ socketPath });
     await server.ready();
@@ -235,5 +248,32 @@ describe('GET /cli/tasks/:taskId/inbound-links', () => {
     expect(backlink).toHaveProperty('id');
     expect(backlink).toHaveProperty('title');
     expect(backlink).toHaveProperty('contentPreview');
+  });
+
+  it('excludes backlinks outside the caller scoped token is restricted to (gh#123 Phase 12)', async () => {
+    const authorizedBacklink = { ...noteBacklink, id: 'authorized-note', sdId: 'sd-1' };
+    const unauthorizedBacklink = { ...taskBacklink, id: 'unauthorized-task', sdId: 'sd-other' };
+    const { ctx } = buildMockContext([authorizedBacklink, unauthorizedBacklink]);
+    setCLIServerContext(ctx);
+
+    (scopeResolver.resolveAccessScope as jest.Mock).mockResolvedValue({
+      projectIds: new Set(['project-1']),
+      hasNotesAccess: true,
+      sdIds: new Set(['sd-1']),
+      folderIds: null,
+      hasSdAdminAccess: false,
+      hasEventsSubscribeAccess: false,
+    });
+
+    const res = await server.inject({
+      method: 'GET',
+      url: `/cli/tasks/${TASK_ID}/inbound-links`,
+      headers: { authorization: AUTH_HEADER },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as { backlinks: BacklinkItem[] };
+    expect(body.backlinks).toHaveLength(1);
+    expect(body.backlinks[0]!.id).toBe('authorized-note');
   });
 });

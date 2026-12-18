@@ -110,6 +110,32 @@ describe('sd attach command', () => {
     expect(err.mock.calls.flat().join(' ')).toMatch(/not a NoteCove storage directory/);
   });
 
+  it('--json-schema prints the SdAttachResultSchema and never calls the client (gh#123)', async () => {
+    await command.parseAsync(['node', 't', 'Unused', '--path', '/unused', '--json-schema']);
+    const printed = JSON.parse(log.mock.calls[0][0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.id).toBeDefined();
+    expect(printed.properties.mode).toBeDefined();
+    expect(client.inspectStorageDirPath).not.toHaveBeenCalled();
+  });
+
+  it('--json includes mode for an encrypted attach (gh#123)', async () => {
+    process.env['NOTECOVE_PASSPHRASE'] = 'correct horse';
+    await command.parseAsync(['node', 't', 'Vault', '--path', '/v', '--json']);
+    const printed = JSON.parse(log.mock.calls[0][0] as string) as Record<string, unknown>;
+    expect(printed).toEqual({ id: 'sd2', name: 'Vault', path: '/v', mode: 'passwordless' });
+  });
+
+  it('--json omits mode for a plain attach', async () => {
+    client.inspectStorageDirPath.mockResolvedValue(info({ encrypted: false }));
+    await command.parseAsync(['node', 't', 'N', '--path', '/p', '--json']);
+    const printed = JSON.parse(log.mock.calls[0][0] as string) as Record<string, unknown>;
+    expect(printed).toEqual({ id: 'p1', name: 'N', path: '/p' });
+  });
+
   it('says keys are still syncing without asking for a secret', async () => {
     client.inspectStorageDirPath.mockResolvedValue(info({ keysPresent: false }));
     await expect(command.parseAsync(['node', 't', 'V', '--path', '/v'])).rejects.toThrow(

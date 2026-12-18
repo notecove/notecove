@@ -35,65 +35,116 @@ export const migrateSdMismatchesCommand = new Command('migrate-sd-mismatches')
         return task.sdId !== project.sdId;
       });
 
-      if (options.json) {
-        const result = {
-          totalTasks: tasks.length,
-          mismatchCount: mismatches.length,
-          mismatches: mismatches.map((t) => {
-            const project = projectById.get(t.projectId)!;
-            return {
-              taskId: t.id,
-              taskSlug: t.slug.full,
-              taskTitle: t.title,
-              taskSdId: t.sdId,
-              projectSlugPrefix: project.slugPrefix,
-              projectSdId: project.sdId,
-            };
-          }),
+      const buildEntry = (t: (typeof mismatches)[number]) => {
+        const project = projectById.get(t.projectId)!;
+        return {
+          taskId: t.id,
+          taskSlug: t.slug.full,
+          taskTitle: t.title,
+          taskSdId: t.sdId,
+          projectSlugPrefix: project.slugPrefix,
+          projectSdId: project.sdId,
         };
-        console.log(JSON.stringify(result, null, 2));
-        return;
-      }
+      };
 
       if (mismatches.length === 0) {
+        if (options.json) {
+          console.log(
+            JSON.stringify(
+              {
+                totalTasks: tasks.length,
+                mismatchCount: 0,
+                dryRun: Boolean(options.dryRun),
+                mismatches: [],
+              },
+              null,
+              2
+            )
+          );
+          return;
+        }
         console.log(chalk.green('No SD mismatches found. All tasks are in the correct SD.'));
         return;
       }
 
-      console.log(chalk.bold(`\nFound ${mismatches.length} task(s) with SD mismatches:\n`));
-
-      for (const task of mismatches) {
-        const project = projectById.get(task.projectId)!;
-        console.log(
-          `  ${chalk.cyan(task.slug.full)} ${chalk.gray(task.title)}\n` +
-            `    task SD: ${chalk.yellow(task.sdId)} → project SD: ${chalk.green(project.sdId)}`
-        );
+      if (!options.json) {
+        console.log(chalk.bold(`\nFound ${mismatches.length} task(s) with SD mismatches:\n`));
+        for (const task of mismatches) {
+          const project = projectById.get(task.projectId)!;
+          console.log(
+            `  ${chalk.cyan(task.slug.full)} ${chalk.gray(task.title)}\n` +
+              `    task SD: ${chalk.yellow(task.sdId)} → project SD: ${chalk.green(project.sdId)}`
+          );
+        }
+        console.log();
       }
-      console.log();
 
       if (options.dryRun) {
+        if (options.json) {
+          console.log(
+            JSON.stringify(
+              {
+                totalTasks: tasks.length,
+                mismatchCount: mismatches.length,
+                dryRun: true,
+                mismatches: mismatches.map(buildEntry),
+              },
+              null,
+              2
+            )
+          );
+          return;
+        }
         console.log(chalk.yellow('Dry run — no changes made. Re-run without --dry-run to fix.'));
         return;
       }
 
-      console.log(chalk.bold('Migrating tasks to correct SDs...\n'));
+      if (!options.json) {
+        console.log(chalk.bold('Migrating tasks to correct SDs...\n'));
+      }
 
       let succeeded = 0;
       let failed = 0;
+      const results: Array<ReturnType<typeof buildEntry> & { migrated: boolean; error?: string }> =
+        [];
 
       for (const task of mismatches) {
         const project = projectById.get(task.projectId)!;
+        const entry = buildEntry(task);
         try {
           await client.moveTaskToProject(task.id, project.slugPrefix);
-          console.log(
-            `  ${chalk.green('✓')} ${chalk.cyan(task.slug.full)} migrated to SD ${project.sdId}`
-          );
+          results.push({ ...entry, migrated: true });
           succeeded++;
+          if (!options.json) {
+            console.log(
+              `  ${chalk.green('✓')} ${chalk.cyan(task.slug.full)} migrated to SD ${project.sdId}`
+            );
+          }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          console.error(`  ${chalk.red('✗')} ${chalk.cyan(task.slug.full)} failed: ${message}`);
+          results.push({ ...entry, migrated: false, error: message });
           failed++;
+          if (!options.json) {
+            console.error(`  ${chalk.red('✗')} ${chalk.cyan(task.slug.full)} failed: ${message}`);
+          }
         }
+      }
+
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              totalTasks: tasks.length,
+              mismatchCount: mismatches.length,
+              dryRun: false,
+              mismatches: results,
+            },
+            null,
+            2
+          )
+        );
+        if (failed > 0) process.exit(1);
+        return;
       }
 
       console.log();

@@ -73,6 +73,19 @@ describe('note headings command', () => {
     expect(parsed).toEqual({ headings });
   });
 
+  it('--json-schema prints the NoteHeadingsResultSchema and never calls the client (gh#123)', async () => {
+    await headingsCommand.parseAsync(['node', 'test', 'note-1', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    expect(mockClient.getNoteHeadings).not.toHaveBeenCalled();
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0][0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.headings).toBeDefined();
+  });
+
   it('should document the real Heading[] field set in --json-format output', async () => {
     await headingsCommand.parseAsync(['node', 'test', 'note-1', '--json-format']);
 

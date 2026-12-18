@@ -1,6 +1,9 @@
 import { Command } from 'commander';
 import { AGENT_INSTRUCTIONS_FORMAT } from '../utils/json-format.js';
 import { diffSourceCommand, diffSourceRequirement } from '@notecove/shared';
+import { jsonSchemaOption } from '../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../utils/json-schema-runtime.js';
+import { AgentInstructionsDataSchema } from '@notecove/shared/schemas';
 
 /**
  * Structured data returned by buildAgentInstructions().
@@ -478,25 +481,31 @@ function renderHumanReadable(data: AgentInstructionsData): string {
 }
 
 export function createAgentInstructionsCommand(): Command {
-  return new Command('agent-instructions')
-    .description('Print usage patterns and link syntax reference for AI agents')
-    .option('--json', 'Output as JSON')
-    .option('--json-format', 'Describe the --json output schema and exit')
-    .action((options: { json?: boolean; jsonFormat?: boolean }) => {
-      if (options.jsonFormat) {
-        console.log(AGENT_INSTRUCTIONS_FORMAT);
-        return;
-      }
+  return jsonSchemaOption(
+    new Command('agent-instructions')
+      .description('Print usage patterns and link syntax reference for AI agents')
+      .option('--json', 'Output as JSON')
+      .option('--json-format', 'Describe the --json output schema and exit')
+  ).action((options: { json?: boolean; jsonFormat?: boolean; jsonSchema?: boolean }) => {
+    if (options.jsonFormat) {
+      console.log(AGENT_INSTRUCTIONS_FORMAT);
+      return;
+    }
 
-      const data = buildAgentInstructions();
+    if (options.jsonSchema) {
+      printJsonSchema(AgentInstructionsDataSchema);
+      return;
+    }
 
-      if (options.json) {
-        console.log(JSON.stringify(data, null, 2));
-        return;
-      }
+    const data = buildAgentInstructions();
 
-      console.log(renderHumanReadable(data));
-    });
+    if (options.json) {
+      printJson(AgentInstructionsDataSchema, data);
+      return;
+    }
+
+    console.log(renderHumanReadable(data));
+  });
 }
 
 export const agentInstructionsCommand = createAgentInstructionsCommand();

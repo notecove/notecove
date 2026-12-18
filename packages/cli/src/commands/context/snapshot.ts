@@ -13,7 +13,7 @@ type HotItem = {
   id: string;
   title: string;
   type: 'note' | 'task';
-  modified: number;
+  modified: string;
   momentumScore: number;
   editCount: number;
   openCount: number;
@@ -27,15 +27,15 @@ type ColdItem = {
   id: string;
   title: string;
   type: 'note' | 'task';
-  modified: number;
+  modified: string;
   daysSinceActivity: number;
   preview?: string;
   slug?: string;
   stateName?: string;
 };
 
-type WingItem = { itemId: string; itemType: 'note' | 'task' };
-type Wing = { itemIds: string[]; items: WingItem[] };
+type WingItem = { id: string; title: string; type: 'note' | 'task' };
+type Wing = { label: string; items: WingItem[] };
 
 function formatHotItem(item: HotItem, titleMap: Map<string, string>): string {
   const date = new Date(item.modified).toLocaleDateString();
@@ -111,13 +111,13 @@ export function createSnapshotCommand() {
         }
 
         if (wings.length > 0) {
-          const multiItemWings = wings.filter((w) => w.itemIds.length > 1);
+          const multiItemWings = wings.filter((w) => w.items.length > 1);
           if (multiItemWings.length > 0) {
             console.log(chalk.bold('\n## Co-activity Clusters (Wings)\n'));
             multiItemWings.forEach((wing, i) => {
-              console.log(chalk.dim(`Wing ${i + 1}:`));
+              console.log(chalk.dim(`Wing ${i + 1}: ${wing.label}`));
               for (const item of wing.items) {
-                const title = titleMap.get(item.itemId) ?? item.itemId;
+                const title = titleMap.get(item.id) ?? item.title;
                 console.log(`  - ${title}`);
               }
             });

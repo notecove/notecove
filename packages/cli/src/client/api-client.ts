@@ -859,6 +859,8 @@ export class APIClient {
       alt?: string;
       caption?: string;
       mimeType?: string;
+      anchored: boolean;
+      markdownRef: string;
     }>;
   }> {
     return this.request(`GET`, `/cli/notes/${noteId}/attachments`);
@@ -897,8 +899,8 @@ export class APIClient {
       alt?: string;
       caption?: string;
       mimeType?: string;
-      anchored?: boolean;
-      markdownRef?: string;
+      anchored: boolean;
+      markdownRef: string;
     }>;
   }> {
     return this.request('GET', `/cli/tasks/${taskId}/attachments`);

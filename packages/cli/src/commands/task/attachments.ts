@@ -8,43 +8,53 @@ import {
 import fs from 'fs';
 import path from 'path';
 import { createAttachmentAddCommand, buildMarkdownRef } from '../note/attachment-add.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { AttachmentListResponseSchema } from '@notecove/shared/schemas';
 
 interface TaskAttachmentsOptions {
   json?: boolean;
+  jsonSchema?: boolean;
   project?: string;
 }
 
-export const taskAttachmentsCommand = new Command('attachments')
-  .description('List attachments on a task')
-  .argument('<id>', 'Task slug (e.g., ABC-123) or ID')
-  .option('--json', 'Output as JSON')
-  .option('--project <slug>', 'Project slug prefix')
-  .action(async (id: string, options: TaskAttachmentsOptions) => {
-    const { config } = getConfigOrFail();
-    const projectSlug = getProjectSlug(config, options.project, id);
-    const client = await getClient(config);
-    const taskId = await resolveSlugOrExit(client, id, projectSlug);
+export const taskAttachmentsCommand = jsonSchemaOption(
+  new Command('attachments')
+    .description('List attachments on a task')
+    .argument('<id>', 'Task slug (e.g., ABC-123) or ID')
+    .option('--json', 'Output as JSON')
+    .option('--project <slug>', 'Project slug prefix')
+).action(async (id: string, options: TaskAttachmentsOptions) => {
+  if (options.jsonSchema) {
+    printJsonSchema(AttachmentListResponseSchema);
+    return;
+  }
 
-    const result = await client.getTaskAttachments(taskId);
+  const { config } = getConfigOrFail();
+  const projectSlug = getProjectSlug(config, options.project, id);
+  const client = await getClient(config);
+  const taskId = await resolveSlugOrExit(client, id, projectSlug);
 
-    if (options.json) {
-      console.log(JSON.stringify(result, null, 2));
-      return;
-    }
+  const result = await client.getTaskAttachments(taskId);
 
-    if (result.attachments.length === 0) {
-      console.log('No attachments');
-      return;
-    }
+  if (options.json) {
+    printJson(AttachmentListResponseSchema, result);
+    return;
+  }
 
-    for (const att of result.attachments) {
-      const filename = att.filename ?? att.alt ?? att.attachmentId;
-      const mimeType = att.mimeType ?? 'application/octet-stream';
-      const ref = att.markdownRef ?? buildMarkdownRef(filename, mimeType, att.attachmentId);
-      const anchorStatus = att.anchored === false ? 'unanchored' : 'anchored';
-      console.log(`${att.type}\t${att.attachmentId}\t${filename}\t${ref}\t${anchorStatus}`);
-    }
-  });
+  if (result.attachments.length === 0) {
+    console.log('No attachments');
+    return;
+  }
+
+  for (const att of result.attachments) {
+    const filename = att.filename ?? att.alt ?? att.attachmentId;
+    const mimeType = att.mimeType ?? 'application/octet-stream';
+    const ref = att.markdownRef ?? buildMarkdownRef(filename, mimeType, att.attachmentId);
+    const anchorStatus = att.anchored === false ? 'unanchored' : 'anchored';
+    console.log(`${att.type}\t${att.attachmentId}\t${filename}\t${ref}\t${anchorStatus}`);
+  }
+});
 
 interface TaskAttachmentGetOptions {
   output?: string;

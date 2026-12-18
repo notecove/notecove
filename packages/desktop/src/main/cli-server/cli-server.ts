@@ -3468,12 +3468,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     }
 
     const all = await db.getBacklinksEnriched(taskId);
+    const authorized = all.filter((b) => isNoteAuthorized(request, b));
 
-    let backlinks = all;
+    let backlinks = authorized;
     if (typeFilter === 'notes') {
-      backlinks = all.filter((b) => !b.task);
+      backlinks = authorized.filter((b) => !b.task);
     } else if (typeFilter === 'tasks') {
-      backlinks = all.filter((b) => !!b.task);
+      backlinks = authorized.filter((b) => !!b.task);
     }
 
     return { backlinks };
