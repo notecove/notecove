@@ -75,6 +75,18 @@ describe('sd list command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(JSON.stringify(sds, null, 2));
   });
 
+  it('--json-schema prints the SdListResultSchema and never calls the client (gh#123)', async () => {
+    await listCommand.parseAsync(['node', 'test', '--json-schema']);
+
+    expect(mockClient.listStorageDirs).not.toHaveBeenCalled();
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0]![0] as string) as {
+      $schema: string;
+      type: string;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.type).toBe('array');
+  });
+
   it('should show message when no storage dirs exist', async () => {
     mockClient.listStorageDirs!.mockResolvedValue([]);
 

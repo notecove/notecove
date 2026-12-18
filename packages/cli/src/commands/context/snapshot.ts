@@ -1,5 +1,8 @@
 import { Command } from 'commander';
 import { getConfigOrFail, getClient } from '../../utils/index.js';
+import { jsonSchemaOption } from '../../utils/json-schema-option.js';
+import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { ContextSnapshotSchema } from '@notecove/shared/schemas';
 import chalk from 'chalk';
 
 interface SnapshotOptions {
@@ -7,6 +10,7 @@ interface SnapshotOptions {
   coldDays?: number;
   limit?: number;
   json?: boolean;
+  jsonSchema?: boolean;
 }
 
 type HotItem = {
@@ -56,77 +60,83 @@ function formatColdItem(item: ColdItem): string {
 }
 
 export function createSnapshotCommand() {
-  return new Command('snapshot')
-    .description(
-      'Show momentum-scored hot items, idle cold items, and co-activity clusters (wings).'
-    )
-    .option('--hot-days <n>', 'Hot window in days (default: 7)', (v) => parseInt(v, 10))
-    .option('--cold-days <n>', 'Cold window in days (default: 30)', (v) => parseInt(v, 10))
-    .option('--limit <n>', 'Max hot items to return (default: 20)', (v) => parseInt(v, 10))
-    .option('--json', 'Output raw JSON')
-    .action(async (options: SnapshotOptions) => {
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
+  return jsonSchemaOption(
+    new Command('snapshot')
+      .description(
+        'Show momentum-scored hot items, idle cold items, and co-activity clusters (wings).'
+      )
+      .option('--hot-days <n>', 'Hot window in days (default: 7)', (v) => parseInt(v, 10))
+      .option('--cold-days <n>', 'Cold window in days (default: 30)', (v) => parseInt(v, 10))
+      .option('--limit <n>', 'Max hot items to return (default: 20)', (v) => parseInt(v, 10))
+      .option('--json', 'Output raw JSON')
+  ).action(async (options: SnapshotOptions) => {
+    if (options.jsonSchema) {
+      printJsonSchema(ContextSnapshotSchema);
+      return;
+    }
 
-      const opts: { hotDays?: number; coldDays?: number; limit?: number } = {};
-      if (options.hotDays !== undefined) opts.hotDays = options.hotDays;
-      if (options.coldDays !== undefined) opts.coldDays = options.coldDays;
-      if (options.limit !== undefined) opts.limit = options.limit;
+    const { config } = getConfigOrFail();
+    const client = await getClient(config);
 
-      try {
-        const snapshot = await client.contextSnapshot(opts);
+    const opts: { hotDays?: number; coldDays?: number; limit?: number } = {};
+    if (options.hotDays !== undefined) opts.hotDays = options.hotDays;
+    if (options.coldDays !== undefined) opts.coldDays = options.coldDays;
+    if (options.limit !== undefined) opts.limit = options.limit;
 
-        if (options.json) {
-          console.log(JSON.stringify(snapshot, null, 2));
-          return;
-        }
+    try {
+      const snapshot = await client.contextSnapshot(opts);
 
-        const hot = (snapshot.hot ?? []) as HotItem[];
-        const cold = (snapshot.cold ?? []) as ColdItem[];
-        const wings = (snapshot.wings ?? []) as Wing[];
-
-        if (hot.length === 0 && cold.length === 0) {
-          console.log(chalk.dim('No recent activity found.'));
-          return;
-        }
-
-        // Build a title lookup from hot items for wings display
-        const titleMap = new Map<string, string>();
-        for (const item of hot) titleMap.set(item.id, item.title);
-
-        if (hot.length > 0) {
-          const { hotDays } = snapshot.window;
-          console.log(chalk.bold(`\n## Hot Items — last ${hotDays} days\n`));
-          for (const item of hot) {
-            console.log(formatHotItem(item, titleMap));
-          }
-        }
-
-        if (cold.length > 0) {
-          const { coldDays } = snapshot.window;
-          console.log(chalk.bold(`\n## Cold Items — idle ${coldDays}+ days\n`));
-          for (const item of cold) {
-            console.log(formatColdItem(item));
-          }
-        }
-
-        if (wings.length > 0) {
-          const multiItemWings = wings.filter((w) => w.items.length > 1);
-          if (multiItemWings.length > 0) {
-            console.log(chalk.bold('\n## Co-activity Clusters (Wings)\n'));
-            multiItemWings.forEach((wing, i) => {
-              console.log(chalk.dim(`Wing ${i + 1}: ${wing.label}`));
-              for (const item of wing.items) {
-                const title = titleMap.get(item.id) ?? item.title;
-                console.log(`  - ${title}`);
-              }
-            });
-          }
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red('Failed to get context snapshot:'), message);
-        process.exit(1);
+      if (options.json) {
+        printJson(ContextSnapshotSchema, snapshot);
+        return;
       }
-    });
+
+      const hot = (snapshot.hot ?? []) as HotItem[];
+      const cold = (snapshot.cold ?? []) as ColdItem[];
+      const wings = (snapshot.wings ?? []) as Wing[];
+
+      if (hot.length === 0 && cold.length === 0) {
+        console.log(chalk.dim('No recent activity found.'));
+        return;
+      }
+
+      // Build a title lookup from hot items for wings display
+      const titleMap = new Map<string, string>();
+      for (const item of hot) titleMap.set(item.id, item.title);
+
+      if (hot.length > 0) {
+        const { hotDays } = snapshot.window;
+        console.log(chalk.bold(`\n## Hot Items — last ${hotDays} days\n`));
+        for (const item of hot) {
+          console.log(formatHotItem(item, titleMap));
+        }
+      }
+
+      if (cold.length > 0) {
+        const { coldDays } = snapshot.window;
+        console.log(chalk.bold(`\n## Cold Items — idle ${coldDays}+ days\n`));
+        for (const item of cold) {
+          console.log(formatColdItem(item));
+        }
+      }
+
+      if (wings.length > 0) {
+        const multiItemWings = wings.filter((w) => w.items.length > 1);
+        if (multiItemWings.length > 0) {
+          console.log(chalk.bold('\n## Co-activity Clusters (Wings)\n'));
+          multiItemWings.forEach((wing, i) => {
+            console.log(chalk.dim(`Wing ${i + 1}: ${wing.label}`));
+            for (const item of wing.items) {
+              const title = titleMap.get(item.id) ?? item.title;
+              console.log(`  - ${title}`);
+            }
+          });
+        }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(chalk.red('Failed to get context snapshot:'), message);
+      process.exit(1);
+    }
+  });
 }

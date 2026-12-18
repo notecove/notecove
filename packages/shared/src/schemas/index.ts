@@ -67,6 +67,7 @@ export {
   ProjectResponseSchema,
   ProjectListResponseSchema,
   ProjectShowResponseSchema,
+  BoardListResponseSchema,
   ProjectChangeResponseSchema,
   type ProjectResponseShape,
   type ProjectShowResponse,
@@ -147,6 +148,7 @@ export {
   SdBasicInfoSchema,
   SdEncryptedCreateResultSchema,
   SdAttachResultSchema,
+  SdListResultSchema,
   type SdEncryptionDetails,
   type SdStatusOverview,
 } from './sd.js';

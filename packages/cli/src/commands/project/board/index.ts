@@ -1,7 +1,6 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { promises as fs } from 'fs';
-import { z } from 'zod';
 import { getConfigOrFail, getClient } from '../../../utils/index.js';
 import type { BoardResponse, ProjectChangeResponse } from '../../../types.js';
 import {
@@ -12,11 +11,13 @@ import {
   BOARD_CHANGE_FORMAT,
   PROJECT_CHANGE_FORMAT,
 } from '../../../utils/json-format.js';
-import { BoardResponseSchema, ProjectChangeResponseSchema } from '@notecove/shared/schemas';
+import {
+  BoardResponseSchema,
+  BoardListResponseSchema,
+  ProjectChangeResponseSchema,
+} from '@notecove/shared/schemas';
 import { jsonSchemaOption } from '../../../utils/json-schema-option.js';
 import { printJson, printJsonSchema } from '../../../utils/json-schema-runtime.js';
-
-const BoardListResponseSchema = z.array(BoardResponseSchema);
 import {
   buildFilterFromFlags,
   hasFilterFlags,

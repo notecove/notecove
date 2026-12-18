@@ -90,6 +90,9 @@ export const ProjectShowResponseSchema = ProjectResponseSchema.extend({
 
 export type ProjectShowResponse = z.infer<typeof ProjectShowResponseSchema>;
 
+/** `project board list --json`: a bare array of BoardResponseSchema items. */
+export const BoardListResponseSchema = z.array(BoardResponseSchema);
+
 /**
  * `project change --json` / `project board create|duplicate|change|delete --json`:
  * PATCH /cli/projects/:slugPrefix response, shape depends on the operation.

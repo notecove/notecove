@@ -132,4 +132,18 @@ describe('task migrate-sd-mismatches command', () => {
     expect(output.mismatchCount).toBe(0);
     expect(output.mismatches).toHaveLength(0);
   });
+
+  it('--json-schema prints the MigrateSdMismatchesResultSchema and never calls the client (gh#123)', async () => {
+    await migrateSdMismatchesCommand.parseAsync(['node', 'test', '--json-schema']);
+
+    expect(mockClient.listTasks).not.toHaveBeenCalled();
+    expect(mockClient.listProjects).not.toHaveBeenCalled();
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0]![0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.mismatches).toBeDefined();
+    expect(printed.properties.dryRun).toBeDefined();
+  });
 });

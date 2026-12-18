@@ -74,5 +74,12 @@ export const SdAttachResultSchema = z.strictObject({
   mode: SdUnlockModeSchema.optional(),
 });
 
+/**
+ * `sd list` (gh#123 Phase 13 final-regression gap fill) — GET /cli/storage-dirs
+ * returns `authorizedSds.map((sd) => ({id, name, path}))` verbatim, the same
+ * shape as SdBasicInfoSchema, just as an array.
+ */
+export const SdListResultSchema = z.array(SdBasicInfoSchema);
+
 export type SdEncryptionDetails = z.infer<typeof SdEncryptionDetailsSchema>;
 export type SdStatusOverview = z.infer<typeof SdStatusOverviewSchema>;

@@ -128,6 +128,19 @@ describe('context snapshot command', () => {
     expect(output).toContain('"generatedAt"');
   });
 
+  it('--json-schema prints the ContextSnapshotSchema and never calls the client (gh#123)', async () => {
+    await snapshotCommand.parseAsync(['node', 'test', '--json-schema']);
+
+    expect(mockClient.contextSnapshot).not.toHaveBeenCalled();
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0]![0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.hot).toBeDefined();
+    expect(printed.properties.wings).toBeDefined();
+  });
+
   it('shows hot notes in text output', async () => {
     mockClient.contextSnapshot!.mockResolvedValue({
       ...EMPTY_SNAPSHOT,

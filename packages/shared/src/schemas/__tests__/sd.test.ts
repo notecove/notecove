@@ -6,6 +6,7 @@ import {
   SdBasicInfoSchema,
   SdEncryptedCreateResultSchema,
   SdAttachResultSchema,
+  SdListResultSchema,
 } from '../sd.js';
 
 describe('SdEncryptionDetailsSchema', () => {
@@ -140,6 +141,27 @@ describe('SdAttachResultSchema', () => {
         mode: 'passwordless',
         recoveryKey: 'RK-ABCD-1234',
       })
+    ).toThrow();
+  });
+});
+
+describe('SdListResultSchema', () => {
+  it('parses an empty list', () => {
+    expect(() => SdListResultSchema.parse([])).not.toThrow();
+  });
+
+  it('parses a list of basic SD info entries', () => {
+    expect(() =>
+      SdListResultSchema.parse([
+        { id: 'sd-1', name: 'My SD', path: '/path/to/sd' },
+        { id: 'sd-2', name: 'Other SD', path: '/path/to/other' },
+      ])
+    ).not.toThrow();
+  });
+
+  it('rejects an entry with an unrecognized key', () => {
+    expect(() =>
+      SdListResultSchema.parse([{ id: 'sd-1', name: 'My SD', path: '/path/to/sd', mode: 'x' }])
     ).toThrow();
   });
 });

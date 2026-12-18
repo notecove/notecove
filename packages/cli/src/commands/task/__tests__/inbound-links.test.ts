@@ -143,6 +143,19 @@ describe('task inbound-links command', () => {
     expect(mockClient.getTaskInboundLinks).not.toHaveBeenCalled();
   });
 
+  it('--json-schema prints the TaskInboundLinksResultSchema and never calls the client (gh#123)', async () => {
+    await command.parseAsync(['node', 'test', 'WORK-abc', '--json-schema']);
+
+    expect(consoleLogSpy).toHaveBeenCalledTimes(1);
+    expect(mockClient.getTaskInboundLinks).not.toHaveBeenCalled();
+    const printed = JSON.parse(consoleLogSpy.mock.calls[0][0] as string) as {
+      $schema: string;
+      properties: Record<string, unknown>;
+    };
+    expect(printed.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
+    expect(printed.properties.backlinks).toBeDefined();
+  });
+
   it('shows content snippet in human-readable output', async () => {
     mockClient.getTaskInboundLinks.mockResolvedValue({ backlinks: [noteBacklink] });
 
