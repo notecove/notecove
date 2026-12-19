@@ -3,11 +3,13 @@ import { findNotecoveConfig } from '../config/notecove-file.js';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
 import { APIClient } from '../client/api-client.js';
+import { debugResolveSlugCommand } from './debug-resolve-slug.js';
 import chalk from 'chalk';
 import fs from 'fs';
 
 export const debugCommand = new Command('debug')
   .description('Show CLI connection and authentication status')
+  .addCommand(debugResolveSlugCommand)
   .action(async () => {
     console.log(chalk.bold('Notecove CLI Debug Information\n'));
 

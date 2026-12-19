@@ -681,6 +681,69 @@ describe('Task Handlers (Phase 5)', () => {
       );
     });
   });
+
+  describe('task:resolveSlugPrefix (gh#130 ticket autolink)', () => {
+    it('returns the full exact-match result from getTaskBySlug', async () => {
+      const mockEvent = {} as any;
+      const exactResult = {
+        type: 'exact' as const,
+        matches: [
+          { taskId: 'task-1', title: 'Fix the thing', slug: { full: 'FOO-abc', short: 'abc' } },
+        ],
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTaskBySlug: jest.fn().mockResolvedValue(exactResult),
+      } as any);
+
+      const result = await invokeHandler('task:resolveSlugPrefix', mockEvent, 'FOO', 'abc');
+
+      expect(result).toEqual(exactResult);
+    });
+
+    it('returns the full ambiguous-match result (every candidate, not just the first)', async () => {
+      const mockEvent = {} as any;
+      const ambiguousResult = {
+        type: 'ambiguous' as const,
+        matches: [
+          { taskId: 'task-1', title: 'First match', slug: { full: 'FOO-ab1', short: 'ab1' } },
+          { taskId: 'task-2', title: 'Second match', slug: { full: 'FOO-ab2', short: 'ab2' } },
+        ],
+      };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTaskBySlug: jest.fn().mockResolvedValue(ambiguousResult),
+      } as any);
+
+      const result = await invokeHandler('task:resolveSlugPrefix', mockEvent, 'FOO', 'ab');
+
+      expect(result).toEqual(ambiguousResult);
+    });
+
+    it('returns a not_found result with no matches', async () => {
+      const mockEvent = {} as any;
+      const notFoundResult = { type: 'not_found' as const, matches: [] };
+
+      mocks.database.getTaskRepository.mockReturnValue({
+        getTaskBySlug: jest.fn().mockResolvedValue(notFoundResult),
+      } as any);
+
+      const result = await invokeHandler('task:resolveSlugPrefix', mockEvent, 'FOO', 'zzz');
+
+      expect(result).toEqual(notFoundResult);
+    });
+
+    it('passes the project slug prefix and partial id through unchanged', async () => {
+      const mockEvent = {} as any;
+      const getTaskBySlug = jest.fn().mockResolvedValue({ type: 'not_found', matches: [] });
+
+      mocks.database.getTaskRepository.mockReturnValue({ getTaskBySlug } as any);
+
+      await invokeHandler('task:resolveSlugPrefix', mockEvent, 'Foo', 'xyz123');
+
+      expect(getTaskBySlug).toHaveBeenCalledWith('Foo', 'xyz123');
+    });
+  });
 });
 
 describe('rewriteTaskLinksInCrdts', () => {

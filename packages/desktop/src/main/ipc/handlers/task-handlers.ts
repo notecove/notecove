@@ -21,6 +21,7 @@ import type {
   TaskPriority,
   NoteMetadata,
   Task,
+  SlugResolutionResult,
 } from '@notecove/shared';
 import type { NoteDoc } from '@shared/crdt';
 import { SyncDirectoryStructure, generateBase32Id } from '@notecove/shared';
@@ -197,6 +198,7 @@ export function registerTaskHandlers(ctx: HandlerContext): void {
   ipcMain.handle('task:duplicate', handleDuplicateTask(ctx));
   ipcMain.handle('task:get', handleGetTask(ctx));
   ipcMain.handle('task:getBySlug', handleGetTaskBySlug(ctx));
+  ipcMain.handle('task:resolveSlugPrefix', handleResolveSlugPrefix(ctx));
   ipcMain.handle('task:update', handleUpdateTask(ctx));
   ipcMain.handle('task:delete', handleDeleteTask(ctx));
   ipcMain.handle('task:move', handleMoveTask(ctx));
@@ -250,6 +252,7 @@ export function unregisterTaskHandlers(): void {
   ipcMain.removeHandler('task:duplicate');
   ipcMain.removeHandler('task:get');
   ipcMain.removeHandler('task:getBySlug');
+  ipcMain.removeHandler('task:resolveSlugPrefix');
   ipcMain.removeHandler('task:update');
   ipcMain.removeHandler('task:delete');
   ipcMain.removeHandler('task:move');
@@ -588,6 +591,17 @@ function handleGetTaskBySlug(ctx: HandlerContext) {
       task,
       exactMatch: result.type === 'exact',
     };
+  };
+}
+
+function handleResolveSlugPrefix(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    projectSlugPrefix: string,
+    partialId: string
+  ): Promise<SlugResolutionResult> => {
+    const taskRepo = getTaskRepo(ctx);
+    return taskRepo.getTaskBySlug(projectSlugPrefix, partialId);
   };
 }
 

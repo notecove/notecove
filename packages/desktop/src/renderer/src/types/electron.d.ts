@@ -1623,6 +1623,23 @@ declare global {
           projectSlugPrefix: string,
           partialId: string
         ) => Promise<{ task: TaskCache; exactMatch: boolean } | null>;
+        /**
+         * Resolve a bare "PROJECT-partialId" ticket-slug candidate (gh#130 ticket autolink)
+         * against real tasks. Unlike getBySlug above, returns every matching task - not just
+         * the first - so callers can distinguish none/exact/ambiguous and, for ambiguous,
+         * offer every candidate.
+         */
+        resolveSlugPrefix: (
+          projectSlugPrefix: string,
+          partialId: string
+        ) => Promise<{
+          type: 'exact' | 'ambiguous' | 'not_found';
+          matches: Array<{
+            taskId: string;
+            title: string;
+            slug: { full: string; short: string; uniquePrefix: string; rest: string };
+          }>;
+        }>;
         update: (
           taskId: string,
           updates: {

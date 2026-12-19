@@ -9,6 +9,7 @@ import type {
   UpdateTaskInput,
   TaskPriority,
   FormattedSlug,
+  SlugResolutionResult,
 } from '@notecove/shared';
 
 // Re-export types from task-repository for convenience
@@ -92,6 +93,21 @@ export const taskApi = {
 
   findByIdPrefix: (partialId: string, limit?: number): Promise<TaskCache[]> =>
     ipcRenderer.invoke('task:findByIdPrefix', partialId, limit) as Promise<TaskCache[]>,
+
+  /**
+   * Resolve a bare "PROJECT-partialId" ticket-slug candidate (gh#130 ticket autolink) against
+   * real tasks. Unlike getBySlug above, returns every matching task - not just the first - so
+   * callers can distinguish none/exact/ambiguous and, for ambiguous, offer every candidate.
+   */
+  resolveSlugPrefix: (
+    projectSlugPrefix: string,
+    partialId: string
+  ): Promise<SlugResolutionResult> =>
+    ipcRenderer.invoke(
+      'task:resolveSlugPrefix',
+      projectSlugPrefix,
+      partialId
+    ) as Promise<SlugResolutionResult>,
 
   update: (taskId: EntityId, updates: UpdateTaskInput): Promise<TaskCache> =>
     ipcRenderer.invoke('task:update', taskId, updates) as Promise<TaskCache>,

@@ -20,6 +20,7 @@ import { MentionNode, type MentionNodeAttributes } from './extensions/MentionNod
 import { DateChip } from './extensions/DateChip';
 import { InterNoteLink } from './extensions/InterNoteLink';
 import { TaskLinkExtension } from './extensions/TaskLink';
+import { TicketAutolinkExtension } from './extensions/TicketAutolink';
 import { FolderLinkExtension } from './extensions/FolderLink';
 import { type PDFNodeAttrs } from './extensions/PDF';
 import { type VideoNodeAttrs } from './extensions/Video';
@@ -197,6 +198,10 @@ export function getEditorExtensions(
     }),
     // Add TaskLinkExtension for [[T:PROJECT-abc]] task link support
     TaskLinkExtension,
+    // Add TicketAutolinkExtension to auto-link bare "PROJECT-abc" slugs typed as prose
+    // into [[T:id|title]] syntax (gh#130). Used by note and task-description editors;
+    // task titles use a separate plain-text editor that doesn't call this function.
+    TicketAutolinkExtension,
     // Add FolderLinkExtension for [[F:folderId|Path]] folder link support
     FolderLinkExtension,
     // Add CitekeyDecoration extension for @citekey styled inline citations (BibTeX entitlement only)
