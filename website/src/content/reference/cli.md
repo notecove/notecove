@@ -327,8 +327,12 @@ notecove --version
 | Flag               | Description                                                                                                                                               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--json`           | Output as JSON                                                                                                                                            |
+| `--json-schema`    | Print the JSON Schema for this command's `--json` output, instead of running the command                                                                  |
+| `--json-format`    | Print a human-readable description of this command's `--json` output fields, instead of running the command                                               |
 | `--project <slug>` | Target project (required when authorized for multiple projects and the task argument is a slug like `PROJ-abc`; not required when passing a full task ID) |
 | `--help`           | Show help                                                                                                                                                 |
+
+Every command that supports `--json` also supports `--json-schema` and `--json-format`. `--json-schema` is generated from the same schema the command validates its real `--json` output against, so it can't drift from what the command actually returns — useful for generating typed clients or validating responses in a script or agent pipeline.
 
 ## Environment variables
 

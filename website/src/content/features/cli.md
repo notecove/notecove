@@ -246,6 +246,17 @@ notecove task comments reply PROJ-42 <thread-id> "Thanks!"
 
 Comment text is markdown by default (`**bold**`, lists, links), so agents can post formatted comments. Pass `--format prosemirror` to `add` or `reply` to send a ProseMirror document as JSON instead. `comments list` always returns `content` as markdown; add `--fields contentJson` to also get the ProseMirror document (`null` for older plain-text comments).
 
+### Machine-Checkable JSON Output
+
+Every command that supports `--json` also supports `--json-schema`, which prints a [JSON Schema](https://json-schema.org/) for that command's output instead of running the command:
+
+```bash
+notecove task list --json-schema
+notecove note show --json-schema
+```
+
+The schema is generated from the exact same validator the command runs its real `--json` output through before printing it, so it's always in sync with the actual response shape — a reliable target for generating typed clients or validating responses in a script or agent pipeline, with no risk of drifting from reality the way hand-written documentation can.
+
 ### Advanced Search
 
 **Full-text search across notes and tasks**:
