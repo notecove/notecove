@@ -247,3 +247,106 @@ describe('TicketAutolink extension', () => {
     editor.destroy();
   });
 });
+
+/**
+ * Dispatches a fake clipboard paste directly through the view's `handlePaste` prop
+ * chain, bypassing jsdom's limited ClipboardEvent support - mirrors how ProseMirror
+ * itself invokes handlePaste(view, event, slice) internally.
+ */
+function pastePlainText(editor: Editor, text: string): boolean {
+  const fakeEvent = {
+    clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : '') },
+    preventDefault: jest.fn(),
+  } as unknown as ClipboardEvent;
+  return (
+    editor.view.someProp(
+      'handlePaste',
+      (f) => f(editor.view, fakeEvent, editor.state.schema.nodes['text'] as never) as boolean
+    ) ?? false
+  );
+}
+
+describe('TicketAutolink extension - paste (gh#130 Phase 3)', () => {
+  it('auto-links a unique slug candidate found anywhere in pasted plain text', async () => {
+    mockResolveSlugPrefix.mockResolvedValue({
+      type: 'exact',
+      matches: [slugMatch(TASK_ID_1, 'My Task', 'foo-abc')],
+    });
+
+    const editor = await createReadyEditor();
+    const handled = pastePlainText(editor, 'Please see FOO-abc for details');
+
+    expect(handled).toBe(true);
+    await waitForCondition(() => mockResolveSlugPrefix.mock.calls.length > 0);
+    await flushPromises();
+    await flushPromises();
+
+    expect(mockResolveSlugPrefix).toHaveBeenCalledWith('foo', 'abc');
+    expect(editor.getText()).toBe(`Please see [[T:${TASK_ID_1}|My Task]] for details`);
+    editor.destroy();
+  });
+
+  it('opens a disambiguation picker for an ambiguous slug pasted mid-sentence, leaving the text untouched', async () => {
+    mockResolveSlugPrefix.mockResolvedValue({
+      type: 'ambiguous',
+      matches: [
+        slugMatch(TASK_ID_1, 'Task One', 'foo-abc'),
+        slugMatch(TASK_ID_2, 'Task Two', 'foo-abd'),
+      ],
+    });
+
+    const editor = await createReadyEditor();
+    const handled = pastePlainText(editor, 'Please see FOO-abc for details');
+
+    expect(handled).toBe(true);
+    await waitForCondition(() => mockResolveSlugPrefix.mock.calls.length > 0);
+    await flushPromises();
+    await flushPromises();
+
+    expect(editor.getText()).toBe('Please see FOO-abc for details');
+    const rendererMock = ReactRenderer as unknown as jest.Mock;
+    expect(rendererMock).toHaveBeenCalled();
+    const lastCallProps = rendererMock.mock.calls[rendererMock.mock.calls.length - 1][1].props as {
+      items: Array<{ id: string; title: string }>;
+    };
+    expect(lastCallProps.items.map((item) => item.id)).toEqual([TASK_ID_1, TASK_ID_2]);
+    editor.destroy();
+  });
+
+  it('auto-links multiple unique slug candidates in the same paste', async () => {
+    mockResolveSlugPrefix.mockImplementation((_prefix: string, partialId: string) => {
+      if (partialId === 'abc') {
+        return Promise.resolve({
+          type: 'exact',
+          matches: [slugMatch(TASK_ID_1, 'Task One', 'foo-abc')],
+        });
+      }
+      return Promise.resolve({
+        type: 'exact',
+        matches: [slugMatch(TASK_ID_2, 'Task Two', 'foo-abd')],
+      });
+    });
+
+    const editor = await createReadyEditor();
+    const handled = pastePlainText(editor, 'See FOO-abc and FOO-abd');
+
+    expect(handled).toBe(true);
+    await waitForCondition(() => mockResolveSlugPrefix.mock.calls.length >= 2);
+    await flushPromises();
+    await flushPromises();
+
+    expect(editor.getText()).toBe(
+      `See [[T:${TASK_ID_1}|Task One]] and [[T:${TASK_ID_2}|Task Two]]`
+    );
+    editor.destroy();
+  });
+
+  it('never intercepts a paste whose plain text has no slug candidate', async () => {
+    const editor = await createReadyEditor();
+    const handled = pastePlainText(editor, 'Just some ordinary text');
+
+    expect(handled).toBe(false);
+    expect(mockResolveSlugPrefix).not.toHaveBeenCalled();
+    editor.destroy();
+  });
+});

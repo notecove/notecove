@@ -20,6 +20,13 @@
  * TaskLink.ts's near-miss cache-by-unique-string pattern: a still-growing partial id
  * naturally produces a new cache key per keystroke, so already-resolved text is never
  * re-fetched, without needing a time-based debounce.
+ *
+ * Pasting (gh#130 Phase 3) is handled separately, via `handlePaste` below: a paste can
+ * land several complete slug mentions anywhere within the pasted text in one go, unlike
+ * live typing's one still-growing candidate right behind the cursor, so the whole pasted
+ * string is scanned and every candidate in it resolved - see
+ * resolveAndApplyPastedCandidates for how multiple candidates in one paste are applied
+ * without needing position-mapping.
  */
 
 import { Extension, type Editor } from '@tiptap/core';
@@ -43,7 +50,12 @@ import {
 } from './TaskSuggestionList';
 import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup';
 
-const ticketAutolinkKey = new PluginKey<null>('ticketAutolink');
+// The plugin's state tracks only whether the most recently applied transaction was our
+// own synthetic raw-text paste insert (see handlePaste below), so `update()` can skip
+// re-running the live-typing scanner over it - that insert is already being scanned in
+// full by resolveAndApplyPastedCandidates, and letting both paths act on the same text
+// races them against each other.
+const ticketAutolinkKey = new PluginKey<boolean>('ticketAutolink');
 
 // Resolution results, cached forever by `${projectSlugPrefix}:${raw}` so an
 // already-resolved candidate string is never re-fetched even if revisited.
@@ -271,6 +283,96 @@ function applyResolution(
   }
 }
 
+/**
+ * Resolve every candidate found in a just-pasted run of plain text and apply the
+ * conversions once all of them have resolved. Unlike `checkForCandidate` (which only
+ * ever considers the single candidate immediately behind the cursor, since live typing
+ * grows one candidate at a time), a paste can land several complete slug mentions in one
+ * go, anywhere within the pasted text - so every candidate the Phase 0 scanner finds in
+ * it is resolved and, where unique, converted.
+ *
+ * Candidates are applied right-to-left in one combined transaction: replacing a later
+ * range never shifts the positions of an earlier (lower) one, so every candidate's
+ * original offset stays valid throughout, with no position-mapping needed. If more than
+ * one candidate turns out ambiguous, only the leftmost opens an interactive picker -
+ * additional ones are left as plain text rather than queuing multiple pickers.
+ */
+async function resolveAndApplyPastedCandidates(
+  view: EditorView,
+  editor: Editor,
+  pasteStart: number,
+  pastedText: string,
+  candidates: TicketSlugCandidate[]
+): Promise<void> {
+  const resolved = await Promise.all(
+    candidates.map(async (candidate) => {
+      const cacheKey = `${candidate.projectSlugPrefix}:${candidate.raw}`;
+      let result = resolutionCache.get(cacheKey);
+      if (!result) {
+        try {
+          result = await window.electronAPI.task.resolveSlugPrefix(
+            candidate.projectSlugPrefix,
+            candidate.partialId
+          );
+          resolutionCache.set(cacheKey, result);
+        } catch (error) {
+          console.error('[TicketAutolink] Failed to resolve pasted slug candidate:', error);
+          result = { type: 'not_found', matches: [] };
+        }
+      }
+      return { candidate, result };
+    })
+  );
+
+  if (view.isDestroyed) {
+    return;
+  }
+
+  // Bail if the document changed underneath us while resolving, rather than risk
+  // converting text that's no longer what was actually pasted (same guard philosophy
+  // as applyResolution's live-typing re-validation; see Phase 9).
+  const pasteEnd = pasteStart + pastedText.length;
+  if (view.state.doc.textBetween(pasteStart, pasteEnd) !== pastedText) {
+    return;
+  }
+
+  let tr = view.state.tr;
+  let pickerMatch: { from: number; to: number; matches: SlugMatch[] } | null = null;
+
+  for (let i = resolved.length - 1; i >= 0; i--) {
+    const entry = resolved[i];
+    if (!entry) continue;
+    const { candidate, result } = entry;
+    const decision = decideTicketAutolink(result.matches.length);
+    if (decision === 'none') {
+      continue;
+    }
+    const from = pasteStart + candidate.from;
+    const to = pasteStart + candidate.to;
+    if (decision === 'auto-link') {
+      const match = result.matches[0];
+      if (match) {
+        tr = tr.insertText(formatTaskLinkSyntax(match.taskId, match.title), from, to);
+      }
+    } else {
+      // Iterating right-to-left: the last one assigned (lowest `i`) is the leftmost.
+      pickerMatch = { from, to, matches: result.matches };
+    }
+  }
+
+  if (tr.docChanged) {
+    const yUndoState = yUndoPluginKey.getState(view.state);
+    if (yUndoState?.undoManager) {
+      yUndoState.undoManager.stopCapturing();
+    }
+    view.dispatch(closeHistory(tr.setMeta('ticketAutolink', true)));
+  }
+
+  if (pickerMatch && !view.isDestroyed) {
+    openAmbiguousPicker(view, editor, pickerMatch.from, pickerMatch.to, pickerMatch.matches);
+  }
+}
+
 function checkForCandidate(view: EditorView, editor: Editor): void {
   const { $from } = view.state.selection;
   if (!view.state.selection.empty || isInCodeContext(view)) {
@@ -313,6 +415,12 @@ export const TicketAutolinkExtension = Extension.create({
     return [
       new Plugin({
         key: ticketAutolinkKey,
+        state: {
+          init: () => false,
+          apply(tr) {
+            return !!tr.getMeta(ticketAutolinkKey);
+          },
+        },
         view() {
           // Kick off (or reuse) the known-prefixes fetch as soon as the editor mounts,
           // so it's ready well before the user types anything candidate-shaped.
@@ -320,7 +428,11 @@ export const TicketAutolinkExtension = Extension.create({
 
           return {
             update(view, prevState) {
-              if (!view.state.doc.eq(prevState.doc) && !isUndoRedoTransaction(view)) {
+              if (
+                !view.state.doc.eq(prevState.doc) &&
+                !isUndoRedoTransaction(view) &&
+                !ticketAutolinkKey.getState(view.state)
+              ) {
                 checkForCandidate(view, editor);
               }
             },
@@ -340,6 +452,35 @@ export const TicketAutolinkExtension = Extension.create({
             }
             const ref = activePicker.component.ref as TaskSuggestionListRef | undefined;
             return ref?.onKeyDown({ event }) ?? false;
+          },
+          // Scan the full pasted plain text for ticket-slug candidates (gh#130 Phase 3),
+          // not just the one immediately behind the cursor as live typing does - see
+          // resolveAndApplyPastedCandidates for why. Falls through (returns false) for
+          // anything that isn't a plain-text paste containing a candidate, leaving every
+          // other paste path (images, URLs, markdown, etc.) to the editor's own
+          // editorProps.handlePaste.
+          handlePaste(view, event) {
+            if (isInCodeContext(view)) {
+              return false;
+            }
+            const prefixes = knownProjectSlugPrefixes;
+            if (!prefixes || prefixes.size === 0) {
+              return false;
+            }
+            const text = event.clipboardData?.getData('text/plain');
+            if (!text) {
+              return false;
+            }
+            const candidates = findTicketSlugCandidates(text, prefixes);
+            if (candidates.length === 0) {
+              return false;
+            }
+
+            event.preventDefault();
+            const pasteStart = view.state.selection.from;
+            view.dispatch(view.state.tr.insertText(text).setMeta(ticketAutolinkKey, true));
+            void resolveAndApplyPastedCandidates(view, editor, pasteStart, text, candidates);
+            return true;
           },
         },
       }),
