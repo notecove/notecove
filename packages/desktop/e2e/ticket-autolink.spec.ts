@@ -267,6 +267,86 @@ test.describe('Ticket Autolink - Undo', () => {
   });
 });
 
+test.describe('Ticket Autolink - Multi-Window Race', () => {
+  test('a remote edit arriving mid-conversion does not double-convert or corrupt the link', async ({
+    page,
+    electronApp,
+  }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    const task = await page.evaluate(async (pid) => {
+      return window.electronAPI.task.create({ projectId: pid, title: 'Race Target' });
+    }, projectId);
+    const idPrefix = task.id.substring(0, 3);
+
+    await page.click('button[title="Create note"]');
+    const editor1 = page.locator('.ProseMirror');
+    await expect(editor1).toBeVisible({ timeout: 5000 });
+    await editor1.click();
+    await page.keyboard.type('Start');
+    await page.keyboard.press('Enter');
+    const noteId = await page
+      .locator('[data-testid="note-list-item"].Mui-selected')
+      .getAttribute('data-note-id');
+
+    // Open a second window and point it at the same note - new windows default to
+    // whatever note was last globally selected, not window 1's current note, so it
+    // must be selected explicitly.
+    const windowPromise = electronApp.waitForEvent('window', { timeout: 10000 });
+    await page.evaluate(() => window.electronAPI.testing.createWindow());
+    await windowPromise;
+    const windows = electronApp.windows();
+    const window2 = windows[windows.length - 1];
+    await window2.waitForLoadState('domcontentloaded');
+    // The newly opened window may default to a read-only note (e.g. the trashed
+    // welcome note), so don't require an editable editor until our note is selected.
+    const noteListItem2 = window2.locator(
+      `[data-testid="note-list-item"][data-note-id="${noteId}"]`
+    );
+    await expect(noteListItem2).toBeVisible({ timeout: 10000 });
+    await noteListItem2.click();
+    const editor2 = window2.locator('.ProseMirror[contenteditable="true"]');
+    await expect(editor2).toContainText('Start', { timeout: 5000 });
+
+    // Window 1's cursor is in the second (empty) paragraph, where the slug will be
+    // typed. Point window 2's cursor at the very start of the FIRST paragraph ("Start")
+    // - a different node entirely - so its insert can never land character-interleaved
+    // inside the slug window 1 is about to type, however the race times out.
+    const firstParagraph2 = editor2.locator('p', { hasText: 'Start' }).first();
+    await firstParagraph2.click();
+    await window2.keyboard.press('Home');
+
+    // Race: window 1 types the slug character-by-character - letting each keystroke
+    // trigger its own async resolveSlugPrefix round-trip via checkForCandidate - while
+    // window 2 concurrently inserts unrelated text at the start of the first paragraph.
+    // That insert shifts every document position after it (including the whole second
+    // paragraph where window 1 is typing), arriving in window 1 as a remote (non-local,
+    // non-undo/redo) transaction partway through window 1's in-flight conversion. This
+    // exercises the "remote transaction retriggering" risk flagged during Phase 1
+    // research: applyResolution() must re-locate the candidate from the live
+    // cursor/document rather than trust positions captured before the await, or this
+    // would corrupt the replacement range or double-convert.
+    await Promise.all([
+      editor1.pressSequentially(`${projectSlugPrefix}-${idPrefix}`, { delay: 40 }),
+      window2.keyboard.type('Remote edit. ', { delay: 15 }),
+    ]);
+
+    const linkElement = page.locator('.ProseMirror .task-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
+    await expect(linkElement).toHaveCount(1);
+    await expect(linkElement).toContainText('Race Target');
+
+    // Both edits land intact and uncorrupted in both windows once sync settles - no
+    // interleaved/garbled characters, no duplicate [[T:...]] syntax.
+    await expect(editor1).toContainText('Remote edit.');
+    await expect(editor1).toContainText('Start');
+    await expect(editor2.locator('.task-link')).toHaveCount(1);
+    await expect(editor2).toContainText('Remote edit.');
+    await expect(editor2).toContainText('Start');
+  });
+});
+
 test.describe('Ticket Autolink - Persistence', () => {
   test('an auto-converted link survives closing and reopening the note', async ({ page }) => {
     const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
