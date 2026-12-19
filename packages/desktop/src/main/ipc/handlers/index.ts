@@ -92,6 +92,10 @@ import { registerReferenceHandlers, unregisterReferenceHandlers } from './refere
 import { registerBibtexHandlers, unregisterBibtexHandlers } from './bibtex-handlers';
 import { registerPomodoroHandlers, unregisterPomodoroHandlers } from './pomodoro-handlers';
 import {
+  registerNotificationRuleHandlers,
+  unregisterNotificationRuleHandlers,
+} from './notification-rule-handlers';
+import {
   registerActivityLogHandlers,
   unregisterActivityLogHandlers,
 } from './activity-log-handlers';
@@ -345,6 +349,7 @@ export class IPCHandlers {
     registerReferenceHandlers(this.ctx);
     registerBibtexHandlers(this.ctx);
     registerPomodoroHandlers(this.ctx);
+    registerNotificationRuleHandlers(this.ctx);
     registerActivityLogHandlers(this.ctx);
     registerSpellcheckHandlers(this.ctx);
   }
@@ -384,6 +389,7 @@ export class IPCHandlers {
     unregisterReferenceHandlers();
     unregisterBibtexHandlers();
     unregisterPomodoroHandlers();
+    unregisterNotificationRuleHandlers();
     unregisterActivityLogHandlers();
     unregisterSpellcheckHandlers();
   }

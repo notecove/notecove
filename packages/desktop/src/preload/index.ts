@@ -47,6 +47,7 @@ import { referenceApi } from './api/reference-api';
 import { bibtexApi } from './api/bibtex-api';
 import { updateApi } from './api/update-api';
 import { pomodoroApi } from './api/pomodoro-api';
+import { notificationRuleApi } from './api/notification-rule-api';
 import { activityLogApi } from './api/activity-log-api';
 import { mpcApi } from './api/mpc-api';
 
@@ -208,6 +209,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Pomodoro timer operations
   pomodoro: pomodoroApi,
+  notificationRule: notificationRuleApi,
 
   // Activity Log
   activityLog: activityLogApi,

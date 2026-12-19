@@ -20,6 +20,11 @@ import type { ActiveSyncEntry } from '../../../main/ipc/handlers/types';
 import type { UnifiedSearchResult } from '@notecove/shared';
 import type { CrossRefResult } from '../../../preload/types/bibtex-types';
 import type { RemoteInstallRecord } from '../../../main/remote-install-registry';
+import type {
+  NotificationRule,
+  NotificationRuleInput,
+  NotificationRuleUpdate,
+} from '../../../main/database/notification-rule-repository';
 import type { RevisionTag } from '@shared/crdt';
 import type { DiffResult as HistoryDiffResult } from '@notecove/shared/history';
 
@@ -1963,6 +1968,15 @@ declare global {
         saveSession: (session: PomodoroSession) => Promise<void>;
         getSessions: (sdId: string, limit?: number) => Promise<PomodoroSession[]>;
         showNotification: (title: string, body: string) => Promise<void>;
+      };
+
+      notificationRule: {
+        listByProject: (projectId: string) => Promise<NotificationRule[]>;
+        create: (input: NotificationRuleInput) => Promise<NotificationRule>;
+        update: (id: string, projectId: string, patch: NotificationRuleUpdate) => Promise<void>;
+        setEnabled: (id: string, projectId: string, enabled: boolean) => Promise<void>;
+        remove: (id: string, projectId: string) => Promise<void>;
+        onUpdated: (callback: (data: { projectId: string }) => void) => () => void;
       };
 
       license: {

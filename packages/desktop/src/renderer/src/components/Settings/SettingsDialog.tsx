@@ -35,6 +35,7 @@ import { KeyboardShortcutsSettings } from './KeyboardShortcutsSettings';
 import { AttachmentSettings } from './AttachmentSettings';
 import { BibTeXSettings } from './BibTeXSettings';
 import { PomodoroSettings } from './PomodoroSettings';
+import { NotificationRuleSettings } from '../NotificationRules';
 import { isElectron } from '../../utils/platform';
 import { useFeatureFlags } from '../../contexts/FeatureFlagsContext';
 import { useProfileMode } from '../../contexts/ProfileModeContext';
@@ -231,6 +232,11 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
         label: 'Pomodoro',
         electronOnly: false,
         component: <PomodoroSettings />,
+      },
+      {
+        label: 'Notifications',
+        electronOnly: true,
+        component: <NotificationRuleSettings />,
       },
       {
         label: 'Advanced',
