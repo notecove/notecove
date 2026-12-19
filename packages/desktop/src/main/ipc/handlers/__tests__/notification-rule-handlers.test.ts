@@ -31,6 +31,7 @@ function createMockRule(overrides: Partial<NotificationRule> = {}): Notification
     toFilterJson: null,
     notifyOnCatchup: false,
     enabled: true,
+    broken: false,
     createdAt: 1000,
     updatedAt: 1000,
     ...overrides,

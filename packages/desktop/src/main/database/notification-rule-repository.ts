@@ -9,11 +9,16 @@ export interface NotificationRule {
   toFilterJson: string | null;
   notifyOnCatchup: boolean;
   enabled: boolean;
+  /** True when from/to references a state/type id no longer in the project's board config. */
+  broken: boolean;
   createdAt: number;
   updatedAt: number;
 }
 
-export type NotificationRuleInput = Omit<NotificationRule, 'id' | 'createdAt' | 'updatedAt'>;
+export type NotificationRuleInput = Omit<
+  NotificationRule,
+  'id' | 'createdAt' | 'updatedAt' | 'broken'
+>;
 
 export interface NotificationRuleUpdate {
   name?: string;
@@ -30,6 +35,7 @@ interface NotificationRuleRow {
   to_filter_json: string | null;
   notify_on_catchup: number;
   enabled: number;
+  broken: number;
   created_at: number;
   updated_at: number;
 }
@@ -42,14 +48,15 @@ export class NotificationRuleRepository {
     const rule: NotificationRule = {
       id: generateBase32Id(),
       ...input,
+      broken: false,
       createdAt: now,
       updatedAt: now,
     };
 
     await this.adapter.exec(
       `INSERT INTO notification_rules
-         (id, project_id, name, from_filter_json, to_filter_json, notify_on_catchup, enabled, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, project_id, name, from_filter_json, to_filter_json, notify_on_catchup, enabled, broken, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         rule.id,
         rule.projectId,
@@ -58,6 +65,7 @@ export class NotificationRuleRepository {
         rule.toFilterJson,
         rule.notifyOnCatchup ? 1 : 0,
         rule.enabled ? 1 : 0,
+        rule.broken ? 1 : 0,
         rule.createdAt,
         rule.updatedAt,
       ]
@@ -68,7 +76,7 @@ export class NotificationRuleRepository {
 
   async listByProject(projectId: string): Promise<NotificationRule[]> {
     const rows = await this.adapter.all<NotificationRuleRow>(
-      `SELECT id, project_id, name, from_filter_json, to_filter_json, notify_on_catchup, enabled, created_at, updated_at
+      `SELECT id, project_id, name, from_filter_json, to_filter_json, notify_on_catchup, enabled, broken, created_at, updated_at
        FROM notification_rules
        WHERE project_id = ?
        ORDER BY created_at ASC`,
@@ -117,6 +125,13 @@ export class NotificationRuleRepository {
     );
   }
 
+  async setBroken(id: string, broken: boolean): Promise<void> {
+    await this.adapter.exec(
+      `UPDATE notification_rules SET broken = ?, updated_at = ? WHERE id = ?`,
+      [broken ? 1 : 0, Date.now(), id]
+    );
+  }
+
   async remove(id: string): Promise<void> {
     await this.adapter.exec(`DELETE FROM notification_rules WHERE id = ?`, [id]);
   }
@@ -130,6 +145,7 @@ export class NotificationRuleRepository {
       toFilterJson: r.to_filter_json,
       notifyOnCatchup: r.notify_on_catchup === 1,
       enabled: r.enabled === 1,
+      broken: r.broken === 1,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };

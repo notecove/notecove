@@ -468,6 +468,11 @@ export class SchemaRepository {
     if (fromVersion < 56) {
       await this.migrateToVersion56();
     }
+
+    // Migration v56 -> v57: Add broken column to notification_rules
+    if (fromVersion < 57) {
+      await this.migrateToVersion57();
+    }
   }
 
   /**
@@ -1604,6 +1609,20 @@ export class SchemaRepository {
 
     await this.recordVersion(56, 'Added notification_rules table for local event notifications');
     console.log('[Database] Migration to v56 complete');
+  }
+
+  /**
+   * Migration v56 -> v57:
+   * - Add a `broken` column to notification_rules, set when a rule's from/to filter
+   *   references a state/type id that no longer exists in the project's board config.
+   */
+  private async migrateToVersion57(): Promise<void> {
+    console.log('[Database] Migrating to v57: Adding broken column to notification_rules');
+
+    await this.addColumnIfNotExists('notification_rules', 'broken', 'INTEGER NOT NULL DEFAULT 0');
+
+    await this.recordVersion(57, 'Added broken column to notification_rules');
+    console.log('[Database] Migration to v57 complete');
   }
 
   /**

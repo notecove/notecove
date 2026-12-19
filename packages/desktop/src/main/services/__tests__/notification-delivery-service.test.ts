@@ -110,4 +110,31 @@ describe('NotificationDeliveryService', () => {
 
     expect(onNavigate).toHaveBeenCalledWith({ projectId: 'project-42', taskId: 'task-42' });
   });
+
+  describe('deliverBrokenRuleAlert', () => {
+    it('shows a notification naming the broken rule', () => {
+      const onNavigate = jest.fn();
+      const service = new NotificationDeliveryService({ logger: buildLogger(), onNavigate });
+
+      service.deliverBrokenRuleAlert('Ready for review');
+
+      expect(MockNotification).toHaveBeenCalledTimes(1);
+      const [[call]] = MockNotification.mock.calls;
+      expect(call.title).toBe('Ready for review');
+      expect(call.body).toContain('no longer match');
+      expect(mockNotificationShow).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when Notification.isSupported() returns false', () => {
+      (MockNotification as unknown as { isSupported: jest.Mock }).isSupported.mockReturnValue(
+        false
+      );
+      const onNavigate = jest.fn();
+      const service = new NotificationDeliveryService({ logger: buildLogger(), onNavigate });
+
+      service.deliverBrokenRuleAlert('Ready for review');
+
+      expect(MockNotification).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -7,11 +7,13 @@ import {
   isFilterEmpty,
   createEmptyFilter,
   countMatchingCriteria,
+  isTransitionFilterOrphaned,
   KANBAN_NO_TYPE_SENTINEL,
   type FilterableTask,
   type KanbanColumnFilter,
   type BlockerFilterValue,
   type TransitionFilter,
+  type ProjectEntityRefs,
 } from '../kanban-filter.js';
 
 describe('kanban-filter', () => {
@@ -785,6 +787,53 @@ describe('kanban-filter', () => {
       expect(matchesTransition(inProgress, todo, filter)).toBe(true);
       // after has the right state but wrong type -> to-filter criteria don't all match
       expect(matchesTransition(inProgress, { ...todo, typeId: 'type-other' }, filter)).toBe(false);
+    });
+  });
+
+  describe('isTransitionFilterOrphaned', () => {
+    const refs: ProjectEntityRefs = {
+      stateIds: new Set(['state-todo', 'state-in-progress']),
+      typeIds: new Set(['type-apply', 'type-other']),
+    };
+
+    it('is false when every referenced state/type id still exists', () => {
+      const filter: TransitionFilter = {
+        from: { stateIds: ['state-todo'] },
+        to: { stateIds: ['state-in-progress'], typeIds: ['type-apply'] },
+      };
+      expect(isTransitionFilterOrphaned(filter, refs)).toBe(false);
+    });
+
+    it('is true when the to-filter references a deleted state id', () => {
+      const filter: TransitionFilter = { to: { stateIds: ['state-deleted'] } };
+      expect(isTransitionFilterOrphaned(filter, refs)).toBe(true);
+    });
+
+    it('is true when the from-filter references a deleted state id', () => {
+      const filter: TransitionFilter = { from: { stateIds: ['state-deleted'] } };
+      expect(isTransitionFilterOrphaned(filter, refs)).toBe(true);
+    });
+
+    it('is true when a type id no longer exists', () => {
+      const filter: TransitionFilter = { to: { typeIds: ['type-deleted'] } };
+      expect(isTransitionFilterOrphaned(filter, refs)).toBe(true);
+    });
+
+    it('is still true (not double-counted) when the same deleted id appears in both from and to', () => {
+      const filter: TransitionFilter = {
+        from: { stateIds: ['state-deleted'] },
+        to: { stateIds: ['state-deleted'] },
+      };
+      expect(isTransitionFilterOrphaned(filter, refs)).toBe(true);
+    });
+
+    it('ignores the "no type" sentinel, which never corresponds to a real type id', () => {
+      const filter: TransitionFilter = { to: { typeIds: [KANBAN_NO_TYPE_SENTINEL] } };
+      expect(isTransitionFilterOrphaned(filter, refs)).toBe(false);
+    });
+
+    it('is false for an empty filter', () => {
+      expect(isTransitionFilterOrphaned({}, refs)).toBe(false);
     });
   });
 });

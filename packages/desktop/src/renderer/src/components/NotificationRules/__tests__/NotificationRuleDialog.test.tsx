@@ -26,6 +26,7 @@ const existingRule: NotificationRule = {
   toFilterJson: '{"stateIds":["done"]}',
   notifyOnCatchup: false,
   enabled: true,
+  broken: false,
   createdAt: 1000,
   updatedAt: 1000,
 };

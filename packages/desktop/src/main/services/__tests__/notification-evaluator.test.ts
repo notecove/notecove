@@ -24,6 +24,7 @@ function buildRule(overrides: Partial<NotificationRule> = {}): NotificationRule 
     toFilterJson: JSON.stringify({ stateIds: ['state-done'] }),
     notifyOnCatchup: false,
     enabled: true,
+    broken: false,
     createdAt: 0,
     updatedAt: 0,
     ...overrides,

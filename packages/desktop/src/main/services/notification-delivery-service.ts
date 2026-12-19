@@ -57,6 +57,27 @@ export class NotificationDeliveryService {
     notification.show();
   }
 
+  /** One-time alert fired when a rule's from/to filter starts referencing a deleted state/type. */
+  deliverBrokenRuleAlert(ruleName: string): void {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- see comment in deliver()
+    const { Notification } = require('electron') as typeof import('electron');
+
+    if (!Notification.isSupported()) {
+      this.options.logger.debug(
+        '[NotificationDeliveryService] Notification not supported, skipping broken-rule alert',
+        { ruleName }
+      );
+      return;
+    }
+
+    const notification = new Notification({
+      title: ruleName,
+      body: `This rule now references a deleted state or type and will no longer match.`,
+    });
+    // focus-ok: an OS notification banner, not a window; it does not take focus
+    notification.show();
+  }
+
   private buildContent(batch: CoalescedBatch): { title: string; body: string } {
     const { matches } = batch;
 

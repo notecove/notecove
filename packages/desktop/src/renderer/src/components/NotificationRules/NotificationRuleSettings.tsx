@@ -12,6 +12,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Button,
+  Chip,
   FormControl,
   InputLabel,
   Select,
@@ -23,6 +24,7 @@ import {
   TableRow,
   Switch,
   IconButton,
+  Tooltip,
   Typography,
   type SelectChangeEvent,
 } from '@mui/material';
@@ -179,7 +181,16 @@ export function NotificationRuleSettings() {
           <TableBody>
             {rules.map((rule) => (
               <TableRow key={rule.id}>
-                <TableCell>{rule.name}</TableCell>
+                <TableCell>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    {rule.name}
+                    {rule.broken && (
+                      <Tooltip title="This rule references a deleted state or type and will no longer match.">
+                        <Chip label="Broken" color="warning" size="small" variant="outlined" />
+                      </Tooltip>
+                    )}
+                  </Box>
+                </TableCell>
                 <TableCell>
                   <Switch
                     checked={rule.enabled}

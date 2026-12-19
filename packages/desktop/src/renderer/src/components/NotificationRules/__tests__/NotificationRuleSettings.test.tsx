@@ -17,6 +17,7 @@ function makeRule(overrides: Partial<NotificationRule> = {}): NotificationRule {
     toFilterJson: null,
     notifyOnCatchup: false,
     enabled: true,
+    broken: false,
     createdAt: 1000,
     updatedAt: 1000,
     ...overrides,
@@ -128,6 +129,27 @@ describe('NotificationRuleSettings', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Edit rule Done Alert' }));
     expect(screen.getByRole('heading', { name: 'Edit Rule' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Rule Name' })).toHaveValue('Done Alert');
+  });
+
+  it('shows a broken-reference indicator for a rule flagged broken, and not for a healthy one', async () => {
+    listByProject.mockImplementation((projectId: string) => {
+      if (projectId === 'proj-1') return Promise.resolve([makeRule({ broken: true })]);
+      return Promise.resolve([]);
+    });
+
+    render(<NotificationRuleSettings />);
+
+    const row = (await screen.findByText('Done Alert')).closest('tr');
+    if (!row) throw new Error('row not found');
+    expect(within(row).getByText(/broken/i)).toBeInTheDocument();
+  });
+
+  it('does not show a broken-reference indicator for a healthy rule', async () => {
+    render(<NotificationRuleSettings />);
+
+    const row = (await screen.findByText('Done Alert')).closest('tr');
+    if (!row) throw new Error('row not found');
+    expect(within(row).queryByText(/broken/i)).not.toBeInTheDocument();
   });
 
   it('shows a message when the selected project has no rules', async () => {

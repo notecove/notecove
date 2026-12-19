@@ -43,6 +43,7 @@ export function buildRule(overrides: Partial<NotificationRule> = {}): Notificati
     toFilterJson: null,
     notifyOnCatchup: false,
     enabled: true,
+    broken: false,
     createdAt: 0,
     updatedAt: 0,
     ...overrides,

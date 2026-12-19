@@ -70,6 +70,39 @@ export interface TransitionFilter {
   to?: KanbanColumnFilter;
 }
 
+/** The state/type ids currently configured on a project, for orphan-reference checks. */
+export interface ProjectEntityRefs {
+  stateIds: ReadonlySet<string>;
+  typeIds: ReadonlySet<string>;
+}
+
+function filterReferencesMissingIds(
+  filter: KanbanColumnFilter | undefined,
+  refs: ProjectEntityRefs
+): boolean {
+  if (!filter) return false;
+  if (filter.stateIds?.some((id) => !refs.stateIds.has(id))) return true;
+  if (filter.typeIds?.some((id) => id !== KANBAN_NO_TYPE_SENTINEL && !refs.typeIds.has(id))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * True if either side of a TransitionFilter references a state or type id that no longer
+ * exists in the project's current board config (e.g. the state/type was since deleted).
+ * Used to flag a notification rule as broken (Phase 6, "Surface and alert on orphaned
+ * rule references").
+ */
+export function isTransitionFilterOrphaned(
+  filter: TransitionFilter,
+  refs: ProjectEntityRefs
+): boolean {
+  return (
+    filterReferencesMissingIds(filter.from, refs) || filterReferencesMissingIds(filter.to, refs)
+  );
+}
+
 /** Date-range keys of KanbanColumnFilter; each counts as one criterion */
 const DATE_FILTER_KEYS = [
   'createdAfter',

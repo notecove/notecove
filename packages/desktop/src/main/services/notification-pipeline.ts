@@ -23,13 +23,14 @@ export interface NotificationPipelineOptions {
 
 export class NotificationPipeline {
   private readonly buffer: MatchCoalescingBuffer;
+  private readonly deliveryService: NotificationDeliveryService;
 
   constructor(options: NotificationPipelineOptions) {
-    const deliveryService = new NotificationDeliveryService({
+    this.deliveryService = new NotificationDeliveryService({
       logger: options.logger,
       onNavigate: options.onNavigate,
     });
-    this.buffer = new MatchCoalescingBuffer((batch) => deliveryService.deliver(batch), {
+    this.buffer = new MatchCoalescingBuffer((batch) => this.deliveryService.deliver(batch), {
       logger: options.logger,
       windowMs: options.windowMs ?? DEFAULT_WINDOW_MS,
     });
@@ -40,6 +41,11 @@ export class NotificationPipeline {
     for (const match of matches) {
       this.buffer.add(match);
     }
+  }
+
+  /** One-time alert for a rule that just became broken (references a deleted state/type). */
+  deliverBrokenRuleAlert(ruleName: string): void {
+    this.deliveryService.deliverBrokenRuleAlert(ruleName);
   }
 
   /** Most recent matches first, for the Recent Notifications settings view. */

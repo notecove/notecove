@@ -1691,6 +1691,13 @@ void app.whenReady().then(async () => {
     if (ipcHandlers) {
       const { wireNotificationPipeline } = await import('./services/notification-pipeline.js');
       notificationPipeline = await wireNotificationPipeline(ipcHandlers.getContext(), mainLogger);
+
+      // Re-validate notification rules against the project's current states/types whenever
+      // a state/type is removed (or, for the CLI/remote-sync paths that don't emit those
+      // specific events, on any project.modified), marking newly-broken rules and alerting.
+      const { wireNotificationRuleOrphanWatcher } =
+        await import('./services/notification-rule-orphan-watcher.js');
+      wireNotificationRuleOrphanWatcher(ipcHandlers.getContext(), notificationPipeline);
     }
 
     // Start the activity-log purger (daily sweep, honors retention setting)
