@@ -139,6 +139,7 @@ import { indexAllNotesForSD, indexNotesWithMissingEmbeddings } from './sd-embedd
 import { AutoUpdateService } from './auto-update-service';
 import { EventLogRepository } from './database/event-log-repository';
 import { EventLogPurger } from './events/event-log-purger';
+import type { NotificationPipeline } from './services/notification-pipeline';
 import { registerUpdateHandlers, unregisterUpdateHandlers } from './ipc/handlers/update-handlers';
 import { StartupStageTracker } from './startup-stage-tracker';
 import { emitStartupTimings } from './startup-timing-emitter';
@@ -339,6 +340,7 @@ let cachedAlwaysShowTabBar = false;
 
 /** Pre-warmed window pool — filled after initial windows are created */
 let windowPool: WindowPool | null = null;
+let notificationPipeline: NotificationPipeline | null = null;
 
 /**
  * Called whenever the theme preset changes (via Settings IPC or menu).
@@ -1683,6 +1685,14 @@ void app.whenReady().then(async () => {
       console.log('[CLI Server] Context configured');
     }
 
+    // Wire evaluator matches (from both CLI-originated and sync-originated task
+    // mutations) into a coalescing buffer + OS notification, with click-to-open-task
+    // navigation via the project-window focus mechanism used for task-link clicks.
+    if (ipcHandlers) {
+      const { wireNotificationPipeline } = await import('./services/notification-pipeline.js');
+      notificationPipeline = await wireNotificationPipeline(ipcHandlers.getContext(), mainLogger);
+    }
+
     // Start the activity-log purger (daily sweep, honors retention setting)
     eventLogPurger = new EventLogPurger(new EventLogRepository(database.getAdapter()), database, {
       logger: mainLogger,
@@ -2279,6 +2289,7 @@ void app.whenReady().then(async () => {
       getDecryptedTempService().wipeAllSync();
       eventLogPurger?.stop();
       windowPool?.destroy();
+      notificationPipeline?.dispose();
     });
 
     // Register lifecycle handlers (before-quit, will-quit, window-all-closed, power resume)

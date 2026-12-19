@@ -133,6 +133,9 @@ function createMockContext(taskId: string) {
     getNotes: jest.fn().mockResolvedValue([]),
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     upsertCommentThread: jest.fn().mockResolvedValue(undefined),
+    getNotificationRuleRepository: jest
+      .fn()
+      .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
   };
 
   const context: ActivityCallbackContext = {

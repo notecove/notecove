@@ -11,7 +11,7 @@
  */
 
 import { matchesTransition, parseFilter, type FilterableTask } from '@notecove/shared';
-import type { Logger } from '@notecove/shared';
+import type { EntityId, Logger } from '@notecove/shared';
 import type { NotificationRule } from '../database/notification-rule-repository';
 
 /**
@@ -39,6 +39,16 @@ export interface NotificationMatch {
   beforeTask: FilterableTask | null;
   afterTask: FilterableTask;
   origin: NotificationOrigin;
+}
+
+export interface NotificationNavigationTarget {
+  projectId: EntityId;
+  taskId: EntityId;
+}
+
+/** The {projectId, taskId} pair to navigate to when a match's notification is clicked. */
+export function navigationTargetFor(match: NotificationMatch): NotificationNavigationTarget {
+  return { projectId: match.rule.projectId, taskId: match.taskId };
 }
 
 export class NotificationEvaluator {

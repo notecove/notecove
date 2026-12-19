@@ -1149,6 +1149,65 @@ function handleOpenProjectWindow(ctx: HandlerContext) {
 }
 
 /**
+ * Find or create a project's window and focus it on a specific task, without
+ * requiring an IPC `event` (so it can also be called from main-process code with
+ * no renderer sender, e.g. notification-click navigation).
+ */
+export async function openOrFocusProjectWindowForTask(
+  ctx: HandlerContext,
+  projectId: EntityId,
+  taskId: EntityId
+): Promise<{ window: BrowserWindow; isNewWindow: boolean }> {
+  const { projectWindowManager, createWindow } = ctx;
+
+  if (!projectWindowManager) {
+    throw new Error('ProjectWindowManager not available');
+  }
+
+  const result = await withProjectWindowOpenLock(projectId, async () => {
+    const existingWindow = projectWindowManager.getProjectWindow(projectId);
+    if (existingWindow) {
+      // Focus existing window
+      if (!isHeadlessTestRun()) existingWindow.focus();
+      return { window: existingWindow, isNewWindow: false };
+    }
+
+    // Get project details for window title
+    const projectRepo = getProjectRepo(ctx);
+    const project = await projectRepo.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    // Create new project window, passing taskId so the renderer can select
+    // it on first mount via `window:configure`.
+    const newWindow = createWindow({
+      projectWindow: projectId,
+      projectName: project.name,
+      taskId,
+    });
+
+    // Register with ProjectWindowManager
+    projectWindowManager.openProjectWindow(projectId, newWindow);
+
+    // Notify all windows that a project window was opened
+    ctx.broadcastToAll('project:windowOpened', { projectId });
+
+    return { window: newWindow, isNewWindow: true };
+  });
+
+  // Send task selection event to already-open project windows. A brand-new
+  // window already received taskId directly via the `taskId` param passed to
+  // createWindow above (consumed on first mount through window:configure), so
+  // no IPC send is needed here for that case.
+  if (!result.isNewWindow && !result.window.isDestroyed()) {
+    result.window.webContents.send('project:selectTask', { projectId, taskId });
+  }
+
+  return result;
+}
+
+/**
  * Open a project window and select a specific task
  */
 function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
@@ -1157,56 +1216,14 @@ function handleOpenProjectWindowWithTask(ctx: HandlerContext) {
     projectId: EntityId,
     taskId: EntityId
   ): Promise<void> => {
-    const { projectWindowManager, createWindow } = ctx;
+    const { window, isNewWindow } = await openOrFocusProjectWindowForTask(ctx, projectId, taskId);
 
-    if (!projectWindowManager) {
-      throw new Error('ProjectWindowManager not available');
-    }
-
-    const { window, isNewWindow } = await withProjectWindowOpenLock(projectId, async () => {
-      const existingWindow = projectWindowManager.getProjectWindow(projectId);
-      if (existingWindow) {
-        // Focus existing window
-        if (!isHeadlessTestRun()) existingWindow.focus();
-        return { window: existingWindow, isNewWindow: false };
-      }
-
-      // Get project details for window title
-      const projectRepo = getProjectRepo(ctx);
-      const project = await projectRepo.getProject(projectId);
-      if (!project) {
-        throw new Error(`Project not found: ${projectId}`);
-      }
-
-      // Create new project window, passing taskId so the renderer can select
-      // it on first mount via `window:configure`.
-      const newWindow = createWindow({
-        projectWindow: projectId,
-        projectName: project.name,
-        taskId,
-      });
-
-      // Register with ProjectWindowManager
-      projectWindowManager.openProjectWindow(projectId, newWindow);
-
-      // On macOS, group the new project window as a native tab of the sender window
+    // On macOS, group a brand-new project window as a native tab of the sender window
+    if (isNewWindow) {
       const senderWindow = BrowserWindow.fromWebContents(event.sender);
       if (senderWindow) {
-        await addTabbedWindowWhenShown(senderWindow, newWindow);
+        await addTabbedWindowWhenShown(senderWindow, window);
       }
-
-      // Notify all windows that a project window was opened
-      ctx.broadcastToAll('project:windowOpened', { projectId });
-
-      return { window: newWindow, isNewWindow: true };
-    });
-
-    // Send task selection event to already-open project windows. A brand-new
-    // window already received taskId directly via the `taskId` param passed to
-    // createWindow above (consumed on first mount through window:configure), so
-    // no IPC send is needed here for that case.
-    if (!isNewWindow && !window.isDestroyed()) {
-      window.webContents.send('project:selectTask', { projectId, taskId });
     }
   };
 }

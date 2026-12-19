@@ -17,6 +17,7 @@ import {
   type NotificationMatch,
   type NotificationOrigin,
 } from './notification-evaluator';
+import { feedNotificationMatches } from './notification-pipeline';
 
 let sharedEvaluator: NotificationEvaluator | undefined;
 
@@ -70,4 +71,44 @@ export async function evaluateTaskNotification(
     origin: params.origin,
     rules,
   });
+}
+
+/** Item shape accepted by both emitLocalEvent (cli-server.ts) and emitSyncEvent (sd-watcher-callbacks.ts). */
+type NotificationEventItem = {
+  type: 'note' | 'task' | 'folder' | 'project' | 'smart_folder';
+  id: string;
+} | null;
+
+export interface DispatchTaskNotificationsParams {
+  ruleRepo: NotificationRuleRepository;
+  logger: Logger;
+  /** The caller's emitLocalEvent/emitSyncEvent — used to emit task.notification_matched per match. */
+  emitEvent: (type: string, item: NotificationEventItem, payload: Record<string, unknown>) => void;
+  /** Logged as the message if evaluation throws, identifying which call site failed. */
+  errorContext: string;
+  evaluate: EvaluateTaskNotificationParams;
+}
+
+/**
+ * Evaluates notification rules for a task mutation, emits task.notification_matched for
+ * each match, and feeds the matches into the shared NotificationPipeline — all best-effort:
+ * any error is logged via errorContext and never propagates to the caller.
+ */
+export async function dispatchTaskNotifications(
+  args: DispatchTaskNotificationsParams
+): Promise<void> {
+  const { ruleRepo, logger, emitEvent, errorContext, evaluate } = args;
+  try {
+    const matches = await evaluateTaskNotification(ruleRepo, logger, evaluate);
+    for (const match of matches) {
+      emitEvent(
+        'task.notification_matched',
+        { type: 'task', id: evaluate.taskId },
+        { ruleId: match.rule.id, ruleName: match.rule.name, origin: match.origin }
+      );
+    }
+    feedNotificationMatches(matches);
+  } catch (err) {
+    logger.error(errorContext, err instanceof Error ? err : undefined);
+  }
 }

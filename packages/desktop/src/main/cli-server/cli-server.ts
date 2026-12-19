@@ -147,7 +147,7 @@ import { WingDetector } from '../temporal/wing-detector.js';
 import { liveDocMissesDiskState } from './live-doc-freshness.js';
 import { isHeadlessDaemon, isHeadlessTestRun } from '../headless';
 import { withVectorClock } from '../events/emit-local-event.js';
-import { evaluateTaskNotification } from '../services/notification-dispatch.js';
+import { dispatchTaskNotifications } from '../services/notification-dispatch.js';
 
 // Extend FastifyRequest to include cliAuth and resolved scope
 declare module 'fastify' {
@@ -1930,25 +1930,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       }
 
       // Evaluate notification rules for this CLI-originated transition (best-effort)
-      try {
-        const matches = await evaluateTaskNotification(
-          (database as SqliteDatabase).getNotificationRuleRepository(),
-          handlerContext.logger,
-          { taskId: task.id, beforeTask: existingTask, afterTask: task, origin: 'cli' }
-        );
-        for (const match of matches) {
-          emitLocalEvent(
-            'task.notification_matched',
-            { type: 'task', id: task.id },
-            { ruleId: match.rule.id, ruleName: match.rule.name, origin: match.origin }
-          );
-        }
-      } catch (err) {
-        handlerContext.logger.error(
-          '[CLI] Failed to evaluate notification rules',
-          err instanceof Error ? err : undefined
-        );
-      }
+      await dispatchTaskNotifications({
+        ruleRepo: (database as SqliteDatabase).getNotificationRuleRepository(),
+        logger: handlerContext.logger,
+        emitEvent: emitLocalEvent,
+        errorContext: '[CLI] Failed to evaluate notification rules',
+        evaluate: { taskId: task.id, beforeTask: existingTask, afterTask: task, origin: 'cli' },
+      });
 
       // Emit smart folder membership delta events (best-effort)
       const ctx1314 = handlerContext;
