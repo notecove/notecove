@@ -96,6 +96,10 @@ import {
   unregisterNotificationRuleHandlers,
 } from './notification-rule-handlers';
 import {
+  registerNotificationMatchHandlers,
+  unregisterNotificationMatchHandlers,
+} from './notification-match-handlers';
+import {
   registerActivityLogHandlers,
   unregisterActivityLogHandlers,
 } from './activity-log-handlers';
@@ -350,6 +354,7 @@ export class IPCHandlers {
     registerBibtexHandlers(this.ctx);
     registerPomodoroHandlers(this.ctx);
     registerNotificationRuleHandlers(this.ctx);
+    registerNotificationMatchHandlers(this.ctx);
     registerActivityLogHandlers(this.ctx);
     registerSpellcheckHandlers(this.ctx);
   }
@@ -390,6 +395,7 @@ export class IPCHandlers {
     unregisterBibtexHandlers();
     unregisterPomodoroHandlers();
     unregisterNotificationRuleHandlers();
+    unregisterNotificationMatchHandlers();
     unregisterActivityLogHandlers();
     unregisterSpellcheckHandlers();
   }

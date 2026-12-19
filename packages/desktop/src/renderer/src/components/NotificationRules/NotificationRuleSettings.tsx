@@ -30,6 +30,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import type { StateConfig, TypeConfig } from '@notecove/shared';
 import { useNotificationRules } from '../../hooks/useNotificationRules';
 import { NotificationRuleDialog, type NotificationRuleSaveInput } from './NotificationRuleDialog';
+import { RecentNotificationsList } from './RecentNotificationsList';
 import type { NotificationRule } from '../../../../main/database/notification-rule-repository';
 
 interface ProjectOption {
@@ -212,6 +213,11 @@ export function NotificationRuleSettings() {
           types={types}
         />
       )}
+
+      <Typography variant="subtitle2" sx={{ mt: 2 }}>
+        Recent Notifications
+      </Typography>
+      <RecentNotificationsList />
     </Box>
   );
 }

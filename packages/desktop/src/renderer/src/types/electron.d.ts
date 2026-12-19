@@ -25,6 +25,7 @@ import type {
   NotificationRuleInput,
   NotificationRuleUpdate,
 } from '../../../main/database/notification-rule-repository';
+import type { RecentNotificationMatchDto } from '../../../main/ipc/handlers/notification-match-handlers';
 import type { RevisionTag } from '@shared/crdt';
 import type { DiffResult as HistoryDiffResult } from '@notecove/shared/history';
 
@@ -1977,6 +1978,10 @@ declare global {
         setEnabled: (id: string, projectId: string, enabled: boolean) => Promise<void>;
         remove: (id: string, projectId: string) => Promise<void>;
         onUpdated: (callback: (data: { projectId: string }) => void) => () => void;
+      };
+
+      notificationMatch: {
+        listRecent: () => Promise<RecentNotificationMatchDto[]>;
       };
 
       license: {

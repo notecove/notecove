@@ -8,7 +8,7 @@
  */
 
 import type { Logger } from '@notecove/shared';
-import { MatchCoalescingBuffer } from './match-coalescing-buffer';
+import { MatchCoalescingBuffer, type RecentNotificationMatch } from './match-coalescing-buffer';
 import { NotificationDeliveryService } from './notification-delivery-service';
 import type { NotificationMatch, NotificationNavigationTarget } from './notification-evaluator';
 import type { HandlerContext } from '../ipc/handlers/types';
@@ -42,6 +42,11 @@ export class NotificationPipeline {
     }
   }
 
+  /** Most recent matches first, for the Recent Notifications settings view. */
+  getRecentMatches(): RecentNotificationMatch[] {
+    return this.buffer.getRecentMatches();
+  }
+
   dispose(): void {
     this.buffer.dispose();
   }
@@ -63,6 +68,11 @@ export function setNotificationPipeline(pipeline: NotificationPipeline | undefin
 /** Feed matches found by evaluateTaskNotification() into the shared pipeline, if set. */
 export function feedNotificationMatches(matches: NotificationMatch[]): void {
   sharedPipeline?.feed(matches);
+}
+
+/** Most recent matches from the shared pipeline, if set; empty otherwise. */
+export function getRecentNotificationMatches(): RecentNotificationMatch[] {
+  return sharedPipeline?.getRecentMatches() ?? [];
 }
 
 /**

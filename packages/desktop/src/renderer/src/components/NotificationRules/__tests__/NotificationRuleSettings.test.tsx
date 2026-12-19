@@ -47,6 +47,7 @@ beforeEach(() => {
         list: jest.fn().mockResolvedValue(projects),
         getStates: jest.fn().mockResolvedValue([]),
         getTypes: jest.fn().mockResolvedValue([]),
+        openWindowWithTask: jest.fn().mockResolvedValue(undefined),
       },
       notificationRule: {
         listByProject,
@@ -55,6 +56,9 @@ beforeEach(() => {
         setEnabled,
         remove: removeRule,
         onUpdated,
+      },
+      notificationMatch: {
+        listRecent: jest.fn().mockResolvedValue([]),
       },
       tag: { getAll: jest.fn().mockResolvedValue([]) },
     },

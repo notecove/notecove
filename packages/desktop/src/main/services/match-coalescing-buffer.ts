@@ -15,6 +15,11 @@ export interface CoalescedBatch {
   matches: NotificationMatch[];
 }
 
+/** A NotificationMatch plus when it was added to the recent-matches buffer. */
+export interface RecentNotificationMatch extends NotificationMatch {
+  matchedAt: number;
+}
+
 export interface MatchCoalescingBufferOptions {
   logger: Logger;
   /** How long to accumulate matches into one batch before firing it. */
@@ -31,7 +36,7 @@ export class MatchCoalescingBuffer {
   private readonly maxRecentMatches: number;
   private pending: NotificationMatch[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private recentMatches: NotificationMatch[] = [];
+  private recentMatches: RecentNotificationMatch[] = [];
 
   constructor(
     private readonly onBatchReady: (batch: CoalescedBatch) => void,
@@ -46,7 +51,7 @@ export class MatchCoalescingBuffer {
   add(match: NotificationMatch): void {
     this.pending.push(match);
 
-    this.recentMatches.unshift(match);
+    this.recentMatches.unshift({ ...match, matchedAt: Date.now() });
     if (this.recentMatches.length > this.maxRecentMatches) {
       this.recentMatches.length = this.maxRecentMatches;
     }
@@ -57,7 +62,7 @@ export class MatchCoalescingBuffer {
   }
 
   /** Most recent matches first, regardless of whether they've been batched yet. */
-  getRecentMatches(): NotificationMatch[] {
+  getRecentMatches(): RecentNotificationMatch[] {
     return [...this.recentMatches];
   }
 
