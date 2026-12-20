@@ -1475,7 +1475,303 @@ describe('createActivitySyncCallbacks - source: sync events', () => {
     expect(matchedEmits[0][0]).toMatchObject({
       type: 'task.notification_matched',
       source: 'sync',
-      payload: expect.objectContaining({ ruleId: 'rule-1' }),
+      payload: expect.objectContaining({ ruleId: 'rule-1', origin: 'sync' }),
+    });
+  });
+
+  it('passes origin=catchup to the evaluator when reloadItem is called with isInitialSync=true', async () => {
+    const emitMock = jest.fn();
+    const eventBus = { emit: emitMock };
+
+    const existingTask = {
+      id: 'task-existing-1',
+      title: 'Old Title',
+      projectId: 'project-1',
+      folderId: 'folder-1',
+      sdId: 'test-sd',
+      deleted: false,
+      stateId: 'state-todo',
+      typeId: null,
+      typeIds: [],
+      priority: 3,
+      hasUncompletedBlockers: false,
+      blockerCount: 0,
+      isTerminal: false,
+      parentTaskId: null,
+      childCount: 0,
+      hasGrandchildren: false,
+      hasGreatGrandchildren: false,
+      created: 1000,
+      modified: 1000,
+    };
+    const syncedTask = { ...existingTask, stateId: 'state-done', modified: 2000 };
+    const taskRepo = {
+      getTask: jest.fn().mockResolvedValue(existingTask),
+      upsertTaskFromSync: jest.fn().mockResolvedValue(syncedTask),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+    const realYDoc = new Y.Doc();
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest
+        .fn()
+        .mockReturnValue(createMockNoteDoc(makeTaskMetadata({ stateId: 'state-done' }))),
+      getDocument: jest.fn().mockReturnValue(realYDoc),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const notificationRuleRepo = {
+      listByProject: jest.fn().mockResolvedValue([
+        {
+          id: 'rule-catchup-off',
+          projectId: 'project-1',
+          name: 'Moved to Done (no catchup)',
+          fromFilterJson: null,
+          toFilterJson: JSON.stringify({ stateIds: ['state-done'] }),
+          notifyOnCatchup: false,
+          enabled: true,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+        {
+          id: 'rule-catchup-on',
+          projectId: 'project-1',
+          name: 'Moved to Done (with catchup)',
+          fromFilterJson: null,
+          toFilterJson: JSON.stringify({ stateIds: ['state-done'] }),
+          notifyOnCatchup: true,
+          enabled: true,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ]),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getNotificationRuleRepository: jest.fn().mockReturnValue(notificationRuleRepo),
+    };
+
+    const context = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd',
+      crdtManager: crdtManager as never,
+      database: database as never,
+
+      eventBus: eventBus as any,
+    };
+
+    const callbacks = createActivitySyncCallbacks(context);
+    // isInitialSync=true simulates a bulk catch-up replay (e.g. after reconnect),
+    // as opposed to a live incremental sync update.
+    await callbacks.reloadItem!('task', 'task-existing-1', 'test-sd', true);
+
+    const matchedEmits = emitMock.mock.calls.filter(
+      (args: [{ type: string }]) => args[0].type === 'task.notification_matched'
+    );
+    // Only the notifyOnCatchup=true rule should fire during a catchup replay.
+    expect(matchedEmits.length).toBe(1);
+    expect(matchedEmits[0][0]).toMatchObject({
+      type: 'task.notification_matched',
+      source: 'sync',
+      payload: expect.objectContaining({ ruleId: 'rule-catchup-on', origin: 'catchup' }),
+    });
+  });
+
+  it('passes origin=sync to the evaluator for a brand-new task created via live sync', async () => {
+    const emitMock = jest.fn();
+    const eventBus = { emit: emitMock };
+
+    const syncedTask = {
+      id: 'task-new-live-1',
+      title: 'Synced Task',
+      projectId: 'project-1',
+      folderId: 'folder-1',
+      sdId: 'test-sd',
+      deleted: false,
+      stateId: 'state-done',
+      typeId: null,
+      typeIds: [],
+      priority: 3,
+      hasUncompletedBlockers: false,
+      blockerCount: 0,
+      isTerminal: false,
+      parentTaskId: null,
+      childCount: 0,
+      hasGrandchildren: false,
+      hasGreatGrandchildren: false,
+      created: 1000,
+      modified: 1000,
+    };
+    const taskRepo = {
+      getTask: jest.fn().mockResolvedValue(null), // task doesn't exist yet
+      upsertTaskFromSync: jest.fn().mockResolvedValue(syncedTask),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+    const realYDoc = new Y.Doc();
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest
+        .fn()
+        .mockReturnValue(createMockNoteDoc(makeTaskMetadata({ stateId: 'state-done' }))),
+      getDocument: jest.fn().mockReturnValue(realYDoc),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const notificationRuleRepo = {
+      listByProject: jest.fn().mockResolvedValue([
+        {
+          id: 'rule-new-live',
+          projectId: 'project-1',
+          name: 'Created in Done',
+          fromFilterJson: null,
+          toFilterJson: JSON.stringify({ stateIds: ['state-done'] }),
+          notifyOnCatchup: false,
+          enabled: true,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ]),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getNotificationRuleRepository: jest.fn().mockReturnValue(notificationRuleRepo),
+    };
+
+    const context = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd',
+      crdtManager: crdtManager as never,
+      database: database as never,
+
+      eventBus: eventBus as any,
+    };
+
+    const callbacks = createActivitySyncCallbacks(context);
+    await callbacks.reloadItem!('task', 'task-new-live-1', 'test-sd', false);
+
+    const matchedEmits = emitMock.mock.calls.filter(
+      (args: [{ type: string }]) => args[0].type === 'task.notification_matched'
+    );
+    expect(matchedEmits.length).toBe(1);
+    expect(matchedEmits[0][0]).toMatchObject({
+      type: 'task.notification_matched',
+      source: 'sync',
+      payload: expect.objectContaining({ ruleId: 'rule-new-live', origin: 'sync' }),
+    });
+  });
+
+  it('passes origin=catchup to the evaluator for a brand-new task created during a catchup replay', async () => {
+    const emitMock = jest.fn();
+    const eventBus = { emit: emitMock };
+
+    const syncedTask = {
+      id: 'task-new-catchup-1',
+      title: 'Synced Task',
+      projectId: 'project-1',
+      folderId: 'folder-1',
+      sdId: 'test-sd',
+      deleted: false,
+      stateId: 'state-done',
+      typeId: null,
+      typeIds: [],
+      priority: 3,
+      hasUncompletedBlockers: false,
+      blockerCount: 0,
+      isTerminal: false,
+      parentTaskId: null,
+      childCount: 0,
+      hasGrandchildren: false,
+      hasGreatGrandchildren: false,
+      created: 1000,
+      modified: 1000,
+    };
+    const taskRepo = {
+      getTask: jest.fn().mockResolvedValue(null), // task doesn't exist yet
+      upsertTaskFromSync: jest.fn().mockResolvedValue(syncedTask),
+      syncRelationshipsFromCRDT: jest.fn().mockResolvedValue(undefined),
+    };
+    const realYDoc = new Y.Doc();
+    const crdtManager = {
+      loadNote: jest.fn().mockResolvedValue(undefined),
+      unloadNote: jest.fn().mockResolvedValue(undefined),
+      getNoteDoc: jest
+        .fn()
+        .mockReturnValue(createMockNoteDoc(makeTaskMetadata({ stateId: 'state-done' }))),
+      getDocument: jest.fn().mockReturnValue(realYDoc),
+      getLoadedNotes: jest.fn().mockReturnValue([]),
+      syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
+      checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+    };
+    const notificationRuleRepo = {
+      listByProject: jest.fn().mockResolvedValue([
+        {
+          id: 'rule-new-catchup-off',
+          projectId: 'project-1',
+          name: 'Created in Done (no catchup)',
+          fromFilterJson: null,
+          toFilterJson: JSON.stringify({ stateIds: ['state-done'] }),
+          notifyOnCatchup: false,
+          enabled: true,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+        {
+          id: 'rule-new-catchup-on',
+          projectId: 'project-1',
+          name: 'Created in Done (with catchup)',
+          fromFilterJson: null,
+          toFilterJson: JSON.stringify({ stateIds: ['state-done'] }),
+          notifyOnCatchup: true,
+          enabled: true,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ]),
+    };
+    const database = {
+      getNote: jest.fn().mockResolvedValue(null),
+      upsertNote: jest.fn().mockResolvedValue(undefined),
+      getLinksToNote: jest.fn().mockResolvedValue([]),
+      getNotes: jest.fn().mockResolvedValue([]),
+      getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getNotificationRuleRepository: jest.fn().mockReturnValue(notificationRuleRepo),
+    };
+
+    const context = {
+      sdId: 'test-sd',
+      sdPath: '/test/sd',
+      crdtManager: crdtManager as never,
+      database: database as never,
+
+      eventBus: eventBus as any,
+    };
+
+    const callbacks = createActivitySyncCallbacks(context);
+    // isInitialSync=true simulates a bulk catch-up replay encountering a task for the
+    // first time (e.g. after reconnecting to a peer that created it while offline).
+    await callbacks.reloadItem!('task', 'task-new-catchup-1', 'test-sd', true);
+
+    const matchedEmits = emitMock.mock.calls.filter(
+      (args: [{ type: string }]) => args[0].type === 'task.notification_matched'
+    );
+    // Only the notifyOnCatchup=true rule should fire during a catchup replay.
+    expect(matchedEmits.length).toBe(1);
+    expect(matchedEmits[0][0]).toMatchObject({
+      type: 'task.notification_matched',
+      source: 'sync',
+      payload: expect.objectContaining({ ruleId: 'rule-new-catchup-on', origin: 'catchup' }),
     });
   });
 });

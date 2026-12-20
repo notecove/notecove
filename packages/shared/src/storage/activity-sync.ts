@@ -55,8 +55,16 @@ export interface ActivitySyncCallbacks {
    * @param itemType - The type of item to reload
    * @param itemId - The item ID (or '0' for singleton items like folder/project)
    * @param sdId - The storage directory ID
+   * @param isInitialSync - True when this reload is part of a bulk catch-up replay
+   *   (e.g. after reconnecting or on startup), as opposed to a live incremental update.
+   *   Callers use this to distinguish notification origins ('catchup' vs 'sync').
    */
-  reloadItem?: (itemType: ActivityItemType, itemId: string, sdId: string) => Promise<void>;
+  reloadItem?: (
+    itemType: ActivityItemType,
+    itemId: string,
+    sdId: string,
+    isInitialSync?: boolean
+  ) => Promise<void>;
 
   /**
    * Get list of currently loaded note IDs
@@ -688,7 +696,7 @@ export class ActivitySync {
               // Media items signal file availability - call reloadItem to notify
               if (this.callbacks.reloadItem) {
                 try {
-                  await this.callbacks.reloadItem(itemType, itemId, this.sdId);
+                  await this.callbacks.reloadItem(itemType, itemId, this.sdId, forInitialSync);
                   console.log(`[ActivitySync] Signaled media update for ${itemType}|${itemId}`);
                 } catch (error) {
                   console.error(`[ActivitySync] Failed to signal media update:`, error);
@@ -1026,7 +1034,7 @@ export class ActivitySync {
         // Try to reload the item - this will read all .crdtlog files
         // Use reloadItem if available (generalized), otherwise fall back to reloadNote (legacy - notes only)
         if (this.callbacks.reloadItem) {
-          await this.callbacks.reloadItem(itemType, noteId, this.sdId);
+          await this.callbacks.reloadItem(itemType, noteId, this.sdId, isInitialSync);
         } else if (itemType === 'note') {
           // Legacy fallback - only works for notes (tasks require reloadItem)
           await this.callbacks.reloadNote(noteId, this.sdId);

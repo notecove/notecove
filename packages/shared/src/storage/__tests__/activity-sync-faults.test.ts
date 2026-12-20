@@ -188,8 +188,8 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     await sleep(50);
 
     // Items were re-enqueued and reload was attempted via reloadItem
-    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-1', SD_ID);
-    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-2', SD_ID);
+    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-1', SD_ID, true);
+    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-2', SD_ID, true);
 
     // Rows cleared after sync2's successful reload
     expect(persistence.getPendingRows()).toHaveLength(0);
@@ -225,7 +225,7 @@ describe('ActivitySync fault injection (Phase 2 kill points)', () => {
     await sleep(50);
 
     // Reload was retried via reloadItem; row cleared after success
-    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-1', SD_ID);
+    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', 'note-1', SD_ID, true);
     expect(persistence.getPendingRows()).toHaveLength(0);
   });
 

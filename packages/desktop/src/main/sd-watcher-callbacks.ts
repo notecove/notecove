@@ -634,7 +634,16 @@ export function createActivitySyncCallbacks(
 
   return {
     reloadNote: reloadNoteImpl,
-    reloadItem: async (itemType: ActivityItemType, itemId: string, sdIdFromSync: string) => {
+    reloadItem: async (
+      itemType: ActivityItemType,
+      itemId: string,
+      sdIdFromSync: string,
+      isInitialSync = false
+    ) => {
+      // A bulk catch-up replay (reconnect/startup) vs. a live incremental sync update —
+      // threaded through to notification evaluation so notifyOnCatchup=false rules can
+      // skip matches that only happened because we were offline.
+      const notificationOrigin: 'sync' | 'catchup' = isInitialSync ? 'catchup' : 'sync';
       // Handle different item types
       if (itemType === 'note') {
         // Delegate to the shared reloadNote implementation
@@ -745,7 +754,7 @@ export function createActivitySyncCallbacks(
                   taskId: itemId,
                   beforeTask: null,
                   afterTask: syncedTask,
-                  origin: 'sync',
+                  origin: notificationOrigin,
                 },
               });
 
@@ -895,7 +904,7 @@ export function createActivitySyncCallbacks(
                     taskId: itemId,
                     beforeTask: existingTask,
                     afterTask: syncedTask,
-                    origin: 'sync',
+                    origin: notificationOrigin,
                   },
                 });
               }

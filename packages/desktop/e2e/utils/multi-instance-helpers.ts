@@ -309,7 +309,8 @@ export function taskFilesExist(sdPath: string, taskId: string): boolean {
 export async function restartApp(
   existingApp: ElectronApplication,
   userDataDir: string,
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined>,
+  onLaunched?: (app: ElectronApplication) => Promise<void>
 ): Promise<{ app: ElectronApplication; window: Page }> {
   // Close existing app with timeout
   try {
@@ -338,6 +339,14 @@ export async function restartApp(
     },
     timeout: 60000,
   });
+
+  // Give the caller a chance to instrument the main process (e.g. patch a global) before
+  // any window exists and before startup's background catch-up sync can run. Background
+  // sync starts as soon as the app launches — well before getFirstWindow/waitForEditorReady
+  // resolve — so instrumentation that is installed after this point can race it.
+  if (onLaunched) {
+    await onLaunched(app);
+  }
 
   const window = await getFirstWindow(app);
   await waitForEditorReady(window);

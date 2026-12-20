@@ -405,7 +405,7 @@ describe('Scenario B: hole that never fills — 1 of 10 items never arrives', ()
 
     // Only the missing item re-enqueued
     expect(callbacks2.reloadItem).toHaveBeenCalledTimes(1);
-    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', items[missingIdx]!.id, SD_ID);
+    expect(callbacks2.reloadItem).toHaveBeenCalledWith('note', items[missingIdx]!.id, SD_ID, true);
   });
 
   it('B.3: late arrival of the missing CRDT empties the pending table', async () => {

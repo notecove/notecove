@@ -1003,7 +1003,7 @@ describe('ActivitySync', () => {
       await syncWithReloadItem.syncFromOtherInstances();
       await sleep(50);
 
-      expect(reloadItem).toHaveBeenCalledWith('reference', 'ref-abc123', 'test-sd');
+      expect(reloadItem).toHaveBeenCalledWith('reference', 'ref-abc123', 'test-sd', false);
     });
 
     it('should not trigger reload for reference items when reloadItem is not provided', async () => {
@@ -1108,7 +1108,12 @@ describe('ActivitySync', () => {
       await syncExists.waitForPendingSyncs();
 
       // Should have synced (reloadItem called)
-      expect(callbacksExists.reloadItem).toHaveBeenCalledWith('note', 'existing-note-1', 'test-sd');
+      expect(callbacksExists.reloadItem).toHaveBeenCalledWith(
+        'note',
+        'existing-note-1',
+        'test-sd',
+        true
+      );
     });
   });
 
