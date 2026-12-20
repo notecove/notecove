@@ -86,6 +86,9 @@ function buildMockContext(doc: Y.Doc, attachmentRecord: ReturnType<typeof makeAt
   const database = {
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    getProjectRepository: jest.fn().mockReturnValue({
+      listProjects: jest.fn().mockResolvedValue([]),
+    }),
     getAttachment: jest.fn().mockResolvedValue(attachmentRecord),
   };
 

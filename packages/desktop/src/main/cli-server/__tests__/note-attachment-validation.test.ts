@@ -86,6 +86,9 @@ function buildMockContext(doc: Y.Doc, knownAttachmentIds: string[]) {
   const database = {
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    getProjectRepository: jest.fn().mockReturnValue({
+      listProjects: jest.fn().mockResolvedValue([]),
+    }),
     getAttachment: jest.fn().mockImplementation((id: string) => {
       if (knownAttachmentIds.includes(id)) {
         return Promise.resolve(makeAttachment(id));

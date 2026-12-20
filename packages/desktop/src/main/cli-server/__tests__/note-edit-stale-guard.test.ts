@@ -118,6 +118,9 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
         getTaskRepository: jest
           .fn()
           .mockReturnValue({ getTask: jest.fn().mockResolvedValue(null) }),
+        getProjectRepository: jest.fn().mockReturnValue({
+          listProjects: jest.fn().mockResolvedValue([]),
+        }),
       },
       crdtManager,
       storageManager,

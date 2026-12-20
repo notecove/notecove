@@ -71,6 +71,9 @@ function buildMockContext(doc: Y.Doc) {
     getStorageDir: jest.fn().mockResolvedValue(sdA),
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getFolder: jest.fn().mockResolvedValue(null),
+    getProjectRepository: jest.fn().mockReturnValue({
+      listProjects: jest.fn().mockResolvedValue([]),
+    }),
   };
 
   const crdtManager = {

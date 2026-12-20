@@ -142,6 +142,9 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
           .fn()
           .mockReturnValue({ getByItem: jest.fn().mockResolvedValue([]) }),
         getAdapter: jest.fn().mockReturnValue({ exec }),
+        getProjectRepository: jest.fn().mockReturnValue({
+          listProjects: jest.fn().mockResolvedValue([]),
+        }),
       },
       crdtManager,
       storageManager,

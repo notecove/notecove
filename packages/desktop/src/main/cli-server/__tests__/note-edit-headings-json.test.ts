@@ -75,6 +75,9 @@ function buildMockContext(doc: Y.Doc, initialNote = makeNote()) {
   const database = {
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    getProjectRepository: jest.fn().mockReturnValue({
+      listProjects: jest.fn().mockResolvedValue([]),
+    }),
   };
 
   const crdtManager = {

@@ -44,6 +44,7 @@ import { notifyTaskCommentCountChanged } from '../utils/task-comment-count-notif
 import type { SqliteDatabase } from '../database';
 import type { TaskFilter, TaskCache } from '../database/task-repository';
 import type { ProjectCache } from '../database/project-repository';
+import { scanAndLinkTicketSlugsForCli } from './ticket-autolink-cli.js';
 import { toProjectResponse } from './project-response';
 import { toHistorySession, toHistoryTag } from './history-response';
 import { toSmartFolderResponse } from './smart-folder-response';
@@ -1192,14 +1193,22 @@ export async function resolveMediaImage(
 type ParsedCommentInput = { ok: true; contentJson: string } | { ok: false; error: string };
 
 /** Convert CLI comment input (markdown by default, or ProseMirror JSON) to a stored contentJson. */
-function parseCommentInput(content: string, format: string | undefined): ParsedCommentInput {
+async function parseCommentInput(
+  content: string,
+  format: string | undefined,
+  db: SqliteDatabase
+): Promise<ParsedCommentInput> {
   if (format !== undefined && format !== 'markdown' && format !== 'prosemirror') {
     return { ok: false, error: 'format must be "markdown" or "prosemirror"' };
   }
   try {
+    const scannedContent =
+      format === undefined || format === 'markdown'
+        ? await scanAndLinkTicketSlugsForCli(content, db)
+        : content;
     return {
       ok: true,
-      contentJson: commentContentJsonFromInput(content, format),
+      contentJson: commentContentJsonFromInput(scannedContent, format),
     };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -1528,7 +1537,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
             const contentFragment = doc.getXmlFragment('content');
             if (contentFormat === 'markdown') {
-              const prosemirrorDoc = markdownToProsemirror(content);
+              const scannedContent = await scanAndLinkTicketSlugsForCli(content, db);
+              const prosemirrorDoc = markdownToProsemirror(scannedContent);
               const missingIds = await validateContentAttachments(prosemirrorDoc, db);
               if (missingIds.length > 0) {
                 reply.code(400).send({
@@ -2589,7 +2599,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         let taskNewNodes: ProseMirrorNode[];
 
         if (format === 'markdown') {
-          const parsedTaskDoc = markdownToProsemirror(content);
+          const scannedContent = await scanAndLinkTicketSlugsForCli(content, db);
+          const parsedTaskDoc = markdownToProsemirror(scannedContent);
           const missingIds = await validateContentAttachments(parsedTaskDoc, db);
           if (missingIds.length > 0) {
             reply.code(400).send({
@@ -3007,7 +3018,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(400).send({ error: 'Comment content is required' });
       return;
     }
-    const parsedContent = parseCommentInput(content, format);
+    const parsedContent = await parseCommentInput(
+      content,
+      format,
+      handlerContext.database as SqliteDatabase
+    );
     if (!parsedContent.ok) {
       reply.code(400).send({ error: parsedContent.error });
       return;
@@ -3113,7 +3128,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(400).send({ error: 'Reply content is required' });
       return;
     }
-    const parsedContent = parseCommentInput(content, format);
+    const parsedContent = await parseCommentInput(
+      content,
+      format,
+      handlerContext.database as SqliteDatabase
+    );
     if (!parsedContent.ok) {
       reply.code(400).send({ error: parsedContent.error });
       return;
@@ -5918,7 +5937,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
             switch (contentFormat) {
               case 'markdown': {
-                const prosemirrorDoc = markdownToProsemirror(content);
+                const scannedContent = await scanAndLinkTicketSlugsForCli(content, db);
+                const prosemirrorDoc = markdownToProsemirror(scannedContent);
                 const missingIds = await validateContentAttachments(prosemirrorDoc, db);
                 if (missingIds.length > 0) {
                   reply.code(400).send({
@@ -6281,7 +6301,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
                 }
                 newNodes = prosemirrorDoc.content ?? [];
               } else if (contentFormat === 'markdown') {
-                const parsedDoc = markdownToProsemirror(content);
+                const scannedContent = await scanAndLinkTicketSlugsForCli(content, db);
+                const parsedDoc = markdownToProsemirror(scannedContent);
                 const missingIds = await validateContentAttachments(parsedDoc, db);
                 if (missingIds.length > 0) {
                   reply.code(400).send({
@@ -6312,7 +6333,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
               // Append content
               switch (contentFormat) {
                 case 'markdown': {
-                  const prosemirrorDoc = markdownToProsemirror(appendContent);
+                  const scannedAppendContent = await scanAndLinkTicketSlugsForCli(
+                    appendContent,
+                    db
+                  );
+                  const prosemirrorDoc = markdownToProsemirror(scannedAppendContent);
                   const missingIds = await validateContentAttachments(prosemirrorDoc, db);
                   if (missingIds.length > 0) {
                     reply.code(400).send({
@@ -7017,7 +7042,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(400).send({ error: 'Comment content is required' });
       return;
     }
-    const parsedContent = parseCommentInput(content, format);
+    const parsedContent = await parseCommentInput(
+      content,
+      format,
+      handlerContext.database as SqliteDatabase
+    );
     if (!parsedContent.ok) {
       reply.code(400).send({ error: parsedContent.error });
       return;
@@ -7173,7 +7202,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       reply.code(400).send({ error: 'Reply content is required' });
       return;
     }
-    const parsedContent = parseCommentInput(content, format);
+    const parsedContent = await parseCommentInput(
+      content,
+      format,
+      handlerContext.database as SqliteDatabase
+    );
     if (!parsedContent.ok) {
       reply.code(400).send({ error: parsedContent.error });
       return;

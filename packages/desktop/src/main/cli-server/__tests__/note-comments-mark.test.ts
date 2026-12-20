@@ -70,6 +70,9 @@ function buildMockContext(noteDoc: NoteDoc) {
   const database = {
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    getProjectRepository: jest.fn().mockReturnValue({
+      listProjects: jest.fn().mockResolvedValue([]),
+    }),
     getState: jest
       .fn()
       .mockImplementation((key: string) =>

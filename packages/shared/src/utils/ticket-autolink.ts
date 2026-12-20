@@ -11,6 +11,9 @@
  * decideTicketAutolink below for turning a match count into an action).
  */
 
+import type { SlugResolutionResult } from './task-slug.js';
+import { formatTaskLinkSyntax } from './task-link-patterns.js';
+
 /** A single "PROJECT-partialId" token found in free text, not yet resolved to a task. */
 export interface TicketSlugCandidate {
   /** Offset of the first character of `raw` within the scanned text */
@@ -130,4 +133,76 @@ export function decideTicketAutolink(matchCount: number): TicketAutolinkDecision
     return 'auto-link';
   }
   return 'ambiguous';
+}
+
+const BACKTICK = String.fromCharCode(96);
+const FENCED_CODE_BLOCK_PATTERN = new RegExp(
+  BACKTICK + BACKTICK + BACKTICK + '[\\s\\S]*?' + BACKTICK + BACKTICK + BACKTICK,
+  'g'
+);
+const INLINE_CODE_SPAN_PATTERN = new RegExp(BACKTICK + '[^' + BACKTICK + '\\n]+' + BACKTICK, 'g');
+
+/**
+ * Find the [from, to) ranges of raw-markdown code syntax (fenced code blocks and inline
+ * code spans) in `text`, so a slug-shaped token inside code isn't mistaken for a ticket
+ * reference. Only relevant to callers scanning raw markdown source (e.g. the CLI); callers
+ * scanning already-parsed ProseMirror text instead check node type/marks directly.
+ */
+function findMarkdownCodeSpans(text: string): Array<{ from: number; to: number }> {
+  const spans: Array<{ from: number; to: number }> = [];
+  for (const pattern of [FENCED_CODE_BLOCK_PATTERN, INLINE_CODE_SPAN_PATTERN]) {
+    const regex = new RegExp(pattern.source, pattern.flags);
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      spans.push({ from: match.index, to: match.index + match[0].length });
+    }
+  }
+  return spans;
+}
+
+/** Resolves a candidate's project slug prefix + partial id against real tasks. */
+export type TicketSlugResolver = (
+  projectSlugPrefix: string,
+  partialId: string
+) => Promise<SlugResolutionResult> | SlugResolutionResult;
+
+/**
+ * Scan raw markdown source for bare ticket-slug candidates and replace every one that
+ * resolves to exactly one task with [[T:id|title]] syntax, via formatTaskLinkSyntax.
+ * Ambiguous and not-found candidates are left as plain text. Candidates inside fenced
+ * code blocks or inline code spans are skipped entirely (never passed to resolveCandidate).
+ *
+ * Candidates are resolved and replaced from the end of the string backward so that each
+ * replacement's offset shift never invalidates an earlier candidate's [from, to) range.
+ */
+export async function autolinkTicketSlugsInMarkdown(
+  text: string,
+  knownProjectSlugPrefixes: ReadonlySet<string>,
+  resolveCandidate: TicketSlugResolver
+): Promise<string> {
+  const codeSpans = findMarkdownCodeSpans(text);
+  const candidates = findTicketSlugCandidates(text, knownProjectSlugPrefixes).filter(
+    (candidate) => !isInsideAnySpan(candidate.from, candidate.to, codeSpans)
+  );
+  if (candidates.length === 0) {
+    return text;
+  }
+
+  let result = text;
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const candidate = candidates[i];
+    if (!candidate) {
+      continue;
+    }
+    const resolution = await resolveCandidate(candidate.projectSlugPrefix, candidate.partialId);
+    if (resolution.type === 'exact') {
+      const match = resolution.matches[0];
+      if (!match) {
+        continue;
+      }
+      const replacement = formatTaskLinkSyntax(match.taskId, match.title);
+      result = result.slice(0, candidate.from) + replacement + result.slice(candidate.to);
+    }
+  }
+  return result;
 }

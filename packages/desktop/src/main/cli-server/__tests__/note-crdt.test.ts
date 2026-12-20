@@ -74,6 +74,9 @@ function buildMockContext(doc: Y.Doc) {
   const database = {
     getNoteRepository: jest.fn().mockReturnValue(noteRepo),
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+    getProjectRepository: jest.fn().mockReturnValue({
+      listProjects: jest.fn().mockResolvedValue([]),
+    }),
   };
 
   const crdtManager = {
@@ -395,6 +398,9 @@ describe('POST /cli/notes — tag index sync on create', () => {
       getStorageDir: jest.fn().mockResolvedValue({ id: 'sd-1', name: 'SD 1', path: '/tmp/sd-1' }),
       getFolder: jest.fn().mockResolvedValue(null),
       getNoteRepository: jest.fn().mockReturnValue(noteRepo),
+      getProjectRepository: jest.fn().mockReturnValue({
+        listProjects: jest.fn().mockResolvedValue([]),
+      }),
     };
 
     const crdtManager = {

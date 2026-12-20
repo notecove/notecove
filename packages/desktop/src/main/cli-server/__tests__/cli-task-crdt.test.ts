@@ -130,6 +130,7 @@ function buildMockContext(): {
   const database = {
     getTaskRepository: jest.fn().mockReturnValue(taskRepo),
     getProjectRepository: jest.fn().mockReturnValue({
+      listProjects: jest.fn().mockResolvedValue([]),
       // Includes the state IDs tests pass in (e.g. 'state-done') so the
       // resolver can resolve them by exact-ID match, same as real usage.
       getStates: jest.fn().mockResolvedValue([
