@@ -70,6 +70,10 @@ import {
 import { NotecoveImage } from '../EditorPanel/extensions/Image';
 import { NotecoveFile } from '../EditorPanel/extensions/NotecoveFile';
 import {
+  TicketAutolinkExtension,
+  isTicketAutolinkPickerActive,
+} from '../EditorPanel/extensions/TicketAutolink';
+import {
   getImageMimeType,
   saveMediaForItem,
   pickAndSaveMediaForItem,
@@ -411,6 +415,13 @@ export function CommentEditor({
         getItemType: () => itemTypeRef.current,
         getItemId: () => itemIdRef.current ?? null,
       }),
+      // Detects bare ticket-slug mentions typed or pasted into comments (gh#130 Phase
+      // 4), same as the note/task editor. Must stay after StarterKit above: it
+      // overrides StarterKit's undoRedo commands so Undo doesn't immediately
+      // re-trigger the live-typing scanner on the text it just restored - see
+      // TicketAutolink.ts's addCommands for why that guard can't rely on Yjs state
+      // the way the note/task editor's does, since this editor has no Yjs binding.
+      TicketAutolinkExtension,
       // Same strikethrough shortcut as the note editor
       Extension.create({
         name: 'commentStrikethroughShortcut',
@@ -554,7 +565,12 @@ export function CommentEditor({
             return true;
           }
 
-          if (event.key === 'Escape' && !trigger) {
+          // Back off and let TicketAutolinkExtension's own plugin-level handleKeyDown
+          // (checked after this view-level one - see prosemirror-view's someProp) close
+          // its disambiguation picker instead; it's not one of this editor's own
+          // `trigger` types, so without this check Escape would cancel the whole
+          // comment instead (gh#130 Phase 4).
+          if (event.key === 'Escape' && !trigger && !isTicketAutolinkPickerActive()) {
             onEscapeRef.current?.();
             return true;
           }

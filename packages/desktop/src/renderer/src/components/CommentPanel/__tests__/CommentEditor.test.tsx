@@ -9,6 +9,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { CommentEditor, type CommentDraft, type CommentEditorHandle } from '../CommentEditor';
+import { resetTicketAutolinkStateForTests } from '../../EditorPanel/extensions/TicketAutolink';
 
 const mockImageSave = jest.fn();
 const mockPickAndSave = jest.fn();
@@ -50,6 +51,18 @@ Object.defineProperty(window, 'electronAPI', {
       pickAndAddFile: (...args: unknown[]) => mockPickAndAddFile(...args),
     },
     getPathForFile: (file: File) => `/tmp/${file.name}`,
+    // gh#130 Phase 4: TicketAutolinkExtension fetches known project slug prefixes on
+    // mount and resolves slug candidates it finds while typing/pasting.
+    project: {
+      list: jest.fn().mockResolvedValue([]),
+      onCreated: jest.fn(() => () => undefined),
+      onRestored: jest.fn(() => () => undefined),
+      onDeleted: jest.fn(() => () => undefined),
+      onPurged: jest.fn(() => () => undefined),
+    },
+    task: {
+      resolveSlugPrefix: jest.fn().mockResolvedValue({ type: 'not_found', matches: [] }),
+    },
   },
   writable: true,
 });
@@ -87,6 +100,7 @@ const docOf = (draft: CommentDraft) => JSON.parse(draft.contentJson);
 const editorEl = () => screen.getByRole('textbox', { name: 'Comment' });
 
 beforeEach(() => {
+  resetTicketAutolinkStateForTests();
   mockImageSave.mockClear();
   mockPickAndSave.mockClear();
   mockSaveForNote.mockClear();
@@ -281,6 +295,68 @@ describe('CommentEditor', () => {
       await screen.findByRole('textbox', { name: 'Comment' });
       fireEvent.keyDown(editorEl(), { key: 'Enter' });
       expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    // gh#130 Phase 4: CommentEditor's own handleKeyDown treats Escape-with-no-known-
+    // trigger as "cancel the whole comment" - but it has no idea the ticket-autolink
+    // disambiguation picker (a separate, module-level piece of state owned by
+    // TicketAutolinkExtension) is open, since that isn't one of CommentEditor's own
+    // trigger types. Without isTicketAutolinkPickerActive() backing off, Escape would
+    // cancel the entire comment instead of just closing that picker.
+    it('Escape closes the ticket-autolink picker instead of cancelling the comment', async () => {
+      const electronAPI = (
+        window as unknown as {
+          electronAPI: {
+            project: { list: jest.Mock };
+            task: { resolveSlugPrefix: jest.Mock };
+          };
+        }
+      ).electronAPI;
+      electronAPI.project.list.mockResolvedValue([{ id: 'proj1', slugPrefix: 'foo' } as never]);
+      electronAPI.task.resolveSlugPrefix.mockResolvedValue({
+        type: 'ambiguous',
+        matches: [
+          {
+            taskId: 'abcd0000000000000000000000',
+            title: 'Task One',
+            slug: {
+              full: 'foo-abc:abcd0000000000000000000000',
+              short: 'foo-abc',
+              uniquePrefix: 'abc',
+              rest: '',
+            },
+          },
+          {
+            taskId: 'abce0000000000000000000000',
+            title: 'Task Two',
+            slug: {
+              full: 'foo-abd:abce0000000000000000000000',
+              short: 'foo-abd',
+              uniquePrefix: 'abd',
+              rest: '',
+            },
+          },
+        ],
+      });
+
+      const onEscape = jest.fn();
+      const { ref } = renderEditor({ onEscape });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      await act(async () => {
+        ref.current!.focus();
+        ref.current!.typeText('FOO-abc');
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(electronAPI.task.resolveSlugPrefix).toHaveBeenCalledWith('foo', 'abc');
+
+      fireEvent.keyDown(editorEl(), { key: 'Escape' });
+
+      expect(onEscape).not.toHaveBeenCalled();
+      // The picker closing (rather than the comment being cancelled) is the only
+      // externally-observable signal available here - onEscape not firing is it.
     });
   });
 

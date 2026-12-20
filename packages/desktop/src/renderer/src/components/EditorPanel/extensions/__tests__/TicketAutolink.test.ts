@@ -350,3 +350,71 @@ describe('TicketAutolink extension - paste (gh#130 Phase 3)', () => {
     editor.destroy();
   });
 });
+
+/**
+ * Comment-composer parity (gh#130 Phase 4): CommentEditor.tsx is a standalone TipTap
+ * editor with no Yjs/Collaboration binding (its own file header: "no Yjs - the result is
+ * a serialized ProseMirror doc sent over IPC at submit time"). createReadyEditor()'s
+ * [StarterKit, TicketAutolinkExtension] setup is already architecturally identical in
+ * that respect - no ySyncPlugin/yUndoPlugin is registered - so it doubles as a faithful
+ * stand-in for the comment composer's editing context without needing to duplicate
+ * CommentEditor's full extension list.
+ *
+ * isUndoRedoTransaction() (TicketAutolink.ts) detects undo/redo only via y-tiptap's
+ * ySyncPluginKey state, which is undefined with no Yjs plugin registered, so that guard
+ * is silently a permanent no-op here - exactly the gap gh#130 Phase 4's research flagged.
+ * Without a Yjs-independent fix, undoing an auto-conversion puts the bare slug back,
+ * which the live-typing scanner (already primed via resolutionCache) re-detects and
+ * re-converts in the very same synchronous view.update() - making Undo appear to do
+ * nothing, exactly as Phase 2 found and fixed for the Yjs-bound main editor, but left
+ * unguarded here.
+ */
+describe('TicketAutolink extension - comment composer parity, no Yjs (gh#130 Phase 4)', () => {
+  it('does not immediately re-convert an auto-linked slug when Undo restores the bare text', async () => {
+    mockResolveSlugPrefix.mockResolvedValue({
+      type: 'exact',
+      matches: [slugMatch(TASK_ID_1, 'My Task', 'foo-abc')],
+    });
+
+    const editor = await createReadyEditor();
+    editor.commands.insertContent('FOO-abc');
+    await waitForCondition(() => mockResolveSlugPrefix.mock.calls.length > 0);
+    await flushPromises();
+    await flushPromises();
+    expect(editor.getText()).toBe(`[[T:${TASK_ID_1}|My Task]]`);
+
+    editor.commands.undo();
+    await flushPromises();
+    await flushPromises();
+
+    expect(editor.getText()).toBe('FOO-abc');
+    editor.destroy();
+  });
+
+  it('still converts a freshly re-typed identical slug elsewhere in the document', async () => {
+    mockResolveSlugPrefix.mockResolvedValue({
+      type: 'exact',
+      matches: [slugMatch(TASK_ID_1, 'My Task', 'foo-abc')],
+    });
+
+    const editor = await createReadyEditor();
+    editor.commands.insertContent('FOO-abc');
+    await waitForCondition(() => mockResolveSlugPrefix.mock.calls.length > 0);
+    await flushPromises();
+    await flushPromises();
+    expect(editor.getText()).toBe(`[[T:${TASK_ID_1}|My Task]]`);
+
+    // Unrelated edit elsewhere, then retype the same slug fresh - this must still convert
+    // (the Undo fix must be scoped to the specific restored span, not the candidate value).
+    // The result is already cached from the first conversion above, so this resolves
+    // synchronously via the cache-hit path rather than calling resolveSlugPrefix again.
+    editor.commands.insertContent(' and also ');
+    editor.commands.insertContent('FOO-abc');
+    await waitForCondition(() => editor.getText().endsWith(`[[T:${TASK_ID_1}|My Task]]`));
+    await flushPromises();
+    await flushPromises();
+
+    expect(editor.getText()).toBe(`[[T:${TASK_ID_1}|My Task]] and also [[T:${TASK_ID_1}|My Task]]`);
+    editor.destroy();
+  });
+});

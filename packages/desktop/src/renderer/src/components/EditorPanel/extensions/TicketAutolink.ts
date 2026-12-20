@@ -32,7 +32,7 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { closeHistory } from '@tiptap/pm/history';
+import { closeHistory, undo as pmUndo, redo as pmRedo } from '@tiptap/pm/history';
 import { yUndoPluginKey, ySyncPluginKey } from '@tiptap/y-tiptap';
 import { ReactRenderer } from '@tiptap/react';
 import {
@@ -56,6 +56,16 @@ import { createFloatingPopup, type FloatingPopup } from './utils/floating-popup'
 // full by resolveAndApplyPastedCandidates, and letting both paths act on the same text
 // races them against each other.
 const ticketAutolinkKey = new PluginKey<boolean>('ticketAutolink');
+
+// True for the duration of our own undo/redo command (see addCommands below), so
+// update()'s guard can suppress exactly the one re-scan that would otherwise fire
+// synchronously when undo/redo restores a previously auto-converted slug's bare text.
+// This is the Yjs-independent equivalent of isUndoRedoTransaction: prosemirror-history's
+// undo/redo produce a transaction with no distinguishing meta of their own to check
+// after the fact, unlike y-tiptap's isUndoRedoOperation - and that guard is a permanent
+// no-op wherever there's no Yjs binding at all, such as CommentEditor.tsx's standalone
+// composer (gh#130 Phase 4).
+let performingUndoRedo = false;
 
 // Resolution results, cached forever by `${projectSlugPrefix}:${raw}` so an
 // already-resolved candidate string is never re-fetched even if revisited.
@@ -122,6 +132,18 @@ function destroyActivePicker(): void {
     activePicker.component.destroy();
     activePicker = null;
   }
+}
+
+/**
+ * True while the disambiguation picker is open. A host editor whose own view-level
+ * `editorProps.handleKeyDown` treats Escape as "cancel/close the whole editor" (e.g.
+ * CommentEditor.tsx) must check this and back off, since ProseMirror checks the view's
+ * own direct props before any plugin's - see prosemirror-view's `someProp` - so without
+ * this check that handler would always win and the picker's own Escape-to-close (below)
+ * would never run.
+ */
+export function isTicketAutolinkPickerActive(): boolean {
+  return activePicker !== null;
 }
 
 /** Reset all module-level state. Exported for test isolation only. */
@@ -409,6 +431,44 @@ function checkForCandidate(view: EditorView, editor: Editor): void {
 export const TicketAutolinkExtension = Extension.create({
   name: 'ticketAutolink',
 
+  // Overrides StarterKit's own undoRedo commands (Tiptap combines addCommands() across
+  // extensions by spreading each in list order, so whichever extension is registered
+  // last wins for a given command name - see ExtensionManager.commands in @tiptap/core,
+  // and this extension must be listed after StarterKit for that reason). Delegates to
+  // the exact same prosemirror-history functions, just wrapped to set
+  // performingUndoRedo for the view.update() guard in addProseMirrorPlugins below, so
+  // this works regardless of whether undo/redo was invoked via keyboard shortcut, a
+  // toolbar button, or editor.commands.undo()/redo() directly.
+  //
+  // CommandManager.commands' method runs `command(...args)(props)` - which is this
+  // function - and only *afterwards* calls the real `view.dispatch(tr)` that actually
+  // triggers the plugin's view.update() (see @tiptap/core's CommandManager.commands
+  // getter: the `dispatch` passed in here just mutates the shared, not-yet-dispatched
+  // `tr`). So performingUndoRedo must stay true past this function's return - clearing
+  // it in a microtask (rather than a plain `finally`) keeps it set through that
+  // following synchronous view.dispatch(tr), while still clearing before anything else
+  // meaningful can run.
+  addCommands() {
+    const withSuppressedRescan = (run: () => boolean): boolean => {
+      performingUndoRedo = true;
+      const result = run();
+      void Promise.resolve().then(() => {
+        performingUndoRedo = false;
+      });
+      return result;
+    };
+    return {
+      undo:
+        () =>
+        ({ state, dispatch }) =>
+          withSuppressedRescan(() => pmUndo(state, dispatch ?? undefined)),
+      redo:
+        () =>
+        ({ state, dispatch }) =>
+          withSuppressedRescan(() => pmRedo(state, dispatch ?? undefined)),
+    };
+  },
+
   addProseMirrorPlugins() {
     const editor = this.editor;
 
@@ -431,6 +491,7 @@ export const TicketAutolinkExtension = Extension.create({
               if (
                 !view.state.doc.eq(prevState.doc) &&
                 !isUndoRedoTransaction(view) &&
+                !performingUndoRedo &&
                 !ticketAutolinkKey.getState(view.state)
               ) {
                 checkForCandidate(view, editor);

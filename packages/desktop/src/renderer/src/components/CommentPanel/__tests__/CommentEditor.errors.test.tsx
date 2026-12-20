@@ -10,6 +10,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { CommentEditor, type CommentDraft, type CommentEditorHandle } from '../CommentEditor';
+import { resetTicketAutolinkStateForTests } from '../../EditorPanel/extensions/TicketAutolink';
 
 const mockImageSave = jest.fn();
 const mockPickAndSave = jest.fn();
@@ -45,6 +46,18 @@ Object.defineProperty(window, 'electronAPI', {
       pickAndAddFile: (...args: unknown[]) => mockPickAndAddFile(...args),
     },
     getPathForFile: (file: File) => `/tmp/${file.name}`,
+    // gh#130 Phase 4: TicketAutolinkExtension fetches known project slug prefixes on
+    // mount and resolves slug candidates it finds while typing/pasting.
+    project: {
+      list: jest.fn().mockResolvedValue([]),
+      onCreated: jest.fn(() => () => undefined),
+      onRestored: jest.fn(() => () => undefined),
+      onDeleted: jest.fn(() => () => undefined),
+      onPurged: jest.fn(() => () => undefined),
+    },
+    task: {
+      resolveSlugPrefix: jest.fn().mockResolvedValue({ type: 'not_found', matches: [] }),
+    },
   },
   writable: true,
 });
@@ -75,6 +88,7 @@ const renderEditor = (props: Partial<React.ComponentProps<typeof CommentEditor>>
 const editorEl = () => screen.getByRole('textbox', { name: 'Comment' });
 
 beforeEach(() => {
+  resetTicketAutolinkStateForTests();
   mockImageSave.mockClear();
   mockPickAndSave.mockClear();
   mockPickAndAddFile.mockClear();

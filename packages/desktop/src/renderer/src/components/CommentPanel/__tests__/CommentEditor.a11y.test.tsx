@@ -9,6 +9,7 @@ import '@testing-library/jest-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { CommentEditor } from '../CommentEditor';
 import { expectNoA11yViolations } from '../../../__tests__/a11y-test-utils';
+import { resetTicketAutolinkStateForTests } from '../../EditorPanel/extensions/TicketAutolink';
 
 const mockImageSave = jest.fn();
 const mockPickAndSave = jest.fn();
@@ -47,8 +48,24 @@ Object.defineProperty(window, 'electronAPI', {
     attachment: {
       addFile: (...args: unknown[]) => mockAddFile(...args),
     },
+    // gh#130 Phase 4: TicketAutolinkExtension fetches known project slug prefixes on
+    // mount and resolves slug candidates it finds while typing/pasting.
+    project: {
+      list: jest.fn().mockResolvedValue([]),
+      onCreated: jest.fn(() => () => undefined),
+      onRestored: jest.fn(() => () => undefined),
+      onDeleted: jest.fn(() => () => undefined),
+      onPurged: jest.fn(() => () => undefined),
+    },
+    task: {
+      resolveSlugPrefix: jest.fn().mockResolvedValue({ type: 'not_found', matches: [] }),
+    },
   },
   writable: true,
+});
+
+beforeEach(() => {
+  resetTicketAutolinkStateForTests();
 });
 
 // jsdom has no layout; ProseMirror's scrollIntoView needs these
