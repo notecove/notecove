@@ -70,6 +70,7 @@ import {
   iOSFolderLink,
   clearFolderLinkCache as clearFolderLinkCacheExt,
 } from './extensions/folder-link.js';
+import { iOSTicketAutolink, isTicketAutolinkPickerActive } from './extensions/ticket-autolink.js';
 import { resolveSwiftRequest } from './swift-bridge.js';
 
 // Nodes
@@ -91,6 +92,17 @@ import { getEmojiRegistry, loadBlobEmojis, type EmojiPack } from '../emojis/inde
 // ============================================================================
 
 let editor: Editor | null = null;
+
+/**
+ * Test-only: the active editor's registered extension names. Collaboration's
+ * yUndoManager-based undo/redo is incompatible with StarterKit's own prosemirror-history
+ * "undoRedo" extension (both register an `undo`/`redo` command, and whichever one has
+ * lower priority wins the merge - see StarterKit's `history` option below), so a lingering
+ * "undoRedo" entry here means that bug has regressed.
+ */
+export function getExtensionNamesForTests(): string[] {
+  return editor?.extensionManager.extensions.map((extension) => extension.name) ?? [];
+}
 let ydoc: Y.Doc | null = null;
 let currentNoteId: string | null = null;
 let currentItemType: 'note' | 'task' = 'note';
@@ -261,8 +273,12 @@ export const NoteCoveEditor = {
           heading: false, // Use CollapsibleHeading instead
           bulletList: false, // Use custom version that accepts taskItem
           link: false, // Use custom iOSWebLink extension
-          // Disable built-in history - Collaboration uses yUndoManager
-          history: false,
+          underline: false, // Use the explicit Underline extension below instead
+          // Disable built-in prosemirror-history - Collaboration uses yUndoManager.
+          // (The option is "undoRedo", not "history" - StarterKit has no "history"
+          // option, so that key was silently ignored and both undo/redo implementations
+          // stayed registered; see gh#130 Phase 7 and editor-undo.test.ts.)
+          undoRedo: false,
         } as any),
         CollapsibleHeading.configure({
           levels: [1, 2, 3],
@@ -300,6 +316,7 @@ export const NoteCoveEditor = {
         iOSEmojiAutoreplace,
         iOSTaskLink,
         iOSFolderLink,
+        iOSTicketAutolink,
         iOSSearchAndReplace,
         Mathematics.configure({ katexOptions: { throwOnError: false } }),
       ],
@@ -998,6 +1015,12 @@ export const NoteCoveEditor = {
 
   isLinkAutocompleteActive(): boolean {
     return isLinkAutocompleteActive();
+  },
+
+  // MARK: - Ticket Autolink
+
+  isTicketAutolinkPickerActive(): boolean {
+    return isTicketAutolinkPickerActive();
   },
 
   // MARK: - oEmbed
