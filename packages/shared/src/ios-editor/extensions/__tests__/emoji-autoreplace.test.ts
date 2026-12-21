@@ -8,6 +8,9 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { undo } from '@tiptap/pm/history';
+import { Collaboration } from '@tiptap/extension-collaboration';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import * as Y from 'yjs';
 import { iOSEmojiAutoreplace } from '../emoji-autoreplace.js';
 
 /**
@@ -150,5 +153,41 @@ describe('iOSEmojiAutoreplace undo behaviour', () => {
     // so a second undo removes all of them.
     undo(editor.state, editor.view.dispatch);
     expect(editor.state.doc.textContent).toBe('');
+  });
+});
+
+describe('iOSEmojiAutoreplace with real Yjs Collaboration binding (regression)', () => {
+  // Collaboration.configure() pulls in @tiptap/y-tiptap internally, which creates
+  // its own PluginKey instances distinct from y-prosemirror's. The extension must
+  // read the undo-manager state via the SAME PluginKey identity that Collaboration
+  // actually registers, or `.getState()` silently returns undefined.
+  let ydoc: Y.Doc;
+  let editor: Editor;
+
+  beforeEach(() => {
+    ydoc = new Y.Doc();
+    editor = new Editor({
+      extensions: [
+        StarterKit.configure({ history: false }),
+        Collaboration.configure({ document: ydoc, field: 'content' }),
+        iOSEmojiAutoreplace,
+      ],
+    });
+    editor.commands.focus('end');
+  });
+
+  afterEach(() => {
+    editor.destroy();
+  });
+
+  it('calls stopCapturing() on the real Yjs undo manager between the space insert and the emoji replace', () => {
+    const yUndoState = yUndoPluginKey.getState(editor.view.state);
+    expect(yUndoState?.undoManager).toBeDefined();
+    const stopCapturingSpy = jest.spyOn(yUndoState!.undoManager, 'stopCapturing');
+
+    typeString(editor, 'XD ');
+
+    expect(editor.state.doc.textContent).toBe(':laughing: ');
+    expect(stopCapturingSpy).toHaveBeenCalled();
   });
 });

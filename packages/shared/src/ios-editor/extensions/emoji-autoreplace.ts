@@ -36,7 +36,7 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
-import { yUndoPluginKey } from 'y-prosemirror';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { EMOTICON_RULES } from '../../emojis/emoticon-map.js';
 
 const iosEmojiAutoreplaceKey = new PluginKey<null>('iosEmojiAutoreplace');
