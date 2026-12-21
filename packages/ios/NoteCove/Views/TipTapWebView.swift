@@ -384,6 +384,18 @@ struct TipTapWebView: UIViewRepresentable {
                 let query = body["query"] as? String ?? ""
                 handleSearchTasksForAutocomplete(query: query, requestId: requestId)
 
+            case "resolveSlugPrefix":
+                guard let requestId = body["requestId"] as? String else {
+                    print("[TipTapWebView] resolveSlugPrefix: missing requestId")
+                    return
+                }
+                guard let projectSlugPrefix = body["projectSlugPrefix"] as? String,
+                      let partialId = body["partialId"] as? String else {
+                    print("[TipTapWebView] resolveSlugPrefix: missing projectSlugPrefix or partialId")
+                    return
+                }
+                handleResolveSlugPrefix(projectSlugPrefix: projectSlugPrefix, partialId: partialId, requestId: requestId)
+
             case "getHeadingsForNote":
                 guard let noteId = body["noteId"] as? String,
                       let requestId = body["requestId"] as? String else {
@@ -974,6 +986,54 @@ struct TipTapWebView: UIViewRepresentable {
             } catch {
                 print("[TipTapWebView] Error searching tasks: \(error)")
                 callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+            }
+        }
+
+        /// Resolves a project slug prefix + partial task ID (e.g. "TST-abc") against the local
+        /// task cache, for ticket autolink (gh#130). Response shape mirrors desktop's
+        /// "task:resolveSlugPrefix" IPC handler / SlugResolutionResult
+        /// (packages/shared/src/utils/task-slug.ts) so the shared TS matching logic can call
+        /// either backend uniformly.
+        private func handleResolveSlugPrefix(projectSlugPrefix: String, partialId: String, requestId: String) {
+            let notFoundResponse = "{\"type\":\"not_found\",\"matches\":[]}"
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(notFoundResponse))")
+                return
+            }
+
+            do {
+                let result = try dbManager.resolveTaskSlugPrefix(
+                    projectSlugPrefix: projectSlugPrefix,
+                    partialId: partialId
+                )
+
+                let matches = result.matches.map { match -> [String: Any] in
+                    [
+                        "taskId": match.taskId,
+                        "title": match.title,
+                        "slug": [
+                            "full": match.slugFull,
+                            "short": match.slugShort,
+                            "uniquePrefix": match.uniquePrefix,
+                            "rest": match.rest
+                        ]
+                    ]
+                }
+                let response: [String: Any] = [
+                    "type": result.type.rawValue,
+                    "matches": matches
+                ]
+
+                if let jsonData = try? JSONSerialization.data(withJSONObject: response),
+                   let jsonString = String(data: jsonData, encoding: .utf8) {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(jsonString))")
+                } else {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(notFoundResponse))")
+                }
+            } catch {
+                print("[TipTapWebView] Error resolving slug prefix: \(error)")
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(notFoundResponse))")
             }
         }
 
