@@ -5,8 +5,4 @@
  * can't drift apart on which field names are valid or which are returned
  * by default.
  */
-export {
-  resolveNoteListFields,
-  projectNoteFields,
-  type ResolveNoteListFieldsResult,
-} from '@notecove/shared/schemas';
+export { resolveNoteListFields, projectNoteFields } from '@notecove/shared/schemas';

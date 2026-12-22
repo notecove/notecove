@@ -151,6 +151,79 @@ class TestDataSetup {
         }
     }
 
+    /// `--seed-ticket-autolink-fixture`: writes a deterministic project + task fixture directly
+    /// to the local DB cache (bypassing CRDT) for TicketAutolinkUITests (gh#130 Phase 7) to drive
+    /// the real ticket-autolink extension end-to-end — Swift's getKnownProjectSlugPrefixes /
+    /// resolveSlugPrefix bridge endpoints, the TS resolution + auto-link/picker logic, and the
+    /// live WKWebView rendering. CRDT task creation assigns a random ID with no way for a test
+    /// to request one, so the ambiguous-match scenario (two task IDs sharing a prefix) can't be
+    /// engineered through the normal create-task flow; writing the DB cache rows directly, the
+    /// same rows saveTask's sync path would produce, sidesteps that without touching CRDT.
+    static func createTicketAutolinkFixture() throws {
+        let dbManager = DatabaseManager.shared
+        let sdId = "ticket-autolink-fixture-sd"
+        let projectId = "ticket-autolink-fixture-project"
+        let now = Date()
+
+        try dbManager.saveProject(Project(
+            id: projectId,
+            sdId: sdId,
+            name: "Autolink Fixture",
+            slugPrefix: "ATL",
+            defaultFolderId: nil,
+            deleted: false,
+            purged: false,
+            createdAt: now,
+            modifiedAt: now
+        ))
+
+        // Ticket-autolink's candidate scanner only recognizes partial ids drawn from the
+        // Crockford Base32 alphabet (excludes i/l/o/u — see CANDIDATE_PATTERN in
+        // ticket-autolink.ts) — these ids are deliberately built only from that alphabet
+        // so the UI test's typed text is actually recognized as a candidate at all.
+        //
+        // Ids must also be exactly 26 characters: TASK_LINK_PATTERN (task-link-patterns.ts),
+        // which converts the auto-inserted [[T:id|title]] syntax into an actual chip, only
+        // matches a 22-26 char id — a too-short id (as these originally were) silently never
+        // converts, leaving the raw bracket text and no chip.
+        try dbManager.saveTask(NCTask(
+            id: "task42a0000000000000000000",
+            sdId: sdId,
+            title: "Fixture Unique Task",
+            projectId: projectId,
+            stateId: "fixture-todo",
+            slugShort: "ATL-task42a",
+            slugFull: "ATL-task42a:0000000000000000000",
+            createdAt: now,
+            modifiedAt: now
+        ))
+
+        // Both IDs deliberately share the "ambtsk" prefix so a partial id as short as
+        // "ambtsk" resolves to both tasks, exercising the disambiguation-picker path.
+        try dbManager.saveTask(NCTask(
+            id: "ambtska0000000000000000000",
+            sdId: sdId,
+            title: "Fixture Ambiguous One",
+            projectId: projectId,
+            stateId: "fixture-todo",
+            slugShort: "ATL-ambtska",
+            slugFull: "ATL-ambtska:0000000000000000000",
+            createdAt: now,
+            modifiedAt: now
+        ))
+        try dbManager.saveTask(NCTask(
+            id: "ambtskb0000000000000000000",
+            sdId: sdId,
+            title: "Fixture Ambiguous Two",
+            projectId: projectId,
+            stateId: "fixture-todo",
+            slugShort: "ATL-ambtskb",
+            slugFull: "ATL-ambtskb:0000000000000000000",
+            createdAt: now,
+            modifiedAt: now
+        ))
+    }
+
     /// `--encrypted-test-data` with `--e2e-passphrase=<passphrase>`: the e2e SD is an encrypted storage directory at
     /// `Documents/notecove-test-storage-encrypted`. A folder that is already an SD (the host copied one in) is attached
     /// and unlocked; otherwise a new one is created. Returns nil when the flag is absent.

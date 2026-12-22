@@ -34,7 +34,7 @@ import type { FilterBuilderTask } from './FilterBuilder';
 import { useAllTagNames } from '../../hooks/useAllTagNames';
 
 /** Board-level mutations the dialog can trigger. Grouped since they're always passed together. */
-export interface BoardSettingsActions {
+interface BoardSettingsActions {
   /** Called when the board is saved */
   onSave: (board: KanbanBoardConfig) => void | Promise<void>;
   /** Called when the board is deleted (delete button only shown when editing) */

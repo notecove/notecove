@@ -218,6 +218,15 @@ struct NoteCoveApp: App {
                             }
                         }
                     }
+
+                    // Seed the ticket-autolink fixture if requested (for TicketAutolinkUITests)
+                    if CommandLine.arguments.contains("--seed-ticket-autolink-fixture") {
+                        do {
+                            try TestDataSetup.createTicketAutolinkFixture()
+                        } catch {
+                            NSLog("[NoteCoveApp] Failed to seed ticket-autolink fixture: \(error)")
+                        }
+                    }
                 }
         }
     }

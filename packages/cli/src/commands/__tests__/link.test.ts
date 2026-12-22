@@ -439,6 +439,7 @@ describe('createRemoteLinkSession', () => {
     await fs.writeFile(path.join(localRoot, 'notes', 'a.json'), 'hello');
 
     const pair = InMemoryTransport.createPair();
+    let sawDiagnosticRequest = false;
     pair.b.onMessage((frame) => {
       const header = frame.header as { type: string };
       if (header.type === 'verify-request') {
@@ -451,6 +452,8 @@ describe('createRemoteLinkSession', () => {
           },
           payload: new Uint8Array(0),
         });
+      } else if (header.type === 'diagnostic-request') {
+        sawDiagnosticRequest = true;
       }
       // Deliberately never answers diagnostic-request, so the correlator's request()
       // stays pending until something tears it down.
@@ -484,9 +487,13 @@ describe('createRemoteLinkSession', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
 
       session.triggerVerify('sd-a');
-      // Let the confirmed-mismatch path fire its diagnostic-request, which the remote
-      // above never answers.
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      // Wait for the confirmed-mismatch path to fire its diagnostic-request (which the
+      // remote above never answers), rather than a single fixed sleep -- under CI load the
+      // verify round trip + mismatch classification can take longer than a short timeout.
+      for (let i = 0; i < 100 && !sawDiagnosticRequest; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(sawDiagnosticRequest).toBe(true);
 
       await session.stop();
       // stop() sets state 'stopped', which createRemoteLinkSession's onStateChange

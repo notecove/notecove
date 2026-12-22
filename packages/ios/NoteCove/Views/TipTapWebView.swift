@@ -396,6 +396,13 @@ struct TipTapWebView: UIViewRepresentable {
                 }
                 handleResolveSlugPrefix(projectSlugPrefix: projectSlugPrefix, partialId: partialId, requestId: requestId)
 
+            case "getKnownProjectSlugPrefixes":
+                guard let requestId = body["requestId"] as? String else {
+                    print("[TipTapWebView] getKnownProjectSlugPrefixes: missing requestId")
+                    return
+                }
+                handleGetKnownProjectSlugPrefixes(requestId: requestId)
+
             case "getHeadingsForNote":
                 guard let noteId = body["noteId"] as? String,
                       let requestId = body["requestId"] as? String else {
@@ -1034,6 +1041,31 @@ struct TipTapWebView: UIViewRepresentable {
             } catch {
                 print("[TipTapWebView] Error resolving slug prefix: \(error)")
                 callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(notFoundResponse))")
+            }
+        }
+
+        /// Returns the slug prefixes of all active projects, for ticket autolink (gh#130) to
+        /// decide which bare "PROJECT-partialId" occurrences are worth resolving. Mirrors
+        /// desktop's getKnownProjectSlugPrefixes (TicketAutolink.ts), which calls
+        /// window.electronAPI.project.list().
+        private func handleGetKnownProjectSlugPrefixes(requestId: String) {
+            let dbManager = DatabaseManager.shared
+            guard dbManager.isInitialized else {
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+                return
+            }
+
+            do {
+                let prefixes = try dbManager.getKnownProjectSlugPrefixes()
+                if let jsonData = try? JSONSerialization.data(withJSONObject: prefixes),
+                   let jsonString = String(data: jsonData, encoding: .utf8) {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', \(jsonString))")
+                } else {
+                    callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
+                }
+            } catch {
+                print("[TipTapWebView] Error getting known project slug prefixes: \(error)")
+                callJS("NoteCoveEditor.resolveSwiftRequest('\(requestId)', [])")
             }
         }
 

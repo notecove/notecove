@@ -15,6 +15,12 @@ const config: KnipConfig = {
       ignore: [
         'src/suggestions/**', // WIP — not yet wired into the package exports
       ],
+      ignoreDependencies: [
+        // Only referenced inside a generated esbuild entry-file *string*
+        // built at runtime by scripts/build-editor-bundle.js (for the iOS
+        // tiptap-bundle.js output) — invisible to static import analysis.
+        'y-prosemirror',
+      ],
       entry: [
         // package.json exports are auto-detected; add what isn't in exports:
         // iOS editor bundle — built separately for WebView, not in package.json exports
@@ -62,7 +68,7 @@ const config: KnipConfig = {
         // Debug / dev scripts dropped in the package root
         'debug-*.js',
         // Package-level scripts
-        'scripts/**/*.{js,mjs,ts}',
+        'scripts/**/*.{js,mjs,ts,cjs}',
         // Dev / diagnostic tools
         'tools/**/*.ts',
         // E2E + Jest tests

@@ -211,6 +211,15 @@ function applyAutoLink(
   view.dispatch(
     closeHistory(view.state.tr.insertText(replacement, from, to).setMeta('ticketAutolink', true))
   );
+
+  // Without this second boundary, rapid keystrokes typed immediately after the conversion
+  // (e.g. the rest of a longer slug the user was still typing when an earlier, shorter
+  // prefix of it already resolved uniquely) can be merged by the undo manager into the
+  // same capture group as this transaction, making a single Undo revert more than just
+  // the auto-link conversion.
+  if (yUndoState?.undoManager) {
+    yUndoState.undoManager.stopCapturing();
+  }
 }
 
 /**

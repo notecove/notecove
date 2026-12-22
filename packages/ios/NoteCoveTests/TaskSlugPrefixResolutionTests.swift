@@ -223,4 +223,22 @@ final class TaskSlugPrefixResolutionTests: XCTestCase {
         XCTAssertEqual(result.type, .exact)
         XCTAssertEqual(result.matches.first?.taskId, "abc123def456ghi789jklmno")
     }
+
+    // MARK: - getKnownProjectSlugPrefixes
+
+    func testGetKnownProjectSlugPrefixes_returnsActiveProjectsOnly() throws {
+        try createProject(id: "proj-1", slugPrefix: "TST")
+        try createProject(id: "proj-2", sdId: "sd-2", slugPrefix: "OTH")
+        try createProject(id: "proj-deleted", slugPrefix: "DEL", deleted: true)
+        try createProject(id: "proj-purged", slugPrefix: "PUR", purged: true)
+
+        let prefixes = try DatabaseManager.shared.getKnownProjectSlugPrefixes()
+
+        XCTAssertEqual(Set(prefixes), ["TST", "OTH"])
+    }
+
+    func testGetKnownProjectSlugPrefixes_noProjects_returnsEmpty() throws {
+        let prefixes = try DatabaseManager.shared.getKnownProjectSlugPrefixes()
+        XCTAssertTrue(prefixes.isEmpty)
+    }
 }

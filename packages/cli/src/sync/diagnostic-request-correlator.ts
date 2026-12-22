@@ -12,7 +12,7 @@
 import type { Frame } from '@notecove/shared';
 import type { DiagnosticResponseHeader } from './sync-protocol.js';
 
-export const DEFAULT_DIAGNOSTIC_TIMEOUT_MS = 30_000;
+const DEFAULT_DIAGNOSTIC_TIMEOUT_MS = 30_000;
 
 export class DiagnosticRequestCorrelator {
   private pending: {

@@ -683,7 +683,7 @@ function isSshDestination(
   return d.type === 'ssh';
 }
 
-export interface SetupSdLinkSessionsParams {
+interface SetupSdLinkSessionsParams {
   root: string;
   sdId: string;
   dbPath: string;
@@ -691,7 +691,7 @@ export interface SetupSdLinkSessionsParams {
   remoteTargets: RemoteLinkTarget[];
 }
 
-export interface SetupSdLinkSessionsDeps {
+interface SetupSdLinkSessionsDeps {
   disk: FileSystemAdapter;
   io: SdKeyResolutionIo;
   keystore?: KeystoreProvider | null;
@@ -708,7 +708,7 @@ export interface SetupSdLinkSessionsDeps {
   verifyBundleDir?: string;
 }
 
-export interface SetupSdLinkSessionsResult {
+interface SetupSdLinkSessionsResult {
   sessions: RemoteLinkSession[];
   /** The main db plus one per local target (gh#111: each local target gets its own `dbB`
    *  for its own far-side bridge) -- every db that must be closed if setup fails partway

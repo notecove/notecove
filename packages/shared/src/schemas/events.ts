@@ -37,4 +37,5 @@ export const EventWithSnapshotSchema = EventSchema.extend({
   snapshot: z.record(z.string(), z.unknown()).nullable(),
 });
 
+/** @alias */
 export const ActivityEntrySchema = EventSchema;

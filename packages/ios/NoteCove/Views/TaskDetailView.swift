@@ -313,6 +313,7 @@ struct TaskDetailView: View {
                     .font(.caption)
                     .foregroundStyle(.ncSecondary)
                     .fontDesign(.monospaced)
+                    .accessibilityIdentifier("TaskHeaderSlug")
 
                 Spacer()
 

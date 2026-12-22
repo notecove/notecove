@@ -80,6 +80,18 @@ extension DatabaseManager {
         }
     }
 
+    /// Returns the slug prefixes of all active (non-deleted, non-purged) projects, across every
+    /// storage directory. Swift-side equivalent of desktop's `window.electronAPI.project.list()`
+    /// used by TicketAutolink.ts's getKnownProjectSlugPrefixes, backing the
+    /// "getKnownProjectSlugPrefixes" bridge endpoint for ticket autolink (gh#130 Phase 7).
+    func getKnownProjectSlugPrefixes() throws -> [String] {
+        try pool.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT slug_prefix FROM projects WHERE deleted = 0 AND purged = 0
+            """)
+        }
+    }
+
     /// Splits "{projectSlugPrefix}-{uniquePrefix}:{rest}" into (uniquePrefix, rest),
     /// mirroring how formatTaskSlug in packages/shared/src/utils/task-slug.ts builds slug_full.
     private static func splitSlugFull(_ slugFull: String, projectSlugPrefix: String) -> (uniquePrefix: String, rest: String) {
