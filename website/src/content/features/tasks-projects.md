@@ -396,6 +396,20 @@ Type `[[T:` to trigger autocomplete:
 4. Press Enter to insert the selected task link
 5. Press Escape to cancel
 
+### Automatic Ticket-Slug Linking
+
+You don't need to type `[[T:` at all to link a task — just write its slug as plain text, the way you'd reference it anywhere else (in a commit message, a chat, a code comment):
+
+```
+Fixed by PROJ-42, see also BLOG-a5f
+```
+
+As soon as the slug uniquely identifies one task in a project you have access to, it's converted into a real task link automatically — no autocomplete needed. If the same slug prefix matches more than one task, a picker opens so you can choose which one you meant, the same picker used by `[[T:` autocomplete.
+
+This keeps task references useful even after a task is deleted — the link carries the task's full id and title, so you still know what it pointed to — and means you (or an AI agent) never need to hand-construct a `[[T:id|title]]` link just to mention a task.
+
+Automatic linking applies everywhere task links do: notes, task bodies, and comments, on both desktop and iOS. Content created by the [command-line interface](/docs/features/cli) is scanned and linked the same way.
+
 ### Preview Popup
 
 Click any task link chip to see a preview popup with:
