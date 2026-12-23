@@ -5,14 +5,21 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { InMemoryTransport } from '../../sync/in-memory-transport';
 import { NodeFileSystemAdapter } from '../../sync/node-fs-adapter';
+import { sendDesktopNotification } from '../../sync/desktop-notifier';
 import {
   buildRemoteTargets,
   buildLocalTargets,
+  validateVerifyNotifyOption,
   createRemoteLinkSession,
   announceInitialSyncOnFirstAck,
 } from '../link';
 import type { Frame } from '@notecove/shared';
 import type { SyncLinkEvent } from '../../sync/sync-link-event';
+
+jest.mock('../../sync/desktop-notifier', () => ({
+  sendDesktopNotification: jest.fn(),
+}));
+const mockSendDesktopNotification = sendDesktopNotification as jest.Mock;
 
 const execFileAsync = promisify(execFile);
 
@@ -125,6 +132,35 @@ describe('buildLocalTargets', () => {
         localDbPath: ['/db-a.sqlite'],
       })
     ).toThrow(/--local-db-path/);
+  });
+});
+
+describe('validateVerifyNotifyOption', () => {
+  it('throws when --verify-notify is given without --verify-interval', () => {
+    expect(() =>
+      validateVerifyNotifyOption({ verifyNotify: true, verifyIntervalMs: undefined })
+    ).toThrow(/--verify-notify.*--verify-interval/);
+  });
+
+  it('does not throw when --verify-notify is given together with --verify-interval', () => {
+    expect(() =>
+      validateVerifyNotifyOption({ verifyNotify: true, verifyIntervalMs: 60_000 })
+    ).not.toThrow();
+  });
+
+  it('does not throw when --verify-interval is 0 (falsy but still "given")', () => {
+    expect(() =>
+      validateVerifyNotifyOption({ verifyNotify: true, verifyIntervalMs: 0 })
+    ).not.toThrow();
+  });
+
+  it('does not throw when --verify-notify is omitted, regardless of --verify-interval', () => {
+    expect(() =>
+      validateVerifyNotifyOption({ verifyNotify: undefined, verifyIntervalMs: undefined })
+    ).not.toThrow();
+    expect(() =>
+      validateVerifyNotifyOption({ verifyNotify: false, verifyIntervalMs: undefined })
+    ).not.toThrow();
   });
 });
 
@@ -506,6 +542,174 @@ describe('createRemoteLinkSession', () => {
       stderrSpy.mockRestore();
       await fs.rm(localRoot, { recursive: true, force: true });
     }
+  });
+
+  describe('gh#112: --verify-notify desktop notification on a CONFIRMED mismatch', () => {
+    beforeEach(() => {
+      mockSendDesktopNotification.mockReset();
+      mockSendDesktopNotification.mockResolvedValue(undefined);
+    });
+
+    it('fires a desktop notification with counts and sdId only, never actual paths', async () => {
+      const localRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-link-notify-local-'));
+      await fs.mkdir(path.join(localRoot, 'notes'), { recursive: true });
+      await fs.writeFile(path.join(localRoot, 'notes', 'secret-path.json'), 'hello');
+
+      const pair = InMemoryTransport.createPair();
+      pair.b.onMessage((frame) => {
+        const header = frame.header as { type: string };
+        if (header.type === 'verify-request') {
+          void pair.b.send({
+            header: { type: 'verify-response', sdId: 'sd-a', files: [], dirs: [] },
+            payload: new Uint8Array(0),
+          });
+        }
+      });
+
+      const session = createRemoteLinkSession(
+        { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge(() => Promise.resolve([])),
+          connect: () => Promise.resolve(pair.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-a',
+          disk: new NodeFileSystemAdapter(),
+          root: localRoot,
+          verifyIntervalMs: 999_999_999,
+          recheckDelayMs: 10,
+          verifyNotify: true,
+          onEvent: () => undefined,
+        }
+      );
+
+      try {
+        session.start();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        session.triggerVerify('sd-a');
+
+        for (let i = 0; i < 100 && mockSendDesktopNotification.mock.calls.length === 0; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+
+        expect(mockSendDesktopNotification).toHaveBeenCalledTimes(1);
+        const [notification] = mockSendDesktopNotification.mock.calls[0] as [
+          { title: string; message: string },
+        ];
+        expect(notification.title + notification.message).toContain('sd-a');
+        expect(notification.title + notification.message).not.toContain('secret-path.json');
+      } finally {
+        await session.stop();
+        await fs.rm(localRoot, { recursive: true, force: true });
+      }
+    });
+
+    it('never notifies when --verify-notify is not given', async () => {
+      const localRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-link-no-notify-local-'));
+      await fs.mkdir(path.join(localRoot, 'notes'), { recursive: true });
+      await fs.writeFile(path.join(localRoot, 'notes', 'a.json'), 'hello');
+
+      const pair = InMemoryTransport.createPair();
+      let sawDiagnosticRequest = false;
+      pair.b.onMessage((frame) => {
+        const header = frame.header as { type: string };
+        if (header.type === 'verify-request') {
+          void pair.b.send({
+            header: { type: 'verify-response', sdId: 'sd-a', files: [], dirs: [] },
+            payload: new Uint8Array(0),
+          });
+        } else if (header.type === 'diagnostic-request') {
+          sawDiagnosticRequest = true;
+        }
+      });
+
+      const session = createRemoteLinkSession(
+        { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge(() => Promise.resolve([])),
+          connect: () => Promise.resolve(pair.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-a',
+          disk: new NodeFileSystemAdapter(),
+          root: localRoot,
+          verifyIntervalMs: 999_999_999,
+          recheckDelayMs: 10,
+          onEvent: () => undefined,
+        }
+      );
+
+      try {
+        session.start();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        session.triggerVerify('sd-a');
+
+        // No diagnostic-request is ever sent for this scenario (no verifyBundleDir either),
+        // so there's no confirmed-mismatch signal to poll on directly -- wait out a window
+        // comfortably longer than the recheck delay instead, then assert nothing fired.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+
+        expect(mockSendDesktopNotification).not.toHaveBeenCalled();
+        expect(sawDiagnosticRequest).toBe(false);
+      } finally {
+        await session.stop();
+        await fs.rm(localRoot, { recursive: true, force: true });
+      }
+    });
+
+    it('logs a stderr warning, but does not crash the session, if the notifier rejects', async () => {
+      mockSendDesktopNotification.mockRejectedValue(new Error('boom'));
+
+      const localRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-link-notify-err-local-'));
+      await fs.mkdir(path.join(localRoot, 'notes'), { recursive: true });
+      await fs.writeFile(path.join(localRoot, 'notes', 'a.json'), 'hello');
+
+      const pair = InMemoryTransport.createPair();
+      pair.b.onMessage((frame) => {
+        const header = frame.header as { type: string };
+        if (header.type === 'verify-request') {
+          void pair.b.send({
+            header: { type: 'verify-response', sdId: 'sd-a', files: [], dirs: [] },
+            payload: new Uint8Array(0),
+          });
+        }
+      });
+
+      const session = createRemoteLinkSession(
+        { sshHost: 'hostA', remoteRoot: '/a', remoteSdId: 'sd-a', remoteDbPath: undefined },
+        {
+          bridge: fakeBridge(() => Promise.resolve([])),
+          connect: () => Promise.resolve(pair.a),
+          localInstanceId: 'local-instance',
+          localSdId: 'sd-a',
+          disk: new NodeFileSystemAdapter(),
+          root: localRoot,
+          verifyIntervalMs: 999_999_999,
+          recheckDelayMs: 10,
+          verifyNotify: true,
+          onEvent: () => undefined,
+        }
+      );
+
+      const stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      try {
+        session.start();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        session.triggerVerify('sd-a');
+
+        for (let i = 0; i < 100 && mockSendDesktopNotification.mock.calls.length === 0; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        // Give the rejected promise's .catch a tick to run before asserting.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const logged = stderrSpy.mock.calls.map((args) => String(args[0])).join('');
+        expect(logged).toMatch(/error sending desktop notification.*boom/);
+        expect(session.getReconnectAttempt()).toBe(0);
+      } finally {
+        stderrSpy.mockRestore();
+        await session.stop();
+        await fs.rm(localRoot, { recursive: true, force: true });
+      }
+    });
   });
 });
 

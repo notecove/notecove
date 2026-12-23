@@ -538,6 +538,17 @@ sync machinery rather than replacing any of it:
 - **Diagnostic responder opt-in:** `handleVerifyRequest`/`onDiagnosticRequest` are wired per
   destination only when `--verify-interval`/`--verify-bundle-dir` are supplied; a peer receiving a
   `diagnostic-request` with no responder configured throws `DiagnosticUnsupportedError`.
+- **`--verify-notify`** (gh#112, only meaningful alongside `--verify-interval` — fails fast at
+  CLI-parse time otherwise): on a `confirmed` mismatch, fires a native desktop notification via
+  `sync/desktop-notifier.ts` (`osascript` on macOS, `notify-send` on Linux; a no-op elsewhere),
+  independent of and parallel to `--verify-bundle-dir`'s bundle export — both can be enabled
+  together. The notification body carries only the mismatch counts (added/removed/changed) and the
+  sdId, mirroring the `verify` event's own counts-only privacy design, since a notification can
+  land on a lock screen or in Notification Center history. The notifier itself never throws or
+  rejects (missing binary, no display server, unsupported platform are all swallowed internally);
+  the `onConfirmedNotify` call site adds a second, independent `catch` that logs to stderr, so a
+  notification failure can never take down the link session — the same two-layer guarantee
+  `onConfirmedBundleExport` already has.
 
 See `ADR/debugging/README.md` for the operational runbook: how to enable this, read a verify-event
 log line, and interpret an exported bundle's contents on a machine with no direct SD access.
@@ -770,3 +781,12 @@ Phase 1/3/4/5 numbering, unrelated to the Phase B–J lettering above:
 
 See "Component: Periodic Verify + Diagnostic Bundle Export (gh#111 Phases 3–5)" above for the
 full design, and `ADR/debugging/README.md` for the operational runbook.
+
+**gh#112 addendum (added 2026-12-23):** a long-term soak-testing ticket found that everything it
+needed already existed under gh#111 except one thing — a way to notice a confirmed mismatch
+without watching stderr or a log file. Added a single new opt-in flag, **`--verify-notify`**, which
+fires a native desktop notification (`sync/desktop-notifier.ts`) on exactly the same
+`VerifyMonitor.onConfirmed` call site `--verify-bundle-dir` already hooks, for both the `--ssh` and
+`--local` transports (both delegate to the same `createRemoteLinkSession`, so one wiring site
+covers both). See "Component: Periodic Verify + Diagnostic Bundle Export" above for the full
+addendum, and `ADR/debugging/README.md` for the updated runbook step.

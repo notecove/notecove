@@ -63,6 +63,7 @@ import {
 } from '../sync/diagnostic-responder.js';
 import { DiagnosticRequestCorrelator } from '../sync/diagnostic-request-correlator.js';
 import { handleConfirmedMismatch } from '../sync/diagnostic-bundle-trigger.js';
+import { sendDesktopNotification } from '../sync/desktop-notifier.js';
 import { readPhysicalFile } from '../sync/sd-direct-access.js';
 import { createSyncLinkLogger, type SyncLinkEvent } from '../sync/sync-link-event.js';
 import { RemoteLinkSession, type RemoteLinkState } from '../sync/remote-link-session.js';
@@ -114,6 +115,23 @@ interface LinkCliOptions {
   verifyInterval?: string;
   verifyHash?: boolean;
   verifyBundleDir?: string;
+  verifyNotify?: boolean;
+}
+
+/**
+ * gh#112: `--verify-notify` is only meaningful alongside `--verify-interval` (there's
+ * nothing to notify about without periodic verification running) — fail fast rather than
+ * silently accepting a flag that would never do anything, mirroring `buildRemoteTargets`/
+ * `buildLocalTargets`'s existing pattern of small, pure, directly-testable CLI validators
+ * that `runLink` wraps in its usual stderr+exit(1) convention.
+ */
+export function validateVerifyNotifyOption(options: {
+  verifyNotify?: boolean;
+  verifyIntervalMs?: number;
+}): void {
+  if (options.verifyNotify && options.verifyIntervalMs === undefined) {
+    throw new Error('link: --verify-notify requires --verify-interval to be given');
+  }
 }
 
 export interface RemoteLinkTarget {
@@ -273,6 +291,9 @@ export function createRemoteLinkSession(
      *  mismatch. Requires `localDiagnostics` (and, like `verifyIntervalMs`, `disk`/`root`)
      *  — omit to disable bundle export entirely (the default). */
     verifyBundleDir?: string;
+    /** gh#112: fires a desktop notification on a CONFIRMED verify mismatch, alongside (and
+     *  independent of) bundle export — omit to disable (the default). */
+    verifyNotify?: boolean;
     /** This side's own watermarks + crdt-health for the bundle, e.g.
      *  `makeDiagnosticResponder({...})`. */
     localDiagnostics?: (sdId: string) => Promise<SdDiagnosticSnapshot>;
@@ -441,6 +462,21 @@ export function createRemoteLinkSession(
       });
     }
 
+    let onConfirmedNotify: ((diff: ManifestDiff) => void) | null = null;
+    if (deps.verifyNotify) {
+      const sdId = deps.localSdId;
+      onConfirmedNotify = (diff) => {
+        void sendDesktopNotification({
+          title: `notecove link: verify mismatch (${sdId})`,
+          message: `${diff.added.length} added, ${diff.removed.length} removed, ${diff.changed.length} changed`,
+        }).catch((err: unknown) => {
+          process.stderr.write(
+            `link[${target.sshHost}]: error sending desktop notification: ${err instanceof Error ? err.message : String(err)}\n`
+          );
+        });
+      };
+    }
+
     verifyMonitor = new VerifyMonitor({
       sdId: deps.localSdId,
       sendVerifyRequest: (sdId) => session.triggerVerify(sdId),
@@ -449,6 +485,7 @@ export function createRemoteLinkSession(
       onConfirmed: (diff, local, remote) => {
         emitVerifyEvent('confirmed', diff);
         onConfirmedBundleExport?.(diff, local, remote);
+        onConfirmedNotify?.(diff);
       },
       recheckDelayMs: deps.recheckDelayMs,
     });
@@ -575,6 +612,9 @@ export function createLocalLinkSession(
     /** gh#111 Phase 5: opt-in diagnostic-bundle export on a CONFIRMED mismatch, threaded
      *  straight through to `createRemoteLinkSession` — see its own doc comment. */
     verifyBundleDir?: string;
+    /** gh#112: opt-in desktop notification on a CONFIRMED mismatch, threaded straight
+     *  through to `createRemoteLinkSession` — see its own doc comment. */
+    verifyNotify?: boolean;
     localDiagnostics?: (sdId: string) => Promise<SdDiagnosticSnapshot>;
   }
 ): RemoteLinkSession {
@@ -666,6 +706,7 @@ export function createLocalLinkSession(
       verifyIntervalMs: deps.verifyIntervalMs,
       verifyHash: deps.verifyHash,
       verifyBundleDir: deps.verifyBundleDir,
+      verifyNotify: deps.verifyNotify,
       localDiagnostics: deps.localDiagnostics,
     }
   );
@@ -706,6 +747,7 @@ interface SetupSdLinkSessionsDeps {
   verifyIntervalMs?: number;
   verifyHash?: boolean;
   verifyBundleDir?: string;
+  verifyNotify?: boolean;
 }
 
 interface SetupSdLinkSessionsResult {
@@ -746,6 +788,7 @@ async function setupLocalSessions(
     verifyIntervalMs?: number;
     verifyHash?: boolean;
     verifyBundleDir?: string;
+    verifyNotify?: boolean;
   }
 ): Promise<SessionGroupSetupResult> {
   const sessions: RemoteLinkSession[] = [];
@@ -785,6 +828,7 @@ async function setupLocalSessions(
           verifyIntervalMs: ctx.verifyIntervalMs,
           verifyHash: ctx.verifyHash,
           verifyBundleDir: ctx.verifyBundleDir,
+          verifyNotify: ctx.verifyNotify,
           localDiagnostics: ctx.localDiagnostics,
         })
       );
@@ -820,6 +864,7 @@ async function setupRemoteSessions(
     verifyIntervalMs?: number;
     verifyHash?: boolean;
     verifyBundleDir?: string;
+    verifyNotify?: boolean;
   }
 ): Promise<SessionGroupSetupResult> {
   const sessions: RemoteLinkSession[] = [];
@@ -859,6 +904,7 @@ async function setupRemoteSessions(
           verifyIntervalMs: ctx.verifyIntervalMs,
           verifyHash: ctx.verifyHash,
           verifyBundleDir: ctx.verifyBundleDir,
+          verifyNotify: ctx.verifyNotify,
           localDiagnostics: ctx.localDiagnostics,
         })
       );
@@ -944,6 +990,7 @@ async function setupSdLinkSessions(
       verifyIntervalMs: deps.verifyIntervalMs,
       verifyHash: deps.verifyHash,
       verifyBundleDir: deps.verifyBundleDir,
+      verifyNotify: deps.verifyNotify,
     }),
     setupRemoteSessions(remoteTargets, {
       root,
@@ -960,6 +1007,7 @@ async function setupSdLinkSessions(
       verifyIntervalMs: deps.verifyIntervalMs,
       verifyHash: deps.verifyHash,
       verifyBundleDir: deps.verifyBundleDir,
+      verifyNotify: deps.verifyNotify,
     }),
   ]);
 
@@ -990,6 +1038,9 @@ export interface RunConfigSdEntryDeps {
   /** gh#111 Phase 5: opt-in diagnostic-bundle export on a CONFIRMED mismatch, applied to
    *  every destination of this entry alike. Omit to disable (the default). */
   verifyBundleDir?: string;
+  /** gh#112: opt-in desktop notification on a CONFIRMED mismatch, applied to every
+   *  destination of this entry alike. Omit to disable (the default). */
+  verifyNotify?: boolean;
 }
 
 export interface ConfigSdEntryRunResult {
@@ -1047,6 +1098,7 @@ export async function runConfigSdEntry(
       verifyIntervalMs: deps.verifyIntervalMs,
       verifyHash: deps.verifyHash,
       verifyBundleDir: deps.verifyBundleDir,
+      verifyNotify: deps.verifyNotify,
     }
   );
   if (!setupResult) return null;
@@ -1089,6 +1141,7 @@ async function runLinkFromConfig(
     verifyIntervalMs?: number;
     verifyHash?: boolean;
     verifyBundleDir?: string;
+    verifyNotify?: boolean;
   }
 ): Promise<void> {
   const sshArgs = parseSSHOpts(options.sshOpts);
@@ -1109,6 +1162,7 @@ async function runLinkFromConfig(
         verifyIntervalMs: options.verifyIntervalMs,
         verifyHash: options.verifyHash,
         verifyBundleDir: options.verifyBundleDir,
+        verifyNotify: options.verifyNotify,
       }).catch((err: unknown) => {
         process.stderr.write(
           `link[${entry.sdId}]: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`
@@ -1240,6 +1294,10 @@ export const linkCommand = new Command('link')
     '--verify-bundle-dir <path>',
     'gh#111 Phase 5: with --verify-interval, write a diagnostic .tar.gz bundle (manifests, watermarks, crdt-health, mismatched file bytes) into this directory on a CONFIRMED verify mismatch; off by default (no bundle is written)'
   )
+  .option(
+    '--verify-notify',
+    'gh#112: with --verify-interval, fire a native desktop notification on a CONFIRMED verify mismatch; off by default'
+  )
   .action(async (options: LinkCliOptions) => {
     await runLink(options);
   });
@@ -1293,6 +1351,13 @@ async function runLink(options: LinkCliOptions): Promise<void> {
     }
   }
 
+  try {
+    validateVerifyNotifyOption({ verifyNotify: options.verifyNotify, verifyIntervalMs });
+  } catch (err) {
+    process.stderr.write(`link: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+  }
+
   if (options.config) {
     if (options.root || options.sdId || options.ssh.length > 0 || options.local.length > 0) {
       process.stderr.write(
@@ -1343,6 +1408,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       verifyIntervalMs,
       verifyHash: options.verifyHash,
       verifyBundleDir: options.verifyBundleDir,
+      verifyNotify: options.verifyNotify,
     });
     return;
   }
@@ -1420,6 +1486,7 @@ async function runLink(options: LinkCliOptions): Promise<void> {
       verifyIntervalMs,
       verifyHash: options.verifyHash,
       verifyBundleDir: options.verifyBundleDir,
+      verifyNotify: options.verifyNotify,
     }
   );
   if (!setupResult) process.exit(1);

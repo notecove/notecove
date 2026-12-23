@@ -4,18 +4,19 @@ This document helps agents diagnose and resolve data issues in NoteCove Storage 
 
 ## Quick Reference
 
-| Tool                                                             | Purpose                                                                                                      | Location                                                      |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `notecove-admin crdt-health <sd-path>`                           | Comprehensive SD health check                                                                                | `packages/admin-cli/`                                         |
-| `dump-crdtlog`                                                   | Inspect individual CRDT log files                                                                            | `packages/shared/tools/dump-crdtlog.ts`                       |
-| `dump-snapshot`                                                  | Inspect snapshot files                                                                                       | `packages/shared/tools/dump-snapshot.ts`                      |
-| `dump-activity`                                                  | Inspect activity logs                                                                                        | `packages/shared/tools/dump-activity.ts`                      |
-| `dump-deletion`                                                  | Inspect deletion logs                                                                                        | `packages/shared/tools/dump-deletion.ts`                      |
-| `notecove-admin crdt-surgery remove`                             | Remove destructive log entries                                                                               | `packages/admin-cli/`                                         |
-| `notecove-admin crdt-restore`                                    | Point-in-time CRDT recovery                                                                                  | `packages/admin-cli/`                                         |
-| `NOTECOVE_LOG_LEVEL=debug`                                       | Enable verbose desktop logging                                                                               | Environment variable at launch                                |
-| `notecove link --status`                                         | SD key state + per-destination watermarks for a sync-link (never connects to a remote)                       | `packages/cli/src/commands/link.ts`                           |
-| `notecove link --verify-interval <d> --verify-bundle-dir <path>` | Periodic cross-peer manifest verification; auto-exports a diagnostic bundle on a confirmed mismatch (gh#111) | `packages/cli/src/sync/verify-monitor.ts`, `verify-bundle.ts` |
+| Tool                                                             | Purpose                                                                                                                        | Location                                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `notecove-admin crdt-health <sd-path>`                           | Comprehensive SD health check                                                                                                  | `packages/admin-cli/`                                         |
+| `dump-crdtlog`                                                   | Inspect individual CRDT log files                                                                                              | `packages/shared/tools/dump-crdtlog.ts`                       |
+| `dump-snapshot`                                                  | Inspect snapshot files                                                                                                         | `packages/shared/tools/dump-snapshot.ts`                      |
+| `dump-activity`                                                  | Inspect activity logs                                                                                                          | `packages/shared/tools/dump-activity.ts`                      |
+| `dump-deletion`                                                  | Inspect deletion logs                                                                                                          | `packages/shared/tools/dump-deletion.ts`                      |
+| `notecove-admin crdt-surgery remove`                             | Remove destructive log entries                                                                                                 | `packages/admin-cli/`                                         |
+| `notecove-admin crdt-restore`                                    | Point-in-time CRDT recovery                                                                                                    | `packages/admin-cli/`                                         |
+| `NOTECOVE_LOG_LEVEL=debug`                                       | Enable verbose desktop logging                                                                                                 | Environment variable at launch                                |
+| `notecove link --status`                                         | SD key state + per-destination watermarks for a sync-link (never connects to a remote)                                         | `packages/cli/src/commands/link.ts`                           |
+| `notecove link --verify-interval <d> --verify-bundle-dir <path>` | Periodic cross-peer manifest verification; auto-exports a diagnostic bundle on a confirmed mismatch (gh#111)                   | `packages/cli/src/sync/verify-monitor.ts`, `verify-bundle.ts` |
+| `notecove link --verify-interval <d> --verify-notify`            | Same periodic verification; fires a native desktop notification on a confirmed mismatch instead of/alongside a bundle (gh#112) | `packages/cli/src/sync/desktop-notifier.ts`                   |
 
 ## Verbose Logging
 
@@ -208,12 +209,18 @@ to confirm or rule out real divergence without logging into the remote host:
      `notecove link` logs it as a plain stderr line instead: `link[<host>]: error
 exporting diagnostic bundle: <message>`. Grep stderr for that prefix rather than
      looking for it among the structured log lines.
-5. **Cross-check with `notecove-admin crdt-health`** on each side's SD directly (see
+5. **Want to be paged instead of polling?** Add `--verify-notify` (gh#112, also requires
+   `--verify-interval`) to fire a native desktop notification (macOS/Linux) the moment a
+   mismatch is `confirmed` — no need to watch stderr or re-run `notecove link --status`.
+   It's independent of `--verify-bundle-dir`; run both together to get notified AND have
+   a bundle waiting. The notification body is counts-only (added/removed/changed) plus
+   the sdId, never file paths, same privacy rule as the `verify` event itself.
+6. **Cross-check with `notecove-admin crdt-health`** on each side's SD directly (see
    above) — a confirmed file-level mismatch alongside a `divergence` finding (sequence
    gaps, differing entry counts) points to a sync/replication bug; a confirmed mismatch
    with clean `crdt-health` on both sides more likely points to a transport/file-copy bug
    in `notecove link` itself rather than a CRDT-layer problem.
-6. **Never assume data loss from a `confirmed` classification alone** — `diff-report.json`
+7. **Never assume data loss from a `confirmed` classification alone** — `diff-report.json`
    tells you which side has which paths; a file only `removed` (present locally, absent
    remotely) may simply not have replicated yet rather than having been deleted.
 
