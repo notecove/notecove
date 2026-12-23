@@ -4,8 +4,72 @@
  * iOS rich-text comment composer (GH #53): a standalone TipTap editor (no Yjs) that
  * Swift drives via NoteCoveCommentComposer and reads back as sanitized ProseMirror JSON.
  */
+jest.mock('../swift-bridge.js', () => ({
+  ...jest.requireActual('../swift-bridge.js'),
+  swiftRequest: jest.fn(),
+}));
 
 import { NoteCoveCommentComposer } from '../comment-composer.js';
+import { swiftRequest } from '../swift-bridge.js';
+import {
+  resetTicketAutolinkStateForTests,
+  isTicketAutolinkPickerActive,
+} from '../extensions/ticket-autolink.js';
+import type { SlugMatch, SlugResolutionResult } from '../../utils/task-slug.js';
+
+const mockSwiftRequest = swiftRequest as jest.MockedFunction<typeof swiftRequest>;
+
+const TASK_ID_1 = 'abcd0000000000000000000000';
+const TASK_ID_2 = 'abce0000000000000000000000';
+
+function slugMatch(taskId: string, title: string, short: string): SlugMatch {
+  const uniquePrefix = short.split('-')[1] ?? '';
+  return {
+    taskId,
+    title,
+    slug: { full: `${short}:${taskId}`, short, uniquePrefix, rest: taskId },
+  };
+}
+
+function flushPromises(): Promise<void> {
+  return new Promise((resolve) => process.nextTick(resolve));
+}
+
+async function waitForCondition(
+  predicate: () => boolean,
+  options: { timeout?: number; interval?: number } = {}
+): Promise<void> {
+  const { timeout = 1000, interval = 5 } = options;
+  const start = Date.now();
+  while (!predicate()) {
+    if (Date.now() - start > timeout) {
+      throw new Error('waitForCondition: timed out');
+    }
+    await new Promise((resolve) => setTimeout(resolve, interval));
+  }
+}
+
+function mockSwiftResponses(
+  knownPrefixes: string[],
+  resolveSlugPrefix: (
+    projectSlugPrefix: string,
+    partialId: string
+  ) => SlugResolutionResult | Promise<SlugResolutionResult>
+): void {
+  mockSwiftRequest.mockImplementation((action: string, params: Record<string, unknown>) => {
+    if (action === 'getKnownProjectSlugPrefixes') {
+      return Promise.resolve(knownPrefixes) as never;
+    }
+    if (action === 'resolveSlugPrefix') {
+      const { projectSlugPrefix, partialId } = params as {
+        projectSlugPrefix: string;
+        partialId: string;
+      };
+      return Promise.resolve(resolveSlugPrefix(projectSlugPrefix, partialId)) as never;
+    }
+    throw new Error(`Unexpected swiftRequest action: ${action}`);
+  });
+}
 
 type Msg = { action: string; [key: string]: unknown };
 
@@ -22,6 +86,9 @@ describe('NoteCoveCommentComposer', () => {
     const el = document.createElement('div');
     el.id = 'composer';
     document.body.appendChild(el);
+    resetTicketAutolinkStateForTests();
+    mockSwiftRequest.mockReset();
+    mockSwiftRequest.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -194,6 +261,88 @@ describe('NoteCoveCommentComposer', () => {
       NoteCoveCommentComposer.replaceTrigger('x');
       expect(NoteCoveCommentComposer.getContentJson()).toContain('plain');
       expect(NoteCoveCommentComposer.getContentJson()).not.toContain('plainx');
+    });
+  });
+
+  /**
+   * Ticket autolink (gh#130 Phase 8): the same live-typing "PROJECT-partialId" scanner
+   * wired into the main iOS editor (extensions/ticket-autolink.ts), now also wired into
+   * this standalone, Yjs-less composer. The composer's own TASK_RE-style triggers above
+   * only recognise the explicit `[[T:` syntax typed by hand - this scanner recognises bare
+   * slugs typed as plain prose and converts them automatically.
+   */
+  describe('ticket autolink (gh#130 Phase 8)', () => {
+    it('auto-links a unique ticket slug typed as plain prose', async () => {
+      mockSwiftResponses(['clau'], () => ({
+        type: 'exact',
+        matches: [slugMatch(TASK_ID_1, 'My Task', 'clau-abc')],
+      }));
+
+      NoteCoveCommentComposer.init('composer');
+      NoteCoveCommentComposer.run('focusEnd');
+      await flushPromises();
+      await flushPromises();
+      NoteCoveCommentComposer.insertText('CLAU-abc');
+
+      await waitForCondition(() =>
+        mockSwiftRequest.mock.calls.some(([action]) => action === 'resolveSlugPrefix')
+      );
+      await flushPromises();
+      await flushPromises();
+
+      expect(NoteCoveCommentComposer.getContentJson()).toContain(`[[T:${TASK_ID_1}|My Task]]`);
+    });
+
+    it('opens a disambiguation picker for an ambiguous ticket slug, leaving the text untouched', async () => {
+      mockSwiftResponses(['clau'], () => ({
+        type: 'ambiguous',
+        matches: [
+          slugMatch(TASK_ID_1, 'Task One', 'clau-abc'),
+          slugMatch(TASK_ID_2, 'Task Two', 'clau-abd'),
+        ],
+      }));
+
+      NoteCoveCommentComposer.init('composer');
+      NoteCoveCommentComposer.run('focusEnd');
+      await flushPromises();
+      await flushPromises();
+      NoteCoveCommentComposer.insertText('CLAU-abc');
+
+      await waitForCondition(() =>
+        mockSwiftRequest.mock.calls.some(([action]) => action === 'resolveSlugPrefix')
+      );
+      await flushPromises();
+      await flushPromises();
+
+      expect(isTicketAutolinkPickerActive()).toBe(true);
+      expect(NoteCoveCommentComposer.getContentJson()).toContain('CLAU-abc');
+    });
+
+    it('does not immediately re-convert an auto-linked slug when Undo restores the bare text', async () => {
+      mockSwiftResponses(['clau'], () => ({
+        type: 'exact',
+        matches: [slugMatch(TASK_ID_1, 'My Task', 'clau-abc')],
+      }));
+
+      NoteCoveCommentComposer.init('composer');
+      NoteCoveCommentComposer.run('focusEnd');
+      await flushPromises();
+      await flushPromises();
+      NoteCoveCommentComposer.insertText('CLAU-abc');
+
+      await waitForCondition(() =>
+        mockSwiftRequest.mock.calls.some(([action]) => action === 'resolveSlugPrefix')
+      );
+      await flushPromises();
+      await flushPromises();
+      expect(NoteCoveCommentComposer.getContentJson()).toContain(`[[T:${TASK_ID_1}|My Task]]`);
+
+      NoteCoveCommentComposer.run('undo');
+      await flushPromises();
+      await flushPromises();
+
+      expect(NoteCoveCommentComposer.getContentJson()).toContain('CLAU-abc');
+      expect(NoteCoveCommentComposer.getContentJson()).not.toContain(`[[T:${TASK_ID_1}|My Task]]`);
     });
   });
 });

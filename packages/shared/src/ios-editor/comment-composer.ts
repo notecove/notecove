@@ -20,6 +20,7 @@ import { TableHeader } from '@tiptap/extension-table-header';
 import { sanitizeCommentDoc } from '../comments/rich-content.js';
 import { NotecoveImage } from './nodes/image.js';
 import { postToSwift } from './swift-bridge.js';
+import { iOSTicketAutolink } from './extensions/ticket-autolink.js';
 
 export interface CommentComposerOptions {
   /** Serialized ProseMirror doc to start from (editing an existing comment) */
@@ -181,6 +182,11 @@ export const NoteCoveCommentComposer = {
           heading: { levels: [1, 2, 3] },
           link: { openOnClick: false, autolink: true },
         }),
+        // Live-typing "PROJECT-partialId" scanner (gh#130 Phase 8), also wired into the
+        // main editor (editor.ts) - see ticket-autolink.ts's file header, including for
+        // why this extension's position in this array doesn't affect its addCommands()
+        // undo/redo override.
+        iOSTicketAutolink,
         TaskList,
         TaskItem.configure({ nested: true }),
         Table.configure({ resizable: false }),

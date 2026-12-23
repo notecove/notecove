@@ -25,20 +25,36 @@
  * iOS platform (see gh#130 Phase 7 plan notes):
  *   - No paste handling: iOS's native paste path doesn't go through handlePaste the same
  *     way, and the issue's scope for this phase covers typing only.
- *   - No prosemirror-history undo/redo override: iOS disables prosemirror-history
- *     entirely (StarterKit's `undoRedo: false`) in favor of y-tiptap's yUndoManager, so
- *     desktop's `performingUndoRedo`/addCommands() override would be dead code here.
  *   - No live project-list cache invalidation: the known-prefix set is fetched once per
  *     WKWebView process lifetime rather than kept live via create/delete/restore/purge
  *     events (there is no such event bridge on iOS). A project created mid-session won't
  *     be recognized until the app restarts - an accepted platform limitation.
+ *
+ * Undo/redo (gh#130 Phase 8): this extension serves two different hosts with different
+ * undo mechanisms, exactly like desktop's TicketAutolink.ts serves both its Yjs-bound
+ * main editor and its Yjs-less CommentEditor.tsx. Tiptap's extension-ordering does NOT
+ * decide which extension's addCommands() wins a name collision the way list position
+ * might suggest: @tiptap/core's ExtensionManager sorts extensions by a `priority` field
+ * (default 100) before reducing their addCommands() together, and @tiptap/extension-
+ * collaboration's Collaboration extension sets `priority: 1000` on itself - so
+ * Collaboration is always processed first in that reduce, and this (default-priority)
+ * extension's own `undo`/`redo` always ends up as the active implementation, in BOTH
+ * hosts, regardless of where it sits in the extensions array. So addCommands() below
+ * can't just delegate to prosemirror-history unconditionally - doing so would silently
+ * break real undo/redo in the Yjs-bound main editor (editor.ts), since prosemirror-
+ * history's plugin isn't even installed there (StarterKit is configured with
+ * `undoRedo: false`). Instead it detects which mechanism is actually live at call time
+ * via yUndoPluginKey.getState(state) (present only when Collaboration's yUndoPlugin is
+ * installed) and delegates to the matching implementation - mirroring Collaboration's
+ * own undo/redo bodies when Yjs is live, or prosemirror-history's when it isn't - while
+ * still flagging performingUndoRedo either way for the view.update() guard below.
  */
 
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
-import { closeHistory } from '@tiptap/pm/history';
-import { yUndoPluginKey, ySyncPluginKey } from '@tiptap/y-tiptap';
+import { closeHistory, undo as pmUndo, redo as pmRedo } from '@tiptap/pm/history';
+import { yUndoPluginKey, ySyncPluginKey, undo as yUndo, redo as yRedo } from '@tiptap/y-tiptap';
 import {
   findTicketSlugCandidates,
   decideTicketAutolink,
@@ -110,6 +126,7 @@ export function resetTicketAutolinkStateForTests(): void {
   pendingFetches.clear();
   knownProjectSlugPrefixes = null;
   projectPrefixesFetchPromise = null;
+  performingUndoRedo = false;
   destroyActivePicker();
 }
 
@@ -233,6 +250,14 @@ function isUndoRedoTransaction(view: EditorView): boolean {
   const meta = ySyncPluginKey.getState(view.state)?.isUndoRedoOperation;
   return !!meta;
 }
+
+/**
+ * Yjs-independent counterpart to isUndoRedoTransaction, for hosts with no Collaboration
+ * extension (the comment composer). Set true for the duration of this extension's own
+ * undo/redo commands below, so the same re-detection the scanner would otherwise perform
+ * on the restored bare text is suppressed there too.
+ */
+let performingUndoRedo = false;
 
 /** True if the cursor sits inside an inline-code span or a code block. */
 function isInCodeContext(view: EditorView): boolean {
@@ -384,6 +409,70 @@ function checkForCandidate(view: EditorView): void {
 export const iOSTicketAutolink = Extension.create({
   name: 'ticketAutolink',
 
+  // This extension's own undo/redo always becomes the active implementation in both
+  // hosts (see the file header for why extension list order doesn't control this). It
+  // detects which mechanism is actually live via yUndoPluginKey.getState(state) and
+  // mirrors the matching implementation's exact body (Collaboration's for Yjs, as
+  // imported from @tiptap/y-tiptap; prosemirror-history's otherwise).
+  //
+  // performingUndoRedo is set only around an actual execution (dispatch truthy), never
+  // around a capability probe (dispatch undefined, as `editor.can().undo()` passes) -
+  // callers such as this extension's own reportState() call can().undo()/redo() after
+  // every keystroke, and a probe must stay side-effect-free or it would spuriously
+  // suppress the next keystroke's scan before the microtask that clears the flag runs.
+  addCommands() {
+    const withSuppressedRescan = (run: () => boolean): boolean => {
+      performingUndoRedo = true;
+      const result = run();
+      void Promise.resolve().then(() => {
+        performingUndoRedo = false;
+      });
+      return result;
+    };
+    return {
+      undo:
+        () =>
+        ({ tr, state, dispatch }) => {
+          const yUndoState = yUndoPluginKey.getState(state) as
+            { undoManager: { undoStack: unknown[] } } | undefined;
+          if (yUndoState) {
+            tr.setMeta('preventDispatch', true);
+            if (yUndoState.undoManager.undoStack.length === 0) {
+              return false;
+            }
+            if (!dispatch) {
+              return true;
+            }
+            return withSuppressedRescan(() => yUndo(state));
+          }
+          if (!dispatch) {
+            return pmUndo(state, undefined);
+          }
+          return withSuppressedRescan(() => pmUndo(state, dispatch));
+        },
+      redo:
+        () =>
+        ({ tr, state, dispatch }) => {
+          const yUndoState = yUndoPluginKey.getState(state) as
+            { undoManager: { redoStack: unknown[] } } | undefined;
+          if (yUndoState) {
+            tr.setMeta('preventDispatch', true);
+            if (yUndoState.undoManager.redoStack.length === 0) {
+              return false;
+            }
+            if (!dispatch) {
+              return true;
+            }
+            return withSuppressedRescan(() => yRedo(state));
+          }
+          if (!dispatch) {
+            return pmRedo(state, undefined);
+          }
+          return withSuppressedRescan(() => pmRedo(state, dispatch));
+        },
+    };
+  },
+
   addProseMirrorPlugins() {
     return [
       new Plugin({
@@ -395,7 +484,11 @@ export const iOSTicketAutolink = Extension.create({
 
           return {
             update(view, prevState) {
-              if (!view.state.doc.eq(prevState.doc) && !isUndoRedoTransaction(view)) {
+              if (
+                !view.state.doc.eq(prevState.doc) &&
+                !isUndoRedoTransaction(view) &&
+                !performingUndoRedo
+              ) {
                 checkForCandidate(view);
               }
             },
