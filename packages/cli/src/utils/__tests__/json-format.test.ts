@@ -41,6 +41,12 @@ describe('PROJECT_SHOW_FORMAT', () => {
       'blockerFilter',
       'isTerminal',
       'depths',
+      'createdAfter',
+      'createdBefore',
+      'modifiedAfter',
+      'modifiedBefore',
+      'createdWithinDays',
+      'modifiedWithinDays',
     ]) {
       expect(PROJECT_SHOW_FORMAT).toContain(word);
     }
@@ -113,6 +119,12 @@ describe('board --json-format constants', () => {
       expect(BOARD_CHANGE_FORMAT).toContain(s);
     }
     expect(BOARD_CHANGE_FORMAT).toMatch(/priority.*asc.*1.*first/is);
+  });
+
+  it('BOARD_CHANGE_FORMAT documents the relative-date filter flags', () => {
+    for (const s of ['--filter-created-within-days', '--filter-modified-within-days']) {
+      expect(BOARD_CHANGE_FORMAT).toContain(s);
+    }
   });
 
   it('BOARD_CHANGE_FORMAT explains replace semantics and filter clearing', () => {

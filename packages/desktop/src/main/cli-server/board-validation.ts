@@ -37,6 +37,12 @@ const KNOWN_FILTER_KEYS = new Set([
   'blockerFilter',
   'isTerminal',
   'depths',
+  'createdAfter',
+  'createdBefore',
+  'modifiedAfter',
+  'modifiedBefore',
+  'createdWithinDays',
+  'modifiedWithinDays',
 ]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -136,6 +142,20 @@ export function normalizeFilter(
       case 'isTerminal':
         if (typeof value !== 'boolean') {
           throw new BoardValidationError('filter.isTerminal must be a boolean');
+        }
+        break;
+      case 'createdAfter':
+      case 'createdBefore':
+      case 'modifiedAfter':
+      case 'modifiedBefore':
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          throw new BoardValidationError(`filter.${key} must be a unix-ms timestamp (number)`);
+        }
+        break;
+      case 'createdWithinDays':
+      case 'modifiedWithinDays':
+        if (!Number.isInteger(value) || (value as number) < 0) {
+          throw new BoardValidationError(`filter.${key} must be a non-negative integer (days)`);
         }
         break;
       default:

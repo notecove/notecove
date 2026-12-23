@@ -279,6 +279,69 @@ describe('FilterBuilder — date criteria', () => {
   });
 });
 
+describe('FilterBuilder — relative date criteria', () => {
+  const noop = jest.fn();
+  const day = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime();
+
+  beforeEach(() => {
+    noop.mockClear();
+  });
+
+  it('renders two relative-date inputs', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    expect(screen.getByLabelText('Created within (days)')).toHaveAttribute('type', 'number');
+    expect(screen.getByLabelText('Modified within (days)')).toHaveAttribute('type', 'number');
+  });
+
+  it('entering a value sets createdWithinDays', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Created within (days)'), { target: { value: '7' } });
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ createdWithinDays: 7 });
+  });
+
+  it('entering a value sets modifiedWithinDays', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Modified within (days)'), { target: { value: '3' } });
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ modifiedWithinDays: 3 });
+  });
+
+  it('displays a stored value', () => {
+    const filter = JSON.stringify({ createdWithinDays: 14, modifiedWithinDays: 2 });
+    render(<FilterBuilder filter={filter} onChange={noop} />);
+    expect(screen.getByLabelText('Created within (days)')).toHaveValue(14);
+    expect(screen.getByLabelText('Modified within (days)')).toHaveValue(2);
+  });
+
+  it('clearing the input removes the key (and the filter when empty)', () => {
+    const filter = JSON.stringify({ createdWithinDays: 7 });
+    render(<FilterBuilder filter={filter} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Created within (days)'), { target: { value: '' } });
+    expect(noop).toHaveBeenCalledWith(undefined);
+  });
+
+  it('a negative value is ignored (key not set)', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Created within (days)'), { target: { value: '-1' } });
+    expect(noop).not.toHaveBeenCalled();
+  });
+
+  it('allows 0 as a valid value', () => {
+    render(<FilterBuilder filter={undefined} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Modified within (days)'), { target: { value: '0' } });
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({ modifiedWithinDays: 0 });
+  });
+
+  it('combines with an absolute date criterion', () => {
+    const filter = JSON.stringify({ modifiedAfter: day(2026, 1, 15) });
+    render(<FilterBuilder filter={filter} onChange={noop} />);
+    fireEvent.change(screen.getByLabelText('Created within (days)'), { target: { value: '5' } });
+    expect(parseFilter(noop.mock.calls[0][0])).toEqual({
+      modifiedAfter: day(2026, 1, 15),
+      createdWithinDays: 5,
+    });
+  });
+});
+
 describe('FilterBuilder — completion status', () => {
   const noop = jest.fn();
 

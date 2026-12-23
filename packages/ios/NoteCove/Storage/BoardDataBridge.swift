@@ -37,6 +37,11 @@ final class BoardDataBridge {
         try await CRDTManager.shared.addBoardColumn(sdId: sdId, projectId: projectId, boardId: boardId, column: column)
     }
 
+    /// - Parameters:
+    ///   - filter: `nil` leaves the column's filter unchanged (omitted from the bridge call) —
+    ///     it does NOT clear it. To clear the filter, pass `"{}"` (matches every task), the same
+    ///     "no filter" sentinel the desktop/CLI layer uses.
+    ///   - sort: `nil` leaves the sort unchanged; `""` clears it (see `ProjectsDoc.updateColumn`).
     func updateBoardColumn(sdId: String, projectId: String, boardId: String, columnId: String, name: String? = nil, stateId: String? = nil, filter: String? = nil, color: String? = nil, order: Int? = nil, sort: String? = nil) async throws {
         try await CRDTManager.shared.updateBoardColumn(sdId: sdId, projectId: projectId, boardId: boardId, columnId: columnId, name: name, stateId: stateId, filter: filter, color: color, order: order, sort: sort)
     }

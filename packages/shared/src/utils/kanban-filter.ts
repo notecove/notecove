@@ -57,6 +57,10 @@ export interface KanbanColumnFilter {
   modifiedAfter?: number;
   /** Task modified before this time (ms since epoch, exclusive) */
   modifiedBefore?: number;
+  /** Task created within the last N days (rolling window, recomputed against Date.now() at match time) */
+  createdWithinDays?: number;
+  /** Task modified within the last N days (rolling window, recomputed against Date.now() at match time) */
+  modifiedWithinDays?: number;
 }
 
 /**
@@ -109,7 +113,11 @@ const DATE_FILTER_KEYS = [
   'createdBefore',
   'modifiedAfter',
   'modifiedBefore',
+  'createdWithinDays',
+  'modifiedWithinDays',
 ] as const;
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Task data needed for filter matching
@@ -344,6 +352,22 @@ export function matchesFilter(
     !(task.modifiedAt !== undefined && task.modifiedAt < modifiedBefore)
   ) {
     return false;
+  }
+
+  // Rolling-window relative-date checks: recomputed against Date.now() at match time,
+  // never stored as an absolute cutoff.
+  const { createdWithinDays, modifiedWithinDays } = parsedFilter;
+  if (createdWithinDays !== undefined) {
+    const cutoff = Date.now() - createdWithinDays * MS_PER_DAY;
+    if (!(task.createdAt !== undefined && task.createdAt >= cutoff)) {
+      return false;
+    }
+  }
+  if (modifiedWithinDays !== undefined) {
+    const cutoff = Date.now() - modifiedWithinDays * MS_PER_DAY;
+    if (!(task.modifiedAt !== undefined && task.modifiedAt >= cutoff)) {
+      return false;
+    }
   }
 
   return true;

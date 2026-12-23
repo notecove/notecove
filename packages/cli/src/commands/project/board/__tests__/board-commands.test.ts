@@ -234,6 +234,27 @@ describe('project board commands', () => {
       });
     });
 
+    it('adds a column with relative-date filter flags', async () => {
+      await run(
+        'change',
+        'TEST',
+        'b1',
+        '--add-column',
+        'Recently Done',
+        '--filter-terminal',
+        '--filter-modified-within-days',
+        '7'
+      );
+      expect(client.changeProject).toHaveBeenCalledWith('TEST', {
+        operation: 'addColumn',
+        boardId: 'b1',
+        column: {
+          name: 'Recently Done',
+          filter: { isTerminal: true, modifiedWithinDays: 7 },
+        },
+      });
+    });
+
     it('adds a state column with --state-id', async () => {
       await run('change', 'TEST', 'b1', '--add-column', 'Doing', '--state-id', 's2');
       expect(client.changeProject.mock.calls[0][1].column).toEqual({

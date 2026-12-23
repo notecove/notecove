@@ -83,4 +83,27 @@ final class ColumnEditorFilterSerializationTests: XCTestCase {
         let stored = ColumnEditorView.storedMs(pickedDay, inclusiveEnd: false)
         XCTAssertEqual(stored, Int64(pickedDay.timeIntervalSince1970 * 1000))
     }
+
+    // MARK: - Relative date criteria known-key handling (GH #133)
+
+    /// `createdWithinDays`/`modifiedWithinDays` must be known keys this editor manages, so a
+    /// cleared value is dropped rather than preserved as an opaque unknown key (which would
+    /// resurrect a stale value this editor's own UI has no way to clear).
+    func testCreatedWithinDaysKeyIsDroppedWhenClearedNotPreservedAsUnknown() {
+        let original: [String: Any] = ["createdWithinDays": 7]
+        let updatedKnownFields: [String: Any] = [:]
+
+        let merged = ColumnEditorView.mergedFilterDict(original: original, updatedKnownFields: updatedKnownFields)
+
+        XCTAssertNil(merged["createdWithinDays"], "createdWithinDays must be a known key dropped when cleared, not preserved as unknown")
+    }
+
+    func testModifiedWithinDaysKeyIsDroppedWhenClearedNotPreservedAsUnknown() {
+        let original: [String: Any] = ["modifiedWithinDays": 30]
+        let updatedKnownFields: [String: Any] = [:]
+
+        let merged = ColumnEditorView.mergedFilterDict(original: original, updatedKnownFields: updatedKnownFields)
+
+        XCTAssertNil(merged["modifiedWithinDays"], "modifiedWithinDays must be a known key dropped when cleared, not preserved as unknown")
+    }
 }

@@ -4,7 +4,9 @@
  * Session-only filtering for the project window (Kanban and List views). Criteria
  * reuse the shared KanbanColumnFilter model, so ad hoc filters and custom board column
  * filters behave identically. Typed operators in the search box
- * (`state:todo tag:urgent under:PRJ-12 created:>=2026-01-01`) are parsed into that model.
+ * (`state:todo tag:urgent under:PRJ-12 created:>=2026-01-01 modified:7d`) are parsed into
+ * that model. `created:`/`modified:` accept either an absolute date
+ * (`[>|>=|<|<=]YYYY-MM-DD`) or a relative day count (`<N>d`, e.g. `7d`, `30d`).
  */
 
 import {
@@ -102,6 +104,13 @@ function startOfLocalDay(y: number, m: number, d: number): number | null {
     return null;
   }
   return date.getTime();
+}
+
+/** Parse `<N>d` (non-negative integer day count) into a relative-days value */
+function parseRelativeDays(value: string): number | null {
+  const m = /^(\d+)d$/i.exec(value);
+  if (!m) return null;
+  return Number(m[1]);
 }
 
 /** Parse `[>|>=|<|<=]YYYY-MM-DD` into after/before bounds (after inclusive, before exclusive) */
@@ -232,9 +241,14 @@ function applyOperator(
     }
     case 'created':
     case 'modified': {
+      const prefix = op;
+      const days = parseRelativeDays(value);
+      if (days !== null) {
+        filter[`${prefix}WithinDays`] = days;
+        return true;
+      }
       const range = parseDateValue(value);
       if (!range) return false;
-      const prefix = op;
       if (range.after !== undefined) {
         filter[`${prefix}After`] = range.after;
       }

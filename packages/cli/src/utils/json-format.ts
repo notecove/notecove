@@ -320,6 +320,14 @@ const KANBAN_COLUMN_FILTER = `KanbanColumnFilter (all keys optional; every prese
   isTerminal    boolean    task is in a terminal state (true) or not (false)
   depths        string[]   "root" | "leaf" | "parent" | "has-parent" |
                            "has-grandchildren" | "has-great-grandchildren" (OR)
+  createdAfter       number   unix ms: task's created timestamp >= this
+  createdBefore      number   unix ms: task's created timestamp < this
+  modifiedAfter      number   unix ms: task's modified timestamp >= this
+  modifiedBefore     number   unix ms: task's modified timestamp < this
+  createdWithinDays  number   non-negative integer: created within the last N days (rolling
+                              window, recomputed at read time), e.g. --filter-created-within-days
+  modifiedWithinDays number   non-negative integer: modified within the last N days (rolling
+                              window), e.g. --filter-modified-within-days
   Unknown keys written by newer apps are preserved but not interpreted here.`;
 
 const BOARD_SHAPE = `Board:
@@ -559,6 +567,7 @@ Exactly one kind of change per call:
                 with --column-name --color --state-id --order --clear-filter and the
                 filter flags (--filter-state --filter-type --filter-tag --filter-priority
                 --filter-blocker --filter-terminal/--no-filter-terminal --filter-depth
+                --filter-created-within-days --filter-modified-within-days
                 --filter-json). Flags win over --filter-json per key.
                 and the sort flags: --sort key[:asc|desc] (repeat for a second key, max 2),
                 --sort-tag-prefix, --sort-tag-mode, --clear-sort.

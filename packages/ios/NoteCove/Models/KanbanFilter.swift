@@ -31,6 +31,10 @@ struct KanbanColumnFilter {
     var modifiedAfter: Int64?
     /// Modified before this time (ms since epoch, exclusive)
     var modifiedBefore: Int64?
+    /// Created within the last N days (rolling window, recomputed against the current time at match time)
+    var createdWithinDays: Int?
+    /// Modified within the last N days (rolling window, recomputed against the current time at match time)
+    var modifiedWithinDays: Int?
 }
 
 /// Sentinel value for matching tasks with no type assigned.
@@ -78,7 +82,8 @@ enum KanbanFilterMatcher {
         ancestorIds: [String] = [],
         hashtags: [String] = [],
         hasGrandchildren: Bool = false,
-        hasGreatGrandchildren: Bool = false
+        hasGreatGrandchildren: Bool = false,
+        now: Date = Date()
     ) -> Bool {
         guard let filter = filter else { return true }
 
@@ -174,6 +179,17 @@ enum KanbanFilterMatcher {
         if let after = filter.modifiedAfter, modifiedMs < after { return false }
         if let before = filter.modifiedBefore, modifiedMs >= before { return false }
 
+        // Rolling-window relative-date checks: recomputed against `now` at match time,
+        // never stored as an absolute cutoff.
+        if let days = filter.createdWithinDays {
+            let cutoff = Self.epochMs(now) - Int64(days) * Self.msPerDay
+            if createdMs < cutoff { return false }
+        }
+        if let days = filter.modifiedWithinDays {
+            let cutoff = Self.epochMs(now) - Int64(days) * Self.msPerDay
+            if modifiedMs < cutoff { return false }
+        }
+
         return true
     }
 
@@ -186,7 +202,8 @@ enum KanbanFilterMatcher {
         ancestorIds: [String] = [],
         hashtags: [String] = [],
         hasGrandchildren: Bool = false,
-        hasGreatGrandchildren: Bool = false
+        hasGreatGrandchildren: Bool = false,
+        now: Date = Date()
     ) -> Int {
         guard let filter = filter else { return 0 }
 
@@ -197,7 +214,7 @@ enum KanbanFilterMatcher {
         if !matchesFilter(
             task: task, filter: filter, isTerminal: isTerminal, ancestorIds: ancestorIds,
             hashtags: hashtags, hasGrandchildren: hasGrandchildren,
-            hasGreatGrandchildren: hasGreatGrandchildren) {
+            hasGreatGrandchildren: hasGreatGrandchildren, now: now) {
             return -1
         }
 
@@ -215,6 +232,8 @@ enum KanbanFilterMatcher {
         where bound != nil {
             count += 1
         }
+        if filter.createdWithinDays != nil { count += 1 }
+        if filter.modifiedWithinDays != nil { count += 1 }
 
         return count
     }
@@ -252,6 +271,8 @@ enum KanbanFilterMatcher {
         filter.createdBefore = (dict["createdBefore"] as? NSNumber)?.int64Value
         filter.modifiedAfter = (dict["modifiedAfter"] as? NSNumber)?.int64Value
         filter.modifiedBefore = (dict["modifiedBefore"] as? NSNumber)?.int64Value
+        filter.createdWithinDays = (dict["createdWithinDays"] as? NSNumber)?.intValue
+        filter.modifiedWithinDays = (dict["modifiedWithinDays"] as? NSNumber)?.intValue
 
         return filter
     }
@@ -295,6 +316,8 @@ enum KanbanFilterMatcher {
         Int64((date.timeIntervalSince1970 * 1000).rounded())
     }
 
+    private static let msPerDay: Int64 = 24 * 60 * 60 * 1000
+
     /// Determine a task's blocker status string for filter matching.
     private static func blockerStatus(task: NCTask) -> String {
         if task.totalBlockerCount == 0 {
@@ -318,6 +341,7 @@ enum KanbanFilterMatcher {
         let noSubtree = filter.subtreeTaskId == nil || filter.subtreeTaskId!.isEmpty
         let noDates = filter.createdAfter == nil && filter.createdBefore == nil
             && filter.modifiedAfter == nil && filter.modifiedBefore == nil
+            && filter.createdWithinDays == nil && filter.modifiedWithinDays == nil
         return noStates && noTypes && noTagIds && noExcludeTagIds && noPriorities && noBlockers
             && noTerminal && noDepths && noSubtree && noDates
     }

@@ -188,6 +188,45 @@ final class ColumnEditorFilterEditingUITests: AccessibilityFixtureTestCase {
         XCTAssertTrue(clearedButton.label.contains("any date"), "Date filter did not clear. Label: \(clearedButton.label)")
     }
 
+    // MARK: - Relative date filter set/clear persist (GH #133)
+
+    func testRelativeDaysFilterSetAndClearPersist() throws {
+        openCustomColumnEditor()
+
+        let field = scrollTo(app.textFields["relative-date-filter-createdWithinDays"])
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Relative date 'Created within (days)' field not found")
+        field.tap()
+        field.typeText("7")
+
+        saveBoard()
+        reopenColumnEditor()
+
+        let reloadedField = scrollTo(app.textFields["relative-date-filter-createdWithinDays"])
+        XCTAssertTrue(reloadedField.waitForExistence(timeout: 10), "Relative date field not found after reload")
+        XCTAssertEqual(reloadedField.value as? String, "7", "Relative date filter did not persist across save/reload")
+
+        // Double-tap selects the field's whole content (the standard UIKit text-selection
+        // gesture), so one delete removes it regardless of where a single tap would have
+        // placed the cursor in a short, trailing-aligned field.
+        reloadedField.doubleTap()
+        reloadedField.typeText(XCUIKeyboardKey.delete.rawValue)
+        // An empty UITextField reports its placeholder text as its accessibility value. Checking
+        // it here (rather than jumping straight to saveBoard()) also gives SwiftUI's state update
+        // time to propagate before navigating away.
+        XCTAssertEqual(reloadedField.value as? String, "Any", "Field did not clear before save")
+        // Dismiss the keyboard first: with it still up, saveBoard()'s first tap (the back button)
+        // only resigns the field's focus instead of navigating.
+        app.staticTexts["Date Range"].tap()
+
+        saveBoard()
+        reopenColumnEditor()
+
+        let clearedField = scrollTo(app.textFields["relative-date-filter-createdWithinDays"])
+        XCTAssertTrue(clearedField.waitForExistence(timeout: 10), "Relative date field not found after clear")
+        // An empty UITextField reports its placeholder text as its accessibility value.
+        XCTAssertEqual(clearedField.value as? String, "Any", "Relative date filter did not clear")
+    }
+
     // MARK: - End-to-end full-filter round-trip (Step 7)
 
     /// For sections (state/type/priority/blocker) that have no fixed `accessibilityIdentifier`.

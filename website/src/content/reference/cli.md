@@ -245,7 +245,7 @@ notecove project board change PROJ <board-id> --remove-column <column-id>
 notecove project board delete PROJ <board-id>
 ```
 
-Column filter flags: `--filter-state`, `--filter-type`, `--filter-tag`, `--filter-priority` (1-5), `--filter-blocker` (`none`, `all-completed`, `has-uncompleted`), `--filter-terminal` / `--no-filter-terminal`, `--filter-depth` (`root`, `leaf`, `parent`, `has-parent`, `has-grandchildren`, `has-great-grandchildren`). List-valued flags take comma-separated values. `--filter-json '<object>'` accepts a raw filter and is merged with the flags (flags win per key); filter keys the CLI doesn't know about are saved as-is with a warning.
+Column filter flags: `--filter-state`, `--filter-type`, `--filter-tag`, `--filter-priority` (1-5), `--filter-blocker` (`none`, `all-completed`, `has-uncompleted`), `--filter-terminal` / `--no-filter-terminal`, `--filter-depth` (`root`, `leaf`, `parent`, `has-parent`, `has-grandchildren`, `has-great-grandchildren`), `--filter-created-within-days`, `--filter-modified-within-days` (non-negative integer day counts; rolling window). List-valued flags take comma-separated values. `--filter-json '<object>'` accepts a raw filter and is merged with the flags (flags win per key); filter keys the CLI doesn't know about are saved as-is with a warning. Absolute date bounds (`createdAfter`/`createdBefore`/`modifiedAfter`/`modifiedBefore`, as Unix-ms timestamps) have no dedicated flags — set them via `--filter-json`.
 
 `notecove project board create --json-format` and `board change --json-format` print the exact `--columns-file` input schema and the output shape. See [Configure Project Boards from the CLI](/docs/howto/configure-boards-from-cli) for worked examples.
 

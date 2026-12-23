@@ -60,6 +60,14 @@ function addFilterOptions(cmd: Command): Command {
       '--filter-depth <list>',
       'Column filter: root, leaf, parent, has-parent, has-grandchildren, has-great-grandchildren'
     )
+    .option(
+      '--filter-created-within-days <n>',
+      'Column filter: task created within the last n days (rolling window)'
+    )
+    .option(
+      '--filter-modified-within-days <n>',
+      'Column filter: task modified within the last n days (rolling window)'
+    )
     .option('--filter-json <json>', 'Column filter as raw JSON (merged; flags win per key)');
 }
 

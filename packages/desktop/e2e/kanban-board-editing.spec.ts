@@ -209,13 +209,13 @@ test.describe('Board Column Editing', () => {
     await dialog.locator('button:has-text("Save")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
 
-    // Board selector should show new name
-    await expect(projectWindow.locator('text=Renamed Board').first()).toBeVisible({
-      timeout: 5000,
-    });
+    // Board selector should show new name. Scoped to the chip itself (not a bare text=
+    // locator) because a "Saved board" accessibility announcement containing the same
+    // name is also present in the DOM, off-screen, and would otherwise match first.
+    const boardChip = projectWindow.locator('[data-testid="board-selector-chip"]');
+    await expect(boardChip).toHaveText('Renamed Board', { timeout: 5000 });
 
     // Open board menu - should only have one board (not a duplicate)
-    const boardChip = projectWindow.locator('text=Renamed Board').first();
     await boardChip.click();
 
     const menu = projectWindow.locator('[role="menu"]');
@@ -335,10 +335,12 @@ test.describe('Board Duplication', () => {
     await dialog.locator('button:has-text("Duplicate Board")').click();
     await expect(dialog).not.toBeVisible({ timeout: 5000 });
 
-    // The clone becomes the active board immediately.
-    await expect(projectWindow.locator('text=Copy of Main Board').first()).toBeVisible({
-      timeout: 5000,
-    });
+    // The clone becomes the active board immediately. Scoped to the chip itself (not a
+    // bare text= locator) because a "Duplicated board as..." accessibility announcement
+    // containing the same name is also present in the DOM, off-screen, and would
+    // otherwise match first.
+    const boardChip = projectWindow.locator('[data-testid="board-selector-chip"]');
+    await expect(boardChip).toHaveText('Copy of Main Board', { timeout: 5000 });
 
     // The clone has the same columns as the source.
     const clonedColumns = projectWindow.locator('[data-testid^="kanban-column-"]');
@@ -346,7 +348,6 @@ test.describe('Board Duplication', () => {
     expect(await clonedColumns.count()).toBe(initialCount);
 
     // The original board is untouched and still selectable alongside the clone.
-    const boardChip = projectWindow.locator('text=Copy of Main Board').first();
     await boardChip.click();
     const menu = projectWindow.locator('[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5000 });
@@ -643,6 +644,103 @@ test.describe('Custom Board Column Filtering', () => {
     await expect(featuresColumn).toBeVisible({ timeout: 5000 });
     await expect(featuresColumn.locator('text=Feature Task 1')).toBeVisible();
     await expect(featuresColumn.locator('text=Bug Task 1')).not.toBeVisible();
+  });
+
+  test('column with relative-date filter (modifiedWithinDays) shows recently modified tasks', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    const projectId = await createProject(page, sdId, 'Filter Relative Date', 'FLTR');
+
+    // A task created (and thus modified) moments ago is "within 7 days" of now.
+    await createTask(page, projectId, 'Fresh Task');
+
+    await page.evaluate(
+      async ({ projectId }) => {
+        const api = window as unknown as {
+          electronAPI: {
+            project: {
+              addBoard: (
+                projectId: string,
+                board: {
+                  id: string;
+                  name: string;
+                  boardType: string;
+                  columns: Array<{
+                    id: string;
+                    name: string;
+                    order: number;
+                    filter?: string;
+                  }>;
+                }
+              ) => Promise<void>;
+            };
+          };
+        };
+        await api.electronAPI.project.addBoard(projectId, {
+          id: 'relative-date-board',
+          name: 'Relative Date Board',
+          boardType: 'custom',
+          columns: [
+            {
+              id: 'col-recent',
+              name: 'Modified recently',
+              order: 0,
+              filter: JSON.stringify({ modifiedWithinDays: 7 }),
+            },
+          ],
+        });
+      },
+      { projectId }
+    );
+
+    const projectWindow = await selectProject(page, electronApp, 'Filter Relative Date');
+
+    const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
+    await boardChip.click();
+    const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
+    await menu.locator('text=Relative Date Board').click();
+
+    const recentColumn = projectWindow.locator('[data-testid="kanban-column-col-recent"]');
+    await expect(recentColumn).toBeVisible({ timeout: 5000 });
+    await expect(recentColumn.locator('text=Fresh Task')).toBeVisible();
+  });
+
+  test('filter builder round-trips a relative-date value entered via the UI', async ({
+    page,
+    electronApp,
+  }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Filter Relative UI', 'FLRU');
+
+    const projectWindow = await selectProject(page, electronApp, 'Filter Relative UI');
+
+    await openBoardSettings(projectWindow);
+    await switchToCustomBoard(projectWindow);
+
+    const dialog = projectWindow.locator('[role="dialog"]');
+    const expandButtons = dialog.locator('button svg[data-testid="TuneIcon"]').locator('..');
+    await expandButtons.first().click();
+
+    const modifiedWithinInput = dialog.getByLabel('Modified within (days)');
+    await expect(modifiedWithinInput).toBeVisible({ timeout: 5000 });
+    await modifiedWithinInput.fill('14');
+
+    await dialog.locator('button:has-text("Save")').click();
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+
+    // Reopen and confirm the value persisted
+    await openBoardSettings(projectWindow);
+    const reopenedDialog = projectWindow.locator('[role="dialog"]');
+    const reopenedExpandButtons = reopenedDialog
+      .locator('button svg[data-testid="TuneIcon"]')
+      .locator('..');
+    await reopenedExpandButtons.first().click();
+    const reopenedInput = reopenedDialog.getByLabel('Modified within (days)');
+    await expect(reopenedInput).toHaveValue('14');
   });
 });
 

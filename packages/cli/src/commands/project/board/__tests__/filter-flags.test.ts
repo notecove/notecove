@@ -41,6 +41,45 @@ describe('buildFilterFromFlags', () => {
     expect(() => buildFilterFromFlags({ filterJson: '[1]' })).toThrow(/object/);
     expect(() => buildFilterFromFlags({ filterPriority: 'high' })).toThrow(/--filter-priority/);
   });
+
+  it('maps relative-date flags to createdWithinDays/modifiedWithinDays', () => {
+    const opts = { filterCreatedWithinDays: '7', filterModifiedWithinDays: '30' };
+    expect(hasFilterFlags(opts)).toBe(true);
+    expect(buildFilterFromFlags(opts)).toEqual({
+      createdWithinDays: 7,
+      modifiedWithinDays: 30,
+    });
+  });
+
+  it('allows 0 as a valid (degenerate) relative-date value', () => {
+    expect(buildFilterFromFlags({ filterCreatedWithinDays: '0' })).toEqual({
+      createdWithinDays: 0,
+    });
+  });
+
+  it('rejects non-integer, negative, or non-numeric relative-date flags', () => {
+    expect(() => buildFilterFromFlags({ filterCreatedWithinDays: 'abc' })).toThrow(
+      /--filter-created-within-days/
+    );
+    expect(() => buildFilterFromFlags({ filterCreatedWithinDays: '-1' })).toThrow(
+      /--filter-created-within-days/
+    );
+    expect(() => buildFilterFromFlags({ filterCreatedWithinDays: '1.5' })).toThrow(
+      /--filter-created-within-days/
+    );
+    expect(() => buildFilterFromFlags({ filterModifiedWithinDays: 'abc' })).toThrow(
+      /--filter-modified-within-days/
+    );
+  });
+
+  it('relative-date flags combine with other flags and can override --filter-json', () => {
+    const result = buildFilterFromFlags({
+      filterJson: '{"createdWithinDays":99}',
+      filterCreatedWithinDays: '7',
+      filterTerminal: true,
+    });
+    expect(result).toEqual({ createdWithinDays: 7, isTerminal: true });
+  });
 });
 
 describe('summarizeFilter', () => {

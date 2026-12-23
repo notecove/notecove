@@ -13,6 +13,8 @@ export interface FilterFlagOptions {
   filterBlocker?: string;
   filterDepth?: string;
   filterTerminal?: boolean;
+  filterCreatedWithinDays?: string;
+  filterModifiedWithinDays?: string;
 }
 
 const FLAG_KEYS: Array<keyof FilterFlagOptions> = [
@@ -24,6 +26,8 @@ const FLAG_KEYS: Array<keyof FilterFlagOptions> = [
   'filterBlocker',
   'filterDepth',
   'filterTerminal',
+  'filterCreatedWithinDays',
+  'filterModifiedWithinDays',
 ];
 
 export function hasFilterFlags(opts: FilterFlagOptions): boolean {
@@ -67,7 +71,27 @@ export function buildFilterFromFlags(opts: FilterFlagOptions): Record<string, un
   if (opts.filterBlocker !== undefined) filter['blockerFilter'] = csv(opts.filterBlocker);
   if (opts.filterDepth !== undefined) filter['depths'] = csv(opts.filterDepth);
   if (opts.filterTerminal !== undefined) filter['isTerminal'] = opts.filterTerminal;
+  if (opts.filterCreatedWithinDays !== undefined) {
+    filter['createdWithinDays'] = parseWithinDays(
+      opts.filterCreatedWithinDays,
+      '--filter-created-within-days'
+    );
+  }
+  if (opts.filterModifiedWithinDays !== undefined) {
+    filter['modifiedWithinDays'] = parseWithinDays(
+      opts.filterModifiedWithinDays,
+      '--filter-modified-within-days'
+    );
+  }
   return filter;
+}
+
+function parseWithinDays(value: string, flagName: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) {
+    throw new Error(`${flagName} must be a non-negative integer (number of days)`);
+  }
+  return n;
 }
 
 /** One-line human summary of a column's JSON-encoded filter string. */

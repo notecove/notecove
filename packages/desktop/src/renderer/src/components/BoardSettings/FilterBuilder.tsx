@@ -73,6 +73,13 @@ const DATE_INPUTS: Array<{ key: DateKey; label: string; inclusiveEnd: boolean }>
   { key: 'modifiedBefore', label: 'Modified to', inclusiveEnd: true },
 ];
 
+type RelativeDayKey = 'createdWithinDays' | 'modifiedWithinDays';
+
+const RELATIVE_DAY_INPUTS: Array<{ key: RelativeDayKey; label: string }> = [
+  { key: 'createdWithinDays', label: 'Created within (days)' },
+  { key: 'modifiedWithinDays', label: 'Modified within (days)' },
+];
+
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
 /** Local YYYY-MM-DD for a timestamp */
@@ -293,6 +300,26 @@ export function FilterBuilder({
       } else {
         updated[key] = ms;
       }
+      updateFilter(updated);
+    },
+    [filterState, updateFilter]
+  );
+
+  // Set or clear a rolling-window relative-date criterion. Empty clears the key;
+  // a non-negative integer sets it; anything else is ignored (input stays uncommitted).
+  const handleRelativeDaysChange = useCallback(
+    (key: RelativeDayKey, value: string) => {
+      const updated: KanbanColumnFilter = { ...filterState };
+      if (value === '') {
+        delete updated[key];
+        updateFilter(updated);
+        return;
+      }
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 0) {
+        return;
+      }
+      updated[key] = n;
       updateFilter(updated);
     },
     [filterState, updateFilter]
@@ -556,6 +583,17 @@ export function FilterBuilder({
               />
             );
           })}
+          {RELATIVE_DAY_INPUTS.map(({ key, label }) => (
+            <TextField
+              key={key}
+              type="number"
+              size="small"
+              label={label}
+              value={filterState[key] ?? ''}
+              onChange={(e) => handleRelativeDaysChange(key, e.target.value)}
+              slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 0, step: 1 } }}
+            />
+          ))}
         </Box>
       </FormControl>
 

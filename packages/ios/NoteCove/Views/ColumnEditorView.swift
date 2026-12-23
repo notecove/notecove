@@ -27,6 +27,8 @@ struct ColumnEditorView: View {
     @State private var createdBeforeDate: Date?
     @State private var modifiedAfterDate: Date?
     @State private var modifiedBeforeDate: Date?
+    @State private var createdWithinDaysText: String = ""
+    @State private var modifiedWithinDaysText: String = ""
     @State private var showingDatePicker = false
     @State private var datePickerField: DateFilterField?
     /// Raw filter JSON as loaded, kept so `serializeFilter()` can preserve any key this editor
@@ -118,6 +120,8 @@ struct ColumnEditorView: View {
         .onChange(of: createdBeforeDate) { _ in serializeFilter() }
         .onChange(of: modifiedAfterDate) { _ in serializeFilter() }
         .onChange(of: modifiedBeforeDate) { _ in serializeFilter() }
+        .onChange(of: createdWithinDaysText) { _ in serializeFilter() }
+        .onChange(of: modifiedWithinDaysText) { _ in serializeFilter() }
         .sheet(isPresented: $showingSubtreePicker) {
             TaskPickerView(
                 mode: .generic,
@@ -374,6 +378,25 @@ struct ColumnEditorView: View {
                         }
                     }
                 }
+
+                HStack {
+                    Text("Created within (days)")
+                    Spacer()
+                    TextField("Any", text: $createdWithinDaysText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 60)
+                        .accessibilityIdentifier("relative-date-filter-createdWithinDays")
+                }
+                HStack {
+                    Text("Modified within (days)")
+                    Spacer()
+                    TextField("Any", text: $modifiedWithinDaysText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 60)
+                        .accessibilityIdentifier("relative-date-filter-modifiedWithinDays")
+                }
             }
 
             // Completion State filter
@@ -427,6 +450,8 @@ struct ColumnEditorView: View {
         if let ms = filter.createdBefore { createdBeforeDate = Self.displayDate(storedMs: ms, inclusiveEnd: true) }
         if let ms = filter.modifiedAfter { modifiedAfterDate = Self.displayDate(storedMs: ms, inclusiveEnd: false) }
         if let ms = filter.modifiedBefore { modifiedBeforeDate = Self.displayDate(storedMs: ms, inclusiveEnd: true) }
+        if let days = filter.createdWithinDays { createdWithinDaysText = String(days) }
+        if let days = filter.modifiedWithinDays { modifiedWithinDaysText = String(days) }
     }
 
     /// Port of desktop's `fromDateInputValue`: the local day a date falls on, converted to the
@@ -451,6 +476,7 @@ struct ColumnEditorView: View {
     static let knownFilterKeys: Set<String> = [
         "stateIds", "typeIds", "tagIds", "excludeTagIds", "priorities", "blockerFilter", "hasBlockers",
         "isTerminal", "depths", "subtreeTaskId", "createdAfter", "createdBefore", "modifiedAfter", "modifiedBefore",
+        "createdWithinDays", "modifiedWithinDays",
     ]
 
     /// Merge freshly-serialized known filter fields over the originally loaded filter JSON,
@@ -537,11 +563,21 @@ struct ColumnEditorView: View {
         if let date = modifiedBeforeDate {
             dict["modifiedBefore"] = Self.storedMs(date, inclusiveEnd: true)
         }
+        if let days = Int(createdWithinDaysText), days >= 0 {
+            dict["createdWithinDays"] = days
+        }
+        if let days = Int(modifiedWithinDaysText), days >= 0 {
+            dict["modifiedWithinDays"] = days
+        }
 
         let merged = Self.mergedFilterDict(original: originalFilterDict, updatedKnownFields: dict)
 
         if merged.isEmpty {
-            column.filter = nil
+            // "{}" (not nil) is the stored "no filter" sentinel: updateBoardColumn's bridge
+            // layer treats a nil filter as "leave unchanged," so nil here would silently
+            // fail to clear a previously-saved filter. "{}" matches every task, same as no
+            // filter at all, and is the convention the desktop/CLI layer already uses.
+            column.filter = "{}"
         } else if let data = try? JSONSerialization.data(withJSONObject: merged),
                   let json = String(data: data, encoding: .utf8) {
             column.filter = json

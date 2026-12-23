@@ -714,6 +714,114 @@ describe('kanban-filter', () => {
     });
   });
 
+  describe('relative date criteria (createdWithinDays/modifiedWithinDays)', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const NOW = 1_700_000_000_000;
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('matches a task created exactly N days ago (rolling window is inclusive)', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      const task: FilterableTask = { ...sampleTask, createdAt: NOW - 7 * DAY };
+      expect(matchesFilter(task, { createdWithinDays: 7 })).toBe(true);
+    });
+
+    it('does not match a task created more than N days ago', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      const task: FilterableTask = { ...sampleTask, createdAt: NOW - 7 * DAY - 1 };
+      expect(matchesFilter(task, { createdWithinDays: 7 })).toBe(false);
+    });
+
+    it('matches a task created less than N days ago', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      const task: FilterableTask = { ...sampleTask, createdAt: NOW - 1 * DAY };
+      expect(matchesFilter(task, { createdWithinDays: 7 })).toBe(true);
+    });
+
+    it('recomputes the window against the current Date.now(), not a stored cutoff', () => {
+      const task: FilterableTask = { ...sampleTask, createdAt: NOW - 3 * DAY };
+
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      expect(matchesFilter(task, { createdWithinDays: 7 })).toBe(true);
+
+      jest.spyOn(Date, 'now').mockReturnValue(NOW + 10 * DAY);
+      expect(matchesFilter(task, { createdWithinDays: 7 })).toBe(false);
+    });
+
+    it('modifiedWithinDays behaves the same way as createdWithinDays', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      const recentlyModified: FilterableTask = { ...sampleTask, modifiedAt: NOW - 2 * DAY };
+      const staleModified: FilterableTask = { ...sampleTask, modifiedAt: NOW - 30 * DAY };
+      expect(matchesFilter(recentlyModified, { modifiedWithinDays: 7 })).toBe(true);
+      expect(matchesFilter(staleModified, { modifiedWithinDays: 7 })).toBe(false);
+    });
+
+    it('does not match when the task lacks the relevant timestamp', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      expect(matchesFilter(sampleTask, { createdWithinDays: 7 })).toBe(false);
+      expect(matchesFilter(sampleTask, { modifiedWithinDays: 7 })).toBe(false);
+    });
+
+    it('approximates "completed in the last N days" via isTerminal + modifiedWithinDays (AND)', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      const filter: KanbanColumnFilter = { isTerminal: true, modifiedWithinDays: 7 };
+      const recentlyCompleted: FilterableTask = {
+        ...sampleTask,
+        isTerminal: true,
+        modifiedAt: NOW - 2 * DAY,
+      };
+      const staleCompleted: FilterableTask = {
+        ...sampleTask,
+        isTerminal: true,
+        modifiedAt: NOW - 30 * DAY,
+      };
+      const recentButNotTerminal: FilterableTask = {
+        ...sampleTask,
+        isTerminal: false,
+        modifiedAt: NOW - 2 * DAY,
+      };
+      expect(matchesFilter(recentlyCompleted, filter)).toBe(true);
+      expect(matchesFilter(staleCompleted, filter)).toBe(false);
+      expect(matchesFilter(recentButNotTerminal, filter)).toBe(false);
+    });
+
+    it('can be mixed with an absolute date criterion on the same filter (AND)', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      const task: FilterableTask = {
+        ...sampleTask,
+        createdAt: NOW - 2 * DAY,
+        modifiedAt: NOW - 1 * DAY,
+      };
+      const filter: KanbanColumnFilter = { createdWithinDays: 7, modifiedAfter: NOW - 5 * DAY };
+      expect(matchesFilter(task, filter)).toBe(true);
+      expect(matchesFilter(task, { createdWithinDays: 7, modifiedAfter: NOW })).toBe(false);
+    });
+
+    it('survives parseFilter when it is the only criterion', () => {
+      expect(parseFilter('{"createdWithinDays":7}')).toEqual({ createdWithinDays: 7 });
+      expect(parseFilter('{"modifiedWithinDays":30}')).toEqual({ modifiedWithinDays: 30 });
+    });
+
+    it('is not considered empty by isFilterEmpty', () => {
+      expect(isFilterEmpty({ createdWithinDays: 7 })).toBe(false);
+      expect(isFilterEmpty({ modifiedWithinDays: 7 })).toBe(false);
+    });
+
+    it('counts each field as one criterion in countMatchingCriteria', () => {
+      jest.spyOn(Date, 'now').mockReturnValue(NOW);
+      const task: FilterableTask = {
+        ...sampleTask,
+        createdAt: NOW - 1 * DAY,
+        modifiedAt: NOW - 1 * DAY,
+      };
+      expect(countMatchingCriteria(task, { createdWithinDays: 7 })).toBe(1);
+      expect(countMatchingCriteria(task, { createdWithinDays: 7, modifiedWithinDays: 7 })).toBe(2);
+      expect(countMatchingCriteria(task, { createdWithinDays: 0 })).toBe(-1);
+    });
+  });
+
   describe('matchesTransition', () => {
     const todo: FilterableTask = {
       stateId: 'state-todo',

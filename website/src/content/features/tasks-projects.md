@@ -223,16 +223,16 @@ Filter tasks within a project using the search box in the project window header:
 
 Beyond plain text, the project window search box understands filter operators, and a **Filter tasks** button next to it opens a filter popover with the same criteria as custom board columns. Press `Cmd+Shift+F` (`Ctrl+Shift+F` on Windows/Linux) in a project window to jump to the search box.
 
-| Operator                 | Example                 | Matches                                           |
-| ------------------------ | ----------------------- | ------------------------------------------------- |
-| `state:`                 | `state:"in progress"`   | Tasks in that state                               |
-| `type:`                  | `type:bug`, `type:none` | Tasks of that type (or with no type)              |
-| `tag:`                   | `tag:urgent`            | Tasks with that hashtag (repeat for all-of)       |
-| `priority:`              | `priority:1`            | Priority 1-5                                      |
-| `blocked:`               | `blocked:open`          | `none`, `completed` or `open` blockers            |
-| `depth:`                 | `depth:leaf`            | `root`, `leaf`, `parent`, `has-parent`, and so on |
-| `under:`                 | `under:PROJ-12`         | That task and everything beneath it               |
-| `created:` / `modified:` | `created:>=2026-01-01`  | A date, or a range using `>`, `>=`, `<`, `<=`     |
+| Operator                 | Example                               | Matches                                                                                 |
+| ------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------- |
+| `state:`                 | `state:"in progress"`                 | Tasks in that state                                                                     |
+| `type:`                  | `type:bug`, `type:none`               | Tasks of that type (or with no type)                                                    |
+| `tag:`                   | `tag:urgent`                          | Tasks with that hashtag (repeat for all-of)                                             |
+| `priority:`              | `priority:1`                          | Priority 1-5                                                                            |
+| `blocked:`               | `blocked:open`                        | `none`, `completed` or `open` blockers                                                  |
+| `depth:`                 | `depth:leaf`                          | `root`, `leaf`, `parent`, `has-parent`, and so on                                       |
+| `under:`                 | `under:PROJ-12`                       | That task and everything beneath it                                                     |
+| `created:` / `modified:` | `created:>=2026-01-01`, `modified:7d` | A date, a range using `>`, `>=`, `<`, `<=`, or a relative `Nd` (within the last N days) |
 
 Everything else you type is searched as text. Operators that can't be resolved (for example an unknown state) are searched as text and flagged under the search box.
 
@@ -256,7 +256,7 @@ Create multiple boards per project with different filters:
 - **Type Filters**: Show only specific types
 - **Tag, Priority, Blocker and Depth Filters**: Narrow columns by hashtag, priority, blocker status or task depth. Tags are picked from a searchable set of chips, like the Tag Panel: click once to require a tag, twice to exclude it, a third time to clear it
 - **Subtree Filter**: Show only one task and its descendants
-- **Date Filters**: Created/modified date ranges
+- **Date Filters**: Created/modified date ranges, or relative "within the last N days" windows — the two kinds can be mixed in the same filter
 - **Multiple Views**: Different boards for different purposes (e.g., "Current Sprint", "Backlog Review")
 
 ### Board Features

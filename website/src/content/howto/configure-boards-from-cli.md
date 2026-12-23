@@ -43,18 +43,31 @@ The command prints the new board with its generated ids. Run `notecove project b
 
 ## Filters
 
-| Key             | Matches tasks whose…                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `stateIds`      | state is one of the listed state ids                                                                                       |
-| `typeIds`       | type is one of the listed type ids (`__no_type__` for untyped)                                                             |
-| `tagIds`        | hashtags include all of the listed tags                                                                                    |
-| `excludeTagIds` | hashtags include none of the listed tags (a tag can't be in both `tagIds` and `excludeTagIds`)                             |
-| `priorities`    | priority is one of the listed values, 1 to 5                                                                               |
-| `blockerFilter` | blocker status is one of `none`, `all-completed`, `has-uncompleted`                                                        |
-| `isTerminal`    | state is terminal (`true`) or not (`false`)                                                                                |
-| `depths`        | position in the task tree is one of `root`, `leaf`, `parent`, `has-parent`, `has-grandchildren`, `has-great-grandchildren` |
+| Key                                | Matches tasks whose…                                                                                                       |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `stateIds`                         | state is one of the listed state ids                                                                                       |
+| `typeIds`                          | type is one of the listed type ids (`__no_type__` for untyped)                                                             |
+| `tagIds`                           | hashtags include all of the listed tags                                                                                    |
+| `excludeTagIds`                    | hashtags include none of the listed tags (a tag can't be in both `tagIds` and `excludeTagIds`)                             |
+| `priorities`                       | priority is one of the listed values, 1 to 5                                                                               |
+| `blockerFilter`                    | blocker status is one of `none`, `all-completed`, `has-uncompleted`                                                        |
+| `isTerminal`                       | state is terminal (`true`) or not (`false`)                                                                                |
+| `depths`                           | position in the task tree is one of `root`, `leaf`, `parent`, `has-parent`, `has-grandchildren`, `has-great-grandchildren` |
+| `createdAfter` / `createdBefore`   | created on or after / strictly before a Unix-ms timestamp                                                                  |
+| `modifiedAfter` / `modifiedBefore` | last modified on or after / strictly before a Unix-ms timestamp                                                            |
+| `createdWithinDays`                | created within the last N days (rolling window, recomputed on each match)                                                  |
+| `modifiedWithinDays`               | last modified within the last N days (rolling window, recomputed on each match)                                            |
 
 State and type ids are checked against the project; an unknown id is rejected. Filter keys the CLI doesn't know about (for example ones added by a newer app) are saved unchanged and reported as a warning.
+
+`createdWithinDays` and `modifiedWithinDays` also have dedicated flags, since they're day counts rather than timestamps:
+
+```bash
+# Completed in the last 7 days
+notecove project board change PROJ <board-id> --add-column "Recently done" --filter-terminal --filter-modified-within-days 7
+```
+
+The absolute `created*`/`modified*` keys aren't exposed as flags (they take raw timestamps) — use `--filter-json` for those, e.g. `--filter-json '{"createdAfter": 1735689600000}'`. Absolute and relative date filters can be combined in the same filter object.
 
 ## Edit a board
 

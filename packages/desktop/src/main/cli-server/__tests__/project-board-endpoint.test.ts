@@ -225,6 +225,50 @@ describe('PATCH /cli/projects/:slugPrefix — board and column operations', () =
       expect(res.json().warnings ?? []).toEqual([]);
     });
 
+    it.each([
+      ['createdAfter', { createdAfter: 'nope' }],
+      ['createdBefore', { createdBefore: 'nope' }],
+      ['modifiedAfter', { modifiedAfter: 'nope' }],
+      ['modifiedBefore', { modifiedBefore: 'nope' }],
+      ['createdWithinDays', { createdWithinDays: -1 }],
+      ['modifiedWithinDays', { modifiedWithinDays: 1.5 }],
+    ])('returns 400 for invalid filter: %s', async (_label, filter) => {
+      const { ctx } = buildContext();
+      setCLIServerContext(ctx);
+      const res = await patch({
+        operation: 'addBoard',
+        board: { name: 'X', boardType: 'custom', columns: [{ name: 'A', filter }] },
+      });
+      expect(res.statusCode).toBe(400);
+    });
+
+    it('accepts all six date filter keys without an unknown-key warning', async () => {
+      const { ctx } = buildContext();
+      setCLIServerContext(ctx);
+      const res = await patch({
+        operation: 'addBoard',
+        board: {
+          name: 'X',
+          boardType: 'custom',
+          columns: [
+            {
+              name: 'A',
+              filter: {
+                createdAfter: 1000,
+                createdBefore: 2000,
+                modifiedAfter: 1000,
+                modifiedBefore: 2000,
+                createdWithinDays: 7,
+                modifiedWithinDays: 0,
+              },
+            },
+          ],
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().warnings ?? []).toEqual([]);
+    });
+
     it('preserves unknown filter keys and reports them as warnings', async () => {
       const { ctx, doc, projectId } = buildContext();
       setCLIServerContext(ctx);

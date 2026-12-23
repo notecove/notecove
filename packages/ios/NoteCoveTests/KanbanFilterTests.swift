@@ -606,4 +606,111 @@ final class KanbanFilterTests: XCTestCase {
             task: task, columns: columns, states: [], hashtags: ["urgent"])
         XCTAssertEqual(best?.id, "c2")
     }
+
+    // MARK: - Relative date criteria: createdWithinDays/modifiedWithinDays (GH #133)
+
+    private let nowMs: Int64 = 1_700_000_000_000
+    private let dayMs: Int64 = 24 * 60 * 60 * 1000
+
+    private var fixedNow: Date {
+        Date(timeIntervalSince1970: TimeInterval(nowMs) / 1000)
+    }
+
+    func testCreatedWithinDaysMatchesExactlyNDaysAgoInclusive() {
+        let filter = KanbanColumnFilter(createdWithinDays: 7)
+        let task = makeTask(createdAtMs: nowMs - 7 * dayMs)
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, now: fixedNow))
+    }
+
+    func testCreatedWithinDaysDoesNotMatchMoreThanNDaysAgo() {
+        let filter = KanbanColumnFilter(createdWithinDays: 7)
+        let task = makeTask(createdAtMs: nowMs - 7 * dayMs - 1)
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, now: fixedNow))
+    }
+
+    func testCreatedWithinDaysMatchesLessThanNDaysAgo() {
+        let filter = KanbanColumnFilter(createdWithinDays: 7)
+        let task = makeTask(createdAtMs: nowMs - 1 * dayMs)
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, now: fixedNow))
+    }
+
+    func testWithinDaysRecomputesAgainstProvidedNowNotAStoredCutoff() {
+        let filter = KanbanColumnFilter(createdWithinDays: 7)
+        let task = makeTask(createdAtMs: nowMs - 3 * dayMs)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, now: fixedNow))
+
+        let later = Date(timeIntervalSince1970: TimeInterval(nowMs + 10 * dayMs) / 1000)
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: filter, isTerminal: false, now: later))
+    }
+
+    func testModifiedWithinDaysBehavesSameAsCreatedWithinDays() {
+        let filter = KanbanColumnFilter(modifiedWithinDays: 7)
+        let recentlyModified = makeTask(modifiedAtMs: nowMs - 2 * dayMs)
+        let staleModified = makeTask(modifiedAtMs: nowMs - 30 * dayMs)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: recentlyModified, filter: filter, isTerminal: false, now: fixedNow))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: staleModified, filter: filter, isTerminal: false, now: fixedNow))
+    }
+
+    func testApproximatesCompletedInLastNDaysViaIsTerminalAndModifiedWithinDays() {
+        let filter = KanbanColumnFilter(isTerminal: true, modifiedWithinDays: 7)
+        let recentlyCompleted = makeTask(modifiedAtMs: nowMs - 2 * dayMs)
+        let staleCompleted = makeTask(modifiedAtMs: nowMs - 30 * dayMs)
+        let recentButNotTerminal = makeTask(modifiedAtMs: nowMs - 2 * dayMs)
+
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: recentlyCompleted, filter: filter, isTerminal: true, now: fixedNow))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: staleCompleted, filter: filter, isTerminal: true, now: fixedNow))
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: recentButNotTerminal, filter: filter, isTerminal: false, now: fixedNow))
+    }
+
+    func testWithinDaysCanBeMixedWithAnAbsoluteDateCriterion() {
+        let task = makeTask(createdAtMs: nowMs - 2 * dayMs, modifiedAtMs: nowMs - 1 * dayMs)
+
+        let matchingFilter = KanbanColumnFilter(modifiedAfter: nowMs - 5 * dayMs, createdWithinDays: 7)
+        XCTAssertTrue(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: matchingFilter, isTerminal: false, now: fixedNow))
+
+        let nonMatchingFilter = KanbanColumnFilter(modifiedAfter: nowMs, createdWithinDays: 7)
+        XCTAssertFalse(KanbanFilterMatcher.matchesFilter(
+            task: task, filter: nonMatchingFilter, isTerminal: false, now: fixedNow))
+    }
+
+    func testParseFilterReadsWithinDays() {
+        let json = #"{"createdWithinDays":7,"modifiedWithinDays":30}"#
+        let filter = KanbanFilterMatcher.parseFilter(json: json)
+        XCTAssertEqual(filter?.createdWithinDays, 7)
+        XCTAssertEqual(filter?.modifiedWithinDays, 30)
+    }
+
+    func testCountMatchingCriteriaCountsWithinDaysFieldsAndRejectsNonMatch() {
+        let task = makeTask(createdAtMs: nowMs - 1 * dayMs, modifiedAtMs: nowMs - 1 * dayMs)
+
+        XCTAssertEqual(KanbanFilterMatcher.countMatchingCriteria(
+            task: task, filter: KanbanColumnFilter(createdWithinDays: 7), isTerminal: false, now: fixedNow), 1)
+        XCTAssertEqual(KanbanFilterMatcher.countMatchingCriteria(
+            task: task,
+            filter: KanbanColumnFilter(createdWithinDays: 7, modifiedWithinDays: 7),
+            isTerminal: false,
+            now: fixedNow), 2)
+        XCTAssertEqual(KanbanFilterMatcher.countMatchingCriteria(
+            task: task, filter: KanbanColumnFilter(createdWithinDays: 0), isTerminal: false, now: fixedNow), -1)
+    }
+
+    func testIsFilterEmptyConsidersWithinDays() {
+        let task = makeTask(createdAtMs: nowMs)
+        let count = KanbanFilterMatcher.countMatchingCriteria(
+            task: task, filter: KanbanColumnFilter(createdWithinDays: 7), isTerminal: false, now: fixedNow)
+        XCTAssertEqual(count, 1, "A filter with only createdWithinDays set must not be treated as empty")
+    }
 }

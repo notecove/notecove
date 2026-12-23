@@ -121,6 +121,18 @@ describe('parseAdhocQuery', () => {
     expect(parseAdhocQuery('modified:<=2026-01-15', ctx).filter).toEqual({ modifiedBefore: next });
   });
 
+  it('created:/modified: parse relative <N>d day-count tokens', () => {
+    expect(parseAdhocQuery('created:7d', ctx).filter).toEqual({ createdWithinDays: 7 });
+    expect(parseAdhocQuery('modified:30d', ctx).filter).toEqual({ modifiedWithinDays: 30 });
+    expect(parseAdhocQuery('created:0d', ctx).filter).toEqual({ createdWithinDays: 0 });
+  });
+
+  it('rejects malformed relative-day tokens, leaving them unresolved', () => {
+    const r = parseAdhocQuery('created:-1d modified:1.5d', ctx);
+    expect(r.filter).toEqual({});
+    expect(r.unresolved).toEqual(['created:-1d', 'modified:1.5d']);
+  });
+
   it('leaves unresolvable operators in the text and reports them', () => {
     const r = parseAdhocQuery('state:nope login created:garbage under:ZZZ-1', ctx);
     expect(r.filter.stateIds).toBeUndefined();
